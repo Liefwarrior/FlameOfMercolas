@@ -67,6 +67,43 @@ std::size_t vertsOnBone(const MeshData& mesh, FigureBone bone) {
         std::count(mesh.bones.begin(), mesh.bones.end(), static_cast<std::uint8_t>(bone)));
 }
 
+/// The kit as the body stands in it: skinned by the idle in the gear's own
+/// stance (figureStanceFrame), on the look's rest joints.
+std::vector<float> posedKit(const ActorLook& look, const GearLook& gear, ActorClip clip = ActorClip::Idle,
+                            std::uint32_t frame = 30U) {
+    const MeshData kit = buildFigureKit(look, gear);
+    const auto joints = figureRestJoints(look);
+    const FigurePose pose =
+        evaluateFigurePose(joints.data(), clip, figureStanceFrame(frame, figureStanceOf(gear)));
+    std::vector<float> positions;
+    std::vector<float> normals;
+    skinFigure(kit, pose, positions, normals);
+    return positions;
+}
+
+/// The stance's pose itself, for where the hands are.
+FigurePose stancePose(const ActorLook& look, const GearLook& gear, ActorClip clip = ActorClip::Idle,
+                      std::uint32_t frame = 30U) {
+    const auto joints = figureRestJoints(look);
+    return evaluateFigurePose(joints.data(), clip, figureStanceFrame(frame, figureStanceOf(gear)));
+}
+
+struct Box {
+    float minX = 1e9F, maxX = -1e9F, minY = 1e9F, maxY = -1e9F, minZ = 1e9F, maxZ = -1e9F;
+};
+Box boxOf(const std::vector<float>& p) {
+    Box b;
+    for (std::size_t v = 0; v + 2 < p.size(); v += 3) {
+        b.minX = std::min(b.minX, p[v]);
+        b.maxX = std::max(b.maxX, p[v]);
+        b.minY = std::min(b.minY, p[v + 1]);
+        b.maxY = std::max(b.maxY, p[v + 1]);
+        b.minZ = std::min(b.minZ, p[v + 2]);
+        b.maxZ = std::max(b.maxZ, p[v + 2]);
+    }
+    return b;
+}
+
 render::Camera eyeAt(float x, float y, float yaw) {
     render::Camera eye;
     eye.x = x;
@@ -135,7 +172,11 @@ TEST_CASE("a cap changes the head gear, and a coat or a jack changes the coat") 
     const MeshData quilted = buildFigureKit(dressedLook(base, gambeson), gambeson);
     const MeshData riveted = buildFigureKit(dressedLook(base, brigandine), brigandine);
     REQUIRE(quilted.vertexCount() > 0U);
-    CHECK(vertsOnBone(quilted, FigureBone::Torso) == quilted.vertexCount());
+    // The shell over the chest rides the torso; its skirt to the top of the
+    // thigh rides the hips (so the tunic's hem never hangs out under it).
+    CHECK(vertsOnBone(quilted, FigureBone::Torso) + vertsOnBone(quilted, FigureBone::Pelvis) ==
+          quilted.vertexCount());
+    CHECK(vertsOnBone(quilted, FigureBone::Pelvis) > 0U);
     CHECK(quilted.colours != riveted.colours);
     CHECK(quilted.id != riveted.id);
     // Clear of the body: the jack's front at the chest stands proud of the
@@ -157,6 +198,31 @@ TEST_CASE("a cap changes the head gear, and a coat or a jack changes the coat") 
     }
     CHECK(bodyFront < -0.05F);
     CHECK(jackFront < bodyFront - 0.02F);
+    // The skirt: down over the tunic's hem, and clear of the hips' own front
+    // at the hip line the same way (down the middle: the belt pouch it
+    // covers is hung again outside it).
+    float hipFront = 0.0F;
+    float skirtFront = 0.0F;
+    float skirtLow = 10.0F;
+    for (std::size_t v = 0; v < body.vertexCount(); ++v) {
+        const float y = body.positions[v * 3 + 1];
+        if (body.bones[v] == static_cast<std::uint8_t>(FigureBone::Pelvis) && y > 0.88F && y < 0.96F &&
+            std::fabs(body.positions[v * 3]) < 0.05F) {
+            hipFront = std::min(hipFront, body.positions[v * 3 + 2]);
+        }
+    }
+    for (std::size_t v = 0; v < quilted.vertexCount(); ++v) {
+        if (quilted.bones[v] != static_cast<std::uint8_t>(FigureBone::Pelvis)) {
+            continue;
+        }
+        const float y = quilted.positions[v * 3 + 1];
+        skirtLow = std::min(skirtLow, y);
+        if (y > 0.88F && y < 0.96F && std::fabs(quilted.positions[v * 3]) < 0.05F) {
+            skirtFront = std::min(skirtFront, quilted.positions[v * 3 + 2]);
+        }
+    }
+    CHECK(skirtLow < 0.80F);
+    CHECK(skirtFront < hipFront - 0.02F);
 }
 
 TEST_CASE("a cutlass puts a blade in the right hand, and a shield goes on the left arm") {
@@ -170,12 +236,13 @@ TEST_CASE("a cutlass puts a blade in the right hand, and a shield goes on the le
     const MeshData blade = buildFigureKit(base, cutlass);
     REQUIRE(blade.vertexCount() > 0U);
     CHECK(vertsOnBone(blade, FigureBone::HandR) == blade.vertexCount());
-    // It leaves the hand forward of the body.
-    float front = 0.0F;
-    for (std::size_t v = 0; v < blade.vertexCount(); ++v) {
-        front = std::min(front, blade.positions[v * 3 + 2]);
-    }
-    CHECK(front < -0.35F);
+    // In the idle it is held at a LOW READY: forward of the body and down
+    // from the fist, the point well off the floor -- not plumb from a
+    // straight arm.
+    const Box held = boxOf(posedKit(base, cutlass));
+    CHECK(held.minZ < -0.6F);
+    CHECK(held.minY > 0.45F);
+    CHECK(held.maxY < 1.15F);
     // The phase 9 rows by their model, the old ones by their id.
     CHECK(lookOf({"hatchet"}).prop == GearProp::Hatchet);
     CHECK(lookOf({"maul"}).prop == GearProp::Maul);
@@ -185,14 +252,57 @@ TEST_CASE("a cutlass puts a blade in the right hand, and a shield goes on the le
     CHECK(lookOf({"cudgel"}).prop == GearProp::Cudgel);
     CHECK(gearPropTwoHanded(GearProp::Maul));
     CHECK_FALSE(gearPropTwoHanded(GearProp::Cutlass));
-    // A two-hander's head rests by the foot, over the floor, not under it.
-    const MeshData maul = buildFigureKit(base, lookOf({"maul"}));
-    float lowest = 10.0F;
-    for (std::size_t v = 0; v < maul.vertexCount(); ++v) {
-        lowest = std::min(lowest, maul.positions[v * 3 + 1]);
+    // A two-hander is held ACROSS THE BODY IN BOTH HANDS: nothing of it
+    // near the floor, the head up by the left shoulder, and the left fist on
+    // the haft -- for every build, whatever the shoulders' span.
+    for (std::uint8_t build = 0; build < 4; ++build) {
+        ActorLook body = base;
+        body.build = build;
+        INFO("build " << static_cast<int>(build));
+        const GearLook maul = lookOf({"maul"});
+        const Box carried = boxOf(posedKit(body, maul));
+        CHECK(carried.minY > 0.7F);
+        CHECK(carried.maxY > 1.45F);
+        CHECK(carried.minX < -0.2F);
+        CHECK(carried.minZ < -0.35F);
+        // The haft's line runs from the right grip through the left fist.
+        const FigurePose pose = stancePose(body, maul);
+        const auto joints = figureRestJoints(body);
+        const auto gripOf = [&](FigureBone hand) {
+            const std::size_t h = static_cast<std::size_t>(hand);
+            const Vec3 local{0.0F, 0.880F - joints[h].y, -0.006F};
+            const auto& m = pose.rotation[h].m;
+            return Vec3{pose.joint[h].x + m[0] * local.x + m[1] * local.y + m[2] * local.z,
+                        pose.joint[h].y + m[3] * local.x + m[4] * local.y + m[5] * local.z,
+                        pose.joint[h].z + m[6] * local.x + m[7] * local.y + m[8] * local.z};
+        };
+        const Vec3 right = gripOf(FigureBone::HandR);
+        const Vec3 left = gripOf(FigureBone::HandL);
+        CHECK(left.y > right.y + 0.25F);
+        CHECK(left.x < right.x - 0.1F);
+        // The maul is round its haft (the haft, the head and its faces all
+        // centred on it), so its vertices' mean lies on the haft's line,
+        // which runs through the right grip; the left grip is within a fist
+        // of that line.
+        const std::vector<float> posed = posedKit(body, maul);
+        Vec3 tip{0.0F, 0.0F, 0.0F};
+        const float n = static_cast<float>(posed.size() / 3U);
+        for (std::size_t v = 0; v + 2 < posed.size(); v += 3) {
+            tip.x += posed[v] / n;
+            tip.y += posed[v + 1] / n;
+            tip.z += posed[v + 2] / n;
+        }
+        const float ax = tip.x - right.x;
+        const float ay = tip.y - right.y;
+        const float az = tip.z - right.z;
+        const float al = std::sqrt(ax * ax + ay * ay + az * az);
+        const float lx = left.x - right.x;
+        const float ly = left.y - right.y;
+        const float lz = left.z - right.z;
+        const float along = (lx * ax + ly * ay + lz * az) / al;
+        const float miss2 = lx * lx + ly * ly + lz * lz - along * along;
+        CHECK(std::sqrt(std::max(0.0F, miss2)) < 0.06F);
     }
-    CHECK(lowest > 0.02F);
-    CHECK(lowest < 0.3F);
 
     // THE SHIELD. A buckler in the left fist, a round shield strapped to
     // the left forearm, both on the left of the body, face out.
@@ -204,22 +314,23 @@ TEST_CASE("a cutlass puts a blade in the right hand, and a shield goes on the le
     const MeshData big = buildFigureKit(base, round);
     CHECK(vertsOnBone(small, FigureBone::HandL) == small.vertexCount());
     CHECK(vertsOnBone(big, FigureBone::ForearmL) == big.vertexCount());
-    // On the left of the body, its face turned FORWARD (seen from the
-    // front, not edge-on): the shield reaches well in front of the body and
-    // spans more across than it is deep.
-    float minX = 1.0F;
-    float maxX = -1.0F;
-    float minZ = 1.0F;
-    float maxZ = -1.0F;
-    for (std::size_t v = 0; v < big.vertexCount(); ++v) {
-        minX = std::min(minX, big.positions[v * 3]);
-        maxX = std::max(maxX, big.positions[v * 3]);
-        minZ = std::min(minZ, big.positions[v * 3 + 2]);
-        maxZ = std::max(maxZ, big.positions[v * 3 + 2]);
-    }
-    CHECK(maxX < 0.0F);
-    CHECK(minZ < -0.15F);
-    CHECK(maxX - minX > 0.3F);
+    // As it is CARRIED, its face turned FORWARD (seen from the front, not
+    // edge-on): in front of the belly and the left hip, at the waist, wider
+    // across than it is deep, and clear of the body behind it.
+    const Box carried = boxOf(posedKit(base, round));
+    CHECK(carried.maxZ < -0.05F);
+    CHECK(carried.minZ < -0.3F);
+    CHECK(carried.maxX - carried.minX > 0.4F);
+    CHECK(carried.maxX - carried.minX > carried.maxZ - carried.minZ);
+    CHECK((carried.minX + carried.maxX) * 0.5F < -0.05F);
+    CHECK(carried.minY > 0.8F);
+    CHECK(carried.maxY < 1.5F);
+    // The buckler: in front of the left fist, by the hip.
+    const Box fist = boxOf(posedKit(base, buckler));
+    CHECK(fist.maxZ < -0.15F);
+    CHECK(fist.maxX < 0.0F);
+    CHECK(fist.minY > 0.8F);
+    CHECK(fist.maxY < 1.25F);
     // A shield and a blade together: both, one mesh.
     const GearLook both = lookOf({"cutlass", "round_shield"});
     CHECK(both.prop == GearProp::Cutlass);
@@ -438,6 +549,15 @@ TEST_CASE("THE APPEARANCE HASH: the player's figure hashes by what he wears, and
     // the description is the body's alone -- the bytes a phase 6 body was.
     const SceneDescription bare = described(GearLook{});
     CHECK(bare.actors[0].gearKey == 0U);
+    // ...and stands in the plain idle frame, no stance in its top bits; the
+    // armed figure's frame carries its stance and the same frame under it.
+    CHECK(bare.actors[0].clipFrame == 30U);
+    CHECK((figure.clipFrame & kFigureFrameMask) == 30U);
+    CHECK(figureStanceOfFrame(figure.clipFrame).grip == FigureGrip::OneHand);
+    CHECK(figureStanceOfFrame(figure.clipFrame).guard == FigureGuard::None);
+    CHECK(figureStanceOf(heavy).grip == FigureGrip::TwoHand);
+    CHECK(figureStanceOf(lookOf({"mace", "round_shield"})).guard == FigureGuard::Shield);
+    CHECK(figureStanceFrame(1234U, FigureStance{}) == 1234U);
     CHECK(bare.actors[0].lookKey == playerFigureLook().key());
     CHECK(bare.meshes.size() == 1U);
     // The key is mixed only when it is there: set it and the digest moves,

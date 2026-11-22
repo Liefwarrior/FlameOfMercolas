@@ -17,16 +17,23 @@
 // off, and the fists still occlude each other correctly.
 //
 // TWO LOOKS, ONE DESCRIPTION. Every build -- every test, the docker gate,
-// today's client -- draws the PLACEHOLDER: two box forearms and two box
-// fists (plus a box weapon) posed by the tables in viewmodel.cpp, in the
-// viewmodel mesh id range, through the generic mesh path. When the licensed
-// export exists under content/art/lot-3d/ the adapter loads
-// characters/<viewmodelRigFile(kind)> -- the FantasyHero arms with the
-// clips at index == ViewmodelState -- and, for a kind whose weapon is not
-// fused into the rig, static/<viewmodelWeaponFile(kind)> hung on the Hand_R
-// bone. The description carries both: the posed parts AND the rig's
-// placement/clip/phase, so the hash covers whatever the adapter ends up
-// drawing.
+// today's client -- describes the PLACEHOLDER: two forearms and two hands
+// (plus a weapon, plus a shield) posed by the tables in viewmodel.cpp, in
+// the viewmodel mesh id range, through the generic mesh path. BARE FISTS with
+// nothing on the other arm are the one case the adapter swaps for the
+// licensed export (characters/<viewmodelRigFile(kind)>, the FantasyHero arms
+// with the clips at index == ViewmodelState) when it exists under
+// content/art/lot-3d/. ROUND 3, ONE ARM STYLE: anything in a hand -- a blade,
+// a haft, a shield -- is drawn by the placeholder arms in every build, since
+// the licensed clips are a one-handed body's (no second hand on a haft, no
+// shield arm) and a weapon hung on their Hand_R bone sat below the frame.
+// The placeholder hand closes round the grip it holds (a hammer grip: the
+// back of the hand and the knuckles on one side, the fingers round the far
+// side, the thumb across them), the forearm runs from the wrist to an elbow
+// off the frame's bottom corner, and the adapter lights them with one key
+// light in view space. The description carries both: the posed parts AND
+// the rig's placement/clip/phase, so the hash covers whatever the adapter
+// ends up drawing.
 //
 // HELD WEAPON -> HAND MODEL. sim::Weapon is the room's word for what the
 // hand holds; ViewmodelKind is the renderer's:
@@ -57,10 +64,15 @@
 //     boarding_axe  -> BoardingAxe  SM_Wep_Axe_01, the bearded axe, two hands
 //     anything else -> viewmodelKindOf(its Weapon class)
 //
-// A two-handed kind puts the LEFT fist on the haft above the right, in every
-// state but the cast. The other hand's SHIELD (the buckler, the round
-// shield) is a part of its own on the left fist, in the shield id range, and
-// is drawn over the licensed arms too.
+// A two-handed kind puts the LEFT hand on the haft a span above the right, in
+// every state but the cast. The other hand's SHIELD (the buckler, the round
+// shield) is a part of its own in the shield id range, its inner face to the
+// eye, and the left hand holds its grip: one left hand, on the shield.
+//
+// WHAT IS WORN SHOWS. The sleeves take the colour of the worn BODY row (the
+// player's own tunic when bare) and the hands that of the HANDS row (skin,
+// leather work gloves, iron gauntlets): ViewmodelDress, folded into each
+// part's tint.
 
 #include <cstddef>
 #include <cstdint>
@@ -123,6 +135,27 @@ inline constexpr std::size_t kViewmodelKindCount = 9;
 /// True for a kind held in both hands (the left fist on the haft).
 [[nodiscard]] bool viewmodelTwoHanded(ViewmodelKind kind) noexcept;
 
+/// ROUND 3: the gear the forearms and the hands wear (gear_look.hpp's enums,
+/// declared here so this header does not pull that one in).
+enum class GearBody : std::uint8_t;
+enum class GearHands : std::uint8_t;
+
+/// The colours the placeholder arms are dressed in, folded into the parts'
+/// tints (the meshes are a neutral grey): the sleeve's cloth and the hand's
+/// skin, leather or iron. The defaults are the player's own -- the sailor's
+/// blue tunic the figure wears, the figure's skin.
+struct ViewmodelDress {
+    Rgba8 sleeve{52, 72, 110, 255};
+    Rgba8 hands{204, 150, 110, 255};
+    /// A glove or a gauntlet is worn: its cuff (ViewmodelPartId::*Cuff) goes
+    /// on over the sleeve's, in the hands' colour.
+    bool gloved = false;
+};
+/// The dress for what the Kit wears on the body and the hands: a gambeson's
+/// quilt, a brigandine's red cloth, a coat or nothing the tunic; work gloves'
+/// leather, gauntlets' iron, nothing the skin.
+[[nodiscard]] ViewmodelDress viewmodelDressOf(GearBody body, GearHands hands) noexcept;
+
 /// PHASE 9: what the other hand carries. The byte ViewmodelInstance::shield
 /// carries. Append-only.
 enum class ViewmodelShield : std::uint8_t { None = 0, Buckler = 1, RoundShield = 2 };
@@ -134,35 +167,45 @@ inline constexpr std::size_t kViewmodelShieldCount = 2;  // past None
 [[nodiscard]] constexpr std::uint32_t viewmodelShieldMeshId(ViewmodelShield shield) noexcept {
     return kViewmodelShieldMeshIdBase + static_cast<std::uint32_t>(shield);
 }
-/// The placeholder shield, authored in the left fist's frame: a disc facing
-/// -Z (away from the eye), its boss forward, the grip at the fist; a buckler
-/// held in the fist, a round shield strapped along the forearm so most of it
-/// lies below and left of the fist. Version 1, vertex colours, under 200
-/// vertices. Empty for None.
+/// The placeholder shield, authored about its own centre: a disc whose inner
+/// face looks down +Z (at the eye) -- planks and their seams, the iron rim,
+/// the dark hollow behind the boss and the grip bar across it, at
+/// kViewmodelShieldGrip -- and whose painted face (or steel) and boss face
+/// -Z. The round shield is the figures' 0.27 across the radius, the buckler
+/// 0.15. Version 1, vertex colours. Empty for None.
 [[nodiscard]] MeshData buildViewmodelShield(ViewmodelShield shield);
+/// Where the left hand closes on a shield, in the shield's own frame: the
+/// middle of the grip bar, behind the boss.
+inline constexpr Vec3 kViewmodelShieldGrip{0.0F, 0.0F, 0.022F};
 
 /// The arms glb the adapter looks for under BackendConfig::modelDir
-/// (content/art/lot-3d/characters): viewmodel_fists.glb for every kind but
-/// the sword, whose export has the blade fused into the skin
-/// (viewmodel_sword.glb). Clips at index 0..7 == ViewmodelState.
+/// (content/art/lot-3d/characters): viewmodel_fists.glb for bare fists, and
+/// nothing for a kind with something in the hand -- those are the
+/// placeholder arms in every build (ROUND 3, ONE ARM STYLE). The adapter
+/// also draws the placeholder whenever a shield is worn. Clips at index
+/// 0..7 == ViewmodelState.
 [[nodiscard]] std::string_view viewmodelRigFile(ViewmodelKind kind) noexcept;
 
 /// The static weapon .gltf hung on the arms' Hand_R bone, relative to
-/// BackendConfig::weaponDir (content/art/lot-3d/static); empty for a kind
-/// with nothing to hang (fists) or with the weapon already in the rig
-/// (sword). The asset lane's names, verbatim.
+/// BackendConfig::weaponDir (content/art/lot-3d/static). Empty for every
+/// kind since round 3: no kind that holds a weapon draws the licensed arms,
+/// so nothing hangs a file -- the hands hold the placeholder weapons, the
+/// same procedural things the figures carry in the street.
 [[nodiscard]] std::string_view viewmodelWeaponFile(ViewmodelKind kind) noexcept;
 
-/// The placeholder's parts. A kind's set is always the four arm parts; the
-/// weapon part exists for every kind but Fists.
+/// The placeholder's parts. A kind's set is always the four arm parts and
+/// the two glove cuffs (drawn only when a HANDS row is worn); the weapon part
+/// exists for every kind but Fists.
 enum class ViewmodelPartId : std::uint8_t {
     LeftArm = 0,
     LeftFist = 1,
     RightArm = 2,
     RightFist = 3,
     Weapon = 4,
+    LeftCuff = 5,
+    RightCuff = 6,
 };
-inline constexpr std::size_t kViewmodelPartCount = 5;
+inline constexpr std::size_t kViewmodelPartCount = 7;
 
 /// Mesh ids: kViewmodelMeshIdBase + kind * 8 + part. 200000..200068 for the
 /// nine kinds; thirty-two kinds fit under the shields at +256.
@@ -177,11 +220,16 @@ inline constexpr std::size_t kViewmodelPartCount = 5;
     return part != ViewmodelPartId::Weapon || kind != ViewmodelKind::Fists;
 }
 
-/// One placeholder part, authored in the part's own frame: a fist is a box
-/// about the origin (knuckles towards -Z); a forearm runs from the fist at
-/// the origin back and down to an elbow at +Z; a weapon has its grip at the
-/// origin and points down -Z. Vertex colours carry the fixed key light,
-/// id viewmodelMeshId(kind, part), version 1, under 100 vertices.
+/// One placeholder part, authored in the part's own frame. A HAND is closed
+/// round a grip along Z through the origin (a bare fist round nothing): the
+/// knuckles up +Y, the forearm leaving down -Y, the thumb and forefinger at
+/// the -Z end, the back of the hand on the outside (-X for the right hand,
+/// +X for the left). A FOREARM runs from the wrist at the origin down +Z to
+/// past the elbow, the cuff first. A WEAPON has its grip at the origin and
+/// its business end down -Z, its edge (or its striking face) up +Y, toward
+/// the knuckles. The hands and the forearms are a neutral grey that the
+/// part's tint dresses (ViewmodelDress); the weapons carry their own
+/// colours. id viewmodelMeshId(kind, part), version 1, under 600 vertices.
 [[nodiscard]] MeshData buildViewmodelPart(ViewmodelKind kind, ViewmodelPartId part);
 
 /// Every kind's parts into `scene`, idempotent by (id, version).
@@ -289,19 +337,30 @@ inline constexpr std::int32_t kViewmodelEaseSteps = 6;
 /// THE POSE TABLES. Fills `out.parts` (and state/stateSteps/phase/kind) for
 /// a kind and a machine pose -- a pure function, so a test can pose the
 /// hands without a session. `tint` is the standing light, applied to every
-/// part (the cast hand adds its own glow on top). PHASE 9: `shield` puts its
-/// part on the left fist (and in out.shield); `hardHoldSteps` is the held
-/// grip's hard hold (viewmodelRigClip).
+/// part (the cast hand adds its own glow on top), the hands and the sleeves
+/// dressed by `dress` on top of it. PHASE 9: `shield` puts its part in the
+/// left hand (and in out.shield); `hardHoldSteps` is the held grip's hard
+/// hold (viewmodelRigClip).
+///
+/// The parts, in order: the left forearm, the left hand, the shield (when
+/// one is worn), the right forearm, the right hand, the weapon (when one is
+/// held, at the right hand's own place and turn). An armed hand is placed by
+/// where it is, which way the thing it holds points, and the elbow its
+/// forearm runs to -- it turns about the grip to face its own forearm; a
+/// bare fist keeps phase 6's place-and-turn tables. Every forearm runs from
+/// its wrist to its elbow off the frame's bottom corner and on past it.
 void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPose& pose,
                    const Rgba8& tint, ViewmodelShield shield = ViewmodelShield::None,
-                   std::int32_t hardHoldSteps = kViewmodelHardHoldSteps);
+                   std::int32_t hardHoldSteps = kViewmodelHardHoldSteps,
+                   const ViewmodelDress& dress = ViewmodelDress{});
 
 /// THE COMPOSER: the description of the hands for this session -- kind off
 /// the Kit's worn HAND row (viewmodelKindForItem), or off
 /// Tavern::playerHeldWeapon() when the hand row is bare (a weapon granted as
 /// a bare byte, with no registry), the shield off the Kit's OFF-HAND row,
-/// the hard hold off the held grip, pose off Session::viewmodel(), light off
-/// the body's own tile (ambient + baked + the Gull's flames, the actor rule).
+/// the hard hold off the held grip, the dress off the Kit's BODY and HANDS
+/// rows, pose off Session::viewmodel(), light off the body's own tile
+/// (ambient + baked + the Gull's flames, the actor rule).
 /// Always visible; a caller that wants no hands clears `visible`.
 ///
 /// `forceKind`, when it names a ViewmodelKind (0..kViewmodelKindCount-1), puts

@@ -159,6 +159,20 @@ struct SessionConfig {
     /// of the eye, and a TALK prompt for whoever stands behind it is a verb
     /// the frame is not about. The rest of the HUD stays.
     bool hideInteractPrompt = false;
+    /// PHASE 9 ROUND 3, the same view: the street's voice band (a passer-by's
+    /// bark, captioned across the foot of the frame) is held off, because at
+    /// the figure's own framing (kPlayerFigureDistance) that band sits on
+    /// its boots, and a sentence from somebody off the frame is not what a
+    /// look at yourself is about. The alert row, a warning, still shows.
+    bool holdVoiceBand = false;
+    /// PHASE 9 ROUND 3. A COMPOSED GEAR FRAME: the crowd is not DRAWN within
+    /// about three tiles of the eye or in the lane between the eye and what
+    /// the frame is of (the man on the crosshair, or the near street), so a
+    /// passer-by a stride off the lens cannot stand over the hands, the
+    /// figure or the fight. Render-only: the people are where the sim has
+    /// them, and a fighter or the body on the swing's ray is always drawn.
+    /// `--gear=` sets it; nothing else does.
+    bool clearStage = false;
 };
 
 // ---------------------------------------------------------------------------

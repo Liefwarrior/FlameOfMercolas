@@ -1358,6 +1358,7 @@ void print_usage() {
             // PHASE 9: looking at your own figure is not aiming at anybody;
             // the crosshair offers no verb under --sheet=gear.
             options.smoke.session.hideInteractPrompt = options.sheet == 3;
+            options.smoke.session.holdVoiceBand = options.sheet == 3;
         } else if (starts_with(arg, "--bench-frames=", &value)) {
             options.benchFrames = std::max(0, std::atoi(value));
         } else if (starts_with(arg, "--hands=", &value)) {
@@ -1662,6 +1663,8 @@ void print_usage() {
         } else if (starts_with(arg, "--gear=", &value)) {
             options.smoke.gear = true;
             options.smoke.gearEnd = value;
+            // Every gear frame is a composed one: see SessionConfig::clearStage.
+            options.smoke.session.clearStage = true;
             options.wantsSmoke = true;
         } else if (starts_with(arg, "--rung=", &value)) {
             // THE RUNG PLATE. See SmokeRunConfig::rung.
@@ -5897,7 +5900,17 @@ int main(int argc, char** argv) {
                 };
             }
             const render::SmokeRunResult result = render::runSmoke(smoke);
-            std::printf("granadad: %s\n", result.summary.c_str());
+            // PHASE 9 ROUND 3: `--hands=KIND` says what it drew, the way every
+            // other drive's segment says its state -- `hand=club` beside the
+            // frame. The hands are a render override (SceneRig::handsKind);
+            // the sim's own hand is the gear segment's, when there is one.
+            const std::string handsSegment =
+                options.handsKind >= 0
+                    ? " | hands hand=" +
+                          std::string(render3d::viewmodelKindName(
+                              static_cast<render3d::ViewmodelKind>(options.handsKind)))
+                    : std::string();
+            std::printf("granadad: %s%s\n", result.summary.c_str(), handsSegment.c_str());
             if (!options.smoke.screenshot.empty()) {
                 // The PNG and the RUN are two different verdicts, and S5 keeps
                 // them apart. A scripted line that fell short still writes its

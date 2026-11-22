@@ -333,10 +333,22 @@ void drawTile(Framebuffer& target, const PanelRect& pane, const PanelMetric& met
             option.label = tileRow.label;
             option.accent = accent;
             // A group heading is a note, not a choice: no number, no fill.
-            if (std::find(view.headerRows.begin(), view.headerRows.end(), firstRow + rowAt) !=
+            const int absolute = firstRow + rowAt;
+            bool subHeading = false;
+            if (std::find(view.headerRows.begin(), view.headerRows.end(), absolute) !=
                 view.headerRows.end()) {
                 option.key.clear();
                 option.selectable = false;
+                // PHASE 9 ROUND 3: TWO RANKS OF HEADING. A heading that opens
+                // the list, or that follows a blank row (an empty heading,
+                // the pack's air between WORN and CARRIED), is a SECTION and
+                // takes the tile's accent; a heading inside a section (the
+                // CARRIED block's WEAPONS, GEAR, ...) is a GROUP and takes the
+                // dim ink, one notch under the rows it heads. Read off the
+                // list's own shape (Session::packRows lays it), so the view
+                // needs no second list of indices.
+                subHeading = absolute > 0 &&
+                             !view.topics[static_cast<std::size_t>(absolute - 1)].empty();
             }
             ++rowAt;
             // AN UNFOCUSED TILE STILL SHOWS WHERE ITS CURSOR SAT -- the
@@ -349,6 +361,9 @@ void drawTile(Framebuffer& target, const PanelRect& pane, const PanelMetric& met
             // pack into WORN / CARRIED / the groups at a glance.
             if (!option.selectable) {
                 option.labelTakesAccent = true;
+                if (subHeading) {
+                    option.accent = ink.dim;
+                }
             }
             options.push_back(std::move(option));
         }

@@ -1579,6 +1579,14 @@ std::vector<Session::PackRow> Session::packRows() const {
                      [&categoryOf](const PackRow& a, const PackRow& b) {
                          return categoryOf(a) < categoryOf(b);
                      });
+    // PHASE 9 ROUND 3: A ROW OF AIR between the two sections -- an empty
+    // heading, so it is never a row the cursor stands on or a digit counts --
+    // and the view reads the shape: a heading after a blank row is a SECTION
+    // (the accent), a heading inside one is a GROUP (the dim ink). WORN,
+    // CARRIED, WEAPONS and GEAR stacked in one ink read as one block.
+    PackRow air;
+    air.kind = PackRow::Kind::Header;
+    rows.push_back(air);
     PackRow carriedHeader;
     carriedHeader.kind = PackRow::Kind::Header;
     carriedHeader.text = "CARRIED";

@@ -196,6 +196,49 @@ const ViewmodelPart* partOf(const ViewmodelInstance& hands, ViewmodelPartId part
     return nullptr;
 }
 
+/// A part's local point in view space: its roll (Z), pitch (X), yaw (Y),
+/// then its place -- scene.hpp's order, the adapter's partTransform.
+Vec3 placed(const ViewmodelPart& part, const Vec3& v) {
+    const float cz = std::cos(part.rotation.z);
+    const float sz = std::sin(part.rotation.z);
+    const Vec3 a{v.x * cz - v.y * sz, v.x * sz + v.y * cz, v.z};
+    const float cx = std::cos(part.rotation.x);
+    const float sx = std::sin(part.rotation.x);
+    const Vec3 b{a.x, a.y * cx - a.z * sx, a.y * sx + a.z * cx};
+    const float cy = std::cos(part.rotation.y);
+    const float sy = std::sin(part.rotation.y);
+    return Vec3{part.position.x + b.x * cy + b.z * sy, part.position.y + b.y,
+                part.position.z - b.x * sy + b.z * cy};
+}
+
+/// A local direction turned by a part (no place).
+Vec3 turnedBy(const ViewmodelPart& part, const Vec3& v) {
+    ViewmodelPart still = part;
+    still.position = Vec3{};
+    return placed(still, v);
+}
+
+/// Where a view-space point lands on the hands' 55-degree, 16:9 picture:
+/// -1..1 across and up, the frame's edges at +-1.
+struct Ndc {
+    float x = 0.0F;
+    float y = 0.0F;
+};
+Ndc projected(const Vec3& p) {
+    const float tanHalf = std::tan(kViewmodelFovyDegrees * 0.5F * 3.14159265358979323846F / 180.0F);
+    const float depth = std::max(1e-4F, -p.z);
+    return Ndc{p.x / (depth * tanHalf * 16.0F / 9.0F), p.y / (depth * tanHalf)};
+}
+
+const ViewmodelPart* shieldOf(const ViewmodelInstance& hands) {
+    for (const ViewmodelPart& part : hands.parts) {
+        if (isViewmodelShieldMeshId(part.meshId)) {
+            return &part;
+        }
+    }
+    return nullptr;
+}
+
 /// A big grey wall quad `distance` tiles north of the origin, facing the
 /// eye, in the starter/debug id range.
 MeshData wallMesh(float distance) {
@@ -344,16 +387,16 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     CHECK(viewmodelKindOf(sim::Weapon::Blunt) == ViewmodelKind::Club);
     CHECK(viewmodelKindOf(sim::Weapon::Evictor) == ViewmodelKind::Club);
     CHECK(viewmodelKindOf(sim::Weapon::Edged) == ViewmodelKind::Sword);
+    // ROUND 3, ONE ARM STYLE: bare fists are the one kind the licensed arms
+    // draw; anything in the hand is the placeholder arms in every build, so
+    // no kind has an arms file of its own or a weapon file to hang.
     CHECK(viewmodelRigFile(ViewmodelKind::Fists) == "viewmodel_fists.glb");
-    CHECK(viewmodelRigFile(ViewmodelKind::Club) == "viewmodel_fists.glb");
-    CHECK(viewmodelRigFile(ViewmodelKind::Dagger) == "viewmodel_fists.glb");
-    CHECK(viewmodelRigFile(ViewmodelKind::Sword) == "viewmodel_sword.glb");
-    CHECK(viewmodelWeaponFile(ViewmodelKind::Fists).empty());
-    CHECK(viewmodelWeaponFile(ViewmodelKind::Sword).empty());
-    CHECK(viewmodelWeaponFile(ViewmodelKind::Club) ==
-          "PolygonFantasyHeroCharacters/SM_Wep_Mace_01.gltf");
-    CHECK(viewmodelWeaponFile(ViewmodelKind::Dagger) ==
-          "PolygonFantasyHeroCharacters/SM_Wep_Dagger_01.gltf");
+    for (std::size_t k = 1; k < kViewmodelKindCount; ++k) {
+        CHECK(viewmodelRigFile(static_cast<ViewmodelKind>(k)).empty());
+    }
+    for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
+        CHECK(viewmodelWeaponFile(static_cast<ViewmodelKind>(k)).empty());
+    }
     for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
         const auto kind = static_cast<std::uint8_t>(k);
         CHECK(viewmodelRigFileOf(kind) == viewmodelRigFile(static_cast<ViewmodelKind>(kind)));
@@ -374,9 +417,9 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     SceneDescription scene;
     putViewmodelMeshes(scene);
     const std::size_t meshCount = scene.meshes.size();
-    // Four arm parts per kind, a weapon for all but fists -- and, phase 9,
-    // the two shields.
-    CHECK(meshCount == kViewmodelKindCount * 4U + (kViewmodelKindCount - 1U) + kViewmodelShieldCount);
+    // Four arm parts and two glove cuffs per kind, a weapon for all but
+    // fists -- and, phase 9, the two shields.
+    CHECK(meshCount == kViewmodelKindCount * 6U + (kViewmodelKindCount - 1U) + kViewmodelShieldCount);
     std::set<std::uint32_t> ids;
     for (const MeshData& mesh : scene.meshes) {
         CHECK(mesh.id >= kViewmodelMeshIdBase);
@@ -385,7 +428,7 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
         CHECK(mesh.version == 1);
         CHECK(ids.insert(mesh.id).second);
         CHECK(mesh.triangleCount() > 0);
-        CHECK(mesh.vertexCount() < 400U);  // phase 6: a fist is a hand now, not a box
+        CHECK(mesh.vertexCount() < 600U);  // round 3: a hand closes round its grip, finger by finger
         CHECK(mesh.colours.size() == mesh.vertexCount() * 4);
         for (const std::uint16_t index : mesh.indices) {
             CHECK(index < mesh.vertexCount());
@@ -545,8 +588,15 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     ViewmodelInstance cast;
     poseViewmodel(cast, ViewmodelKind::Fists, pose, Rgba8{100, 100, 100, 255});
     CHECK(partOf(cast, ViewmodelPartId::LeftFist)->position.z < restLeft.z);
-    CHECK(partOf(cast, ViewmodelPartId::LeftFist)->tint.r > 100);  // the glow
-    CHECK(partOf(cast, ViewmodelPartId::RightFist)->tint.r == 100);
+    ViewmodelInstance calm;
+    poseViewmodel(calm, ViewmodelKind::Fists, ViewmodelPose{}, Rgba8{100, 100, 100, 255});
+    CHECK(partOf(cast, ViewmodelPartId::LeftFist)->tint.r > partOf(calm, ViewmodelPartId::LeftFist)->tint.r);  // the glow
+    CHECK(partOf(cast, ViewmodelPartId::RightFist)->tint.r == partOf(calm, ViewmodelPartId::RightFist)->tint.r);
+    // The hands wear the standing light AND the skin: the default dress is
+    // the player's own (the figure's skin, its blue tunic on the sleeves).
+    const ViewmodelDress plain;
+    CHECK(partOf(calm, ViewmodelPartId::RightFist)->tint.r == (100 * plain.hands.r + 127) / 255);
+    CHECK(partOf(calm, ViewmodelPartId::RightArm)->tint.b == (100 * plain.sleeve.b + 127) / 255);
 }
 
 TEST_CASE("the HUD overlay composites byte-identically over a 3D frame") {
@@ -1081,15 +1131,10 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
         CHECK(kinds.insert(static_cast<std::uint8_t>(kind)).second);
         CHECK(viewmodelKindName(kind) == item.model);
         CHECK(viewmodelKindFromName(item.model) == static_cast<int>(kind));
-        // A two-hander is the placeholder arms in every build (the licensed
-        // clips hold one hand); the others hang their licensed file.
-        if (viewmodelTwoHanded(kind)) {
-            CHECK(viewmodelRigFile(kind).empty());
-            CHECK(viewmodelWeaponFile(kind).empty());
-        } else {
-            CHECK_FALSE(viewmodelWeaponFile(kind).empty());
-            CHECK(viewmodelRigFile(kind) == "viewmodel_fists.glb");
-        }
+        // ONE ARM STYLE: every held thing is the placeholder arms closed
+        // round it, in every build.
+        CHECK(viewmodelRigFile(kind).empty());
+        CHECK(viewmodelWeaponFile(kind).empty());
         CHECK(viewmodelHasPart(kind, ViewmodelPartId::Weapon));
         CHECK(viewmodelTwoHanded(kind) == (item.grip == sim::WeaponGrip::TwoHanded));
         ++gearHands;
@@ -1126,24 +1171,50 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
     ViewmodelInstance guarded;
     poseViewmodel(guarded, ViewmodelKind::Fists, raised, Rgba8{}, ViewmodelShield::Buckler);
     CHECK(guarded.shield == static_cast<std::uint8_t>(ViewmodelShield::Buckler));
-    // ONE LEFT HAND: the shield takes the left fist's place, it does not
-    // join it.
-    REQUIRE(guarded.parts.size() == bare.parts.size());
-    CHECK(partOf(guarded, ViewmodelPartId::LeftFist) == nullptr);
-    const ViewmodelPart* shield = nullptr;
-    for (const ViewmodelPart& part : guarded.parts) {
-        if (part.meshId == viewmodelShieldMeshId(ViewmodelShield::Buckler)) {
-            shield = &part;
+    // ONE LEFT HAND: the shield is one more part, and the left hand is the
+    // one holding its grip -- not a second hand beside it.
+    REQUIRE(guarded.parts.size() == bare.parts.size() + 1U);
+    const ViewmodelPart* shield = shieldOf(guarded);
+    REQUIRE(shield != nullptr);
+    CHECK(shield->meshId == viewmodelShieldMeshId(ViewmodelShield::Buckler));
+    REQUIRE(partOf(guarded, ViewmodelPartId::LeftFist) != nullptr);
+    const Vec3 grip = placed(*shield, kViewmodelShieldGrip);
+    const Vec3 held = partOf(guarded, ViewmodelPartId::LeftFist)->position;
+    CHECK(std::fabs(held.x - grip.x) < 1e-4F);
+    CHECK(std::fabs(held.y - grip.y) < 1e-4F);
+    CHECK(std::fabs(held.z - grip.z) < 1e-4F);
+    // CARRIED, AND SEEN: the shield sits at the lower left with its inner
+    // face to the eye, and most of its rim is in the frame -- not a sliver
+    // at the edge.
+    for (const ViewmodelShield kindOf : {ViewmodelShield::Buckler, ViewmodelShield::RoundShield}) {
+        for (const bool handsUp : {true, false}) {
+            ViewmodelPose carry;
+            carry.handsUp = handsUp;
+            ViewmodelInstance h;
+            poseViewmodel(h, ViewmodelKind::Mace, carry, Rgba8{}, kindOf);
+            const ViewmodelPart* s = shieldOf(h);
+            REQUIRE(s != nullptr);
+            const Ndc middle = projected(s->position);
+            CHECK(middle.x < -0.3F);
+            CHECK(middle.y < -0.3F);
+            // The inner face looks back at the eye (and turned in, so it
+            // reads as a face, not an edge).
+            const Vec3 inner = turnedBy(*s, Vec3{0.0F, 0.0F, 1.0F});
+            const Vec3 toEye = Vec3{-s->position.x, -s->position.y, -s->position.z};
+            const float facing = (inner.x * toEye.x + inner.y * toEye.y + inner.z * toEye.z) /
+                                 std::sqrt(toEye.x * toEye.x + toEye.y * toEye.y + toEye.z * toEye.z);
+            CHECK(facing > 0.45F);
+            const float r = kindOf == ViewmodelShield::RoundShield ? 0.27F : 0.15F;
+            int seen = 0;
+            for (int a = 0; a < 16; ++a) {
+                const float t = static_cast<float>(a) * 3.14159265358979323846F / 8.0F;
+                const Ndc rim = projected(placed(*s, Vec3{r * std::cos(t), r * std::sin(t), 0.0F}));
+                seen += (std::fabs(rim.x) < 1.0F && std::fabs(rim.y) < 1.0F) ? 1 : 0;
+            }
+            INFO("shield ", static_cast<int>(kindOf), " up ", handsUp, " rim points in frame ", seen);
+            CHECK(seen >= 7);
         }
     }
-    REQUIRE(shield != nullptr);
-    CHECK(isViewmodelShieldMeshId(shield->meshId));
-    REQUIRE(partOf(bare, ViewmodelPartId::LeftFist) != nullptr);
-    // The shield rides its own carry spot (lower left, raised clear of the
-    // frame's edge), not the bare fist's: it sits left of and above where
-    // the fist would hang, so its rim and boss read in the frame.
-    CHECK(shield->position.x < 0.0F);
-    CHECK(shield->position.y >= partOf(bare, ViewmodelPartId::LeftFist)->position.y);
     SceneDescription withShield;
     SceneDescription without;
     putViewmodelMeshes(withShield);
@@ -1168,6 +1239,16 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
     }
     REQUIRE(raisedShield != nullptr);
     CHECK(raisedShield->position.y > shield->position.y);
+    // UP ACROSS THE LEFT OF THE MIDDLE: the raised shield's middle is left of
+    // the centre and about eye height, and it spans a good part of the frame.
+    {
+        const Ndc middle = projected(raisedShield->position);
+        CHECK(middle.x < 0.0F);
+        CHECK(middle.x > -0.7F);
+        CHECK(std::fabs(middle.y) < 0.35F);
+        const Ndc top = projected(placed(*raisedShield, Vec3{0.0F, 0.27F, 0.0F}));
+        CHECK(top.y - middle.y > 0.5F);
+    }
 
     // THROUGH THE ROOM'S OWN VERBS: a buckler worn shows; a maul then put
     // in the hand bares it (the sim's two-hand rule) and puts BOTH fists on
@@ -1195,46 +1276,125 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
     const float dz = left->position.z - right->position.z;
     CHECK(std::sqrt(dx * dx + dy * dy + dz * dz) == doctest::Approx(0.24F).epsilon(0.01));
     CHECK(left->position.z < right->position.z);  // up the haft, away from the eye
-    CHECK(left->rotation.x == right->rotation.x);
-    // Carried across the body: the haft climbs to the upper left.
-    CHECK(left->position.x < right->position.x);
+    // Both hands close round the one haft: their grip axes are the same line.
+    const Vec3 leftAxis = turnedBy(*left, Vec3{0.0F, 0.0F, -1.0F});
+    const Vec3 rightAxis = turnedBy(*right, Vec3{0.0F, 0.0F, -1.0F});
+    CHECK(leftAxis.x == doctest::Approx(rightAxis.x).epsilon(0.001));
+    CHECK(leftAxis.y == doctest::Approx(rightAxis.y).epsilon(0.001));
+    CHECK(leftAxis.z == doctest::Approx(rightAxis.z).epsilon(0.001));
+    CHECK(dx == doctest::Approx(rightAxis.x * 0.24F).epsilon(0.01));
+    // Carried at the right with the head up: the left hand above the right.
     CHECK(left->position.y > right->position.y);
 
-    // EVERY KIND'S LEFT HAND, with and without each shield, in the rest,
-    // the charge, the swing and the block: exactly one left-hand thing
-    // (the fist or the shield, never both); a two-hander's left fist on the
-    // haft a span up from the right; a shield where the fist would be.
+    // EVERY KIND'S LEFT HAND, with and without each shield, in every state
+    // and both stances: exactly one left hand, and with a shield exactly one
+    // shield with that hand ON ITS GRIP (never a fist floating beside it); a
+    // two-hander's left hand on the haft a span up from the right. And
+    // NOTHING THE EYE SEES CROSSES THE NEAR PLANE: every edge of every part
+    // that passes the hands' 0.05 near plane does so outside the picture,
+    // and the held thing's far end is inside the frame at rest.
+    SceneDescription meshes;
+    putViewmodelMeshes(meshes);
+    const float nearPlane = 0.05F;
+    const float tanHalf = std::tan(kViewmodelFovyDegrees * 0.5F * 3.14159265358979323846F / 180.0F);
     for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
         const auto kind = static_cast<ViewmodelKind>(k);
         for (const ViewmodelShield with :
              {ViewmodelShield::None, ViewmodelShield::Buckler, ViewmodelShield::RoundShield}) {
-            for (const ViewmodelState state : {ViewmodelState::Idle, ViewmodelState::Charging,
-                                               ViewmodelState::SwingHard, ViewmodelState::Block}) {
-                ViewmodelPose p;
-                p.state = state;
-                p.stateSteps = 4;
-                p.chargeSteps = 8;
-                ViewmodelInstance h;
-                poseViewmodel(h, kind, p, Rgba8{}, with);
-                INFO(viewmodelKindName(kind), " shield ", static_cast<int>(with), " state ",
-                     static_cast<int>(state));
-                std::size_t leftThings = 0;
-                for (const ViewmodelPart& part : h.parts) {
-                    leftThings += (isViewmodelShieldMeshId(part.meshId) ||
-                                   part.meshId == viewmodelMeshId(kind, ViewmodelPartId::LeftFist))
-                                      ? 1U
-                                      : 0U;
-                }
-                CHECK(leftThings == 1U);
-                CHECK((partOf(h, ViewmodelPartId::LeftFist) == nullptr) == (with != ViewmodelShield::None));
-                const ViewmodelPart* r = partOf(h, ViewmodelPartId::RightFist);
-                const ViewmodelPart* l = partOf(h, ViewmodelPartId::LeftFist);
-                REQUIRE(r != nullptr);
-                if (viewmodelTwoHanded(kind) && l != nullptr) {
-                    const float ex = l->position.x - r->position.x;
-                    const float ey = l->position.y - r->position.y;
-                    const float ez = l->position.z - r->position.z;
-                    CHECK(std::sqrt(ex * ex + ey * ey + ez * ez) == doctest::Approx(0.24F).epsilon(0.01));
+            for (std::size_t st = 0; st < render::kViewmodelStateCount; ++st) {
+                const auto state = static_cast<ViewmodelState>(static_cast<std::uint8_t>(st));
+                for (const std::int32_t steps : {0, 4, 9, 16}) {
+                    for (const bool handsUp : {true, false}) {
+                        ViewmodelPose p;
+                        p.state = state;
+                        p.stateSteps = steps;
+                        p.chargeSteps = state == ViewmodelState::ChargedHard ? kViewmodelHardHoldSteps : steps;
+                        p.swingSeq = 1;
+                        p.handsUp = handsUp;
+                        ViewmodelDress gloved;
+                        gloved.gloved = true;
+                        ViewmodelInstance h;
+                        poseViewmodel(h, kind, p, Rgba8{}, with, kViewmodelHardHoldSteps, gloved);
+                        INFO(viewmodelKindName(kind), " shield ", static_cast<int>(with), " state ",
+                             static_cast<int>(state), " steps ", steps, " up ", handsUp);
+                        std::size_t lefts = 0;
+                        std::size_t shields = 0;
+                        for (const ViewmodelPart& part : h.parts) {
+                            lefts += part.meshId == viewmodelMeshId(kind, ViewmodelPartId::LeftFist) ? 1U : 0U;
+                            shields += isViewmodelShieldMeshId(part.meshId) ? 1U : 0U;
+                        }
+                        CHECK(lefts == 1U);
+                        CHECK(shields == (with == ViewmodelShield::None ? 0U : 1U));
+                        const ViewmodelPart* r = partOf(h, ViewmodelPartId::RightFist);
+                        const ViewmodelPart* l = partOf(h, ViewmodelPartId::LeftFist);
+                        REQUIRE(r != nullptr);
+                        REQUIRE(l != nullptr);
+                        if (const ViewmodelPart* s = shieldOf(h)) {
+                            const Vec3 g = placed(*s, kViewmodelShieldGrip);
+                            CHECK(std::fabs(l->position.x - g.x) + std::fabs(l->position.y - g.y) +
+                                      std::fabs(l->position.z - g.z) < 1e-3F);
+                        } else if (viewmodelTwoHanded(kind) && state != ViewmodelState::Cast) {
+                            const float ex = l->position.x - r->position.x;
+                            const float ey = l->position.y - r->position.y;
+                            const float ez = l->position.z - r->position.z;
+                            CHECK(std::sqrt(ex * ex + ey * ey + ez * ez) == doctest::Approx(0.24F).epsilon(0.01));
+                        }
+                        int cut = 0;
+                        for (const ViewmodelPart& part : h.parts) {
+                            const MeshData* mesh = meshes.findMesh(part.meshId);
+                            REQUIRE(mesh != nullptr);
+                            if (part.meshId == viewmodelMeshId(kind, ViewmodelPartId::LeftArm) ||
+                                part.meshId == viewmodelMeshId(kind, ViewmodelPartId::RightArm)) {
+                                // The sleeve's far end is never in the picture.
+                                const Vec3 end = placed(part, Vec3{0.0F, 0.0F, 1.20F});
+                                const Ndc at = projected(end);
+                                CHECK((end.z > -nearPlane || std::fabs(at.x) > 1.0F || std::fabs(at.y) > 1.0F));
+                            }
+                            for (std::size_t t = 0; t + 2 < mesh->indices.size(); t += 3) {
+                                Vec3 corner[3];
+                                for (std::size_t c = 0; c < 3; ++c) {
+                                    const std::size_t v = mesh->indices[t + c];
+                                    corner[c] = placed(part, Vec3{mesh->positions[v * 3], mesh->positions[v * 3 + 1],
+                                                                  mesh->positions[v * 3 + 2]});
+                                    CHECK(corner[c].z > -4.0F);
+                                }
+                                for (std::size_t c = 0; c < 3; ++c) {
+                                    const Vec3& a = corner[c];
+                                    const Vec3& b = corner[(c + 1) % 3];
+                                    if ((a.z + nearPlane) * (b.z + nearPlane) >= 0.0F) {
+                                        continue;
+                                    }
+                                    const float f = (-nearPlane - a.z) / (b.z - a.z);
+                                    const float x = a.x + (b.x - a.x) * f;
+                                    const float y = a.y + (b.y - a.y) * f;
+                                    const bool inPicture = std::fabs(y) < nearPlane * tanHalf * 1.2F &&
+                                                           std::fabs(x) < nearPlane * tanHalf * 16.0F / 9.0F * 1.2F;
+                                    cut += inPicture ? 1 : 0;
+                                }
+                            }
+                        }
+                        CHECK(cut == 0);
+                        // AT REST THE HELD THING READS WHOLE: its far end
+                        // (the blade's point, the head) inside the frame.
+                        const ViewmodelPart* weapon = partOf(h, ViewmodelPartId::Weapon);
+                        if (weapon != nullptr && state == ViewmodelState::Idle) {
+                            const MeshData* mesh = meshes.findMesh(weapon->meshId);
+                            REQUIRE(mesh != nullptr);
+                            float farZ = 0.0F;
+                            for (std::size_t v = 2; v < mesh->positions.size(); v += 3) {
+                                farZ = std::min(farZ, mesh->positions[v]);
+                            }
+                            const Ndc tip = projected(placed(*weapon, Vec3{0.0F, 0.0F, farZ}));
+                            CHECK(std::fabs(tip.x) < 0.95F);
+                            CHECK(std::fabs(tip.y) < 0.95F);
+                            // And clear of the reticle: the far end is never
+                            // on it, and the hand is in the right of the frame.
+                            CHECK((std::fabs(tip.x) > 0.12F || std::fabs(tip.y) > 0.35F));
+                            const Ndc hilt = projected(weapon->position);
+                            CHECK(hilt.x > 0.2F);
+                            CHECK(hilt.y > -1.0F);
+                        }
+                    }
                 }
             }
         }

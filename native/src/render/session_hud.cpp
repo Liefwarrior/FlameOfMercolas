@@ -1277,6 +1277,11 @@ void Session::drawFrame(Framebuffer& target) const {
     // capped bark finishes small and never swells (the auditor, on the
     // square windows).
     hud.voiceStepsDown = voiceStepsDownNow();
+    // PHASE 9 ROUND 3: the --sheet=gear look at yourself holds the band off
+    // (SessionConfig::holdVoiceBand) -- it would caption the figure's boots.
+    if (config_.holdVoiceBand) {
+        hud.voiceFade = 0.0F;
+    }
     // INNOVATION SPRINT ITEM #3. See HudState::alertPulse's own header.
     hud.alertPulse = alertPulse_.value();
     hud.caseLabel = std::string_view{caseCache_};

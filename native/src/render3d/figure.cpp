@@ -417,9 +417,12 @@ void buildHead(const Parts& parts, const ActorLook& look, const Rgba8& skin, con
         if (far) {
             break;
         }
-        shapes::block(b, Vec3{sx * 0.036F * k, 1.765F, -0.0965F * k}, Vec3{0.016F, 0.010F, 0.004F}, kEyeWhite);
-        shapes::block(b, Vec3{sx * 0.036F * k, 1.765F, -0.1000F * k}, Vec3{0.008F, 0.008F, 0.003F}, kEyeDark);
-        shapes::block(b, Vec3{sx * 0.037F * k, 1.792F, -0.0990F * k}, Vec3{0.019F, f ? 0.003F : 0.005F, 0.004F},
+        // The eyes OPEN at street range: the white a little taller than it
+        // is dark, the iris most of its height, and a band of skin between
+        // it and the brow -- a brow sat on the eye read as a lid shut.
+        shapes::block(b, Vec3{sx * 0.036F * k, 1.765F, -0.0965F * k}, Vec3{0.016F, 0.012F, 0.004F}, kEyeWhite);
+        shapes::block(b, Vec3{sx * 0.034F * k, 1.765F, -0.1000F * k}, Vec3{0.009F, 0.009F, 0.003F}, kEyeDark);
+        shapes::block(b, Vec3{sx * 0.037F * k, 1.795F, -0.0985F * k}, Vec3{0.019F, f ? 0.0028F : 0.0038F, 0.004F},
                       shapes::shaded(hair, 0.9F));
     }
     // The hair: a shell over the skull, cut by style; none under cloth or iron.
@@ -467,12 +470,14 @@ void buildHead(const Parts& parts, const ActorLook& look, const Rgba8& skin, con
             break;
         }
         case HeadGear::Helmet:
+            // The pot sits ON the head, its brim over the brows and the eyes
+            // clear under it; the nasal runs down between them.
             loftLod(far, b,
-                 {ring(1.755F, 0.122F, 0.132F, kIron), ring(1.772F, 0.122F, 0.132F, kIron),
-                  ring(1.772F, 0.102F, 0.114F, kIron), ring(1.830F, 0.098F, 0.110F, kIron),
-                  ring(1.890F, 0.068F, 0.078F, kIron), ring(1.930F, 0.018F, 0.022F, kIron)},
+                 {ring(1.801F, 0.122F, 0.132F, kIron), ring(1.816F, 0.122F, 0.132F, kIron),
+                  ring(1.816F, 0.102F, 0.114F, kIron), ring(1.870F, 0.098F, 0.110F, kIron),
+                  ring(1.930F, 0.068F, 0.078F, kIron), ring(1.968F, 0.018F, 0.022F, kIron)},
                  bs);
-            shapes::block(b, Vec3{0.0F, 1.735F, -0.112F}, Vec3{0.008F, 0.042F, 0.006F}, shapes::shaded(kIron, 0.9F));
+            shapes::block(b, Vec3{0.0F, 1.772F, -0.112F}, Vec3{0.008F, 0.032F, 0.006F}, shapes::shaded(kIron, 0.9F));
             break;
         case HeadGear::Hood:
             loftLod(far, b,
@@ -494,9 +499,9 @@ void buildHead(const Parts& parts, const ActorLook& look, const Rgba8& skin, con
         case HeadGear::KnitCap: {
             const Rgba8 wool = shapes::shaded(coat, 0.85F);
             loftLod(far, b,
-                 {ring(1.770F, 0.100F, 0.112F, shapes::shaded(wool, 0.75F)), ring(1.800F, 0.102F, 0.113F, shapes::shaded(wool, 0.75F)),
-                  ring(1.800F, 0.102F, 0.113F, wool), ring(1.845F, 0.094F, 0.106F, wool),
-                  ring(1.895F, 0.066F, 0.080F, wool), ring(1.920F, 0.026F, 0.032F, wool)},
+                 {ring(1.800F, 0.100F, 0.112F, shapes::shaded(wool, 0.75F)), ring(1.826F, 0.100F, 0.112F, shapes::shaded(wool, 0.75F)),
+                  ring(1.826F, 0.098F, 0.110F, wool), ring(1.862F, 0.092F, 0.104F, wool),
+                  ring(1.905F, 0.066F, 0.080F, wool), ring(1.928F, 0.026F, 0.032F, wool)},
                  bs);
             break;
         }
@@ -878,6 +883,70 @@ void buildJack(const Parts& parts, const ActorLook& look, const Dims& d, GearBod
             }
         }
     }
+
+    // THE SKIRT: a jack is worn to the top of the thigh, not cut off at the
+    // belt with the tunic's hem hanging out under it. A second shell on the
+    // PELVIS (it moves with the hips, as the upper shell moves with the
+    // chest), from the thigh to just under the upper shell's trim, by the
+    // same rule: a ring at every height the pelvis has one, each proud of
+    // the widest thing there -- the hips, the belt, a coat's skirt top, an
+    // apron, and the thighs' own tops. The belt pouch it covers is hung
+    // again outside it.
+    std::vector<std::vector<Section>> hips;
+    hips.push_back({{0.770F, d.hipRx * 0.92F, d.hipRz * 0.95F},
+                    {0.800F, d.hipRx * 0.92F, d.hipRz * 0.95F},
+                    {0.920F, d.hipRx, d.hipRz},
+                    {1.000F, d.waistRx * 1.02F, d.waistRz + 0.004F},
+                    {1.004F, d.waistRx * 1.04F, d.waistRz + 0.010F},
+                    {1.046F, d.waistRx * 1.04F, d.waistRz + 0.010F}});
+    // A thigh's circle inside the ring: out to its side, and the ring's
+    // depth over it where it sits off the middle.
+    hips.push_back({{0.770F, d.hipX + d.thighR, d.thighR * 1.18F},
+                    {0.950F, d.hipX + d.thighR * 0.96F, d.thighR * 1.14F}});
+    if (style == CoatStyle::Coat || style == CoatStyle::Robe) {
+        hips.push_back({{0.78F, d.hipRx * 1.18F, d.hipRz * 1.22F + 0.01F},
+                        {1.00F, d.waistRx * 1.08F, d.waistRz * 1.10F}});
+    }
+    if (look.apron != 0U) {
+        const float z = (style == CoatStyle::Coat || style == CoatStyle::Robe) ? d.hipRz * 1.30F : d.hipRz + 0.020F;
+        const float apron = 1.25F * (z + 0.024F);
+        hips.push_back({{0.78F, 0.0F, apron}, {0.96F, 0.0F, apron}});
+    }
+    const auto low = [&hips](float y, float proud, const Rgba8& c) {
+        float rx = 0.0F;
+        float rz = 0.0F;
+        for (const std::vector<Section>& s : hips) {
+            widestAt(s, y, rx, rz);
+        }
+        return ring(y, rx + proud, rz + proud, c);
+    };
+    std::vector<Ring> skirt;
+    // The hem flares a little over the thighs; its edge is the trim.
+    skirt.push_back(low(0.785F, m + 0.010F, trim));
+    skirt.push_back(low(0.805F, m + 0.008F, trim));
+    skirt.push_back(low(0.805F, m + 0.008F, cloth));
+    if (quilted && !far) {
+        skirt.push_back(low(0.860F, m, cloth));
+        skirt.push_back(low(0.860F, m - 0.004F, kQuiltSeam));
+        skirt.push_back(low(0.870F, m - 0.004F, kQuiltSeam));
+        skirt.push_back(low(0.870F, m, cloth));
+    }
+    skirt.push_back(low(0.920F, m, cloth));
+    skirt.push_back(low(0.960F, m, cloth));
+    skirt.push_back(low(1.000F, m, cloth));
+    skirt.push_back(low(1.004F, m, cloth));
+    // Tucked under the upper shell's trim (which starts at 1.012).
+    skirt.push_back(low(1.030F, m * 0.5F, cloth));
+    Builder p = parts.at(FigureBone::Pelvis);
+    shapes::loft(p, skirt, sides, false, false);
+    if (!far) {
+        // The pouch, on the skirt where it hung on the belt.
+        const float px = -d.hipRx * 0.72F;
+        const Ring r = low(0.940F, m, cloth);
+        const float t = std::min(1.0F, std::fabs(px) / (0.70710678F * r.rx));
+        const float pz = -r.rz * (1.0F - 0.29289322F * t);
+        shapes::block(p, Vec3{px, 0.925F, pz - 0.020F}, Vec3{0.034F, 0.034F, 0.020F}, kLeather);
+    }
 }
 
 /// THE GLOVES: the hand's own blocks a few millimetres bigger in leather or
@@ -955,26 +1024,82 @@ void buildBoots(const Parts& parts, const Dims& d, GearFeet feet, int sides, boo
 /// A builder whose local +Y runs from `butt` along `dir` (unit): rings and
 /// blocks are then authored as distance along the haft (y), across it in
 /// the swing plane (x) and across it sideways (z), the viewmodel's own
-/// convention for a held thing.
-[[nodiscard]] Builder haftAt(const Parts& parts, FigureBone bone, const Vec3& butt, const Vec3& dir, float length) {
+/// convention for a held thing. `edge`, when given (unit, square to `dir`),
+/// is where local +X points: the blade's side.
+[[nodiscard]] Builder haftAt(const Parts& parts, FigureBone bone, const Vec3& butt, const Vec3& dir, float length,
+                             const Vec3* edge = nullptr) {
     Builder b = parts.at(bone);
     float unused = 0.0F;
+    // alongAxis puts local X along cross(ref, axis); cross(axis, edge) as the
+    // ref brings it back to the edge.
+    const Vec3 ref = edge != nullptr ? Vec3{dir.y * edge->z - dir.z * edge->y, dir.z * edge->x - dir.x * edge->z,
+                                            dir.x * edge->y - dir.y * edge->x}
+                                     : Vec3{1.0F, 0.0F, 0.0F};
     b.xf = shapes::alongAxis(butt, Vec3{butt.x + dir.x * length, butt.y + dir.y * length, butt.z + dir.z * length},
-                             Vec3{1.0F, 0.0F, 0.0F}, unused);
+                             ref, unused);
     return b;
 }
 
-/// THE PROP IN THE RIGHT HAND. The grip is in the closed fingers of the
-/// hanging hand; a one-handed thing leaves it forward and down at 45
-/// degrees (the idle's bent arm brings it up toward the level, the punch's
-/// swing over the shoulder), a two-handed one is carried by the top of the
-/// haft with its head down by the right foot, and the boat hook stands like
-/// a staff. Wood, iron and steel; nothing is art.
+// THE HELD ROTATIONS. The world rotation (row-major, the torso square) of the
+// bone a held thing is weighted to, in its stance (the animation section's
+// stance arms, to four places). A thing authored as "forward and down in the
+// world" is put into the bone's rest frame through it, so when the stance
+// poses the arm the thing lands as authored. Literals, not sines: a kit mesh
+// is hashed, and its bytes are the same on every machine.
+constexpr float kHeldOneHand[9] = {0.9634F, 0.2033F, -0.1747F, -0.2651F, 0.8191F, -0.5088F, 0.0397F, 0.5365F, 0.8430F};
+constexpr float kHeldStaff[9] = {0.9308F, 0.1323F, -0.3406F, -0.1909F, 0.9709F, -0.1446F, 0.3116F, 0.1996F, 0.9290F};
+constexpr float kHeldTwoHand[9] = {0.5761F, 0.4705F, -0.6684F, -0.7003F, 0.7058F, -0.1067F, 0.4215F, 0.5296F, 0.7361F};
+constexpr float kHeldShield[9] = {0.4046F, -0.8216F, -0.4016F, -0.2919F, 0.3001F, -0.9081F, 0.8666F, 0.4847F, -0.1184F};
+constexpr float kHeldBuckler[9] = {0.9113F, -0.1650F, 0.3771F, 0.3780F, 0.6980F, -0.6082F, -0.1629F, 0.6968F, 0.6985F};
+/// The two-hander's grips, left fist less right fist, less the shoulders'
+/// own span (2 x shoulderX along X): the arms' part, the same for every build.
+constexpr Vec3 kTwoHandGrips{0.2795F, 0.3168F, -0.1374F};
+
+/// A world direction into the rest frame of a bone posed by `m`.
+[[nodiscard]] Vec3 intoRest(const float* m, const Vec3& w) noexcept {
+    return Vec3{m[0] * w.x + m[3] * w.y + m[6] * w.z, m[1] * w.x + m[4] * w.y + m[7] * w.z,
+                m[2] * w.x + m[5] * w.y + m[8] * w.z};
+}
+
+[[nodiscard]] Vec3 unitOf(const Vec3& v) noexcept {
+    const float l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    return l > 1e-6F ? Vec3{v.x / l, v.y / l, v.z / l} : Vec3{0.0F, 1.0F, 0.0F};
+}
+
+/// `v` with its part along unit `d` taken out, made unit: square to `d`.
+[[nodiscard]] Vec3 squareTo(const Vec3& v, const Vec3& d) noexcept {
+    const float k = v.x * d.x + v.y * d.y + v.z * d.z;
+    return unitOf(Vec3{v.x - d.x * k, v.y - d.y * k, v.z - d.z * k});
+}
+
+[[nodiscard]] Vec3 plus(const Vec3& a, const Vec3& b, float k = 1.0F) noexcept {
+    return Vec3{a.x + b.x * k, a.y + b.y * k, a.z + b.z * k};
+}
+
+/// THE PROP IN THE RIGHT HAND. The grip is in the closed fingers; the
+/// direction is authored as the STANCE carries it (figureStanceOf) and put
+/// into the hand's rest frame through the held rotation: a one-hander
+/// forward and down from a low-ready fist, its edge to the ground; a
+/// two-hander rising across the body from the right hip through the left
+/// fist, its blade to the front; the boat hook stood up like a staff, its
+/// butt by the foot and the hook forward. (The far kit is drawn at rest and
+/// the arm hangs there: a one-hander hangs by the leg.) Wood, iron and
+/// steel; nothing is art.
 void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool far) {
     const Vec3 grip{d.shoulderX, 0.880F, -0.006F};
-    const Vec3 hang{0.0F, -0.70710678F, -0.70710678F};
-    const Vec3 carry{0.0F, -0.93969262F, -0.34202014F};
-    const Vec3 staff{0.0F, 0.93969262F, -0.34202014F};
+    // The one-hander: forward, down and a touch across the body.
+    const Vec3 lowWorld = unitOf(Vec3{-0.32F, -0.32F, -0.89F});
+    const Vec3 hang = intoRest(kHeldOneHand, lowWorld);
+    const Vec3 hangEdge = intoRest(kHeldOneHand, squareTo(Vec3{0.0F, -1.0F, 0.0F}, lowWorld));
+    // The two-hander: from the right fist through the left, whatever the
+    // shoulders' span.
+    const Vec3 acrossWorld = unitOf(Vec3{kTwoHandGrips.x - 2.0F * d.shoulderX, kTwoHandGrips.y, kTwoHandGrips.z});
+    const Vec3 carry = intoRest(kHeldTwoHand, acrossWorld);
+    const Vec3 carryEdge = intoRest(kHeldTwoHand, squareTo(Vec3{0.0F, 0.0F, -1.0F}, acrossWorld));
+    // The staff: all but upright, the head a little forward and out.
+    const Vec3 upWorld = unitOf(Vec3{0.05F, 1.0F, -0.12F});
+    const Vec3 staff = intoRest(kHeldStaff, upWorld);
+    const Vec3 staffEdge = intoRest(kHeldStaff, squareTo(Vec3{0.0F, 0.0F, 1.0F}, upWorld));
     const Rgba8 wrap = shapes::shaded(kWood, 0.55F);
     const Rgba8 darkWood = shapes::shaded(kWood, 0.82F);
     const Rgba8 edge = shapes::shaded(kSteel, 1.08F);
@@ -986,7 +1111,7 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
         case GearProp::None:
             return;
         case GearProp::Cudgel: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.56F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.56F, &hangEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.012F, 0.020F, 0.020F, kIron),
                           ring(0.012F, 0.017F, 0.017F, wrap), ring(0.14F, 0.017F, 0.017F, wrap),
@@ -996,7 +1121,7 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             return;
         }
         case GearProp::Evictor: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.58F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.58F, &hangEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.012F, 0.020F, 0.020F, kIron),
                           ring(0.012F, 0.017F, 0.017F, wrap), ring(0.15F, 0.017F, 0.017F, wrap),
@@ -1009,7 +1134,7 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
         }
         case GearProp::Bottle: {
             // Held by the neck, the body of it hanging forward.
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.02F), hang, 0.28F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.02F), hang, 0.28F, &hangEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.010F, 0.010F, kLeather), ring(0.03F, 0.011F, 0.011F, kGlass),
                           ring(0.08F, 0.013F, 0.013F, kGlass), ring(0.12F, 0.034F, 0.034F, kGlass),
@@ -1019,7 +1144,7 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             return;
         }
         case GearProp::Knife: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.04F), hang, 0.25F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.04F), hang, 0.25F, &hangEdge);
             shapes::loft(b, {ring(0.0F, 0.012F, 0.012F, kWood), ring(0.10F, 0.013F, 0.013F, kWood)}, sides);
             shapes::block(b, Vec3{0.0F, 0.105F, 0.0F}, Vec3{0.020F, 0.005F, 0.008F}, kIron);
             shapes::loft(b,
@@ -1029,7 +1154,7 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             return;
         }
         case GearProp::Dagger: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.05F), hang, 0.33F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.05F), hang, 0.33F, &hangEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.013F, 0.013F, kIron), ring(0.012F, 0.016F, 0.016F, kIron),
                           ring(0.012F, 0.012F, 0.012F, wrap), ring(0.11F, 0.012F, 0.012F, wrap)},
@@ -1042,7 +1167,7 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             return;
         }
         case GearProp::Cutlass: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.07F), hang, 0.75F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.07F), hang, 0.75F, &hangEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.014F, 0.019F, 0.019F, kIron),
                           ring(0.014F, 0.014F, 0.014F, wrap), ring(0.12F, 0.015F, 0.015F, wrap)},
@@ -1064,21 +1189,22 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             return;
         }
         case GearProp::BoatHook: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(staff, 0.55F), staff, 1.50F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(staff, 0.91F), staff, 2.00F, &staffEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.03F, 0.018F, 0.018F, kWood),
-                          ring(1.42F, 0.018F, 0.018F, kWood), ring(1.42F, 0.020F, 0.020F, kIron),
-                          ring(1.50F, 0.014F, 0.014F, kIron)},
+                          ring(1.92F, 0.018F, 0.018F, kWood), ring(1.92F, 0.020F, 0.020F, kIron),
+                          ring(2.00F, 0.014F, 0.014F, kIron)},
                          sides);
-            // The hook (forward, which is this frame's -X), and the spike.
-            shapes::block(b, Vec3{-0.050F, 1.44F, 0.0F}, Vec3{0.045F, 0.010F, 0.008F}, kIron);
-            shapes::block(b, Vec3{-0.088F, 1.47F, 0.0F}, Vec3{0.008F, 0.030F, 0.008F}, kIron);
-            shapes::block(b, Vec3{0.0F, 1.53F, 0.0F}, Vec3{0.008F, 0.030F, 0.008F}, kIron);
+            // The hook (forward, which is this frame's -X), and the spike: a
+            // pole taller than the man who stands it, its butt by his foot.
+            shapes::block(b, Vec3{-0.050F, 1.94F, 0.0F}, Vec3{0.045F, 0.010F, 0.008F}, kIron);
+            shapes::block(b, Vec3{-0.088F, 1.97F, 0.0F}, Vec3{0.008F, 0.030F, 0.008F}, kIron);
+            shapes::block(b, Vec3{0.0F, 2.03F, 0.0F}, Vec3{0.008F, 0.030F, 0.008F}, kIron);
             return;
         }
         case GearProp::Hatchet: {
             // The cleaver head: an iron eye, a broad blade forward, a poll.
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.05F), hang, 0.47F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.05F), hang, 0.47F, &hangEdge);
             shapes::loft(b, {ring(0.0F, 0.017F, 0.017F, kWood), ring(0.40F, 0.020F, 0.020F, kWood),
                              ring(0.47F, 0.019F, 0.019F, darkWood)},
                          sides);
@@ -1091,7 +1217,7 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             return;
         }
         case GearProp::Mace: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.57F);
+            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.57F, &hangEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.014F, 0.019F, 0.019F, kIron),
                           ring(0.014F, 0.016F, 0.016F, wrap), ring(0.15F, 0.016F, 0.016F, wrap),
@@ -1114,8 +1240,8 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             return;
         }
         case GearProp::Maul: {
-            // Carried by the top of the haft, the head down by the foot.
-            Builder b = haftAt(parts, FigureBone::HandR, from(carry, 0.08F), carry, 0.86F);
+            // Across the body in both fists, the head up by the left shoulder.
+            Builder b = haftAt(parts, FigureBone::HandR, from(carry, 0.08F), carry, 0.86F, &carryEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.02F, 0.021F, 0.021F, kWood),
                           ring(0.74F, 0.024F, 0.024F, kWood)},
@@ -1130,8 +1256,8 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             return;
         }
         case GearProp::BoardingAxe: {
-            // The same carry: a bearded blade forward, a spike behind.
-            Builder b = haftAt(parts, FigureBone::HandR, from(carry, 0.08F), carry, 0.88F);
+            // The same carry: a bearded blade to the front, a spike behind.
+            Builder b = haftAt(parts, FigureBone::HandR, from(carry, 0.08F), carry, 0.88F, &carryEdge);
             shapes::loft(b,
                          {ring(0.0F, 0.018F, 0.018F, kIron), ring(0.02F, 0.019F, 0.019F, kWood),
                           ring(0.84F, 0.021F, 0.021F, kWood), ring(0.88F, 0.020F, 0.020F, darkWood)},
@@ -1148,26 +1274,56 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
 }
 
 /// THE SHIELD ON THE LEFT ARM: a round shield strapped along the forearm, a
-/// buckler gripped in the fist. Both face FORWARD and a little out (a shield
-/// faced square to the side is a line from the front, and the front is where
-/// a body is seen from), standing clear in front of the forearm and the hip,
-/// the boss off the painted face and plank seams across it.
+/// buckler gripped in the fist, both authored as the stance carries them
+/// (the held rotations): the round one with the forearm across the belly
+/// behind it, its face to the front and a little out, the planks upright; the
+/// buckler square in front of the fist by the left hip. The boss stands off
+/// the painted face and the plank seams cross it. (At rest -- the far kit --
+/// the arm hangs and the shield hangs on it at the body's side.)
 void buildShield(const Parts& parts, const Dims& d, GearShield shield, int sides, bool far) {
     if (shield == GearShield::None) {
         return;
     }
     const bool round = shield == GearShield::RoundShield;
     const float r = round ? 0.27F : 0.15F;
-    // The face's outward normal: forward (-Z) and out to the left (-X).
-    const Vec3 axis = round ? Vec3{-0.50F, 0.0F, -0.8660254F} : Vec3{-0.40F, 0.0F, -0.9165151F};
-    const Vec3 c = round ? Vec3{-(d.shoulderX + d.armR + 0.060F), 1.120F, -0.080F}
-                         : Vec3{-(d.shoulderX + 0.050F), 0.900F, -0.070F};
+    const float* held = round ? kHeldShield : kHeldBuckler;
+    const Vec3 up{0.0F, 1.0F, 0.0F};
+    // The face's outward normal in the world, its centre off the bone's joint
+    // in the world, both put into the bone's rest frame.
+    Vec3 normal{};
+    Vec3 offset{};
+    Vec3 joint{};
+    if (round) {
+        // The forearm runs down the bone's -Y; the face is the forward
+        // square to it, the centre a hand's breadth along the forearm from
+        // the elbow, stood off it, and a little below it.
+        const Vec3 fore{-held[1], -held[4], -held[7]};
+        normal = squareTo(unitOf(Vec3{-0.30F, 0.0F, -1.0F}), fore);
+        const Vec3 below = squareTo(up, normal);
+        offset = plus(plus(Vec3{fore.x * 0.15F, fore.y * 0.15F, fore.z * 0.15F}, normal, 0.080F), below, -0.040F);
+        joint = Vec3{-d.shoulderX, kElbowY, 0.0F};
+    } else {
+        // Held by its grip in the closed fingers, the face square ahead.
+        normal = unitOf(Vec3{-0.25F, 0.0F, -0.97F});
+        const Vec3 fist{held[1] * -0.105F + held[2] * -0.006F, held[4] * -0.105F + held[5] * -0.006F,
+                        held[7] * -0.105F + held[8] * -0.006F};
+        offset = plus(fist, normal, 0.045F);
+        joint = Vec3{-d.shoulderX, kWristY, 0.0F};
+    }
+    const Vec3 c = plus(joint, intoRest(held, offset));
+    const Vec3 axis = intoRest(held, normal);
+    // Local X level across the face in the world, so local Z -- the planks'
+    // run -- is upright.
+    const Vec3 across = intoRest(held, unitOf(Vec3{up.y * normal.z - up.z * normal.y, up.z * normal.x - up.x * normal.z,
+                                                   up.x * normal.y - up.y * normal.x}));
+    const Vec3 ref{axis.y * across.z - axis.z * across.y, axis.z * across.x - axis.x * across.z,
+                   axis.x * across.y - axis.y * across.x};
     const float back = round ? 0.022F : 0.012F;
-    const Vec3 origin{c.x - axis.x * back, c.y, c.z - axis.z * back};
-    const Vec3 end{c.x + axis.x * 0.040F, c.y, c.z + axis.z * 0.040F};
+    const Vec3 origin = plus(c, axis, -back);
+    const Vec3 end = plus(c, axis, 0.040F);
     Builder b = parts.at(round ? FigureBone::ForearmL : FigureBone::HandL);
     float unused = 0.0F;
-    b.xf = shapes::alongAxis(origin, end, Vec3{0.0F, 1.0F, 0.0F}, unused);
+    b.xf = shapes::alongAxis(origin, end, ref, unused);
     const Rgba8 rim = round ? kIron : shapes::shaded(kIron, 0.9F);
     const Rgba8 face = round ? kShieldPaint : kSteel;
     const Rgba8 rear = round ? kShieldWood : shapes::shaded(kIron, 0.7F);
@@ -1184,11 +1340,8 @@ void buildShield(const Parts& parts, const Dims& d, GearShield shield, int sides
         }
     }
     if (!far) {
-        // The strap or the grip, from the arm to the shield's back.
-        Builder grip = parts.at(round ? FigureBone::ForearmL : FigureBone::HandL);
-        const Vec3 at = round ? Vec3{-(d.shoulderX + d.armR * 0.5F), 1.12F, -0.085F}
-                              : Vec3{-(d.shoulderX + 0.030F), 0.900F, -0.040F};
-        shapes::block(grip, at, Vec3{0.018F, 0.014F, round ? 0.035F : 0.030F}, kLeather);
+        // The strap or the grip, between the arm and the shield's back.
+        shapes::block(b, Vec3{0.0F, -0.022F, 0.0F}, Vec3{round ? 0.060F : 0.030F, 0.020F, 0.016F}, kLeather);
     }
 }
 
@@ -1306,14 +1459,22 @@ struct Angles {
     at(a, FigureBone::Head).yaw = 0.14F * look;
     at(a, FigureBone::Head).pitch = 0.025F * std::sin(kTwoPi * t * 2.0F + 1.0F) + 0.012F * b;
     at(a, FigureBone::Pelvis).roll = 0.018F * std::sin(kTwoPi * t * 0.5F);
-    at(a, FigureBone::UpperArmL).roll = -0.07F - 0.01F * b;
-    at(a, FigureBone::UpperArmR).roll = 0.07F + 0.01F * b;
-    at(a, FigureBone::UpperArmL).pitch = 0.04F;
-    at(a, FigureBone::UpperArmR).pitch = 0.04F;
-    at(a, FigureBone::ForearmL).pitch = 0.16F;
-    at(a, FigureBone::ForearmR).pitch = 0.16F;
-    at(a, FigureBone::HandL).pitch = 0.08F;
-    at(a, FigureBone::HandR).pitch = 0.08F;
+    // The arms hang RELAXED, not held out: the upper arm all but plumb from
+    // the shoulder, the elbow soft and the forearm turned in so the hand
+    // falls by the front of the thigh, the palm to the leg. (Rolled out and
+    // straight, the old idle stood a street of mannequins in an A.)
+    at(a, FigureBone::UpperArmL).roll = -0.035F - 0.008F * b;
+    at(a, FigureBone::UpperArmR).roll = 0.035F + 0.008F * b;
+    at(a, FigureBone::UpperArmL).pitch = 0.03F;
+    at(a, FigureBone::UpperArmR).pitch = 0.03F;
+    at(a, FigureBone::ForearmL).pitch = 0.30F;
+    at(a, FigureBone::ForearmR).pitch = 0.30F;
+    at(a, FigureBone::ForearmL).roll = 0.07F;
+    at(a, FigureBone::ForearmR).roll = -0.07F;
+    at(a, FigureBone::HandL).pitch = 0.10F;
+    at(a, FigureBone::HandR).pitch = 0.10F;
+    at(a, FigureBone::HandL).yaw = 0.70F;
+    at(a, FigureBone::HandR).yaw = -0.70F;
     at(a, FigureBone::ThighL).pitch = 0.02F;
     at(a, FigureBone::ThighR).pitch = -0.02F;
     return a;
@@ -1348,8 +1509,56 @@ struct Angles {
     return a;
 }
 
+struct ArmSet {
+    Local upper;
+    Local fore;
+    Local hand;
+};
+
+void setArm(Angles& a, bool right, const ArmSet& s) noexcept {
+    at(a, right ? FigureBone::UpperArmR : FigureBone::UpperArmL) = s.upper;
+    at(a, right ? FigureBone::ForearmR : FigureBone::ForearmL) = s.fore;
+    at(a, right ? FigureBone::HandR : FigureBone::HandL) = s.hand;
+}
+
+/// The other side's arm, mirrored across the body: pitch kept, yaw and roll
+/// turned the other way.
+[[nodiscard]] Local mirrored(const Local& l) noexcept {
+    Local m = l;
+    m.yaw = -l.yaw;
+    m.roll = -l.roll;
+    return m;
+}
+
+/// THE FIGHTER'S ARMS, as a boxer holds them: the elbows down by the ribs
+/// and outside them, the forearms up, the fists together in front of the
+/// chin. (The old guard rolled the upper arms IN, which buried them in the
+/// chest and threw the up-turned forearms OUT beside the head: a pair of
+/// fists floating by the ears with nothing joining them to the shoulders.)
+/// Authored for the LEFT arm; the right is its mirror.
+constexpr ArmSet kGuardLeft{{0.63F, -0.40F, -0.16F}, {1.83F, -0.12F, 0.05F}, {0.0F, 0.0F, 0.0F}};
+/// The block: the same, higher and tighter, the fists before the brow.
+constexpr ArmSet kBlockLeft{{0.81F, -0.30F, -0.17F}, {1.68F, -0.30F, 0.31F}, {0.0F, 0.0F, 0.0F}};
+/// The striking arm, authored for the RIGHT: drawn back with the fist by the
+/// cheek, then out straight to the middle at the chin's height.
+constexpr ArmSet kWindRight{{-0.04F, 0.24F, 0.07F}, {2.56F, 0.55F, -0.18F}, {0.0F, 0.0F, 0.0F}};
+constexpr ArmSet kStrikeRight{{1.34F, 0.26F, -0.27F}, {0.15F, 0.01F, -0.07F}, {0.0F, 0.0F, 0.0F}};
+
+[[nodiscard]] ArmSet mirroredArm(const ArmSet& s) noexcept {
+    return ArmSet{mirrored(s.upper), mirrored(s.fore), mirrored(s.hand)};
+}
+
+[[nodiscard]] Local lerpLocal(const Local& a, const Local& b, float t) noexcept {
+    return Local{lerpf(a.pitch, b.pitch, t), lerpf(a.yaw, b.yaw, t), lerpf(a.roll, b.roll, t)};
+}
+
+[[nodiscard]] ArmSet lerpArm(const ArmSet& a, const ArmSet& b, float t) noexcept {
+    return ArmSet{lerpLocal(a.upper, b.upper, t), lerpLocal(a.fore, b.fore, t), lerpLocal(a.hand, b.hand, t)};
+}
+
 /// One punch, `side` +1 for the right hand and -1 for the left, looping: the
-/// wind-up, the strike, the hold, the return to guard.
+/// wind-up, the strike, the hold, the return to guard. The arm is one chain
+/// throughout -- shoulder, elbow, fist -- moved between three held shapes.
 [[nodiscard]] Angles punchAngles(float t, float side) noexcept {
     Angles a;
     float wind = 0.0F;
@@ -1365,20 +1574,18 @@ struct Angles {
     } else {
         ext = 1.0F - smooth01((t - 0.55F) / 0.45F);
     }
-    const float guard = std::max(0.0F, 1.0F - ext - wind);
-    const FigureBone upS = side > 0.0F ? FigureBone::UpperArmR : FigureBone::UpperArmL;
-    const FigureBone foreS = side > 0.0F ? FigureBone::ForearmR : FigureBone::ForearmL;
-    const FigureBone upG = side > 0.0F ? FigureBone::UpperArmL : FigureBone::UpperArmR;
-    const FigureBone foreG = side > 0.0F ? FigureBone::ForearmL : FigureBone::ForearmR;
-    at(a, upS).pitch = 0.65F * guard - 0.55F * wind + 1.45F * ext;
-    at(a, foreS).pitch = 1.75F * guard + 1.95F * wind + 0.18F * ext;
-    at(a, upS).roll = side * (0.10F * guard + 0.15F * wind) * -1.0F;
-    at(a, upG).pitch = 0.75F;
-    at(a, foreG).pitch = 1.85F;
-    at(a, upG).roll = side * 0.28F;
-    at(a, FigureBone::Torso).yaw = side * (0.55F * ext - 0.28F * wind);
-    at(a, FigureBone::Pelvis).yaw = side * (0.22F * ext - 0.10F * wind);
-    at(a, FigureBone::Head).yaw = -side * (0.30F * ext - 0.15F * wind);
+    const bool right = side > 0.0F;
+    const ArmSet guardRight = mirroredArm(kGuardLeft);
+    // The striking arm: guard -> drawn back -> out, all on the right's
+    // shapes, mirrored for a left.
+    ArmSet strike = lerpArm(guardRight, kWindRight, wind);
+    strike = lerpArm(strike, kStrikeRight, ext);
+    setArm(a, right, right ? strike : mirroredArm(strike));
+    // The other arm keeps its guard.
+    setArm(a, !right, right ? kGuardLeft : guardRight);
+    at(a, FigureBone::Torso).yaw = side * (0.35F * ext - 0.22F * wind);
+    at(a, FigureBone::Pelvis).yaw = side * (0.18F * ext - 0.08F * wind);
+    at(a, FigureBone::Head).yaw = -side * (0.22F * ext - 0.12F * wind);
     at(a, FigureBone::Torso).pitch = -0.10F;
     at(a, FigureBone::Head).pitch = 0.10F;
     // The stance: the off foot forward, knees soft.
@@ -1395,12 +1602,10 @@ struct Angles {
 [[nodiscard]] Angles blockAngles(float t) noexcept {
     Angles a;
     const float tremor = 0.02F * std::sin(kTwoPi * t * 3.0F);
-    at(a, FigureBone::UpperArmL).pitch = 0.95F + tremor;
-    at(a, FigureBone::UpperArmR).pitch = 0.95F - tremor;
-    at(a, FigureBone::UpperArmL).roll = 0.38F;
-    at(a, FigureBone::UpperArmR).roll = -0.38F;
-    at(a, FigureBone::ForearmL).pitch = 2.10F;
-    at(a, FigureBone::ForearmR).pitch = 2.10F;
+    setArm(a, false, kBlockLeft);
+    setArm(a, true, mirroredArm(kBlockLeft));
+    at(a, FigureBone::UpperArmL).pitch += tremor;
+    at(a, FigureBone::UpperArmR).pitch -= tremor;
     at(a, FigureBone::Torso).pitch = -0.16F;
     at(a, FigureBone::Head).pitch = 0.14F;
     at(a, FigureBone::ThighL).pitch = 0.20F;
@@ -1492,6 +1697,64 @@ struct Angles {
     return a;
 }
 
+/// THE STANCE ARMS: shoulder, elbow and wrist of an arm that is holding
+/// something. The kit's held rotations (kHeld*, the kit section above) are
+/// these arms' world rotations with the torso square; a change here is a
+/// change there, and test_gear_look's posed checks say which one drifted.
+/// A one-hander at a LOOSE LOW READY: the elbow bent by the hip, the forearm
+/// forward and a touch in, the wrist easy, the weapon forward and down.
+constexpr ArmSet kOneHandArm{{0.12F, 0.0F, 0.05F}, {0.78F, 0.25F, 0.0F}, {-0.30F, -0.45F, 0.0F}};
+/// A boat hook stood like a staff: the hand by the hip, a little forward.
+constexpr ArmSet kStaffArm{{0.08F, 0.0F, 0.07F}, {0.50F, 0.10F, 0.0F}, {-0.40F, -0.50F, 0.0F}};
+/// A two-hander ACROSS THE BODY: the right fist low by the right hip on the
+/// butt of the haft, the left higher up it in front of the left breast, the
+/// head up by the left shoulder.
+constexpr ArmSet kTwoHandRight{{0.07F, 0.01F, 0.03F}, {0.70F, 0.27F, -0.23F}, {-0.20F, -1.00F, 0.0F}};
+constexpr ArmSet kTwoHandLeft{{0.41F, 0.30F, -0.20F}, {1.40F, -0.95F, 0.13F}, {0.07F, -0.47F, 0.0F}};
+/// A round shield on the left forearm, the forearm across the belly from a
+/// forward elbow, so the shield's face is to the front at the waist.
+constexpr ArmSet kShieldArm{{0.29F, 0.0F, -0.08F}, {1.20F, -1.13F, 0.0F}, {0.10F, 0.30F, 0.0F}};
+/// A buckler in the left fist, held by its grip in front of the left hip.
+constexpr ArmSet kBucklerArm{{0.14F, 0.0F, -0.06F}, {0.80F, -0.20F, 0.0F}, {-0.15F, 0.60F, 0.0F}};
+
+/// What the stance does to a clip's arms: the idle, the walk and the talk
+/// hold the weapon and the shield where they are carried; the fight, the
+/// flinch and the fall are the clip's own (the weapon rides the fist).
+void applyStance(Angles& a, ActorClip clip, const FigureStance& stance) noexcept {
+    if (stance.bare()) {
+        return;
+    }
+    if (clip != ActorClip::Idle && clip != ActorClip::Walk && clip != ActorClip::Talk) {
+        return;
+    }
+    const bool leftHeld = stance.grip == FigureGrip::TwoHand || stance.guard != FigureGuard::None;
+    if (clip == ActorClip::Talk && stance.grip != FigureGrip::None && !leftHeld) {
+        // The weapon hand stays down; the free hand does the talking.
+        at(a, FigureBone::UpperArmL) = mirrored(at(a, FigureBone::UpperArmR));
+        at(a, FigureBone::ForearmL) = mirrored(at(a, FigureBone::ForearmR));
+        at(a, FigureBone::HandL) = mirrored(at(a, FigureBone::HandR));
+    }
+    switch (stance.grip) {
+        case FigureGrip::OneHand: setArm(a, true, kOneHandArm); break;
+        case FigureGrip::Staff: setArm(a, true, kStaffArm); break;
+        case FigureGrip::TwoHand:
+            setArm(a, true, kTwoHandRight);
+            setArm(a, false, kTwoHandLeft);
+            break;
+        case FigureGrip::None: break;
+    }
+    switch (stance.guard) {
+        case FigureGuard::Shield: setArm(a, false, kShieldArm); break;
+        case FigureGuard::Buckler: setArm(a, false, kBucklerArm); break;
+        case FigureGuard::None: break;
+    }
+    if (clip == ActorClip::Walk && (stance.grip == FigureGrip::TwoHand || stance.grip == FigureGrip::Staff)) {
+        // A man walking with a maul across him, or a staff, does not twist
+        // his shoulders through the stride.
+        at(a, FigureBone::Torso).yaw *= 0.3F;
+    }
+}
+
 [[nodiscard]] Angles anglesFor(ActorClip clip, std::uint32_t frame, float stride) noexcept {
     const std::uint32_t length = figureClipLength(clip);
     const bool oneShot = actorClipOneShot(clip);
@@ -1547,7 +1810,12 @@ std::uint32_t figureClipLength(ActorClip clip) noexcept {
 }
 
 FigurePose evaluateFigurePose(const Vec3* restJoints, ActorClip clip, std::uint32_t frame) noexcept {
-    return forward(restJoints, anglesFor(clip, frame, restJoints[kFigureBoneCount].x));
+    const FigureStance stance = figureStanceOfFrame(frame);
+    // A bare body's frame is its own, all 32 bits, as it always was.
+    const std::uint32_t at = stance.bare() ? frame : frame & kFigureFrameMask;
+    Angles a = anglesFor(clip, at, restJoints[kFigureBoneCount].x);
+    applyStance(a, clip, stance);
+    return forward(restJoints, a);
 }
 
 FigurePose figureRestPose(const Vec3* restJoints) noexcept { return forward(restJoints, Angles{}); }

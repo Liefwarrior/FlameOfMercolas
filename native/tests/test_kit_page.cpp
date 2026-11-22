@@ -1235,7 +1235,8 @@ TEST_CASE("the pack is WORN then CARRIED, grouped by what a thing is, the worn u
     CHECK(labels[static_cast<std::size_t>(back)].find("COAT  DR 2") != std::string::npos);
     // The headings are not rows to choose: the view says which they are.
     const DialogueViewState view = session.characterPanelView();
-    CHECK(view.headerRows.size() == 4);
+    // WORN, the row of air, CARRIED, CONSUMABLES, GEAR.
+    CHECK(view.headerRows.size() == 5);
     CHECK(std::find(view.headerRows.begin(), view.headerRows.end(), 0) != view.headerRows.end());
     CHECK(labels[static_cast<std::size_t>(head)] == "HEAD      -");
     // CARRIED, then each group that has something, in the enum's order. The
@@ -1243,7 +1244,11 @@ TEST_CASE("the pack is WORN then CARRIED, grouped by what a thing is, the worn u
     const int carried = rowIndexOf(labels, "CARRIED");
     const int consumables = rowIndexOf(labels, "CONSUMABLES");
     const int gear = rowIndexOf(labels, "GEAR");
-    REQUIRE(carried == 1 + static_cast<int>(std::size(sim::kSlotScreenOrder)));
+    // PHASE 9 ROUND 3: a blank heading between the sections -- air, never a
+    // row the cursor rests on -- so CARRIED is one further down.
+    REQUIRE(carried == 2 + static_cast<int>(std::size(sim::kSlotScreenOrder)));
+    CHECK(labels[static_cast<std::size_t>(carried - 1)].empty());
+    CHECK(rows[static_cast<std::size_t>(carried - 1)].kind == Session::PackRow::Kind::Header);
     REQUIRE(consumables > carried);
     REQUIRE(gear > consumables);
     CHECK(rowIndexOf(labels, "WEAPONS") < 0);
@@ -1579,7 +1584,8 @@ TEST_CASE("PHASE 9: the pack's WORN block is the seven slots in the screen's ord
     CHECK(labels[5] == "HANDS     -");
     CHECK(labels[6] == "FEET      -");
     CHECK(labels[7] == "TRINKET   -");
-    CHECK(labels[8] == "CARRIED");
+    CHECK(labels[8].empty());
+    CHECK(labels[9] == "CARRIED");
     // The sheet prints the same seven strings, in the same order.
     session.toggleCharacterPack();
     const std::vector<std::string> sheet = session.characterRows();
@@ -1816,38 +1822,40 @@ TEST_CASE("PHASE 9: the comparison block is drawn on the pane, over the foot") {
 
 TEST_CASE("PHASE 9: the pack's digits count only the rows a digit reaches -- HAND is 1, a heading takes none") {
     // A knife and a coat worn, the bread, the ale, the rope and the picks
-    // carried: WORN, the seven slots, CARRIED, CONSUMABLES, BREAD, ALE, GEAR,
-    // ROPE, PICKS.
+    // carried: WORN, the seven slots, the row of air, CARRIED, CONSUMABLES,
+    // BREAD, ALE, GEAR, ROPE, PICKS.
     Session session = packSession();
     session.toggleCharacterPack();
     const DialogueViewState view = session.characterPanelView();
-    REQUIRE(view.topics.size() == 15);
+    REQUIRE(view.topics.size() == 16);
     const MenuTilePage page =
         menuTilePageFor(view.topics, view.page, view.cursor, 40, view.headerRows);
     REQUIRE(page.rows.size() == view.topics.size());
     CHECK(page.rows[0].key.empty());   // WORN
     CHECK(page.rows[1].key == "1");    // HAND
     CHECK(page.rows[7].key == "7");    // TRINKET
-    CHECK(page.rows[8].key.empty());   // CARRIED
-    CHECK(page.rows[9].key.empty());   // CONSUMABLES
-    CHECK(page.rows[10].key == "8");   // BREAD
-    CHECK(page.rows[11].key == "9");   // ALE
-    CHECK(page.rows[12].key.empty());  // GEAR
-    CHECK(page.rows[13].key.empty());  // ROPE: the next nine
+    CHECK(page.rows[8].key.empty());   // the row of air
+    CHECK(page.rows[8].label.empty());
+    CHECK(page.rows[9].key.empty());   // CARRIED
+    CHECK(page.rows[10].key.empty());  // CONSUMABLES
+    CHECK(page.rows[11].key == "8");   // BREAD
+    CHECK(page.rows[12].key == "9");   // ALE
+    CHECK(page.rows[13].key.empty());  // GEAR
+    CHECK(page.rows[14].key.empty());  // ROPE: the next nine
     // The key lands where its digit is printed.
     session.chooseVisibleTopic(8);
-    CHECK(session.dialogueView().cursor == 11);
+    CHECK(session.dialogueView().cursor == 12);
     CHECK(session.inspectPaneView().title == "ALE");
     session.chooseVisibleTopic(0);
     CHECK(session.dialogueView().cursor == 1);
     // The page key steps to the next nine reachable rows, which start at
     // the rope, and their digits start at 1 again.
     session.nextTopicPage();
-    CHECK(session.dialogueView().cursor == 13);
+    CHECK(session.dialogueView().cursor == 14);
     const DialogueViewState next = session.characterPanelView();
     const MenuTilePage second =
         menuTilePageFor(next.topics, next.page, next.cursor, 40, next.headerRows);
-    CHECK(second.rows[13].key == "1");  // ROPE
-    CHECK(second.rows[14].key == "2");  // PICKS
+    CHECK(second.rows[14].key == "1");  // ROPE
+    CHECK(second.rows[15].key == "2");  // PICKS
     CHECK(second.rows[1].key.empty());
 }

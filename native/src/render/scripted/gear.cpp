@@ -354,12 +354,17 @@ struct TaproomView {
     std::int32_t dy = 0;
     sim::Angle yaw = 0;
     std::int32_t run = 0;
+    /// The bar's middle within kTaproomBarCone of the facing: the counter,
+    /// its shelves and the man behind it stand square behind the figure.
+    bool barBehind = false;
 };
 
 /// How far down the look ray the frame must be clear: the figure stands 3.2
 /// to 4.4 tiles out (render3d's playerFigureSpot), so the ray is read from
 /// the first tile ahead through the fourth.
 constexpr std::int32_t kTaproomClearTiles = 4;
+/// How near (Chebyshev, tiles) the near ray may pass a table's solid cell.
+constexpr std::int32_t kTaproomTableBerth = 2;
 
 /// Whether a point (tile centre, in tiles x2 so the bar's centre is whole)
 /// sits within forty degrees of a facing from a stand -- in the frame's
@@ -371,6 +376,17 @@ constexpr std::int32_t kTaproomClearTiles = 4;
     const std::int64_t dot = vx * dx + vy * dy;
     // cos(40 deg)^2 is 0.587: dot^2 >= 0.587 |v|^2, in hundredths.
     return dot > 0 && dot * dot * 100 >= 59 * (vx * vx + vy * vy);
+}
+
+/// The same test inside twenty-five degrees -- cos(25 deg)^2 is 0.821 -- for
+/// the bar standing square behind the --sheet=gear figure rather than off at
+/// the frame's side.
+[[nodiscard]] bool squarelyAhead(std::int32_t x, std::int32_t y, std::int32_t dx,
+                                 std::int32_t dy, std::int32_t px2, std::int32_t py2) {
+    const std::int64_t vx = static_cast<std::int64_t>(px2) - (2 * x + 1);
+    const std::int64_t vy = static_cast<std::int64_t>(py2) - (2 * y + 1);
+    const std::int64_t dot = vx * dx + vy * dy;
+    return dot > 0 && dot * dot * 100 >= 82 * (vx * vx + vy * vy);
 }
 
 /// Whether something on the ground (a stand's lantern on its barrel, a
@@ -410,8 +426,10 @@ constexpr std::int32_t kTaproomClearTiles = 4;
 /// kTaproomClearTiles ahead must each have standable floor a whole tile to
 /// BOTH sides of the ray (a tile and a half from the ray's centre: no jamb,
 /// no wall, no table edge in the near frame), and nothing on the ground list
-/// on those tiles or on the ray. Longest run first, ties to the northmost,
-/// then westmost stand and N/E/S/W, so the choice is fixed per map; the
+/// on those tiles or on the ray, and no table within kTaproomTableBerth of
+/// the ray. The bar square behind first, then the longest run, ties to the
+/// northmost, then westmost stand and N/E/S/W, so the choice is fixed per
+/// map; the
 /// roster is checked at the hour (bodyOnRay), not here.
 [[nodiscard]] std::vector<TaproomView> taproomViews(const Session& session, bool strict) {
     namespace gull = sim::gull;
@@ -428,6 +446,20 @@ constexpr std::int32_t kTaproomClearTiles = 4;
     const auto open = [&](std::int32_t tx, std::int32_t ty) {
         return gull::insideFootprint(tx, ty) && tiles.standable(tx, ty, band) &&
                !groundAt(tavern, tx, ty, band);
+    };
+    // A table is wider than its one solid cell (taproomTables): its top and
+    // the benches either side of it stand on the open tiles round it, so a
+    // ray that passes within kTaproomTableBerth of one has a table across
+    // the figure's legs (the frame looking north up the middle of the room
+    // had exactly that).
+    const std::vector<gull::TilePos> tables = gull::taproomTables(tiles);
+    const auto nearTable = [&](std::int32_t tx, std::int32_t ty) {
+        for (const gull::TilePos& table : tables) {
+            if (std::max(std::abs(table.x - tx), std::abs(table.y - ty)) <= kTaproomTableBerth) {
+                return true;
+            }
+        }
+        return false;
     };
     std::vector<TaproomView> views;
     for (std::int32_t y = gull::kFootprintY0 + 1; y < gull::kFootprintY1; ++y) {
@@ -457,7 +489,7 @@ constexpr std::int32_t kTaproomClearTiles = 4;
                     const std::int32_t cx = x + dx * k;
                     const std::int32_t cy = y + dy * k;
                     clear = (k == 0 || open(cx, cy)) && open(cx - dy, cy + dx) &&
-                            open(cx + dy, cy - dx);
+                            open(cx + dy, cy - dx) && (k == 0 || !nearTable(cx, cy));
                 }
                 if (!clear) {
                     continue;
@@ -466,11 +498,21 @@ constexpr std::int32_t kTaproomClearTiles = 4;
                     !inViewOf(x, y, dx, dy, hearthX2, hearthY2)) {
                     continue;
                 }
-                views.push_back(TaproomView{x, y, dx, dy, kYaws[f], run});
+                views.push_back(TaproomView{x, y, dx, dy, kYaws[f], run,
+                                            squarelyAhead(x, y, dx, dy, barX2, barY2)});
             }
         }
     }
+    // PHASE 9 ROUND 3: THE BAR BEHIND THE FIGURE FIRST. The longest run alone
+    // chose a look west down the aisle between the shelf wall and the
+    // tables -- the figure in front of a bare partition and a patron cut by
+    // the frame's edge; the room did not read. A view with the counter, its
+    // bottles and the man behind it square behind the figure is the Gull,
+    // so those go first, the longest run still first among each kind.
     std::stable_sort(views.begin(), views.end(), [](const TaproomView& a, const TaproomView& b) {
+        if (a.barBehind != b.barBehind) {
+            return a.barBehind;
+        }
         return a.run > b.run;
     });
     return views;
@@ -511,77 +553,114 @@ constexpr std::int32_t kTaproomClearTiles = 4;
     return false;
 }
 
-/// STANDS A DIAGONAL STEP OFF A BODY AND PUTS HIM ON THE CROSSHAIR: a tile and
-/// two fifths down the look-ray (362 of 256), past the one-handed reach
-/// (gripTiming(OneHanded), 320) and inside the two-handed (416). Each
-/// diagonal neighbour of his tile is tried until one is open ground the
-/// walker reaches; the body is then set on its centre, because an eighth of a
-/// tile of the walker's slop is 45 down the ray and the window is 96 wide.
-/// True when the measured distance is in the window and the swing's own ray
-/// has him (Tavern::playerSightlineTarget, cast at the held grip's reach).
-/// The distance is measured render-side (a square root, legal here and
-/// never written back); the sim's ray decides the swing.
-[[nodiscard]] bool standPastOneHand(Session& session, std::int32_t markId, std::int64_t& along) {
-    const std::int64_t oneHand = sim::gripTiming(sim::WeaponGrip::OneHanded).reachQ8;
-    constexpr std::int32_t kDiagonals[4][2] = {{1, -1}, {-1, 1}, {1, 1}, {-1, -1}};
-    for (const auto& diagonal : kDiagonals) {
-        const sim::Actor* mark = session.tavern().actorById(markId);
-        if (mark == nullptr || !mark->present() || sim::isFloored(mark->activity())) {
-            return false;
-        }
-        const std::int32_t tx = mark->tileX() + diagonal[0];
-        const std::int32_t ty = mark->tileY() + diagonal[1];
-        const std::int32_t band = mark->band();
-        if (!session.tiles().standable(tx, ty, band)) {
-            continue;
-        }
-        walkToGear(session, tx, ty);
-        session.closeConversation();
-        if (session.body().tileX() != tx || session.body().tileY() != ty) {
-            continue;
-        }
-        session.placeBodyAt(tx, ty, band);
-        mark = session.tavern().actorById(markId);
-        if (mark == nullptr) {
-            return false;
-        }
-        facePlayerAndSync(session, mark->x(), mark->y());
-        lookLevel(session);
-        const std::int64_t reach = session.tavern().playerReachQ8();
-        // A man at his post stands within a hair of his tile's centre, not on
-        // it, so the diagonal is 362 give or take. Should that leave him on
-        // the window's edge, the body steps back (or in) along the ray a
-        // movement step at a time -- the same legs, no input but the stick --
-        // re-facing him each time, until he is a thirty-second of a
-        // tile (8 of 256) inside it.
-        constexpr std::int64_t kMargin = sim::kSubOne / 32;
-        for (int nudge = 0; nudge < 24; ++nudge) {
+/// How far a body stands from the eye, down the floor, in Q8 -- measured
+/// render-side (a square root, legal here and never written back); the sim's
+/// own ray decides every swing.
+[[nodiscard]] std::int64_t alongTo(const Session& session, const sim::Actor& mark) {
+    const std::int64_t dx = static_cast<std::int64_t>(mark.x()) - session.body().x();
+    const std::int64_t dy = static_cast<std::int64_t>(mark.y()) - session.body().y();
+    return static_cast<std::int64_t>(
+        std::llround(std::sqrt(static_cast<double>(dx * dx + dy * dy))));
+}
+
+/// STANDS A STEP OFF A BODY AND PUTS HIM ON THE CROSSHAIR at a distance inside
+/// [lo, hi] (Q8, down the look-ray). His eight neighbouring tiles are tried
+/// nearest-to-the-window first (an orthogonal step is 256 out, a diagonal
+/// 362) until one is open ground the walker reaches; the body is then set on
+/// its centre (the walker's eighth of a tile of slop is 45 down the ray), and
+/// stepped back or in along the ray a movement step at a time -- the same
+/// legs, no input but the stick -- re-facing him each time, until he is a
+/// thirty-second of a tile inside the window. True when he is in it and the
+/// swing's own ray has him (Tavern::playerSightlineTarget, cast at the held
+/// grip's reach).
+[[nodiscard]] bool standAtRange(Session& session, std::int32_t markId, std::int64_t lo,
+                                std::int64_t hi, std::int64_t& along) {
+    constexpr std::int32_t kSteps[8][2] = {{1, -1}, {-1, 1}, {1, 1}, {-1, -1},
+                                           {1, 0},  {-1, 0}, {0, 1}, {0, -1}};
+    const std::int64_t mid = (lo + hi) / 2;
+    // Diagonals first when the window's middle is nearer a diagonal's 362
+    // than an orthogonal's 256, and the other way round; the order inside
+    // each kind is the table's, so the choice is fixed per map.
+    const bool diagonalFirst = std::abs(mid - 362) < std::abs(mid - 256);
+    constexpr std::int64_t kMargin = sim::kSubOne / 32;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (std::size_t k = 0; k < 8; ++k) {
+            const bool diagonal = k < 4;
+            if (diagonal != (diagonalFirst == (pass == 0))) {
+                continue;
+            }
+            const sim::Actor* mark = session.tavern().actorById(markId);
+            if (mark == nullptr || !mark->present() || sim::isFloored(mark->activity())) {
+                return false;
+            }
+            const std::int32_t tx = mark->tileX() + kSteps[k][0];
+            const std::int32_t ty = mark->tileY() + kSteps[k][1];
+            const std::int32_t band = mark->band();
+            if (!session.tiles().standable(tx, ty, band)) {
+                continue;
+            }
+            walkToGear(session, tx, ty);
+            session.closeConversation();
+            if (session.body().tileX() != tx || session.body().tileY() != ty) {
+                continue;
+            }
+            session.placeBodyAt(tx, ty, band);
             mark = session.tavern().actorById(markId);
             if (mark == nullptr) {
                 return false;
             }
-            const std::int64_t dx = static_cast<std::int64_t>(mark->x()) - session.body().x();
-            const std::int64_t dy = static_cast<std::int64_t>(mark->y()) - session.body().y();
-            const std::int64_t squared = dx * dx + dy * dy;
-            along = static_cast<std::int64_t>(std::llround(std::sqrt(static_cast<double>(squared))));
-            const bool tooNear = along <= oneHand + kMargin;
-            const bool tooFar = along > reach - kMargin;
-            if (!tooNear && !tooFar) {
-                break;
-            }
-            sim::MoveInput step;
-            step.forward = tooNear ? -1 : 1;
-            step.autoTraverse = false;
-            step.snapVelocity = true;
-            session.step(step);
             facePlayerAndSync(session, mark->x(), mark->y());
-        }
-        if (along > oneHand && along <= reach && session.tavern().playerSightlineTarget()) {
-            return true;
+            lookLevel(session);
+            for (int nudge = 0; nudge < 32; ++nudge) {
+                mark = session.tavern().actorById(markId);
+                if (mark == nullptr) {
+                    return false;
+                }
+                along = alongTo(session, *mark);
+                const bool tooNear = along < lo + kMargin;
+                const bool tooFar = along > hi - kMargin;
+                if (!tooNear && !tooFar) {
+                    break;
+                }
+                sim::MoveInput step;
+                step.forward = tooNear ? -1 : 1;
+                step.autoTraverse = false;
+                step.snapVelocity = true;
+                session.step(step);
+                facePlayerAndSync(session, mark->x(), mark->y());
+            }
+            if (along >= lo && along <= hi && session.tavern().playerSightlineTarget()) {
+                return true;
+            }
         }
     }
     return false;
 }
+
+/// STANDS AT REST IN FRONT OF HIM BEFORE THE BLOW: the capture's at-rest
+/// settle (kCaptureRestSteps, the tutor rows and the place plate eased away)
+/// spent HERE, his face held on the crosshair four times a second, because a
+/// frame shot on the blow (gGearShutterNow) skips the settle after it -- and
+/// "THE GILDED GULL" still up from the walk in read as a frame of arriving,
+/// not of a fight. Then stood again in the window (standAtRange), should he
+/// have shifted his feet. True when he is still in it.
+[[nodiscard]] bool restBeforeTheBlow(Session& session, std::int32_t markId, std::int64_t lo,
+                                     std::int64_t hi, std::int64_t& along) {
+    for (int step = 0; step < kCaptureRestSteps; ++step) {
+        if (step % (sim::kStepsPerSecond / 4) == 0) {
+            if (const sim::Actor* mark = session.tavern().actorById(markId)) {
+                facePlayerAndSync(session, mark->x(), mark->y());
+                continue;
+            }
+        }
+        session.stepMany(sim::MoveInput{}, 1);
+    }
+    return standAtRange(session, markId, lo, hi, along);
+}
+
+/// The fight a loadout is shown in: the reach line's man and his hour.
+constexpr int kFightHour = 14;
+constexpr std::string_view kFoe = "Ox Gullbane";
 
 /// A LOADOUT, worn through the same presses as the line and stood for its
 /// frame: (1) every piece off its stand, (2) every piece on through the
@@ -655,6 +734,30 @@ namespace scripted {
     return 7;
 }
 
+bool gearEndingStagesFight(const std::string& ending) {
+    return isLoadout(ending);
+}
+
+std::int32_t stageGearFight(Session& session) {
+    session.closeConversation();
+    lookLevel(session);
+    session.skipToHour(kFightHour);
+    session.stepMany(sim::MoveInput{}, sim::kStepsPerSecond);
+    const sim::Actor* foe = actorNamed(session, kFoe);
+    if (foe == nullptr) {
+        gGearNote += " foe=none";
+        return -1;
+    }
+    const std::int32_t foeId = foe->id();
+    const std::int64_t reach = session.tavern().playerReachQ8();
+    std::int64_t along = -1;
+    const bool stood = standAtRange(session, foeId, reach * 3 / 4, reach, along) &&
+                       restBeforeTheBlow(session, foeId, reach * 3 / 4, reach, along);
+    gGearNote += " foe=ox at=" + std::to_string(along) + "/" + std::to_string(reach) +
+                 (stood ? "" : " foe-stand=no");
+    return stood ? foeId : -1;
+}
+
 std::string gearHandLine(const Session& session) {
     const sim::Tavern& tavern = session.tavern();
     const sim::ItemDef* held = tavern.heldItem();
@@ -697,12 +800,14 @@ std::string gearWornIds(const Session& session) {
 ///               and ENTER: the maul in both hands, the buckler carried, the
 ///               cursor on the bare OFF-HAND row that says why it is bare
 ///   6. reach    the iron pot on, two in the afternoon, Ox Gullbane at the
-///               door from a diagonal step -- past a one-hander's reach,
-///               inside the maul's -- the reticle lit on him, BEFORE the
-///               swing, so the frame shows the gap
-///   7. dr       the swing across it, and his blow back, turned by what is
-///               worn (the iron among it), stepped one step at a time so the
-///               run stops on ARMOUR TURNS n
+///               door from a step off -- in the far half of the gap between
+///               a fist's or a one-hander's reach (320) and the maul's (416)
+///               -- the reticle lit on him, and the maul thrown across the
+///               gap: the frame is the blow at full stretch, landed only
+///               when the swing found him
+///   7. dr       his blow back, turned by what is worn (the iron among it),
+///               stepped one step at a time so the run stops on ARMOUR
+///               TURNS n with him on the crosshair
 ///
 /// Or a LOADOUT: light, guard, heavy -- taken, worn, and walked back to the
 /// spawn's own tile, band and yaw at nine with the Menu down -- or gull, the
@@ -710,6 +815,7 @@ std::string gearWornIds(const Session& session) {
 [[nodiscard]] int runGearLine(Session& session, const std::string& ending) {
     int landed = 0;
     gGearNote.clear();
+    gGearShutterNow = false;
     const sim::Tavern& tavern = session.tavern();
     if (!tavern.items().loaded() || tavern.items().find(kTwoHander) == nullptr) {
         gGearNote = " items=unloaded";
@@ -823,46 +929,78 @@ std::string gearWornIds(const Session& session) {
     session.closeConversation();
     session.skipToHour(14);
     session.stepMany(sim::MoveInput{}, sim::kStepsPerSecond);
-    const sim::Actor* ox = actorNamed(session, "Ox Gullbane");
+    const sim::Actor* ox = actorNamed(session, kFoe);
     const std::int32_t oxId = ox != nullptr ? ox->id() : -1;
     const std::int32_t turnedBefore = tavern.blowsTurned();
     std::int64_t along = -1;
-    // The beat is the GAP: the maul's reticle lit on him from a step a
-    // one-hander could not swing across. `reach` stops here, before the
-    // blow, so its frame shows the distance and not the clinch after it.
-    const bool reached =
-        oxId >= 0 && wornGear(session, kTwoHander) && standPastOneHand(session, oxId, along);
-    gGearNote += " along=" + std::to_string(along) + "/" +
-                 std::to_string(tavern.playerReachQ8()) + " helm=" + (helmed ? "on" : "off");
+    // The beat is the GAP: the maul landing on him from out where a fist or a
+    // one-hander could not reach. He is stood at the FAR half of the window
+    // (past 320 by half the maul's extra, up to its 416 less a hair), so the
+    // frame has a body at arm's length plus a haft's, and the swing is
+    // thrown across it: `reach` stops on the blow at full stretch, the maul's
+    // head on him.
+    const std::int64_t oneHand = sim::gripTiming(sim::WeaponGrip::OneHanded).reachQ8;
+    const std::int64_t maulReach = tavern.playerReachQ8();
+    const std::int64_t gapLo = oneHand + (maulReach - oneHand) / 2;
+    const bool reached = oxId >= 0 && wornGear(session, kTwoHander) &&
+                         standAtRange(session, oxId, gapLo, maulReach, along) &&
+                         restBeforeTheBlow(session, oxId, gapLo, maulReach, along);
+    gGearNote += " along=" + std::to_string(along) + " fist=" + std::to_string(oneHand) +
+                 " maul=" + std::to_string(maulReach) + " helm=" + (helmed ? "on" : "off");
+    bool fighting = false;
     if (reached) {
+        const sim::Actor* mark = tavern.actorById(oxId);
+        const std::int32_t hpBefore = mark != nullptr ? mark->hp() : 0;
+        session.punch();
+        fighting = inTheFight(session, oxId);
+        mark = tavern.actorById(oxId);
+        const std::int32_t hpAfter = mark != nullptr ? mark->hp() : hpBefore;
+        gGearNote += std::string(" swing=") + (fighting ? "found" : "air") +
+                     " hit=" + (hpAfter < hpBefore ? "yes" : "no") +
+                     " dmg=" + std::to_string(hpBefore - hpAfter);
+        // The blow at full stretch, his own feet where the swing found them.
+        session.stepMany(sim::MoveInput{}, kGearContactSteps);
+        gGearShutterNow = true;
+    }
+    gGearNote += std::string(" fight=") + (fighting ? "yes" : "no");
+    if (reached && fighting) {
         ++landed;  // 6
     }
     if (ending == "reach") {
         return landed;
     }
 
-    // 7. DR. The swing across the gap starts the fight; his blow comes back,
-    // stepped one step at a time.
-    bool fighting = false;
-    if (reached) {
-        session.punch();
-        fighting = inTheFight(session, oxId);
-    }
-    gGearNote += std::string(" fight=") + (fighting ? "yes" : "no");
+    // 7. DR. The swing across the gap started the fight; his blow comes
+    // back, stepped one step at a time.
+    // Re-faced four times a second, so the man throwing the blow is the man
+    // on the crosshair when it lands: the frame is his fist on the iron, not
+    // the wall he stepped past.
+    const std::int32_t hpBefore = tavern.playerHp();
     if (oxId >= 0 && fighting) {
         for (int step = 0;
              step < 20 * sim::kStepsPerSecond && tavern.blowsTurned() == turnedBefore; ++step) {
-            if (step % sim::kStepsPerSecond == 0) {
+            if (step % (sim::kStepsPerSecond / 4) == 0) {
                 (void)closeOnAndFace(session, oxId);
             }
             session.stepMany(sim::MoveInput{}, 1);
         }
     }
+    const sim::Actor* attacker = oxId >= 0 ? tavern.actorById(oxId) : nullptr;
     gGearNote += " turned=" + std::to_string(tavern.blowsTurned() - turnedBefore) +
-                 " last=" + std::to_string(tavern.lastTurned());
+                 " last=" + std::to_string(tavern.lastTurned()) +
+                 " took=" + std::to_string(hpBefore - tavern.playerHp()) +
+                 " attacker-at=" +
+                 (attacker != nullptr ? std::to_string(alongTo(session, *attacker)) : "-");
     if (helmed && tavern.blowsTurned() > turnedBefore) {
         ++landed;  // 7
     }
+    // The frame is his blow on the iron: a handful of steps on from the
+    // landing, so ARMOUR TURNS has eased up (the row's own rise) while the
+    // flinch is still in the hands and his arm still out.
+    if (tavern.blowsTurned() > turnedBefore) {
+        session.stepMany(sim::MoveInput{}, kGearContactSteps);
+    }
+    gGearShutterNow = fighting;
     return landed;
 }
 

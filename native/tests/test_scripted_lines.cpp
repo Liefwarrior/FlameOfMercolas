@@ -661,7 +661,8 @@ TEST_CASE("--gear=take, wear, compare, shield, twohand and reach each stop on th
         {"twohand", 5, " worn=maul,wool_cap,gambeson"},
         {"reach", 6, " worn=maul,iron_pot,gambeson"},
     };
-    // `reach` stops BEFORE the swing: the frame is the gap, so no fight yet.
+    // `reach` stops ON the swing thrown across the gap: the fight is on and
+    // the blow found him, before his own comes back.
     for (const Stop& stop : stops) {
         render::SmokeRunConfig run;
         run.gear = true;
@@ -673,13 +674,27 @@ TEST_CASE("--gear=take, wear, compare, shield, twohand and reach each stop on th
         CHECK(played.gearBeats == stop.beats);
         CHECK(played.summary.find(stop.worn) != std::string::npos);
         if (std::string(stop.end) == "reach") {
-            CHECK(played.summary.find(" fight=") == std::string::npos);
+            CHECK(played.summary.find(" swing=found") != std::string::npos);
+            CHECK(played.summary.find(" fight=yes") != std::string::npos);
+            CHECK(played.summary.find(" turned=") == std::string::npos);
+            // Out past a fist's reach (320), inside the maul's (416), in the
+            // gap's far half.
+            const std::size_t at = played.summary.find(" along=");
+            REQUIRE(at != std::string::npos);
+            int along = 0;
+            REQUIRE(std::sscanf(played.summary.c_str() + at, " along=%d", &along) == 1);
+            CHECK(along > 368);
+            CHECK(along <= 416);
+            CHECK(played.summary.find(" fist=320 maul=416") != std::string::npos);
         }
     }
 }
 
 TEST_CASE("--gear=heavy --punch swings the maul the loadout put in the hand") {
-    // The verification verbs run AFTER the gear line, on the body it dressed.
+    // The verification verbs run AFTER the gear line, on the body it dressed
+    // -- and, a loadout ending at the street spot with nobody of the Gull's
+    // in reach, in front of Ox at the door (stageGearFight): the maul's blow
+    // lands on a man, not on air.
     render::SmokeRunConfig run;
     run.gear = true;
     run.gearEnd = "heavy";
@@ -690,6 +705,37 @@ TEST_CASE("--gear=heavy --punch swings the maul the loadout put in the hand") {
     CHECK_FALSE(played.scriptFellShort());
     CHECK(played.gearBeats == 3);
     CHECK(played.summary.find(" hand=maul:") != std::string::npos);
+    CHECK(played.summary.find(" foe=ox at=") != std::string::npos);
+    CHECK(played.summary.find(" foe-stand=no") == std::string::npos);
+    CHECK(played.summary.find(" punch=hit") != std::string::npos);
+    CHECK(played.summary.find(" hour=14 ") != std::string::npos);
+}
+
+TEST_CASE("--gear=guard --block and --gear=heavy --charge=3 face Ox inside the held grip's reach") {
+    struct Fight {
+        const char* end;
+        bool block;
+        int charge;
+        const char* says;
+    };
+    const Fight fights[] = {
+        {"guard", true, 0, " blocked=1"},
+        {"heavy", true, 0, " blocked=1"},
+        {"heavy", false, 3, " charge=3"},
+    };
+    for (const Fight& fight : fights) {
+        render::SmokeRunConfig run;
+        run.gear = true;
+        run.gearEnd = fight.end;
+        run.block = fight.block;
+        run.chargeSteps = fight.charge;
+        const render::SmokeRunResult played = play(run);
+        INFO("--gear=", fight.end, ": ", played.summary);
+        CHECK(played.ok);
+        CHECK_FALSE(played.scriptFellShort());
+        CHECK(played.summary.find(" foe=ox at=") != std::string::npos);
+        CHECK(played.summary.find(fight.says) != std::string::npos);
+    }
 }
 
 TEST_CASE("--gear=light, guard and heavy are worn through the pack and stood on the spawn's own tile at nine, the Menu down") {

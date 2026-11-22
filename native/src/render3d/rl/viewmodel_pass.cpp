@@ -38,6 +38,41 @@ using namespace rl;
                           MatrixTranslate(bone.translation.x, bone.translation.y, bone.translation.z));
 }
 
+/// ROUND 3. THE HANDS' OWN LIGHT. The placeholder arms are drawn unlit (the
+/// world's lights live in world space, the hands in view space), and a flat
+/// vertex colour turns a forearm into a cut-out. So each part's colours are
+/// lit here, on the CPU, by one key light fixed to the eye -- high, from the
+/// left and a little behind, the way a lamp over the shoulder falls -- and a
+/// weak fill from below right, through the part's own turn: the shading
+/// rides the pose, the hue stays the vertex colour's (and the tint's, which
+/// is the standing light and the dress). Byte-stable for a given pose.
+static void lightViewmodelPart(CachedMesh& cached, const Matrix& transform, std::vector<unsigned char>& scratch) {
+    Mesh& mesh = cached.mesh;
+    if (mesh.normals == nullptr || mesh.colors == nullptr || mesh.vboId == nullptr || mesh.vertexCount <= 0) {
+        return;
+    }
+    const auto count = static_cast<std::size_t>(mesh.vertexCount);
+    scratch.resize(count * 4);
+    const Vector3 key = Vector3Normalize(Vector3{-0.42F, 0.74F, 0.52F});
+    const Vector3 fill = Vector3Normalize(Vector3{0.60F, -0.45F, 0.66F});
+    for (std::size_t v = 0; v < count; ++v) {
+        const float nx = mesh.normals[v * 3];
+        const float ny = mesh.normals[v * 3 + 1];
+        const float nz = mesh.normals[v * 3 + 2];
+        const Vector3 n = Vector3Normalize(Vector3{transform.m0 * nx + transform.m4 * ny + transform.m8 * nz,
+                                                   transform.m1 * nx + transform.m5 * ny + transform.m9 * nz,
+                                                   transform.m2 * nx + transform.m6 * ny + transform.m10 * nz});
+        const float lit = 0.54F + 0.58F * std::max(0.0F, Vector3DotProduct(n, key)) +
+                          0.14F * std::max(0.0F, Vector3DotProduct(n, fill));
+        for (std::size_t c = 0; c < 3; ++c) {
+            const float base = static_cast<float>(mesh.colors[v * 4 + c]);
+            scratch[v * 4 + c] = static_cast<unsigned char>(std::clamp(base * lit + 0.5F, 0.0F, 255.0F));
+        }
+        scratch[v * 4 + 3] = mesh.colors[v * 4 + 3];
+    }
+    UpdateMeshBuffer(mesh, 3, scratch.data(), static_cast<int>(count * 4), 0);
+}
+
 int Backend::Impl::reseatFusedWeapon(RigModel& rig, const ViewmodelSocket& socket) {
     if (rig.handBone < 0 || rig.model.skeleton.bindPose == nullptr) {
         return 0;
@@ -191,8 +226,9 @@ void Backend::Impl::drawViewmodel(const ViewmodelInstance& hands, SceneStats& st
 
     // PHASE 9: ONE LEFT HAND. The licensed arms' left fist is the clips',
     // and a shield hung beside it made three hands; with a shield worn the
-    // placeholder arms draw instead, the shield in the left hand's place.
-    // (A two-hander has no arms file at all: viewmodelRigFile.)
+    // placeholder arms draw instead, the left hand on the shield's grip.
+    // (ROUND 3: a kind with anything in the hand has no arms file at all --
+    // viewmodelRigFile -- so only bare fists reach the licensed arms.)
     RigModel* rig = hands.shield != 0U ? nullptr : handRigFor(hands.kind);
     if (rig != nullptr && rig->loaded) {
         // THE CLIP AND THE FRAME are the description's (viewmodel.cpp's
@@ -265,8 +301,14 @@ void Backend::Impl::drawViewmodel(const ViewmodelInstance& hands, SceneStats& st
             stats.viewmodelWeaponLoaded = true;
         }
     } else {
+        std::vector<unsigned char> lit;
         for (const ViewmodelPart& part : hands.parts) {
-            if (drawMeshWith(part.meshId, 0, part.tint, partTransform(part), stats, kSurfaceLit, true)) {
+            const Matrix transform = partTransform(part);
+            const auto cached = meshes.find(part.meshId);
+            if (cached != meshes.end()) {
+                lightViewmodelPart(cached->second, transform, lit);
+            }
+            if (drawMeshWith(part.meshId, 0, part.tint, transform, stats, kSurfaceLit, true)) {
                 ++stats.viewmodelPartsDrawn;
             }
         }

@@ -281,6 +281,81 @@ struct FigurePose {
     std::array<shapes::Mat3, kFigureBoneCount> rotation;
 };
 
+// ---------------------------------------------------------------------------
+// PHASE 9: THE ARMED STANCE -- how a body stands with something in its hands
+// ---------------------------------------------------------------------------
+//
+// A body carrying a weapon or a shield stands as a person carrying it, not
+// as a mannequin with a thing hung off its fist: a one-hander held low and
+// forward with the elbow bent, a two-hander across the body in both hands,
+// a boat hook stood like a staff, a round shield along the left forearm in
+// front of the belly, a buckler in the left fist by the hip. The kit's props
+// are authored against these arms (figure.cpp: the stance arms and the held
+// rotations beside them; test_gear_look checks the posed result), so the
+// thing in the hand lands where the hand is.
+//
+// The stance is a function of the GearLook alone, and rides to the adapter in
+// the TOP FOUR BITS OF THE CLIP FRAME (figureStanceFrame): the pose is
+// evaluated from (clip, frame) and nothing else of the body. A bare body's
+// stance is zero, so its frame -- and every hash that reads it -- is exactly
+// what it was. The low 28 bits are the frame itself (51 days at 60 a second).
+
+/// What the right hand holds, as the arm sees it.
+enum class FigureGrip : std::uint8_t { None = 0, OneHand, TwoHand, Staff };
+/// What the left arm carries.
+enum class FigureGuard : std::uint8_t { None = 0, Shield, Buckler };
+
+struct FigureStance {
+    FigureGrip grip = FigureGrip::None;
+    FigureGuard guard = FigureGuard::None;
+
+    [[nodiscard]] constexpr std::uint32_t bits() const noexcept {
+        return (static_cast<std::uint32_t>(grip) & 3U) | (static_cast<std::uint32_t>(guard) & 3U) << 2U;
+    }
+    [[nodiscard]] static constexpr FigureStance fromBits(std::uint32_t b) noexcept {
+        FigureStance s;
+        s.grip = static_cast<FigureGrip>(b & 3U);
+        const std::uint32_t g = (b >> 2U) & 3U;
+        s.guard = g > 2U ? FigureGuard::None : static_cast<FigureGuard>(g);
+        return s;
+    }
+    [[nodiscard]] constexpr bool bare() const noexcept {
+        return grip == FigureGrip::None && guard == FigureGuard::None;
+    }
+};
+
+/// The stance a GearLook stands in: the boat hook is a staff, the maul and
+/// the boarding axe take both hands (and bare the shield arm, as the Kit's
+/// two-hand rule does), anything else in the hand is a one-hander.
+[[nodiscard]] constexpr FigureStance figureStanceOf(const GearLook& gear) noexcept {
+    FigureStance s;
+    if (gear.prop == GearProp::BoatHook) {
+        s.grip = FigureGrip::Staff;
+    } else if (gearPropTwoHanded(gear.prop)) {
+        s.grip = FigureGrip::TwoHand;
+    } else if (gear.prop != GearProp::None) {
+        s.grip = FigureGrip::OneHand;
+    }
+    if (s.grip != FigureGrip::TwoHand) {
+        s.guard = gear.shield == GearShield::RoundShield ? FigureGuard::Shield
+                  : gear.shield == GearShield::Buckler   ? FigureGuard::Buckler
+                                                         : FigureGuard::None;
+    }
+    return s;
+}
+
+inline constexpr std::uint32_t kFigureStanceShift = 28U;
+inline constexpr std::uint32_t kFigureFrameMask = (1U << kFigureStanceShift) - 1U;
+
+/// A clip frame carrying a stance: the frame's low bits, the stance's on top.
+/// A bare stance leaves the frame untouched.
+[[nodiscard]] constexpr std::uint32_t figureStanceFrame(std::uint32_t frame, const FigureStance& stance) noexcept {
+    return stance.bare() ? frame : (frame & kFigureFrameMask) | stance.bits() << kFigureStanceShift;
+}
+[[nodiscard]] constexpr FigureStance figureStanceOfFrame(std::uint32_t frame) noexcept {
+    return FigureStance::fromBits(frame >> kFigureStanceShift);
+}
+
 /// Frames in a clip's loop (60 to the second), or in a one-shot's run.
 [[nodiscard]] std::uint32_t figureClipLength(ActorClip clip) noexcept;
 
@@ -288,6 +363,9 @@ struct FigurePose {
 /// frame. A looping clip wraps its frame by the clip's length; a one-shot
 /// (actorClipOneShot: death, the recovery, a flinch) plays to its length and
 /// holds its last pose, which is where the sim leaves a body that is down.
+/// The frame's top bits are the stance (figureStanceFrame): the idle, the
+/// walk and the talk hold what is in the hands; the fight and the fall are
+/// the clip's own.
 [[nodiscard]] FigurePose evaluateFigurePose(const Vec3* restJoints, ActorClip clip,
                                             std::uint32_t frame) noexcept;
 
