@@ -809,9 +809,18 @@ TEST_CASE("every thing the items table puts on a tile is the size of a thing: a 
     constexpr float kNotASpeck = 0.08F;
     std::size_t measured = 0;
     std::string unmeasured;
+    std::size_t dressed = 0;
     for (const std::string& id : catalogue.itemIds()) {
         const render3d::PieceSpec* spec = catalogue.itemPiece(id);
         REQUIRE(spec != nullptr);
+        // PHASE 9 ROUND 3: the armourer's pitch's set dressing rides the
+        // Item table under "dress:" -- a trestle, crates, an awning: not a
+        // thing a hand picks up, never a registry row, measured by its frame.
+        if (id.rfind("dress:", 0) == 0) {
+            CHECK(registry.find(id) == nullptr);
+            ++dressed;
+            continue;
+        }
         float tall = 0.0F;
         float extent = 0.0F;
         float foot = 0.0F;
@@ -876,7 +885,7 @@ TEST_CASE("every thing the items table puts on a tile is the size of a thing: a 
     }
     INFO("rows the art tree could not measure:", unmeasured);
     CHECK(unmeasured.empty());
-    REQUIRE(measured == catalogue.itemIds().size());
+    REQUIRE(measured + dressed == catalogue.itemIds().size());
     MESSAGE(measured << " item rows measured against " << statics.string());
 }
 
@@ -1559,6 +1568,18 @@ Session gearSession() {
     return std::to_string(lo) + "-" + std::to_string(hi);
 }
 
+/// PHASE 9 ROUND 3: the comparison's weight line -- what the piece weighs
+/// against what it takes the place of (the drams of everything it bares).
+[[nodiscard]] std::string weightText(std::int32_t delta) {
+    return delta > 0 ? "HEAVIER BY " + std::to_string(delta) + " DRAMS"
+                     : "LIGHTER BY " + std::to_string(-delta) + " DRAMS";
+}
+
+[[nodiscard]] std::int32_t dramsOf(const sim::Tavern& tavern, std::string_view id) {
+    const sim::ItemDef* def = tavern.items().find(id);
+    return def != nullptr ? def->drams : 0;
+}
+
 }  // namespace
 
 TEST_CASE("PHASE 9: the pack's WORN block is the seven slots in the screen's order, a dash on a bare one, fists in a bare hand") {
@@ -1673,8 +1694,11 @@ TEST_CASE("PHASE 9: the comparison block is the sim's numbers, only what changes
     REQUIRE(cursorOnPackRow(session, "HOOD "));
     InspectPane pane = session.inspectPaneView();
     REQUIRE(pane.title == "HOOD");
-    CHECK(pane.compare == std::vector<std::string>{"DR 2 -> 3"});
-    CHECK(pane.compareTone == std::vector<InspectPane::Tone>{InspectPane::Tone::Better});
+    // PHASE 9 ROUND 3: and what it weighs, nothing coming off for it.
+    CHECK(pane.compare ==
+          std::vector<std::string>{"DR 2 -> 3", weightText(dramsOf(tavern, "hood"))});
+    CHECK(pane.compareTone == std::vector<InspectPane::Tone>{InspectPane::Tone::Better,
+                                                             InspectPane::Tone::Worse});
     // A one-hander for a one-hander: no DR line (a blade turns nothing, so
     // the body's DR does not move), the span, then the cudgel named leaving
     // the hand. Reach and speed say nothing -- both are one-handed.
@@ -1682,8 +1706,11 @@ TEST_CASE("PHASE 9: the comparison block is the sim's numbers, only what changes
     pane = session.inspectPaneView();
     REQUIRE(pane.title == "KNIFE");
     CHECK(pane.compare ==
-          std::vector<std::string>{"DMG 7-9 -> 11-13", "PUTS DOWN THE CUDGEL"});
+          std::vector<std::string>{"DMG 7-9 -> 11-13",
+                                   weightText(dramsOf(tavern, "knife") - dramsOf(tavern, "cudgel")),
+                                   "PUTS DOWN THE CUDGEL"});
     CHECK(pane.compareTone == std::vector<InspectPane::Tone>{InspectPane::Tone::Better,
+                                                             InspectPane::Tone::Better,
                                                              InspectPane::Tone::Worse});
     // A row already worn compares with nothing; a thing with no slot neither.
     REQUIRE(cursorOnPackRow(session, "HAND "));
@@ -1701,6 +1728,9 @@ TEST_CASE("PHASE 9: the comparison block is the sim's numbers, only what changes
     std::vector<std::string> capLines;
     if (cap->dr != 1) {
         capLines.push_back("DR 3 -> " + std::to_string(2 + cap->dr));
+    }
+    if (cap->drams != dramsOf(tavern, "hood")) {
+        capLines.push_back(weightText(cap->drams - dramsOf(tavern, "hood")));
     }
     capLines.emplace_back("TAKES OFF THE HOOD");
     CHECK(pane.compare == capLines);
@@ -1735,19 +1765,24 @@ TEST_CASE("PHASE 9: a two-hander warns it takes the shield off, does, and a shie
     InspectPane pane = session.inspectPaneView();
     REQUIRE(pane.title == twoHander->name);
     REQUIRE(shield->dr > 0);
+    // PHASE 9 ROUND 3: the guard loses the shield's share (BLOCK TURNS
+    // LESS), and the weight against the knife and the shield both.
     CHECK(pane.compare ==
           std::vector<std::string>{"DR " + std::to_string(shield->dr) + " -> 0",
                                    "DMG 11-13 -> " + spanText(twoHander->damageLo, twoHander->damageHi),
-                                   "REACH LONGER", "SPEED SLOWER", "PUTS DOWN THE KNIFE",
-                                   "TAKES OFF THE " + shield->name});
-    // The colour is the verdict: DR lost, the slower swing and both things
-    // coming off are worse; the longer reach is better.
+                                   "REACH LONGER", "SPEED SLOWER", "BLOCK TURNS LESS",
+                                   weightText(twoHander->drams - dramsOf(tavern, "knife") -
+                                              shield->drams),
+                                   "PUTS DOWN THE KNIFE", "TAKES OFF THE " + shield->name});
+    // The colour is the verdict: DR lost, the slower swing, the weaker guard
+    // and both things coming off are worse; the longer reach is better.
     REQUIRE(pane.compareTone.size() == pane.compare.size());
     CHECK(pane.compareTone[0] == InspectPane::Tone::Worse);
     CHECK(pane.compareTone[2] == InspectPane::Tone::Better);
     CHECK(pane.compareTone[3] == InspectPane::Tone::Worse);
     CHECK(pane.compareTone[4] == InspectPane::Tone::Worse);
-    CHECK(pane.compareTone[5] == InspectPane::Tone::Worse);
+    CHECK(pane.compareTone[6] == InspectPane::Tone::Worse);
+    CHECK(pane.compareTone[7] == InspectPane::Tone::Worse);
     bool twoHands = false;
     for (const InspectFact& fact : pane.facts) {
         twoHands = twoHands || (fact.label == "GRIP" && fact.value == "TWO-HANDED");
@@ -1775,7 +1810,8 @@ TEST_CASE("PHASE 9: a two-hander warns it takes the shield off, does, and a shie
           std::vector<std::string>{"DR 0 -> " + std::to_string(shield->dr),
                                    "DMG " + spanText(twoHander->damageLo, twoHander->damageHi) +
                                        " -> 3-5",
-                                   "REACH SHORTER", "SPEED FASTER",
+                                   "REACH SHORTER", "SPEED FASTER", "BLOCK TURNS MORE",
+                                   weightText(shield->drams - twoHander->drams),
                                    "PUTS DOWN THE " + twoHander->name});
     CHECK(pane.compareTone[0] == InspectPane::Tone::Better);
     CHECK(pane.compareTone[3] == InspectPane::Tone::Better);

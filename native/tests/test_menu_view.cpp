@@ -159,14 +159,19 @@ TEST_CASE("a shallow pane paginates instead of clipping, anchored on the cursor"
     CHECK(second.rows[0].key.empty());
     CHECK(second.rows[4].picked);
 
-    // Cursor row twelve: the last screen holds the tail, two rows, keyed "2"
-    // and "3" off the same window.
+    // Cursor row twelve: PHASE 9 ROUND 3 -- the last screen is anchored to
+    // the list's END, a full screen of the tail (rows seven to eleven) and
+    // not its two-row stub; keyed "1" to "3" off the same window, rows seven
+    // and eight outside it and unkeyed.
     const MenuTilePage third = menuTilePageFor(topics, 1, 11, 6);
-    CHECK(third.rows.size() == 2);
+    CHECK(third.rows.size() == 5);
     CHECK(third.screen == 2);
-    CHECK(third.selected == 1);
-    CHECK(third.rows[0].key == "2");
-    CHECK(third.rows[1].key == "3");
+    CHECK(third.selected == 4);
+    CHECK(third.rows[0].label == topics[7]);
+    CHECK(third.rows[0].key.empty());
+    CHECK(third.rows[2].key == "1");
+    CHECK(third.rows[3].key == "2");
+    CHECK(third.rows[4].key == "3");
 }
 
 TEST_CASE("rows past the old ten-row cap actually draw, and the cursor's fill moves among them") {
@@ -439,8 +444,11 @@ TEST_CASE("a paginating tile answers with the shown screen's indices and its MOR
         layout.character.y + layout.metric.heightOf(3) + layout.metric.cellH() / 2;
     const MenuTileHit first = menuTileHitAtPixel(tiles, 320, 180, px, pyFirst);
     CHECK(first.tile == kMenuFocusCharacter);
-    // The first visible row is the second screen's first, not row zero.
-    CHECK(first.row == perScreen);
+    // The first visible row is the second screen's first, not row zero --
+    // and when that screen is the last, it is anchored to the list's end
+    // (menuTileScreenFirst), so the drawn first row is twelve less a screen.
+    const int screens = (12 + perScreen - 1) / perScreen;
+    CHECK(first.row == (screens == 2 ? 12 - perScreen : perScreen));
 
     const int pyFoot = layout.character.y + layout.metric.heightOf(3 + capacity - 1) +
                        layout.metric.cellH() / 2;

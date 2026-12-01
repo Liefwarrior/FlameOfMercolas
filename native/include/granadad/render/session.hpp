@@ -165,6 +165,11 @@ struct SessionConfig {
     /// its boots, and a sentence from somebody off the frame is not what a
     /// look at yourself is about. The alert row, a warning, still shows.
     bool holdVoiceBand = false;
+    /// PHASE 9 ROUND 3, the same view: `--yaw=N` with --sheet=gear walks the
+    /// eye N degrees round the figure (render3d's playerFigureInstance turns
+    /// the figure back by as much on its own spot), so its back and sides
+    /// can be judged; the body's own facing stays the gear frame's.
+    float figureOrbitDegrees = 0.0F;
     /// PHASE 9 ROUND 3. A COMPOSED GEAR FRAME: the crowd is not DRAWN within
     /// about three tiles of the eye or in the lane between the eye and what
     /// the frame is of (the man on the crosshair, or the near street), so a
@@ -4594,6 +4599,11 @@ struct SmokeRunResult {
     /// printed as `rung=<track> <a>-><b> row="..."` -- a frame of a plate is
     /// a frame of words, and the words on it are the claim.
     RungLineResult rungResult;
+    /// PHASE 9 ROUND 3: how many at-rest settle steps ran before the shutter
+    /// (kCaptureRestSteps by default; 0 for a gear frame shot on its blow --
+    /// gGearShutterNow -- and for a run that took no picture). Pinned by a
+    /// case, so the skip cannot quietly widen to frames that want the rest.
+    std::int32_t settleStepsRun = 0;
     [[nodiscard]] bool scriptFellShort() const noexcept {
         return scriptedWanted > 0 && scriptedLanded < scriptedWanted;
     }
@@ -4617,6 +4627,16 @@ struct SmokeRunResult {
 /// Runs a scripted session and, optionally, writes a PNG. No window, no GPU,
 /// no display server: this is the path every later sprint proves itself with.
 [[nodiscard]] SmokeRunResult runSmoke(const SmokeRunConfig& config);
+
+/// PHASE 9 ROUND 3: THE COMPOSED-SHOT FLAGS, SET IN ONE PLACE. A capture's
+/// staging -- SessionConfig::clearStage (any --gear run), holdVoiceBand and
+/// hideInteractPrompt (--sheet=gear) -- belongs to a HEADLESS scripted run
+/// and to nothing else: the same SessionConfig builds the windowed game, and
+/// a `--sheet=gear` typed without a script, or `--gear=X --case-watch` (a
+/// windowed replay), must play with the crowd drawn, the street's voice
+/// captioned and the crosshair's verbs offered. `headless` is the client's
+/// "this run goes through runSmoke" (wantsSmoke and not --case-watch).
+void applyCaptureStaging(SmokeRunConfig& config, bool sheetGear, bool headless) noexcept;
 
 /// CASE WATCH. Where a session ended, in every coordinate the courier case's
 /// summary reads -- the twin-run comparator for the tape: a replay that ends

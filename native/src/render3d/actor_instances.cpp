@@ -529,13 +529,15 @@ void clearSheetStage(std::vector<ActorInstance>& actors, const render::Camera& e
 }
 
 ActorInstance playerFigureInstance(const render::Camera& eye, float px, float py, float surfaceY,
-                                   const GearLook& gear) {
+                                   const GearLook& gear, float orbitDegrees) {
     ActorInstance body;
     body.rig = kActorRigProcedural;
     body.instance.position = toScene(px, py, surfaceY);
     // Facing the eye -- the yaw whose forward (sin, -cos) runs to it -- and
     // turned to its own right by the three-quarter, the shield arm forward.
-    body.instance.yaw = std::atan2(eye.x - px, -(eye.y - py)) + kPlayerFigureThreeQuarter;
+    // An orbit of the eye round him is the figure turned back by as much.
+    body.instance.yaw = std::atan2(eye.x - px, -(eye.y - py)) + kPlayerFigureThreeQuarter -
+                        orbitDegrees * (3.14159265F / 180.0F);
     body.instance.scale = actorInstanceScale(sim::WardType::Sailor);
     body.instance.tint = Rgba8{255, 255, 255, 255};
     dressInGear(body, playerFigureLook(), gear, false);

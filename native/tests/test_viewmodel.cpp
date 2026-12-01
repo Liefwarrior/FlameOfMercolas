@@ -230,6 +230,53 @@ Ndc projected(const Vec3& p) {
     return Ndc{p.x / (depth * tanHalf * 16.0F / 9.0F), p.y / (depth * tanHalf)};
 }
 
+/// The far end of a part's mesh down its -Z (a blade's point, a head's far
+/// face).
+float farEndOf(const MeshData& mesh) {
+    float farZ = 0.0F;
+    for (std::size_t v = 2; v < mesh.positions.size(); v += 3) {
+        farZ = std::min(farZ, mesh.positions[v]);
+    }
+    return farZ;
+}
+
+/// True when some triangle of the hands, wholly in front of the near plane,
+/// covers the picture point `at` (-1..1 across and up).
+bool covers(const ViewmodelInstance& hands, const SceneDescription& meshes, const Ndc& at) {
+    for (const ViewmodelPart& part : hands.parts) {
+        const MeshData* mesh = meshes.findMesh(part.meshId);
+        if (mesh == nullptr) {
+            continue;
+        }
+        for (std::size_t t = 0; t + 2 < mesh->indices.size(); t += 3) {
+            Ndc c[3];
+            bool front = true;
+            for (std::size_t k = 0; k < 3; ++k) {
+                const std::size_t v = mesh->indices[t + k];
+                const Vec3 p = placed(part, Vec3{mesh->positions[v * 3], mesh->positions[v * 3 + 1],
+                                                 mesh->positions[v * 3 + 2]});
+                front = front && p.z < -0.05F;
+                c[k] = projected(p);
+            }
+            if (!front) {
+                continue;
+            }
+            const auto side = [&at](const Ndc& a, const Ndc& b) {
+                return (b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x);
+            };
+            const float d0 = side(c[0], c[1]);
+            const float d1 = side(c[1], c[2]);
+            const float d2 = side(c[2], c[0]);
+            const bool anyNeg = d0 < 0.0F || d1 < 0.0F || d2 < 0.0F;
+            const bool anyPos = d0 > 0.0F || d1 > 0.0F || d2 > 0.0F;
+            if (!(anyNeg && anyPos)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 const ViewmodelPart* shieldOf(const ViewmodelInstance& hands) {
     for (const ViewmodelPart& part : hands.parts) {
         if (isViewmodelShieldMeshId(part.meshId)) {
@@ -395,16 +442,10 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
         CHECK(viewmodelRigFile(static_cast<ViewmodelKind>(k)).empty());
     }
     for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
-        CHECK(viewmodelWeaponFile(static_cast<ViewmodelKind>(k)).empty());
-    }
-    for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
         const auto kind = static_cast<std::uint8_t>(k);
         CHECK(viewmodelRigFileOf(kind) == viewmodelRigFile(static_cast<ViewmodelKind>(kind)));
-        CHECK(viewmodelWeaponFileOf(kind) ==
-              viewmodelWeaponFile(static_cast<ViewmodelKind>(kind)));
     }
     CHECK(viewmodelRigFileOf(200).empty());
-    CHECK(viewmodelWeaponFileOf(200).empty());
     for (std::size_t s = 0; s < render::kViewmodelStateCount; ++s) {
         CHECK_FALSE(
             render::viewmodelStateName(static_cast<ViewmodelState>(static_cast<std::uint8_t>(s)))
@@ -886,40 +927,7 @@ TEST_CASE("the washes are overlay pixels over the 3D frame") {
     CHECK(pixelAt(composite, px, py) != pixelAt(world, px, py));
 }
 
-TEST_CASE("the weapon socket, the framing and the clip policy are pure per kind and state") {
-    // THE SOCKET PER CLASS. Bare fists hold nothing: zero. Every weapon --
-    // the club, the dagger and the sword -- hangs by one hammer grip in the
-    // Hand_R bone's own frame: a quarter turn the negative way about X, so
-    // the weapon's +Y (its blade, its head) leaves along the bone's -Z (the
-    // thumb side of the fist) instead of down +Y (the wrist), and a slide of
-    // nine centimetres down the fingers, three into the palm, ten along the
-    // grip so the grip's centre lies in the curled fingers. The byte-keyed
-    // twins the adapter calls agree with the typed ones, and only the sword
-    // is fused into its arms glb.
-    const ViewmodelSocket none = viewmodelSocket(ViewmodelKind::Fists);
-    CHECK(none.offset.x == 0.0F);
-    CHECK(none.offset.y == 0.0F);
-    CHECK(none.offset.z == 0.0F);
-    CHECK(none.rotation.x == 0.0F);
-    for (const ViewmodelKind kind : {ViewmodelKind::Club, ViewmodelKind::Dagger, ViewmodelKind::Sword}) {
-        const ViewmodelSocket socket = viewmodelSocket(kind);
-        CHECK(socket.rotation.x == doctest::Approx(-3.14159265358979323846F * 0.5F));
-        CHECK(socket.rotation.y == 0.0F);
-        CHECK(socket.rotation.z == 0.0F);
-        CHECK(socket.offset.x == doctest::Approx(-0.09F));
-        CHECK(socket.offset.y == doctest::Approx(0.03F));
-        CHECK(socket.offset.z == doctest::Approx(-0.10F));
-        const ViewmodelSocket byByte = viewmodelSocketOf(static_cast<std::uint8_t>(kind));
-        CHECK(byByte.offset.x == socket.offset.x);
-        CHECK(byByte.rotation.x == socket.rotation.x);
-    }
-    CHECK(viewmodelWeaponFused(ViewmodelKind::Sword));
-    CHECK_FALSE(viewmodelWeaponFused(ViewmodelKind::Club));
-    CHECK_FALSE(viewmodelWeaponFused(ViewmodelKind::Fists));
-    CHECK(viewmodelWeaponFusedOf(3));
-    CHECK_FALSE(viewmodelWeaponFusedOf(200));
-    CHECK(viewmodelSocketOf(200).offset.x == 0.0F);
-
+TEST_CASE("the framing and the clip policy are pure per kind and state") {
     // THE FRAMING. The guard leans the rig back about the eye (a positive
     // pitch: what is in front lifts) with its feet below and a little
     // behind the eye for the fists, and further below, turned a hair left,
@@ -1073,23 +1081,19 @@ TEST_CASE("the weapon socket, the framing and the clip policy are pure per kind 
     CHECK(landed.rigOffset.z == doctest::Approx(fistsGuard.offset.z));
     CHECK(landed.rigPitch == doctest::Approx(fistsGuard.pitch));
 
-    // The block's push eases in over its steps and the socket rides every
-    // pose of an armed kind.
+    // The block's push eases in over its steps.
     ViewmodelPose blocking;
     blocking.state = ViewmodelState::Block;
     blocking.stateSteps = kViewmodelEaseSteps;
     ViewmodelInstance held;
     poseViewmodel(held, ViewmodelKind::Sword, blocking, Rgba8{});
     CHECK(held.rigOffset.y == doctest::Approx(viewmodelBlockPlacement(ViewmodelKind::Sword).offset.y));
-    CHECK(held.socketRotation.x == doctest::Approx(-3.14159265358979323846F * 0.5F));
-    CHECK(held.socketOffset.x == doctest::Approx(-0.09F));
     ViewmodelInstance bare;
     poseViewmodel(bare, ViewmodelKind::Fists, blocking, Rgba8{});
-    CHECK(bare.socketRotation.x == 0.0F);
     CHECK(bare.rigOffset.z == doctest::Approx(fistsBlock.offset.z));
 
-    // And the hash reads all of it: a pitch, a clip, a frame or a socket
-    // moved is a different digest.
+    // And the hash reads all of it: a pitch, a clip or a frame moved is a
+    // different digest.
     SceneDescription scene;
     scene.viewmodel = held;
     const std::uint64_t base = sceneHash(scene);
@@ -1100,9 +1104,6 @@ TEST_CASE("the weapon socket, the framing and the clip policy are pure per kind 
     CHECK(sceneHash(scene) != base);
     scene.viewmodel = held;
     scene.viewmodel.rigFrame += 0.01F;
-    CHECK(sceneHash(scene) != base);
-    scene.viewmodel = held;
-    scene.viewmodel.socketOffset.z += 0.01F;
     CHECK(sceneHash(scene) != base);
     scene.viewmodel = held;
     CHECK(sceneHash(scene) == base);
@@ -1134,7 +1135,6 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
         // ONE ARM STYLE: every held thing is the placeholder arms closed
         // round it, in every build.
         CHECK(viewmodelRigFile(kind).empty());
-        CHECK(viewmodelWeaponFile(kind).empty());
         CHECK(viewmodelHasPart(kind, ViewmodelPartId::Weapon));
         CHECK(viewmodelTwoHanded(kind) == (item.grip == sim::WeaponGrip::TwoHanded));
         ++gearHands;
@@ -1155,7 +1155,6 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
     for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
         const auto kind = static_cast<ViewmodelKind>(k);
         CHECK(viewmodelKindFromName(viewmodelKindName(kind)) == static_cast<int>(k));
-        CHECK(viewmodelSocketOf(static_cast<std::uint8_t>(k)).rotation.x == viewmodelSocket(kind).rotation.x);
     }
     CHECK(viewmodelKindFromName("halberd") == -1);
 
@@ -1374,17 +1373,35 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
                             }
                         }
                         CHECK(cut == 0);
+                        // THE RETICLE STAYS UNCOVERED while guarding and
+                        // winding up -- a raised shield's right rim, a
+                        // weapon across the frame, a fist -- so the face
+                        // across the way is seen.
+                        if (state == ViewmodelState::Block || state == ViewmodelState::Charging ||
+                            state == ViewmodelState::ChargedHard) {
+                            for (const Ndc at : {Ndc{0.0F, 0.0F}, Ndc{0.05F, 0.0F}, Ndc{-0.05F, 0.0F},
+                                                 Ndc{0.0F, 0.09F}, Ndc{0.0F, -0.09F}}) {
+                                CHECK_FALSE(covers(h, meshes, at));
+                            }
+                        }
+                        // A TWO-HANDER WOUND UP keeps its head in the
+                        // frame: up at the top right, over the shoulder.
+                        if (viewmodelTwoHanded(kind) && state == ViewmodelState::ChargedHard) {
+                            const ViewmodelPart* weapon = partOf(h, ViewmodelPartId::Weapon);
+                            REQUIRE(weapon != nullptr);
+                            const Ndc head = projected(placed(*weapon, Vec3{0.0F, 0.0F, -0.79F}));
+                            CHECK(head.x > 0.4F);
+                            CHECK(head.x < 0.95F);
+                            CHECK(head.y > 0.3F);
+                            CHECK(head.y < 0.95F);
+                        }
                         // AT REST THE HELD THING READS WHOLE: its far end
                         // (the blade's point, the head) inside the frame.
                         const ViewmodelPart* weapon = partOf(h, ViewmodelPartId::Weapon);
                         if (weapon != nullptr && state == ViewmodelState::Idle) {
                             const MeshData* mesh = meshes.findMesh(weapon->meshId);
                             REQUIRE(mesh != nullptr);
-                            float farZ = 0.0F;
-                            for (std::size_t v = 2; v < mesh->positions.size(); v += 3) {
-                                farZ = std::min(farZ, mesh->positions[v]);
-                            }
-                            const Ndc tip = projected(placed(*weapon, Vec3{0.0F, 0.0F, farZ}));
+                            const Ndc tip = projected(placed(*weapon, Vec3{0.0F, 0.0F, farEndOf(*mesh)}));
                             CHECK(std::fabs(tip.x) < 0.95F);
                             CHECK(std::fabs(tip.y) < 0.95F);
                             // And clear of the reticle: the far end is never
@@ -1399,6 +1416,42 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
             }
         }
     }
+    // THE BLOW LANDS ON THE RETICLE: through every armed swing, light and
+    // hard, the business end travels onto the eye's line -- on the chest or
+    // the face of whoever stands there -- and is nearest it at the end of
+    // the swing's first third, not low under the subtitles.
+    for (std::size_t k = 1; k < kViewmodelKindCount; ++k) {
+        const auto kind = static_cast<ViewmodelKind>(k);
+        for (const ViewmodelState state : {ViewmodelState::SwingLight, ViewmodelState::SwingHard}) {
+            INFO(viewmodelKindName(kind), " state ", static_cast<int>(state));
+            float nearest = 10.0F;
+            std::int32_t nearestStep = -1;
+            for (std::int32_t step = 0; step <= ViewmodelMachine::kSwingSteps; ++step) {
+                ViewmodelPose p;
+                p.state = state;
+                p.stateSteps = step;
+                p.swingSeq = 1;
+                ViewmodelInstance h;
+                poseViewmodel(h, kind, p, Rgba8{});
+                const ViewmodelPart* weapon = partOf(h, ViewmodelPartId::Weapon);
+                REQUIRE(weapon != nullptr);
+                const MeshData* mesh = meshes.findMesh(weapon->meshId);
+                REQUIRE(mesh != nullptr);
+                // The business end: nine tenths of the way to the far end
+                // (a blade's point, a head's middle).
+                const Ndc end = projected(placed(*weapon, Vec3{0.0F, 0.0F, 0.9F * farEndOf(*mesh)}));
+                const float off = std::sqrt(end.x * end.x + end.y * end.y);
+                if (off < nearest) {
+                    nearest = off;
+                    nearestStep = step;
+                }
+            }
+            CHECK(nearest < 0.15F);
+            CHECK(nearestStep >= ViewmodelMachine::kSwingSteps / 4);
+            CHECK(nearestStep <= ViewmodelMachine::kSwingSteps / 2);
+        }
+    }
+
     // The two-hander's wind-up fills at its own, longer hold: a charge the
     // one-handed hold calls full is not yet full in two hands.
     ViewmodelPose charging;

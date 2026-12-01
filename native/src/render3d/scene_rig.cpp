@@ -123,6 +123,8 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
         // drawn last with every other (the adapter defers kDrawHalo).
         const std::vector<StaticInstance> glows =
             groundItemHalos(session, catalogue, session.camera(), 40.0F);
+        // PHASE 9 ROUND 3: the shields on the ground are the hand's own mesh.
+        putGroundShields(scene, session, session.camera(), world->pool(), perPixel);
         scene.statics.insert(scene.statics.end(), glows.begin(), glows.end());
     }
     // A LANE: the people. Sixteen placeholder rigs put once (the adapter
@@ -158,7 +160,8 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
             // elbow, at the eye's, or standing between them. Render-only;
             // the sim's people are where they are.
             clearSheetStage(scene.actors, eye, px, py);
-            scene.actors.push_back(playerFigureInstance(eye, px, py, render::bandSurface(band), gear));
+            scene.actors.push_back(playerFigureInstance(eye, px, py, render::bandSurface(band), gear,
+                                                        session.config().figureOrbitDegrees));
         }
     }
     putActorFigures(scene, scene.actors);

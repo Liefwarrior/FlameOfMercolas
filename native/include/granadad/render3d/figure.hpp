@@ -201,7 +201,9 @@ inline constexpr std::uint32_t kFigureFarOffset = 1U << 26U;
 /// The rest mesh of a look: id figureMeshId(look), version 1, triangles under
 /// kFigureTriangleBudget, normals filled, every vertex weighted to a bone.
 [[nodiscard]] MeshData buildFigure(const ActorLook& look, bool far = false);
-inline constexpr std::size_t kFigureTriangleBudget = 1500;
+/// PHASE 9 round 3: 200 more for hands that read as hands (a knuckle
+/// line, fingers, a thumb), an elbow knuckle and a jaw.
+inline constexpr std::size_t kFigureTriangleBudget = 1700;
 inline constexpr std::size_t kFarFigureTriangleBudget = 650;
 
 /// Puts the look's mesh (the far one when `far`) into the description unless

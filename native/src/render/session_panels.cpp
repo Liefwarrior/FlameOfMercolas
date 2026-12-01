@@ -1011,8 +1011,8 @@ namespace {
 /// <NAME> for anything else. Each line carries its verdict for the ink:
 /// more DR, a bigger span (by its sum), a longer reach and a faster swing
 /// are better; their opposites, and anything coming off, are worse.
-void gearCompareLines(const sim::GearCompare& gear, const sim::Tavern& tavern,
-                      InspectPane& pane) {
+void gearCompareLines(const sim::GearCompare& gear, const sim::ItemDef& thing,
+                      const sim::Tavern& tavern, InspectPane& pane) {
     pane.compare.clear();
     pane.compareTone.clear();
     if (!gear.applies) {
@@ -1043,6 +1043,38 @@ void gearCompareLines(const sim::GearCompare& gear, const sim::Tavern& tavern,
     if (gear.recoveryThen != gear.recoveryNow) {
         add(gear.recoveryThen > gear.recoveryNow ? "SPEED SLOWER" : "SPEED FASTER",
             gear.recoveryThen > gear.recoveryNow ? Tone::Worse : Tone::Better);
+    }
+    // PHASE 9 ROUND 3: WHAT A GUARD KEEPS. A shield on the arm takes its
+    // share off a held guard (sim::shieldBlockPoints, blockedDamage); the
+    // press that puts one on, swaps it, or bares the arm for a two-hander
+    // says which way the guard goes.
+    const std::int32_t blockNow = tavern.playerShieldBlockPoints();
+    bool baresArm = false;
+    for (const sim::ItemSlot slot : gear.bares) {
+        baresArm = baresArm || slot == sim::ItemSlot::OffHand;
+    }
+    const std::int32_t blockThen = thing.slot == sim::ItemSlot::OffHand ? sim::shieldBlockPoints(thing)
+                                   : baresArm                          ? 0
+                                                                       : blockNow;
+    if (blockThen != blockNow) {
+        add(blockThen > blockNow ? "BLOCK TURNS MORE" : "BLOCK TURNS LESS",
+            blockThen > blockNow ? Tone::Better : Tone::Worse);
+    }
+    // AND WHAT IT WEIGHS against what it takes the place of -- the pieces
+    // the press bares, by their own drams. Worn and carried weigh the same
+    // on this body (Tavern::loadDrams counts the Kit whole), so the press
+    // never moves the load or the legs; the piece in the hand or on the back
+    // is the weight that changes, and it is said as a difference.
+    std::int32_t displaced = 0;
+    for (const sim::ItemSlot slot : gear.bares) {
+        if (const sim::ItemDef* off = tavern.items().at(tavern.kit().worn(slot))) {
+            displaced += off->drams;
+        }
+    }
+    if (thing.drams != displaced) {
+        const std::int32_t delta = thing.drams - displaced;
+        add(delta > 0 ? "HEAVIER BY " + n(delta) + " DRAMS" : "LIGHTER BY " + n(-delta) + " DRAMS",
+            delta > 0 ? Tone::Worse : Tone::Better);
     }
     for (const sim::ItemSlot slot : gear.bares) {
         const sim::ItemDef* off = tavern.items().at(tavern.kit().worn(slot));
@@ -1860,6 +1892,11 @@ InspectPane Session::inspectPaneView() const {
     if (record.dr > 0) {
         pane.facts.push_back({"ARMOUR", "TURNS " + digits(record.dr) + " A BLOW"});
     }
+    // PHASE 9 ROUND 3: a shield's other number -- what it takes off a held
+    // guard's kept share, in the guard's own percent (sim::shieldBlockPoints).
+    if (const std::int32_t block = sim::shieldBlockPoints(*thing); block > 0) {
+        pane.facts.push_back({"BLOCK", "GUARD KEEPS " + digits(block) + "% LESS"});
+    }
     if (!record.useLine.empty()) {
         pane.facts.push_back({"EFFECT", record.useLine});
     }
@@ -1879,7 +1916,7 @@ InspectPane Session::inspectPaneView() const {
     // recomputed. A worn row compares with nothing (it IS what is worn).
     if (at.kind == PackRow::Kind::Item && at.inKit && thing->slot != sim::ItemSlot::None &&
         !thing->fixed) {
-        gearCompareLines(tavern_->compareGear(at.item), *tavern_, pane);
+        gearCompareLines(tavern_->compareGear(at.item), *thing, *tavern_, pane);
     }
     // THE KEYS, on the foot -- the same presses the list takes.
     if (at.inKit) {

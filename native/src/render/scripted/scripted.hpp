@@ -224,13 +224,12 @@ constexpr std::int32_t kStreetReachTiles = 2;
 [[nodiscard]] int packBeatsFor(const std::string& ending);
 [[nodiscard]] int runGearLine(Session& session, const std::string& ending);
 [[nodiscard]] int gearBeatsFor(const std::string& ending);
-/// PHASE 9: a loadout end followed by a fight verb (--punch, --charge,
+/// PHASE 9: any gear end followed by a fight verb (--punch, --charge,
 /// --block) is fought with a man in front of it -- Ox Gullbane at the Gull's
 /// door at two in the afternoon, the reach line's own man and hour -- stood
 /// three quarters of the held grip's reach to its whole reach down the
-/// look-ray, dead on the crosshair. His actor id, or -1 when the ending is
-/// not a loadout or he could not be stood before (the summary says which).
-[[nodiscard]] bool gearEndingStagesFight(const std::string& ending);
+/// look-ray, dead on the crosshair. His actor id, or -1 when he is gone, down
+/// or could not be stood before (the summary says which).
 [[nodiscard]] std::int32_t stageGearFight(Session& session);
 /// How many movement steps after a tap the struck hand is out at the end of
 /// its throw: the swing clip starts on the step after the press and puts the
@@ -245,6 +244,9 @@ inline constexpr int kGearContactSteps = 7;
 /// going on without the camera) is not run over it; `--settle-steps=N`
 /// still overrides. Cleared at the start of every gear line.
 inline bool gGearShutterNow = false;
+/// The gear run's beats that fell short, by name ("reach", "punch", "stage"),
+/// comma-joined for the summary's `short=`. Cleared with gGearNote.
+inline std::string gGearShort;
 /// The worn rows' raws ids in the screen's slot order, comma-joined ("-" when
 /// nothing is worn) -- the gear line's summary, so a capture says what the
 /// body had on at the shutter.

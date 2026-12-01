@@ -1,6 +1,7 @@
 #include "granadad/render3d/ground_items.hpp"
 
 #include "granadad/render3d/chunk_mesher.hpp"
+#include "granadad/render3d/viewmodel.hpp"
 #include "granadad/render3d/world_scene.hpp"
 
 #include <algorithm>
@@ -260,6 +261,83 @@ std::vector<StaticInstance> groundItemInstances(
         describe(out, catalogue, at, session, sky, live, view, maxDistance, pool, spill, perPixel);
     }
     return out;
+}
+
+namespace {
+constexpr float kGroundShieldRest = 0.05F;
+}  // namespace
+
+void putGroundShields(SceneDescription& scene, const render::Session& session,
+                      const render::Camera& view, const render::LampGlow* pool, bool perPixel,
+                      float maxDistance) {
+    const sim::Tavern& tavern = session.tavern();
+    const render::SkyState sky = session.sky();
+    const std::vector<render::Lamp> live = session.tavernLights();
+    for (const sim::GroundItem& entry : tavern.groundItems()) {
+        const sim::ItemDef* thing = tavern.items().at(entry.item);
+        if (thing == nullptr || entry.count <= 0) {
+            continue;
+        }
+        const ViewmodelShield shield = viewmodelShieldForItem(thing);
+        if (shield == ViewmodelShield::None) {
+            continue;
+        }
+        const float px = static_cast<float>(entry.x) + 0.5F;
+        const float py = static_cast<float>(entry.y) + 0.5F;
+        if (planarDistance(view, px, py) > maxDistance) {
+            continue;
+        }
+        const std::uint32_t meshId = groundShieldMeshId(static_cast<std::uint8_t>(shield));
+        if (scene.findMesh(meshId) == nullptr) {
+            // The hand's mesh laid face up: its local (x, y, z) -- the disc in
+            // XY, the boss toward -z -- to the world's (x, -z, y), lifted so
+            // the grip on its back rests on the boards.
+            MeshData flat = buildViewmodelShield(shield);
+            float back = 0.0F;
+            for (std::size_t i = 2; i < flat.positions.size(); i += 3) {
+                back = std::max(back, flat.positions[i]);
+            }
+            const auto lay = [](std::vector<float>& xyz, float lift) {
+                for (std::size_t i = 0; i + 2 < xyz.size(); i += 3) {
+                    const float y = xyz[i + 1];
+                    const float z = xyz[i + 2];
+                    xyz[i + 1] = lift - z;
+                    xyz[i + 2] = y;
+                }
+            };
+            // And kGroundShieldRest over the boards: the quay's cobbles stand
+            // seven centimetres proud of the tile's floor, and a shield laid
+            // at the floor drew its rim under them -- the boss alone showing,
+            // a mushroom in the stones. Half that rests it on them and
+            // floats it no further than a thumb's width over planks.
+            lay(flat.positions, back + kGroundShieldRest);
+            lay(flat.normals, 0.0F);
+            flat.id = meshId;
+            flat.version = 1;
+            scene.putMesh(std::move(flat));
+        }
+        render::Rgb ground;
+        render::Rgb dyn;
+        if (pool != nullptr) {
+            ground = pool->at(entry.x, entry.y, entry.band);
+            ground = render::Rgb{ground.r * sky.haloScale, ground.g * sky.haloScale, ground.b * sky.haloScale};
+            dyn = render::dynamicPoolAt(live, entry.x, entry.y, entry.band);
+            dyn = render::Rgb{dyn.r * sky.haloScale, dyn.g * sky.haloScale, dyn.b * sky.haloScale};
+        } else {
+            ground = render::pooledGlow(session.glow().at(entry.x, entry.y, entry.band));
+            dyn = render::pooledGlow(render::dynamicGlowAt(live, entry.x, entry.y, entry.band));
+        }
+        Instance at;
+        at.meshId = meshId;
+        at.position = toScene(px, py, render::bandSurface(entry.band));
+        // A turn by its tile, the ground list's own hash, so two shields
+        // side by side do not lie as copies.
+        at.yaw = static_cast<float>((entry.x * 7 + entry.y * 13) % 8) * 0.785398F;
+        at.scale = 1.0F;
+        at.tint = perPixel ? Rgba8{255, 255, 255, 255} : tintFor(sky, ground, dyn);
+        at.surface = kSurfaceLit;
+        scene.instances.push_back(at);
+    }
 }
 
 std::vector<StaticInstance> groundItemHalos(const render::Session& session, const StaticCatalogue& catalogue,

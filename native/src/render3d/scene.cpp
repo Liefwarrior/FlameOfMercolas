@@ -439,8 +439,6 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
     h.mixF32(hands.rigPitch);
     h.mixU8(hands.rigClip);
     h.mixF32(hands.rigFrame);
-    mixVec3(h, hands.socketOffset);
-    mixVec3(h, hands.socketRotation);
     mixRgba(h, hands.tint);
     // PHASE 9: the shield on the left fist, only when one is worn.
     if (hands.shield != 0U) {

@@ -94,8 +94,8 @@ inline constexpr std::uint32_t kActorMeshIdBase = 100000;
 inline constexpr std::uint32_t kViewmodelMeshIdBase = 200000;
 /// PHASE 9: the off-hand shields of the viewmodel, past every hand kind's
 /// eight part slots (kind * 8 + part) with room for thirty-two kinds, so an
-/// appended kind never lands on one. The adapter draws a part in this range
-/// over the licensed arms too (the rig has no shield of its own).
+/// appended kind never lands on one. A shield is always drawn with the
+/// placeholder arms (the licensed rig has no shield arm).
 inline constexpr std::uint32_t kViewmodelShieldMeshIdBase = kViewmodelMeshIdBase + 256U;
 inline constexpr std::uint32_t kViewmodelShieldMeshIdCount = 8U;
 [[nodiscard]] constexpr bool isViewmodelShieldMeshId(std::uint32_t id) noexcept {
@@ -284,20 +284,11 @@ struct ActorInstance {
     return clip == ActorClip::Death || clip == ActorClip::Recover || clip == ActorClip::Hit;
 }
 
-/// V LANE. The arms glb (under BackendConfig::modelDir) and the static
-/// weapon .gltf (under BackendConfig::weaponDir, empty when nothing hangs
-/// on the hand) for a ViewmodelInstance::kind byte -- declared here, keyed
-/// by the byte, so the one raylib TU never includes the sim's weapon
-/// header. Defined in viewmodel.cpp beside their typed twins.
+/// V LANE. The arms glb (under BackendConfig::modelDir) for a
+/// ViewmodelInstance::kind byte, empty for a kind the placeholder arms draw
+/// -- declared here, keyed by the byte, so the one raylib TU never includes
+/// the sim's weapon header. Defined in viewmodel.cpp beside its typed twin.
 [[nodiscard]] std::string_view viewmodelRigFileOf(std::uint8_t kind) noexcept;
-[[nodiscard]] std::string_view viewmodelWeaponFileOf(std::uint8_t kind) noexcept;
-
-/// V LANE. True for a kind whose weapon is FUSED into the arms glb's one
-/// skin (the sword: the export parents SM_Wep_Sword_01 to Hand_R and bakes
-/// it into the mesh), so the socket below is applied to those vertices
-/// once at load rather than to a hung model per frame. Defined in
-/// viewmodel.cpp.
-[[nodiscard]] bool viewmodelWeaponFusedOf(std::uint8_t kind) noexcept;
 
 /// V LANE. ONE PART OF THE PLAYER'S OWN HANDS, IN VIEW SPACE: +X right, +Y
 /// up, -Z forward, the eye at the origin -- the frame the adapter's second
@@ -359,16 +350,6 @@ struct ViewmodelInstance {
     /// viewmodel.cpp, so a case can pin it without a renderer.
     std::uint8_t rigClip = 0;
     float rigFrame = 0.0F;
-    /// THE WEAPON SOCKET for this kind: where the held weapon's origin sits
-    /// in the Hand_R bone's own frame (metres along the bone's axes) and
-    /// how it is turned there (radians about the bone's X, then Y, then Z),
-    /// so a blade lies across the closed fingers and points out of the
-    /// thumb side of the fist instead of hanging down the wrist. Applied by
-    /// the adapter to a hung weapon per frame and to a fused one once at
-    /// load. A pure function of the kind (viewmodelSocketOf), carried here
-    /// so the hash covers what is drawn.
-    Vec3 socketOffset;
-    Vec3 socketRotation;
     /// The light where the body stands, as a tint over every part.
     Rgba8 tint;
     /// PHASE 9: the shield on the left fist (viewmodel.hpp ViewmodelShield
@@ -378,15 +359,6 @@ struct ViewmodelInstance {
     std::uint8_t shield = 0;
     std::vector<ViewmodelPart> parts;
 };
-
-/// V LANE. The weapon socket for a kind byte -- see ViewmodelInstance --
-/// declared here so the one raylib TU can apply it to a fused blade at load
-/// without the description in hand. Defined in viewmodel.cpp.
-struct ViewmodelSocket {
-    Vec3 offset;
-    Vec3 rotation;
-};
-[[nodiscard]] ViewmodelSocket viewmodelSocketOf(std::uint8_t kind) noexcept;
 
 /// S LANE. One row of the static-piece table: the glTF file (pack directory
 /// and file name, "PolygonGeneric/SM_Bld_Base_Wall_01.gltf") the adapter

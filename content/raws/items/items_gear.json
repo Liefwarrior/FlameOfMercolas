@@ -33,13 +33,13 @@
     },
     {
       "id": "buckler", "name": "BUCKLER", "drams": 18, "royals": 9, "slot": "offhand", "class": "fists",
-      "drawnCm": [0, 10],
+      "drawnCm": [5, 17],
       "grip": "shield", "dr": 1, "model": "buckler",
       "desc": "AN IRON BOSS ON A DISC OF OAK, NO WIDER THAN A PLATE. IT TURNS WHAT IT MEETS."
     },
     {
       "id": "round_shield", "name": "ROUND SHIELD", "drams": 32, "royals": 16, "slot": "offhand", "class": "fists",
-      "drawnCm": [0, 16],
+      "drawnCm": [5, 17],
       "grip": "shield", "dr": 2, "model": "round_shield",
       "desc": "PLANKED AND IRON-RIMMED, OFF SOMEBODY'S RAIL. IT TAKES AN ARM TO CARRY AND A LOT TO GET PAST."
     },
@@ -51,7 +51,7 @@
     },
     {
       "id": "iron_pot", "name": "IRON POT", "drams": 26, "royals": 15, "slot": "head", "class": "fists",
-      "drawnCm": [0, 22],
+      "drawnCm": [0, 30],
       "dr": 2, "model": "iron_pot",
       "desc": "A PLAIN IRON CAP, DENTED ONCE AND HAMMERED OUT. A WATCHMAN'S, OR IT WAS."
     },
@@ -63,7 +63,7 @@
     },
     {
       "id": "brigandine", "name": "BRIGANDINE", "drams": 60, "royals": 48, "slot": "body", "class": "fists",
-      "drawnCm": [0, 39],
+      "drawnCm": [8, 9],
       "dr": 4, "model": "brigandine",
       "desc": "CANVAS OVER RIVETED PLATES. HEAVY ON THE SHOULDERS, HEAVIER ON A BLADE."
     },

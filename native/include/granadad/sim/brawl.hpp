@@ -326,7 +326,14 @@ inline constexpr std::int32_t kBlockKeptPercentFloor = 20;
 /// exactly as strike()'s own contract says, so a held guard never moves the
 /// draw stream -- the same roll lands, and the guard only argues about what
 /// it is worth.
-[[nodiscard]] std::int32_t blockedDamage(std::int32_t damage,
-                                         std::int32_t shieldwallLevel) noexcept;
+///
+/// PHASE 9 ROUND 3: AND A SHIELD ON THE ARM. `shieldPoints` (items.hpp's
+/// shieldBlockPoints: ten a point of the shield's DR) comes off the kept
+/// share with the skill's levels, and the floor still holds: a buckler on an
+/// untrained arm keeps fifty percent, a round shield forty, and no shield at
+/// any level gets under kBlockKeptPercentFloor. Zero -- every NPC's guard,
+/// and a bare arm -- is the shipped arithmetic to the point.
+[[nodiscard]] std::int32_t blockedDamage(std::int32_t damage, std::int32_t shieldwallLevel,
+                                         std::int32_t shieldPoints = 0) noexcept;
 
 }  // namespace granadad::sim

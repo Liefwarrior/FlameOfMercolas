@@ -70,4 +70,21 @@ namespace granadad::render3d {
                                                           const StaticCatalogue& catalogue,
                                                           const render::Camera& view, float maxDistance = 40.0F);
 
+/// PHASE 9 ROUND 3: A SHIELD ON THE GROUND IS THE SHIELD IN THE HAND. The
+/// buckler and the round shield have no licensed piece that is the object the
+/// first-person arm and the figure carry (the planked round with its iron rim
+/// and domed boss; the all-iron buckler), so the stands draw THAT mesh --
+/// viewmodel.cpp's buildViewmodelShield, laid face up, boss to the sky, its
+/// lowest point on the boards -- once as a mesh of its own
+/// (groundShieldMeshId) and once per shield on the ground list as an
+/// Instance, lit as a thing on that tile is lit. The catalogue has no Item
+/// row for either, so the static path draws nothing for them. Off the
+/// room's hashed list, never written back.
+[[nodiscard]] constexpr std::uint32_t groundShieldMeshId(std::uint8_t shield) noexcept {
+    return kViewmodelShieldMeshIdBase + 4U + shield;
+}
+void putGroundShields(SceneDescription& scene, const render::Session& session,
+                      const render::Camera& view, const render::LampGlow* pool, bool perPixel,
+                      float maxDistance = 40.0F);
+
 }  // namespace granadad::render3d

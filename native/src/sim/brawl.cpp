@@ -121,13 +121,16 @@ std::string weaponSheetLine(Weapon weapon) {
     return line;
 }
 
-std::int32_t blockedDamage(std::int32_t damage, std::int32_t shieldwallLevel) noexcept {
+std::int32_t blockedDamage(std::int32_t damage, std::int32_t shieldwallLevel,
+                           std::int32_t shieldPoints) noexcept {
     if (damage <= 0) {
         return 0;
     }
     const std::int32_t levelSpan = kBlockKeptPercentAtZero - kBlockKeptPercentFloor;
     const std::int32_t level = std::max(0, std::min(shieldwallLevel, levelSpan));
-    const std::int32_t keptPercent = kBlockKeptPercentAtZero - level;
+    const std::int32_t shield = std::max(0, std::min(shieldPoints, levelSpan));
+    const std::int32_t keptPercent =
+        std::max(kBlockKeptPercentFloor, kBlockKeptPercentAtZero - level - shield);
     return std::max(1, damage * keptPercent / 100);
 }
 

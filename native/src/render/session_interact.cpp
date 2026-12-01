@@ -7,6 +7,24 @@
 
 namespace granadad::render {
 
+namespace {
+
+/// PHASE 9 ROUND 3: WHETHER A BODY IS TRADING BLOWS WITH YOU -- in the fight
+/// the room is resolving (Tavern::currentFight: the player plus the
+/// brawlers, by actor id). A man swinging at you is not somebody to TALK to:
+/// the crosshair offers no verb over him, and E does not open a conversation
+/// in the middle of his swing.
+[[nodiscard]] bool fightingPlayer(const sim::Tavern& tavern, std::int32_t actorId) {
+    for (const sim::Fighter& fighter : tavern.currentFight()) {
+        if (fighter.actorId == actorId) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
 bool Session::stealNearestThing() {
     sim::Tavern::StealResult took = tavern_->crackStrongbox();
     // S9. THE WIRE GOES IN FIRST. A locked box used to open to this key; it now
@@ -323,6 +341,11 @@ void Session::interact() {
             const sim::DialogueDirector& talk = tavern_->dialogue();
             sayAs(talk.speaker().name, talk.greeting(), false);
         };
+        if (const sim::Actor* near = tavern_->nearestTo(body_->x(), body_->y(), sim::kReachQ8);
+            near != nullptr && fightingPlayer(*tavern_, near->id())) {
+            say("NOT WHILE THEY ARE SWINGING AT YOU.");
+            return;
+        }
         if (tavern_->talkTo()) {
             opened();
             return;
@@ -650,6 +673,11 @@ Session::InteractTarget Session::resolveInteract() const {
     // it replaced.
     if (const sim::Actor* inHouse = tavern_->nearestTo(body_->x(), body_->y(), reach);
         inHouse != nullptr) {
+        // A man in a fight with you offers no verb at all (fightingPlayer):
+        // TALK over a fist coming at you is a prompt the key would refuse.
+        if (!sneaking && fightingPlayer(*tavern_, inHouse->id())) {
+            return out;
+        }
         // Pickpocketing a WARD actor is not implemented (lift() only ever
         // reached the Tavern's own roster) -- matched here rather than
         // previewing a verb the button cannot actually perform.

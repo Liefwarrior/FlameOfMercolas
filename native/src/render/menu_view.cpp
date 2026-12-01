@@ -25,6 +25,21 @@ constexpr Rgb kParchmentInk{0.86F, 0.74F, 0.52F};
 /// a bouncer sounds like one bouncer on both surfaces.
 constexpr Rgb kAlertInk{0.90F, 0.52F, 0.30F};
 
+/// WHERE A SCREEN STARTS, in absolute rows. Every screen but the last starts
+/// at screen * perScreen; THE LAST IS ANCHORED TO THE LIST'S END, a full
+/// screen of the tail rather than its stub -- PHASE 9 ROUND 3: the
+/// character sheet's last screen opened on HANDS, three rows into the worn
+/// block, with the block's top on the screen before it; anchored at the end
+/// the whole block, the load and the carried rows read together. One copy,
+/// three callers (the paginator, the drawing, the pointer pass), so the
+/// rows drawn and the rows clicked cannot disagree.
+[[nodiscard]] int menuTileScreenFirst(int screen, int screens, int total, int perScreen) {
+    if (screens > 1 && screen == screens - 1) {
+        return std::max(0, total - perScreen);
+    }
+    return screen * perScreen;
+}
+
 /// The rect covering content rows [first, first + count) of a pane -- the
 /// same arithmetic PanelFrame::band does for the frame's own interior,
 /// re-done here because a tile pane is a slice of that interior with its own
@@ -325,7 +340,8 @@ void drawTile(Framebuffer& target, const PanelRect& pane, const PanelMetric& met
         // The absolute index of the screen's first row, menuTilePageFor's own
         // arithmetic (one row of the pane goes to the MORE foot when it shows).
         const int perScreen = page.more ? std::max(1, capacity - 1) : capacity;
-        const int firstRow = page.screen * perScreen;
+        const int firstRow = menuTileScreenFirst(page.screen, page.screens,
+                                                 static_cast<int>(view.topics.size()), perScreen);
         int rowAt = 0;
         for (const MenuTileRow& tileRow : page.rows) {
             PanelOption option;
@@ -603,7 +619,9 @@ MenuTileHit menuTileHitAtPixel(const MenuTileState& state, int width, int height
             // Back to the ABSOLUTE index Session's cursor holds --
             // menuTilePageFor's own screen arithmetic, inverted.
             const int perScreen = page.more ? std::max(1, capacity - 1) : capacity;
-            hit.row = page.screen * perScreen + at;
+            hit.row = menuTileScreenFirst(page.screen, page.screens,
+                                          static_cast<int>(view.topics.size()), perScreen) +
+                      at;
             return hit;
         }
         if (page.more) {
@@ -696,7 +714,7 @@ MenuTilePage menuTilePageFor(const std::vector<std::string>& topics, int page, i
         const int perScreen = std::max(1, capacity - 1);
         out.screens = (total + perScreen - 1) / perScreen;
         out.screen = std::clamp(cursor, 0, total - 1) / perScreen;
-        first = out.screen * perScreen;
+        first = menuTileScreenFirst(out.screen, out.screens, total, perScreen);
         last = std::min(total, first + perScreen);
         out.more = true;
     }

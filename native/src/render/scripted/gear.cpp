@@ -1,6 +1,7 @@
 // Scripted capture drivers: gear (OBLIVION-PLAN phase 9).
 #include "scripted.hpp"
 
+#include <array>
 #include <span>
 
 namespace granadad::render {
@@ -579,12 +580,25 @@ constexpr std::int32_t kTaproomTableBerth = 2;
                                            {1, 0},  {-1, 0}, {0, 1}, {0, -1}};
     const std::int64_t mid = (lo + hi) / 2;
     // Diagonals first when the window's middle is nearer a diagonal's 362
-    // than an orthogonal's 256, and the other way round; the order inside
-    // each kind is the table's, so the choice is fixed per map.
+    // than an orthogonal's 256, and the other way round. Inside each kind,
+    // PHASE 9 ROUND 3: the tiles IN FRONT of him first (his facing's own
+    // forward, (sin, -cos)), so the frame is his face and not his back --
+    // a man at his post stands facing the door, and the side tile behind
+    // his shoulder photographed his coat. Ties keep the table's order, so
+    // the choice is fixed per map and hour.
     const bool diagonalFirst = std::abs(mid - 362) < std::abs(mid - 256);
     constexpr std::int64_t kMargin = sim::kSubOne / 32;
+    std::array<std::size_t, 8> order{0, 1, 2, 3, 4, 5, 6, 7};
+    if (const sim::Actor* facing = session.tavern().actorById(markId)) {
+        const double a = static_cast<double>(facing->facing()) * (2.0 * 3.14159265358979 / 65536.0);
+        const double fx = std::sin(a);
+        const double fy = -std::cos(a);
+        std::stable_sort(order.begin(), order.end(), [&](std::size_t l, std::size_t r) {
+            return kSteps[l][0] * fx + kSteps[l][1] * fy > kSteps[r][0] * fx + kSteps[r][1] * fy;
+        });
+    }
     for (int pass = 0; pass < 2; ++pass) {
-        for (std::size_t k = 0; k < 8; ++k) {
+        for (const std::size_t k : order) {
             const bool diagonal = k < 4;
             if (diagonal != (diagonalFirst == (pass == 0))) {
                 continue;
@@ -662,6 +676,16 @@ constexpr std::int32_t kTaproomTableBerth = 2;
 constexpr int kFightHour = 14;
 constexpr std::string_view kFoe = "Ox Gullbane";
 
+/// Lands a beat when `ok`, or names it (`name`) in gGearShort: a
+/// run that falls short says WHICH beat, not only how many.
+void beat(int& landed, bool ok, const char* name) {
+    if (ok) {
+        ++landed;
+        return;
+    }
+    gGearShort += std::string(gGearShort.empty() ? "" : ",") + name;
+}
+
 /// A LOADOUT, worn through the same presses as the line and stood for its
 /// frame: (1) every piece off its stand, (2) every piece on through the
 /// pack's ENTER and still on once the last press is made (a later press must
@@ -678,9 +702,7 @@ constexpr std::string_view kFoe = "Ox Gullbane";
         }
     }
     gGearNote += " took=" + std::to_string(took) + "/" + std::to_string(set.size());
-    if (took == static_cast<int>(set.size())) {
-        ++landed;  // 1
-    }
+    beat(landed, took == static_cast<int>(set.size()), "took");  // 1
     for (const std::string_view id : set) {
         (void)wearGear(session, id);
     }
@@ -688,15 +710,11 @@ constexpr std::string_view kFoe = "Ox Gullbane";
     for (const std::string_view id : set) {
         allOn = allOn && wornGear(session, id);
     }
-    if (allOn) {
-        ++landed;  // 2
-    }
+    beat(landed, allOn, "worn");  // 2
     const bool stood = taproom ? standInTaproom(session)
                                : standForFrame(session, kStreetSpotX, kStreetSpotY,
                                                kStreetSpotBand, kStreetSpotYaw, kLoadoutHour);
-    if (stood) {
-        ++landed;  // 3
-    }
+    beat(landed, stood, taproom ? "taproom" : "street-spot");  // 3
     return landed;
 }
 
@@ -734,27 +752,32 @@ namespace scripted {
     return 7;
 }
 
-bool gearEndingStagesFight(const std::string& ending) {
-    return isLoadout(ending);
-}
-
 std::int32_t stageGearFight(Session& session) {
     session.closeConversation();
     lookLevel(session);
-    session.skipToHour(kFightHour);
-    session.stepMany(sim::MoveInput{}, sim::kStepsPerSecond);
+    // His hour -- skipped to only when it is not already his hour (the reach
+    // and dr ends are fought in it, and a skip from two to two is a day).
+    if (session.timeOfDay() / 3600 != kFightHour) {
+        session.skipToHour(kFightHour);
+        session.stepMany(sim::MoveInput{}, sim::kStepsPerSecond);
+    }
     const sim::Actor* foe = actorNamed(session, kFoe);
-    if (foe == nullptr) {
-        gGearNote += " foe=none";
+    if (foe == nullptr || sim::isFloored(foe->activity())) {
+        gGearNote += foe == nullptr ? " foe=none" : " foe=down";
         return -1;
     }
     const std::int32_t foeId = foe->id();
     const std::int64_t reach = session.tavern().playerReachQ8();
     std::int64_t along = -1;
-    const bool stood = standAtRange(session, foeId, reach * 3 / 4, reach, along) &&
-                       restBeforeTheBlow(session, foeId, reach * 3 / 4, reach, along);
+    // A man already trading blows with you (the reach and dr ends) is not
+    // waited on for four seconds -- he would spend them hitting you; the
+    // HUD those ends rest was rested before their own swing.
+    const bool fighting = inTheFight(session, foeId);
+    const bool stood =
+        standAtRange(session, foeId, reach * 3 / 4, reach, along) &&
+        (fighting || restBeforeTheBlow(session, foeId, reach * 3 / 4, reach, along));
     gGearNote += " foe=ox at=" + std::to_string(along) + "/" + std::to_string(reach) +
-                 (stood ? "" : " foe-stand=no");
+                 (fighting ? " foe-fighting" : "") + (stood ? "" : " foe-stand=no");
     return stood ? foeId : -1;
 }
 
@@ -815,10 +838,12 @@ std::string gearWornIds(const Session& session) {
 [[nodiscard]] int runGearLine(Session& session, const std::string& ending) {
     int landed = 0;
     gGearNote.clear();
+    gGearShort.clear();
     gGearShutterNow = false;
     const sim::Tavern& tavern = session.tavern();
     if (!tavern.items().loaded() || tavern.items().find(kTwoHander) == nullptr) {
         gGearNote = " items=unloaded";
+        gGearShort = "items";
         return landed;
     }
     if (ending == "light") {
@@ -841,7 +866,8 @@ std::string gearWornIds(const Session& session) {
     const bool prompted = aimAtGear(session, kLightSet[0], aim);
     noteAim("take", aim);
     if (ending == "take") {
-        return prompted ? 1 : 0;
+        beat(landed, prompted, "take");
+        return landed;
     }
     if (prompted) {
         session.interact();
@@ -851,9 +877,7 @@ std::string gearWornIds(const Session& session) {
     for (std::size_t i = 1; i < std::size(kLightSet); ++i) {
         took = takeGear(session, kLightSet[i], {}) && took;
     }
-    if (prompted && took) {
-        ++landed;  // 1
-    }
+    beat(landed, prompted && took, "take");  // 1
 
     // 2. WEAR. Each by the pack's ENTER, then the cursor home on the hand.
     bool on = true;
@@ -863,9 +887,7 @@ std::string gearWornIds(const Session& session) {
     // The hand's row is "HAND" padded to the slot column; the space keeps it
     // off the HANDS row.
     const bool onHand = openPackRow(session, "HAND ");
-    if (on && onHand) {
-        ++landed;  // 2
-    }
+    beat(landed, on && onHand, "wear");  // 2
     if (ending == "wear") {
         return landed;
     }
@@ -882,10 +904,10 @@ std::string gearWornIds(const Session& session) {
         read += (read.empty() ? "" : "|") + line;
     }
     gGearNote += " compare=" + (read.empty() ? std::string("-") : read);
-    if (haveMaul && hasLine(pane.compare, "DMG ") && hasLine(pane.compare, "REACH LONGER") &&
-        hasLine(pane.compare, "PUTS DOWN THE " + nameOf(session, "cutlass"))) {
-        ++landed;  // 3
-    }
+    beat(landed,
+         haveMaul && hasLine(pane.compare, "DMG ") && hasLine(pane.compare, "REACH LONGER") &&
+             hasLine(pane.compare, "PUTS DOWN THE " + nameOf(session, "cutlass")),
+         "compare");  // 3
     if (ending == "compare") {
         return landed;
     }
@@ -894,10 +916,10 @@ std::string gearWornIds(const Session& session) {
     session.closeConversation();
     const bool shieldOn = takeGear(session, kShield, {}) && wearGear(session, kShield);
     const bool onOffHand = openPackRow(session, "OFF-HAND");
-    if (shieldOn && wornGear(session, "cutlass") && onOffHand &&
-        session.inspectPaneView().title == nameOf(session, kShield)) {
-        ++landed;  // 4
-    }
+    beat(landed,
+         shieldOn && wornGear(session, "cutlass") && onOffHand &&
+             session.inspectPaneView().title == nameOf(session, kShield),
+         "shield");  // 4
     if (ending == "shield") {
         return landed;
     }
@@ -915,9 +937,7 @@ std::string gearWornIds(const Session& session) {
     const bool bareRow = openPackRow(session, "OFF-HAND") &&
                          session.inspectPaneView().prose.rfind("BOTH HANDS", 0) == 0;
     gGearNote += " swap=" + session.lastMessage();
-    if (warned && swapped && bareRow) {
-        ++landed;  // 5
-    }
+    beat(landed, warned && swapped && bareRow, "twohand");  // 5
     if (ending == "twohand") {
         return landed;
     }
@@ -963,9 +983,7 @@ std::string gearWornIds(const Session& session) {
         gGearShutterNow = true;
     }
     gGearNote += std::string(" fight=") + (fighting ? "yes" : "no");
-    if (reached && fighting) {
-        ++landed;  // 6
-    }
+    beat(landed, reached && fighting, "reach");  // 6
     if (ending == "reach") {
         return landed;
     }
@@ -991,15 +1009,33 @@ std::string gearWornIds(const Session& session) {
                  " took=" + std::to_string(hpBefore - tavern.playerHp()) +
                  " attacker-at=" +
                  (attacker != nullptr ? std::to_string(alongTo(session, *attacker)) : "-");
-    if (helmed && tavern.blowsTurned() > turnedBefore) {
-        ++landed;  // 7
+    beat(landed, helmed && tavern.blowsTurned() > turnedBefore, "dr");  // 7
+    // THE FRAME IS HIS NEXT BLOW COMING IN. The one the iron turned has
+    // landed (the beat is proved, ARMOUR TURNS is up on its plate's hold);
+    // the shutter waits on through his rhythm until the next swing's tell is
+    // in its second half -- the club drawn back and coming at you, him on
+    // the crosshair -- and goes there. Three seconds at most: a man who
+    // stopped swinging is shot as he stands.
+    std::int32_t tell = -1;
+    if (oxId >= 0 && fighting && tavern.blowsTurned() > turnedBefore) {
+        for (int step = 0; step < 3 * sim::kStepsPerSecond; ++step) {
+            const sim::Actor* swinging = tavern.actorById(oxId);
+            if (swinging == nullptr || sim::isFloored(swinging->activity())) {
+                break;
+            }
+            const std::int32_t left = swinging->npcWindup();
+            if (left > 0 && left <= sim::kNpcWindupSteps / 2) {
+                tell = left;
+                break;
+            }
+            if (step % (sim::kStepsPerSecond / 4) == 0) {
+                facePlayerAndSync(session, swinging->x(), swinging->y());
+                continue;
+            }
+            session.stepMany(sim::MoveInput{}, 1);
+        }
     }
-    // The frame is his blow on the iron: a handful of steps on from the
-    // landing, so ARMOUR TURNS has eased up (the row's own rise) while the
-    // flinch is still in the hands and his arm still out.
-    if (tavern.blowsTurned() > turnedBefore) {
-        session.stepMany(sim::MoveInput{}, kGearContactSteps);
-    }
+    gGearNote += " strike=" + (tell > 0 ? "tell:" + std::to_string(tell) : std::string("-"));
     gGearShutterNow = fighting;
     return landed;
 }

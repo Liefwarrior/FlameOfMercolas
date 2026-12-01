@@ -194,16 +194,11 @@ void lookLevel(Session& session) {
         ++landed;  // 4
     }
     if (ending == "equip") {
-        // PHASE 9 ROUND 3: THE SHEET FROM ITS HEAD. The tile pages by the
-        // cursor (menuTilePageFor), and the knife's row is past the first
-        // screen, so the frame opened on the sheet's tail -- HANDS, FEET,
-        // the load -- with its own top scrolled away. The arrows walk the
-        // cursor home, the way a player looks the sheet over after the
-        // press: the worn block on the first screen says what the presses
-        // did (the knife in the HAND, the coat on the BODY).
-        for (int guard = 0; guard < 64 && session.dialogueView().cursor > 0; ++guard) {
-            session.moveTopicCursor(-1);
-        }
+        // PHASE 9 ROUND 3: THE PRESS AND WHAT IT DID, ON ONE SCREEN. The
+        // cursor stays on the knife's row (HELD), and the tile's last screen
+        // is anchored to the sheet's end (menu_view's menuTileScreenFirst),
+        // so the frame holds all seven worn rows -- the knife in the HAND,
+        // the coat on the BODY -- the load and the carried rows together.
         return landed;
     }
     // OBLIVION-PLAN phase 8. THE SAME STATE, THE OTHER VIEW: the equip beat's

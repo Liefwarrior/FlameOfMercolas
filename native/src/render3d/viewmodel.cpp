@@ -31,8 +31,11 @@ constexpr Rgba8 kWood{118, 86, 52, 255};
 constexpr Rgba8 kIron{96, 100, 108, 255};
 constexpr Rgba8 kSteel{178, 184, 194, 255};
 constexpr Rgba8 kCastGlow{255, 232, 180, 255};
-constexpr Rgba8 kShieldPaint{124, 50, 40, 255};
-constexpr Rgba8 kShieldWood{118, 88, 56, 255};
+/// ROUND 3: the one shield look (the figures' too): oak, a dark iron rim, an
+/// iron boss.
+constexpr Rgba8 kOak{122, 92, 58, 255};
+constexpr Rgba8 kRimIron{62, 64, 70, 255};
+constexpr Rgba8 kBossIron{92, 96, 104, 255};
 /// ROUND 3: the hands and the sleeves are this grey, and the part's tint
 /// dresses them (ViewmodelDress): the shading below is light and shade only.
 constexpr Rgba8 kDressBase{236, 236, 236, 255};
@@ -160,6 +163,87 @@ void pushCuff(MeshData& mesh) {
           8, true, false);
 }
 
+/// One flat face (a quad, or a triangle when `d` repeats `c`) with its own
+/// four vertices, wound so its normal points away from `inside`: the
+/// curved blade below is built of these.
+void faceAway(MeshData& mesh, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& inside,
+              const Rgba8& colour) {
+    const auto base = static_cast<std::uint16_t>(mesh.vertexCount());
+    for (const Vec3& v : {a, b, c, d}) {
+        mesh.positions.push_back(v.x);
+        mesh.positions.push_back(v.y);
+        mesh.positions.push_back(v.z);
+        mesh.texcoords.push_back(0.0F);
+        mesh.texcoords.push_back(0.0F);
+        mesh.colours.push_back(colour.r);
+        mesh.colours.push_back(colour.g);
+        mesh.colours.push_back(colour.b);
+        mesh.colours.push_back(colour.a);
+    }
+    const Vec3 u{b.x - a.x, b.y - a.y, b.z - a.z};
+    const Vec3 w{c.x - a.x, c.y - a.y, c.z - a.z};
+    const Vec3 n{u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x};
+    const Vec3 out{(a.x + c.x) * 0.5F - inside.x, (a.y + c.y) * 0.5F - inside.y, (a.z + c.z) * 0.5F - inside.z};
+    const bool flip = n.x * out.x + n.y * out.y + n.z * out.z < 0.0F;
+    const std::uint16_t i1 = flip ? static_cast<std::uint16_t>(base + 2U) : static_cast<std::uint16_t>(base + 1U);
+    const std::uint16_t i2 = flip ? static_cast<std::uint16_t>(base + 1U) : static_cast<std::uint16_t>(base + 2U);
+    const std::uint16_t i3 = flip ? static_cast<std::uint16_t>(base + 3U) : static_cast<std::uint16_t>(base + 2U);
+    const std::uint16_t i4 = flip ? static_cast<std::uint16_t>(base + 2U) : static_cast<std::uint16_t>(base + 3U);
+    for (const std::uint16_t i : {base, i1, i2, base, i3, i4}) {
+        mesh.indices.push_back(i);
+    }
+}
+
+/// The unit circle in twenty steps, as literals (no libm in a hashed
+/// vertex: the same bytes on every machine).
+constexpr float kCircle20[20][2] = {
+    {1.000000000F, 0.000000000F},   {0.951056516F, 0.309016994F},   {0.809016994F, 0.587785252F},
+    {0.587785252F, 0.809016994F},   {0.309016994F, 0.951056516F},   {0.000000000F, 1.000000000F},
+    {-0.309016994F, 0.951056516F},  {-0.587785252F, 0.809016994F},  {-0.809016994F, 0.587785252F},
+    {-0.951056516F, 0.309016994F},  {-1.000000000F, 0.000000000F},  {-0.951056516F, -0.309016994F},
+    {-0.809016994F, -0.587785252F}, {-0.587785252F, -0.809016994F}, {-0.309016994F, -0.951056516F},
+    {0.000000000F, -1.000000000F},  {0.309016994F, -0.951056516F},  {0.587785252F, -0.809016994F},
+    {0.809016994F, -0.587785252F},  {0.951056516F, -0.309016994F}};
+
+/// One ring of a lathe about Z: its height, radius and colour.
+struct Turn {
+    float z;
+    float r;
+    Rgba8 colour;
+};
+
+/// A solid of revolution about Z, twenty sides: the profile runs from the
+/// middle of the inner (+Z) face out, round the edge and back in along the
+/// outer face, so every face is wound outward. Two rings at one place make
+/// a hard edge; a ring of radius zero closes a face.
+void lathe(MeshData& mesh, const std::vector<Turn>& profile) {
+    const std::size_t first = mesh.vertexCount();
+    for (const Turn& t : profile) {
+        for (const auto& cs : kCircle20) {
+            mesh.positions.push_back(t.r * cs[0]);
+            mesh.positions.push_back(t.r * cs[1]);
+            mesh.positions.push_back(t.z);
+            mesh.texcoords.push_back(0.0F);
+            mesh.texcoords.push_back(0.0F);
+            mesh.colours.push_back(t.colour.r);
+            mesh.colours.push_back(t.colour.g);
+            mesh.colours.push_back(t.colour.b);
+            mesh.colours.push_back(t.colour.a);
+        }
+    }
+    for (std::size_t i = 0; i + 1 < profile.size(); ++i) {
+        for (std::size_t k = 0; k < 20; ++k) {
+            const std::size_t k1 = (k + 1) % 20;
+            const auto at = [first](std::size_t ring, std::size_t step) {
+                return static_cast<std::uint16_t>(first + ring * 20 + step);
+            };
+            for (const std::uint16_t v : {at(i, k), at(i + 1, k), at(i, k1), at(i, k1), at(i + 1, k), at(i + 1, k1)}) {
+                mesh.indices.push_back(v);
+            }
+        }
+    }
+}
+
 /// Every vertex from `from` on turned a quarter about Z, +X onto +Y: the
 /// weapons below were authored with their flats up, and a hammer grip holds
 /// a blade with its edge towards the knuckles (+Y), its flats to the sides.
@@ -234,7 +318,10 @@ void pushSword(MeshData& mesh) {
 
 void pushCutlass(MeshData& mesh) {
     // The docks' own short blade: a wrapped grip, a cup guard over the
-    // knuckles and a bow under them, a blade that broadens to its tip.
+    // knuckles and a bow round them, and a single-edged blade that broadens
+    // and sweeps back to its point -- a sabre's curve, not a sword's line.
+    // (Authored edge to +X, spine to -X; the quarter turn puts the edge to
+    // the knuckles.)
     const Rgba8 wrap = shade(kWood, 0.5F);
     along(mesh, Vec3{0.0F, 0.0F, 0.070F}, Vec3{0.0F, 0.0F, -0.056F},
           {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.014F, 0.025F, 0.025F, kIron), ring(0.014F, 0.018F, 0.018F, wrap),
@@ -245,14 +332,35 @@ void pushCutlass(MeshData& mesh) {
           {ring(0.0F, 0.064F, 0.060F, shade(kIron, 0.78F)), ring(0.024F, 0.070F, 0.066F, shade(kIron, 0.9F)),
            ring(0.038F, 0.040F, 0.040F, kIron), ring(0.038F, 0.020F, 0.020F, kIron)},
           8);
-    // The knuckle bow, from the cup to the pommel outside the fingers (it
-    // lands on +Y, over the knuckles, after the quarter turn).
-    block(mesh, 0.060F, -0.006F, -0.060F, 0.070F, 0.006F, 0.066F, kIron);
-    along(mesh, Vec3{0.0F, 0.0F, -0.085F}, Vec3{0.0F, 0.0F, -0.81F},
-          {ring(0.0F, 0.024F, 0.0060F, kSteel), ring(0.40F, 0.028F, 0.0060F, kSteel),
-           ring(0.62F, 0.034F, 0.0055F, shade(kSteel, 1.04F)), ring(0.70F, 0.012F, 0.0040F, kSteel),
-           ring(0.725F, 0.0015F, 0.0015F, kSteel)},
-          4);
+    // The knuckle bow: out of the cup's rim, round outside the fingers, in
+    // to the pommel.
+    const Vec3 bow[4] = {Vec3{0.052F, 0.0F, -0.064F}, Vec3{0.074F, 0.0F, -0.028F}, Vec3{0.076F, 0.0F, 0.040F},
+                         Vec3{0.026F, 0.0F, 0.072F}};
+    for (int i = 0; i < 3; ++i) {
+        along(mesh, bow[i], bow[i + 1], {ring(0.0F, 0.0065F, 0.0065F, kIron), ring(0.09F, 0.0065F, 0.0065F, kIron)}, 6);
+    }
+    // The blade, station by station: the edge (+X), and the spine's two
+    // corners, the centre line sweeping back towards the spine as it goes.
+    constexpr int kStations = 9;
+    Vec3 edge[kStations];
+    Vec3 top[kStations];
+    Vec3 under[kStations];
+    for (int i = 0; i < kStations; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(kStations - 1);
+        const float z = -0.086F - 0.70F * t;
+        const float spine = -0.012F - 0.060F * t * t;
+        const float width = t < 0.78F ? 0.026F + 0.014F * t : (0.026F + 0.014F * 0.78F) * (1.0F - t) / 0.22F;
+        const float thick = 0.0034F * (1.0F - 0.6F * t);
+        edge[i] = Vec3{spine + width, 0.0F, z};
+        top[i] = Vec3{spine, thick, z};
+        under[i] = Vec3{spine, -thick, z};
+    }
+    for (int i = 0; i + 1 < kStations; ++i) {
+        const Vec3 inside{(edge[i].x + top[i].x) * 0.5F + 0.002F, 0.0F, (edge[i].z + edge[i + 1].z) * 0.5F};
+        faceAway(mesh, edge[i], edge[i + 1], top[i + 1], top[i], inside, shade(kSteel, 1.06F));
+        faceAway(mesh, under[i], under[i + 1], edge[i + 1], edge[i], inside, shade(kSteel, 0.96F));
+        faceAway(mesh, top[i], top[i + 1], under[i + 1], under[i], inside, shade(kSteel, 0.78F));
+    }
 }
 
 void pushHatchet(MeshData& mesh) {
@@ -279,9 +387,13 @@ void pushMace(MeshData& mesh) {
           {ring(0.0F, 0.024F, 0.024F, kIron), ring(0.03F, 0.042F, 0.042F, kIron), ring(0.13F, 0.046F, 0.046F, kIron),
            ring(0.16F, 0.024F, 0.024F, kIron), ring(0.18F, 0.010F, 0.010F, kIron)},
           6);
-    for (const float s : {-1.0F, 1.0F}) {
-        block(mesh, s * 0.064F - 0.012F, -0.005F, -0.54F, s * 0.064F + 0.012F, 0.005F, -0.44F, shade(kIron, 0.9F));
-        block(mesh, -0.005F, s * 0.064F - 0.012F, -0.54F, 0.005F, s * 0.064F + 0.012F, -0.44F, shade(kIron, 0.9F));
+    // The flanges grow out of the head: each fin runs from inside the
+    // head's wall to its outer edge, no daylight between.
+    for (const float sgn : {-1.0F, 1.0F}) {
+        const float in = sgn * 0.032F;
+        const float out = sgn * 0.074F;
+        block(mesh, std::min(in, out), -0.005F, -0.545F, std::max(in, out), 0.005F, -0.435F, shade(kIron, 0.9F));
+        block(mesh, -0.005F, std::min(in, out), -0.545F, 0.005F, std::max(in, out), -0.435F, shade(kIron, 0.9F));
     }
 }
 
@@ -305,64 +417,68 @@ void pushMaul(MeshData& mesh) {
 }
 
 void pushBoardingAxe(MeshData& mesh) {
-    // The same long haft to a bearded blade off to the right and a spike
-    // off to the left: a hook for a rail and an edge for a rope.
-    along(mesh, Vec3{0.0F, 0.0F, 0.10F}, Vec3{0.0F, 0.0F, -0.84F},
+    // The same long haft to a broad bearded blade (to +X, the knuckles'
+    // side after the quarter turn) and a hooked spike behind: a hook for a
+    // rail and an edge for a rope, an axe at a glance.
+    along(mesh, Vec3{0.0F, 0.0F, 0.10F}, Vec3{0.0F, 0.0F, -0.89F},
           {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.02F, 0.021F, 0.021F, shade(kWood, 0.8F)),
-           ring(0.50F, 0.022F, 0.022F, kWood), ring(0.94F, 0.022F, 0.022F, shade(kWood, 0.9F))},
+           ring(0.50F, 0.022F, 0.022F, kWood), ring(0.99F, 0.022F, 0.022F, shade(kWood, 0.9F))},
           6);
-    block(mesh, -0.026F, -0.028F, -0.84F, 0.026F, 0.028F, -0.74F, kIron);
-    block(mesh, 0.026F, -0.008F, -0.86F, 0.150F, 0.008F, -0.76F, kSteel);
-    block(mesh, 0.090F, -0.008F, -0.76F, 0.150F, 0.008F, -0.68F, shade(kSteel, 0.94F));
-    block(mesh, 0.146F, -0.010F, -0.87F, 0.158F, 0.010F, -0.67F, shade(kSteel, 1.08F));
-    block(mesh, -0.110F, -0.010F, -0.81F, -0.026F, 0.010F, -0.79F, kIron);
+    // The eye and its cap.
+    block(mesh, -0.030F, -0.030F, -0.870F, 0.030F, 0.030F, -0.740F, kIron);
+    block(mesh, -0.018F, -0.018F, -0.892F, 0.018F, 0.018F, -0.870F, shade(kIron, 0.8F));
+    // The cheek, the blade, its beard and the bright edge.
+    block(mesh, 0.030F, -0.011F, -0.860F, 0.110F, 0.011F, -0.750F, shade(kIron, 0.92F));
+    block(mesh, 0.110F, -0.008F, -0.905F, 0.205F, 0.008F, -0.700F, shade(kSteel, 0.90F));
+    block(mesh, 0.125F, -0.008F, -0.700F, 0.195F, 0.008F, -0.600F, shade(kSteel, 0.86F));
+    block(mesh, 0.203F, -0.005F, -0.920F, 0.220F, 0.005F, -0.595F, shade(kSteel, 1.10F));
+    // The spike behind, hooked a little down the haft.
+    along(mesh, Vec3{-0.028F, 0.0F, -0.805F}, Vec3{-0.175F, 0.0F, -0.770F},
+          {ring(0.0F, 0.022F, 0.016F, kIron), ring(0.08F, 0.012F, 0.010F, kIron), ring(0.151F, 0.002F, 0.002F, kIron)},
+          6);
 }
 
 /// THE SHIELD, about its own centre, its inner face to the eye (+Z) as the
-/// arm that carries it sees it: the planks with their seams, the iron rim
-/// round the edge, the dark hollow behind the boss and the grip bar across
-/// it at kViewmodelShieldGrip (the left hand closes there); the painted face
-/// (a buckler: steel) and the boss stand out down -Z.
+/// arm that carries it sees it. ONE SHIELD LOOK, the figures' and the
+/// ground's: a ROUND shield, twenty sides -- oak planks with their seams, a
+/// dark iron rim round the edge, a domed iron boss standing out of the outer
+/// face (-Z), and behind the boss the dark hollow with the grip bar across
+/// it at kViewmodelShieldGrip, where the left hand closes. The buckler is a
+/// small all-iron round with its boss. Matte colours: nothing here shines.
 void pushShield(MeshData& mesh, ViewmodelShield shield) {
     if (shield == ViewmodelShield::None) {
         return;
     }
     const bool round = shield == ViewmodelShield::RoundShield;
     const float r = round ? 0.27F : 0.15F;
-    const Rgba8 back = round ? kShieldWood : shade(kIron, 0.78F);
-    const Rgba8 rim = round ? shade(kIron, 0.92F) : kIron;
-    const Rgba8 field = round ? kShieldPaint : kSteel;
-    const float dish = round ? 0.032F : 0.040F;
-    along(mesh, Vec3{0.0F, 0.0F, 0.0F}, Vec3{0.0F, 0.0F, -(dish + 0.050F)},
-          {ring(0.000F, r * 0.92F, r * 0.92F, back), ring(0.000F, r * 0.93F, r * 0.93F, shade(rim, 0.80F)),
-           ring(0.006F, r * 1.00F, r * 1.00F, rim), ring(0.022F, r * 1.00F, r * 1.00F, rim),
-           ring(0.022F, r * 0.96F, r * 0.96F, field),
-           ring(dish, r * 0.84F, r * 0.84F, field), ring(dish, r * 0.26F, r * 0.26F, kIron),
-           ring(dish + 0.026F, r * 0.20F, r * 0.20F, kIron), ring(dish + 0.044F, r * 0.08F, r * 0.08F, shade(kSteel, 1.05F))},
-          8);
+    const Rgba8 face = round ? kOak : shade(kIron, 0.86F);
+    const Rgba8 rim = round ? kRimIron : shade(kRimIron, 0.92F);
+    const Rgba8 boss = kBossIron;
+    lathe(mesh, {Turn{0.0F, 0.0F, face}, Turn{0.0F, r * 0.93F, face}, Turn{0.0F, r * 0.93F, rim},
+                 Turn{-0.004F, r, rim}, Turn{-0.024F, r, rim}, Turn{-0.030F, r * 0.93F, shade(rim, 0.9F)},
+                 Turn{-0.030F, r * 0.93F, shade(face, 0.95F)}, Turn{-0.040F, r * 0.32F, shade(face, 0.95F)},
+                 Turn{-0.040F, r * 0.32F, shade(boss, 0.85F)}, Turn{-0.046F, r * 0.27F, boss},
+                 Turn{-0.068F, r * 0.22F, boss}, Turn{-0.084F, r * 0.12F, shade(boss, 1.05F)},
+                 Turn{-0.089F, 0.0F, shade(boss, 1.08F)}});
     if (round) {
         // The planks' seams down the inner face.
-        for (const float x : {-0.170F, -0.085F, 0.085F, 0.170F}) {
+        for (const float x : {-0.180F, -0.090F, 0.090F, 0.180F}) {
             const float chord = std::sqrt(std::max(0.0F, r * r * 0.86F - x * x));
-            block(mesh, x - 0.0045F, -chord, 0.0F, x + 0.0045F, chord, 0.004F, shade(kShieldWood, 0.58F));
+            block(mesh, x - 0.004F, -chord, 0.0F, x + 0.004F, chord, 0.004F, shade(kOak, 0.56F));
         }
-        // Two iron straps across the planks, above and below the grip.
-        for (const float y : {-0.150F, 0.150F}) {
-            const float chord = std::sqrt(std::max(0.0F, r * r * 0.88F - y * y));
-            block(mesh, -chord, y - 0.012F, 0.0F, chord, y + 0.012F, 0.006F, shade(kIron, 0.80F));
-        }
-    } else {
-        // The buckler's inner rim, a ring of rivets' worth.
-        block(mesh, -r * 0.70F, -0.010F, 0.0F, r * 0.70F, 0.010F, 0.004F, shade(kIron, 0.6F));
+        // Behind the boss the middle seam stops at the hollow.
+        const float chord = r * 0.927F;
+        block(mesh, -0.004F, r * 0.30F, 0.0F, 0.004F, chord, 0.004F, shade(kOak, 0.56F));
+        block(mesh, -0.004F, -chord, 0.0F, 0.004F, -r * 0.30F, 0.004F, shade(kOak, 0.56F));
     }
     // The hollow behind the boss, and the grip bar across it.
-    const float hollow = r * 0.25F;
-    block(mesh, -hollow, -hollow, 0.0F, hollow, hollow, 0.003F, Rgba8{34, 28, 24, 255});
+    const float hollow = r * 0.26F;
+    block(mesh, -hollow, -hollow, 0.0F, hollow, hollow, 0.003F, Rgba8{30, 26, 22, 255});
     const Vec3 g = kViewmodelShieldGrip;
     block(mesh, -hollow - 0.026F, g.y - 0.011F, 0.004F, hollow + 0.026F, g.y + 0.011F, g.z + 0.010F,
           shade(kWood, 0.48F));
     for (const float x : {-hollow - 0.016F, hollow + 0.016F}) {
-        block(mesh, x - 0.008F, g.y - 0.014F, 0.003F, x + 0.008F, g.y + 0.014F, g.z + 0.013F, shade(kIron, 0.86F));
+        block(mesh, x - 0.008F, g.y - 0.014F, 0.003F, x + 0.008F, g.y + 0.014F, g.z + 0.013F, rim);
     }
 }
 
@@ -481,8 +597,6 @@ constexpr float kLoweredDropArmed = 0.32F;
     return out;
 }
 
-/// The sword's socket, and the clubs' and the dagger's: the same grip.
-constexpr ViewmodelSocket kHammerGrip{Vec3{-0.09F, 0.03F, -0.10F}, Vec3{-kPi * 0.5F, 0.0F, 0.0F}};
 
 /// How far down the hands are, 0 raised .. 1 hanging: non-zero only in
 /// Idle (every other state has them up by the sim's own rules), easing
@@ -634,24 +748,23 @@ struct Aim {
 // handed weapon: carried with the hands DOWN low on the right, blade forward
 // and up, the whole of it in the frame; raised to the guard, the blade up
 // before the right eye; pulled up and back over the shoulder for the wind-
-// up; cut down and across to the left; held across the bottom of the frame
-// to block -- under the face of whoever is on the reticle, never over it.
+// up; cut down and across ONTO the reticle (contactAim); held across the
+// bottom of the frame to block -- under the face of whoever is on the
+// reticle, never over it.
 constexpr Aim kOneDown{Vec3{0.27F, -0.25F, -0.64F}, Vec3{0.18F, 0.48F, -0.86F}, Vec3{0.66F, -0.62F, -0.32F}};
 constexpr Aim kOneGuard{Vec3{0.25F, -0.19F, -0.64F}, Vec3{0.08F, 0.80F, -0.60F}, Vec3{0.64F, -0.56F, -0.32F}};
 constexpr Aim kOneWindup{Vec3{0.33F, -0.07F, -0.60F}, Vec3{0.30F, 0.84F, 0.44F}, Vec3{0.70F, -0.48F, -0.26F}};
-constexpr Aim kOneCut{Vec3{0.02F, -0.10F, -0.86F}, Vec3{-0.70F, -0.32F, -0.64F}, Vec3{0.46F, -0.56F, -0.36F}};
-constexpr Aim kOneThrust{Vec3{0.08F, -0.13F, -0.84F}, Vec3{-0.40F, 0.18F, -0.90F}, Vec3{0.50F, -0.56F, -0.36F}};
 constexpr Aim kOneParry{Vec3{0.26F, -0.27F, -0.60F}, Vec3{-0.94F, 0.30F, -0.16F}, Vec3{0.62F, -0.62F, -0.26F}};
 // A two-hander: the right hand low on the haft and the left a span up it,
 // the head up -- carried at the right with the hands down, raised a little
-// at the guard (still at the right), swung back and out past the right
-// shoulder (the head leaves the frame there, the hands stay in it), brought
-// down ahead low, and held across the bottom of the frame to block. The
-// frame's middle stays clear in every one: the man on the reticle is seen.
+// at the guard (still at the right), heaved back over the right shoulder
+// with the head up in the frame's top right corner, brought down and across
+// ONTO the reticle (contactAim), and held across the bottom of the frame
+// to block. Only the blow itself crosses the middle: at rest, wound up or
+// guarding, the man on the reticle is seen.
 constexpr Aim kTwoDown{Vec3{0.30F, -0.29F, -0.62F}, Vec3{0.12F, 0.68F, -0.72F}, Vec3{0.66F, -0.64F, -0.32F}};
 constexpr Aim kTwoGuard{Vec3{0.27F, -0.25F, -0.64F}, Vec3{0.06F, 0.78F, -0.62F}, Vec3{0.64F, -0.60F, -0.32F}};
-constexpr Aim kTwoWindup{Vec3{0.26F, -0.24F, -0.68F}, Vec3{0.70F, 0.55F, 0.45F}, Vec3{0.62F, -0.60F, -0.40F}};
-constexpr Aim kTwoBlow{Vec3{0.20F, -0.30F, -0.80F}, Vec3{-0.10F, -0.35F, -0.93F}, Vec3{0.52F, -0.62F, -0.36F}};
+constexpr Aim kTwoWindup{Vec3{0.22F, -0.20F, -0.74F}, Vec3{0.66F, 0.70F, -0.27F}, Vec3{0.62F, -0.56F, -0.40F}};
 constexpr Aim kTwoParry{Vec3{0.30F, -0.26F, -0.60F}, Vec3{-0.95F, 0.15F, -0.15F}, Vec3{0.62F, -0.62F, -0.26F}};
 /// How far up the haft the left hand closes, and where its elbow sits from
 /// it: below, a little in and back, so the forearm on a haft comes up from
@@ -665,6 +778,44 @@ constexpr Aim kLeftDown{Vec3{-0.35F, -0.37F, -0.64F}, Vec3{0.18F, 0.86F, -0.48F}
 constexpr Aim kLeftGuard{Vec3{-0.33F, -0.26F, -0.66F}, Vec3{0.24F, 0.92F, -0.30F}, Vec3{-0.62F, -0.58F, -0.32F}};
 constexpr Aim kLeftWard{Vec3{-0.24F, -0.18F, -0.62F}, Vec3{0.34F, 0.90F, -0.26F}, Vec3{-0.58F, -0.58F, -0.28F}};
 constexpr Aim kLeftCast{Vec3{-0.11F, -0.05F, -0.86F}, Vec3{0.18F, 0.95F, -0.25F}, Vec3{-0.50F, -0.56F, -0.36F}};
+
+/// How far the held thing's business end sits from the middle of the grip,
+/// down its -Z: nine tenths of the way to its far end (the point, the middle
+/// of a head).
+[[nodiscard]] float reachOf(ViewmodelKind kind) noexcept {
+    switch (kind) {
+        case ViewmodelKind::Club: return 0.59F;
+        case ViewmodelKind::Dagger: return 0.35F;
+        case ViewmodelKind::Sword: return 0.82F;
+        case ViewmodelKind::Cutlass: return 0.71F;
+        case ViewmodelKind::Hatchet: return 0.44F;
+        case ViewmodelKind::Mace: return 0.52F;
+        case ViewmodelKind::Maul: return 0.78F;
+        case ViewmodelKind::BoardingAxe: return 0.83F;
+        case ViewmodelKind::Fists: return 0.0F;
+    }
+    return 0.0F;
+}
+
+/// THE BLOW LANDS ON THE RETICLE. A swing's far point: the hand out at the
+/// right at shoulder height, so the blade lies ACROSS the picture rather
+/// than down the eye's line (a two-hander's hands lower, both on it), the
+/// held thing laid from it so its business end sits on the eye's line a
+/// hair under the reticle -- on the chest or the face of whoever stands
+/// there -- whatever its length.
+[[nodiscard]] Aim contactAim(ViewmodelKind kind) noexcept {
+    const bool two = viewmodelTwoHanded(kind);
+    Aim aim;
+    aim.at = two ? Vec3{0.17F, -0.21F, -0.66F} : Vec3{0.30F, 0.00F, -0.56F};
+    aim.elbow = two ? Vec3{0.50F, -0.60F, -0.36F} : Vec3{0.62F, -0.42F, -0.30F};
+    const Vec3 ray = unit(Vec3{0.0185F, -0.0208F, -1.0F}, Vec3{0.0F, 0.0F, -1.0F});
+    const float reach = reachOf(kind);
+    const float along = dot(ray, aim.at);
+    const float spare = along * along - dot(aim.at, aim.at) + reach * reach;
+    const float t = along + std::sqrt(std::max(0.0F, spare));
+    aim.tip = unit(sub(times(ray, t), aim.at), Vec3{0.0F, 0.0F, -1.0F});
+    return aim;
+}
 
 /// A shield's pose: its centre, which way its inner face looks (at the eye,
 /// turned), and the elbow of the arm through it.
@@ -680,13 +831,14 @@ struct ShieldAim {
 
 // THE SHIELD, carried ready at the lower left whatever the stance -- its
 // rim, its inner face and the hand on its grip in the frame's lower-left
-// corner, turned in so the face reads -- and up across the left of the
-// middle to block, the inner face square to the eye. The buckler is a fist's
+// corner, turned in so the face reads -- and up at the left of the middle
+// to block, the inner face square to the eye and its right rim short of the
+// reticle, so the face across the way stays in view. The buckler is a fist's
 // width, carried closer and higher.
 constexpr ShieldAim kRoundCarry{Vec3{-0.49F, -0.31F, -0.88F}, Vec3{0.84F, 0.24F, 0.48F}, Vec3{-0.12F, -0.66F, -0.45F}};
-constexpr ShieldAim kRoundBlock{Vec3{-0.20F, -0.08F, -0.70F}, Vec3{0.14F, 0.06F, 0.99F}, Vec3{-0.26F, -0.66F, -0.24F}};
+constexpr ShieldAim kRoundBlock{Vec3{-0.36F, -0.08F, -0.70F}, Vec3{0.14F, 0.06F, 0.99F}, Vec3{-0.30F, -0.66F, -0.24F}};
 constexpr ShieldAim kBucklerCarry{Vec3{-0.36F, -0.25F, -0.74F}, Vec3{0.82F, 0.24F, 0.52F}, Vec3{-0.12F, -0.66F, -0.42F}};
-constexpr ShieldAim kBucklerBlock{Vec3{-0.15F, -0.07F, -0.60F}, Vec3{0.16F, 0.08F, 0.98F}, Vec3{-0.30F, -0.64F, -0.24F}};
+constexpr ShieldAim kBucklerBlock{Vec3{-0.24F, -0.07F, -0.60F}, Vec3{0.16F, 0.08F, 0.98F}, Vec3{-0.32F, -0.64F, -0.24F}};
 
 [[nodiscard]] Frame shieldFrame(const ShieldAim& aim) noexcept {
     // The inner face is the shield's +Z; its +Y stays as near up as it can.
@@ -829,13 +981,6 @@ std::string_view viewmodelRigFile(ViewmodelKind kind) noexcept {
     return kind == ViewmodelKind::Fists ? "viewmodel_fists.glb" : std::string_view{};
 }
 
-std::string_view viewmodelWeaponFile(ViewmodelKind kind) noexcept {
-    // Nothing hangs on the licensed arms any more (viewmodelRigFile): the
-    // hands hold the same procedural things the figures carry.
-    (void)kind;
-    return {};
-}
-
 ViewmodelDress viewmodelDressOf(GearBody body, GearHands hands) noexcept {
     // The figures' own kit palette (figure.cpp): the same cloth and iron on
     // the arms the eye sees as on the body in the street.
@@ -871,38 +1016,6 @@ std::string_view viewmodelRigFileOf(std::uint8_t kind) noexcept {
                                       : std::string_view{};
 }
 
-std::string_view viewmodelWeaponFileOf(std::uint8_t kind) noexcept {
-    return kind < kViewmodelKindCount ? viewmodelWeaponFile(static_cast<ViewmodelKind>(kind))
-                                      : std::string_view{};
-}
-
-ViewmodelSocket viewmodelSocket(ViewmodelKind kind) noexcept {
-    switch (kind) {
-        case ViewmodelKind::Club:
-        case ViewmodelKind::Dagger:
-        case ViewmodelKind::Sword:
-        case ViewmodelKind::Cutlass:
-        case ViewmodelKind::Hatchet:
-        case ViewmodelKind::Mace:
-        case ViewmodelKind::Maul:
-        case ViewmodelKind::BoardingAxe:
-            return kHammerGrip;
-        case ViewmodelKind::Fists:
-            return ViewmodelSocket{};
-    }
-    return ViewmodelSocket{};
-}
-
-bool viewmodelWeaponFused(ViewmodelKind kind) noexcept { return kind == ViewmodelKind::Sword; }
-
-ViewmodelSocket viewmodelSocketOf(std::uint8_t kind) noexcept {
-    return kind < kViewmodelKindCount ? viewmodelSocket(static_cast<ViewmodelKind>(kind))
-                                      : ViewmodelSocket{};
-}
-
-bool viewmodelWeaponFusedOf(std::uint8_t kind) noexcept {
-    return kind < kViewmodelKindCount && viewmodelWeaponFused(static_cast<ViewmodelKind>(kind));
-}
 
 ViewmodelRigPlacement viewmodelGuardPlacement(ViewmodelKind kind) noexcept {
     return kind == ViewmodelKind::Fists ? kFistsGuard : kSwordGuard;
@@ -1084,8 +1197,7 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
     // THE GLB PATH: the framing for the state (the guard, pushed to the
     // block over its ease, swung to the cast and back over its window --
     // a one-shot returns to the guard by its own end, so the fall back to
-    // Idle lands without a jump), the clip and the frame the policy picks,
-    // the socket the kind's weapon hangs by.
+    // Idle lands without a jump), the clip and the frame the policy picks.
     {
         const ViewmodelRigPlacement guard = viewmodelGuardPlacement(kind);
         ViewmodelRigPlacement at = guard;
@@ -1136,9 +1248,6 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
         const ViewmodelRigClip clip = viewmodelRigClip(kind, pose, hardHoldSteps);
         out.rigClip = clip.clip;
         out.rigFrame = clip.frame;
-        const ViewmodelSocket socket = viewmodelSocket(kind);
-        out.socketOffset = socket.offset;
-        out.socketRotation = socket.rotation;
     }
 
     // Which hand strikes: bare fists alternate per swing -- the first swing
@@ -1177,9 +1286,22 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
     const bool hard = pose.state == ViewmodelState::SwingHard;
     const float swingOut = phase < kOut ? easeOut(phase / kOut) : 0.0F;
     const float swingHome = phase < kOut ? 0.0F : smooth((phase - kOut) / (1.0F - kOut));
+    // AN ARMED BLOW: from the wind-up (all of it for a hard swing, part of
+    // it for a light one) down and across ONTO the reticle by the end of the
+    // first third, carried a little on through it to half way, then home.
+    constexpr float kThrough = 0.55F;
     const auto swung = [&](const Aim& rest, const Aim& windup, const Aim& far) {
-        const Aim from = lerp(rest, windup, hard ? 1.0F : 0.4F);
-        return phase < kOut ? lerp(from, far, swingOut) : lerp(far, rest, swingHome);
+        const Aim from = lerp(rest, windup, hard ? 1.0F : 0.5F);
+        Aim on = far;
+        on.at = add(far.at, Vec3{-0.02F, -0.03F, 0.0F});
+        on.tip = unit(add(far.tip, Vec3{-0.06F, -0.16F, 0.0F}), far.tip);
+        if (phase < kOut) {
+            return lerp(from, far, swingOut);
+        }
+        if (phase < kThrough) {
+            return lerp(far, on, smooth((phase - kOut) / (kThrough - kOut)));
+        }
+        return lerp(on, rest, smooth((phase - kThrough) / (1.0F - kThrough)));
     };
 
     Frame hand[2];  // [0] = left, [1] = right
@@ -1302,13 +1424,18 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
                 break;
             case ViewmodelState::SwingLight:
             case ViewmodelState::SwingHard:
-                right = swung(rest, windup, twoHanded ? kTwoBlow : (hard ? kOneCut : kOneThrust));
+                right = swung(rest, windup, contactAim(kind));
                 break;
             case ViewmodelState::Block:
                 // With a shield the weapon is kept ready behind it; without
                 // one the weapon itself comes across.
                 if (!carrying) {
-                    right = lerp(rest, twoHanded ? kTwoParry : kOneParry, blockEase);
+                    // Down and forward first, then across: the weapon
+                    // comes to the parry under the reticle, never over it.
+                    const Aim under{Vec3{0.28F, -0.33F, -0.60F}, Vec3{0.30F, -0.20F, -0.93F}, Vec3{0.64F, -0.64F, -0.28F}};
+                    const Aim& parry = twoHanded ? kTwoParry : kOneParry;
+                    right = blockEase < 0.5F ? lerp(rest, under, 2.0F * blockEase)
+                                             : lerp(under, parry, 2.0F * blockEase - 1.0F);
                 }
                 break;
             case ViewmodelState::Cast:

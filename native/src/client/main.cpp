@@ -813,7 +813,8 @@ void print_usage() {
         "                       animation clip, or one per kind of body; gear adds\n"
         "                       your own figure, in what you wear, to the crowd\n"
         "  --hands=KIND         capture with fists, club, dagger, sword, cutlass,\n"
-        "                       hatchet, mace, maul or boarding_axe in the hands\n"
+        "                       hatchet, mace, maul or boarding_axe (or boardingaxe)\n"
+        "                       in the hands\n"
         "  --bench-frames=N     VERIFICATION ONLY: after the --screenshot, draw the\n"
         "                       same frame N more times (vsync off) and print the\n"
         "                       milliseconds per frame and the frame rate\n"
@@ -1356,15 +1357,18 @@ void print_usage() {
                             : std::strcmp(value, "gear") == 0  ? 3
                                                                : 0;
             // PHASE 9: looking at your own figure is not aiming at anybody;
-            // the crosshair offers no verb under --sheet=gear.
-            options.smoke.session.hideInteractPrompt = options.sheet == 3;
-            options.smoke.session.holdVoiceBand = options.sheet == 3;
+            // the crosshair offers no verb under --sheet=gear, and the
+            // street's voice band is held -- set after the parse, for a
+            // headless capture only (render::applyCaptureStaging).
         } else if (starts_with(arg, "--bench-frames=", &value)) {
             options.benchFrames = std::max(0, std::atoi(value));
         } else if (starts_with(arg, "--hands=", &value)) {
             // The hand models' own names (viewmodelKindName), so a kind
             // appended to the table is a name here the same day.
-            options.handsKind = render3d::viewmodelKindFromName(value);
+            // PHASE 9 ROUND 3: "boardingaxe" is the same hand as
+            // "boarding_axe" -- the critics typed it both ways.
+            options.handsKind = render3d::viewmodelKindFromName(
+                std::strcmp(value, "boardingaxe") == 0 ? "boarding_axe" : value);
         } else if (starts_with(arg, "--controls=", &value)) {
             options.controlsFile = value;
         } else if (starts_with(arg, "--clock=", &value)) {
@@ -1663,8 +1667,6 @@ void print_usage() {
         } else if (starts_with(arg, "--gear=", &value)) {
             options.smoke.gear = true;
             options.smoke.gearEnd = value;
-            // Every gear frame is a composed one: see SessionConfig::clearStage.
-            options.smoke.session.clearStage = true;
             options.wantsSmoke = true;
         } else if (starts_with(arg, "--rung=", &value)) {
             // THE RUNG PLATE. See SmokeRunConfig::rung.
@@ -1788,6 +1790,12 @@ void print_usage() {
             return options;
         }
     }
+    // PHASE 9 ROUND 3: every gear frame is a composed one (clearStage), and
+    // --sheet=gear holds the voice band and the crosshair's verb -- for a
+    // headless capture ONLY, never the windowed game the same config builds
+    // (a bare --sheet=gear, or --gear=X --case-watch). See applyCaptureStaging.
+    render::applyCaptureStaging(options.smoke, options.sheet == 3,
+                                options.wantsSmoke && !options.caseWatch);
     return options;
 }
 
@@ -3982,7 +3990,6 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     // llvmpipe); the shipped .exe opens a real window for one frame.
     config.headless = render3d::Backend::headlessCapable();
     config.modelDir = render3d::rigModelDir();
-    config.weaponDir = render3d::weaponModelDir();
     config.staticDir = render3d::staticModelDir();
     std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
     if (video == nullptr) {
@@ -4032,7 +4039,7 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     // bytes are never hashed on a GPU, the description is.
     std::printf("granadad: 3d shutter -- %s backend (%s), %dx%d, %zu instance(s), %zu triangle(s), "
                 "%zu piece(s) of %zu placed (%zu drawn, %zu piece file(s)), "
-                "%zu bod%s (%zu skinned, %zu rig file(s)), hands %s/%s %s %zu part(s)%s%s, "
+                "%zu bod%s (%zu skinned, %zu rig file(s)), hands %s/%s %s %zu part(s)%s, "
                 "scene 0x%016llX%s\n",
                 video->kind() == render3d::VideoKind::Headless ? "headless" : "gpu",
                 video->rendererName().c_str(), output.width(),
@@ -4046,7 +4053,6 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                 render::viewmodelStateName(rig.scene.viewmodel.state).data(),
                 session.viewmodel().handsUp ? "up" : "down", stats.viewmodelPartsDrawn,
                 stats.viewmodelSkinned ? " (skinned glb)" : "",
-                stats.viewmodelWeaponLoaded ? " (weapon file)" : "",
                 static_cast<unsigned long long>(render3d::sceneHash(rig.scene)),
                 " (the Docks in 3D under the HUD)");
     // THE BODIES IN FRAME, by rig: the nearest of each look to the eye and
@@ -5868,7 +5874,6 @@ int main(int argc, char** argv) {
             config.height = options.smoke.session.height;
             config.windowScale = options.windowScale;
             config.modelDir = render3d::rigModelDir();
-            config.weaponDir = render3d::weaponModelDir();
             config.staticDir = render3d::staticModelDir();
             std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
             if (video == nullptr) {

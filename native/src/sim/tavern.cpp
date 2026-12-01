@@ -1880,7 +1880,8 @@ bool Tavern::takeStreetBlow(const Fighter& attacker, std::uint64_t roll) {
     // a HARD swing caught here breaks it for kBlockStaggerSteps.
     const bool guardHeld = playerBlocking_ && blockStaggerSteps_ <= 0;
     if (guardHeld) {
-        dmg = blockedDamage(blow.damage, dialogue_.skills().level(kBlockSkill));
+        dmg = blockedDamage(blow.damage, dialogue_.skills().level(kBlockSkill),
+                            playerShieldBlockPoints());
         blowsBlocked_ = wrap_add(blowsBlocked_, 1);
         dialogue_.skills().use(kBlockSkill);
         fatigue_.drain(kBlockCatchFatiguePoints * kFatiguePointFine);
@@ -2015,7 +2016,8 @@ void Tavern::stepBrawl() noexcept {
                 // swing caught here BREAKS the guard: softened this once, and
                 // block-staggered for kBlockStaggerSteps -- the Oblivion
                 // asymmetry, from the other side.
-                dmg = blockedDamage(blow.damage, dialogue_.skills().level(kBlockSkill));
+                dmg = blockedDamage(blow.damage, dialogue_.skills().level(kBlockSkill),
+                                    playerShieldBlockPoints());
                 blowsBlocked_ = wrap_add(blowsBlocked_, 1);
                 dialogue_.skills().use(kBlockSkill);
                 fatigue_.drain(kBlockCatchFatiguePoints * kFatiguePointFine);

@@ -1429,3 +1429,84 @@ TEST_CASE("the pane's NOW span is the blow's span: a class armed with no row beh
     CHECK(empty.handDamageHi(tavern.items(), Weapon::Blunt) ==
           baseDamage(Weapon::Blunt) + kStrikeVarianceMax);
 }
+
+// ---------------------------------------------------------------------------
+// PHASE 9 ROUND 3: a shield on a block
+// ---------------------------------------------------------------------------
+
+TEST_CASE("a shield on the arm takes its share off a held guard: ten a point of its DR, the floor holds") {
+    // The rule as a table. No shield is the shipped arithmetic to the point.
+    for (std::int32_t level = 0; level <= 60; ++level) {
+        INFO("level ", level);
+        CHECK(blockedDamage(13, level, 0) == blockedDamage(13, level));
+    }
+    // A buckler (10) keeps fifty percent on an untrained arm, a round shield
+    // (20) forty -- off the sixty a bare guard keeps.
+    CHECK(blockedDamage(10, 0, 10) == 5);
+    CHECK(blockedDamage(10, 0, 20) == 4);
+    CHECK(blockedDamage(100, 0, 0) == kBlockKeptPercentAtZero);
+    CHECK(blockedDamage(100, 0, 10) == kBlockKeptPercentAtZero - 10);
+    CHECK(blockedDamage(100, 0, 20) == kBlockKeptPercentAtZero - 20);
+    // The floor: shield and skill together never get under it, and never to zero.
+    CHECK(blockedDamage(100, 30, 20) == kBlockKeptPercentFloor);
+    CHECK(blockedDamage(100, 99, 99) == kBlockKeptPercentFloor);
+    CHECK(blockedDamage(1, 99, 20) == 1);
+
+    // Read off the rows the raws already author: the shield's own DR.
+    Room room(hourOfDay(19), gull::kBartenderX, gull::kBarY - 1);
+    Tavern& tavern = room.tavern();
+    const ItemDef* buckler = tavern.items().find("buckler");
+    const ItemDef* round = tavern.items().find("round_shield");
+    const ItemDef* maul = tavern.items().find("maul");
+    const ItemDef* pot = tavern.items().find("iron_pot");
+    REQUIRE(buckler != nullptr);
+    REQUIRE(round != nullptr);
+    REQUIRE(maul != nullptr);
+    REQUIRE(pot != nullptr);
+    CHECK(shieldBlockPoints(*buckler) == 10);
+    CHECK(shieldBlockPoints(*round) == 20);
+    CHECK(shieldBlockPoints(*maul) == 0);
+    CHECK(shieldBlockPoints(*pot) == 0);
+    // And the body's: what is on the arm right now.
+    CHECK(tavern.playerShieldBlockPoints() == 0);
+    REQUIRE(tavern.giveItem("round_shield"));
+    REQUIRE(tavern.wearItem(tavern.items().indexOf("round_shield")).result == ServiceResult::Served);
+    CHECK(tavern.playerShieldBlockPoints() == 20);
+    REQUIRE(tavern.giveItem("maul"));
+    REQUIRE(tavern.wearItem(tavern.items().indexOf("maul")).result == ServiceResult::Served);
+    CHECK(tavern.playerShieldBlockPoints() == 0);  // both hands on the haft
+}
+
+TEST_CASE("the same fight, guard held: the round shield keeps less of every caught blow than bare arms") {
+    auto fight = [](bool shield, std::int32_t& caught) {
+        Room room(hourOfDay(19), gull::kBartenderX, gull::kBarY - 1);
+        Tavern& tavern = room.tavern();
+        room.run(2);
+        if (shield) {
+            REQUIRE(tavern.giveItem("round_shield"));
+            REQUIRE(tavern.wearItem(tavern.items().indexOf("round_shield")).result ==
+                    ServiceResult::Served);
+        }
+        const std::int32_t start = tavern.playerHp();
+        const Actor* mark = room.findRole(ActorRole::Patron);
+        REQUIRE(mark != nullptr);
+        REQUIRE(room.standFacing(*mark) != -1);
+        (void)room.swingAndRecover(1);
+        room.settleToIdle();
+        tavern.setPlayerBlocking(true);
+        room.run(8);
+        caught = tavern.blowsBlocked();
+        return start - tavern.playerHp();
+    };
+    std::int32_t caughtBare = 0;
+    const std::int32_t lostBare = fight(false, caughtBare);
+    std::int32_t caughtShield = 0;
+    const std::int32_t lostShield = fight(true, caughtShield);
+    INFO("bare lost ", lostBare, " over ", caughtBare, " caught; shield lost ", lostShield, " over ",
+         caughtShield, " caught");
+    REQUIRE(caughtBare > 0);
+    REQUIRE(caughtShield > 0);
+    // The round shield's DR turns too (DR 2), so per caught blow it is both
+    // the guard's share and the plate; the guard alone is proved above.
+    CHECK(lostShield * caughtBare < lostBare * caughtShield);
+}

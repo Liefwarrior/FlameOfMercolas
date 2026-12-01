@@ -316,9 +316,12 @@ inline constexpr float kPlayerFigureThreeQuarter = 0.61F;
 /// the idle clip, skinned, white-tinted (the per-pixel
 /// light lights it). The body is playerFigureLook() at the Sailor's height;
 /// the rig byte is kActorRigProcedural, so the kit is drawn in every build.
-/// Pure over its arguments.
+/// Pure over its arguments. PHASE 9 ROUND 3: `orbitDegrees` (the capture's
+/// --yaw, SessionConfig::figureOrbitDegrees) walks the eye round the figure
+/// by that much -- the figure turned the other way on its own spot, so its
+/// back (180) and its sides (90, 270) can be judged in the same frame.
 [[nodiscard]] ActorInstance playerFigureInstance(const render::Camera& eye, float px, float py, float surfaceY,
-                                                 const GearLook& gear);
+                                                 const GearLook& gear, float orbitDegrees = 0.0F);
 
 /// The instance scale of a person of this kind: the figure table's height
 /// over the reference person's, the same ratio the sprite sheet draws at --

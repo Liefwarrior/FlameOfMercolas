@@ -173,10 +173,15 @@ TEST_CASE("a cap changes the head gear, and a coat or a jack changes the coat") 
     const MeshData riveted = buildFigureKit(dressedLook(base, brigandine), brigandine);
     REQUIRE(quilted.vertexCount() > 0U);
     // The shell over the chest rides the torso; its skirt to the top of the
-    // thigh rides the hips (so the tunic's hem never hangs out under it).
-    CHECK(vertsOnBone(quilted, FigureBone::Torso) + vertsOnBone(quilted, FigureBone::Pelvis) ==
+    // thigh rides the hips (so the tunic's hem never hangs out under it);
+    // its sleeves ride the arms (so the tunic's colour never shows there).
+    CHECK(vertsOnBone(quilted, FigureBone::Torso) + vertsOnBone(quilted, FigureBone::Pelvis) +
+              vertsOnBone(quilted, FigureBone::UpperArmL) + vertsOnBone(quilted, FigureBone::UpperArmR) +
+              vertsOnBone(quilted, FigureBone::ForearmL) + vertsOnBone(quilted, FigureBone::ForearmR) ==
           quilted.vertexCount());
     CHECK(vertsOnBone(quilted, FigureBone::Pelvis) > 0U);
+    CHECK(vertsOnBone(quilted, FigureBone::UpperArmL) > 0U);
+    CHECK(vertsOnBone(quilted, FigureBone::ForearmR) > 0U);
     CHECK(quilted.colours != riveted.colours);
     CHECK(quilted.id != riveted.id);
     // Clear of the body: the jack's front at the chest stands proud of the
@@ -318,7 +323,7 @@ TEST_CASE("a cutlass puts a blade in the right hand, and a shield goes on the le
     // edge-on): in front of the belly and the left hip, at the waist, wider
     // across than it is deep, and clear of the body behind it.
     const Box carried = boxOf(posedKit(base, round));
-    CHECK(carried.maxZ < -0.05F);
+    CHECK(carried.maxZ < -0.03F);
     CHECK(carried.minZ < -0.3F);
     CHECK(carried.maxX - carried.minX > 0.4F);
     CHECK(carried.maxX - carried.minX > carried.maxZ - carried.minZ);

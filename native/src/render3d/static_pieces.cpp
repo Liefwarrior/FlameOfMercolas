@@ -541,7 +541,37 @@ public:
         roofBattens();
         harbour();
         lampPieces();
+        dressing();
         return std::move(out_);
+    }
+
+    /// PHASE 9 ROUND 3: the authored set dressing (StaticCatalogue::
+    /// dressing), each at its own point and turn, its row's pitch, lift,
+    /// scale and tint, lit by the cell it stands on like any prop.
+    void dressing() {
+        for (const DressingPlacement& at : catalogue_.dressing()) {
+            const PieceSpec* spec = catalogue_.itemPiece(at.piece);
+            if (spec == nullptr) {
+                continue;
+            }
+            const auto cell = [](float v) { return static_cast<std::int32_t>(std::floor(v)); };
+            StaticPlacement p;
+            p.role = PieceRole::Item;
+            p.instance.piece = indexOf(spec->role, spec->variant);
+            p.instance.position = Vec3{at.x, render::bandSurface(at.band) + spec->lift, at.y};
+            p.instance.yaw = wrapYaw(at.yaw + spec->yawOffset);
+            p.instance.pitch = spec->pitch;
+            p.instance.scale = Vec3{spec->scale, spec->scale, spec->scale};
+            p.instance.tint = mulTint(spec->tint, Rgba8{});
+            p.selfLit = spec->selfLit;
+            p.lightX = p.lightX2 = p.endAX = p.endBX = cell(at.x);
+            p.lightY = p.lightY2 = p.endAY = p.endBY = cell(at.y);
+            p.lightZ = at.band;
+            p.facing = 1.0F;
+            p.radius = 3.0F;
+            p.mode = p.selfLit ? kDrawPlain : kDrawShaded;
+            emit(std::move(p));
+        }
     }
 
 private:
@@ -4396,6 +4426,36 @@ StaticCatalogue StaticCatalogue::fromJson(std::string_view json, std::string_vie
     if (const nlohmann::json gear = nlohmann::json::parse(gearItemsJson, nullptr, false);
         gear.is_object() && gear.contains("items") && gear["items"].is_object()) {
         addItems(gear["items"]);
+        // PHASE 9 ROUND 3: THE PITCH'S DRESSING. Its pieces are Item rows
+        // too (the same shape, pitch, lift, scale and tint), appended after
+        // every gear row so no item's variant moves, under "dress:<name>"
+        // so no registry id can ever name one; then the points they stand
+        // on, kept for placeStaticPieces.
+        if (gear.contains("dressingPieces") && gear["dressingPieces"].is_object()) {
+            nlohmann::json named = nlohmann::json::object();
+            for (const auto& [name, row] : gear["dressingPieces"].items()) {
+                named["dress:" + name] = row;
+            }
+            addItems(named);
+        }
+        if (gear.contains("dressing") && gear["dressing"].is_array()) {
+            for (const nlohmann::json& row : gear["dressing"]) {
+                if (!row.is_object() || !row.contains("piece") || !row["piece"].is_string()) {
+                    continue;
+                }
+                DressingPlacement place;
+                place.piece = "dress:" + row["piece"].get<std::string>();
+                if (out.itemPiece(place.piece) == nullptr) {
+                    out.warnings_.push_back("dressing names no piece: " + place.piece);
+                    continue;
+                }
+                place.x = floatOf(row, "x", 0.0F);
+                place.y = floatOf(row, "y", 0.0F);
+                place.band = intOf(row, "band", 0);
+                place.yaw = floatOf(row, "yawDegrees", 0.0F) * (kPi / 180.0F);
+                out.dressing_.push_back(std::move(place));
+            }
+        }
     }
 
     if (parsed.contains("materials") && parsed["materials"].is_object()) {

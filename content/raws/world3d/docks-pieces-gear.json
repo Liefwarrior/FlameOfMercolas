@@ -3,7 +3,8 @@
     "PHASE 9. The item rows for items_gear.json, read AFTER docks-pieces-items.json (static_pieces.cpp, StaticCatalogue::load) so every row of the two files before it keeps its variant number; neither of them is edited.",
     "Same shape as those tables. The weapons and the shields are the licensed packs' own SM_Wep files laid down by a pitch: a quarter turn the positive way stands an axe or a hammer on the face of its head, the negative way lays the boarding axe on its back with the blade up, and a shield lies flat on its rim. The hatchet is the cleaver head, the maul the long war hammer, the boarding axe the bearded axe the viewmodel holds.",
     "The armour has no file of its own in any pack, so it is what the coat, the hood and the boots already are: a sack at a hand's size and a tint, the gambeson a rolled quilt, the iron pot the camp pot it is named for.",
-    "Every row's lift puts its lowest point on the boards; the drawn span (lift + the turned mesh at its scale) is what items_gear.json's drawnCm says, pinned against the meshes by test_kit_page."
+    "Every row's lift puts its lowest point on the boards; the drawn span (lift + the turned mesh at its scale) is what items_gear.json's drawnCm says, pinned against the meshes by test_kit_page.",
+    "PHASE 9 ROUND 3: the pitch is a PLACE. dressingPieces are Item-shaped rows (pack, file, lift, pitchDegrees, yawOffsetDegrees, scale, tint) read after every gear row under 'dress:<name>', so no item's variant moves and no registry id can name one; dressing stands them at authored points (x, y in tiles, fractional; band; yawDegrees), placed after every tile rule by placeStaticPieces. Render-only: the sim never reads either, and the stands' own tiles (items_gear.json, hashed) do not move. The iron pot lies as the conical camp pot in iron (a helmet's crown, not a cauldron's mouth), the brigandine as a riveted cloth laid flat, and the two shields are not rows here at all: the stands draw the hand's own procedural shield (ground_items.cpp putGroundShields, viewmodel.cpp buildViewmodelShield) laid face up -- the planked round with its iron rim and domed boss, the all-iron buckler -- so the shield on the ground is the shield on the arm."
   ],
   "items": {
     "hatchet": {
@@ -30,22 +31,6 @@
       "scale": 0.8,
       "maxDistance": 32
     },
-    "buckler": {
-      "pack": "PolygonDungeonRealms",
-      "file": "SM_Wep_Shield_02.gltf",
-      "pitchDegrees": 90,
-      "lift": 0.052,
-      "scale": 0.5,
-      "maxDistance": 32
-    },
-    "round_shield": {
-      "pack": "PolygonDungeonRealms",
-      "file": "SM_Wep_Shield_01.gltf",
-      "pitchDegrees": 90,
-      "lift": 0.082,
-      "scale": 0.85,
-      "maxDistance": 32
-    },
     "wool_cap": {
       "pack": "PolygonGeneric",
       "file": "SM_Gen_Prop_Sack_01.gltf",
@@ -55,9 +40,10 @@
     },
     "iron_pot": {
       "pack": "PolygonDungeonRealms",
-      "file": "SM_Prop_Camp_Pot_04.gltf",
-      "scale": 0.55,
-      "tint": [118, 118, 124],
+      "file": "SM_Prop_Camp_Pot_07.gltf",
+      "lift": -0.095,
+      "scale": 0.38,
+      "tint": [84, 96, 118],
       "maxDistance": 24
     },
     "gambeson": {
@@ -69,10 +55,12 @@
       "maxDistance": 32
     },
     "brigandine": {
-      "pack": "PolygonGeneric",
-      "file": "SM_Gen_Prop_Sack_01.gltf",
-      "scale": 0.68,
-      "tint": [118, 54, 46],
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Rug_05.gltf",
+      "lift": 0.08,
+      "scale": 0.36,
+      "yawOffsetDegrees": 90,
+      "tint": [92, 52, 46],
       "maxDistance": 32
     },
     "work_gloves": {
@@ -89,5 +77,54 @@
       "tint": [138, 142, 150],
       "maxDistance": 20
     }
-  }
+  },
+  "dressingPieces": {
+    "awning": {
+      "pack": "PolygonKnights",
+      "file": "SM_Bld_Leanto_01.gltf",
+      "maxDistance": 64
+    },
+    "crates": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Crate_Stack_01.gltf",
+      "scale": 0.8,
+      "maxDistance": 48
+    },
+    "chest": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Chest_01.gltf",
+      "lift": 0.01,
+      "scale": 0.8,
+      "maxDistance": 40
+    },
+    "anvil": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Anvil_01.gltf",
+      "scale": 0.7,
+      "tint": [150, 150, 156],
+      "maxDistance": 40
+    },
+    "pole": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Wood_Pole_01.gltf",
+      "lift": 1.6,
+      "scale": 0.6,
+      "maxDistance": 64
+    },
+    "sign": {
+      "pack": "PolygonKnights",
+      "file": "SM_Prop_ShopSign_01.gltf",
+      "lift": 2.75,
+      "scale": 0.8,
+      "maxDistance": 64
+    }
+  },
+  "dressing": [
+    { "piece": "awning", "x": 159.5, "y": 57.2, "band": 19, "yawDegrees": 0 },
+    { "piece": "crates", "x": 156.4, "y": 57.4, "band": 19, "yawDegrees": 0 },
+    { "piece": "chest", "x": 162.4, "y": 58.2, "band": 19, "yawDegrees": 270 },
+    { "piece": "anvil", "x": 162.4, "y": 60.0, "band": 19, "yawDegrees": 90 },
+    { "piece": "pole", "x": 156.3, "y": 60.7, "band": 19, "yawDegrees": 0 },
+    { "piece": "sign", "x": 156.3, "y": 60.7, "band": 19, "yawDegrees": 0 }
+  ]
 }

@@ -317,6 +317,18 @@ struct ItemDef {
     std::string useDone;
 };
 
+/// PHASE 9 ROUND 3: WHAT A SHIELD DOES ON A BLOCK. A shield on the arm takes
+/// kShieldBlockPointsPerDr percent points per point of its own DR off what a
+/// held guard lets through (blockedDamage's kept share, before the floor) --
+/// the buckler (DR 1) ten, the round shield (DR 2) twenty. Read off the row
+/// the raws already author, so no column is added and nothing hashed moves;
+/// zero for anything that is not a shield. The player's guard only: an NPC's
+/// guard is untrained arms, as it always was.
+inline constexpr std::int32_t kShieldBlockPointsPerDr = 10;
+[[nodiscard]] constexpr std::int32_t shieldBlockPoints(const ItemDef& def) noexcept {
+    return def.grip == WeaponGrip::Shield && def.dr > 0 ? def.dr * kShieldBlockPointsPerDr : 0;
+}
+
 /// The pack's group for a row; see ItemCategory.
 [[nodiscard]] ItemCategory itemCategory(const ItemDef& item) noexcept;
 /// "WEAPONS", "ARMOUR", "CONSUMABLES", "GEAR", "GOODS".

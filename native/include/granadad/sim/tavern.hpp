@@ -684,6 +684,12 @@ public:
         return gripTiming(kit_.handGrip(items_));
     }
     [[nodiscard]] std::int32_t playerReachQ8() const noexcept { return playerGripTiming().reachQ8; }
+    /// PHASE 9 ROUND 3: what the shield on the player's arm takes off a held
+    /// guard's kept share (items.hpp's shieldBlockPoints), or zero.
+    [[nodiscard]] std::int32_t playerShieldBlockPoints() const noexcept {
+        const ItemDef* off = items_.at(kit_.worn(ItemSlot::OffHand));
+        return off != nullptr ? shieldBlockPoints(*off) : 0;
+    }
     [[nodiscard]] std::int32_t playerHardHoldSteps() const noexcept {
         return playerGripTiming().hardHoldSteps;
     }

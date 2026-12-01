@@ -186,12 +186,6 @@ inline constexpr Vec3 kViewmodelShieldGrip{0.0F, 0.0F, 0.022F};
 /// 0..7 == ViewmodelState.
 [[nodiscard]] std::string_view viewmodelRigFile(ViewmodelKind kind) noexcept;
 
-/// The static weapon .gltf hung on the arms' Hand_R bone, relative to
-/// BackendConfig::weaponDir (content/art/lot-3d/static). Empty for every
-/// kind since round 3: no kind that holds a weapon draws the licensed arms,
-/// so nothing hangs a file -- the hands hold the placeholder weapons, the
-/// same procedural things the figures carry in the street.
-[[nodiscard]] std::string_view viewmodelWeaponFile(ViewmodelKind kind) noexcept;
 
 /// The placeholder's parts. A kind's set is always the four arm parts and
 /// the two glove cuffs (drawn only when a HANDS row is worn); the weapon part
@@ -321,18 +315,6 @@ inline constexpr float kViewmodelSwordBlockHoldFrame = 0.44F;
 inline constexpr float kViewmodelCockFrame = 0.16F;
 /// A block, and a placement, eases over this many steps.
 inline constexpr std::int32_t kViewmodelEaseSteps = 6;
-
-/// THE WEAPON SOCKET per hand model (scene.hpp's ViewmodelSocket): the
-/// export parents every weapon to Hand_R with no offset, so a blade runs
-/// down the bone's own +Y -- through the wrist. In the FantasyHero hand's
-/// bone frame the fingers run down -X, the palm faces +Y and the thumb
-/// side is -Z, so a hammer grip turns the weapon's +Y onto -Z (a quarter
-/// turn about X the negative way) and slides its grip centre into the
-/// curled fingers, nine centimetres down the hand and three into the palm.
-/// Fists have no socket (zero).
-[[nodiscard]] ViewmodelSocket viewmodelSocket(ViewmodelKind kind) noexcept;
-/// True when the kind's weapon is baked into the arms glb (the sword).
-[[nodiscard]] bool viewmodelWeaponFused(ViewmodelKind kind) noexcept;
 
 /// THE POSE TABLES. Fills `out.parts` (and state/stateSteps/phase/kind) for
 /// a kind and a machine pose -- a pure function, so a test can pose the
