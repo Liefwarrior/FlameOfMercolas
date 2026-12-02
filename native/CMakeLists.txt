@@ -566,6 +566,7 @@ add_library(granadad-render3d-core STATIC
     src/render3d/ground_items.cpp
     src/render3d/actor_instances.cpp
     src/render3d/viewmodel.cpp
+    src/render3d/gear_meshes.cpp
     # PHASE 6: the procedural people and the solids they and the hands are
     # built from (OBLIVION-PLAN 6.9, section 7 item 4).
     src/render3d/shapes.cpp

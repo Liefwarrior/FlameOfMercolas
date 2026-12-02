@@ -336,4 +336,11 @@ inline constexpr std::int32_t kBlockKeptPercentFloor = 20;
 [[nodiscard]] std::int32_t blockedDamage(std::int32_t damage, std::int32_t shieldwallLevel,
                                          std::int32_t shieldPoints = 0) noexcept;
 
+/// The percent of a landed blow a held guard keeps -- blockedDamage's own
+/// share, floor and all, before the blow's one-point floor -- so a screen
+/// can say the number the guard will actually use (the pack's comparison:
+/// GUARD KEEPS 60% -> 40%).
+[[nodiscard]] std::int32_t blockKeptPercent(std::int32_t shieldwallLevel,
+                                            std::int32_t shieldPoints = 0) noexcept;
+
 }  // namespace granadad::sim

@@ -632,8 +632,7 @@ TEST_CASE("--gear lands all seven of its beats: taken, worn, compared, a shield,
     // The maul's comparison block, read off the pane before it was worn:
     // only what changes (the body's DR does not), the cutlass named first.
     CHECK(played.summary.find(" compare=DMG 11-13 -> ") != std::string::npos);
-    CHECK(played.summary.find("|REACH LONGER|SPEED SLOWER|HEAVIER BY ") != std::string::npos);
-    CHECK(played.summary.find(" DRAMS|PUTS DOWN THE CUTLASS") !=
+    CHECK(played.summary.find("|REACH LONGER|SPEED SLOWER|PUTS DOWN THE CUTLASS") !=
           std::string::npos);
     CHECK(played.summary.find(" compare=DR ") == std::string::npos);
     // The swing across the gap started the fight, and the hand is named as
@@ -691,7 +690,7 @@ TEST_CASE("--gear=take, wear, compare, shield, twohand and reach each stop on th
             REQUIRE(std::sscanf(played.summary.c_str() + at, " along=%d", &along) == 1);
             CHECK(along > 368);
             CHECK(along <= 416);
-            CHECK(played.summary.find(" fist=320 maul=416") != std::string::npos);
+            CHECK(played.summary.find(" fist=320 ox-reach=320 maul=416") != std::string::npos);
         }
     }
 }
@@ -993,4 +992,39 @@ TEST_CASE("clearStage holds the crowd off the lens: nobody of the ward within th
     CHECK(near(staged) == 0);
     CHECK(near(open) >= near(staged));
     CHECK(open.people().actors().size() == staged.people().actors().size());
+}
+
+TEST_CASE("E does not talk to a man trading blows with you, and the crosshair offers no verb over him") {
+    render::SessionConfig config;
+    config.contentDir = content::contentDir();
+    config.timeOfDay = 14 * 3600;
+    config.timeOfDayGiven = true;
+    render::Session session(config);
+    session.stepMany(granadad::sim::MoveInput{}, 60);
+    const granadad::sim::Actor* ox = nullptr;
+    for (const granadad::sim::Actor& actor : session.tavern().actors()) {
+        if (actor.present() && actor.name() == "Ox Gullbane") {
+            ox = &actor;
+        }
+    }
+    REQUIRE(ox != nullptr);
+    const std::int32_t oxId = ox->id();
+    // A tile south of him, facing north onto him.
+    session.placeBodyAt(ox->tileX(), ox->tileY() + 1, ox->band());
+    session.body().setYaw(granadad::sim::kFacingNorth);
+    session.body().setPitch(0);
+    session.step(granadad::sim::MoveInput{});
+    // Before a blow: he is somebody to talk to.
+    CHECK(session.interactTarget().verb == "TALK");
+    session.punch();
+    bool fighting = false;
+    for (const granadad::sim::Fighter& fighter : session.tavern().currentFight()) {
+        fighting = fighting || fighter.actorId == oxId;
+    }
+    REQUIRE(fighting);
+    // In the fight: no verb over him, and E refuses out loud.
+    CHECK(session.interactTarget().verb.empty());
+    session.interact();
+    CHECK_FALSE(session.talking());
+    CHECK(session.lastMessage() == "NOT WHILE THEY ARE SWINGING AT YOU.");
 }

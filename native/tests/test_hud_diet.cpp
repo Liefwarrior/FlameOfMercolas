@@ -621,3 +621,27 @@ TEST_CASE("the lead-opened notice keeps the case row down -- one piece of news, 
     CHECK(session.casePlateWanted());
     CHECK_FALSE(session.caseRowWanted());
 }
+
+TEST_CASE("PHASE 9 ROUND 5: the health bar shows the first point lost and the last one held") {
+    // The bar used to round its sixteen segments UP: five points off a
+    // hundred drew a full bar under ARMOUR TURNS 4. Whole segments round
+    // down now and the remainder fills the next one part-way.
+    const auto draw = [](int health) {
+        Framebuffer frame(640, 360);
+        HudState hud;
+        hud.health = health;
+        hud.healthMax = 100;
+        drawHud(frame, hud);
+        return frame;
+    };
+    const Framebuffer full = draw(100);
+    const Framebuffer scratched = draw(99);
+    const Framebuffer hurt = draw(95);
+    const Framebuffer last = draw(1);
+    const Framebuffer gone = draw(0);
+    CHECK(full.pixels() != scratched.pixels());
+    CHECK(scratched.pixels() != hurt.pixels());
+    CHECK(full.pixels() != hurt.pixels());
+    // One point still draws a sliver; nothing draws none.
+    CHECK(last.pixels() != gone.pixels());
+}

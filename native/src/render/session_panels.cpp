@@ -392,6 +392,13 @@ DialogueViewState Session::characterPanelView() const {
                 view.headerRows.push_back(static_cast<int>(i));
             }
         }
+    } else {
+        const std::vector<bool> keyed = characterKeyedRows();
+        for (std::size_t i = 0; i < keyed.size(); ++i) {
+            if (!keyed[i]) {
+                view.unkeyedRows.push_back(static_cast<int>(i));
+            }
+        }
     }
     return view;
 }
@@ -1056,25 +1063,18 @@ void gearCompareLines(const sim::GearCompare& gear, const sim::ItemDef& thing,
     const std::int32_t blockThen = thing.slot == sim::ItemSlot::OffHand ? sim::shieldBlockPoints(thing)
                                    : baresArm                          ? 0
                                                                        : blockNow;
-    if (blockThen != blockNow) {
-        add(blockThen > blockNow ? "BLOCK TURNS MORE" : "BLOCK TURNS LESS",
-            blockThen > blockNow ? Tone::Better : Tone::Worse);
-    }
-    // AND WHAT IT WEIGHS against what it takes the place of -- the pieces
-    // the press bares, by their own drams. Worn and carried weigh the same
-    // on this body (Tavern::loadDrams counts the Kit whole), so the press
-    // never moves the load or the legs; the piece in the hand or on the back
-    // is the weight that changes, and it is said as a difference.
-    std::int32_t displaced = 0;
-    for (const sim::ItemSlot slot : gear.bares) {
-        if (const sim::ItemDef* off = tavern.items().at(tavern.kit().worn(slot))) {
-            displaced += off->drams;
-        }
-    }
-    if (thing.drams != displaced) {
-        const std::int32_t delta = thing.drams - displaced;
-        add(delta > 0 ? "HEAVIER BY " + n(delta) + " DRAMS" : "LIGHTER BY " + n(-delta) + " DRAMS",
-            delta > 0 ? Tone::Worse : Tone::Better);
+    // PHASE 9 ROUND 5: THE GUARD'S OWN NUMBERS -- the kept share at the
+    // body's shieldwall level now and after, floor included
+    // (sim::blockKeptPercent, the share blockedDamage uses), and nothing
+    // when the floor eats the whole difference. No weight line: worn and
+    // carried weigh the same on this body (Tavern::loadDrams counts the Kit
+    // whole), so the press never moves the load.
+    const std::int32_t level = tavern.dialogue().skills().level(sim::kBlockSkill);
+    const std::int32_t keptNow = sim::blockKeptPercent(level, blockNow);
+    const std::int32_t keptThen = sim::blockKeptPercent(level, blockThen);
+    if (keptThen != keptNow) {
+        add("GUARD KEEPS " + n(keptNow) + "% -> " + n(keptThen) + "%",
+            keptThen < keptNow ? Tone::Better : Tone::Worse);
     }
     for (const sim::ItemSlot slot : gear.bares) {
         const sim::ItemDef* off = tavern.items().at(tavern.kit().worn(slot));
@@ -1710,8 +1710,33 @@ std::vector<std::string> Session::packRowLabels() const {
     return out;
 }
 
+std::vector<bool> Session::characterKeyedRows() const {
+    if (characterPack_) {
+        const std::vector<PackRow> rows = packRows();
+        std::vector<bool> keyed(rows.size(), false);
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            keyed[i] = rows[i].kind != PackRow::Kind::Header;
+        }
+        return keyed;
+    }
+    // The sheet: the worn block (the seven rows before LOAD) and the carried
+    // rows after it, off the rows actually pushed (characterKitOffset).
+    const std::size_t count = characterRows().size();
+    const std::size_t kit = std::min(characterKitOffset(), count);
+    const std::size_t slots = std::size(sim::kSlotScreenOrder);
+    const std::size_t worn = kit >= slots + 1 ? kit - slots - 1 : 0;
+    std::vector<bool> keyed(count, false);
+    for (std::size_t i = 0; i < count; ++i) {
+        keyed[i] = (i >= worn && i + 1 < kit) || i >= kit;
+    }
+    return keyed;
+}
+
 void Session::settlePackCursor(int direction) {
     if (!characterPack_) {
+        // The sheet's cursor may rest on any row (they are read); its digit
+        // window is the one its nearest keyed row sits in.
+        characterPage_ = packKeyedOrdinal(characterCursor_) / kTopicPageSize;
         return;
     }
     const std::vector<PackRow> rows = packRows();
@@ -1735,10 +1760,10 @@ void Session::settlePackCursor(int direction) {
 }
 
 int Session::packKeyedOrdinal(int row) const {
-    const std::vector<PackRow> rows = packRows();
+    const std::vector<bool> keyed = characterKeyedRows();
     int ordinal = 0;
-    for (int i = 0; i < row && i < static_cast<int>(rows.size()); ++i) {
-        if (rows[static_cast<std::size_t>(i)].kind != PackRow::Kind::Header) {
+    for (int i = 0; i < row && i < static_cast<int>(keyed.size()); ++i) {
+        if (keyed[static_cast<std::size_t>(i)]) {
             ++ordinal;
         }
     }
@@ -1746,11 +1771,11 @@ int Session::packKeyedOrdinal(int row) const {
 }
 
 void Session::packPickVisible(int slot) {
-    const std::vector<PackRow> rows = packRows();
+    const std::vector<bool> keyed = characterKeyedRows();
     const int wanted = characterPage_ * kTopicPageSize + slot;
     int ordinal = 0;
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        if (rows[i].kind == PackRow::Kind::Header) {
+    for (std::size_t i = 0; i < keyed.size(); ++i) {
+        if (!keyed[i]) {
             continue;
         }
         if (ordinal == wanted) {
@@ -1762,10 +1787,9 @@ void Session::packPickVisible(int slot) {
 }
 
 void Session::packPageNext() {
-    const std::vector<PackRow> rows = packRows();
     int keyed = 0;
-    for (const PackRow& row : rows) {
-        if (row.kind != PackRow::Kind::Header) {
+    for (const bool reached : characterKeyedRows()) {
+        if (reached) {
             ++keyed;
         }
     }
@@ -1892,10 +1916,13 @@ InspectPane Session::inspectPaneView() const {
     if (record.dr > 0) {
         pane.facts.push_back({"ARMOUR", "TURNS " + digits(record.dr) + " A BLOW"});
     }
-    // PHASE 9 ROUND 3: a shield's other number -- what it takes off a held
-    // guard's kept share, in the guard's own percent (sim::shieldBlockPoints).
+    // PHASE 9 ROUND 3: a shield's other number -- the share a held guard
+    // keeps with it on the arm at the body's own shieldwall level, floor
+    // included (sim::blockKeptPercent, the share blockedDamage uses).
     if (const std::int32_t block = sim::shieldBlockPoints(*thing); block > 0) {
-        pane.facts.push_back({"BLOCK", "GUARD KEEPS " + digits(block) + "% LESS"});
+        const std::int32_t level = tavern_->dialogue().skills().level(sim::kBlockSkill);
+        pane.facts.push_back(
+            {"BLOCK", "GUARD KEEPS " + digits(sim::blockKeptPercent(level, block)) + "%"});
     }
     if (!record.useLine.empty()) {
         pane.facts.push_back({"EFFECT", record.useLine});

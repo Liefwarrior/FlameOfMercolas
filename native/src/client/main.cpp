@@ -1665,6 +1665,16 @@ void print_usage() {
             options.smoke.gear = true;
             options.wantsSmoke = true;
         } else if (starts_with(arg, "--gear=", &value)) {
+            // PHASE 9 ROUND 5: an ending the line does not have is refused
+            // with the ones it does -- it used to run the whole line and
+            // exit 0 under a name it never read.
+            if (!render::isGearEnding(value)) {
+                std::printf("granadad: --gear=%s is not an ending; the endings are %s\n", value,
+                            render::gearEndingNames().c_str());
+                stop = true;
+                exitCode = 2;
+                return options;
+            }
             options.smoke.gear = true;
             options.smoke.gearEnd = value;
             options.wantsSmoke = true;

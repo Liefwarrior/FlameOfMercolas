@@ -36,6 +36,10 @@ class Session;
 struct Camera;
 }  // namespace granadad::render
 
+namespace granadad::sim {
+struct ItemDef;
+}  // namespace granadad::sim
+
 namespace granadad::render3d {
 
 /// Instances this frame: every ground item (and the two fixtures) inside
@@ -70,21 +74,39 @@ namespace granadad::render3d {
                                                           const StaticCatalogue& catalogue,
                                                           const render::Camera& view, float maxDistance = 40.0F);
 
-/// PHASE 9 ROUND 3: A SHIELD ON THE GROUND IS THE SHIELD IN THE HAND. The
-/// buckler and the round shield have no licensed piece that is the object the
-/// first-person arm and the figure carry (the planked round with its iron rim
-/// and domed boss; the all-iron buckler), so the stands draw THAT mesh --
-/// viewmodel.cpp's buildViewmodelShield, laid face up, boss to the sky, its
-/// lowest point on the boards -- once as a mesh of its own
-/// (groundShieldMeshId) and once per shield on the ground list as an
-/// Instance, lit as a thing on that tile is lit. The catalogue has no Item
-/// row for either, so the static path draws nothing for them. Off the
-/// room's hashed list, never written back.
-[[nodiscard]] constexpr std::uint32_t groundShieldMeshId(std::uint8_t shield) noexcept {
-    return kViewmodelShieldMeshIdBase + 4U + shield;
+/// PHASE 9 ROUND 5: THE GEAR ON THE GROUND IS THE GEAR IN THE HAND, AND THE
+/// PITCH IS FURNISHED. A weapon on the ground list draws the shared weapon
+/// mesh first person and the figure carry (gear_meshes.hpp, pushGearWeapon),
+/// laid on its flat along the trestle; a shield the shared shield
+/// (pushGearShield), face up, boss to the sky; armour and clothing the folded
+/// ground mesh (figure.hpp, buildGearGroundMesh); anything with none of the
+/// three keeps its licensed Item piece (groundItemInstances skips the rest,
+/// isProceduralGroundGear). A thing on one of the pitch's trestles
+/// (stand_surfaces.hpp) lies on its top; the trestles themselves and the
+/// pitch's weapon rack with its stock are built here too, from the same
+/// table. Every mesh once, in ids of this file's own range
+/// (groundGearMeshId); every thing an Instance, lit as a thing on its tile is
+/// lit. Render-only, off the room's hashed list, never written back.
+inline constexpr std::uint32_t kGroundWeaponMeshSlot = 0U;     // + GearWeapon (16)
+inline constexpr std::uint32_t kGroundShieldMeshSlot = 16U;    // + GearShield (8)
+inline constexpr std::uint32_t kGroundArmourMeshSlot = 24U;    // + armour model (24)
+inline constexpr std::uint32_t kGroundTrestleMeshSlot = 48U;   // + surface row (12)
+inline constexpr std::uint32_t kGroundRackMeshSlot = 60U;      // the rack and its stock
+[[nodiscard]] constexpr std::uint32_t groundGearMeshId(std::uint32_t slot) noexcept {
+    return kGroundGearMeshIdBase + slot;
 }
-void putGroundShields(SceneDescription& scene, const render::Session& session,
-                      const render::Camera& view, const render::LampGlow* pool, bool perPixel,
-                      float maxDistance = 40.0F);
+static_assert(!isViewmodelShieldMeshId(groundGearMeshId(0U)) &&
+              !isViewmodelShieldMeshId(groundGearMeshId(kGroundGearMeshIdCount - 1U)));
+/// Whether a row is drawn by the procedural ground gear (a weapon, a shield,
+/// or an armour or clothing model), so its licensed Item piece is not.
+[[nodiscard]] bool isProceduralGroundGear(const sim::ItemDef& item) noexcept;
+/// The mesh a row lies as on the ground, in tiles, its lowest point on y = 0
+/// and centred on x and z, id `meshId`; no vertices for a row that is not
+/// procedural ground gear. The raws' drawnCm for such a row is this mesh's
+/// height, pinned in test_kit_page.
+[[nodiscard]] MeshData groundGearMesh(const sim::ItemDef& item, std::uint32_t meshId);
+void putGroundGear(SceneDescription& scene, const render::Session& session,
+                   const render::Camera& view, const render::LampGlow* pool, bool perPixel,
+                   float maxDistance = 40.0F);
 
 }  // namespace granadad::render3d

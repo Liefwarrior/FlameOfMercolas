@@ -25,6 +25,18 @@ constexpr Rgb kParchmentInk{0.86F, 0.74F, 0.52F};
 /// a bouncer sounds like one bouncer on both surfaces.
 constexpr Rgb kAlertInk{0.90F, 0.52F, 0.30F};
 
+/// The rows that print no digit: the headings and, round 5, the plain
+/// read-only rows (DialogueViewState::unkeyedRows), sorted for the pager.
+[[nodiscard]] std::vector<int> unkeyedOf(const DialogueViewState& view) {
+    if (view.unkeyedRows.empty()) {
+        return view.headerRows;
+    }
+    std::vector<int> all = view.headerRows;
+    all.insert(all.end(), view.unkeyedRows.begin(), view.unkeyedRows.end());
+    std::sort(all.begin(), all.end());
+    return all;
+}
+
 /// WHERE A SCREEN STARTS, in absolute rows. Every screen but the last starts
 /// at screen * perScreen; THE LAST IS ANCHORED TO THE LIST'S END, a full
 /// screen of the tail rather than its stub -- PHASE 9 ROUND 3: the
@@ -331,7 +343,7 @@ void drawTile(Framebuffer& target, const PanelRect& pane, const PanelMetric& met
         return;
     }
     const MenuTilePage page =
-        menuTilePageFor(view.topics, view.page, view.cursor, capacity, view.headerRows);
+        menuTilePageFor(view.topics, view.page, view.cursor, capacity, unkeyedOf(view));
     const PanelRect listRect = rowBand(pane, metric, row, capacity);
     int used = 0;
     if (!page.rows.empty()) {
@@ -607,7 +619,7 @@ MenuTileHit menuTileHitAtPixel(const MenuTileState& state, int width, int height
             return hit;
         }
         const MenuTilePage page =
-        menuTilePageFor(view.topics, view.page, view.cursor, capacity, view.headerRows);
+        menuTilePageFor(view.topics, view.page, view.cursor, capacity, unkeyedOf(view));
         if (page.rows.empty()) {
             return hit;
         }

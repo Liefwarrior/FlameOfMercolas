@@ -1,4 +1,5 @@
 #include "granadad/render3d/figure.hpp"
+#include "granadad/render3d/gear_meshes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -394,130 +395,6 @@ struct Parts {
     }
 };
 
-// ---------------------------------------------------------------------------
-// HAND-WRITTEN SOLIDS for what loft and block cannot make: a twenty-sided
-// round (a shield), flat faces with their own vertices (so a broad flat face
-// is lit flat, not smoothed into its neighbours), a hexahedron from eight
-// corners (an axe's bearded blade). Literal sines, as in shapes.cpp.
-// ---------------------------------------------------------------------------
-
-struct UnitRound {
-    float s;
-    float c;
-};
-/// Twenty sides: the first-person shield's own count (viewmodel.cpp).
-constexpr std::size_t kRoundSides = 20;
-constexpr UnitRound kUnitRound[kRoundSides] = {
-    {0.0F, 1.0F}, {0.30901699F, 0.95105652F}, {0.58778525F, 0.80901699F}, {0.80901699F, 0.58778525F},
-    {0.95105652F, 0.30901699F}, {1.0F, 0.0F}, {0.95105652F, -0.30901699F}, {0.80901699F, -0.58778525F},
-    {0.58778525F, -0.80901699F}, {0.30901699F, -0.95105652F}, {0.0F, -1.0F}, {-0.30901699F, -0.95105652F},
-    {-0.58778525F, -0.80901699F}, {-0.80901699F, -0.58778525F}, {-0.95105652F, -0.30901699F}, {-1.0F, 0.0F},
-    {-0.95105652F, 0.30901699F}, {-0.80901699F, 0.58778525F}, {-0.58778525F, 0.80901699F},
-    {-0.30901699F, 0.95105652F}};
-
-void pushV(Builder& b, const Vec3& local, const Rgba8& c) {
-    MeshData& mesh = *b.mesh;
-    const Vec3 p = b.xf.point(local);
-    mesh.positions.push_back(p.x);
-    mesh.positions.push_back(p.y);
-    mesh.positions.push_back(p.z);
-    mesh.texcoords.push_back(0.0F);
-    mesh.texcoords.push_back(0.0F);
-    mesh.colours.push_back(c.r);
-    mesh.colours.push_back(c.g);
-    mesh.colours.push_back(c.b);
-    mesh.colours.push_back(c.a);
-    if (b.rigged) {
-        mesh.bones.push_back(b.bone);
-    }
-}
-
-void pushTri(MeshData& mesh, std::size_t a, std::size_t b, std::size_t c) {
-    mesh.indices.push_back(static_cast<std::uint16_t>(a));
-    mesh.indices.push_back(static_cast<std::uint16_t>(b));
-    mesh.indices.push_back(static_cast<std::uint16_t>(c));
-}
-
-/// A twenty-sided band through `rings` (bottom to top along local Y),
-/// smooth round its circumference, no caps: a rim's wall, a boss's dome.
-void bandRound(Builder& b, const std::vector<Ring>& rings) {
-    if (rings.size() < 2) {
-        return;
-    }
-    MeshData& mesh = *b.mesh;
-    const std::size_t first = mesh.vertexCount();
-    for (const Ring& r : rings) {
-        for (const UnitRound& u : kUnitRound) {
-            pushV(b, Vec3{r.cx + r.rx * u.s, r.y, r.cz - r.rz * u.c}, r.colour);
-        }
-    }
-    for (std::size_t i = 0; i + 1 < rings.size(); ++i) {
-        for (std::size_t j = 0; j < kRoundSides; ++j) {
-            const std::size_t jn = (j + 1U) % kRoundSides;
-            const std::size_t a = first + i * kRoundSides + j;
-            const std::size_t bb = first + i * kRoundSides + jn;
-            const std::size_t c = first + (i + 1U) * kRoundSides + jn;
-            const std::size_t d = first + (i + 1U) * kRoundSides + j;
-            pushTri(mesh, a, d, c);
-            pushTri(mesh, a, c, bb);
-        }
-    }
-}
-
-/// A FLAT twenty-sided annulus at height `y` (a disc when `inner` is 0),
-/// facing +Y when `up`, with its own vertices: lit as the one plane it is.
-void flatRound(Builder& b, float y, float inner, float outer, const Rgba8& colour, bool up) {
-    MeshData& mesh = *b.mesh;
-    const std::size_t in = mesh.vertexCount();
-    if (inner <= 0.0F) {
-        pushV(b, Vec3{0.0F, y, 0.0F}, colour);
-    } else {
-        for (const UnitRound& u : kUnitRound) {
-            pushV(b, Vec3{inner * u.s, y, -inner * u.c}, colour);
-        }
-    }
-    const std::size_t out = mesh.vertexCount();
-    for (const UnitRound& u : kUnitRound) {
-        pushV(b, Vec3{outer * u.s, y, -outer * u.c}, colour);
-    }
-    for (std::size_t j = 0; j < kRoundSides; ++j) {
-        const std::size_t jn = (j + 1U) % kRoundSides;
-        const std::size_t i0 = inner <= 0.0F ? in : in + j;
-        const std::size_t i1 = inner <= 0.0F ? in : in + jn;
-        if (up) {
-            pushTri(mesh, i0, out + jn, out + j);
-            if (inner > 0.0F) {
-                pushTri(mesh, i0, i1, out + jn);
-            }
-        } else {
-            pushTri(mesh, i0, out + j, out + jn);
-            if (inner > 0.0F) {
-                pushTri(mesh, i0, out + jn, i1);
-            }
-        }
-    }
-}
-
-/// A hexahedron from its eight corners (bottom four, then top four, in
-/// block order), shaded per face as shapes::block shades.
-void hexAt(Builder& b, const Vec3 p[8], const Rgba8& base) {
-    const auto quad = [&b](const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3, const Rgba8& c) {
-        const std::size_t first = b.mesh->vertexCount();
-        pushV(b, p0, c);
-        pushV(b, p1, c);
-        pushV(b, p2, c);
-        pushV(b, p3, c);
-        pushTri(*b.mesh, first, first + 1U, first + 2U);
-        pushTri(*b.mesh, first, first + 2U, first + 3U);
-    };
-    quad(p[7], p[6], p[5], p[4], shapes::shaded(base, 1.00F));
-    quad(p[0], p[1], p[2], p[3], shapes::shaded(base, 0.70F));
-    quad(p[3], p[2], p[6], p[7], shapes::shaded(base, 0.90F));
-    quad(p[1], p[0], p[4], p[5], shapes::shaded(base, 0.90F));
-    quad(p[2], p[1], p[5], p[6], shapes::shaded(base, 0.80F));
-    quad(p[0], p[3], p[7], p[4], shapes::shaded(base, 0.80F));
-}
-
 /// THE HAND, near: a palm, a knuckle ridge across its top, the fingers
 /// curled forward under it with the lines between them, a thumb laid along
 /// the fist: a hand at street range, not a paddle. `grow` swells every part
@@ -581,11 +458,24 @@ void buildHead(const Parts& parts, const ActorLook& look, const Rgba8& skin, con
     const auto gear = static_cast<HeadGear>(look.headGear);
     const bool covered = gear == HeadGear::Helmet || gear == HeadGear::Hood || gear == HeadGear::Headscarf ||
                          gear == HeadGear::Coif;
+    // THE NAPE: under an iron pot the hair still shows at the back of the
+    // neck and over the ears -- not a bald peg under the brim.
+    if (gear == HeadGear::Helmet && look.hairStyle != 0U) {
+        loftLod(far, b,
+                {ring(1.690F, 0.078F * k, 0.058F * k, hair, 0.0F, 0.042F),
+                 ring(1.755F, 0.093F * k, 0.086F * k, hair, 0.0F, 0.024F),
+                 ring(1.810F, 0.095F * k, 0.104F * k, hair, 0.0F, 0.004F)},
+                bs, true, false);
+    }
     if (!covered && look.hairStyle != 0U) {
         switch (look.hairStyle) {
             case 1:
+                // Cropped, but down the back of the head to the nape: seen
+                // from behind under a cap it is a head of hair.
                 loftLod(far, b,
-                     {ring(1.805F, 0.094F * k, 0.106F * k, hair), ring(1.842F, 0.088F * k, 0.100F * k, hair),
+                     {ring(1.690F, 0.078F * k, 0.058F * k, hair, 0.0F, 0.042F),
+                      ring(1.755F, 0.093F * k, 0.086F * k, hair, 0.0F, 0.024F),
+                      ring(1.805F, 0.094F * k, 0.106F * k, hair), ring(1.842F, 0.088F * k, 0.100F * k, hair),
                       ring(1.880F, 0.052F * k, 0.062F * k, hair)},
                      bs);
                 break;
@@ -717,6 +607,13 @@ MeshData buildFigure(const ActorLook& look, bool far) {
               ring(1.600F, 0.082F, 0.074F, under), ring(1.606F, 0.056F, 0.056F, skin),
               ring(1.680F, 0.050F, 0.050F, skin)},
              bs);
+        if (!far) {
+            // THE BACK: a seam down the middle of it, so the back of a coat
+            // reads as cloth cut and sewn, not a box.
+            const float backZ = (d.waistRz + d.chestRz) * 0.5F;
+            shapes::block(b, Vec3{0.0F, 1.290F, backZ + 0.0015F}, Vec3{0.0035F, 0.200F, 0.0025F},
+                          shapes::shaded(body, 0.66F));
+        }
     }
 
     // --- the pelvis: trousers or the hem of the tunic, the belt, the skirt ---
@@ -797,10 +694,16 @@ MeshData buildFigure(const ActorLook& look, bool far) {
             Builder b = parts.at(bone(FigureBone::ForearmL, FigureBone::ForearmR));
             const float r = d.armR * 0.92F;
             const bool bare = style == CoatStyle::Shirt;
-            const Rgba8 cuff = bare ? shapes::shaded(kShirt, 0.95F) : sleeve;
+            const Rgba8 cuff = bare ? shapes::shaded(kShirt, 0.95F) : shapes::shaded(sleeve, 0.85F);
+            // A coat's or a tunic's sleeve runs to the wrist (one cloth from
+            // the shoulder to the cuff, however the elbow bends); only shirt
+            // sleeves are rolled to show the forearm.
+            const float cuffY = bare ? 1.090F : 1.010F;
             loftLod(far, b,
-                 limbRings(far, {ring(kWristY, r * 0.74F, r * 0.74F, skin, ax), ring(1.090F, r * 0.82F, r * 0.82F, skin, ax),
-                        ring(1.090F, r * 0.95F * robeSleeve, r * 0.95F * robeSleeve, cuff, ax),
+                 limbRings(far, {ring(kWristY, r * 0.74F, r * 0.74F, skin, ax), ring(cuffY, r * 0.78F, r * 0.78F, skin, ax),
+                        ring(cuffY, r * 0.95F * robeSleeve, r * 0.95F * robeSleeve, cuff, ax),
+                        ring(cuffY + 0.030F, r * 0.95F * robeSleeve, r * 0.95F * robeSleeve, cuff, ax),
+                        ring(cuffY + 0.030F, r * 0.95F * robeSleeve, r * 0.95F * robeSleeve, sleeve, ax),
                         ring(1.190F, r * 1.0F * robeSleeve, r * 1.0F * robeSleeve, sleeve, ax),
                         ring(kElbowY, r * (far ? 0.96F : 0.80F), r * (far ? 0.96F : 0.80F), sleeve, ax)}),
                  ls);
@@ -929,13 +832,6 @@ constexpr Rgba8 kHobnailLeather = rgb(62, 48, 38);
 constexpr Rgba8 kSoleIron = rgb(72, 72, 76);
 constexpr Rgba8 kSteel = rgb(182, 188, 198);
 constexpr Rgba8 kGlass = rgb(62, 94, 64);
-// THE SHIELD'S ONE LOOK (lane A's first-person shield takes the same):
-// oak planks, a dark iron rim, a domed iron boss; the buckler all iron.
-constexpr Rgba8 kShieldOak = rgb(122, 92, 58);
-constexpr Rgba8 kShieldRim = rgb(62, 64, 70);
-constexpr Rgba8 kShieldBoss = rgb(92, 96, 104);
-/// The buckler's iron face (viewmodel.cpp: its iron at 0.86).
-constexpr Rgba8 kBucklerIron = rgb(83, 86, 93);
 
 /// One breakpoint of a body surface: a ring's height and radii.
 struct Section {
@@ -1043,6 +939,25 @@ void buildJack(const Parts& parts, const ActorLook& look, const Dims& d, GearBod
     if (quilted && !far) {
         stitchDown(b, 1.07F, 1.55F, at);
     }
+    if (!far) {
+        // THE BACK: the seam down it, and the brigandine's plates riveted
+        // across the back as across the front.
+        for (float y = 1.08F; y < 1.53F; y += 0.09F) {
+            const Ring r = at(y + 0.045F, m, cloth);
+            shapes::block(b, Vec3{0.0F, y + 0.045F, r.rz + 0.0010F}, Vec3{0.0030F, 0.046F, 0.0020F},
+                          quilted ? shapes::mixed(kQuilt, kQuiltSeam, 0.7F) : shapes::shaded(kBrigCloth, 0.6F));
+        }
+        if (!quilted) {
+            for (const float y : {1.10F, 1.22F, 1.34F, 1.46F}) {
+                const Ring r = at(y, m, cloth);
+                for (const float x : {-0.07F, 0.07F}) {
+                    const float t = std::min(1.0F, std::fabs(x) / (0.70710678F * r.rx));
+                    const float z = r.rz * (1.0F - 0.29289322F * t);
+                    shapes::block(b, Vec3{x, y, z + 0.002F}, Vec3{0.007F, 0.007F, 0.005F}, kRivet);
+                }
+            }
+        }
+    }
     // The brigandine's rivets: three down the front at four heights, on
     // the shell's own front faces.
     if (!quilted && !far) {
@@ -1105,6 +1020,23 @@ void buildJack(const Parts& parts, const ActorLook& look, const Dims& d, GearBod
     skirt.push_back(low(1.030F, m * 0.5F, cloth));
     Builder p = parts.at(FigureBone::Pelvis);
     shapes::loft(p, skirt, sides, false, false);
+    // THE BELT over the jack where the skirt meets the body, all round: the
+    // back has its line too. Proud of both shells there.
+    {
+        const auto beltRing = [&](float y) {
+            const Ring upper = at(y, m, cloth);
+            const Ring lower = low(y, m, cloth);
+            const float rx = std::max(upper.rx, lower.rx) + 0.007F;
+            const float rz = std::max(upper.rz, lower.rz) + 0.007F;
+            return ring(y, rx, rz, kLeather);
+        };
+        shapes::loft(p, {beltRing(1.012F), beltRing(1.046F)}, sides, false, false);
+        if (!far) {
+            const Ring front = beltRing(1.029F);
+            shapes::block(p, Vec3{0.0F, 1.029F, -front.rz - 0.004F}, Vec3{0.022F, 0.019F, 0.004F},
+                          shapes::shaded(kIron, 0.9F));
+        }
+    }
     if (quilted && !far) {
         stitchDown(p, 0.82F, 0.98F, low);
     }
@@ -1147,9 +1079,10 @@ void buildSleeves(const Parts& parts, const ActorLook& look, const Dims& d, Gear
         {
             Builder b = parts.at(s == 0 ? FigureBone::ForearmL : FigureBone::ForearmR);
             const float r = d.armR * 0.92F;
-            std::vector<Ring> lower{ring(1.050F, r * 0.95F * robe + e, r * 0.95F * robe + e, trim, ax),
-                                    ring(1.078F, r * 0.97F * robe + e, r * 0.97F * robe + e, trim, ax),
-                                    ring(1.078F, r * 0.97F * robe + e, r * 0.97F * robe + e, cloth, ax),
+            // Down over the body's own cuff (1.01 to 1.04) to the wrist.
+            std::vector<Ring> lower{ring(0.998F, r * 0.95F * robe + e, r * 0.95F * robe + e, trim, ax),
+                                    ring(1.030F, r * 0.97F * robe + e, r * 0.97F * robe + e, trim, ax),
+                                    ring(1.030F, r * 0.97F * robe + e, r * 0.97F * robe + e, cloth, ax),
                                     ring(1.190F, r * 1.0F * robe + e, r * 1.0F * robe + e, cloth, ax),
                                     ring(kElbowY, r * 0.96F + e, r * 0.96F + e, cloth, ax)};
             if (!far) {
@@ -1255,12 +1188,12 @@ void buildBoots(const Parts& parts, const Dims& d, GearFeet feet, int sides, boo
 // is hashed, and its bytes are the same on every machine.
 constexpr float kHeldOneHand[9] = {0.9634F, 0.2033F, -0.1747F, -0.2651F, 0.8191F, -0.5088F, 0.0397F, 0.5365F, 0.8430F};
 constexpr float kHeldStaff[9] = {0.9308F, 0.1323F, -0.3406F, -0.1909F, 0.9709F, -0.1446F, 0.3116F, 0.1996F, 0.9290F};
-constexpr float kHeldTwoHand[9] = {0.5761F, 0.4705F, -0.6684F, -0.7003F, 0.7058F, -0.1067F, 0.4215F, 0.5296F, 0.7361F};
-constexpr float kHeldShield[9] = {0.4046F, -0.8216F, -0.4016F, -0.2919F, 0.3001F, -0.9081F, 0.8666F, 0.4847F, -0.1184F};
+constexpr float kHeldTwoHand[9] = {0.5594F, 0.4808F, -0.6752F, -0.8242F, 0.4091F, -0.3915F, 0.0880F, 0.7755F, 0.6252F};
+constexpr float kHeldShield[9] = {0.6258F, -0.5969F, -0.5021F, -0.1518F, 0.5381F, -0.8291F, 0.7651F, 0.5951F, 0.2461F};
 constexpr float kHeldBuckler[9] = {0.9113F, -0.1650F, 0.3771F, 0.3780F, 0.6980F, -0.6082F, -0.1629F, 0.6968F, 0.6985F};
 /// The two-hander's grips, left fist less right fist, less the shoulders'
 /// own span (2 x shoulderX along X): the arms' part, the same for every build.
-constexpr Vec3 kTwoHandGrips{0.2795F, 0.3168F, -0.1374F};
+constexpr Vec3 kTwoHandGrips{0.2669F, 0.3350F, -0.0244F};
 
 /// A world direction into the rest frame of a bone posed by `m`.
 [[nodiscard]] Vec3 intoRest(const float* m, const Vec3& w) noexcept {
@@ -1292,10 +1225,11 @@ constexpr Vec3 kTwoHandGrips{0.2795F, 0.3168F, -0.1374F};
 /// butt by the foot and the hook forward. (The far kit is drawn at rest and
 /// the arm hangs there: a one-hander hangs by the leg.) Wood, iron and
 /// steel; nothing is art.
-void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool far) {
+void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides) {
     const Vec3 grip{d.shoulderX, 0.880F, -0.006F};
-    // The one-hander: forward, down and a touch across the body.
-    const Vec3 lowWorld = unitOf(Vec3{-0.32F, -0.32F, -0.89F});
+    // The one-hander: forward, down and a little OUT from the body, so it
+    // shows past his side from behind as well as from the front.
+    const Vec3 lowWorld = unitOf(Vec3{0.30F, -0.32F, -0.89F});
     const Vec3 hang = intoRest(kHeldOneHand, lowWorld);
     const Vec3 hangEdge = intoRest(kHeldOneHand, squareTo(Vec3{0.0F, -1.0F, 0.0F}, lowWorld));
     // The two-hander: from the right fist through the left, whatever the
@@ -1307,38 +1241,28 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
     const Vec3 upWorld = unitOf(Vec3{0.05F, 1.0F, -0.12F});
     const Vec3 staff = intoRest(kHeldStaff, upWorld);
     const Vec3 staffEdge = intoRest(kHeldStaff, squareTo(Vec3{0.0F, 0.0F, 1.0F}, upWorld));
-    const Rgba8 wrap = shapes::shaded(kWood, 0.55F);
-    const Rgba8 darkWood = shapes::shaded(kWood, 0.82F);
-    const Rgba8 edge = shapes::shaded(kSteel, 1.08F);
-    const int blade = 4;
     const auto from = [&grip](const Vec3& dir, float back) {
         return Vec3{grip.x - dir.x * back, grip.y - dir.y * back, grip.z - dir.z * back};
     };
+    // ONE MODEL PER ITEM: every weapon is gear_meshes.cpp's, the same object
+    // in the first-person hand, in this fist and on the ground. Its frame
+    // (the grip's middle at the origin, the business end up +Y, the edge or
+    // striking face to -Z) is laid on the rest hand: +Y along the carry, -Z
+    // to the edge. A tile is a metre, so it goes in at its own size.
+    const GearWeapon shared = gearWeaponOfProp(prop);
+    if (shared != GearWeapon::None) {
+        const bool both = gearPropTwoHanded(prop);
+        const Vec3& dir = both ? carry : hang;
+        const Vec3& e = both ? carryEdge : hangEdge;
+        // haftAt's local X is the vector given; X = e x dir makes -Z the edge.
+        const Vec3 across{e.y * dir.z - e.z * dir.y, e.z * dir.x - e.x * dir.z, e.x * dir.y - e.y * dir.x};
+        Builder b = haftAt(parts, FigureBone::HandR, grip, dir, 1.0F, &across);
+        pushGearWeapon(b, shared);
+        return;
+    }
+    // The two things with no model of their own there: the bottle and the
+    // boat hook.
     switch (prop) {
-        case GearProp::None:
-            return;
-        case GearProp::Cudgel: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.56F, &hangEdge);
-            shapes::loft(b,
-                         {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.012F, 0.020F, 0.020F, kIron),
-                          ring(0.012F, 0.017F, 0.017F, wrap), ring(0.14F, 0.017F, 0.017F, wrap),
-                          ring(0.14F, 0.016F, 0.016F, kWood), ring(0.34F, 0.022F, 0.022F, kWood),
-                          ring(0.50F, 0.030F, 0.030F, darkWood), ring(0.56F, 0.024F, 0.024F, darkWood)},
-                         sides);
-            return;
-        }
-        case GearProp::Evictor: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.58F, &hangEdge);
-            shapes::loft(b,
-                         {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.012F, 0.020F, 0.020F, kIron),
-                          ring(0.012F, 0.017F, 0.017F, wrap), ring(0.15F, 0.017F, 0.017F, wrap),
-                          ring(0.15F, 0.016F, 0.016F, kWood), ring(0.36F, 0.022F, 0.022F, kWood),
-                          ring(0.40F, 0.034F, 0.034F, kIron), ring(0.42F, 0.040F, 0.040F, darkWood),
-                          ring(0.50F, 0.044F, 0.044F, darkWood), ring(0.52F, 0.040F, 0.040F, kIron),
-                          ring(0.58F, 0.020F, 0.020F, kIron)},
-                         sides);
-            return;
-        }
         case GearProp::Bottle: {
             // Held by the neck, the body of it hanging forward.
             Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.02F), hang, 0.28F, &hangEdge);
@@ -1348,72 +1272,6 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
                           ring(0.26F, 0.036F, 0.036F, shapes::shaded(kGlass, 0.9F)),
                           ring(0.28F, 0.030F, 0.030F, shapes::shaded(kGlass, 0.8F))},
                          sides);
-            return;
-        }
-        case GearProp::Knife: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.04F), hang, 0.25F, &hangEdge);
-            shapes::loft(b, {ring(0.0F, 0.012F, 0.012F, kWood), ring(0.10F, 0.013F, 0.013F, kWood)}, sides);
-            shapes::block(b, Vec3{0.0F, 0.105F, 0.0F}, Vec3{0.020F, 0.005F, 0.008F}, kIron);
-            shapes::loft(b,
-                         {ring(0.11F, 0.012F, 0.0035F, kSteel), ring(0.20F, 0.011F, 0.0030F, kSteel),
-                          ring(0.25F, 0.0015F, 0.0015F, edge)},
-                         blade);
-            return;
-        }
-        case GearProp::Dagger: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.05F), hang, 0.33F, &hangEdge);
-            shapes::loft(b,
-                         {ring(0.0F, 0.013F, 0.013F, kIron), ring(0.012F, 0.016F, 0.016F, kIron),
-                          ring(0.012F, 0.012F, 0.012F, wrap), ring(0.11F, 0.012F, 0.012F, wrap)},
-                         sides);
-            shapes::block(b, Vec3{0.0F, 0.115F, 0.0F}, Vec3{0.045F, 0.007F, 0.010F}, kIron);
-            shapes::loft(b,
-                         {ring(0.12F, 0.016F, 0.0040F, kSteel), ring(0.26F, 0.012F, 0.0035F, kSteel),
-                          ring(0.33F, 0.0015F, 0.0015F, edge)},
-                         blade);
-            return;
-        }
-        case GearProp::Cutlass: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.07F), hang, 0.75F, &hangEdge);
-            shapes::loft(b,
-                         {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.014F, 0.019F, 0.019F, kIron),
-                          ring(0.014F, 0.014F, 0.014F, wrap), ring(0.12F, 0.015F, 0.015F, wrap)},
-                         sides);
-            // The cup guard, and the knuckle bow back to the pommel.
-            shapes::loft(b,
-                         {ring(0.12F, 0.016F, 0.016F, kIron), ring(0.13F, 0.052F, 0.050F, kIron),
-                          ring(0.145F, 0.054F, 0.052F, shapes::shaded(kIron, 0.9F)),
-                          ring(0.145F, 0.016F, 0.016F, kIron)},
-                         sides);
-            if (!far) {
-                // The knuckle bow: from the cup round the fingers to the
-                // pommel, on the edge's side.
-                shapes::block(b, Vec3{0.046F, 0.088F, 0.0F}, Vec3{0.005F, 0.040F, 0.005F}, kIron);
-                shapes::block(b, Vec3{0.040F, 0.032F, 0.0F}, Vec3{0.005F, 0.022F, 0.005F}, kIron);
-                shapes::block(b, Vec3{0.026F, 0.010F, 0.0F}, Vec3{0.014F, 0.005F, 0.005F}, kIron);
-            }
-            // THE BLADE, CURVED: the edge (+X) the convex side, the back
-            // following it round, the point swept back toward the spine.
-            const auto bow = [](float y) {
-                const float u = y - 0.145F;
-                return -0.13F * u * u;
-            };
-            shapes::loft(b,
-                         {ring(0.145F, 0.020F, 0.0050F, kSteel, bow(0.145F)), ring(0.30F, 0.023F, 0.0050F, kSteel, bow(0.30F)),
-                          ring(0.45F, 0.025F, 0.0048F, kSteel, bow(0.45F)), ring(0.60F, 0.028F, 0.0045F, kSteel, bow(0.60F)),
-                          ring(0.69F, 0.022F, 0.0035F, kSteel, bow(0.69F) + 0.004F),
-                          ring(0.74F, 0.008F, 0.0025F, edge, bow(0.74F) + 0.010F),
-                          ring(0.76F, 0.0015F, 0.0015F, edge, bow(0.76F) + 0.012F)},
-                         blade);
-            if (!far) {
-                // The single edge: a bright bevel down the convex side only.
-                shapes::loft(b,
-                             {ring(0.16F, 0.0030F, 0.0030F, edge, bow(0.16F) + 0.019F),
-                              ring(0.45F, 0.0035F, 0.0030F, edge, bow(0.45F) + 0.023F),
-                              ring(0.60F, 0.0035F, 0.0028F, edge, bow(0.60F) + 0.026F),
-                              ring(0.70F, 0.0025F, 0.0022F, edge, bow(0.70F) + 0.022F)},
-                             4);
-            }
             return;
         }
         case GearProp::BoatHook: {
@@ -1430,97 +1288,8 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
             shapes::block(b, Vec3{0.0F, 2.03F, 0.0F}, Vec3{0.008F, 0.030F, 0.008F}, kIron);
             return;
         }
-        case GearProp::Hatchet: {
-            // The cleaver head: an iron eye, a broad blade forward, a poll.
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.05F), hang, 0.47F, &hangEdge);
-            shapes::loft(b, {ring(0.0F, 0.017F, 0.017F, kWood), ring(0.40F, 0.020F, 0.020F, kWood),
-                             ring(0.47F, 0.019F, 0.019F, darkWood)},
-                         sides);
-            shapes::block(b, Vec3{0.0F, 0.425F, 0.0F}, Vec3{0.022F, 0.035F, 0.018F}, kIron);
-            shapes::block(b, Vec3{0.066F, 0.420F, 0.0F}, Vec3{0.045F, 0.055F, 0.006F}, kSteel);
-            if (!far) {
-                shapes::block(b, Vec3{0.112F, 0.420F, 0.0F}, Vec3{0.004F, 0.058F, 0.0035F}, edge);
-                shapes::block(b, Vec3{-0.032F, 0.425F, 0.0F}, Vec3{0.012F, 0.022F, 0.016F}, kIron);
-            }
+        default:
             return;
-        }
-        case GearProp::Mace: {
-            Builder b = haftAt(parts, FigureBone::HandR, from(hang, 0.06F), hang, 0.57F, &hangEdge);
-            shapes::loft(b,
-                         {ring(0.0F, 0.016F, 0.016F, kIron), ring(0.014F, 0.019F, 0.019F, kIron),
-                          ring(0.014F, 0.016F, 0.016F, wrap), ring(0.15F, 0.016F, 0.016F, wrap),
-                          ring(0.15F, 0.015F, 0.015F, kWood), ring(0.42F, 0.017F, 0.017F, kWood)},
-                         sides);
-            shapes::loft(b,
-                         {ring(0.42F, 0.020F, 0.020F, kIron), ring(0.44F, 0.034F, 0.034F, kIron),
-                          ring(0.52F, 0.038F, 0.038F, kIron), ring(0.55F, 0.020F, 0.020F, kIron),
-                          ring(0.57F, 0.010F, 0.010F, kIron)},
-                         8);
-            // Four flanges WELDED to the head: each a tapered plate rooted
-            // inside the head and standing out of it, tallest at its middle.
-            for (const float sgn : {-1.0F, 1.0F}) {
-                shapes::wedge(b, Vec3{sgn * 0.040F, 0.462F, 0.0F}, Vec3{0.020F, 0.030F, 0.0045F}, 0.016F, 0.0045F, 0.0F,
-                              shapes::shaded(kIron, 0.9F));
-                shapes::wedge(b, Vec3{0.0F, 0.462F, sgn * 0.040F}, Vec3{0.0045F, 0.030F, 0.020F}, 0.0045F, 0.016F, 0.0F,
-                              shapes::shaded(kIron, 0.9F));
-                if (!far) {
-                    shapes::wedge(b, Vec3{sgn * 0.038F, 0.517F, 0.0F}, Vec3{0.018F, 0.025F, 0.0045F}, 0.008F, 0.0045F,
-                                  0.0F, shapes::shaded(kIron, 0.9F));
-                    shapes::wedge(b, Vec3{0.0F, 0.517F, sgn * 0.038F}, Vec3{0.0045F, 0.025F, 0.018F}, 0.0045F, 0.008F,
-                                  0.0F, shapes::shaded(kIron, 0.9F));
-                }
-            }
-            return;
-        }
-        case GearProp::Maul: {
-            // Across the body in both fists, the head up by the left shoulder.
-            Builder b = haftAt(parts, FigureBone::HandR, from(carry, 0.08F), carry, 0.86F, &carryEdge);
-            shapes::loft(b,
-                         {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.02F, 0.021F, 0.021F, kWood),
-                          ring(0.74F, 0.024F, 0.024F, kWood)},
-                         sides);
-            shapes::block(b, Vec3{0.0F, 0.800F, 0.0F}, Vec3{0.130F, 0.065F, 0.065F}, kIron);
-            if (!far) {
-                for (const float sgn : {-1.0F, 1.0F}) {
-                    shapes::block(b, Vec3{sgn * 0.128F, 0.800F, 0.0F}, Vec3{0.008F, 0.070F, 0.070F},
-                                  shapes::shaded(kIron, 0.85F));
-                }
-            }
-            return;
-        }
-        case GearProp::BoardingAxe: {
-            // The same carry: a bearded blade to the front, a spike behind.
-            Builder b = haftAt(parts, FigureBone::HandR, from(carry, 0.08F), carry, 0.88F, &carryEdge);
-            shapes::loft(b,
-                         {ring(0.0F, 0.018F, 0.018F, kIron), ring(0.02F, 0.019F, 0.019F, kWood),
-                          ring(0.84F, 0.021F, 0.021F, kWood), ring(0.88F, 0.020F, 0.020F, darkWood)},
-                         sides);
-            // THE HEAD: an iron eye round the haft; a bearded blade out of
-            // it to the front, narrow at the eye, its edge long and dropping
-            // well below the eye; a square spike behind.
-            shapes::loft(b,
-                         {ring(0.755F, 0.026F, 0.024F, kIron), ring(0.765F, 0.030F, 0.027F, kIron),
-                          ring(0.835F, 0.030F, 0.027F, kIron), ring(0.845F, 0.026F, 0.024F, kIron)},
-                         8);
-            {
-                const Vec3 blade8[8] = {{0.026F, 0.772F, -0.008F}, {0.150F, 0.680F, -0.0025F},
-                                        {0.150F, 0.680F, 0.0025F},  {0.026F, 0.772F, 0.008F},
-                                        {0.026F, 0.828F, -0.008F}, {0.150F, 0.850F, -0.0025F},
-                                        {0.150F, 0.850F, 0.0025F},  {0.026F, 0.828F, 0.008F}};
-                hexAt(b, blade8, kSteel);
-                const Vec3 edge8[8] = {{0.146F, 0.682F, -0.0030F}, {0.162F, 0.676F, -0.0012F},
-                                       {0.162F, 0.676F, 0.0012F},  {0.146F, 0.682F, 0.0030F},
-                                       {0.146F, 0.848F, -0.0030F}, {0.162F, 0.856F, -0.0012F},
-                                       {0.162F, 0.856F, 0.0012F},  {0.146F, 0.848F, 0.0030F}};
-                hexAt(b, edge8, edge);
-                const Vec3 spike8[8] = {{-0.090F, 0.797F, -0.003F}, {-0.026F, 0.786F, -0.010F},
-                                        {-0.026F, 0.786F, 0.010F},  {-0.090F, 0.797F, 0.003F},
-                                        {-0.090F, 0.803F, -0.003F}, {-0.026F, 0.814F, -0.010F},
-                                        {-0.026F, 0.814F, 0.010F},  {-0.090F, 0.803F, 0.003F}};
-                hexAt(b, spike8, kIron);
-            }
-            return;
-        }
     }
 }
 
@@ -1531,98 +1300,50 @@ void buildProp(const Parts& parts, const Dims& d, GearProp prop, int sides, bool
 /// buckler square in front of the fist by the left hip. The boss stands off
 /// the painted face and the plank seams cross it. (At rest -- the far kit --
 /// the arm hangs and the shield hangs on it at the body's side.)
-void buildShield(const Parts& parts, const Dims& d, GearShield shield, int /*sides: always twenty*/, bool far) {
+void buildShield(const Parts& parts, const Dims& d, GearShield shield) {
     if (shield == GearShield::None) {
         return;
     }
     const bool round = shield == GearShield::RoundShield;
-    const float r = round ? 0.27F : 0.15F;
     const float* held = round ? kHeldShield : kHeldBuckler;
     const Vec3 up{0.0F, 1.0F, 0.0F};
-    // The face's outward normal in the world, its centre off the bone's joint
-    // in the world, both put into the bone's rest frame.
+    // The face's outward normal in the world, and where the FIST is in the
+    // weighted bone's rest frame: the shield's grip (kGearShieldGrip) is put
+    // in it. The round shield rides the forearm (across the belly, its face
+    // forward square to the forearm); the buckler the fist itself.
     Vec3 normal{};
-    Vec3 offset{};
-    Vec3 joint{};
+    Vec3 fist{};
     if (round) {
-        // The forearm runs down the bone's -Y; the face is the forward
-        // square to it, the centre a hand's breadth along the forearm from
-        // the elbow, stood off it, and a little below it.
         const Vec3 fore{-held[1], -held[4], -held[7]};
         normal = squareTo(unitOf(Vec3{-0.30F, 0.0F, -1.0F}), fore);
-        const Vec3 below = squareTo(up, normal);
-        // Centred near the elbow, so the fist on the far grip shows at the
-        // rim: the arm is seen to hold it.
-        offset = plus(plus(Vec3{fore.x * 0.05F, fore.y * 0.05F, fore.z * 0.05F}, normal, 0.090F), below, -0.035F);
-        joint = Vec3{-d.shoulderX, kElbowY, 0.0F};
+        // The fist in the forearm's rest frame: the wrist, and the hand's
+        // grip turned by the shield arm's wrist (kShieldArm's hand: pitch
+        // 0.10, yaw 0.30, as literals).
+        fist = Vec3{-d.shoulderX - 0.0049F, kWristY - 0.1039F, -0.0157F};
     } else {
-        // Held by its grip in the closed fingers, the face square ahead.
         normal = unitOf(Vec3{-0.25F, 0.0F, -0.97F});
-        const Vec3 fist{held[1] * -0.105F + held[2] * -0.006F, held[4] * -0.105F + held[5] * -0.006F,
-                        held[7] * -0.105F + held[8] * -0.006F};
-        offset = plus(fist, normal, 0.045F);
-        joint = Vec3{-d.shoulderX, kWristY, 0.0F};
+        fist = Vec3{-d.shoulderX, 0.880F, -0.006F};
     }
-    const Vec3 c = plus(joint, intoRest(held, offset));
-    const Vec3 axis = intoRest(held, normal);
-    // Local X level across the face in the world, so local Z -- the planks'
-    // run -- is upright.
-    const Vec3 across = intoRest(held, unitOf(Vec3{up.y * normal.z - up.z * normal.y, up.z * normal.x - up.x * normal.z,
-                                                   up.x * normal.y - up.y * normal.x}));
-    const Vec3 ref{axis.y * across.z - axis.z * across.y, axis.z * across.x - axis.x * across.z,
-                   axis.x * across.y - axis.y * across.x};
-    const float back = round ? 0.022F : 0.012F;
-    const Vec3 origin = plus(c, axis, -back);
-    const Vec3 end = plus(c, axis, 0.040F);
+    // The shield's own frame in the rest frame: +Y its top (the world's up
+    // squared to the face), -Z out along the normal, X = Y x Z.
+    const Vec3 topWorld = squareTo(up, normal);
+    const Vec3 n = intoRest(held, normal);
+    const Vec3 top = intoRest(held, topWorld);
+    const Vec3 x{top.y * -n.z - -n.y * top.z, -n.x * top.z - top.x * -n.z, top.x * -n.y - top.y * -n.x};
     Builder b = parts.at(round ? FigureBone::ForearmL : FigureBone::HandL);
-    float unused = 0.0F;
-    b.xf = shapes::alongAxis(origin, end, ref, unused);
-    // THE ONE LOOK, shared with the first-person shield: sixteen-sided and
-    // round, a dark iron rim standing proud of the face, the face oak planks
-    // (the buckler's all iron), a domed iron boss. Every broad face is FLAT
-    // with its own vertices -- the old face shared its edge vertices with the
-    // bevel and the boss, and the smoothed normals lit it in a radial bloom.
-    const Rgba8 rim = round ? kShieldRim : shapes::shaded(kShieldRim, 0.92F);
-    const Rgba8 face = round ? kShieldOak : kBucklerIron;
-    const Rgba8 boss = kShieldBoss;
-    // The back (the arm's side), the rim round the edge with its lip, the
-    // outer face, the boss's flange and its dome: the first-person lathe's
-    // own profile, every broad face flat with its own vertices.
-    flatRound(b, 0.000F, 0.0F, r * 0.93F, shapes::shaded(face, 0.72F), false);
-    bandRound(b, {ring(0.000F, r * 0.93F, r * 0.93F, rim), ring(0.004F, r, r, rim), ring(0.024F, r, r, rim),
-                  ring(0.030F, r * 0.93F, r * 0.93F, shapes::shaded(rim, 0.9F))});
-    flatRound(b, 0.030F, r * 0.32F, r * 0.93F, shapes::shaded(face, 0.95F), true);
-    if (round && !far) {
-        // The planks' seams, upright; the middle one stops at the boss.
-        const Rgba8 seam = shapes::shaded(kShieldOak, 0.56F);
-        for (const float k : {-0.667F, -0.333F, 0.333F, 0.667F}) {
-            const float x = k * r;
-            const float chord = std::sqrt(std::max(0.0F, r * r * 0.86F - x * x));
-            shapes::block(b, Vec3{x, 0.0306F, 0.0F}, Vec3{0.004F, 0.0008F, chord}, seam);
-        }
-        const float half = (r * 0.927F - r * 0.32F) * 0.5F;
-        for (const float sz : {-1.0F, 1.0F}) {
-            shapes::block(b, Vec3{0.0F, 0.0306F, sz * (r * 0.32F + half)}, Vec3{0.004F, 0.0008F, half}, seam);
-        }
-    }
-    bandRound(b, {ring(0.030F, r * 0.32F, r * 0.32F, shapes::shaded(boss, 0.85F)),
-                  ring(0.040F, r * 0.32F, r * 0.32F, shapes::shaded(boss, 0.85F))});
-    flatRound(b, 0.040F, r * 0.27F, r * 0.32F, shapes::shaded(boss, 0.85F), true);
-    bandRound(b, {ring(0.040F, r * 0.27F, r * 0.27F, boss), ring(0.046F, r * 0.27F, r * 0.27F, boss),
-                  ring(0.068F, r * 0.22F, r * 0.22F, boss),
-                  ring(0.084F, r * 0.12F, r * 0.12F, shapes::shaded(boss, 1.05F)),
-                  ring(0.089F, r * 0.02F, r * 0.02F, shapes::shaded(boss, 1.08F))});
-    flatRound(b, 0.089F, 0.0F, r * 0.02F, shapes::shaded(boss, 1.08F), true);
-    if (!far) {
-        // The straps (or the buckler's grip) from the arm to the back.
-        if (round) {
-            for (const float z : {-0.05F, 0.05F}) {
-                shapes::block(b, Vec3{0.0F, -0.030F, z}, Vec3{0.075F, 0.030F, 0.012F}, kLeather);
-            }
-        } else {
-            shapes::block(b, Vec3{0.0F, -0.022F, 0.0F}, Vec3{0.030F, 0.020F, 0.012F}, kLeather);
-        }
-    }
+    b.xf.r.m[0] = x.x;
+    b.xf.r.m[1] = top.x;
+    b.xf.r.m[2] = -n.x;
+    b.xf.r.m[3] = x.y;
+    b.xf.r.m[4] = top.y;
+    b.xf.r.m[5] = -n.y;
+    b.xf.r.m[6] = x.z;
+    b.xf.r.m[7] = top.z;
+    b.xf.r.m[8] = -n.z;
+    // The grip on the fist: the centre sits kGearShieldGrip's depth out from
+    // it along the normal.
+    b.xf.t = plus(fist, n, kGearShieldGrip.z);
+    pushGearShield(b, shield);
 }
 
 }  // namespace
@@ -1664,8 +1385,8 @@ MeshData buildFigureKit(const ActorLook& look, const GearLook& gear, bool far) {
         case GearFeet::None:
             break;
     }
-    buildProp(parts, d, gear.prop, ls, far);
-    buildShield(parts, d, gear.shield, bs, far);
+    buildProp(parts, d, gear.prop, ls);
+    buildShield(parts, d, gear.shield);
 
     fillNormals(mesh);
     if (far) {
@@ -1678,6 +1399,203 @@ MeshData buildFigureKit(const ActorLook& look, const GearLook& gear, bool far) {
         mesh.boneRest.push_back(v.x);
         mesh.boneRest.push_back(v.y);
         mesh.boneRest.push_back(v.z);
+    }
+    return mesh;
+}
+
+// ---------------------------------------------------------------------------
+// THE ARMOUR ON A TABLE
+// ---------------------------------------------------------------------------
+
+namespace {
+
+constexpr Rgba8 kGroundWool = rgb(70, 82, 104);
+constexpr Rgba8 kGroundCapCloth = rgb(92, 78, 60);
+constexpr Rgba8 kGroundHoodCloth = rgb(84, 70, 58);
+
+/// An unrigged builder over `mesh`, placed by `xf`.
+[[nodiscard]] Builder laid(MeshData& mesh, const shapes::Xf& xf = shapes::Xf{}) {
+    Builder b;
+    b.mesh = &mesh;
+    b.rigged = false;
+    b.xf = xf;
+    return b;
+}
+
+/// A place: a quarter turn about X (the hand's long axis laid along the
+/// table toward -Z, its back up), then a shift.
+[[nodiscard]] shapes::Xf handDown(float x, float y, float z) noexcept {
+    shapes::Xf xf;
+    // rotX(-90 degrees): local y to world -z, local z to world +y.
+    xf.r.m[4] = 0.0F;
+    xf.r.m[5] = 1.0F;
+    xf.r.m[7] = -1.0F;
+    xf.r.m[8] = 0.0F;
+    xf.t = Vec3{x, y, z};
+    return xf;
+}
+
+/// A quilted or riveted coat FOLDED: the body folded in three into a
+/// square, the sleeves crossed over it, the collar at the top edge.
+void foldedJack(MeshData& mesh, bool quilted) {
+    Builder b = laid(mesh);
+    const Rgba8 cloth = quilted ? kQuilt : kBrigCloth;
+    const Rgba8 trim = quilted ? shapes::shaded(kQuilt, 0.78F) : kLeather;
+    // Three layers, each a little in from the one below: the folds' edges
+    // show as steps along the front.
+    shapes::block(b, Vec3{0.0F, 0.022F, 0.0F}, Vec3{0.20F, 0.022F, 0.15F}, cloth);
+    shapes::block(b, Vec3{0.0F, 0.062F, 0.008F}, Vec3{0.195F, 0.018F, 0.140F}, shapes::shaded(cloth, 0.96F));
+    shapes::block(b, Vec3{0.0F, 0.096F, 0.012F}, Vec3{0.188F, 0.016F, 0.128F}, cloth);
+    // The hem's trim down the front edge of each layer.
+    for (const float y : {0.022F, 0.062F, 0.096F}) {
+        shapes::block(b, Vec3{0.0F, y, -0.152F + (y - 0.022F) * 0.25F}, Vec3{0.20F - (y - 0.022F) * 0.16F, 0.012F, 0.006F},
+                      trim);
+    }
+    // The sleeves folded across the top, crossing.
+    shapes::block(b, Vec3{-0.050F, 0.128F, 0.010F}, Vec3{0.150F, 0.016F, 0.042F}, shapes::shaded(cloth, 0.92F));
+    shapes::block(b, Vec3{0.060F, 0.150F, -0.030F}, Vec3{0.140F, 0.015F, 0.040F}, shapes::shaded(cloth, 0.88F));
+    for (const float x : {-0.200F, 0.200F}) {
+        shapes::block(b, Vec3{x, 0.150F + (x > 0.0F ? 0.0F : -0.022F), x > 0.0F ? -0.030F : 0.010F},
+                      Vec3{0.012F, 0.018F, 0.044F}, trim);
+    }
+    // The collar along the back edge.
+    shapes::block(b, Vec3{0.0F, 0.118F, 0.132F}, Vec3{0.090F, 0.014F, 0.018F}, trim);
+    if (quilted) {
+        // The quilting's channels, along the top layer.
+        const Rgba8 stitch = shapes::mixed(kQuilt, kQuiltSeam, 0.55F);
+        for (const float x : {-0.15F, -0.10F, -0.05F, 0.0F, 0.05F, 0.10F, 0.15F}) {
+            shapes::block(b, Vec3{x, 0.1125F, 0.010F}, Vec3{0.0016F, 0.0006F, 0.120F}, stitch);
+        }
+    } else {
+        // The plates' rivets in rows on the top layer.
+        for (int row = 0; row < 5; ++row) {
+            const float z = -0.100F + 0.050F * static_cast<float>(row);
+            for (int col = 0; col < 7; ++col) {
+                const float x = -0.150F + 0.050F * static_cast<float>(col);
+                shapes::block(b, Vec3{x, 0.1135F, z}, Vec3{0.006F, 0.002F, 0.006F}, kRivet);
+            }
+        }
+    }
+}
+
+/// A pair of gloves or gauntlets, laid side by side on their backs' knuckles
+/// down, the cuffs toward the viewer.
+void glovePair(MeshData& mesh, bool iron) {
+    const Rgba8 colour = iron ? kGauntletIron : kGloveLeather;
+    const float g = iron ? 0.007F : 0.005F;
+    const Rgba8 cuff = shapes::shaded(colour, iron ? 1.08F : 0.86F);
+    for (const float sx : {-1.0F, 1.0F}) {
+        const float x = sx * 0.055F;
+        // The hand's blocks sit 0.82 to 0.99 up its own Y; the turn lays that
+        // along -Z, so the shift brings the hand to the table's middle.
+        Builder b = laid(mesh, handDown(x, iron ? 0.061F : 0.055F, 0.910F));
+        handBlocks(b, 0.0F, sx, g, colour, true);
+        const float r = 0.046F;
+        shapes::loft(b,
+                     {ring(0.972F, r * (iron ? 0.78F : 0.74F) + 0.012F, r * (iron ? 0.78F : 0.74F) + 0.012F, cuff),
+                      ring(1.060F, r * (iron ? 0.98F : 0.84F) + 0.015F, r * (iron ? 0.98F : 0.84F) + 0.015F, cuff)},
+                     6, true, true);
+        if (iron) {
+            // The gauntlet's plates over the back of the hand.
+            shapes::block(b, Vec3{0.0F, 0.950F, 0.020F}, Vec3{0.036F, 0.030F, 0.006F}, shapes::shaded(kGauntletIron, 1.1F));
+            shapes::block(b, Vec3{0.0F, 0.900F, 0.022F}, Vec3{0.036F, 0.008F, 0.006F}, shapes::shaded(kGauntletIron, 0.9F));
+        }
+    }
+}
+
+/// A pair of boots, standing, a hand's breadth apart.
+void bootPair(MeshData& mesh, bool nailed) {
+    const Rgba8 leather = nailed ? kHobnailLeather : kBootBrown;
+    const Rgba8 turned = shapes::shaded(leather, 0.78F);
+    for (const float sx : {-1.0F, 1.0F}) {
+        const float lx = sx * 0.075F;
+        Builder b = laid(mesh);
+        const float r = 0.058F;
+        const float m = 0.010F;
+        shapes::loft(b,
+                     {ring(0.080F, r * 0.92F + m, r * 0.92F + m, leather, lx),
+                      ring(0.270F, r * 0.98F + m, r * 0.98F + m, leather, lx),
+                      ring(0.345F, r * 1.01F + m, r * 1.01F + m, leather, lx),
+                      ring(0.345F, r * 1.01F + m + 0.008F, r * 1.01F + m + 0.008F, turned, lx),
+                      ring(0.375F, r * 1.025F + m + 0.008F, r * 1.025F + m + 0.008F, turned, lx)},
+                     8, false, true);
+        // The dark inside of the shaft's mouth.
+        shapes::loft(b, {ring(0.366F, r * 0.95F, r * 0.95F, rgb(28, 22, 18), lx), ring(0.372F, r * 0.95F, r * 0.95F, rgb(28, 22, 18), lx)},
+                     8, false, true);
+        shapes::wedge(b, Vec3{lx, 0.053F, -0.046F}, Vec3{0.058F, 0.045F, 0.126F}, 0.052F, 0.104F, -0.022F, leather);
+        shapes::block(b, Vec3{lx, 0.007F, -0.046F}, Vec3{0.061F, 0.007F, 0.132F},
+                      nailed ? kSoleIron : shapes::shaded(leather, 0.6F));
+    }
+}
+
+/// Head gear, crown up, its rim on the table: the rings the head wears,
+/// dropped by `drop`, and `squash` for cloth that sags without a head in it.
+void capOnTable(MeshData& mesh, const std::vector<Ring>& rings, float drop, float squash) {
+    Builder b = laid(mesh);
+    std::vector<Ring> down;
+    down.reserve(rings.size());
+    for (Ring r : rings) {
+        r.y = (r.y - drop) * squash;
+        down.push_back(r);
+    }
+    shapes::loft(b, down, 8, true, true);
+}
+
+}  // namespace
+
+MeshData buildGearGroundMesh(std::string_view model, std::uint32_t meshId) {
+    MeshData mesh;
+    mesh.id = meshId;
+    mesh.version = 1;
+    if (model == "iron_pot") {
+        capOnTable(mesh,
+                   {ring(1.801F, 0.122F, 0.132F, kIron), ring(1.816F, 0.122F, 0.132F, kIron),
+                    ring(1.816F, 0.102F, 0.114F, kIron), ring(1.870F, 0.098F, 0.110F, kIron),
+                    ring(1.930F, 0.068F, 0.078F, kIron), ring(1.968F, 0.018F, 0.022F, kIron)},
+                   1.801F, 1.0F);
+        // The nasal, standing down from the brim's front to the table.
+        Builder b = laid(mesh);
+        shapes::block(b, Vec3{0.0F, 0.020F, -0.126F}, Vec3{0.008F, 0.020F, 0.005F}, shapes::shaded(kIron, 0.9F));
+    } else if (model == "wool_cap") {
+        const Rgba8 cuff = shapes::shaded(kGroundWool, 0.75F);
+        capOnTable(mesh,
+                   {ring(1.800F, 0.108F, 0.118F, cuff), ring(1.826F, 0.108F, 0.118F, cuff),
+                    ring(1.826F, 0.104F, 0.114F, kGroundWool), ring(1.862F, 0.098F, 0.108F, kGroundWool),
+                    ring(1.905F, 0.070F, 0.082F, kGroundWool), ring(1.928F, 0.028F, 0.034F, kGroundWool)},
+                   1.800F, 0.62F);
+    } else if (model == "flat_cap" || model == "cap") {
+        capOnTable(mesh,
+                   {ring(1.800F, 0.100F, 0.112F, kGroundCapCloth), ring(1.850F, 0.094F, 0.106F, kGroundCapCloth),
+                    ring(1.884F, 0.060F, 0.070F, kGroundCapCloth)},
+                   1.800F, 0.7F);
+        Builder b = laid(mesh);
+        shapes::block(b, Vec3{0.0F, 0.006F, -0.128F}, Vec3{0.072F, 0.005F, 0.032F}, shapes::shaded(kGroundCapCloth, 0.7F));
+    } else if (model == "hood") {
+        // Laid flat: the cowl a low mound, the cape spread before it.
+        capOnTable(mesh,
+                   {ring(1.700F, 0.130F, 0.120F, kGroundHoodCloth, 0.0F, 0.04F),
+                    ring(1.760F, 0.115F, 0.110F, kGroundHoodCloth, 0.0F, 0.03F),
+                    ring(1.840F, 0.090F, 0.095F, kGroundHoodCloth, 0.0F, 0.01F),
+                    ring(1.898F, 0.050F, 0.070F, kGroundHoodCloth)},
+                   1.700F, 0.35F);
+        Builder b = laid(mesh);
+        shapes::wedge(b, Vec3{0.0F, 0.008F, -0.150F}, Vec3{0.170F, 0.008F, 0.080F}, 0.150F, 0.070F, 0.0F,
+                      shapes::shaded(kGroundHoodCloth, 0.92F));
+    } else if (model == "gambeson") {
+        foldedJack(mesh, true);
+    } else if (model == "brigandine") {
+        foldedJack(mesh, false);
+    } else if (model == "work_gloves") {
+        glovePair(mesh, false);
+    } else if (model == "gauntlets") {
+        glovePair(mesh, true);
+    } else if (model == "boots") {
+        bootPair(mesh, false);
+    } else if (model == "hobnail_boots") {
+        bootPair(mesh, true);
+    }
+    if (mesh.vertexCount() > 0U) {
+        fillNormals(mesh);
     }
     return mesh;
 }
@@ -2006,14 +1924,16 @@ constexpr ArmSet kStrikeRight{{1.34F, 0.26F, -0.27F}, {0.15F, 0.01F, -0.07F}, {0
 constexpr ArmSet kOneHandArm{{0.12F, 0.0F, 0.05F}, {0.78F, 0.25F, 0.0F}, {-0.30F, -0.45F, 0.0F}};
 /// A boat hook stood like a staff: the hand by the hip, a little forward.
 constexpr ArmSet kStaffArm{{0.08F, 0.0F, 0.07F}, {0.50F, 0.10F, 0.0F}, {-0.40F, -0.50F, 0.0F}};
-/// A two-hander ACROSS THE BODY: the right fist low by the right hip on the
-/// butt of the haft, the left higher up it in front of the left breast, the
-/// head up by the left shoulder.
-constexpr ArmSet kTwoHandRight{{0.07F, 0.01F, 0.03F}, {0.70F, 0.27F, -0.23F}, {-0.20F, -1.00F, 0.0F}};
-constexpr ArmSet kTwoHandLeft{{0.41F, 0.30F, -0.20F}, {1.40F, -0.95F, 0.13F}, {0.07F, -0.47F, 0.0F}};
-/// A round shield on the left forearm, the forearm across the belly from a
-/// forward elbow, so the shield's face is to the front at the waist.
-constexpr ArmSet kShieldArm{{0.29F, 0.0F, -0.08F}, {1.20F, -1.13F, 0.0F}, {0.10F, 0.30F, 0.0F}};
+/// A two-hander ACROSS THE BODY: the right fist by the right hip on the butt
+/// of the haft, the left higher up it before the left breast, the head up
+/// past the left shoulder -- high and wide enough to show over it from
+/// behind.
+constexpr ArmSet kTwoHandRight{{-0.19F, -0.07F, 0.07F}, {1.07F, 0.29F, -0.73F}, {-0.08F, -0.35F, 0.0F}};
+constexpr ArmSet kTwoHandLeft{{0.41F, 0.0F, -0.42F}, {1.72F, -0.46F, 0.18F}, {1.20F, -0.66F, 0.0F}};
+/// A round shield held by its grip in the left fist, the forearm behind it
+/// down and across from an elbow out at the side: the shield before the left
+/// hip and belly, its face to the front at the waist.
+constexpr ArmSet kShieldArm{{0.22F, 0.0F, -0.30F}, {0.85F, -0.83F, 0.31F}, {0.10F, 0.30F, 0.0F}};
 /// A buckler in the left fist, held by its grip in front of the left hip.
 constexpr ArmSet kBucklerArm{{0.14F, 0.0F, -0.06F}, {0.80F, -0.20F, 0.0F}, {-0.15F, 0.60F, 0.0F}};
 
@@ -2023,15 +1943,17 @@ constexpr ArmSet kBucklerArm{{0.14F, 0.0F, -0.06F}, {0.80F, -0.20F, 0.0F}, {-0.1
 /// THE ARMED FIGHT, the one-hander's: the club is never held across the
 /// face. In guard it is COCKED up and back beside the right shoulder, the
 /// free fist up before the chin; a blow winds it further back over the
-/// shoulder, brings it OVER the top, down THROUGH the man in front, and
-/// FOLLOWS through low across the body before it comes back to the cock.
+/// shoulder, brings it OVER the top, sweeps it THROUGH the man in front at
+/// his shoulder's height (a club seen crossing the frame, not a stick pointed at
+/// the lens), and FOLLOWS through across the body before it comes back to
+/// the cock.
 /// Right-arm shapes, solved to the wrist and the club's line with the torso
 /// square (the club rides the hand's rest frame, kHeldOneHand).
-constexpr ArmSet kClubCock{{0.11F, -0.36F, -0.18F}, {2.60F, 0.66F, -0.46F}, {0.04F, 0.0F, -0.02F}};
-constexpr ArmSet kClubWind{{1.83F, -0.80F, -0.04F}, {2.60F, 0.85F, -0.61F}, {-0.32F, -0.34F, 0.90F}};
-constexpr ArmSet kClubOver{{1.41F, 0.02F, 0.50F}, {2.04F, 0.08F, -0.61F}, {-0.91F, 0.54F, 0.84F}};
-constexpr ArmSet kClubStrike{{1.30F, 0.37F, 0.57F}, {0.28F, -0.92F, -0.58F}, {-0.33F, 0.04F, 0.38F}};
-constexpr ArmSet kClubFollow{{0.94F, 0.80F, 0.41F}, {0.18F, -0.80F, -0.36F}, {-0.59F, 0.16F, 0.20F}};
+constexpr ArmSet kClubCock{{0.15F, -0.31F, 0.46F}, {2.02F, -1.01F, 0.61F}, {-0.90F, -0.25F, 0.34F}};
+constexpr ArmSet kClubWind{{0.38F, -0.91F, 0.96F}, {2.01F, -1.02F, 0.47F}, {-0.91F, -0.79F, 0.65F}};
+constexpr ArmSet kClubOver{{1.35F, -0.13F, 0.64F}, {2.00F, 0.11F, -0.61F}, {-0.91F, -0.71F, 0.64F}};
+constexpr ArmSet kClubStrike{{1.41F, -0.22F, 1.31F}, {0.91F, 0.27F, -0.60F}, {-0.50F, -0.21F, -0.10F}};
+constexpr ArmSet kClubFollow{{1.67F, 0.09F, 1.37F}, {0.94F, 0.20F, -0.60F}, {-0.48F, -0.18F, -0.10F}};
 
 /// The left arm in a fight: the shield or the buckler where it is carried,
 /// else the fist up in the guard.
@@ -2073,6 +1995,14 @@ void clubBlow(Angles& a, float t) noexcept {
 
 void applyStance(Angles& a, ActorClip clip, const FigureStance& stance, float t) noexcept {
     if (stance.bare()) {
+        return;
+    }
+    if (stance.grip == FigureGrip::OneHand && clip == ActorClip::Hit) {
+        // Struck with the club in his fist: the blow knocks the club arm UP
+        // and back over his shoulder (the guard broken, the club still in
+        // sight), not down out of the picture.
+        const float r = smooth01(t / 0.12F) * (1.0F - smooth01((t - 0.55F) / 0.45F));
+        setArm(a, true, lerpArm(kClubCock, kClubWind, r));
         return;
     }
     if (stance.grip == FigureGrip::OneHand &&
@@ -2186,7 +2116,9 @@ std::uint32_t figureArmedBlowFrame(std::int32_t windupLeft, std::int32_t tellSte
     // The loop's keys (clubBlow): the cock at 0, wound back by 0.30, over
     // the top at 0.36, the strike at 0.42, followed through by 0.55, back to
     // the cock at 1.
-    constexpr std::int32_t kFollowSteps = 26;
+    // Quick: the club is back in the cock (where it shows) well before the
+    // next tell.
+    constexpr std::int32_t kFollowSteps = 14;
     float t = 0.0F;
     if (windupLeft > 0 && tellSteps > 0) {
         const float p = 1.0F - static_cast<float>(std::min(windupLeft, tellSteps)) / static_cast<float>(tellSteps);

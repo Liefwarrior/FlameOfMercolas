@@ -231,12 +231,19 @@ constexpr std::int32_t kStreetReachTiles = 2;
 /// look-ray, dead on the crosshair. His actor id, or -1 when he is gone, down
 /// or could not be stood before (the summary says which).
 [[nodiscard]] std::int32_t stageGearFight(Session& session);
+/// PHASE 9 ROUND 5: how far the eye stands from the staged foe, down the
+/// floor in Q8 (-1 when he is gone) -- every fight frame keeps a body's
+/// width (kGearMinEye) between the lens and his face.
+[[nodiscard]] std::int64_t gearFoeAlong(const Session& session, std::int32_t foeId);
+inline constexpr std::int64_t kGearMinEye = 154;  // 0.6 of a tile
 /// How many movement steps after a tap the struck hand is out at the end of
 /// its throw: the swing clip starts on the step after the press and puts the
 /// weapon at full stretch a third of the way through its eighteen
 /// (ViewmodelMachine::kSwingSteps, viewmodel.cpp's kOut), so a frame taken
 /// there shows the blow ON the body rather than the arm still cocked.
 inline constexpr int kGearContactSteps = 7;
+/// The bare fist's own frame (round 5): its full stretch fills the lens.
+inline constexpr int kGearBareContactSteps = 12;
 /// PHASE 9 ROUND 3: THE SHUTTER ON THE BLOW. Set by a gear frame that ends on
 /// an action -- the maul at full stretch on the man (`reach`, `--punch`), his
 /// blow on the iron (`dr`), the blow the guard catches (`--block`) -- so the

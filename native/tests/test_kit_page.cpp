@@ -404,7 +404,10 @@ TEST_CASE("a thing on a tile is an Item piece off the catalogue, and the placeho
 
     // The Tarwalk at four in the morning: the rope and the boots stand on
     // the quay, the snug's bale and the four boxes are in the house. Drop a
-    // knife and the frame has one thing more; take the rope and one fewer.
+    // lantern and the frame has one thing more; take the rope and one fewer.
+    // (PHASE 9 ROUND 5: a knife, like every weapon, shield and piece of kit,
+    // lies as the shared procedural mesh -- putGroundGear -- so the licensed
+    // Item path is proved on a thing that has a licensed piece.)
     Session session(gullAt(4, 151, 63, sim::gull::kGroundBand, 90));
     const std::vector<render3d::StaticInstance> before =
         render3d::groundItemInstances(session, catalogue, session.camera());
@@ -414,19 +417,19 @@ TEST_CASE("a thing on a tile is an Item piece off the catalogue, and the placeho
         CHECK(piece.piece < catalogue.pieces().size());
         CHECK(catalogue.pieces()[piece.piece].role == render3d::PieceRole::Item);
     }
-    REQUIRE(session.tavern().giveItem("knife"));
-    REQUIRE(session.tavern().dropItem(session.tavern().items().indexOf("knife")).result ==
+    REQUIRE(session.tavern().giveItem("lantern"));
+    REQUIRE(session.tavern().dropItem(session.tavern().items().indexOf("lantern")).result ==
             sim::ServiceResult::Served);
     const std::vector<render3d::StaticInstance> dropped =
         render3d::groundItemInstances(session, catalogue, session.camera());
     CHECK(dropped.size() == before.size() + 1);
     // Position from the tile, never from anything the renderer keeps: the
-    // knife lies on the body's own tile at the band's surface plus its lift.
-    // (The house has an authored knife on Edda's chair too; the one that is
-    // new is the one on the body's own tile.)
+    // lantern stands on the body's own tile at the band's surface plus its
+    // lift. (The house has an authored lantern on Hobbin's table too; the one
+    // that is new is the one on the body's own tile.)
     bool found = false;
     for (const render3d::StaticInstance& piece : dropped) {
-        if (catalogue.itemIds()[catalogue.pieces()[piece.piece].variant] != "knife") {
+        if (catalogue.itemIds()[catalogue.pieces()[piece.piece].variant] != "lantern") {
             continue;
         }
         const bool here =
@@ -435,7 +438,7 @@ TEST_CASE("a thing on a tile is an Item piece off the catalogue, and the placeho
         found = found || here;
     }
     CHECK(found);
-    // TAKE (the rope or the knife, both underfoot: either is one fewer),
+    // TAKE (the rope or the lantern, both underfoot: either is one fewer),
     // the eye down on them -- the reticle has to be on a thing to take it.
     session.body().setPitch(sim::angle_from_degrees(-85));
     session.interact();
@@ -1568,17 +1571,6 @@ Session gearSession() {
     return std::to_string(lo) + "-" + std::to_string(hi);
 }
 
-/// PHASE 9 ROUND 3: the comparison's weight line -- what the piece weighs
-/// against what it takes the place of (the drams of everything it bares).
-[[nodiscard]] std::string weightText(std::int32_t delta) {
-    return delta > 0 ? "HEAVIER BY " + std::to_string(delta) + " DRAMS"
-                     : "LIGHTER BY " + std::to_string(-delta) + " DRAMS";
-}
-
-[[nodiscard]] std::int32_t dramsOf(const sim::Tavern& tavern, std::string_view id) {
-    const sim::ItemDef* def = tavern.items().find(id);
-    return def != nullptr ? def->drams : 0;
-}
 
 }  // namespace
 
@@ -1694,11 +1686,9 @@ TEST_CASE("PHASE 9: the comparison block is the sim's numbers, only what changes
     REQUIRE(cursorOnPackRow(session, "HOOD "));
     InspectPane pane = session.inspectPaneView();
     REQUIRE(pane.title == "HOOD");
-    // PHASE 9 ROUND 3: and what it weighs, nothing coming off for it.
-    CHECK(pane.compare ==
-          std::vector<std::string>{"DR 2 -> 3", weightText(dramsOf(tavern, "hood"))});
-    CHECK(pane.compareTone == std::vector<InspectPane::Tone>{InspectPane::Tone::Better,
-                                                             InspectPane::Tone::Worse});
+    // PHASE 9 ROUND 5: no weight line -- worn and carried weigh the same.
+    CHECK(pane.compare == std::vector<std::string>{"DR 2 -> 3"});
+    CHECK(pane.compareTone == std::vector<InspectPane::Tone>{InspectPane::Tone::Better});
     // A one-hander for a one-hander: no DR line (a blade turns nothing, so
     // the body's DR does not move), the span, then the cudgel named leaving
     // the hand. Reach and speed say nothing -- both are one-handed.
@@ -1706,11 +1696,8 @@ TEST_CASE("PHASE 9: the comparison block is the sim's numbers, only what changes
     pane = session.inspectPaneView();
     REQUIRE(pane.title == "KNIFE");
     CHECK(pane.compare ==
-          std::vector<std::string>{"DMG 7-9 -> 11-13",
-                                   weightText(dramsOf(tavern, "knife") - dramsOf(tavern, "cudgel")),
-                                   "PUTS DOWN THE CUDGEL"});
+          std::vector<std::string>{"DMG 7-9 -> 11-13", "PUTS DOWN THE CUDGEL"});
     CHECK(pane.compareTone == std::vector<InspectPane::Tone>{InspectPane::Tone::Better,
-                                                             InspectPane::Tone::Better,
                                                              InspectPane::Tone::Worse});
     // A row already worn compares with nothing; a thing with no slot neither.
     REQUIRE(cursorOnPackRow(session, "HAND "));
@@ -1728,9 +1715,6 @@ TEST_CASE("PHASE 9: the comparison block is the sim's numbers, only what changes
     std::vector<std::string> capLines;
     if (cap->dr != 1) {
         capLines.push_back("DR 3 -> " + std::to_string(2 + cap->dr));
-    }
-    if (cap->drams != dramsOf(tavern, "hood")) {
-        capLines.push_back(weightText(cap->drams - dramsOf(tavern, "hood")));
     }
     capLines.emplace_back("TAKES OFF THE HOOD");
     CHECK(pane.compare == capLines);
@@ -1765,14 +1749,15 @@ TEST_CASE("PHASE 9: a two-hander warns it takes the shield off, does, and a shie
     InspectPane pane = session.inspectPaneView();
     REQUIRE(pane.title == twoHander->name);
     REQUIRE(shield->dr > 0);
-    // PHASE 9 ROUND 3: the guard loses the shield's share (BLOCK TURNS
-    // LESS), and the weight against the knife and the shield both.
+    // PHASE 9 ROUND 5: the guard loses the shield's share, said in the
+    // guard's own kept percent at this body's level (sim::blockKeptPercent):
+    // a raw arm keeps sixty, the shield's points come off it.
+    const std::string keptWith =
+        std::to_string(sim::blockKeptPercent(0, sim::shieldBlockPoints(*shield)));
     CHECK(pane.compare ==
           std::vector<std::string>{"DR " + std::to_string(shield->dr) + " -> 0",
                                    "DMG 11-13 -> " + spanText(twoHander->damageLo, twoHander->damageHi),
-                                   "REACH LONGER", "SPEED SLOWER", "BLOCK TURNS LESS",
-                                   weightText(twoHander->drams - dramsOf(tavern, "knife") -
-                                              shield->drams),
+                                   "REACH LONGER", "SPEED SLOWER", "GUARD KEEPS " + keptWith + "% -> 60%",
                                    "PUTS DOWN THE KNIFE", "TAKES OFF THE " + shield->name});
     // The colour is the verdict: DR lost, the slower swing, the weaker guard
     // and both things coming off are worse; the longer reach is better.
@@ -1781,8 +1766,8 @@ TEST_CASE("PHASE 9: a two-hander warns it takes the shield off, does, and a shie
     CHECK(pane.compareTone[2] == InspectPane::Tone::Better);
     CHECK(pane.compareTone[3] == InspectPane::Tone::Worse);
     CHECK(pane.compareTone[4] == InspectPane::Tone::Worse);
+    CHECK(pane.compareTone[5] == InspectPane::Tone::Worse);
     CHECK(pane.compareTone[6] == InspectPane::Tone::Worse);
-    CHECK(pane.compareTone[7] == InspectPane::Tone::Worse);
     bool twoHands = false;
     for (const InspectFact& fact : pane.facts) {
         twoHands = twoHands || (fact.label == "GRIP" && fact.value == "TWO-HANDED");
@@ -1810,8 +1795,8 @@ TEST_CASE("PHASE 9: a two-hander warns it takes the shield off, does, and a shie
           std::vector<std::string>{"DR 0 -> " + std::to_string(shield->dr),
                                    "DMG " + spanText(twoHander->damageLo, twoHander->damageHi) +
                                        " -> 3-5",
-                                   "REACH SHORTER", "SPEED FASTER", "BLOCK TURNS MORE",
-                                   weightText(shield->drams - twoHander->drams),
+                                   "REACH SHORTER", "SPEED FASTER",
+                                   "GUARD KEEPS 60% -> " + keptWith + "%",
                                    "PUTS DOWN THE " + twoHander->name});
     CHECK(pane.compareTone[0] == InspectPane::Tone::Better);
     CHECK(pane.compareTone[3] == InspectPane::Tone::Better);
@@ -1918,4 +1903,40 @@ TEST_CASE("PHASE 9 ROUND 4: the armourer's pitch's dressing stands clear of the 
         const float clear = std::sqrt(dx * dx + dy * dy);
         CHECK(clear >= 1.2F);
     }
+}
+
+TEST_CASE("PHASE 9 ROUND 5: the gear drawn procedurally on the ground is the span the crosshair aims at") {
+    // Every weapon, shield, armour and clothing row on the ground draws the
+    // shared procedural mesh (render3d's putGroundGear), not a catalogue
+    // piece; its raws' drawnCm -- what Session::groundItemUnderReticle
+    // measures -- is that mesh's own laid height, foot on the boards (or on
+    // the pitch's trestle top, which both add: stand_surfaces.hpp).
+    namespace render3d = granadad::render3d;
+    const sim::ItemRegistry registry = sim::ItemRegistry::load(content::contentDir());
+    REQUIRE(registry.loaded());
+    std::size_t pinned = 0;
+    for (const char* id : {"hatchet", "maul", "boarding_axe", "buckler", "round_shield", "wool_cap",
+                           "iron_pot", "gambeson", "brigandine", "work_gloves", "gauntlets"}) {
+        const sim::ItemDef* def = registry.find(id);
+        REQUIRE(def != nullptr);
+        REQUIRE(render3d::isProceduralGroundGear(*def));
+        const render3d::MeshData mesh = render3d::groundGearMesh(*def, 1U);
+        REQUIRE(mesh.positions.size() >= 3U);
+        float lo = mesh.positions[1];
+        float hi = lo;
+        for (std::size_t i = 1; i < mesh.positions.size(); i += 3) {
+            lo = std::min(lo, mesh.positions[i]);
+            hi = std::max(hi, mesh.positions[i]);
+        }
+        INFO(id, ": laid ", lo, " .. ", hi, " m; drawnCm ", def->drawnLoCm, " .. ", def->drawnHiCm);
+        CHECK(std::abs(lo) <= 0.001F);
+        CHECK(def->drawnLoCm == 0);
+        CHECK(std::abs(hi - static_cast<float>(def->drawnHiCm) * 0.01F) <= 0.03F);
+        ++pinned;
+    }
+    CHECK(pinned == 11U);
+    // And a thing with none of the three keeps its licensed piece.
+    const sim::ItemDef* rope = registry.find("rope");
+    REQUIRE(rope != nullptr);
+    CHECK_FALSE(render3d::isProceduralGroundGear(*rope));
 }

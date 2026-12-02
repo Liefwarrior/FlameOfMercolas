@@ -164,6 +164,9 @@ struct SessionConfig {
     /// the figure's own framing (kPlayerFigureDistance) that band sits on
     /// its boots, and a sentence from somebody off the frame is not what a
     /// look at yourself is about. The alert row, a warning, still shows.
+    /// PHASE 9 ROUND 5: and a gear FIGHT capture (--punch, --charge, --block)
+    /// holds it too, where the house's warning has the alert row and a
+    /// bark under it stacked two subtitle bars over the fight.
     bool holdVoiceBand = false;
     /// PHASE 9 ROUND 3, the same view: `--yaw=N` with --sheet=gear walks the
     /// eye N degrees round the figure (render3d's playerFigureInstance turns
@@ -2879,6 +2882,13 @@ private:
     /// page is nine of THOSE (menuTilePageFor's unkeyed rows, the same
     /// count). How many such rows precede `row`, the number key `slot`'s
     /// row on the current page, and the page key's step.
+    /// PHASE 9 ROUND 5: AND THE SHEET'S. The sheet's digits reach the rows a
+    /// press acts on -- the seven worn slots and the carried rows -- and not
+    /// the tracks, skills, ladders, purse or LOAD, which are read; so the
+    /// worn block is HAND 1 to TRINKET 7 and LOAD takes none.
+    /// characterKeyedRows() says which rows a digit reaches on whichever view
+    /// is up; the three below count over it.
+    [[nodiscard]] std::vector<bool> characterKeyedRows() const;
     [[nodiscard]] int packKeyedOrdinal(int row) const;
     void packPickVisible(int slot);
     void packPageNext();
@@ -4637,6 +4647,12 @@ struct SmokeRunResult {
 /// captioned and the crosshair's verbs offered. `headless` is the client's
 /// "this run goes through runSmoke" (wantsSmoke and not --case-watch).
 void applyCaptureStaging(SmokeRunConfig& config, bool sheetGear, bool headless) noexcept;
+
+/// PHASE 9 ROUND 5: whether `--gear=<ending>` names an ending the gear line
+/// has (empty is the whole line), and the list the client prints when it
+/// does not -- an unknown ending used to run the whole line and exit 0.
+[[nodiscard]] bool isGearEnding(const std::string& ending) noexcept;
+[[nodiscard]] std::string gearEndingNames();
 
 /// CASE WATCH. Where a session ended, in every coordinate the courier case's
 /// summary reads -- the twin-run comparator for the tape: a replay that ends

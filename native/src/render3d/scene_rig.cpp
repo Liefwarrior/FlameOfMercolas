@@ -22,11 +22,9 @@ std::string rigModelDir() {
     return (content::contentDir() / "art" / "lot-3d" / "characters").string();
 }
 
-std::string weaponModelDir() {
+std::string staticModelDir() {
     return (content::contentDir() / "art" / "lot-3d" / "static").string();
 }
-
-std::string staticModelDir() { return weaponModelDir(); }
 
 namespace {
 
@@ -123,8 +121,9 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
         // drawn last with every other (the adapter defers kDrawHalo).
         const std::vector<StaticInstance> glows =
             groundItemHalos(session, catalogue, session.camera(), 40.0F);
-        // PHASE 9 ROUND 3: the shields on the ground are the hand's own mesh.
-        putGroundShields(scene, session, session.camera(), world->pool(), perPixel);
+        // PHASE 9 ROUND 5: the gear on the ground is the hand's own meshes,
+        // and the armourer's pitch its trestles and rack (putGroundGear).
+        putGroundGear(scene, session, session.camera(), world->pool(), perPixel);
         scene.statics.insert(scene.statics.end(), glows.begin(), glows.end());
     }
     // A LANE: the people. Sixteen placeholder rigs put once (the adapter

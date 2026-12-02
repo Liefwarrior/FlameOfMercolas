@@ -1,6 +1,8 @@
 // Scripted capture drivers: gear (OBLIVION-PLAN phase 9).
 #include "scripted.hpp"
 
+#include "granadad/render/stand_surfaces.hpp"
+
 #include <array>
 #include <span>
 
@@ -228,9 +230,12 @@ void walkToGear(Session& session, std::int32_t tileX, std::int32_t tileY) {
 /// look.
 [[nodiscard]] bool aimFromReach(Session& session, const sim::GroundItem& stand,
                                 const std::string& name, Session::InteractTarget& aim) {
-    // South first (the street side, looking north under the awning), then
-    // the diagonals a reach away, then east and west.
-    constexpr std::int32_t kStances[6][2] = {{0, 2}, {-1, 1}, {1, 1}, {0, 1}, {2, 0}, {-2, 0}};
+    // ROUND 5: WEST FIRST, from the open end of the pitch, looking east
+    // down the trestles under the awning -- the stall seen the way a buyer
+    // walks up to it, its posts off the lens on every turn (the street side
+    // stood the eye against the awning's front post at --yaw=315); then the
+    // street side, the diagonals a reach away, and east.
+    constexpr std::int32_t kStances[6][2] = {{-2, 0}, {0, 2}, {-1, 1}, {1, 1}, {0, 1}, {2, 0}};
     for (const auto& at : kStances) {
         const std::int32_t sx = stand.x + at[0];
         const std::int32_t sy = stand.y + at[1];
@@ -244,10 +249,24 @@ void walkToGear(Session& session, std::int32_t tileX, std::int32_t tileY) {
         }
         session.placeBodyAt(sx, sy, stand.band);
         facePlayerAndSync(session, sim::q8_tile_centre(stand.x), sim::q8_tile_centre(stand.y));
-        for (int pitch = -27; pitch >= -45; pitch -= 3) {
+        // PHASE 9 ROUND 5: THE RETICLE ON THE THING ITSELF, not merely inside
+        // the prompt's tolerance with the next stand's warhammer under it.
+        // The pitch is the one that puts the eye's line through the middle of
+        // the thing's drawn span (the raws' drawnCm, what the crosshair
+        // measures), from the eye's height, a reach away.
+        const sim::ItemDef* def = session.tavern().items().at(stand.item);
+        const double midTiles =
+            (def != nullptr ? 0.005 * static_cast<double>(def->drawnLoCm + def->drawnHiCm) : 0.1) +
+            static_cast<double>(standSurfaceTop(stand.x, stand.y, stand.band));
+        const double eye = static_cast<double>(sim::kEyeHeightTilesQ8) / 256.0;
+        const double run = std::sqrt(static_cast<double>(at[0] * at[0] + at[1] * at[1]));
+        const int onIt = -static_cast<int>(
+            std::lround(std::atan2(eye - midTiles, run) * (180.0 / 3.14159265358979)));
+        for (const int pitch : {onIt, onIt + 2, onIt - 2}) {
             session.body().setPitch(sim::angle_from_degrees(pitch));
             aim = session.interactTarget();
             if (aim.verb == "TAKE" && aim.subject == name) {
+                gGearNote += " take-pitch=" + std::to_string(pitch);
                 return true;
             }
         }
@@ -606,6 +625,34 @@ constexpr std::int32_t kTaproomTableBerth = 2;
         std::llround(std::sqrt(static_cast<double>(dx * dx + dy * dy))));
 }
 
+/// The distance by HIS measure: Actor::distanceTo, Chebyshev in Q8 -- what
+/// his own swing reaches across (kMeleeReach), unlike the player's ray.
+[[nodiscard]] std::int64_t chebyshevTo(const Session& session, const sim::Actor& mark) {
+    return mark.distanceTo(session.body().x(), session.body().y());
+}
+
+/// Steps the body along its own look (forward when `in`, back otherwise), a
+/// movement step at a time with him re-faced, until `along` is inside
+/// [lo, hi] or 48 steps pass. The legs the stick moves; nothing is placed.
+void walkAlongTo(Session& session, std::int32_t markId, std::int64_t lo, std::int64_t hi) {
+    for (int nudge = 0; nudge < 48; ++nudge) {
+        const sim::Actor* mark = session.tavern().actorById(markId);
+        if (mark == nullptr) {
+            return;
+        }
+        const std::int64_t along = alongTo(session, *mark);
+        if (along >= lo && along <= hi) {
+            return;
+        }
+        sim::MoveInput step;
+        step.forward = along > hi ? 1 : -1;
+        step.autoTraverse = false;
+        step.snapVelocity = true;
+        session.step(step);
+        facePlayerAndSync(session, mark->x(), mark->y());
+    }
+}
+
 /// STANDS A STEP OFF A BODY AND PUTS HIM ON THE CROSSHAIR at a distance inside
 /// [lo, hi] (Q8, down the look-ray). His eight neighbouring tiles are tried
 /// nearest-to-the-window first (an orthogonal step is 256 out, a diagonal
@@ -616,8 +663,20 @@ constexpr std::int32_t kTaproomTableBerth = 2;
 /// thirty-second of a tile inside the window. True when he is in it and the
 /// swing's own ray has him (Tavern::playerSightlineTarget, cast at the held
 /// grip's reach).
+///
+/// PHASE 9 ROUND 5: `orthogonal` keeps the stand on his own row or column
+/// (no diagonal): the NPC's reach is CHEBYSHEV (Actor::distanceTo, 320), so
+/// a diagonal 389 is only 275 by his measure and inside it -- a gap shown on
+/// a diagonal proves nothing. And a man inside the Gull is stood before from
+/// INSIDE its room (insideRoom): the doorway row is the street's by the
+/// house's own measure, and a fight with one foot on it was pushed out of
+/// the door and ended there (Tavern::tickBrawl, !playerInside).
+[[nodiscard]] bool insideRoom(std::int32_t x, std::int32_t y) {
+    return sim::gull::insideFootprint(x, y) && y > sim::gull::kDoorY;
+}
+
 [[nodiscard]] bool standAtRange(Session& session, std::int32_t markId, std::int64_t lo,
-                                std::int64_t hi, std::int64_t& along) {
+                                std::int64_t hi, std::int64_t& along, bool orthogonal = false) {
     constexpr std::int32_t kSteps[8][2] = {{1, -1}, {-1, 1}, {1, 1}, {-1, -1},
                                            {1, 0},  {-1, 0}, {0, 1}, {0, -1}};
     const std::int64_t mid = (lo + hi) / 2;
@@ -642,7 +701,7 @@ constexpr std::int32_t kTaproomTableBerth = 2;
     for (int pass = 0; pass < 2; ++pass) {
         for (const std::size_t k : order) {
             const bool diagonal = k < 4;
-            if (diagonal != (diagonalFirst == (pass == 0))) {
+            if (diagonal != (diagonalFirst == (pass == 0)) || (orthogonal && diagonal)) {
                 continue;
             }
             const sim::Actor* mark = session.tavern().actorById(markId);
@@ -652,7 +711,9 @@ constexpr std::int32_t kTaproomTableBerth = 2;
             const std::int32_t tx = mark->tileX() + kSteps[k][0];
             const std::int32_t ty = mark->tileY() + kSteps[k][1];
             const std::int32_t band = mark->band();
-            if (!session.tiles().standable(tx, ty, band)) {
+            const bool inGull = band == sim::gull::kGroundBand &&
+                                sim::gull::insideFootprint(mark->tileX(), mark->tileY());
+            if (!session.tiles().standable(tx, ty, band) || (inGull && !insideRoom(tx, ty))) {
                 continue;
             }
             walkToGear(session, tx, ty);
@@ -685,7 +746,10 @@ constexpr std::int32_t kTaproomTableBerth = 2;
                 session.step(step);
                 facePlayerAndSync(session, mark->x(), mark->y());
             }
-            if (along >= lo && along <= hi && session.tavern().playerSightlineTarget()) {
+            const bool stillInside = !inGull || insideRoom(session.body().tileX(),
+                                                           session.body().tileY());
+            if (along >= lo && along <= hi && stillInside &&
+                session.tavern().playerSightlineTarget()) {
                 return true;
             }
         }
@@ -701,7 +765,11 @@ constexpr std::int32_t kTaproomTableBerth = 2;
 /// not of a fight. Then stood again in the window (standAtRange), should he
 /// have shifted his feet. True when he is still in it.
 [[nodiscard]] bool restBeforeTheBlow(Session& session, std::int32_t markId, std::int64_t lo,
-                                     std::int64_t hi, std::int64_t& along) {
+                                     std::int64_t hi, std::int64_t& along,
+                                     bool orthogonal = false) {
+    // Every pass is exactly one movement step: a re-face IS one
+    // (facePlayerAndSync steps once to sync the facing), so the `continue`
+    // skips only the plain step it stands in for -- 240 passes, 240 steps.
     for (int step = 0; step < kCaptureRestSteps; ++step) {
         if (step % (sim::kStepsPerSecond / 4) == 0) {
             if (const sim::Actor* mark = session.tavern().actorById(markId)) {
@@ -711,7 +779,7 @@ constexpr std::int32_t kTaproomTableBerth = 2;
         }
         session.stepMany(sim::MoveInput{}, 1);
     }
-    return standAtRange(session, markId, lo, hi, along);
+    return standAtRange(session, markId, lo, hi, along, orthogonal);
 }
 
 /// The fight a loadout is shown in: the reach line's man and his hour.
@@ -815,12 +883,20 @@ std::int32_t stageGearFight(Session& session) {
     // waited on for four seconds -- he would spend them hitting you; the
     // HUD those ends rest was rested before their own swing.
     const bool fighting = inTheFight(session, foeId);
-    const bool stood =
-        standAtRange(session, foeId, reach * 3 / 4, reach, along) &&
-        (fighting || restBeforeTheBlow(session, foeId, reach * 3 / 4, reach, along));
+    // PHASE 9 ROUND 5: the FAR end of the held grip's reach (seven eighths
+    // of it up to all of it): a fist's 280-320 is a body's width and a half
+    // off the lens, where the one-tile step was his coat filling the frame.
+    const std::int64_t lo = reach * 7 / 8;
+    const bool stood = standAtRange(session, foeId, lo, reach, along) &&
+                       (fighting || restBeforeTheBlow(session, foeId, lo, reach, along));
     gGearNote += " foe=ox at=" + std::to_string(along) + "/" + std::to_string(reach) +
                  (fighting ? " foe-fighting" : "") + (stood ? "" : " foe-stand=no");
     return stood ? foeId : -1;
+}
+
+std::int64_t gearFoeAlong(const Session& session, std::int32_t foeId) {
+    const sim::Actor* foe = session.tavern().actorById(foeId);
+    return foe != nullptr ? alongTo(session, *foe) : -1;
 }
 
 std::string gearHandLine(const Session& session) {
@@ -903,7 +979,7 @@ std::string gearWornIds(const Session& session) {
 
     // 1. TAKE. The first piece by the crosshair, the prompt read before the
     // press; then the rest of the light set. PHASE 9 ROUND 4: the first is
-    // the cutlass (kFirstTake), on the pitch's middle row under the awning,
+    // the cutlass (kFirstTake), on the pitch's middle trestle under the awning,
     // read from a reach away on the street side (aimFromReach) -- the frame
     // is the pitch at a standing eye with the blade under the prompt.
     enterTakeHour(session, kLineSet);
@@ -917,12 +993,15 @@ std::string gearWornIds(const Session& session) {
         prompted = aimAtGear(session, kFirstTake, aim);
     }
     noteAim("take", aim);
-    if (ending == "take") {
-        beat(landed, prompted, "take");
-        return landed;
-    }
+    // PHASE 9 ROUND 5: `take` TAKES. The press made, and the beat landed only
+    // when the thing the prompt named is in the Kit after it; the frame is
+    // the press's own moment, the eye still on the stand.
     if (prompted) {
         session.interact();
+    }
+    if (ending == "take") {
+        beat(landed, prompted && carriedGear(session, kFirstTake), "take");
+        return landed;
     }
     lookLevel(session);
     bool took = carriedGear(session, kFirstTake);
@@ -1006,19 +1085,24 @@ std::string gearWornIds(const Session& session) {
     const std::int32_t turnedBefore = tavern.blowsTurned();
     std::int64_t along = -1;
     // The beat is the GAP: the maul landing on him from out where a fist or a
-    // one-hander could not reach. He is stood at the FAR half of the window
-    // (past 320 by half the maul's extra, up to its 416 less a hair), so the
-    // frame has a body at arm's length plus a haft's, and the swing is
-    // thrown across it: `reach` stops on the blow at full stretch, the maul's
-    // head on him.
+    // one-hander could not reach. PHASE 9 ROUND 5: ON HIS OWN ROW OR COLUMN
+    // (standAtRange's `orthogonal`) at about 389 -- past his one-hander's
+    // 320 by HIS measure too, which is Chebyshev and on a diagonal would
+    // have him in reach at 389 down the ray -- and inside the maul's 416.
+    // `reach` stops on the blow at full stretch, the maul's head on him.
     const std::int64_t oneHand = sim::gripTiming(sim::WeaponGrip::OneHanded).reachQ8;
     const std::int64_t maulReach = tavern.playerReachQ8();
-    const std::int64_t gapLo = oneHand + (maulReach - oneHand) / 2;
+    constexpr std::int64_t kGapLo = 377;
+    constexpr std::int64_t kGapHi = 401;
     const bool reached = oxId >= 0 && wornGear(session, kTwoHander) &&
-                         standAtRange(session, oxId, gapLo, maulReach, along) &&
-                         restBeforeTheBlow(session, oxId, gapLo, maulReach, along);
-    gGearNote += " along=" + std::to_string(along) + " fist=" + std::to_string(oneHand) +
-                 " maul=" + std::to_string(maulReach) + " helm=" + (helmed ? "on" : "off");
+                         standAtRange(session, oxId, kGapLo, kGapHi, along, true) &&
+                         restBeforeTheBlow(session, oxId, kGapLo, kGapHi, along, true);
+    const sim::Actor* gapMark = oxId >= 0 ? tavern.actorById(oxId) : nullptr;
+    const std::int64_t gapCheb = gapMark != nullptr ? chebyshevTo(session, *gapMark) : -1;
+    gGearNote += " along=" + std::to_string(along) + " axis=orth cheb=" +
+                 std::to_string(gapCheb) + " fist=" + std::to_string(oneHand) +
+                 " ox-reach=" + std::to_string(sim::kMeleeReach) + " maul=" +
+                 std::to_string(maulReach) + " helm=" + (helmed ? "on" : "off");
     bool fighting = false;
     if (reached) {
         const sim::Actor* mark = tavern.actorById(oxId);
@@ -1035,7 +1119,8 @@ std::string gearWornIds(const Session& session) {
         gGearShutterNow = true;
     }
     gGearNote += std::string(" fight=") + (fighting ? "yes" : "no");
-    beat(landed, reached && fighting, "reach");  // 6
+    beat(landed, reached && fighting && gapCheb > sim::kMeleeReach && along <= maulReach,
+         "reach");  // 6
     if (ending == "reach") {
         return landed;
     }
@@ -1045,6 +1130,16 @@ std::string gearWornIds(const Session& session) {
     // Re-faced four times a second, so the man throwing the blow is the man
     // on the crosshair when it lands: the frame is his fist on the iron, not
     // the wall he stepped past.
+    // PHASE 9 ROUND 5: INSIDE HIS REACH. The reach end stood past it; dr
+    // steps in along the same axis to about 280 down the ray (280 by his
+    // Chebyshev too, on the axis), where his one-hander lands.
+    if (oxId >= 0 && fighting) {
+        walkAlongTo(session, oxId, 264, 296);
+    }
+    if (const sim::Actor* close = oxId >= 0 ? tavern.actorById(oxId) : nullptr) {
+        gGearNote += " dr-at=" + std::to_string(alongTo(session, *close)) + " dr-cheb=" +
+                     std::to_string(chebyshevTo(session, *close));
+    }
     const std::int32_t hpBefore = tavern.playerHp();
     if (oxId >= 0 && fighting) {
         for (int step = 0;
@@ -1068,6 +1163,8 @@ std::string gearWornIds(const Session& session) {
     // in its second half -- the club drawn back and coming at you, him on
     // the crosshair -- and goes there. Three seconds at most: a man who
     // stopped swinging is shot as he stands.
+    // Each pass one movement step (a re-face IS one: facePlayerAndSync), so
+    // the bound is three seconds of his rhythm exactly.
     std::int32_t tell = -1;
     if (oxId >= 0 && fighting && tavern.blowsTurned() > turnedBefore) {
         for (int step = 0; step < 3 * sim::kStepsPerSecond; ++step) {
@@ -1080,6 +1177,18 @@ std::string gearWornIds(const Session& session) {
                 tell = left;
                 break;
             }
+            // A man pressing in is given ground back, a movement step at a
+            // time and still inside his own reach (Chebyshev 320), so the
+            // tell is his arm coming at you and not his face filling the
+            // lens; every pass is still exactly one step.
+            if (alongTo(session, *swinging) < 240) {
+                sim::MoveInput back;
+                back.forward = -1;
+                back.autoTraverse = false;
+                back.snapVelocity = true;
+                session.step(back);
+                continue;
+            }
             if (step % (sim::kStepsPerSecond / 4) == 0) {
                 facePlayerAndSync(session, swinging->x(), swinging->y());
                 continue;
@@ -1088,10 +1197,48 @@ std::string gearWornIds(const Session& session) {
         }
     }
     gGearNote += " strike=" + (tell > 0 ? "tell:" + std::to_string(tell) : std::string("-"));
+    if (const sim::Actor* framed = oxId >= 0 ? tavern.actorById(oxId) : nullptr) {
+        // The shutter's own distance: a body's width off the lens, or the
+        // frame is a face and the beat says so.
+        const std::int64_t eye = alongTo(session, *framed);
+        gGearNote += " eye=" + std::to_string(eye);
+        if (eye < kGearMinEye && landed == 7) {
+            --landed;
+            gGearShort += std::string(gGearShort.empty() ? "" : ",") + "eye";
+        }
+    }
     gGearShutterNow = fighting;
     return landed;
 }
 
 }  // namespace scripted
+
+namespace {
+/// Every `--gear=` ending runGearLine knows, in the line's own order and
+/// then the four loadouts.
+constexpr std::string_view kGearEndings[] = {"take",  "wear", "compare", "shield",
+                                             "twohand", "reach", "dr",     "light",
+                                             "guard", "heavy", "gull"};
+}  // namespace
+
+bool isGearEnding(const std::string& ending) noexcept {
+    if (ending.empty()) {
+        return true;
+    }
+    for (const std::string_view known : kGearEndings) {
+        if (ending == known) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string gearEndingNames() {
+    std::string out;
+    for (const std::string_view known : kGearEndings) {
+        out += (out.empty() ? "" : ", ") + std::string(known);
+    }
+    return out;
+}
 
 }  // namespace granadad::render

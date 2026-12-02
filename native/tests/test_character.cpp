@@ -317,6 +317,10 @@ TEST_CASE("the worn block is seven rows always: FISTS in a bare hand, a dash on 
 }
 
 TEST_CASE("thirty rows is more than three pages, and the character sheet turns like every other list here") {
+    // PHASE 9 ROUND 5: read-only rows on the character sheet (0..20 and LOAD
+    // at 28) carry no printed digit (unkeyedRows), so digit paging runs over
+    // the actionable rows only: the seven worn slots (21..27) and the carried
+    // rows after LOAD (29+).
     render::Session session = standing();
     session.toggleCharacter();
     REQUIRE(session.characterOpen());
@@ -325,39 +329,41 @@ TEST_CASE("thirty rows is more than three pages, and the character sheet turns l
     render::DialogueViewState view = session.dialogueView();
     CHECK(view.page == 0);
     CHECK(view.cursor == 0);
+    CHECK(view.unkeyedRows.size() == 22);
 
-    // Walking past the ninth row turns the page, the identical contract
-    // moveTopicCursor already gives the casebook and the keys page.
+    // The cursor wraps from row 0 to the last of the thirty rows, and walks
+    // freely across unkeyed read-only rows while staying on digit page 0.
+    session.moveTopicCursor(-1);
+    CHECK(session.dialogueView().cursor == 29);
+    session.moveTopicCursor(1);
+    CHECK(session.dialogueView().cursor == 0);
     for (int i = 0; i < 9; ++i) {
         session.moveTopicCursor(1);
     }
     view = session.dialogueView();
     CHECK(view.cursor == 9);
-    CHECK(view.page == 1);
-    CHECK(render::topicPageOf(view.cursor) == view.page);
+    CHECK(view.page == 0);
 
-    // 0 -- the MORE key -- turns the page directly, same as F1 and the
-    // casebook: page two, then a fourth page for the three rows thirty
-    // leaves over (three full pages of nine spend twenty-seven), then round
-    // to the first.
-    session.nextTopicPage();
-    view = session.dialogueView();
-    CHECK(view.page == 2);
-    CHECK(view.cursor == 18);
-    session.nextTopicPage();
-    view = session.dialogueView();
-    CHECK(view.page == 3);
-    CHECK(view.cursor == 27);
+    // With 8 keyed rows (7 worn + NOTHING CARRIED), 0 (nextTopicPage) stays
+    // on page 0 and lands on the first keyed row (HAND, row 21).
     session.nextTopicPage();
     view = session.dialogueView();
     CHECK(view.page == 0);
-    CHECK(view.cursor == 0);
+    CHECK(view.cursor == 21);
 
-    // The cursor wraps rather than stopping dead at either end, to the last
-    // of the thirty rows.
-    session.moveTopicCursor(-1);
+    // Give three carried items so the sheet has 10 keyed rows (7 worn + 3
+    // carried -> 2 digit pages) and verify 0 turns between them cleanly.
+    REQUIRE(session.tavern().giveItem("coat"));
+    REQUIRE(session.tavern().giveItem("cudgel"));
+    REQUIRE(session.tavern().giveItem("rope"));
+    session.nextTopicPage();
     view = session.dialogueView();
-    CHECK(view.cursor == 29);
+    CHECK(view.page == 1);
+    CHECK(view.cursor == 31);  // 10th keyed row (rope)
+    session.nextTopicPage();
+    view = session.dialogueView();
+    CHECK(view.page == 0);
+    CHECK(view.cursor == 21);
 }
 
 // ---------------------------------------------------------------------------
@@ -562,7 +568,9 @@ TEST_CASE("a printed number moves the cursor on the character sheet and does not
 
     session.chooseVisibleTopic(3);
     CHECK(session.characterOpen());
-    CHECK(session.dialogueView().cursor == 3);
+    // PHASE 9 ROUND 5: slot 3 (digit 4) addresses the fourth keyed row on the
+    // sheet -- row 21 (HAND) + 3 = row 24 (BODY) -- and does nothing else.
+    CHECK(session.dialogueView().cursor == 24);
 
     // And past the end of the list, nothing moves at all.
     session.chooseVisibleTopic(8);

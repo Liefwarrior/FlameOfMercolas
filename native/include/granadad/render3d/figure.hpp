@@ -201,9 +201,9 @@ inline constexpr std::uint32_t kFigureFarOffset = 1U << 26U;
 /// The rest mesh of a look: id figureMeshId(look), version 1, triangles under
 /// kFigureTriangleBudget, normals filled, every vertex weighted to a bone.
 [[nodiscard]] MeshData buildFigure(const ActorLook& look, bool far = false);
-/// PHASE 9 round 3: 200 more for hands that read as hands (a knuckle
+/// PHASE 9 rounds 3-5: 260 more for hands that read as hands (a knuckle
 /// line, fingers, a thumb), an elbow knuckle and a jaw.
-inline constexpr std::size_t kFigureTriangleBudget = 1700;
+inline constexpr std::size_t kFigureTriangleBudget = 1760;
 inline constexpr std::size_t kFarFigureTriangleBudget = 650;
 
 /// Puts the look's mesh (the far one when `far`) into the description unless
@@ -268,6 +268,19 @@ inline constexpr std::size_t kFigureKitTriangleBudget = 1500;
 /// Puts the kit mesh into the description unless it is there already or
 /// there is nothing to draw.
 void putFigureKit(SceneDescription& scene, const ActorLook& look, const GearLook& gear, bool far = false);
+
+/// PHASE 9 ROUND 5: THE ARMOUR ON A TABLE. The worn rows as they lie on the
+/// armourer's trestle, built from the same parts the body wears them with:
+/// the iron pot and the caps crown up on their rims (the head's own rings),
+/// the gambeson and the brigandine folded in three with the sleeves across
+/// and the quilting or the rivets on top, the gloves and the gauntlets as a
+/// pair laid on their palms, the boots as a pair standing. `model` is the
+/// row's model key ("iron_pot", "wool_cap", "flat_cap", "hood", "gambeson",
+/// "brigandine", "work_gloves", "gauntlets", "boots", "hobnail_boots"); an
+/// unknown key builds no vertices. Unrigged, normals filled, version 1, id
+/// `meshId` (the caller's range). Tiles: lowest point on y = 0, centred on
+/// x and z, the front (the folds' edges, the toes, the nasal) toward -Z.
+[[nodiscard]] MeshData buildGearGroundMesh(std::string_view model, std::uint32_t meshId);
 
 /// The look the player's own figure wears under the Kit (--sheet=gear). The
 /// session holds no creation appearance (render::CreationResult's look is

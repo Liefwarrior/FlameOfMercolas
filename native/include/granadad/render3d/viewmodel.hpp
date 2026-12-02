@@ -176,7 +176,7 @@ inline constexpr std::size_t kViewmodelShieldCount = 2;  // past None
 [[nodiscard]] MeshData buildViewmodelShield(ViewmodelShield shield);
 /// Where the left hand closes on a shield, in the shield's own frame: the
 /// middle of the grip bar, behind the boss.
-inline constexpr Vec3 kViewmodelShieldGrip{0.0F, 0.0F, 0.022F};
+inline constexpr Vec3 kViewmodelShieldGrip{0.0F, 0.0F, 0.034F};
 
 /// The arms glb the adapter looks for under BackendConfig::modelDir
 /// (content/art/lot-3d/characters): viewmodel_fists.glb for bare fists, and

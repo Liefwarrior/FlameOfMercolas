@@ -1,6 +1,8 @@
 // Session interaction: examine, interact and its target resolution, take, search, lift, steal, lock picking.
 #include "session_internal.hpp"
 
+#include "granadad/render/stand_surfaces.hpp"
+
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
@@ -485,7 +487,9 @@ std::int32_t Session::groundItemUnderReticle() const {
         // barrel is looked at, not the boards under the barrel.
         const float vx = static_cast<float>(entry.x) + 0.5F - eye.x;
         const float vy = static_cast<float>(entry.y) + 0.5F - eye.y;
-        const float boards = bandSurface(entry.band);
+        // PHASE 9 ROUND 5: on the pitch's trestle (stand_surfaces.hpp) the
+        // thing is drawn on its top, and measured from there.
+        const float boards = bandSurface(entry.band) + standSurfaceTop(entry.x, entry.y, entry.band);
         float here = -2.0F;
         for (int k = 0; k < 3; ++k) {
             const std::int32_t cm = k == 0   ? thing->drawnLoCm

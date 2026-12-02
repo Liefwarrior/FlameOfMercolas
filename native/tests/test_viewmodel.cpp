@@ -469,7 +469,7 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
         CHECK(mesh.version == 1);
         CHECK(ids.insert(mesh.id).second);
         CHECK(mesh.triangleCount() > 0);
-        CHECK(mesh.vertexCount() < 600U);  // round 3: a hand closes round its grip, finger by finger
+        CHECK(mesh.vertexCount() < 800U);  // a hand closes round its grip finger by finger; a shield is round
         CHECK(mesh.colours.size() == mesh.vertexCount() * 4);
         for (const std::uint16_t index : mesh.indices) {
             CHECK(index < mesh.vertexCount());

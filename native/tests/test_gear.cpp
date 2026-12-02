@@ -1435,11 +1435,24 @@ TEST_CASE("the pane's NOW span is the blow's span: a class armed with no row beh
 // ---------------------------------------------------------------------------
 
 TEST_CASE("a shield on the arm takes its share off a held guard: ten a point of its DR, the floor holds") {
-    // The rule as a table. No shield is the shipped arithmetic to the point.
+    // The rule as a table. No shield is the SHIPPED arithmetic to the point:
+    // sixty percent kept at level zero, one percent less a level, the floor
+    // of twenty at level forty and past it, never under one point -- written
+    // out here by hand, so the shield's term cannot quietly move it.
     for (std::int32_t level = 0; level <= 60; ++level) {
         INFO("level ", level);
-        CHECK(blockedDamage(13, level, 0) == blockedDamage(13, level));
+        const std::int32_t shipped = std::max(20, 60 - std::min(level, 40));
+        CHECK(blockKeptPercent(level, 0) == shipped);
+        CHECK(blockedDamage(13, level, 0) == std::max(1, 13 * shipped / 100));
+        CHECK(blockedDamage(100, level, 0) == shipped);
     }
+    CHECK(blockedDamage(10, 0, 0) == 6);
+    CHECK(blockedDamage(3, 0, 0) == 1);
+    CHECK(blockedDamage(13, 40, 0) == 2);
+    // The kept share the pack prints is the one the guard uses.
+    CHECK(blockKeptPercent(0, 10) == 50);
+    CHECK(blockKeptPercent(0, 20) == 40);
+    CHECK(blockKeptPercent(35, 20) == kBlockKeptPercentFloor);
     // A buckler (10) keeps fifty percent on an untrained arm, a round shield
     // (20) forty -- off the sixty a bare guard keeps.
     CHECK(blockedDamage(10, 0, 10) == 5);

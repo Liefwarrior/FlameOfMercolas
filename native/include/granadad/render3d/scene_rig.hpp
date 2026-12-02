@@ -27,12 +27,11 @@ namespace granadad::render3d {
 /// in the docker gate, and the adapter falls back to the placeholder figures
 /// per rig without a word).
 [[nodiscard]] std::string rigModelDir();
-/// V LANE. Where the static weapon exports live (the mace and the dagger hung
-/// on the viewmodel's Hand_R when they exist): content/art/lot-3d/static,
-/// same licence, same gitignore, same silent fallback.
-[[nodiscard]] std::string weaponModelDir();
-/// S LANE. Where the static building pieces live -- the same export tree the
-/// weapons come from; the catalogue names "<pack>/<prefab>.gltf" under it.
+/// S LANE. Where the static building pieces live: content/art/lot-3d/static
+/// (the licensed export, gitignored; absent on a fresh checkout, and the
+/// catalogue's pieces then fall back silently). The catalogue names
+/// "<pack>/<prefab>.gltf" under it. No weapon is read from it any more: every
+/// weapon in the hand and on the figure is procedural.
 [[nodiscard]] std::string staticModelDir();
 
 /// The session's own tiles meshed by chunk (built once, on the first frame),

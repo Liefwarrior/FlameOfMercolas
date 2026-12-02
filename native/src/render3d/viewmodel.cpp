@@ -8,6 +8,7 @@
 #include "granadad/render/session.hpp"
 #include "granadad/render/scene_types.hpp"
 #include "granadad/render3d/gear_look.hpp"
+#include "granadad/render3d/gear_meshes.hpp"
 #include "granadad/render3d/shapes.hpp"
 #include "granadad/sim/items.hpp"
 #include "granadad/sim/tavern.hpp"
@@ -17,6 +18,8 @@ namespace granadad::render3d {
 static_assert(kViewmodelHardHoldSteps == sim::kHardSwingHoldSteps,
               "the pose functions' default hold is the one-handed grip's");
 static_assert(kViewmodelKindCount * 8U <= 256U, "every kind's parts sit under the shields");
+static_assert(kViewmodelShieldGrip.z == kGearShieldGrip.z && kViewmodelShieldGrip.y == kGearShieldGrip.y,
+              "the hand closes where the shared shield's grip is");
 
 namespace {
 
@@ -27,15 +30,7 @@ constexpr float kPi = 3.14159265358979323846F;
 // here is art; it is what stands in for it until the export runs.
 constexpr Rgba8 kSkin{214, 170, 130, 255};
 constexpr Rgba8 kSleeve{104, 84, 60, 255};
-constexpr Rgba8 kWood{118, 86, 52, 255};
-constexpr Rgba8 kIron{96, 100, 108, 255};
-constexpr Rgba8 kSteel{178, 184, 194, 255};
 constexpr Rgba8 kCastGlow{255, 232, 180, 255};
-/// ROUND 3: the one shield look (the figures' too): oak, a dark iron rim, an
-/// iron boss.
-constexpr Rgba8 kOak{122, 92, 58, 255};
-constexpr Rgba8 kRimIron{62, 64, 70, 255};
-constexpr Rgba8 kBossIron{92, 96, 104, 255};
 /// ROUND 3: the hands and the sleeves are this grey, and the part's tint
 /// dresses them (ViewmodelDress): the shading below is light and shade only.
 constexpr Rgba8 kDressBase{236, 236, 236, 255};
@@ -70,63 +65,87 @@ void along(MeshData& mesh, const Vec3& a, const Vec3& b, const std::vector<Ring>
     shapes::loft(builder, rings, sides, capBottom, capTop);
 }
 
-void block(MeshData& mesh, float x0, float y0, float z0, float x1, float y1, float z1, const Rgba8& base) {
-    Builder builder;
-    builder.mesh = &mesh;
-    shapes::block(builder, Vec3{(x0 + x1) * 0.5F, (y0 + y1) * 0.5F, (z0 + z1) * 0.5F},
-                  Vec3{(x1 - x0) * 0.5F, (y1 - y0) * 0.5F, (z1 - z0) * 0.5F}, base);
-}
 
-/// A box from a corner pair given on the hand's OUTWARD axis: `u` grows
-/// towards the back of the hand, which is -X for the right hand and +X for
-/// the left, so one table of numbers builds both hands without turning a
-/// face inside out.
-void handBlock(MeshData& mesh, float out, float u0, float u1, float y0, float y1, float z0, float z1, float f) {
-    const float x0 = out * u0;
-    const float x1 = out * u1;
-    block(mesh, std::min(x0, x1), y0, z0, std::max(x0, x1), y1, z1, shade(kDressBase, f));
+/// A rounded segment of a finger or a thumb, `from` to `to`, a hair longer
+/// at both ends so the joints close: radius `a` at its root, `b` at its end.
+void phalanx(MeshData& mesh, const Vec3& from, const Vec3& to, float a, float b, const Rgba8& colour) {
+    const Vec3 d{to.x - from.x, to.y - from.y, to.z - from.z};
+    const float length = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    const float over = length > 1e-5F ? 0.0035F / length : 0.0F;
+    const Vec3 s0{from.x - d.x * over, from.y - d.y * over, from.z - d.z * over};
+    const Vec3 s1{to.x + d.x * over, to.y + d.y * over, to.z + d.z * over};
+    const float run = length * (1.0F + 2.0F * over);
+    along(mesh, s0, s1,
+          {ring(0.0F, a * 0.80F, a * 0.80F, shade(colour, 0.92F)), ring(0.0045F, a, a, colour),
+           ring(run - 0.0045F, b, b, colour), ring(run, b * 0.78F, b * 0.78F, shade(colour, 0.94F))},
+          6);
 }
 
 /// THE HAND, CLOSED ROUND A GRIP of radius `r` along Z through the origin (a
-/// bare fist is the same hand round a grip of nothing). The back of the hand
-/// lies along the grip's outer side from the wrist (down -Y) to the
-/// knuckles (up +Y); each finger goes over the top of the grip from its
-/// knuckle and down the far side, a curled fist tucking its tips under; the
-/// thumb's root wraps under the grip at the forefinger's end (-Z) and its
-/// last joint lies across the first two fingers. The wrist runs on down into
-/// the sleeve's cuff. Neutral grey: the tint is the skin, the glove, the iron.
+/// bare fist is the same hand round a grip of nothing). The back of the
+/// hand, a flat-domed plate, lies along the grip's outer side from the
+/// wrist (down -Y) to the KNUCKLE ROW at the top; each finger is three
+/// rounded joints that go over the top of the grip from its knuckle, down
+/// the far side and tuck under -- the fist WRAPS what it holds -- the little
+/// finger shorter; the heel of the palm fills under the grip, and the thumb
+/// comes round under it from the forefinger's end and lies across the first
+/// two fingers. The wrist runs on down into the cuff. Neutral grey: the tint
+/// is the skin, the leather glove or the iron gauntlet, the same form.
 void pushHand(MeshData& mesh, float side, float r) {
     const float out = -side;
-    const bool fist = r < 0.015F;
-    // The back of the hand and the heel of the palm.
-    handBlock(mesh, out, r + 0.002F, r + 0.030F, -0.044F, r + 0.002F, -0.043F, 0.041F, 1.0F);
-    handBlock(mesh, out, r + 0.000F, r + 0.027F, -0.076F, -0.044F, -0.036F, 0.035F, 0.95F);
-    // Four fingers, forefinger first; the little finger narrower and shorter.
+    const auto at = [out](float u, float y, float z) { return Vec3{out * u, y, z}; };
+    const Rgba8 base = kDressBase;
+    // The back of the hand, wrist to knuckles: wider and a touch thicker
+    // at the knuckle row.
+    const float plate = r + 0.016F;
+    const float knuckleY = r + 0.006F;
+    along(mesh, at(plate, -0.080F, 0.0F), at(plate, knuckleY, 0.0F),
+          {ring(0.0F, 0.013F, 0.030F, shade(base, 0.93F)), ring(0.032F, 0.015F, 0.039F, base),
+           ring(knuckleY + 0.080F - 0.004F, 0.016F, 0.043F, base),
+           ring(knuckleY + 0.080F, 0.012F, 0.040F, shade(base, 1.02F))},
+          8);
+    // The heel of the palm, under the grip.
+    along(mesh, at(r * 0.25F, -0.082F, 0.0F), at(r * 0.25F, -r - 0.003F, 0.0F),
+          {ring(0.0F, r * 0.8F + 0.013F, 0.030F, shade(base, 0.90F)), ring(0.040F, r + 0.013F, 0.034F, base),
+           ring(0.082F - r - 0.003F, r + 0.010F, 0.032F, shade(base, 0.94F))},
+          8);
+    // The fingers: knuckle, over the top, down the far side, tucked under.
     const float zs[4] = {-0.0315F, -0.0105F, 0.0105F, 0.0310F};
-    const float half[4] = {0.0098F, 0.0098F, 0.0096F, 0.0086F};
+    const float thick[4] = {0.0094F, 0.0094F, 0.0090F, 0.0080F};
+    const float bend = r + 0.0092F;
     for (int i = 0; i < 4; ++i) {
-        const float z0 = zs[i] - half[i];
-        const float z1 = zs[i] + half[i];
-        const float reach = i == 3 ? 0.004F : 0.0F;
-        // The knuckle and the first joint over the top of the grip.
-        handBlock(mesh, out, -r - 0.010F + reach, r + 0.031F, r - 0.003F, r + 0.019F, z0, z1,
-                  i == 0 ? 1.06F : 1.02F);
-        // The second joint down the far side.
-        handBlock(mesh, out, -r - 0.019F + reach, -r + 0.001F, -0.012F + reach, r + 0.011F, z0, z1, 0.88F);
-        if (fist) {
-            // A fist tucks its finger tips under, into the palm.
-            handBlock(mesh, out, -r - 0.012F, -r + 0.012F, -r - 0.012F, -0.008F, z0, z1, 0.80F);
-        }
+        const float z = zs[i];
+        const float f = thick[i];
+        const Vec3 knuckle = at(r + 0.020F, knuckleY - 0.002F, z);
+        // Round the grip from the outer side (+u) over +Y, by the cosine
+        // and sine of each joint's angle -- literals, no libm in a hashed
+        // vertex: 108, 186 and 248 degrees, the little finger's shorter
+        // joints 177 and 231.
+        const bool small = i == 3;
+        const Vec3 j1 = at(bend * -0.3090170F, bend * 0.9510565F, z);
+        const Vec3 j2 = small ? at(bend * -0.9982810F, bend * 0.0586095F, z)
+                              : at(bend * -0.9945219F, bend * -0.1045285F, z);
+        const float curl = bend * 0.92F;
+        const Vec3 tip = small ? at(curl * -0.6266038F, curl * -0.7793380F, z)
+                               : at(curl * -0.3746066F, curl * -0.9271839F, z);
+        phalanx(mesh, knuckle, j1, f * 1.10F, f, i == 0 ? shade(base, 1.04F) : base);
+        phalanx(mesh, j1, j2, f, f * 0.95F, shade(base, 0.95F));
+        phalanx(mesh, j2, tip, f * 0.95F, f * 0.86F, shade(base, 0.90F));
     }
-    // The thumb: its root round the underside at the forefinger's end, its
-    // last joint across the first two fingers.
-    handBlock(mesh, out, -r - 0.022F, r + 0.022F, -r - 0.024F, -r + 0.002F, -0.047F, -0.013F, 0.92F);
-    handBlock(mesh, out, -r - 0.036F, -r - 0.016F, -0.020F, 0.005F, -0.046F, -0.008F, 0.97F);
+    // The thumb, round under the grip from the forefinger's end and up
+    // across the first two fingers.
+    const Vec3 t0 = at(r + 0.006F, -0.046F, -0.030F);
+    const Vec3 t1 = at(-r * 0.4F, -r - 0.016F, -0.044F);
+    const Vec3 t2 = at(-bend - 0.012F, -0.010F, -0.034F);
+    const Vec3 t3 = at(-bend - 0.014F, 0.004F, -0.010F);
+    phalanx(mesh, t0, t1, 0.0125F, 0.0115F, shade(base, 0.94F));
+    phalanx(mesh, t1, t2, 0.0112F, 0.0102F, shade(base, 0.97F));
+    phalanx(mesh, t2, t3, 0.0100F, 0.0088F, base);
     // The wrist, on down into the cuff.
-    const float wx = out * (r + 0.015F);
-    along(mesh, Vec3{wx, -0.064F, 0.0F}, Vec3{wx, -0.112F, 0.0F},
-          {ring(0.0F, 0.031F, 0.025F, shade(kDressBase, 0.92F)), ring(0.048F, 0.032F, 0.026F, shade(kDressBase, 0.90F))},
-          6);
+    const Vec3 w0 = at(r + 0.012F, -0.060F, 0.0F);
+    const Vec3 w1 = at(r + 0.012F, -0.112F, 0.0F);
+    along(mesh, w0, w1,
+          {ring(0.0F, 0.024F, 0.029F, shade(base, 0.92F)), ring(0.052F, 0.026F, 0.031F, shade(base, 0.90F))}, 6);
 }
 
 /// Where a hand's forearm leaves it, in the hand's own frame: the middle of
@@ -156,330 +175,11 @@ void pushSleeve(MeshData& mesh) {
 /// gauntlets, leather for work gloves, by the tint. Drawn only when the HANDS
 /// row is worn.
 void pushCuff(MeshData& mesh) {
-    along(mesh, Vec3{0.0F, 0.0F, -0.030F}, Vec3{0.0F, 0.0F, 0.112F},
-          {ring(0.0F, 0.036F, 0.032F, shade(kDressBase, 0.86F)), ring(0.026F, 0.049F, 0.045F, kDressBase),
-           ring(0.118F, 0.062F, 0.058F, shade(kDressBase, 0.94F)), ring(0.118F, 0.067F, 0.063F, shade(kDressBase, 0.78F)),
-           ring(0.142F, 0.067F, 0.063F, shade(kDressBase, 0.72F)), ring(0.142F, 0.055F, 0.051F, shade(kDressBase, 0.5F))},
+    along(mesh, Vec3{0.0F, 0.0F, -0.034F}, Vec3{0.0F, 0.0F, 0.074F},
+          {ring(0.0F, 0.031F, 0.030F, shade(kDressBase, 0.86F)), ring(0.020F, 0.046F, 0.043F, kDressBase),
+           ring(0.090F, 0.053F, 0.050F, shade(kDressBase, 0.94F)), ring(0.090F, 0.057F, 0.054F, shade(kDressBase, 0.78F)),
+           ring(0.108F, 0.057F, 0.054F, shade(kDressBase, 0.72F)), ring(0.108F, 0.049F, 0.046F, shade(kDressBase, 0.5F))},
           8, true, false);
-}
-
-/// One flat face (a quad, or a triangle when `d` repeats `c`) with its own
-/// four vertices, wound so its normal points away from `inside`: the
-/// curved blade below is built of these.
-void faceAway(MeshData& mesh, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& inside,
-              const Rgba8& colour) {
-    const auto base = static_cast<std::uint16_t>(mesh.vertexCount());
-    for (const Vec3& v : {a, b, c, d}) {
-        mesh.positions.push_back(v.x);
-        mesh.positions.push_back(v.y);
-        mesh.positions.push_back(v.z);
-        mesh.texcoords.push_back(0.0F);
-        mesh.texcoords.push_back(0.0F);
-        mesh.colours.push_back(colour.r);
-        mesh.colours.push_back(colour.g);
-        mesh.colours.push_back(colour.b);
-        mesh.colours.push_back(colour.a);
-    }
-    const Vec3 u{b.x - a.x, b.y - a.y, b.z - a.z};
-    const Vec3 w{c.x - a.x, c.y - a.y, c.z - a.z};
-    const Vec3 n{u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x};
-    const Vec3 out{(a.x + c.x) * 0.5F - inside.x, (a.y + c.y) * 0.5F - inside.y, (a.z + c.z) * 0.5F - inside.z};
-    const bool flip = n.x * out.x + n.y * out.y + n.z * out.z < 0.0F;
-    const std::uint16_t i1 = flip ? static_cast<std::uint16_t>(base + 2U) : static_cast<std::uint16_t>(base + 1U);
-    const std::uint16_t i2 = flip ? static_cast<std::uint16_t>(base + 1U) : static_cast<std::uint16_t>(base + 2U);
-    const std::uint16_t i3 = flip ? static_cast<std::uint16_t>(base + 3U) : static_cast<std::uint16_t>(base + 2U);
-    const std::uint16_t i4 = flip ? static_cast<std::uint16_t>(base + 2U) : static_cast<std::uint16_t>(base + 3U);
-    for (const std::uint16_t i : {base, i1, i2, base, i3, i4}) {
-        mesh.indices.push_back(i);
-    }
-}
-
-/// The unit circle in twenty steps, as literals (no libm in a hashed
-/// vertex: the same bytes on every machine).
-constexpr float kCircle20[20][2] = {
-    {1.000000000F, 0.000000000F},   {0.951056516F, 0.309016994F},   {0.809016994F, 0.587785252F},
-    {0.587785252F, 0.809016994F},   {0.309016994F, 0.951056516F},   {0.000000000F, 1.000000000F},
-    {-0.309016994F, 0.951056516F},  {-0.587785252F, 0.809016994F},  {-0.809016994F, 0.587785252F},
-    {-0.951056516F, 0.309016994F},  {-1.000000000F, 0.000000000F},  {-0.951056516F, -0.309016994F},
-    {-0.809016994F, -0.587785252F}, {-0.587785252F, -0.809016994F}, {-0.309016994F, -0.951056516F},
-    {0.000000000F, -1.000000000F},  {0.309016994F, -0.951056516F},  {0.587785252F, -0.809016994F},
-    {0.809016994F, -0.587785252F},  {0.951056516F, -0.309016994F}};
-
-/// One ring of a lathe about Z: its height, radius and colour.
-struct Turn {
-    float z;
-    float r;
-    Rgba8 colour;
-};
-
-/// A solid of revolution about Z, twenty sides: the profile runs from the
-/// middle of the inner (+Z) face out, round the edge and back in along the
-/// outer face, so every face is wound outward. Two rings at one place make
-/// a hard edge; a ring of radius zero closes a face.
-void lathe(MeshData& mesh, const std::vector<Turn>& profile) {
-    const std::size_t first = mesh.vertexCount();
-    for (const Turn& t : profile) {
-        for (const auto& cs : kCircle20) {
-            mesh.positions.push_back(t.r * cs[0]);
-            mesh.positions.push_back(t.r * cs[1]);
-            mesh.positions.push_back(t.z);
-            mesh.texcoords.push_back(0.0F);
-            mesh.texcoords.push_back(0.0F);
-            mesh.colours.push_back(t.colour.r);
-            mesh.colours.push_back(t.colour.g);
-            mesh.colours.push_back(t.colour.b);
-            mesh.colours.push_back(t.colour.a);
-        }
-    }
-    for (std::size_t i = 0; i + 1 < profile.size(); ++i) {
-        for (std::size_t k = 0; k < 20; ++k) {
-            const std::size_t k1 = (k + 1) % 20;
-            const auto at = [first](std::size_t ring, std::size_t step) {
-                return static_cast<std::uint16_t>(first + ring * 20 + step);
-            };
-            for (const std::uint16_t v : {at(i, k), at(i + 1, k), at(i, k1), at(i, k1), at(i + 1, k), at(i + 1, k1)}) {
-                mesh.indices.push_back(v);
-            }
-        }
-    }
-}
-
-/// Every vertex from `from` on turned a quarter about Z, +X onto +Y: the
-/// weapons below were authored with their flats up, and a hammer grip holds
-/// a blade with its edge towards the knuckles (+Y), its flats to the sides.
-void quarterTurn(MeshData& mesh, std::size_t from) {
-    for (std::size_t i = from * 3; i + 2 < mesh.positions.size(); i += 3) {
-        const float x = mesh.positions[i];
-        mesh.positions[i] = -mesh.positions[i + 1];
-        mesh.positions[i + 1] = x;
-    }
-}
-
-void pushClub(MeshData& mesh) {
-    // A wrapped grip through the fist, the shaft swelling to a studded head
-    // out past it, an iron collar, a leather-wrapped butt.
-    const Vec3 butt{0.0F, 0.0F, 0.075F};
-    const Vec3 tip{0.0F, 0.0F, -0.66F};
-    const Rgba8 wrap = shade(kWood, 0.55F);
-    along(mesh, butt, tip,
-          {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.020F, 0.032F, 0.032F, kIron),
-           ring(0.020F, 0.022F, 0.022F, wrap), ring(0.20F, 0.022F, 0.022F, wrap),
-           ring(0.20F, 0.021F, 0.021F, kWood), ring(0.36F, 0.026F, 0.026F, kWood),
-           ring(0.47F, 0.036F, 0.036F, kIron), ring(0.49F, 0.036F, 0.036F, kWood),
-           ring(0.56F, 0.052F, 0.052F, shade(kWood, 0.9F)), ring(0.66F, 0.054F, 0.054F, shade(kWood, 0.82F)),
-           ring(0.73F, 0.040F, 0.040F, shade(kWood, 0.78F))},
-          6);
-    // Iron studs round the head.
-    for (const float sx : {-1.0F, 1.0F}) {
-        block(mesh, sx * 0.050F - 0.008F, -0.008F, -0.50F, sx * 0.050F + 0.008F, 0.008F, -0.48F, kIron);
-        block(mesh, -0.008F, sx * 0.050F - 0.008F, -0.54F, 0.008F, sx * 0.050F + 0.008F, -0.52F, kIron);
-    }
-}
-
-void pushDagger(MeshData& mesh) {
-    // A short double-edged blade from a crossguard, a wrapped grip, a pommel.
-    const Rgba8 wrap = shade(kWood, 0.55F);
-    along(mesh, Vec3{0.0F, 0.0F, 0.066F}, Vec3{0.0F, 0.0F, -0.054F},
-          {ring(0.0F, 0.014F, 0.014F, kIron), ring(0.010F, 0.020F, 0.020F, kIron), ring(0.010F, 0.016F, 0.016F, wrap),
-           ring(0.104F, 0.017F, 0.017F, wrap), ring(0.120F, 0.019F, 0.019F, kIron)},
-          6);
-    block(mesh, -0.050F, -0.012F, -0.070F, 0.050F, 0.012F, -0.052F, kIron);
-    along(mesh, Vec3{0.0F, 0.0F, -0.066F}, Vec3{0.0F, 0.0F, -0.386F},
-          {ring(0.0F, 0.016F, 0.0045F, kSteel), ring(0.15F, 0.0145F, 0.0050F, kSteel),
-           ring(0.26F, 0.009F, 0.0040F, shade(kSteel, 1.06F)), ring(0.32F, 0.0015F, 0.0015F, kSteel)},
-          4);
-}
-
-void pushSword(MeshData& mesh) {
-    // The docks' cutlass: a broad blade with a fuller, a disc guard and
-    // knuckle bow, a wrapped grip, an iron pommel.
-    const Rgba8 wrap = shade(kWood, 0.5F);
-    along(mesh, Vec3{0.0F, 0.0F, 0.078F}, Vec3{0.0F, 0.0F, -0.056F},
-          {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.014F, 0.026F, 0.026F, kIron), ring(0.014F, 0.019F, 0.019F, wrap),
-           ring(0.118F, 0.020F, 0.020F, wrap), ring(0.134F, 0.016F, 0.016F, kIron)},
-          6);
-    along(mesh, Vec3{0.0F, 0.0F, -0.056F}, Vec3{0.0F, 0.0F, -0.071F},
-          {ring(0.0F, 0.060F, 0.060F, shade(kIron, 0.85F)), ring(0.015F, 0.060F, 0.060F, kIron)}, 8);
-    block(mesh, -0.095F, -0.012F, -0.074F, 0.095F, 0.012F, -0.056F, kIron);
-    along(mesh, Vec3{0.0F, 0.0F, -0.071F}, Vec3{0.0F, 0.0F, -0.916F},
-          {ring(0.0F, 0.024F, 0.0065F, kSteel), ring(0.30F, 0.026F, 0.0065F, kSteel),
-           ring(0.62F, 0.028F, 0.0060F, shade(kSteel, 1.04F)), ring(0.76F, 0.020F, 0.0045F, kSteel),
-           ring(0.845F, 0.0015F, 0.0015F, kSteel)},
-          4);
-    // The fuller, a shade darker down the middle of the flat.
-    along(mesh, Vec3{0.0F, 0.0F, -0.13F}, Vec3{0.0F, 0.0F, -0.78F},
-          {ring(0.0F, 0.006F, 0.0072F, shade(kSteel, 0.72F)), ring(0.65F, 0.0045F, 0.0066F, shade(kSteel, 0.72F))},
-          4);
-}
-
-// PHASE 9: the things the Kit puts in the hand. The same frame as the club
-// and the sword: the grip through the fist at the origin, the business end
-// down -Z, the flats of a blade facing up.
-
-void pushCutlass(MeshData& mesh) {
-    // The docks' own short blade: a wrapped grip, a cup guard over the
-    // knuckles and a bow round them, and a single-edged blade that broadens
-    // and sweeps back to its point -- a sabre's curve, not a sword's line.
-    // (Authored edge to +X, spine to -X; the quarter turn puts the edge to
-    // the knuckles.)
-    const Rgba8 wrap = shade(kWood, 0.5F);
-    along(mesh, Vec3{0.0F, 0.0F, 0.070F}, Vec3{0.0F, 0.0F, -0.056F},
-          {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.014F, 0.025F, 0.025F, kIron), ring(0.014F, 0.018F, 0.018F, wrap),
-           ring(0.112F, 0.019F, 0.019F, wrap), ring(0.126F, 0.016F, 0.016F, kIron)},
-          6);
-    // The cup: open towards the hand, a bowl over the knuckles' side.
-    along(mesh, Vec3{0.0F, 0.0F, -0.052F}, Vec3{0.0F, 0.0F, -0.090F},
-          {ring(0.0F, 0.064F, 0.060F, shade(kIron, 0.78F)), ring(0.024F, 0.070F, 0.066F, shade(kIron, 0.9F)),
-           ring(0.038F, 0.040F, 0.040F, kIron), ring(0.038F, 0.020F, 0.020F, kIron)},
-          8);
-    // The knuckle bow: out of the cup's rim, round outside the fingers, in
-    // to the pommel.
-    const Vec3 bow[4] = {Vec3{0.052F, 0.0F, -0.064F}, Vec3{0.074F, 0.0F, -0.028F}, Vec3{0.076F, 0.0F, 0.040F},
-                         Vec3{0.026F, 0.0F, 0.072F}};
-    for (int i = 0; i < 3; ++i) {
-        along(mesh, bow[i], bow[i + 1], {ring(0.0F, 0.0065F, 0.0065F, kIron), ring(0.09F, 0.0065F, 0.0065F, kIron)}, 6);
-    }
-    // The blade, station by station: the edge (+X), and the spine's two
-    // corners, the centre line sweeping back towards the spine as it goes.
-    constexpr int kStations = 9;
-    Vec3 edge[kStations];
-    Vec3 top[kStations];
-    Vec3 under[kStations];
-    for (int i = 0; i < kStations; ++i) {
-        const float t = static_cast<float>(i) / static_cast<float>(kStations - 1);
-        const float z = -0.086F - 0.70F * t;
-        const float spine = -0.012F - 0.060F * t * t;
-        const float width = t < 0.78F ? 0.026F + 0.014F * t : (0.026F + 0.014F * 0.78F) * (1.0F - t) / 0.22F;
-        const float thick = 0.0034F * (1.0F - 0.6F * t);
-        edge[i] = Vec3{spine + width, 0.0F, z};
-        top[i] = Vec3{spine, thick, z};
-        under[i] = Vec3{spine, -thick, z};
-    }
-    for (int i = 0; i + 1 < kStations; ++i) {
-        const Vec3 inside{(edge[i].x + top[i].x) * 0.5F + 0.002F, 0.0F, (edge[i].z + edge[i + 1].z) * 0.5F};
-        faceAway(mesh, edge[i], edge[i + 1], top[i + 1], top[i], inside, shade(kSteel, 1.06F));
-        faceAway(mesh, under[i], under[i + 1], edge[i + 1], edge[i], inside, shade(kSteel, 0.96F));
-        faceAway(mesh, top[i], top[i + 1], under[i + 1], under[i], inside, shade(kSteel, 0.78F));
-    }
-}
-
-void pushHatchet(MeshData& mesh) {
-    // A short haft to a cleaver head: the iron eye, a broad blade standing
-    // up off it, its edge forward, and a stub of a poll under.
-    along(mesh, Vec3{0.0F, 0.0F, 0.075F}, Vec3{0.0F, 0.0F, -0.45F},
-          {ring(0.0F, 0.019F, 0.019F, shade(kWood, 0.7F)), ring(0.10F, 0.019F, 0.019F, shade(kWood, 0.55F)),
-           ring(0.20F, 0.020F, 0.020F, kWood), ring(0.525F, 0.023F, 0.023F, shade(kWood, 0.9F))},
-          6);
-    block(mesh, -0.026F, -0.030F, -0.45F, 0.026F, 0.032F, -0.37F, kIron);
-    block(mesh, -0.012F, 0.032F, -0.47F, 0.012F, 0.140F, -0.35F, kSteel);
-    block(mesh, -0.006F, 0.040F, -0.485F, 0.006F, 0.146F, -0.47F, shade(kSteel, 1.08F));
-    block(mesh, -0.018F, -0.060F, -0.44F, 0.018F, -0.030F, -0.38F, shade(kIron, 0.85F));
-}
-
-void pushMace(MeshData& mesh) {
-    // The club's wrapped grip to an iron head of six flanges.
-    const Rgba8 wrap = shade(kWood, 0.55F);
-    along(mesh, Vec3{0.0F, 0.0F, 0.075F}, Vec3{0.0F, 0.0F, -0.42F},
-          {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.020F, 0.030F, 0.030F, kIron), ring(0.020F, 0.021F, 0.021F, wrap),
-           ring(0.17F, 0.021F, 0.021F, wrap), ring(0.17F, 0.020F, 0.020F, kWood), ring(0.495F, 0.022F, 0.022F, kWood)},
-          6);
-    along(mesh, Vec3{0.0F, 0.0F, -0.40F}, Vec3{0.0F, 0.0F, -0.58F},
-          {ring(0.0F, 0.024F, 0.024F, kIron), ring(0.03F, 0.042F, 0.042F, kIron), ring(0.13F, 0.046F, 0.046F, kIron),
-           ring(0.16F, 0.024F, 0.024F, kIron), ring(0.18F, 0.010F, 0.010F, kIron)},
-          6);
-    // The flanges grow out of the head: each fin runs from inside the
-    // head's wall to its outer edge, no daylight between.
-    for (const float sgn : {-1.0F, 1.0F}) {
-        const float in = sgn * 0.032F;
-        const float out = sgn * 0.074F;
-        block(mesh, std::min(in, out), -0.005F, -0.545F, std::max(in, out), 0.005F, -0.435F, shade(kIron, 0.9F));
-        block(mesh, -0.005F, std::min(in, out), -0.545F, 0.005F, std::max(in, out), -0.435F, shade(kIron, 0.9F));
-    }
-}
-
-void pushMaul(MeshData& mesh) {
-    // Two hands' worth: a long haft (the left hand rides it a span above
-    // the right) to a sledge head across the line, so even end-on it is a
-    // hammer and not a stick.
-    along(mesh, Vec3{0.0F, 0.0F, 0.10F}, Vec3{0.0F, 0.0F, -0.78F},
-          {ring(0.0F, 0.022F, 0.022F, shade(kIron, 0.7F)), ring(0.02F, 0.023F, 0.023F, shade(kWood, 0.45F)),
-           ring(0.16F, 0.023F, 0.023F, shade(kWood, 0.45F)), ring(0.16F, 0.024F, 0.024F, shade(kWood, 0.62F)),
-           ring(0.80F, 0.026F, 0.026F, shade(kWood, 0.58F)), ring(0.80F, 0.031F, 0.031F, kIron),
-           ring(0.88F, 0.031F, 0.031F, kIron)},
-          6);
-    // Black iron, not a toy: a sooty block of a head, its two striking
-    // faces a plate proud and a shade darker, an iron band round its waist.
-    const Rgba8 head = shade(kIron, 0.74F);
-    block(mesh, -0.118F, -0.058F, -0.855F, 0.118F, 0.058F, -0.725F, head);
-    block(mesh, -0.136F, -0.064F, -0.861F, -0.118F, 0.064F, -0.719F, shade(kIron, 0.56F));
-    block(mesh, 0.118F, -0.064F, -0.861F, 0.136F, 0.064F, -0.719F, shade(kIron, 0.56F));
-    block(mesh, -0.030F, -0.062F, -0.859F, 0.030F, 0.062F, -0.721F, shade(kIron, 0.92F));
-}
-
-void pushBoardingAxe(MeshData& mesh) {
-    // The same long haft to a broad bearded blade (to +X, the knuckles'
-    // side after the quarter turn) and a hooked spike behind: a hook for a
-    // rail and an edge for a rope, an axe at a glance.
-    along(mesh, Vec3{0.0F, 0.0F, 0.10F}, Vec3{0.0F, 0.0F, -0.89F},
-          {ring(0.0F, 0.020F, 0.020F, kIron), ring(0.02F, 0.021F, 0.021F, shade(kWood, 0.8F)),
-           ring(0.50F, 0.022F, 0.022F, kWood), ring(0.99F, 0.022F, 0.022F, shade(kWood, 0.9F))},
-          6);
-    // The eye and its cap.
-    block(mesh, -0.030F, -0.030F, -0.870F, 0.030F, 0.030F, -0.740F, kIron);
-    block(mesh, -0.018F, -0.018F, -0.892F, 0.018F, 0.018F, -0.870F, shade(kIron, 0.8F));
-    // The cheek, the blade, its beard and the bright edge.
-    block(mesh, 0.030F, -0.011F, -0.860F, 0.110F, 0.011F, -0.750F, shade(kIron, 0.92F));
-    block(mesh, 0.110F, -0.008F, -0.905F, 0.205F, 0.008F, -0.700F, shade(kSteel, 0.90F));
-    block(mesh, 0.125F, -0.008F, -0.700F, 0.195F, 0.008F, -0.600F, shade(kSteel, 0.86F));
-    block(mesh, 0.203F, -0.005F, -0.920F, 0.220F, 0.005F, -0.595F, shade(kSteel, 1.10F));
-    // The spike behind, hooked a little down the haft.
-    along(mesh, Vec3{-0.028F, 0.0F, -0.805F}, Vec3{-0.175F, 0.0F, -0.770F},
-          {ring(0.0F, 0.022F, 0.016F, kIron), ring(0.08F, 0.012F, 0.010F, kIron), ring(0.151F, 0.002F, 0.002F, kIron)},
-          6);
-}
-
-/// THE SHIELD, about its own centre, its inner face to the eye (+Z) as the
-/// arm that carries it sees it. ONE SHIELD LOOK, the figures' and the
-/// ground's: a ROUND shield, twenty sides -- oak planks with their seams, a
-/// dark iron rim round the edge, a domed iron boss standing out of the outer
-/// face (-Z), and behind the boss the dark hollow with the grip bar across
-/// it at kViewmodelShieldGrip, where the left hand closes. The buckler is a
-/// small all-iron round with its boss. Matte colours: nothing here shines.
-void pushShield(MeshData& mesh, ViewmodelShield shield) {
-    if (shield == ViewmodelShield::None) {
-        return;
-    }
-    const bool round = shield == ViewmodelShield::RoundShield;
-    const float r = round ? 0.27F : 0.15F;
-    const Rgba8 face = round ? kOak : shade(kIron, 0.86F);
-    const Rgba8 rim = round ? kRimIron : shade(kRimIron, 0.92F);
-    const Rgba8 boss = kBossIron;
-    lathe(mesh, {Turn{0.0F, 0.0F, face}, Turn{0.0F, r * 0.93F, face}, Turn{0.0F, r * 0.93F, rim},
-                 Turn{-0.004F, r, rim}, Turn{-0.024F, r, rim}, Turn{-0.030F, r * 0.93F, shade(rim, 0.9F)},
-                 Turn{-0.030F, r * 0.93F, shade(face, 0.95F)}, Turn{-0.040F, r * 0.32F, shade(face, 0.95F)},
-                 Turn{-0.040F, r * 0.32F, shade(boss, 0.85F)}, Turn{-0.046F, r * 0.27F, boss},
-                 Turn{-0.068F, r * 0.22F, boss}, Turn{-0.084F, r * 0.12F, shade(boss, 1.05F)},
-                 Turn{-0.089F, 0.0F, shade(boss, 1.08F)}});
-    if (round) {
-        // The planks' seams down the inner face.
-        for (const float x : {-0.180F, -0.090F, 0.090F, 0.180F}) {
-            const float chord = std::sqrt(std::max(0.0F, r * r * 0.86F - x * x));
-            block(mesh, x - 0.004F, -chord, 0.0F, x + 0.004F, chord, 0.004F, shade(kOak, 0.56F));
-        }
-        // Behind the boss the middle seam stops at the hollow.
-        const float chord = r * 0.927F;
-        block(mesh, -0.004F, r * 0.30F, 0.0F, 0.004F, chord, 0.004F, shade(kOak, 0.56F));
-        block(mesh, -0.004F, -chord, 0.0F, 0.004F, -r * 0.30F, 0.004F, shade(kOak, 0.56F));
-    }
-    // The hollow behind the boss, and the grip bar across it.
-    const float hollow = r * 0.26F;
-    block(mesh, -hollow, -hollow, 0.0F, hollow, hollow, 0.003F, Rgba8{30, 26, 22, 255});
-    const Vec3 g = kViewmodelShieldGrip;
-    block(mesh, -hollow - 0.026F, g.y - 0.011F, 0.004F, hollow + 0.026F, g.y + 0.011F, g.z + 0.010F,
-          shade(kWood, 0.48F));
-    for (const float x : {-hollow - 0.016F, hollow + 0.016F}) {
-        block(mesh, x - 0.008F, g.y - 0.014F, 0.003F, x + 0.008F, g.y + 0.014F, g.z + 0.013F, rim);
-    }
 }
 
 /// The light where the body stands, the actor rule: ambient + max(baked,
@@ -728,7 +428,11 @@ struct Aim {
 /// its +Z to the elbow and on.
 [[nodiscard]] Frame forearmFrame(const Frame& hand, float side, float grip, const Vec3& elbow) noexcept {
     const Vec3 wrist = pointIn(hand, wristOf(side, grip));
-    const Vec3 run = unit(sub(elbow, wrist), Vec3{0.0F, -0.6F, 0.8F});
+    // A WRIST BENDS SO FAR: most of the forearm's lean along the grip is
+    // taken out, so the forearm leaves the hand from under it, not off at an
+    // angle that sets the hand floating off its cuff.
+    const Vec3 toward = unit(sub(elbow, wrist), Vec3{0.0F, -0.6F, 0.8F});
+    const Vec3 run = unit(sub(toward, times(hand.z, 0.7F * dot(toward, hand.z))), toward);
     // +Y of the sleeve: the hand's back, kept square to the sleeve.
     return frameFacing(wrist, times(run, -1.0F), times(hand.x, -side));
 }
@@ -779,23 +483,26 @@ constexpr Aim kLeftGuard{Vec3{-0.33F, -0.26F, -0.66F}, Vec3{0.24F, 0.92F, -0.30F
 constexpr Aim kLeftWard{Vec3{-0.24F, -0.18F, -0.62F}, Vec3{0.34F, 0.90F, -0.26F}, Vec3{-0.58F, -0.58F, -0.28F}};
 constexpr Aim kLeftCast{Vec3{-0.11F, -0.05F, -0.86F}, Vec3{0.18F, 0.95F, -0.25F}, Vec3{-0.50F, -0.56F, -0.36F}};
 
+/// The shared model a hand kind holds (gear_meshes.hpp).
+[[nodiscard]] GearWeapon gearWeaponOf(ViewmodelKind kind) noexcept {
+    switch (kind) {
+        case ViewmodelKind::Club: return GearWeapon::Club;
+        case ViewmodelKind::Dagger: return GearWeapon::Dagger;
+        case ViewmodelKind::Sword: return GearWeapon::Sword;
+        case ViewmodelKind::Cutlass: return GearWeapon::Cutlass;
+        case ViewmodelKind::Hatchet: return GearWeapon::Hatchet;
+        case ViewmodelKind::Mace: return GearWeapon::Mace;
+        case ViewmodelKind::Maul: return GearWeapon::Maul;
+        case ViewmodelKind::BoardingAxe: return GearWeapon::BoardingAxe;
+        case ViewmodelKind::Fists: return GearWeapon::None;
+    }
+    return GearWeapon::None;
+}
+
 /// How far the held thing's business end sits from the middle of the grip,
 /// down its -Z: nine tenths of the way to its far end (the point, the middle
 /// of a head).
-[[nodiscard]] float reachOf(ViewmodelKind kind) noexcept {
-    switch (kind) {
-        case ViewmodelKind::Club: return 0.59F;
-        case ViewmodelKind::Dagger: return 0.35F;
-        case ViewmodelKind::Sword: return 0.82F;
-        case ViewmodelKind::Cutlass: return 0.71F;
-        case ViewmodelKind::Hatchet: return 0.44F;
-        case ViewmodelKind::Mace: return 0.52F;
-        case ViewmodelKind::Maul: return 0.78F;
-        case ViewmodelKind::BoardingAxe: return 0.83F;
-        case ViewmodelKind::Fists: return 0.0F;
-    }
-    return 0.0F;
-}
+[[nodiscard]] float reachOf(ViewmodelKind kind) noexcept { return gearWeaponReach(gearWeaponOf(kind)); }
 
 /// THE BLOW LANDS ON THE RETICLE. A swing's far point: the hand out at the
 /// right at shoulder height, so the blade lies ACROSS the picture rather
@@ -845,12 +552,13 @@ constexpr ShieldAim kBucklerBlock{Vec3{-0.24F, -0.07F, -0.60F}, Vec3{0.16F, 0.08
     return frameFacing(aim.at, times(aim.inner, -1.0F), Vec3{0.0F, 1.0F, 0.0F});
 }
 
-/// The left hand on a shield's grip: knuckles into the boss, the back of
-/// the hand up, the thumb towards the body.
+/// The left hand on a shield's grip: the fist closed over the bar from
+/// above, knuckles up the shield, the back of the hand to the eye, the
+/// thumb towards the body -- the grip bar showing either side of it.
 [[nodiscard]] Frame shieldHandFrame(const Frame& shield) noexcept {
     Frame f;
-    f.at = pointIn(shield, kViewmodelShieldGrip);
-    f.y = times(shield.z, -1.0F);
+    f.at = pointIn(shield, kGearShieldGrip);
+    f.y = shield.y;
     f.z = times(shield.x, -1.0F);
     f.x = cross(f.y, f.z);
     return f;
@@ -967,7 +675,11 @@ MeshData buildViewmodelShield(ViewmodelShield shield) {
     MeshData mesh;
     mesh.id = viewmodelShieldMeshId(shield);
     mesh.version = 1;
-    pushShield(mesh, shield);
+    Builder builder;
+    builder.mesh = &mesh;
+    pushGearShield(builder, shield == ViewmodelShield::Buckler ? GearShield::Buckler
+                             : shield == ViewmodelShield::RoundShield ? GearShield::RoundShield
+                                                                     : GearShield::None);
     return mesh;
 }
 
@@ -1117,41 +829,25 @@ MeshData buildViewmodelPart(ViewmodelKind kind, ViewmodelPartId part) {
         case ViewmodelPartId::RightFist:
             pushHand(mesh, 1.0F, gripRadiusOf(kind, part));
             break;
-        case ViewmodelPartId::Weapon:
-            switch (kind) {
-                case ViewmodelKind::Club:
-                    pushClub(mesh);
-                    break;
-                case ViewmodelKind::Dagger:
-                    pushDagger(mesh);
-                    break;
-                case ViewmodelKind::Sword:
-                    pushSword(mesh);
-                    break;
-                case ViewmodelKind::Cutlass:
-                    pushCutlass(mesh);
-                    break;
-                case ViewmodelKind::Hatchet:
-                    pushHatchet(mesh);
-                    break;
-                case ViewmodelKind::Mace:
-                    pushMace(mesh);
-                    break;
-                case ViewmodelKind::Maul:
-                    pushMaul(mesh);
-                    break;
-                case ViewmodelKind::BoardingAxe:
-                    pushBoardingAxe(mesh);
-                    break;
-                case ViewmodelKind::Fists:
-                    break;  // bare hands: an empty mesh, never put
-            }
-            // Edge (or striking face) to the knuckles; the hatchet was
-            // authored that way already.
-            if (kind != ViewmodelKind::Hatchet) {
-                quarterTurn(mesh, 0);
-            }
+        case ViewmodelPartId::Weapon: {
+            // THE ONE MODEL (gear_meshes.hpp), turned from its own frame --
+            // the business end up +Y, the edge forward -Z -- into the
+            // hand's: the business end down -Z, the edge to the knuckles
+            // (+Y), metre for metre.
+            Builder builder;
+            builder.mesh = &mesh;
+            builder.xf.r.m[0] = -1.0F;
+            builder.xf.r.m[1] = 0.0F;
+            builder.xf.r.m[2] = 0.0F;
+            builder.xf.r.m[3] = 0.0F;
+            builder.xf.r.m[4] = 0.0F;
+            builder.xf.r.m[5] = -1.0F;
+            builder.xf.r.m[6] = 0.0F;
+            builder.xf.r.m[7] = -1.0F;
+            builder.xf.r.m[8] = 0.0F;
+            pushGearWeapon(builder, gearWeaponOf(kind));
             break;
+        }
     }
     return mesh;
 }

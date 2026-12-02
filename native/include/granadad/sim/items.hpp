@@ -298,12 +298,16 @@ struct ItemDef {
     /// can name it; TAKE refuses it out loud.
     bool fixed = false;
     /// The span the thing is DRAWN over lying on a tile, in centimetres
-    /// above the floor (`drawnCm` in the raws: the 3D items table's lift,
-    /// scale and pitch over its mesh, pinned against the meshes in
-    /// test_kit_page). Read by the crosshair only (Session::
-    /// groundItemUnderReticle) -- never by a rule, never hashed: the reticle
-    /// has to be ON the thing to name it. A hand's thing at the feet when
-    /// the raws leave it out.
+    /// above whatever it lies on (`drawnCm` in the raws): for a thing with a
+    /// licensed piece, the 3D items table's lift, scale and pitch over its
+    /// mesh; for the gear drawn procedurally (render3d's putGroundGear --
+    /// the weapons, shields, armour and clothing), that mesh's own laid
+    /// height. Both pinned against the meshes in test_kit_page; on the
+    /// armourer's pitch the trestle top is added by the crosshair and the
+    /// drawing alike (render/stand_surfaces.hpp). Read by the crosshair only
+    /// (Session::groundItemUnderReticle) -- never by a rule, never hashed:
+    /// the reticle has to be ON the thing to name it. A hand's thing at the
+    /// feet when the raws leave it out.
     std::int32_t drawnLoCm = 0;
     std::int32_t drawnHiCm = 30;
     /// What USE does, in the order it is applied; empty for a thing that

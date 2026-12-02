@@ -763,3 +763,33 @@ TEST_CASE("an armed man's blow is drawn where the sim's swing is: the tell winds
         CHECK(wrist.x > 0.12F);
     }
 }
+
+TEST_CASE("the armour on a table: every worn row lies on the boards, unrigged, as the thing it is") {
+    for (const char* model : {"iron_pot", "wool_cap", "flat_cap", "hood", "gambeson", "brigandine", "work_gloves",
+                              "gauntlets", "boots", "hobnail_boots"}) {
+        INFO(model);
+        const MeshData mesh = buildGearGroundMesh(model, 0x00123456U);
+        REQUIRE(mesh.vertexCount() > 0U);
+        CHECK(mesh.id == 0x00123456U);
+        CHECK(mesh.bones.empty());
+        CHECK(mesh.normals.size() == mesh.positions.size());
+        CHECK(mesh.triangleCount() < 1500U);
+        float lowY = 1e9F;
+        float highY = -1e9F;
+        float minX = 1e9F;
+        float maxX = -1e9F;
+        for (std::size_t v = 0; v < mesh.vertexCount(); ++v) {
+            lowY = std::min(lowY, mesh.positions[v * 3 + 1]);
+            highY = std::max(highY, mesh.positions[v * 3 + 1]);
+            minX = std::min(minX, mesh.positions[v * 3]);
+            maxX = std::max(maxX, mesh.positions[v * 3]);
+        }
+        // On the boards, not under them nor floating over them; low things.
+        CHECK(lowY > -0.005F);
+        CHECK(lowY < 0.02F);
+        CHECK(highY < 0.42F);
+        // Centred across.
+        CHECK(std::fabs(minX + maxX) < 0.03F);
+    }
+    CHECK(buildGearGroundMesh("purse", 1U).vertexCount() == 0U);
+}

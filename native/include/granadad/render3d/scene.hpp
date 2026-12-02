@@ -92,15 +92,24 @@ inline constexpr std::uint32_t kStarterCubeMeshId = 2;
 inline constexpr std::uint32_t kChunkMeshIdBase = 1000;
 inline constexpr std::uint32_t kActorMeshIdBase = 100000;
 inline constexpr std::uint32_t kViewmodelMeshIdBase = 200000;
-/// PHASE 9: the off-hand shields of the viewmodel, past every hand kind's
-/// eight part slots (kind * 8 + part) with room for thirty-two kinds, so an
-/// appended kind never lands on one. A shield is always drawn with the
-/// placeholder arms (the licensed rig has no shield arm).
+/// PHASE 9: the off-hand shields of the viewmodel (viewmodelShieldMeshId,
+/// base + ViewmodelShield), past every hand kind's eight part slots
+/// (kind * 8 + part) with room for thirty-two kinds, so an appended kind
+/// never lands on one. Drawn in the viewmodel pass, in view space; the
+/// pass lights a part in this range as a shield (isViewmodelShieldMeshId).
 inline constexpr std::uint32_t kViewmodelShieldMeshIdBase = kViewmodelMeshIdBase + 256U;
 inline constexpr std::uint32_t kViewmodelShieldMeshIdCount = 8U;
 [[nodiscard]] constexpr bool isViewmodelShieldMeshId(std::uint32_t id) noexcept {
     return id >= kViewmodelShieldMeshIdBase && id < kViewmodelShieldMeshIdBase + kViewmodelShieldMeshIdCount;
 }
+/// PHASE 9 ROUND 5: THE GEAR ON THE GROUND AND THE PITCH'S FURNITURE
+/// (ground_items.hpp, groundGearMeshId): world-space meshes -- the shared
+/// weapons and shields laid flat, the armour folded, the trestles and the
+/// rack -- in sixty-four ids of their own directly after the viewmodel's
+/// shields, so nothing in the world is ever read as a viewmodel part.
+inline constexpr std::uint32_t kGroundGearMeshIdBase =
+    kViewmodelShieldMeshIdBase + kViewmodelShieldMeshIdCount;
+inline constexpr std::uint32_t kGroundGearMeshIdCount = 64U;
 /// PHASE 9: a person's kit (figure.hpp, figureKitMeshId): 21 bits of key,
 /// near then far, wholly under the people's base.
 inline constexpr std::uint32_t kFigureKitMeshIdBase = 0x00400000U;
@@ -407,10 +416,14 @@ struct StaticPieceRef {
     /// metres. A squared shaft is its own loaded model; the same file may
     /// dress another row as it comes.
     float squareHalf = 0.0F;
-    /// PHASE 9 ROUND 4: whether the piece draws into the sun's shadow map.
-    /// True for every piece but a set-dressing row that says otherwise
-    /// (the armourer's pitch's awning: at nine its shadow ran three tiles
-    /// north-west across the piers crossing, a frame pinned byte for byte).
+    /// PHASE 9 ROUND 4: whether the piece draws into the sun's shadow map
+    /// (rl/lighting.cpp's caster pass). True for every catalogue row unless
+    /// its row says `castsShadow: false` -- today only the armourer's
+    /// pitch's awning (docks-pieces-gear.json), whose morning shade fell
+    /// north-west across the piers crossing's landing frame, pinned byte for
+    /// byte. (The pitch's procedural trestles, rack and gear are Instances
+    /// outside the chunk range and cast no shadow at all; that pass draws
+    /// chunks, statics and people.)
     bool castsShadow = true;
 };
 
