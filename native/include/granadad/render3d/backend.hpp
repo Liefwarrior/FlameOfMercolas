@@ -95,11 +95,6 @@ struct BackendConfig {
     /// for and every body draws as its placeholder mesh. A named directory
     /// with a file missing falls back the same way, silently, per rig.
     std::string modelDir;
-    /// V LANE. Where the static weapon exports live: the directory holding
-    /// <viewmodelWeaponFile(kind)> (content/art/lot-3d/static on the
-    /// client). Empty means no weapon file is ever looked for; the
-    /// placeholder weapon part draws instead.
-    std::string weaponDir;
     /// S LANE. Where the static building pieces live: the directory the
     /// description's StaticPieceRef files are relative to
     /// (content/art/lot-3d/static on the client, "<pack>/<prefab>.gltf"
@@ -178,11 +173,9 @@ struct SceneStats {
     std::size_t rigModelsLoaded = 0;
     /// V LANE. Placeholder parts drawn in the viewmodel pass (0 when the
     /// pass drew a loaded rig instead, or the description had no hands);
-    /// whether that pass drew the skinned arms glb; and whether a static
-    /// weapon file was hung on it.
+    /// and whether that pass drew the skinned arms glb.
     std::size_t viewmodelPartsDrawn = 0;
     bool viewmodelSkinned = false;
-    bool viewmodelWeaponLoaded = false;
     /// S LANE. Static pieces drawn through a loaded glTF this pass, pieces
     /// described whose file is absent (nothing drawn; the chunk stands),
     /// and how many piece files are loaded in the process (0 on every build

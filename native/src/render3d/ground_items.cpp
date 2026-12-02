@@ -1,6 +1,9 @@
 #include "granadad/render3d/ground_items.hpp"
 
 #include "granadad/render3d/chunk_mesher.hpp"
+#include "granadad/render3d/figure.hpp"
+#include "granadad/render3d/gear_meshes.hpp"
+#include "granadad/render3d/shapes.hpp"
 #include "granadad/render3d/world_scene.hpp"
 
 #include <algorithm>
@@ -8,6 +11,7 @@
 
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/session.hpp"
+#include "granadad/render/stand_surfaces.hpp"
 #include "granadad/render/vertical.hpp"
 #include "granadad/render/scene_types.hpp"
 #include "granadad/sim/items.hpp"
@@ -117,7 +121,9 @@ constexpr float kBoxOffBed = 0.28F;
             continue;
         }
         Placed at;
-        at.spec = catalogue.itemPiece(thing->id);
+        // PHASE 9 ROUND 5: the gear drawn procedurally (putGroundGear) has
+        // no licensed piece here; it still counts for the nth on its tile.
+        at.spec = isProceduralGroundGear(*thing) ? nullptr : catalogue.itemPiece(thing->id);
         at.x = entry.x;
         at.y = entry.y;
         at.band = entry.band;
@@ -260,6 +266,256 @@ std::vector<StaticInstance> groundItemInstances(
         describe(out, catalogue, at, session, sky, live, view, maxDistance, pool, spill, perPixel);
     }
     return out;
+}
+
+namespace {
+
+/// The armour and clothing models lane B's folded ground meshes cover, in the
+/// order their mesh slots run.
+constexpr std::string_view kGroundArmourModels[] = {
+    "iron_pot", "wool_cap",    "flat_cap",  "hood",  "gambeson",
+    "brigandine", "work_gloves", "gauntlets", "boots", "hobnail_boots",
+};
+
+[[nodiscard]] std::string_view modelKeyOf(const sim::ItemDef& item) noexcept {
+    return item.model.empty() ? std::string_view(item.id) : std::string_view(item.model);
+}
+
+[[nodiscard]] GearShield groundShieldOf(const sim::ItemDef& item) noexcept {
+    if (item.slot != sim::ItemSlot::OffHand) {
+        return GearShield::None;
+    }
+    return modelKeyOf(item) == "buckler" ? GearShield::Buckler : GearShield::RoundShield;
+}
+
+[[nodiscard]] int armourIndexOf(const sim::ItemDef& item) noexcept {
+    const std::string_view key = modelKeyOf(item);
+    for (std::size_t i = 0; i < std::size(kGroundArmourModels); ++i) {
+        if (key == kGroundArmourModels[i]) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+/// Puts a built mesh's lowest point on y = 0 and its middle over the origin
+/// in x and z -- what a thing laid on a tile, or on a trestle, wants.
+void settleOnFloor(MeshData& mesh) {
+    if (mesh.positions.size() < 3) {
+        return;
+    }
+    float lo[3] = {mesh.positions[0], mesh.positions[1], mesh.positions[2]};
+    float hi[3] = {lo[0], lo[1], lo[2]};
+    for (std::size_t i = 0; i + 2 < mesh.positions.size(); i += 3) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            lo[k] = std::min(lo[k], mesh.positions[i + k]);
+            hi[k] = std::max(hi[k], mesh.positions[i + k]);
+        }
+    }
+    const float cx = 0.5F * (lo[0] + hi[0]);
+    const float cz = 0.5F * (lo[2] + hi[2]);
+    for (std::size_t i = 0; i + 2 < mesh.positions.size(); i += 3) {
+        mesh.positions[i] -= cx;
+        mesh.positions[i + 1] -= lo[1];
+        mesh.positions[i + 2] -= cz;
+    }
+}
+
+constexpr float kHalfTurn = 3.14159265F;
+constexpr Rgba8 kTrestleWood{126, 96, 66, 255};
+constexpr Rgba8 kTrestleDark{92, 70, 50, 255};
+
+/// One trestle: a plank top `length` by `depth`, its upper face at `top`,
+/// on two splayed pairs of legs and a stretcher -- centred on the origin,
+/// the length along X.
+MeshData trestleMesh(float length, float depth, float top, std::uint32_t meshId) {
+    MeshData mesh;
+    mesh.id = meshId;
+    mesh.version = 1;
+    shapes::Builder b{&mesh, 0, false, shapes::Xf{}};
+    const float plank = 0.05F;
+    // Three boards, a hand's gap between, so it reads as planks.
+    const float board = (depth - 0.04F) / 3.0F;
+    for (int k = 0; k < 3; ++k) {
+        const float z = -0.5F * depth + board * (0.5F + static_cast<float>(k)) + 0.02F * static_cast<float>(k);
+        shapes::block(b, Vec3{0.0F, top - 0.5F * plank, z},
+                      Vec3{0.5F * length, 0.5F * plank, 0.5F * board - 0.006F},
+                      k == 1 ? kTrestleWood : shapes::shaded(kTrestleWood, 0.92F));
+    }
+    // The trestles: an A of two legs at each end, under a cross bearer.
+    for (const float end : {-0.5F * length + 0.25F, 0.5F * length - 0.25F}) {
+        shapes::block(b, Vec3{end, top - plank - 0.03F, 0.0F},
+                      Vec3{0.05F, 0.03F, 0.5F * depth - 0.02F}, kTrestleDark);
+        for (const float side : {-1.0F, 1.0F}) {
+            shapes::Builder leg = b;
+            leg.xf.r = shapes::rotX(side * 0.22F);
+            leg.xf.t = Vec3{end, 0.5F * (top - plank - 0.06F), side * 0.5F * (depth * 0.55F)};
+            shapes::block(leg, Vec3{}, Vec3{0.035F, 0.5F * (top - plank - 0.06F) / 0.976F, 0.035F},
+                          kTrestleDark);
+        }
+    }
+    // The stretcher between the ends, low.
+    shapes::block(b, Vec3{0.0F, 0.22F, 0.0F}, Vec3{0.5F * length - 0.25F, 0.025F, 0.025F},
+                  kTrestleDark);
+    return mesh;
+}
+
+/// The pitch's weapon rack: two posts, two rails, and a shelf of stock --
+/// a sword, a club and a dagger standing in it, the shared weapon meshes,
+/// so the rack is the same armoury the hand draws from. Centred on the
+/// origin, the length along X, the posts' feet on y = 0.
+MeshData rackMesh(std::uint32_t meshId) {
+    MeshData mesh;
+    mesh.id = meshId;
+    mesh.version = 1;
+    shapes::Builder b{&mesh, 0, false, shapes::Xf{}};
+    const float half = 0.9F;
+    for (const float x : {-half, half}) {
+        shapes::block(b, Vec3{x, 0.75F, 0.0F}, Vec3{0.045F, 0.75F, 0.045F}, kTrestleDark);
+    }
+    shapes::block(b, Vec3{0.0F, 1.28F, 0.0F}, Vec3{half, 0.035F, 0.04F}, kTrestleWood);
+    shapes::block(b, Vec3{0.0F, 0.18F, 0.06F}, Vec3{half, 0.03F, 0.12F}, kTrestleWood);
+    const GearWeapon stock[] = {GearWeapon::Sword, GearWeapon::Club, GearWeapon::Sword,
+                                GearWeapon::Dagger, GearWeapon::Club};
+    float x = -half + 0.3F;
+    for (const GearWeapon weapon : stock) {
+        // Point down on the bottom shelf, the hilt leaning on the top rail.
+        shapes::Builder held = b;
+        held.xf.r = shapes::mul(shapes::rotX(0.12F), shapes::rotZ(kHalfTurn));
+        held.xf.t = Vec3{x, 0.21F + 0.5F * gearWeaponReach(weapon), 0.02F};
+        pushGearWeapon(held, weapon);
+        x += 0.32F;
+    }
+    return mesh;
+}
+
+[[nodiscard]] Rgba8 lightAt(const render::Session& session, const render::SkyState& sky,
+                            const std::vector<render::Lamp>& live, const render::LampGlow* pool,
+                            std::int32_t x, std::int32_t y, std::int32_t band, bool perPixel) {
+    if (perPixel) {
+        return Rgba8{255, 255, 255, 255};
+    }
+    render::Rgb ground;
+    render::Rgb dyn;
+    if (pool != nullptr) {
+        ground = pool->at(x, y, band);
+        ground = render::Rgb{ground.r * sky.haloScale, ground.g * sky.haloScale, ground.b * sky.haloScale};
+        dyn = render::dynamicPoolAt(live, x, y, band);
+        dyn = render::Rgb{dyn.r * sky.haloScale, dyn.g * sky.haloScale, dyn.b * sky.haloScale};
+    } else {
+        ground = render::pooledGlow(session.glow().at(x, y, band));
+        dyn = render::pooledGlow(render::dynamicGlowAt(live, x, y, band));
+    }
+    return tintFor(sky, ground, dyn);
+}
+
+}  // namespace
+
+bool isProceduralGroundGear(const sim::ItemDef& item) noexcept {
+    return gearWeaponOfModel(modelKeyOf(item)) != GearWeapon::None ||
+           groundShieldOf(item) != GearShield::None || armourIndexOf(item) >= 0;
+}
+
+MeshData groundGearMesh(const sim::ItemDef& item, std::uint32_t meshId) {
+    MeshData mesh;
+    mesh.id = meshId;
+    mesh.version = 1;
+    if (const GearWeapon weapon = gearWeaponOfModel(modelKeyOf(item)); weapon != GearWeapon::None) {
+        // Laid on its flat: the business end (+Y) along +X, the flats (+-X)
+        // to the sky and the boards.
+        shapes::Builder b{&mesh, 0, false, shapes::Xf{}};
+        b.xf.r = shapes::rotZ(-0.5F * kHalfTurn);
+        pushGearWeapon(b, weapon);
+    } else if (const GearShield shield = groundShieldOf(item); shield != GearShield::None) {
+        // Face up: the boss (-Z) to the sky (+Y), the top (+Y) away (+Z).
+        shapes::Builder b{&mesh, 0, false, shapes::Xf{}};
+        b.xf.r = shapes::rotX(0.5F * kHalfTurn);
+        pushGearShield(b, shield);
+    } else if (armourIndexOf(item) >= 0) {
+        mesh = buildGearGroundMesh(modelKeyOf(item), meshId);
+    }
+    settleOnFloor(mesh);
+    mesh.id = meshId;
+    mesh.version = 1;
+    return mesh;
+}
+
+void putGroundGear(SceneDescription& scene, const render::Session& session,
+                   const render::Camera& view, const render::LampGlow* pool, bool perPixel,
+                   float maxDistance) {
+    const sim::Tavern& tavern = session.tavern();
+    const render::SkyState sky = session.sky();
+    const std::vector<render::Lamp> live = session.tavernLights();
+    const auto put = [&scene](std::uint32_t meshId, const auto& build) {
+        if (scene.findMesh(meshId) == nullptr) {
+            scene.putMesh(build());
+        }
+    };
+    // --- the pitch's trestles and its rack ---------------------------------
+    std::uint32_t row = 0;
+    for (const render::StandSurface& surface : render::kStandSurfaces) {
+        const float length = static_cast<float>(surface.x1 - surface.x0 + 1) - 0.1F;
+        const float cx = 0.5F * static_cast<float>(surface.x0 + surface.x1 + 1);
+        if (planarDistance(view, cx, static_cast<float>(surface.y0)) > maxDistance) {
+            row += static_cast<std::uint32_t>(surface.y1 - surface.y0 + 1);
+            continue;
+        }
+        for (std::int32_t y = surface.y0; y <= surface.y1; ++y, ++row) {
+            const std::uint32_t id = groundGearMeshId(kGroundTrestleMeshSlot + row);
+            put(id, [&]() { return trestleMesh(length, 0.82F, surface.topTiles, id); });
+            Instance at;
+            at.meshId = id;
+            at.position = toScene(cx, static_cast<float>(y) + 0.5F, render::bandSurface(surface.band));
+            at.tint = lightAt(session, sky, live, pool, (surface.x0 + surface.x1) / 2, y, surface.band,
+                              perPixel);
+            at.surface = kSurfaceLit;
+            scene.instances.push_back(at);
+        }
+        // The rack: behind the first row, its stock standing in it.
+        const std::uint32_t rackId = groundGearMeshId(kGroundRackMeshSlot);
+        put(rackId, [&]() { return rackMesh(rackId); });
+        Instance rack;
+        rack.meshId = rackId;
+        rack.position = toScene(cx, static_cast<float>(surface.y0) - 0.1F, render::bandSurface(surface.band));
+        rack.tint = lightAt(session, sky, live, pool, (surface.x0 + surface.x1) / 2, surface.y0,
+                            surface.band, perPixel);
+        rack.surface = kSurfaceLit;
+        scene.instances.push_back(rack);
+    }
+    // --- the gear on the ground list ---------------------------------------
+    for (const sim::GroundItem& entry : tavern.groundItems()) {
+        const sim::ItemDef* thing = tavern.items().at(entry.item);
+        if (thing == nullptr || entry.count <= 0 || !isProceduralGroundGear(*thing)) {
+            continue;
+        }
+        const float px = static_cast<float>(entry.x) + 0.5F;
+        const float py = static_cast<float>(entry.y) + 0.5F;
+        if (planarDistance(view, px, py) > maxDistance) {
+            continue;
+        }
+        std::uint32_t slot = 0;
+        if (const GearWeapon weapon = gearWeaponOfModel(modelKeyOf(*thing)); weapon != GearWeapon::None) {
+            slot = kGroundWeaponMeshSlot + static_cast<std::uint32_t>(weapon);
+        } else if (const GearShield shield = groundShieldOf(*thing); shield != GearShield::None) {
+            slot = kGroundShieldMeshSlot + static_cast<std::uint32_t>(shield);
+        } else {
+            slot = kGroundArmourMeshSlot + static_cast<std::uint32_t>(armourIndexOf(*thing));
+        }
+        const std::uint32_t meshId = groundGearMeshId(slot);
+        put(meshId, [&]() { return groundGearMesh(*thing, meshId); });
+        Instance at;
+        at.meshId = meshId;
+        at.position = toScene(px, py,
+                              render::bandSurface(entry.band) +
+                                  render::standSurfaceTop(entry.x, entry.y, entry.band));
+        // Laid along the trestle, a few degrees off true by its tile, so a
+        // row of them reads as set down by hand and not stamped.
+        at.yaw = static_cast<float>(((entry.x * 7 + entry.y * 13) % 5) - 2) * 0.06F;
+        at.scale = 1.0F;
+        at.tint = lightAt(session, sky, live, pool, entry.x, entry.y, entry.band, perPixel);
+        at.surface = kSurfaceLit;
+        scene.instances.push_back(at);
+    }
 }
 
 std::vector<StaticInstance> groundItemHalos(const render::Session& session, const StaticCatalogue& catalogue,

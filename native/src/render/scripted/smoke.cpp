@@ -334,6 +334,16 @@ int scriptedStartHour(const SmokeRunConfig& config) noexcept {
     if (config.kit || config.pack) {
         return 14;
     }
+    // OBLIVION-PLAN phase 9. Eight in the morning: daylight on the quay for
+    // the stands, and an hour short of the loadouts' frame, which the line
+    // puts on nine itself (the same morning) once the body is dressed and
+    // back on the spawn -- the hour the before frames (--time=9) were taken
+    // at. The line moves its own clock to four for a stand that is somebody's,
+    // to two in the afternoon for Ox, and to eight in the evening for the
+    // Gull's frame -- see runGearLine.
+    if (config.gear) {
+        return 8;
+    }
     // Father Maell takes an evening hour in the Gull between seven and half
     // past nine. Eight is the middle of it, which is also the default.
     if (config.flame) {
@@ -414,6 +424,26 @@ int scriptedStartHour(const SmokeRunConfig& config) noexcept {
     }
     // The roof line needs the door open and nobody in particular.
     return -1;
+}
+
+void applyCaptureStaging(SmokeRunConfig& config, bool sheetGear, bool headless) noexcept {
+    config.session.clearStage = headless && config.gear;
+    // A gear FIGHT frame holds it too: the house's warning has the alert
+    // row, and a passer-by's bark captioned under it stacked two subtitle
+    // bars over the fight (round 4's shield, guard and gull blocks).
+    const bool gearFightShot =
+        config.gear && (config.punch || config.chargeSteps > 0 || config.block);
+    config.session.holdVoiceBand = headless && (sheetGear || gearFightShot);
+    config.session.hideInteractPrompt = headless && sheetGear;
+    // --yaw on --sheet=gear is an ORBIT round the figure, not the body's
+    // facing (which the gear frame sets): moved off the spawn's yaw.
+    config.session.figureOrbitDegrees = 0.0F;
+    if (headless && sheetGear && config.gear && config.session.spawnYawGiven) {
+        config.session.figureOrbitDegrees =
+            static_cast<float>(config.session.spawnYaw) * (360.0F / 65536.0F);
+        config.session.spawnYawGiven = false;
+        config.session.spawnYaw = 0;
+    }
 }
 
 SmokeRunResult runSmoke(const SmokeRunConfig& config) {
@@ -516,6 +546,62 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         session.stepMany(sprintInput, config.sprintSteps);
     }
 
+    if (config.gear) {
+        // OBLIVION-PLAN phase 9. The gear, played through the real verbs --
+        // see runGearLine. Each ending owes its own count. Run AHEAD of the
+        // --punch / --charge / --block verifications below, so a loadout end
+        // is the body those verbs then swing, wind and guard with
+        // (`--gear=heavy --charge=3` is the maul's own wind-up), rather than
+        // the bare spawn they used to act on before the line dressed it.
+        const std::int32_t landed =
+            static_cast<std::int32_t>(runGearLine(session, config.gearEnd));
+        result.gearBeats = landed;
+        result.scriptedWanted += gearBeatsFor(config.gearEnd);
+        result.scriptedLanded += landed;
+    }
+
+    // PHASE 9 ROUND 3: A GEAR FIGHT HAS A MAN IN IT. Every gear ending stands
+    // somewhere the nearest of the Gull's own people is the wrong man -- the
+    // loadouts on the street spot at nine (a wall between), the line's stops
+    // at the stands at dawn (the camera inside a passer-by) -- so a gear run
+    // followed by a fight verb is stood in front of the reach line's man
+    // first (stageGearFight), and the verbs below throw at HIM. One more
+    // beat, landed only when he is there, on the crosshair, inside the held
+    // grip's reach. When he cannot be stood before, the verbs are NOT thrown
+    // at whoever is nearest instead: each is a beat short, and the summary
+    // names them (gGearShort).
+    std::int32_t gearFoe = -1;
+    const bool gearFight = config.gear && (config.punch || config.chargeSteps > 0 || config.block);
+    const auto noteShort = [](const char* beat) {
+        gGearShort += std::string(gGearShort.empty() ? "" : ",") + beat;
+    };
+    if (gearFight) {
+        gearFoe = stageGearFight(session);
+        result.scriptedWanted += 1;
+        result.scriptedLanded += gearFoe >= 0 ? 1 : 0;
+        if (gearFoe < 0) {
+            noteShort("stage");
+        }
+    }
+    const auto fightMark = [&session, gearFoe, gearFight]() -> const sim::Actor* {
+        if (gearFoe >= 0) {
+            return session.tavern().actorById(gearFoe);
+        }
+        return gearFight ? nullptr : nearestMark(session);
+    };
+    // PHASE 9 ROUND 5: A BODY'S WIDTH OFF THE LENS. Every gear fight frame is
+    // checked at its own shutter: the eye at least kGearMinEye from his face,
+    // or the verb's beat does not land and the summary says why (`eye`).
+    const auto eyeClear = [&session, gearFoe, &noteShort]() {
+        const std::int64_t along = gearFoeAlong(session, gearFoe);
+        gGearNote += " eye=" + std::to_string(along);
+        if (along < kGearMinEye) {
+            noteShort("eye");
+            return false;
+        }
+        return true;
+    };
+
     if (config.punch) {
         // VERIFICATION ONLY. See SmokeRunConfig::punch's own header. The
         // SAME key F makes -- Session::punch() -- thrown at whoever is
@@ -532,8 +618,40 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // feet), tap again. See tapUntilItConnects.
         session.closeConversation();
         bool landed = false;
-        if (const sim::Actor* mark = nearestMark(session)) {
-            landed = tapUntilItConnects(session, mark->id(), 16);
+        std::int32_t dealt = 0;
+        if (const sim::Actor* mark = fightMark()) {
+            const std::int32_t markId = mark->id();
+            const std::int32_t hpBefore = mark->hp();
+            landed = tapUntilItConnects(session, markId, 16);
+            const sim::Actor* struck = session.tavern().actorById(markId);
+            dealt = hpBefore - (struck != nullptr ? struck->hp() : hpBefore);
+            // His guard caught it (Blow::blocked): the say row names it
+            // (session_combat.cpp), and the summary counts it.
+            const bool guarded = session.lastMessage().find("ON THE GUARD") != std::string::npos;
+            if (gearFight) {
+                gGearNote += std::string(" guarded=") + (guarded ? "1" : "0");
+            }
+            if (gearFoe >= 0 && landed) {
+                // THE CONTACT STEP: the weapon at full stretch on him and
+                // his flinch begun, not the arm still cocked. A BARE fist at
+                // full stretch is the whole lens (the licensed arms' own
+                // punch), so bare hands are shot a few steps sooner, the fist
+                // on its way and his face past it.
+                const bool bare = session.tavern().heldItem() == nullptr &&
+                                  session.tavern().playerWeapon() == sim::Weapon::Fists;
+                session.stepMany(sim::MoveInput{}, bare ? kGearBareContactSteps : kGearContactSteps);
+                gGearShutterNow = true;
+            }
+        }
+        if (gearFight) {
+            gGearNote += std::string(" punch=") + (landed ? "hit" : "miss") +
+                         " dmg=" + std::to_string(dealt);
+            if (!landed) {
+                noteShort("punch");
+            }
+            if (gearFoe >= 0) {
+                landed = eyeClear() && landed;
+            }
         }
         result.scriptedWanted += 1;
         result.scriptedLanded += landed ? 1 : 0;
@@ -548,11 +666,37 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // closed on and faced, so the wind-up is photographed over a person.
         session.closeConversation();
         bool faced = false;
-        if (const sim::Actor* mark = nearestMark(session)) {
-            faced = closeOnAndFace(session, mark->id());
+        if (const sim::Actor* mark = fightMark()) {
+            const std::int32_t markId = mark->id();
+            // PHASE 9 ROUND 5: A GEAR FIGHT'S WIND-UP IS THROWN IN A FIGHT.
+            // A man stood slack-armed at his post under a raised maul read
+            // as nobody's fight: the exchange comes first -- a tap that
+            // connects puts him in the brawl, squared up to you -- and then
+            // the longest lockout any grip pays is stepped through, since a
+            // down-edge in recovery is dropped, not buffered. Every end the
+            // same, so --charge=N is the same N steps of hold on every end.
+            if (gearFoe >= 0) {
+                if (!inTheFight(session, markId)) {
+                    (void)tapUntilItConnects(session, markId, 16);
+                }
+                session.stepMany(sim::MoveInput{},
+                                 sim::gripTiming(sim::WeaponGrip::TwoHanded).hardRecoverySteps + 1);
+            }
+            faced = closeOnAndFace(session, markId);
         }
         session.attackDown();
         session.stepMany(sim::MoveInput{}, config.chargeSteps);
+        if (gearFight) {
+            // Shot on the hold's own last step, every end alike: the settle
+            // would hold the button through four seconds of his blows.
+            gGearShutterNow = faced;
+            if (!faced) {
+                noteShort("charge");
+            }
+            if (gearFoe >= 0) {
+                faced = eyeClear() && faced;
+            }
+        }
         result.scriptedWanted += 1;
         result.scriptedLanded += faced ? 1 : 0;
     }
@@ -568,10 +712,13 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // a GUARD UP row over a fight the guard never actually worked in.
         // The wait runs even if no tap connected: a sightline that found him
         // put him in the brawl whether or not the roll landed, and his blows
-        // are what the beat is about.
+        // are what the beat is about. A man already in the fight (a gear
+        // run's reach or dr) is not tapped again.
         session.closeConversation();
-        if (const sim::Actor* mark = nearestMark(session)) {
-            (void)tapUntilItConnects(session, mark->id(), 16);
+        const sim::Actor* opener = fightMark();
+        const std::int32_t blockMark = opener != nullptr ? opener->id() : -1;
+        if (blockMark >= 0 && !inTheFight(session, blockMark)) {
+            (void)tapUntilItConnects(session, blockMark, 16);
         }
         // ACTION-COMBAT BUILD: the swing dropped the guard clause to false for
         // its recovery window (section 1.3), so let the hand return to idle
@@ -589,12 +736,63 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         const std::int32_t wanted = std::max(1, config.blockBlows);
         const int kBlockWaitSteps = 12 * 60 * wanted;
         int waited = 0;
-        while (session.tavern().blowsBlocked() < before + wanted && waited < kBlockWaitSteps) {
+        const std::int32_t hpGuarded = session.tavern().playerHp();
+        while ((blockMark >= 0 || !gearFight) &&
+               session.tavern().blowsBlocked() < before + wanted && waited < kBlockWaitSteps) {
+            // A gear fight keeps its man on the crosshair four times a
+            // second, so the blow the guard catches is thrown in the frame.
+            // The guard stays up through the turn: facing is the mouse, not
+            // a verb, and setBlocking holds until it is let go.
+            if (gearFoe >= 0 && waited % (sim::kStepsPerSecond / 4) == 0) {
+                if (const sim::Actor* foe = session.tavern().actorById(gearFoe)) {
+                    // PHASE 9 ROUND 5: a man pressing in is given back a
+                    // step, guard up, so the lens never ends up in his face.
+                    if (gearFoeAlong(session, gearFoe) < kGearMinEye + 64) {
+                        sim::MoveInput back;
+                        back.forward = -1;
+                        back.autoTraverse = false;
+                        back.snapVelocity = true;
+                        session.step(back);
+                    }
+                    facePlayerAndSync(session, foe->x(), foe->y());
+                }
+            }
             session.stepMany(sim::MoveInput{}, 1);
             ++waited;
         }
+        bool caught = session.tavern().blowsBlocked() >= before + wanted;
+        if (gearFight) {
+            gGearShutterNow = caught;
+            if (gearFoe >= 0) {
+                caught = eyeClear() && caught;
+            }
+            gGearNote += " block=" + std::to_string(session.tavern().blowsBlocked() - before) +
+                         " took=" + std::to_string(hpGuarded - session.tavern().playerHp()) +
+                         " guard=" + (session.tavern().playerBlocking() ? "up" : "down");
+            if (!caught) {
+                noteShort("block");
+            }
+        }
         result.scriptedWanted += 1;
-        result.scriptedLanded += session.tavern().blowsBlocked() >= before + wanted ? 1 : 0;
+        result.scriptedLanded += caught ? 1 : 0;
+    }
+
+    // PHASE 9 ROUND 3: --yaw and --pitch on a gear end. Every end sets its
+    // own facing and levels the eye for its frame, so a capture's look is
+    // applied AFTER the line and its fight verbs: --yaw turns the body by
+    // that much from the frame's own facing (an end faces where its beat
+    // is; the turn is relative to that), --pitch sets the eye. On
+    // --sheet=gear the yaw is the orbit round the figure instead
+    // (applyCaptureStaging moved it there), and the pitch tilts the look.
+    if (config.gear) {
+        if (config.session.spawnYawGiven) {
+            const sim::Angle turned =
+                (session.body().yaw() + config.session.spawnYaw) & (sim::kTurnFull - 1);
+            session.body().setYaw(turned);
+        }
+        if (config.session.spawnPitchGiven) {
+            session.body().setPitch(config.session.spawnPitch);
+        }
     }
 
     if (config.street) {
@@ -1376,12 +1574,17 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // enough for the panel's own rise, nothing else. --settle-steps=N
         // still overrides exactly (0 photographs the raised state;
         // --no-settle still means the opening bump).
+        // PHASE 9 ROUND 3: a gear frame that ends on a blow is shot on it
+        // (gGearShutterNow), not four seconds of the fight later.
+        const bool onTheBlow = config.gear && gGearShutterNow;
         const int steps = config.settleSteps >= 0 ? config.settleSteps
+                          : onTheBlow             ? 0
                                                   : (config.settle ? kCaptureRestSteps : 0);
         const sim::MoveInput still{};
         for (int i = 0; i < steps; ++i) {
             session.step(still);
         }
+        result.settleStepsRun = steps;
     }
 
     Framebuffer frame(config.session.width, config.session.height);
@@ -1688,7 +1891,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     }
     if (config.kit) {
         summary << " | kit beats=" << result.kitBeats << '/' << kitBeatsFor(config.kitEnd)
-                << gKitNote << " hand=" << sim::weaponName(session.tavern().playerWeapon())
+                << gKitNote << " hand=" << gearHandLine(session)
                 << " dr=" << session.tavern().wornDr()
                 << " ground=" << session.tavern().groundItems().size();
     }
@@ -1697,6 +1900,23 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << gPackNote << " load=" << session.tavern().loadDrams() << '/'
                 << session.tavern().loadBudget() << " hp=" << session.tavern().playerHp()
                 << " ground=" << session.tavern().groundItems().size();
+    }
+    if (config.gear) {
+        summary << " | gear beats=" << result.gearBeats << '/' << gearBeatsFor(config.gearEnd)
+                << gGearNote << " hand=" << gearHandLine(session)
+                << " dr=" << session.tavern().wornDr() << " load=" << session.tavern().loadDrams()
+                << '/' << session.tavern().loadBudget() << " hour=" << session.timeOfDay() / 3600
+                << " worn=" << gearWornIds(session);
+        if (!gGearShort.empty()) {
+            // A RUN THAT FELL SHORT SAYS WHICH BEAT, not only how many.
+            summary << " short=" << gGearShort;
+        }
+        if (config.chargeSteps > 0) {
+            // The wind-up AT THE SHUTTER -- the settle holds the button on,
+            // so the frame's charge is longer than the flag's own steps.
+            summary << " charge=" << session.tavern().playerChargeSteps()
+                    << (session.tavern().playerChargeHard() ? "/hard" : "/light");
+        }
     }
     if (config.court) {
         summary << " | court beats=" << result.courtBeats << '/' << courtBeatsFor(config.courtEnd)

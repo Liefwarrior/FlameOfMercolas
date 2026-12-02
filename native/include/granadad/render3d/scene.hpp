@@ -43,6 +43,9 @@
 //     1000 .. 99999     chunk meshes  -- chunk_mesher.hpp
 //     100000 .. 199999  actor rigs    -- actor_instances.hpp
 //     200000 .. 209999  viewmodel     -- viewmodel.hpp
+//     0x00400000 ..     a person's KIT -- figure.hpp (phase 9: what the worn
+//       0x007FFFFF      rows put on a body over its own clothes, one rigged
+//                       mesh per body shape and GearLook key)
 //     0x01000000 ..     rigged people -- figure.hpp (one rest mesh per LOOK:
 //                       the id is the base plus the packed look key)
 //
@@ -89,6 +92,27 @@ inline constexpr std::uint32_t kStarterCubeMeshId = 2;
 inline constexpr std::uint32_t kChunkMeshIdBase = 1000;
 inline constexpr std::uint32_t kActorMeshIdBase = 100000;
 inline constexpr std::uint32_t kViewmodelMeshIdBase = 200000;
+/// PHASE 9: the off-hand shields of the viewmodel (viewmodelShieldMeshId,
+/// base + ViewmodelShield), past every hand kind's eight part slots
+/// (kind * 8 + part) with room for thirty-two kinds, so an appended kind
+/// never lands on one. Drawn in the viewmodel pass, in view space; the
+/// pass lights a part in this range as a shield (isViewmodelShieldMeshId).
+inline constexpr std::uint32_t kViewmodelShieldMeshIdBase = kViewmodelMeshIdBase + 256U;
+inline constexpr std::uint32_t kViewmodelShieldMeshIdCount = 8U;
+[[nodiscard]] constexpr bool isViewmodelShieldMeshId(std::uint32_t id) noexcept {
+    return id >= kViewmodelShieldMeshIdBase && id < kViewmodelShieldMeshIdBase + kViewmodelShieldMeshIdCount;
+}
+/// PHASE 9 ROUND 5: THE GEAR ON THE GROUND AND THE PITCH'S FURNITURE
+/// (ground_items.hpp, groundGearMeshId): world-space meshes -- the shared
+/// weapons and shields laid flat, the armour folded, the trestles and the
+/// rack -- in sixty-four ids of their own directly after the viewmodel's
+/// shields, so nothing in the world is ever read as a viewmodel part.
+inline constexpr std::uint32_t kGroundGearMeshIdBase =
+    kViewmodelShieldMeshIdBase + kViewmodelShieldMeshIdCount;
+inline constexpr std::uint32_t kGroundGearMeshIdCount = 64U;
+/// PHASE 9: a person's kit (figure.hpp, figureKitMeshId): 21 bits of key,
+/// near then far, wholly under the people's base.
+inline constexpr std::uint32_t kFigureKitMeshIdBase = 0x00400000U;
 /// PHASE 6: the procedural people. Above every other range so a look key
 /// (26 bits) never meets one; see figure.hpp.
 inline constexpr std::uint32_t kFigureMeshIdBase = 0x01000000U;
@@ -236,6 +260,15 @@ struct ActorInstance {
     /// procedural person, 0 for a beast. instance.meshId names the rest
     /// mesh built from it. Hashed.
     std::uint32_t lookKey = 0;
+    /// PHASE 9: what the body wears and holds (gear_look.hpp GearLook::key):
+    /// the hand's prop, the shield, the jack, the gloves, the boots -- drawn
+    /// as the kit mesh figureKitMeshId(look, gear) posed with the body. The
+    /// cap and the coat ride in lookKey (dressedLook). 0 for a body that
+    /// wears nothing of the Kit's, which is every body before phase 9 and
+    /// every body of the ward; hashed ONLY when non-zero, so a description
+    /// with no gear in it hashes exactly as it did. A body with a kit is
+    /// always drawn as the procedural figure (the glb rigs carry no props).
+    std::uint32_t gearKey = 0;
     ActorClip clip = ActorClip::Idle;
     /// Clip frame at 60 per second (one per movement step, which is what
     /// the glb keyframes are baked at): body().stepCount() phase-shifted by
@@ -260,20 +293,11 @@ struct ActorInstance {
     return clip == ActorClip::Death || clip == ActorClip::Recover || clip == ActorClip::Hit;
 }
 
-/// V LANE. The arms glb (under BackendConfig::modelDir) and the static
-/// weapon .gltf (under BackendConfig::weaponDir, empty when nothing hangs
-/// on the hand) for a ViewmodelInstance::kind byte -- declared here, keyed
-/// by the byte, so the one raylib TU never includes the sim's weapon
-/// header. Defined in viewmodel.cpp beside their typed twins.
+/// V LANE. The arms glb (under BackendConfig::modelDir) for a
+/// ViewmodelInstance::kind byte, empty for a kind the placeholder arms draw
+/// -- declared here, keyed by the byte, so the one raylib TU never includes
+/// the sim's weapon header. Defined in viewmodel.cpp beside its typed twin.
 [[nodiscard]] std::string_view viewmodelRigFileOf(std::uint8_t kind) noexcept;
-[[nodiscard]] std::string_view viewmodelWeaponFileOf(std::uint8_t kind) noexcept;
-
-/// V LANE. True for a kind whose weapon is FUSED into the arms glb's one
-/// skin (the sword: the export parents SM_Wep_Sword_01 to Hand_R and bakes
-/// it into the mesh), so the socket below is applied to those vertices
-/// once at load rather than to a hung model per frame. Defined in
-/// viewmodel.cpp.
-[[nodiscard]] bool viewmodelWeaponFusedOf(std::uint8_t kind) noexcept;
 
 /// V LANE. ONE PART OF THE PLAYER'S OWN HANDS, IN VIEW SPACE: +X right, +Y
 /// up, -Z forward, the eye at the origin -- the frame the adapter's second
@@ -335,29 +359,15 @@ struct ViewmodelInstance {
     /// viewmodel.cpp, so a case can pin it without a renderer.
     std::uint8_t rigClip = 0;
     float rigFrame = 0.0F;
-    /// THE WEAPON SOCKET for this kind: where the held weapon's origin sits
-    /// in the Hand_R bone's own frame (metres along the bone's axes) and
-    /// how it is turned there (radians about the bone's X, then Y, then Z),
-    /// so a blade lies across the closed fingers and points out of the
-    /// thumb side of the fist instead of hanging down the wrist. Applied by
-    /// the adapter to a hung weapon per frame and to a fused one once at
-    /// load. A pure function of the kind (viewmodelSocketOf), carried here
-    /// so the hash covers what is drawn.
-    Vec3 socketOffset;
-    Vec3 socketRotation;
     /// The light where the body stands, as a tint over every part.
     Rgba8 tint;
+    /// PHASE 9: the shield on the left fist (viewmodel.hpp ViewmodelShield
+    /// as a byte, 0 none). Its part is in `parts` either way and in the
+    /// shield id range; hashed ONLY when non-zero, so bare hands hash as
+    /// they did.
+    std::uint8_t shield = 0;
     std::vector<ViewmodelPart> parts;
 };
-
-/// V LANE. The weapon socket for a kind byte -- see ViewmodelInstance --
-/// declared here so the one raylib TU can apply it to a fused blade at load
-/// without the description in hand. Defined in viewmodel.cpp.
-struct ViewmodelSocket {
-    Vec3 offset;
-    Vec3 rotation;
-};
-[[nodiscard]] ViewmodelSocket viewmodelSocketOf(std::uint8_t kind) noexcept;
 
 /// S LANE. One row of the static-piece table: the glTF file (pack directory
 /// and file name, "PolygonGeneric/SM_Bld_Base_Wall_01.gltf") the adapter
@@ -406,6 +416,15 @@ struct StaticPieceRef {
     /// metres. A squared shaft is its own loaded model; the same file may
     /// dress another row as it comes.
     float squareHalf = 0.0F;
+    /// PHASE 9 ROUND 4: whether the piece draws into the sun's shadow map
+    /// (rl/lighting.cpp's caster pass). True for every catalogue row unless
+    /// its row says `castsShadow: false` -- today only the armourer's
+    /// pitch's awning (docks-pieces-gear.json), whose morning shade fell
+    /// north-west across the piers crossing's landing frame, pinned byte for
+    /// byte. (The pitch's procedural trestles, rack and gear are Instances
+    /// outside the chunk range and cast no shadow at all; that pass draws
+    /// chunks, statics and people.)
+    bool castsShadow = true;
 };
 
 /// S LANE. ONE SYNTY BUILDING PIECE, PLACED: a wall segment on a wall tile's

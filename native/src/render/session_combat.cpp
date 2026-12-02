@@ -214,8 +214,10 @@ void Session::attackUp() {
     const sim::WardActor* street = nullptr;
     std::int64_t streetAlong = -1;
     if (people_ != nullptr) {
+        // PHASE 9: the street's ray is the swing's too, so it reaches as far
+        // as the held grip does (kMeleeReach one-handed, as it always was).
         street = people_->sightlineTarget(body_->x(), body_->y(), body_->band(), body_->yaw(),
-                                          &streetAlong);
+                                          &streetAlong, tavern_->playerReachQ8());
     }
     const std::int64_t roomAlong = tavern_->playerSightlineAlong();
     if (street != nullptr && (roomAlong < 0 || streetAlong < roomAlong)) {
@@ -308,6 +310,13 @@ void Session::attackUp() {
         say("CAUGHT " + result.targetName + " ACROSS THE CROWN. OUT COLD.");
     } else if (result.blow.downed) {
         say(result.targetName + " GOES DOWN.");
+    } else if (result.blow.landed && result.blow.blocked) {
+        // PHASE 9 ROUND 5: AN EVENT, NOT A LOG -- the one blow whose number
+        // reads wrong without it. His guard argued the blow down (a maul's
+        // 10-16 landing as 7), and the arm recoiled or broke the guard: the
+        // cause is said once, on the row, so the smaller mark has a reason
+        // on the screen and not only in a summary.
+        say(result.targetName + " TAKES IT ON THE GUARD.");
     }
     // AUDIO WIRING (section 5, channel 4). One sound per swing, by blow band:
     // the helmet on a crowning, the heavy on a kill or a knockdown, the light

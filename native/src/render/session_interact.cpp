@@ -1,11 +1,31 @@
 // Session interaction: examine, interact and its target resolution, take, search, lift, steal, lock picking.
 #include "session_internal.hpp"
 
+#include "granadad/render/stand_surfaces.hpp"
+
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
 
 namespace granadad::render {
+
+namespace {
+
+/// PHASE 9 ROUND 3: WHETHER A BODY IS TRADING BLOWS WITH YOU -- in the fight
+/// the room is resolving (Tavern::currentFight: the player plus the
+/// brawlers, by actor id). A man swinging at you is not somebody to TALK to:
+/// the crosshair offers no verb over him, and E does not open a conversation
+/// in the middle of his swing.
+[[nodiscard]] bool fightingPlayer(const sim::Tavern& tavern, std::int32_t actorId) {
+    for (const sim::Fighter& fighter : tavern.currentFight()) {
+        if (fighter.actorId == actorId) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
 
 bool Session::stealNearestThing() {
     sim::Tavern::StealResult took = tavern_->crackStrongbox();
@@ -323,6 +343,11 @@ void Session::interact() {
             const sim::DialogueDirector& talk = tavern_->dialogue();
             sayAs(talk.speaker().name, talk.greeting(), false);
         };
+        if (const sim::Actor* near = tavern_->nearestTo(body_->x(), body_->y(), sim::kReachQ8);
+            near != nullptr && fightingPlayer(*tavern_, near->id())) {
+            say("NOT WHILE THEY ARE SWINGING AT YOU.");
+            return;
+        }
         if (tavern_->talkTo()) {
             opened();
             return;
@@ -462,7 +487,9 @@ std::int32_t Session::groundItemUnderReticle() const {
         // barrel is looked at, not the boards under the barrel.
         const float vx = static_cast<float>(entry.x) + 0.5F - eye.x;
         const float vy = static_cast<float>(entry.y) + 0.5F - eye.y;
-        const float boards = bandSurface(entry.band);
+        // PHASE 9 ROUND 5: on the pitch's trestle (stand_surfaces.hpp) the
+        // thing is drawn on its top, and measured from there.
+        const float boards = bandSurface(entry.band) + standSurfaceTop(entry.x, entry.y, entry.band);
         float here = -2.0F;
         for (int k = 0; k < 3; ++k) {
             const std::int32_t cm = k == 0   ? thing->drawnLoCm
@@ -498,7 +525,7 @@ bool Session::groundTargetFor(InteractTarget& out) const {
     out = InteractTarget{};
     out.verb = stance() == sim::Stance::Crouched ? "TAKE QUIETLY" : "TAKE";
     out.subject = entry.count > 1 ? std::to_string(entry.count) + " " + thing->name : thing->name;
-    out.note = entry.owned ? std::string("THEIRS") : std::to_string(thing->drams) + "DR";
+    out.note = entry.owned ? std::string("THEIRS") : std::to_string(thing->drams) + " DRAMS";
     out.kind = entry.owned ? AimKind::Owned : AimKind::Thing;
     return true;
 }
@@ -650,6 +677,11 @@ Session::InteractTarget Session::resolveInteract() const {
     // it replaced.
     if (const sim::Actor* inHouse = tavern_->nearestTo(body_->x(), body_->y(), reach);
         inHouse != nullptr) {
+        // A man in a fight with you offers no verb at all (fightingPlayer):
+        // TALK over a fist coming at you is a prompt the key would refuse.
+        if (!sneaking && fightingPlayer(*tavern_, inHouse->id())) {
+            return out;
+        }
         // Pickpocketing a WARD actor is not implemented (lift() only ever
         // reached the Tavern's own roster) -- matched here rather than
         // previewing a verb the button cannot actually perform.

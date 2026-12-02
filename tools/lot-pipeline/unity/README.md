@@ -21,7 +21,7 @@ go to git.
 | `Granadad.LotPipeline.Editor.asmdef` | Staged beside the .cs: references glTFast/UnityGLTF/URP and turns the packages into the `LOT_GLTFAST` / `LOT_UNITYGLTF` defines. |
 | `render-lot.ps1` | Runner. Copies the .cs + asmdef into `<LOT>/Assets/Editor/LotPipeline/`, runs Unity `-batchmode`, removes them again; for glb also adds/restores UnityGLTF in LOT's manifest and runs the ledger step. |
 | `jobs/docks-3d-static.json` | The curated docks set: 154 Synty prefabs (Generic Base walls/floors/doors/roofs/stairs, Knights houses/castle/canal/paths/props, DungeonRealms barrels/crates/lanterns, water planes, 11 atlas weapons) → `content/art/lot-3d/static/<pack>/`. |
-| `jobs/docks-3d-rigs.json` | Five rigs → `content/art/lot-3d/characters/<name>.glb`: `townsman`, `dockhand`, `watchman` (10 clips each, index 0–7 = `ActorClip`), `viewmodel_fists`, `viewmodel_sword` (8 clips, index = `ViewmodelState`). |
+| `jobs/docks-3d-rigs.json` | Four rigs → `content/art/lot-3d/characters/<name>.glb`: `townsman`, `dockhand`, `watchman` (10 clips each, index 0–7 = `ActorClip`), `viewmodel_fists` (8 clips, index = `ViewmodelState`). The game draws the licensed arms for bare fists only; anything held is the procedural arms (`native/src/render3d/viewmodel.cpp`), so there is no armed viewmodel rig to export. |
 | `../lot3d-manifest.py` | After a gltf/glb run: verifies every file, writes `content/art/lot-3d/MANIFEST.md` + `manifest.json` and the `lot3d` section of `docs/asset-manifest-lot.md`. |
 | `jobs/viewmodel-fists.json` | Bare-hand viewmodel: idle / charge / swing×3 / hard_swing×4 / block / cast / hit (`Weapon::Fists`, and `Improvised` until a bottle prefab is picked). |
 | `jobs/viewmodel-sword.json` | Same states with `SM_Wep_Sword_01` in the right hand and the one-hand-sword clips (`Weapon::Edged`). |
@@ -225,11 +225,6 @@ verified against the source 2026-09-11 — not for the glTF spec in general:
   `AnimatorStateMachine.AddState` registers the controller's states with Undo as well,
   so the tool clears and closes the group before exporting (the second clip used to
   find a destroyed `AnimatorState`).
-
-Grip offsets for the sword viewmodel (`weapon.localPos/localEuler`) ship as zero and
-have not been eyeballed: the blade is fused into `viewmodel_sword.glb` at whatever
-angle `Hand_R`'s local Y gives it. Tune once in the editor, write the numbers into the
-job, rerun.
 
 UnityGLTF is not part of LOT. For a glb run the runner backs up
 `<LOT>/Packages/manifest.json` + `packages-lock.json`, adds

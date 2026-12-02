@@ -367,12 +367,22 @@ struct Options {
     bool perPixelLight = true;
     /// PHASE 6, VERIFICATION ONLY: `--hands=fists|club|dagger|sword` puts that
     /// hand model in the hands of the capture (-1 = what the sim holds).
+    /// PHASE 9: and cutlass|hatchet|mace|maul|boarding_axe.
     int handsKind = -1;
     /// PHASE 6, VERIFICATION ONLY: `--sheet=clips` or `--sheet=looks` stands a
     /// row of figures in front of the eye instead of the ward's people: one
     /// per animation clip, or one per kind of body each with its own look.
-    /// 0 = off, 1 = clips, 2 = looks. Render-only.
+    /// PHASE 9: `--sheet=gear` ADDS the player's own figure in the Kit's
+    /// worn gear, 2.5 tiles ahead and facing the eye, to the crowd.
+    /// 0 = off, 1 = clips, 2 = looks, 3 = gear. Render-only.
     int sheet = 0;
+    /// VERIFICATION ONLY: `--bench-frames=N` redraws the shutter's composed
+    /// frame N more times after the PNG is written, vsync off, and prints the
+    /// wall time per frame. The same scene every time -- nothing steps -- so
+    /// the number is what that scene costs THIS machine's GPU, which is the
+    /// one thing the Linux gate can never say (OBLIVION-PLAN 10.1 item 2).
+    /// 0 = off. Reads nothing back into the session.
+    int benchFrames = 0;
     /// THE LOT PASS: --music-off. The MusicDirector loads and plays nothing;
     /// every other sound stays. Audio-side only, never in the settings file
     /// (a launch flag, like --nohud).
@@ -798,9 +808,16 @@ void print_usage() {
         "                       scripted line sets its own hour when this is not\n"
         "                       given -- --skyrun wants 22, when Finch is in\n"
         "                       the snug -- and never overrides one that is\n"
-        "  --sheet=clips|looks  capture a row of figures in front of the eye: one per\n"
-        "                       animation clip, or one per kind of body\n"
-        "  --hands=KIND         capture with fists, club, dagger or sword in the hands\n"
+        "  --sheet=clips|looks|gear\n"
+        "                       capture a row of figures in front of the eye: one per\n"
+        "                       animation clip, or one per kind of body; gear adds\n"
+        "                       your own figure, in what you wear, to the crowd\n"
+        "  --hands=KIND         capture with fists, club, dagger, sword, cutlass,\n"
+        "                       hatchet, mace, maul or boarding_axe (or boardingaxe)\n"
+        "                       in the hands\n"
+        "  --bench-frames=N     VERIFICATION ONLY: after the --screenshot, draw the\n"
+        "                       same frame N more times (vsync off) and print the\n"
+        "                       milliseconds per frame and the frame rate\n"
         "  --flat-light         the 3D world lit as it was before the lighting\n"
         "                       phase (vertex colour): no per-pixel lamps, shadows,\n"
         "                       sky shader or bloom\n"
@@ -1088,6 +1105,16 @@ void print_usage() {
         "                       knife, eat a loaf, fill the load. WHERE is take,\n"
         "                       theirs, list, use, ate, load or empty for the\n"
         "                       whole line\n"
+        "  --gear[=WHERE]       play the gear: take a cap, a gambeson and a\n"
+        "                       cutlass off their stands and wear them from the\n"
+        "                       pack, read the maul's DR/DMG line, take up a\n"
+        "                       buckler, then the maul that takes it off, swing\n"
+        "                       at Ox from past a one-hander's reach and take\n"
+        "                       his blow on the iron. WHERE is take, wear,\n"
+        "                       compare, shield, twohand, reach, dr, or a\n"
+        "                       loadout -- light, guard, heavy (worn, back on\n"
+        "                       the spawn at 09:00) or gull (guard, in the\n"
+        "                       Gull's taproom at 20:00)\n"
         "  --kit[=WHERE]        play the Kit: name and take the coil on the\n"
         "                       Tarwalk, lift the house's lantern, knife and\n"
         "                       coat (THEIRS) at four, open the Character tile\n"
@@ -1325,13 +1352,23 @@ void print_usage() {
         } else if (std::strcmp(arg, "--flat-light") == 0) {
             options.perPixelLight = false;
         } else if (starts_with(arg, "--sheet=", &value)) {
-            options.sheet = std::strcmp(value, "clips") == 0 ? 1 : (std::strcmp(value, "looks") == 0 ? 2 : 0);
+            options.sheet = std::strcmp(value, "clips") == 0   ? 1
+                            : std::strcmp(value, "looks") == 0 ? 2
+                            : std::strcmp(value, "gear") == 0  ? 3
+                                                               : 0;
+            // PHASE 9: looking at your own figure is not aiming at anybody;
+            // the crosshair offers no verb under --sheet=gear, and the
+            // street's voice band is held -- set after the parse, for a
+            // headless capture only (render::applyCaptureStaging).
+        } else if (starts_with(arg, "--bench-frames=", &value)) {
+            options.benchFrames = std::max(0, std::atoi(value));
         } else if (starts_with(arg, "--hands=", &value)) {
-            options.handsKind = std::strcmp(value, "fists") == 0    ? 0
-                                : std::strcmp(value, "club") == 0   ? 1
-                                : std::strcmp(value, "dagger") == 0 ? 2
-                                : std::strcmp(value, "sword") == 0  ? 3
-                                                                    : -1;
+            // The hand models' own names (viewmodelKindName), so a kind
+            // appended to the table is a name here the same day.
+            // PHASE 9 ROUND 3: "boardingaxe" is the same hand as
+            // "boarding_axe" -- the critics typed it both ways.
+            options.handsKind = render3d::viewmodelKindFromName(
+                std::strcmp(value, "boardingaxe") == 0 ? "boarding_axe" : value);
         } else if (starts_with(arg, "--controls=", &value)) {
             options.controlsFile = value;
         } else if (starts_with(arg, "--clock=", &value)) {
@@ -1623,6 +1660,24 @@ void print_usage() {
             options.smoke.pack = true;
             options.smoke.packEnd = value;
             options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--gear") == 0) {
+            // OBLIVION-PLAN phase 9. See SmokeRunConfig::gear.
+            options.smoke.gear = true;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--gear=", &value)) {
+            // PHASE 9 ROUND 5: an ending the line does not have is refused
+            // with the ones it does -- it used to run the whole line and
+            // exit 0 under a name it never read.
+            if (!render::isGearEnding(value)) {
+                std::printf("granadad: --gear=%s is not an ending; the endings are %s\n", value,
+                            render::gearEndingNames().c_str());
+                stop = true;
+                exitCode = 2;
+                return options;
+            }
+            options.smoke.gear = true;
+            options.smoke.gearEnd = value;
+            options.wantsSmoke = true;
         } else if (starts_with(arg, "--rung=", &value)) {
             // THE RUNG PLATE. See SmokeRunConfig::rung.
             options.smoke.rung = value;
@@ -1745,6 +1800,12 @@ void print_usage() {
             return options;
         }
     }
+    // PHASE 9 ROUND 3: every gear frame is a composed one (clearStage), and
+    // --sheet=gear holds the voice band and the crosshair's verb -- for a
+    // headless capture ONLY, never the windowed game the same config builds
+    // (a bare --sheet=gear, or --gear=X --case-watch). See applyCaptureStaging.
+    render::applyCaptureStaging(options.smoke, options.sheet == 3,
+                                options.wantsSmoke && !options.caseWatch);
     return options;
 }
 
@@ -3939,7 +4000,6 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     // llvmpipe); the shipped .exe opens a real window for one frame.
     config.headless = render3d::Backend::headlessCapable();
     config.modelDir = render3d::rigModelDir();
-    config.weaponDir = render3d::weaponModelDir();
     config.staticDir = render3d::staticModelDir();
     std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
     if (video == nullptr) {
@@ -3960,6 +4020,28 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     const render::Framebuffer output =
         needsUpscale ? render::upscaleNearest(shot, options.smoke.captureScale) : shot;
     const bool ok = render::writePng(output, options.smoke.screenshot);
+    // --bench-frames: the composed scene again, N times, timed end to end
+    // (refresh, draw, overlay, swap). The shutter's own frame already paid
+    // the loads, so every counted frame is a steady-state one.
+    if (options.benchFrames > 0) {
+        using Clock = std::chrono::steady_clock;
+        double worstMs = 0.0;
+        const Clock::time_point start = Clock::now();
+        for (int i = 0; i < options.benchFrames; ++i) {
+            const Clock::time_point t0 = Clock::now();
+            (void)present_frame(*video, rig, session, software, nullptr);
+            const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+            worstMs = std::max(worstMs, ms);
+        }
+        const double totalMs =
+            std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        const double avgMs = totalMs / static_cast<double>(options.benchFrames);
+        std::printf("granadad: bench -- %d frame(s) at %dx%d on %s, %.3f ms avg, %.3f ms worst, "
+                    "%.1f fps\n",
+                    options.benchFrames, video->width(), video->height(),
+                    video->rendererName().c_str(), avgMs, worstMs,
+                    avgMs > 0.0 ? 1000.0 / avgMs : 0.0);
+    }
     // THE SCENE HASH IS PRINTED ON PURPOSE: it is the whole SceneDescription
     // (chunks, sky, the crowd, the hands, the camera) folded to one number,
     // so two separate processes of the same scripted drive prove the 3D
@@ -3967,7 +4049,7 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     // bytes are never hashed on a GPU, the description is.
     std::printf("granadad: 3d shutter -- %s backend (%s), %dx%d, %zu instance(s), %zu triangle(s), "
                 "%zu piece(s) of %zu placed (%zu drawn, %zu piece file(s)), "
-                "%zu bod%s (%zu skinned, %zu rig file(s)), hands %s/%s %s %zu part(s)%s%s, "
+                "%zu bod%s (%zu skinned, %zu rig file(s)), hands %s/%s %s %zu part(s)%s, "
                 "scene 0x%016llX%s\n",
                 video->kind() == render3d::VideoKind::Headless ? "headless" : "gpu",
                 video->rendererName().c_str(), output.width(),
@@ -3981,7 +4063,6 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                 render::viewmodelStateName(rig.scene.viewmodel.state).data(),
                 session.viewmodel().handsUp ? "up" : "down", stats.viewmodelPartsDrawn,
                 stats.viewmodelSkinned ? " (skinned glb)" : "",
-                stats.viewmodelWeaponLoaded ? " (weapon file)" : "",
                 static_cast<unsigned long long>(render3d::sceneHash(rig.scene)),
                 " (the Docks in 3D under the HUD)");
     // THE BODIES IN FRAME, by rig: the nearest of each look to the eye and
@@ -5803,7 +5884,6 @@ int main(int argc, char** argv) {
             config.height = options.smoke.session.height;
             config.windowScale = options.windowScale;
             config.modelDir = render3d::rigModelDir();
-            config.weaponDir = render3d::weaponModelDir();
             config.staticDir = render3d::staticModelDir();
             std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
             if (video == nullptr) {
@@ -5835,7 +5915,17 @@ int main(int argc, char** argv) {
                 };
             }
             const render::SmokeRunResult result = render::runSmoke(smoke);
-            std::printf("granadad: %s\n", result.summary.c_str());
+            // PHASE 9 ROUND 3: `--hands=KIND` says what it drew, the way every
+            // other drive's segment says its state -- `hand=club` beside the
+            // frame. The hands are a render override (SceneRig::handsKind);
+            // the sim's own hand is the gear segment's, when there is one.
+            const std::string handsSegment =
+                options.handsKind >= 0
+                    ? " | hands hand=" +
+                          std::string(render3d::viewmodelKindName(
+                              static_cast<render3d::ViewmodelKind>(options.handsKind)))
+                    : std::string();
+            std::printf("granadad: %s%s\n", result.summary.c_str(), handsSegment.c_str());
             if (!options.smoke.screenshot.empty()) {
                 // The PNG and the RUN are two different verdicts, and S5 keeps
                 // them apart. A scripted line that fell short still writes its

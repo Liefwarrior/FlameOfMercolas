@@ -1,0 +1,66 @@
+{
+  "notes": [
+    "PHASE 9. Read AFTER docks-pieces-items.json (static_pieces.cpp, StaticCatalogue::load), so every row of the two files before it keeps its variant number; neither of them is edited.",
+    "ROUND 5: THE GEAR ITSELF HAS NO ROW HERE. Every weapon, shield, piece of armour and clothing on the ground list is drawn from the same procedural meshes first person and the figures carry (render3d/ground_items.cpp putGroundGear: gear_meshes.hpp's weapons and shields, figure.hpp's folded ground meshes), so the maul on the trestle is the maul in the hand. `items` stays as an empty table for a gear row that ever needs a licensed piece; such a row's lift puts its lowest point on the boards and its drawn span is what items_gear.json's drawnCm says, pinned by test_kit_page (the procedural rows are pinned against their meshes there too).",
+    "THE PITCH. The trestles the goods lie on and the weapon rack behind them are built in code from render/stand_surfaces.hpp (the one table the crosshair also reads, so the reticle is on what is drawn). This file dresses the rest of the place: dressingPieces are Item-shaped rows (pack, file, lift, pitchDegrees, yawOffsetDegrees, scale, tint, selfLit, glass, castsShadow) read under 'dress:<name>', so no registry id can name one; dressing stands them at authored points (x, y in tiles, fractional; band; yawDegrees), placed after every tile rule by placeStaticPieces. Render-only: the sim never reads either, and the stands' own tiles (items_gear.json, hashed) do not move.",
+    "Nothing of the dressing stands within a tile and a fifth of the piers crossing's lane (x 156, y 56-61: --threshold=piers walks it and lands at 156,57; test_kit_page pins it). The awning casts no sun shadow (castsShadow false): at nine its shade fell north-west across that landing frame, which is pinned byte for byte. The lantern under the awning's front beam is the table lantern's own row, self-lit; the ornate anvil is gone (no pack holds a plain smith's anvil)."
+  ],
+  "items": {},
+  "dressingPieces": {
+    "awning": {
+      "pack": "PolygonKnights",
+      "file": "SM_Bld_Leanto_01.gltf",
+      "maxDistance": 64,
+      "scale": 1.25,
+      "castsShadow": false
+    },
+    "crates": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Crate_Stack_01.gltf",
+      "scale": 0.8,
+      "maxDistance": 48
+    },
+    "chest": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Chest_01.gltf",
+      "lift": 0.01,
+      "scale": 0.8,
+      "maxDistance": 40
+    },
+    "pole": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Wood_Pole_01.gltf",
+      "lift": 1.6,
+      "scale": 0.6,
+      "maxDistance": 64
+    },
+    "sign": {
+      "pack": "PolygonKnights",
+      "file": "SM_Prop_ShopSign_01.gltf",
+      "lift": 2.75,
+      "scale": 0.8,
+      "maxDistance": 64
+    },
+    "lantern": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Lantern_01.gltf",
+      "glassBand": [-1.0, -0.8],
+      "glassUv": [0.08, 0.1, 0.74, 0.74758],
+      "trimBand": [-0.5, 0.05],
+      "trimUv": [0.05, 0.07, 0.67, 0.69],
+      "lift": 2.35,
+      "scale": 0.45,
+      "selfLit": true,
+      "tint": [255, 226, 172],
+      "maxDistance": 48
+    }
+  },
+  "dressing": [
+    { "piece": "awning", "x": 159.5, "y": 59.28, "band": 19, "yawDegrees": 0 },
+    { "piece": "lantern", "x": 159.5, "y": 60.75, "band": 19, "yawDegrees": 0 },
+    { "piece": "crates", "x": 162.6, "y": 58.3, "band": 19, "yawDegrees": 90 },
+    { "piece": "chest", "x": 162.5, "y": 59.9, "band": 19, "yawDegrees": 270 },
+    { "piece": "pole", "x": 162.7, "y": 61.2, "band": 19, "yawDegrees": 0 },
+    { "piece": "sign", "x": 162.7, "y": 61.2, "band": 19, "yawDegrees": 180 }
+  ]
+}

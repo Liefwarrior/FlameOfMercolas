@@ -446,21 +446,10 @@ RigModel* Backend::Impl::handRigFor(std::uint8_t kind) {
             if (candidate->clips == nullptr) {
                 candidate->clipCount = 0;
             }
-            for (int b = 0; b < candidate->model.skeleton.boneCount; ++b) {
-                if (std::strcmp(candidate->model.skeleton.bones[b].name, "Hand_R") == 0) {
-                    candidate->handBone = b;
-                    break;
-                }
-            }
             candidate->loaded = true;
-            const int reseated = viewmodelWeaponFusedOf(kind)
-                                     ? reseatFusedWeapon(*candidate, viewmodelSocketOf(kind))
-                                     : 0;
-            std::printf("granadad: render3d: hands %s -- %d mesh(es), %d bone(s), %d clip(s), "
-                        "Hand_R %s, %d fused weapon vertices re-seated\n",
+            std::printf("granadad: render3d: hands %s -- %d mesh(es), %d bone(s), %d clip(s)\n",
                         key.c_str(), candidate->model.meshCount,
-                        candidate->model.skeleton.boneCount, candidate->clipCount,
-                        candidate->handBone >= 0 ? "found" : "absent", reseated);
+                        candidate->model.skeleton.boneCount, candidate->clipCount);
             loaded = std::move(candidate);
         } else {
             UnloadModel(candidate->model);
@@ -470,37 +459,6 @@ RigModel* Backend::Impl::handRigFor(std::uint8_t kind) {
     }
     RigModel* result = loaded.get();
     handRigs.emplace(key, std::move(loaded));
-    return result;
-}
-
-WeaponModel* Backend::Impl::weaponFor(std::uint8_t kind) {
-    const std::string_view file = viewmodelWeaponFileOf(kind);
-    if (file.empty() || config.weaponDir.empty()) {
-        return nullptr;
-    }
-    const std::string key(file);
-    auto found = weapons.find(key);
-    if (found != weapons.end()) {
-        return found->second.get();
-    }
-    std::unique_ptr<WeaponModel> loaded;
-    const std::string path = config.weaponDir + "/" + key;
-    if (FileExists(path.c_str())) {
-        auto candidate = std::make_unique<WeaponModel>();
-        candidate->model = LoadModel(path.c_str());
-        if (candidate->model.meshCount > 0) {
-            candidate->loaded = true;
-            std::printf("granadad: render3d: weapon %s -- %d mesh(es)\n", key.c_str(),
-                        candidate->model.meshCount);
-            loaded = std::move(candidate);
-        } else {
-            UnloadModel(candidate->model);
-            std::printf("granadad: render3d: weapon %s did not load; placeholder stands\n",
-                        key.c_str());
-        }
-    }
-    WeaponModel* result = loaded.get();
-    weapons.emplace(key, std::move(loaded));
     return result;
 }
 

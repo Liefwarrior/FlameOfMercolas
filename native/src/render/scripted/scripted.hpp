@@ -138,6 +138,24 @@ void lookAtFace(Session& session, std::int32_t xQ8, std::int32_t yQ8, sim::WardT
 /// What the Kit line saw, for the summary.
 inline std::string gKitNote;
 inline std::string gPackNote;
+/// PHASE 9: what the gear line saw, for the summary -- the takes, the
+/// comparison lines it read, the blow, and the worn set at the shutter.
+inline std::string gGearNote;
+
+// The eye and pack helpers the Kit, pack and gear lines share (kit.cpp).
+/// Walks to a tile and faces a neighbouring tile, so the crosshair reads
+/// what lies there.
+void standAtFacing(Session& session, std::int32_t standX, std::int32_t standY,
+                   std::int32_t faceX, std::int32_t faceY);
+/// The eye fifty degrees down onto the boards a tile ahead.
+void lookDownAtBoards(Session& session);
+/// The eye near straight down, on a thing underfoot.
+void lookAtFeet(Session& session);
+/// The eye level again.
+void lookLevel(Session& session);
+/// Opens the Character tile on its PACK view and walks the cursor onto the
+/// first row whose printed label starts with `prefix`. False when none does.
+[[nodiscard]] bool openPackRow(Session& session, const std::string& prefix);
 
 constexpr std::int32_t kCourtRopePageBeats = 4;
 [[nodiscard]] bool courtEndingHangs(const std::string& ending);
@@ -204,6 +222,46 @@ constexpr std::int32_t kStreetReachTiles = 2;
 [[nodiscard]] int runKitLine(Session& session, const std::string& ending);
 [[nodiscard]] int runPackLine(Session& session, const std::string& ending);
 [[nodiscard]] int packBeatsFor(const std::string& ending);
+[[nodiscard]] int runGearLine(Session& session, const std::string& ending);
+[[nodiscard]] int gearBeatsFor(const std::string& ending);
+/// PHASE 9: any gear end followed by a fight verb (--punch, --charge,
+/// --block) is fought with a man in front of it -- Ox Gullbane at the Gull's
+/// door at two in the afternoon, the reach line's own man and hour -- stood
+/// three quarters of the held grip's reach to its whole reach down the
+/// look-ray, dead on the crosshair. His actor id, or -1 when he is gone, down
+/// or could not be stood before (the summary says which).
+[[nodiscard]] std::int32_t stageGearFight(Session& session);
+/// PHASE 9 ROUND 5: how far the eye stands from the staged foe, down the
+/// floor in Q8 (-1 when he is gone) -- every fight frame keeps a body's
+/// width (kGearMinEye) between the lens and his face.
+[[nodiscard]] std::int64_t gearFoeAlong(const Session& session, std::int32_t foeId);
+inline constexpr std::int64_t kGearMinEye = 154;  // 0.6 of a tile
+/// How many movement steps after a tap the struck hand is out at the end of
+/// its throw: the swing clip starts on the step after the press and puts the
+/// weapon at full stretch a third of the way through its eighteen
+/// (ViewmodelMachine::kSwingSteps, viewmodel.cpp's kOut), so a frame taken
+/// there shows the blow ON the body rather than the arm still cocked.
+inline constexpr int kGearContactSteps = 7;
+/// The bare fist's own frame (round 5): its full stretch fills the lens.
+inline constexpr int kGearBareContactSteps = 12;
+/// PHASE 9 ROUND 3: THE SHUTTER ON THE BLOW. Set by a gear frame that ends on
+/// an action -- the maul at full stretch on the man (`reach`, `--punch`), his
+/// blow on the iron (`dr`), the blow the guard catches (`--block`) -- so the
+/// capture's at-rest settle (kCaptureRestSteps, four seconds of the fight
+/// going on without the camera) is not run over it; `--settle-steps=N`
+/// still overrides. Cleared at the start of every gear line.
+inline bool gGearShutterNow = false;
+/// The gear run's beats that fell short, by name ("reach", "punch", "stage"),
+/// comma-joined for the summary's `short=`. Cleared with gGearNote.
+inline std::string gGearShort;
+/// The worn rows' raws ids in the screen's slot order, comma-joined ("-" when
+/// nothing is worn) -- the gear line's summary, so a capture says what the
+/// body had on at the shutter.
+[[nodiscard]] std::string gearWornIds(const Session& session);
+/// What the hand swings, for a summary: the held row's raws id, or the class
+/// a sheet armed straight, and the span the blow rolls -- "maul:10-16",
+/// never the class a maul swings as.
+[[nodiscard]] std::string gearHandLine(const Session& session);
 [[nodiscard]] int runCourtLine(Session& session, const std::string& ending);
 [[nodiscard]] int runTrailLine(Session& session, const std::string& ending);
 [[nodiscard]] int runBurgleLine(Session& session, const std::string& ending);

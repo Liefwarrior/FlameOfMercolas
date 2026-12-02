@@ -124,13 +124,6 @@ void Backend::Impl::release() {
     };
     unloadRigs(rigs);
     unloadRigs(handRigs);
-    for (auto& [name, weapon] : weapons) {
-        (void)name;
-        if (weapon != nullptr && weapon->loaded) {
-            UnloadModel(weapon->model);
-        }
-    }
-    weapons.clear();
     for (auto& [name, piece] : statics) {
         (void)name;
         if (piece != nullptr && piece->loaded) {

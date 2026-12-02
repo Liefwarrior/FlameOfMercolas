@@ -277,6 +277,25 @@ struct Blow {
                           std::int32_t fatigueTermQ8 = kFatigueTermFullQ8,
                           std::int32_t chargeQ8 = kSwingChargeQ8) noexcept;
 
+/// The widest span a thing in the hand may author, hi - lo. A row that rolls
+/// across more than this is a lottery, not a weapon.
+inline constexpr std::int32_t kStrikeSpanWidthMax = 8;
+
+/// strike() over an authored span instead of the class's own (PHASE 9: a
+/// thing in the hand rolls ITS span -- a maul is not a cudgel). The variance
+/// is carved off the same bits strike() always carved it from,
+/// lo + ((roll >> 3) % (hi - lo + 1)), so for a span of three (every class
+/// span, base..base+kStrikeVarianceMax) it is (roll >> 3) % 3 to the bit and
+/// strike() is exactly this called with the class's span. `weapon` still
+/// decides everything that is not the number: the Evictor's crown band, and
+/// (in the caller) which side of the brawl line the fight is on. A span with
+/// hi below lo rolls lo. No new draw: the same roll, read the same way.
+[[nodiscard]] Blow strikeWithSpan(Weapon weapon, std::int32_t damageLo, std::int32_t damageHi,
+                                  Fighter& target, std::uint64_t roll,
+                                  std::int32_t damageBonus = 0,
+                                  std::int32_t fatigueTermQ8 = kFatigueTermFullQ8,
+                                  std::int32_t chargeQ8 = kSwingChargeQ8) noexcept;
+
 // ---------------------------------------------------------------------------
 // the guard
 // ---------------------------------------------------------------------------
@@ -307,7 +326,21 @@ inline constexpr std::int32_t kBlockKeptPercentFloor = 20;
 /// exactly as strike()'s own contract says, so a held guard never moves the
 /// draw stream -- the same roll lands, and the guard only argues about what
 /// it is worth.
-[[nodiscard]] std::int32_t blockedDamage(std::int32_t damage,
-                                         std::int32_t shieldwallLevel) noexcept;
+///
+/// PHASE 9 ROUND 3: AND A SHIELD ON THE ARM. `shieldPoints` (items.hpp's
+/// shieldBlockPoints: ten a point of the shield's DR) comes off the kept
+/// share with the skill's levels, and the floor still holds: a buckler on an
+/// untrained arm keeps fifty percent, a round shield forty, and no shield at
+/// any level gets under kBlockKeptPercentFloor. Zero -- every NPC's guard,
+/// and a bare arm -- is the shipped arithmetic to the point.
+[[nodiscard]] std::int32_t blockedDamage(std::int32_t damage, std::int32_t shieldwallLevel,
+                                         std::int32_t shieldPoints = 0) noexcept;
+
+/// The percent of a landed blow a held guard keeps -- blockedDamage's own
+/// share, floor and all, before the blow's one-point floor -- so a screen
+/// can say the number the guard will actually use (the pack's comparison:
+/// GUARD KEEPS 60% -> 40%).
+[[nodiscard]] std::int32_t blockKeptPercent(std::int32_t shieldwallLevel,
+                                            std::int32_t shieldPoints = 0) noexcept;
 
 }  // namespace granadad::sim

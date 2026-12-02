@@ -57,7 +57,6 @@ private:
 [[nodiscard]] r3::BackendConfig worldBackendConfig() {
     r3::BackendConfig config;
     config.modelDir = r3::rigModelDir();
-    config.weaponDir = r3::weaponModelDir();
     config.staticDir = r3::staticModelDir();
     return config;
 }

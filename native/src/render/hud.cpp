@@ -592,11 +592,23 @@ void drawHealth(Framebuffer& target, const HudState& state, const BottomBand& ba
     const Rgb colour = healthColor(static_cast<float>(clamped) / static_cast<float>(maxHealth));
     // Chunky segments rather than a smooth bar: it reads at a glance and it is
     // the register the rest of the art is in.
+    //
+    // PHASE 9 ROUND 3: ANY BLOW SHOWS. The count used to round UP, so five
+    // points off a hundred still drew sixteen full segments and a frame that
+    // said ARMOUR TURNS 4 showed a body nothing had touched. Whole segments
+    // now round DOWN, and the remainder fills the next segment part-way (at
+    // least a pixel of it while any health is left), so the bar's last
+    // segment shortens on the first point lost and empties on the last.
     const int segments = 16;
-    const int filled = (clamped * segments + maxHealth - 1) / maxHealth;
+    const int whole = (clamped * segments) / maxHealth;
+    const int remainder = clamped * segments - whole * maxHealth;
     const int segW = barW / segments;
-    for (int i = 0; i < filled; ++i) {
+    for (int i = 0; i < whole; ++i) {
         target.fillRect(x + i * segW + 1, y + 1, segW - 1, barH - 2, colour, 0.95F);
+    }
+    if (remainder > 0 && whole < segments) {
+        const int partW = std::max(1, ((segW - 1) * remainder) / maxHealth);
+        target.fillRect(x + whole * segW + 1, y + 1, partW, barH - 2, colour, 0.95F);
     }
 }
 

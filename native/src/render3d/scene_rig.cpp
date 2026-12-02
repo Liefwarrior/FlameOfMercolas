@@ -9,6 +9,7 @@
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render3d/actor_instances.hpp"
+#include "granadad/render3d/gear_look.hpp"
 #include "granadad/render3d/ground_items.hpp"
 #include "granadad/render3d/light_model.hpp"
 #include "granadad/render3d/viewmodel.hpp"
@@ -21,11 +22,9 @@ std::string rigModelDir() {
     return (content::contentDir() / "art" / "lot-3d" / "characters").string();
 }
 
-std::string weaponModelDir() {
+std::string staticModelDir() {
     return (content::contentDir() / "art" / "lot-3d" / "static").string();
 }
-
-std::string staticModelDir() { return weaponModelDir(); }
 
 namespace {
 
@@ -122,6 +121,9 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
         // drawn last with every other (the adapter defers kDrawHalo).
         const std::vector<StaticInstance> glows =
             groundItemHalos(session, catalogue, session.camera(), 40.0F);
+        // PHASE 9 ROUND 5: the gear on the ground is the hand's own meshes,
+        // and the armourer's pitch its trestles and rack (putGroundGear).
+        putGroundGear(scene, session, session.camera(), world->pool(), perPixel);
         scene.statics.insert(scene.statics.end(), glows.begin(), glows.end());
     }
     // A LANE: the people. Sixteen placeholder rigs put once (the adapter
@@ -137,8 +139,29 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     actorParams.perPixel = perPixel;
     scene.actors = actorInstances(session, session.camera(), actorParams);
     // PHASE 6: and the figure of every person in sight (one mesh a look).
-    if (sheet != 0) {
+    if (sheet == 1 || sheet == 2) {
         scene.actors = figure_sheet(session, sheet);
+    } else if (sheet == 3) {
+        // PHASE 9, --sheet=gear: the player's own figure, dressed in what
+        // the Kit says he is wearing, stood in front of the eye and facing
+        // it -- ADDED to the crowd, so the ward's people stay where they
+        // are. Off the sim's worn rows, never written back.
+        // It stands on a tile a body could stand on, in sight of the eye, at
+        // about three tiles -- framed head to boots at the level look -- or
+        // is not added at all.
+        const GearLook gear = gearLookOf(session.tavern().kit(), session.tavern().items());
+        const render::Camera eye = session.camera();
+        const std::int32_t band = session.body().band();
+        float px = 0.0F;
+        float py = 0.0F;
+        if (playerFigureSpot(session.tiles(), eye, band, px, py)) {
+            // The stage cleared first: nobody of the crowd at the figure's
+            // elbow, at the eye's, or standing between them. Render-only;
+            // the sim's people are where they are.
+            clearSheetStage(scene.actors, eye, px, py);
+            scene.actors.push_back(playerFigureInstance(eye, px, py, render::bandSurface(band), gear,
+                                                        session.config().figureOrbitDegrees));
+        }
     }
     putActorFigures(scene, scene.actors);
     // V LANE: the player's own hands. The placeholder parts put once
@@ -148,6 +171,11 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     // same frame on every machine.
     putViewmodelMeshes(scene);
     scene.viewmodel = viewmodelInstance(session, handsKind);
+    if (sheet == 3) {
+        // --sheet=gear is a look at yourself: your own hands in front of the
+        // eye would stand over the figure they belong to.
+        scene.viewmodel.visible = false;
+    }
     if (perPixel) {
         // The hands are drawn in their own pass, in view space, where the
         // per-pixel light cannot reach: they wear the light at the eye, by

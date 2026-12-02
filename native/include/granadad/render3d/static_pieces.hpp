@@ -357,6 +357,9 @@ enum class WallClass : std::uint8_t {
 struct PieceSpec {
     PieceRole role = PieceRole::None;
     std::uint8_t variant = 0;
+    /// PHASE 9 ROUND 4: false keeps the piece out of the sun's shadow map
+    /// (an items-shaped row's `castsShadow`; see StaticPieceRef).
+    bool castsShadow = true;
     /// "<pack>/<file>" under the static model directory.
     std::string file;
     /// The piece's module along its local X, metres: what one tile-run is
@@ -566,6 +569,21 @@ enum class HouseKind : std::uint8_t {
 [[nodiscard]] bool paneGlows(HouseKind house, std::uint32_t lot, float hour,
                              const RuleKnobs& knobs) noexcept;
 
+/// PHASE 9 ROUND 3: ONE PIECE OF SET DRESSING -- a static stood at an authored
+/// point because a PLACE is there (the armourer's pitch round the gear
+/// stands: a trestle, crates, a rack, cloth on the cobbles), not because a
+/// tile rule put it there. `piece` is a dressing row's id in the catalogue's
+/// Item table ("dress:<name>"); (x, y) in tiles, fractional, on `band`;
+/// `yaw` in radians clockwise from north. Render-only: nothing in the sim
+/// reads it, and it stands on tiles the sim already calls open.
+struct DressingPlacement {
+    std::string piece;
+    float x = 0.0F;
+    float y = 0.0F;
+    std::int32_t band = 0;
+    float yaw = 0.0F;
+};
+
 /// THE CATALOGUE. Loaded from JSON, queried by role and by material.
 class StaticCatalogue {
 public:
@@ -574,9 +592,12 @@ public:
     /// (named in `warnings()`), never fatal.
     /// `extraItemsJson` is an optional second document whose `items` rows are
     /// appended after the first's (docks-pieces-items.json, Phase 8): the
-    /// variant numbers of the first table's rows never move.
+    /// variant numbers of the first table's rows never move. `gearItemsJson`
+    /// is a third, appended after the second (docks-pieces-gear.json, Phase
+    /// 9: the gear rows), by the same rule.
     [[nodiscard]] static StaticCatalogue fromJson(std::string_view json,
-                                                  std::string_view extraItemsJson = {});
+                                                  std::string_view extraItemsJson = {},
+                                                  std::string_view gearItemsJson = {});
     /// Reads and parses a file; an absent file is an empty catalogue.
     [[nodiscard]] static StaticCatalogue load(const std::filesystem::path& file);
 
@@ -597,6 +618,11 @@ public:
     [[nodiscard]] const PieceSpec* itemPiece(std::string_view itemId) const noexcept;
     /// The item ids the table dresses, in the variant order the rows carry.
     [[nodiscard]] const std::vector<std::string>& itemIds() const noexcept { return itemIds_; }
+    /// PHASE 9 ROUND 3: the set dressing (docks-pieces-gear.json's
+    /// `dressing`), placed by placeStaticPieces after every tile rule.
+    [[nodiscard]] const std::vector<DressingPlacement>& dressing() const noexcept {
+        return dressing_;
+    }
     /// The material rule for a registry material id (render::materialIds()
     /// order), or null for a material the catalogue does not dress.
     [[nodiscard]] const MaterialRule* material(std::uint16_t materialId) const noexcept;
@@ -627,6 +653,7 @@ private:
     std::vector<MaterialRule> materials_;
     /// KIT BUILD. itemIds_[v] is the item id of the Item row with variant v.
     std::vector<std::string> itemIds_;
+    std::vector<DressingPlacement> dressing_;
     std::int32_t minBand_ = 0;
     RuleKnobs knobs_;
     std::string error_;

@@ -93,6 +93,11 @@ struct DialogueViewState {
     /// number, never filled. Empty on every list that has no groups, which is
     /// every list but the pack's.
     std::vector<int> headerRows;
+    /// PHASE 9 ROUND 5: indices into `topics` that are ordinary rows with NO
+    /// printed digit -- the character sheet's read-only rows (tracks, skills,
+    /// ladders, the purse, LOAD) -- so the keys number only what a press acts
+    /// on. Drawn as every other row; empty on every other list.
+    std::vector<int> unkeyedRows;
 
     // --- polish-2: a courtesy for whoever is watching it live ---------------
     //

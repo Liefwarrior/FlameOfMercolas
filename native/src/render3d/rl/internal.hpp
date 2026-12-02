@@ -133,15 +133,6 @@ struct RigModel {
     /// True while the model holds a skinned pose: the rest pose is put back
     /// once per pass before the unskinned bodies draw.
     bool posed = false;
-    /// V LANE. The Hand_R bone's index when the rig has one (the viewmodel
-    /// hangs a weapon on it), else -1.
-    int handBone = -1;
-};
-
-/// V LANE. A static weapon model (the mace, the dagger) loaded once per file.
-struct WeaponModel {
-    Model model{};
-    bool loaded = false;
 };
 
 /// S LANE. One building piece, loaded once per file. `baseColour` keeps each
@@ -277,9 +268,8 @@ struct Backend::Impl {
     /// Rig models by FILE NAME; a null entry is a file that was looked for
     /// and not found (or empty modelDir), so it is never asked for again.
     std::map<std::string, std::unique_ptr<RigModel>> rigs;
-    /// V LANE. The arms rigs and the static weapons, the same way.
+    /// V LANE. The arms rigs (bare fists only), the same way.
     std::map<std::string, std::unique_ptr<RigModel>> handRigs;
-    std::map<std::string, std::unique_ptr<WeaponModel>> weapons;
     /// S LANE. Building pieces by file; a null entry is a file looked for
     /// and not found, never asked for again.
     std::map<std::string, std::unique_ptr<StaticModel>> statics;
@@ -493,29 +483,10 @@ struct Backend::Impl {
 
 
 
-    /// V LANE. THE FUSED BLADE, RE-SEATED ONCE AT LOAD. The sword export
-    /// bakes SM_Wep_Sword_01 into the arms' one skin, parented to Hand_R
-    /// with no offset, so its grip runs down the bone's +Y -- through the
-    /// wrist and out of the fist's heel. The weapon's vertices are found
-    /// by what they are: welded by position, the mesh falls into connected
-    /// pieces, and a piece whose every vertex is weighted wholly to Hand_R
-    /// (the hand's own skin always shares a vertex with a finger bone) is
-    /// the weapon. Those vertices are moved by the kind's socket in the
-    /// bone's frame -- the same socket a hung weapon is drawn by -- and
-    /// left skinned to the hand, so they follow every clip as before.
-    /// Returns how many vertices moved (none on a rig with no fused
-    /// weapon, which is the fists).
-    int reseatFusedWeapon(RigModel& rig, const ViewmodelSocket& socket);
-
     /// V LANE. The arms rig for a hand kind, loaded the first time it is
     /// asked for from <modelDir>/<viewmodelRigFileOf(kind)>; null when
     /// there is none (the placeholder parts draw).
     RigModel* handRigFor(std::uint8_t kind);
-
-    /// V LANE. The static weapon for a hand kind from
-    /// <weaponDir>/<viewmodelWeaponFileOf(kind)>, once per file; null when
-    /// there is none or nothing hangs on this kind.
-    WeaponModel* weaponFor(std::uint8_t kind);
 
     /// V LANE. THE HANDS, in their own pass -- see the file header, item 4.
     void drawViewmodel(const ViewmodelInstance& hands, SceneStats& stats);
@@ -527,6 +498,11 @@ struct Backend::Impl {
     /// for a near one the clip's pose skinned on the CPU into a copy of the
     /// GPU's buffers first. False when the body has no rigged mesh here.
     bool drawFigure(const ActorInstance& actor, SceneStats& stats);
+    /// PHASE 9: a body's kit mesh (figureKitMeshId off its lookKey and
+    /// gearKey, near or far as its body), skinned by the body's `pose` when
+    /// there is one and drawn at rest when there is not. Nothing for a body
+    /// with no gear or a kit not in the cache.
+    void drawKit(const ActorInstance& actor, const FigurePose* pose, SceneStats& stats);
     /// Scratch for the posed arrays, reused by every body.
     std::vector<float> skinPositions;
     std::vector<float> skinNormals;

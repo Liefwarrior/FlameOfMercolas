@@ -66,7 +66,7 @@ void Backend::Impl::ensureShadowMap() {
 
 void Backend::Impl::drawStaticCaster(const StaticInstance& piece, const SceneDescription& sc) {
     if (piece.piece >= sc.pieces.size() || piece.mode == kDrawHalo || piece.mode == kDrawPaneRamp ||
-        piece.tint.a < 255) {
+        piece.tint.a < 255 || !sc.pieces[piece.piece].castsShadow) {
         return;
     }
     StaticModel* model = staticFor(sc.pieces[piece.piece]);

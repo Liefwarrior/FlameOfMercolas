@@ -17,10 +17,19 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdio>
+#include <filesystem>
 #include <string>
+#include <system_error>
+#include <vector>
 
 #include "granadad/content/content_dir.hpp"
+#include "granadad/render/anim.hpp"
 #include "granadad/render/session.hpp"
+#include "granadad/render3d/actor_instances.hpp"
+#include "granadad/sim/angle.hpp"
+#include "granadad/sim/docks.hpp"
+#include "granadad/sim/tavern.hpp"
 
 namespace content = granadad::content;
 namespace render = granadad::render;
@@ -565,7 +574,7 @@ TEST_CASE("--kit lands all ten of its beats: named, taken, dropped, THEIRS, the 
     CHECK(played.ok);
     CHECK_FALSE(played.scriptFellShort());
     CHECK(played.kitBeats == 10);
-    CHECK(played.summary.find("take=TAKE:ROPE/48DR") != std::string::npos);
+    CHECK(played.summary.find("take=TAKE:ROPE/48 DRAMS") != std::string::npos);
     CHECK(played.summary.find("theirs=TAKE:LANTERN/THEIRS") != std::string::npos);
     CHECK(played.summary.find("search=SEARCH:Ox Gullbane") != std::string::npos);
     CHECK(played.summary.find(" legs=") != std::string::npos);
@@ -608,6 +617,247 @@ TEST_CASE("--pack=list, --pack=use and --pack=ate each stop on their own beat") 
     CHECK(played.summary.find(" ate=") != std::string::npos);
 }
 
+TEST_CASE("--gear lands all seven of its beats: taken, worn, compared, a shield, the two-hander, Ox past a one-hander's reach, his blow on the iron") {
+    // OBLIVION-PLAN phase 9. The whole line, through the real verbs -- see
+    // runGearLine.
+    render::SmokeRunConfig run;
+    run.gear = true;
+    const render::SmokeRunResult played = play(run);
+    INFO(played.summary);
+    CHECK(played.ok);
+    CHECK_FALSE(played.scriptFellShort());
+    CHECK(played.gearBeats == 7);
+    // The prompt the first take read, before its press.
+    CHECK(played.summary.find(" take=TAKE:") != std::string::npos);
+    // The maul's comparison block, read off the pane before it was worn:
+    // only what changes (the body's DR does not), the cutlass named first.
+    CHECK(played.summary.find(" compare=DMG 11-13 -> ") != std::string::npos);
+    CHECK(played.summary.find("|REACH LONGER|SPEED SLOWER|PUTS DOWN THE CUTLASS") !=
+          std::string::npos);
+    CHECK(played.summary.find(" compare=DR ") == std::string::npos);
+    // The swing across the gap started the fight, and the hand is named as
+    // the thing in it.
+    CHECK(played.summary.find(" fight=yes") != std::string::npos);
+    CHECK(played.summary.find(" hand=maul:") != std::string::npos);
+    // The swing found Ox down a ray longer than a one-hander reaches.
+    CHECK(played.summary.find(" helm=on") != std::string::npos);
+    CHECK(played.summary.find(" along=-1") == std::string::npos);
+    CHECK(played.summary.find(" turned=0") == std::string::npos);
+    // And what the body had on at the end, in the screen's slot order: the
+    // maul in both hands, the iron on the head, the gambeson.
+    CHECK(played.summary.find(" worn=maul,iron_pot,gambeson") != std::string::npos);
+}
+
+TEST_CASE("--gear=take, wear, compare, shield, twohand and reach each stop on their own beat") {
+    struct Stop {
+        const char* end;
+        std::int32_t beats;
+        const char* worn;
+    };
+    // What is worn at each stop, in the screen's slot order: nothing before
+    // the first press; the light set; the same while the maul is only read;
+    // the buckler beside the cutlass; the maul with the buckler off it; and
+    // the iron on before the swing.
+    const Stop stops[] = {
+        {"take", 1, " worn=-"},
+        {"wear", 2, " worn=cutlass,wool_cap,gambeson"},
+        {"compare", 3, " worn=cutlass,wool_cap,gambeson"},
+        {"shield", 4, " worn=cutlass,buckler,wool_cap,gambeson"},
+        {"twohand", 5, " worn=maul,wool_cap,gambeson"},
+        {"reach", 6, " worn=maul,iron_pot,gambeson"},
+    };
+    // `reach` stops ON the swing thrown across the gap: the fight is on and
+    // the blow found him, before his own comes back.
+    for (const Stop& stop : stops) {
+        render::SmokeRunConfig run;
+        run.gear = true;
+        run.gearEnd = stop.end;
+        const render::SmokeRunResult played = play(run);
+        INFO("--gear=", stop.end, ": ", played.summary);
+        CHECK(played.ok);
+        CHECK_FALSE(played.scriptFellShort());
+        CHECK(played.gearBeats == stop.beats);
+        CHECK(played.summary.find(stop.worn) != std::string::npos);
+        if (std::string(stop.end) == "reach") {
+            CHECK(played.summary.find(" swing=found") != std::string::npos);
+            CHECK(played.summary.find(" fight=yes") != std::string::npos);
+            CHECK(played.summary.find(" turned=") == std::string::npos);
+            // Out past a fist's reach (320), inside the maul's (416), in the
+            // gap's far half.
+            const std::size_t at = played.summary.find(" along=");
+            REQUIRE(at != std::string::npos);
+            int along = 0;
+            REQUIRE(std::sscanf(played.summary.c_str() + at, " along=%d", &along) == 1);
+            CHECK(along > 368);
+            CHECK(along <= 416);
+            CHECK(played.summary.find(" fist=320 ox-reach=320 maul=416") != std::string::npos);
+        }
+    }
+}
+
+TEST_CASE("--gear=heavy --punch swings the maul the loadout put in the hand") {
+    // The verification verbs run AFTER the gear line, on the body it dressed
+    // -- and, a loadout ending at the street spot with nobody of the Gull's
+    // in reach, in front of Ox at the door (stageGearFight): the maul's blow
+    // lands on a man, not on air.
+    render::SmokeRunConfig run;
+    run.gear = true;
+    run.gearEnd = "heavy";
+    run.punch = true;
+    const render::SmokeRunResult played = play(run);
+    INFO(played.summary);
+    CHECK(played.ok);
+    CHECK_FALSE(played.scriptFellShort());
+    CHECK(played.gearBeats == 3);
+    CHECK(played.summary.find(" hand=maul:") != std::string::npos);
+    CHECK(played.summary.find(" foe=ox at=") != std::string::npos);
+    CHECK(played.summary.find(" foe-stand=no") == std::string::npos);
+    CHECK(played.summary.find(" punch=hit") != std::string::npos);
+    CHECK(played.summary.find(" hour=14 ") != std::string::npos);
+}
+
+TEST_CASE("--gear=guard --block and --gear=heavy --charge=3 face Ox inside the held grip's reach") {
+    struct Fight {
+        const char* end;
+        bool block;
+        int charge;
+        const char* says;
+    };
+    const Fight fights[] = {
+        {"guard", true, 0, " block=1"},
+        {"heavy", true, 0, " block=1"},
+        {"heavy", false, 3, " charge=3"},
+    };
+    for (const Fight& fight : fights) {
+        render::SmokeRunConfig run;
+        run.gear = true;
+        run.gearEnd = fight.end;
+        run.block = fight.block;
+        run.chargeSteps = fight.charge;
+        const render::SmokeRunResult played = play(run);
+        INFO("--gear=", fight.end, ": ", played.summary);
+        CHECK(played.ok);
+        CHECK_FALSE(played.scriptFellShort());
+        CHECK(played.summary.find(" foe=ox at=") != std::string::npos);
+        CHECK(played.summary.find(fight.says) != std::string::npos);
+    }
+}
+
+TEST_CASE("EVERY gear end stages the fight: take, compare, twohand, reach and dr throw at Ox and say so") {
+    // PHASE 9 ROUND 3: not only the loadouts. A fight verb after any end is
+    // thrown at Ox, inside the held grip's reach -- never at whoever stands
+    // nearest the stands at dawn -- and the summary names him and the verb.
+    struct Fight {
+        const char* end;
+        bool punch;
+        bool block;
+        int charge;
+        const char* says;
+    };
+    const Fight fights[] = {
+        {"take", true, false, 0, " punch=hit"},
+        {"compare", true, false, 0, " punch=hit"},
+        {"twohand", true, false, 0, " punch=hit"},
+        {"reach", true, false, 0, " punch=hit"},
+        {"reach", false, true, 0, " block=1"},
+        {"dr", false, false, 3, " charge="},
+        {"", true, false, 0, " punch=hit"},
+    };
+    for (const Fight& fight : fights) {
+        render::SmokeRunConfig run;
+        run.gear = true;
+        run.gearEnd = fight.end;
+        run.punch = fight.punch;
+        run.block = fight.block;
+        run.chargeSteps = fight.charge;
+        const render::SmokeRunResult played = play(run);
+        INFO("--gear=", fight.end, ": ", played.summary);
+        CHECK(played.ok);
+        CHECK_FALSE(played.scriptFellShort());
+        CHECK(played.summary.find(" foe=ox at=") != std::string::npos);
+        CHECK(played.summary.find(fight.says) != std::string::npos);
+        CHECK(played.summary.find(" short=") == std::string::npos);
+        CHECK(played.summary.find(" hour=14 ") != std::string::npos);
+    }
+}
+
+TEST_CASE("--gear=light, guard and heavy are worn through the pack and stood on the spawn's own tile at nine, the Menu down") {
+    // The three loadouts' frames compare with each other AND with a plain
+    // held run's at --time=9 (the before frames): the spawn's tile, band and
+    // yaw, at nine. Beat three only lands when all of it holds -- the yaw to
+    // the unit and the Menu down included (see standForFrame).
+    struct Loadout {
+        const char* end;
+        const char* worn;
+    };
+    const Loadout loadouts[] = {
+        {"light", " worn=cutlass,wool_cap,gambeson"},
+        {"guard", " worn=mace,round_shield,iron_pot,brigandine,gauntlets,boots"},
+        {"heavy", " worn=maul,iron_pot,brigandine,gauntlets"},
+    };
+    for (const Loadout& loadout : loadouts) {
+        render::SmokeRunConfig run;
+        run.gear = true;
+        run.gearEnd = loadout.end;
+        const render::SmokeRunResult played = play(run);
+        INFO("--gear=", loadout.end, ": ", played.summary);
+        CHECK(played.ok);
+        CHECK_FALSE(played.scriptFellShort());
+        CHECK(played.gearBeats == 3);
+        CHECK(played.summary.find(loadout.worn) != std::string::npos);
+        CHECK(played.summary.find(" hour=9 ") != std::string::npos);
+        CHECK(played.endTileX == granadad::sim::docks::kSpawnTileX);
+        CHECK(played.endTileY == granadad::sim::docks::kSpawnTileY);
+        CHECK(played.endBand == granadad::sim::docks::kSpawnBand);
+    }
+}
+
+TEST_CASE("--gear=gull is the guard loadout stood inside the Gull's taproom at eight in the evening") {
+    render::SmokeRunConfig run;
+    run.gear = true;
+    run.gearEnd = "gull";
+    const render::SmokeRunResult played = play(run);
+    INFO(played.summary);
+    CHECK(played.ok);
+    CHECK_FALSE(played.scriptFellShort());
+    CHECK(played.gearBeats == 3);
+    CHECK(played.summary.find(" worn=mace,round_shield,iron_pot,brigandine,gauntlets,boots") !=
+          std::string::npos);
+    CHECK(played.summary.find(" hour=20 ") != std::string::npos);
+    CHECK(played.summary.find(" taproom=") != std::string::npos);
+    CHECK(granadad::sim::gull::insideFootprint(played.endTileX, played.endTileY));
+    CHECK(played.endBand == granadad::sim::gull::kGroundBand);
+    // AND --sheet=gear HAS FLOOR TO STAND THE FIGURE ON: the stand looks down
+    // open floor, so render3d's own placement finds a spot on the look ray.
+    // The stand and facing the line chose, read back off its summary, put
+    // a body there at eight in the evening, and the placement asked.
+    const std::size_t at = played.summary.find(" taproom=");
+    REQUIRE(at != std::string::npos);
+    int x = 0;
+    int y = 0;
+    int yaw = 0;
+    REQUIRE(std::sscanf(played.summary.c_str() + at, " taproom=%d,%d,%d", &x, &y, &yaw) == 3);
+    CHECK(x == played.endTileX);
+    CHECK(y == played.endTileY);
+    render::SessionConfig config;
+    config.contentDir = content::contentDir();
+    config.timeOfDay = 20 * 3600;
+    config.spawnX = x;
+    config.spawnY = y;
+    config.spawnBand = granadad::sim::gull::kGroundBand;
+    config.spawnYaw = yaw;
+    config.spawnYawGiven = true;
+    const render::Session session(config);
+    float px = 0.0F;
+    float py = 0.0F;
+    REQUIRE(granadad::render3d::playerFigureSpot(session.tiles(), session.camera(),
+                                                 granadad::sim::gull::kGroundBand, px, py));
+    // In front of the eye, three tiles and more down the ray.
+    const float dx = px - (static_cast<float>(x) + 0.5F);
+    const float dy = py - (static_cast<float>(y) + 0.5F);
+    CHECK(dx * dx + dy * dy >= 9.0F);
+}
+
 TEST_CASE("--kit=pack is the equip beat's tile stepped from the sheet to the pack") {
     render::SmokeRunConfig run;
     run.kit = true;
@@ -644,4 +894,137 @@ TEST_CASE("--kit=take stops on the prompt, --kit=search on the list, --kit=drop 
     CHECK(played.ok);
     CHECK_FALSE(played.scriptFellShort());
     CHECK(played.kitBeats == 9);
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 9 ROUND 3: the composed-shot flags, pinned
+// ---------------------------------------------------------------------------
+
+TEST_CASE("the composed-shot flags belong to a headless capture and never leak into the windowed game") {
+    // A headless --gear run: the stage is cleared, the voice band is the
+    // street's (no --sheet=gear), the crosshair keeps its verbs.
+    render::SmokeRunConfig run;
+    run.gear = true;
+    render::applyCaptureStaging(run, false, true);
+    CHECK(run.session.clearStage);
+    CHECK_FALSE(run.session.holdVoiceBand);
+    CHECK_FALSE(run.session.hideInteractPrompt);
+    // --gear=X --case-watch is the windowed game replaying a drive: nothing.
+    run = render::SmokeRunConfig{};
+    run.gear = true;
+    render::applyCaptureStaging(run, true, false);
+    CHECK_FALSE(run.session.clearStage);
+    CHECK_FALSE(run.session.holdVoiceBand);
+    CHECK_FALSE(run.session.hideInteractPrompt);
+    CHECK(run.session.figureOrbitDegrees == 0.0F);
+    // A bare --sheet=gear typed with no script is windowed play: nothing.
+    run = render::SmokeRunConfig{};
+    render::applyCaptureStaging(run, true, false);
+    CHECK_FALSE(run.session.holdVoiceBand);
+    CHECK_FALSE(run.session.hideInteractPrompt);
+    // --gear=guard --sheet=gear --yaw=180, captured: the look at yourself,
+    // and the yaw is the orbit round the figure, not the body's facing.
+    run = render::SmokeRunConfig{};
+    run.gear = true;
+    run.session.spawnYaw = granadad::sim::angle_from_degrees(180);
+    run.session.spawnYawGiven = true;
+    render::applyCaptureStaging(run, true, true);
+    CHECK(run.session.clearStage);
+    CHECK(run.session.holdVoiceBand);
+    CHECK(run.session.hideInteractPrompt);
+    CHECK(run.session.figureOrbitDegrees == doctest::Approx(180.0F));
+    CHECK_FALSE(run.session.spawnYawGiven);
+}
+
+TEST_CASE("a gear frame that ends on a blow skips the at-rest settle; a loadout frame keeps it") {
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "granadad-settle";
+    std::filesystem::create_directories(dir);
+    render::SmokeRunConfig run;
+    run.gear = true;
+    run.gearEnd = "reach";
+    run.screenshot = dir / "reach.png";
+    render::SmokeRunResult played = play(run);
+    INFO(played.summary);
+    CHECK_FALSE(played.scriptFellShort());
+    CHECK(played.settleStepsRun == 0);
+    run.gearEnd = "light";
+    run.screenshot = dir / "light.png";
+    played = play(run);
+    INFO(played.summary);
+    CHECK_FALSE(played.scriptFellShort());
+    CHECK(played.settleStepsRun == render::kCaptureRestSteps);
+    // And a run that took no picture settles nothing at all.
+    run.screenshot.clear();
+    played = play(run);
+    CHECK(played.settleStepsRun == 0);
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+}
+
+TEST_CASE("clearStage holds the crowd off the lens: nobody of the ward within three tiles of the eye") {
+    render::SessionConfig config;
+    config.contentDir = content::contentDir();
+    config.timeOfDay = 9 * 3600;
+    config.timeOfDayGiven = true;
+    render::Session open(config);
+    config.clearStage = true;
+    render::Session staged(config);
+    for (int i = 0; i < 120; ++i) {
+        open.step(granadad::sim::MoveInput{});
+        staged.step(granadad::sim::MoveInput{});
+    }
+    const auto near = [](const render::Session& session) {
+        const std::vector<granadad::render3d::ActorInstance> bodies =
+            granadad::render3d::actorInstances(session, session.camera(), {});
+        const render::Camera eye = session.camera();
+        int count = 0;
+        for (const granadad::render3d::ActorInstance& body : bodies) {
+            const float dx = body.instance.position.x - eye.x;
+            const float dy = body.instance.position.z - eye.y;
+            if (dx * dx + dy * dy < 9.0F) {
+                ++count;
+            }
+        }
+        return count;
+    };
+    // The same sim either way (render-only): the staged session's people
+    // stand where the open one's do; only the drawing differs.
+    CHECK(near(staged) == 0);
+    CHECK(near(open) >= near(staged));
+    CHECK(open.people().actors().size() == staged.people().actors().size());
+}
+
+TEST_CASE("E does not talk to a man trading blows with you, and the crosshair offers no verb over him") {
+    render::SessionConfig config;
+    config.contentDir = content::contentDir();
+    config.timeOfDay = 14 * 3600;
+    config.timeOfDayGiven = true;
+    render::Session session(config);
+    session.stepMany(granadad::sim::MoveInput{}, 60);
+    const granadad::sim::Actor* ox = nullptr;
+    for (const granadad::sim::Actor& actor : session.tavern().actors()) {
+        if (actor.present() && actor.name() == "Ox Gullbane") {
+            ox = &actor;
+        }
+    }
+    REQUIRE(ox != nullptr);
+    const std::int32_t oxId = ox->id();
+    // A tile south of him, facing north onto him.
+    session.placeBodyAt(ox->tileX(), ox->tileY() + 1, ox->band());
+    session.body().setYaw(granadad::sim::kFacingNorth);
+    session.body().setPitch(0);
+    session.step(granadad::sim::MoveInput{});
+    // Before a blow: he is somebody to talk to.
+    CHECK(session.interactTarget().verb == "TALK");
+    session.punch();
+    bool fighting = false;
+    for (const granadad::sim::Fighter& fighter : session.tavern().currentFight()) {
+        fighting = fighting || fighter.actorId == oxId;
+    }
+    REQUIRE(fighting);
+    // In the fight: no verb over him, and E refuses out loud.
+    CHECK(session.interactTarget().verb.empty());
+    session.interact();
+    CHECK_FALSE(session.talking());
+    CHECK(session.lastMessage() == "NOT WHILE THEY ARE SWINGING AT YOU.");
 }

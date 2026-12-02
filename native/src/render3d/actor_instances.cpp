@@ -445,9 +445,108 @@ void putActorFigures(SceneDescription& scene, const std::vector<ActorInstance>& 
     for (const ActorInstance& body : actors) {
         if (isFigureMeshId(body.instance.meshId)) {
             const ActorLook look = ActorLook::fromKey(body.lookKey);
-            putFigure(scene, look, isFarFigureMeshId(body.instance.meshId));
+            const bool far = isFarFigureMeshId(body.instance.meshId);
+            putFigure(scene, look, far);
+            // PHASE 9: what the body wears over its clothes, only where it
+            // wears anything -- a bare crowd puts exactly the meshes it did.
+            if (body.gearKey != 0U) {
+                putFigureKit(scene, look, GearLook::fromKey(body.gearKey), far);
+            }
         }
     }
+}
+
+void dressInGear(ActorInstance& body, const ActorLook& look, const GearLook& gear, bool far) {
+    const ActorLook dressed = dressedLook(look, gear);
+    body.lookKey = dressed.key();
+    body.gearKey = gear.key();
+    body.instance.meshId = far ? figureFarMeshId(dressed) : figureMeshId(dressed);
+}
+
+bool playerFigureSpot(const sim::TileQuery& tiles, const render::Camera& eye, std::int32_t band, float& px,
+                      float& py) {
+    // The --sheet rows' own frame: forward is (sin yaw, -cos yaw) in tiles,
+    // right is (cos yaw, sin yaw).
+    const float fx = std::sin(eye.yaw);
+    const float fy = -std::cos(eye.yaw);
+    const float rx = std::cos(eye.yaw);
+    const float ry = std::sin(eye.yaw);
+    const auto tileOf = [](float v) { return static_cast<std::int32_t>(std::floor(v)); };
+    const std::int32_t eyeX = tileOf(eye.x);
+    const std::int32_t eyeY = tileOf(eye.y);
+    // Never nearer than about three tiles: at the default ninety-degree view
+    // and the eye's height, nearer puts the boots under the frame.
+    constexpr float kDepths[] = {kPlayerFigureDistance, 4.0F, 4.4F, 3.2F};
+    constexpr float kSides[] = {0.0F, -1.0F, 1.0F};
+    for (const float side : kSides) {
+        for (const float depth : kDepths) {
+            const float wx = eye.x + fx * depth + rx * side;
+            const float wy = eye.y + fy * depth + ry * side;
+            const std::int32_t x = tileOf(wx);
+            const std::int32_t y = tileOf(wy);
+            if ((x == eyeX && y == eyeY) || !tiles.inBounds(x, y, band) || !tiles.standable(x, y, band) ||
+                !tiles.lineOfSight(eyeX, eyeY, x, y, band)) {
+                continue;
+            }
+            // On the ray itself (inside the standable tile), so the framing is
+            // the distance asked for and not a tile-centre rounding of it.
+            px = wx;
+            py = wy;
+            return true;
+        }
+    }
+    return false;
+}
+
+void clearSheetStage(std::vector<ActorInstance>& actors, const render::Camera& eye, float px, float py) {
+    const float lx = px - eye.x;
+    const float ly = py - eye.y;
+    const float reach = std::sqrt(lx * lx + ly * ly);
+    const auto crowded = [&](const ActorInstance& body) {
+        // Scene x is east, z is south: the tile plane's own (x, y).
+        const float bx = body.instance.position.x;
+        const float by = body.instance.position.z;
+        const float fx = bx - px;
+        const float fy = by - py;
+        if (fx * fx + fy * fy < kStageFigureClear * kStageFigureClear) {
+            return true;
+        }
+        const float ex = bx - eye.x;
+        const float ey = by - eye.y;
+        if (ex * ex + ey * ey < kStageEyeClear * kStageEyeClear) {
+            return true;
+        }
+        if (reach > 0.01F) {
+            const float along = (ex * lx + ey * ly) / reach;
+            const float across = std::fabs(ex * ly - ey * lx) / reach;
+            if (along > 0.0F && along < reach && across < kStageLane) {
+                return true;
+            }
+        }
+        return false;
+    };
+    actors.erase(std::remove_if(actors.begin(), actors.end(), crowded), actors.end());
+}
+
+ActorInstance playerFigureInstance(const render::Camera& eye, float px, float py, float surfaceY,
+                                   const GearLook& gear, float orbitDegrees) {
+    ActorInstance body;
+    body.rig = kActorRigProcedural;
+    body.instance.position = toScene(px, py, surfaceY);
+    // Facing the eye -- the yaw whose forward (sin, -cos) runs to it -- and
+    // turned to its own right by the three-quarter, the shield arm forward.
+    // An orbit of the eye round him is the figure turned back by as much.
+    body.instance.yaw = std::atan2(eye.x - px, -(eye.y - py)) + kPlayerFigureThreeQuarter -
+                        orbitDegrees * (3.14159265F / 180.0F);
+    body.instance.scale = actorInstanceScale(sim::WardType::Sailor);
+    body.instance.tint = Rgba8{255, 255, 255, 255};
+    dressInGear(body, playerFigureLook(), gear, false);
+    body.skinned = true;
+    body.clip = ActorClip::Idle;
+    // Standing as a man stands with what he carries (figure.hpp, the armed
+    // stance); bare-handed, the frame is the plain 30 it always was.
+    body.clipFrame = figureStanceFrame(30U, figureStanceOf(gear));
+    return body;
 }
 
 void putActorRigs(SceneDescription& scene) {
@@ -460,6 +559,107 @@ void putActorRigs(SceneDescription& scene) {
     }
 }
 
+namespace {
+
+/// PHASE 9 ROUND 3, THE GEAR STAGE (SessionConfig::clearStage): the crowd
+/// held off the lens of a composed gear frame -- clearSheetStage's own
+/// eye-and-lane test, for a frame with no figure in it. Nobody within
+/// kGearStageEyeClear of the eye (at three tiles a body still fills a third
+/// of the ninety-degree frame and stands over the hands), and nobody ahead
+/// of it within kStageLane of the look, short of `laneLength` -- the man on
+/// the crosshair, or kGearStageLaneDefault of near street when there is none.
+constexpr float kGearStageEyeClear = 3.0F;
+constexpr float kGearStageLaneDefault = 4.4F;
+/// The frame-edge test's reach and a body's half-breadth with its arms, in
+/// tiles.
+constexpr float kGearStageEdgeNear = 7.0F;
+constexpr float kGearStageShoulder = 0.45F;
+
+/// What the frame is of: the Gull's body nearest down the look within
+/// kGearStageSubjectAcross of its line (the man on the crosshair -- the sim's
+/// own sightline is the swing's and private to it, so the eye's line is read
+/// here, render-side) and everybody in the fight -- never culled -- and how
+/// far down the look the lane runs before it reaches him.
+constexpr float kGearStageSubjectAcross = 0.6F;
+/// A fight's reach and a stride: further down the look nobody is the frame's
+/// subject, and the lane keeps its default length.
+constexpr float kGearStageSubjectAlong = 3.0F;
+
+struct GearStage {
+    bool on = false;
+    std::vector<std::int32_t> keep;
+    float laneLength = kGearStageLaneDefault;
+};
+
+[[nodiscard]] GearStage gearStageOf(const render::Session& session, const render::Camera& view) {
+    GearStage stage;
+    stage.on = session.config().clearStage;
+    if (!stage.on) {
+        return stage;
+    }
+    const sim::Tavern& tavern = session.tavern();
+    for (const sim::Fighter& fighter : tavern.currentFight()) {
+        stage.keep.push_back(fighter.actorId);
+    }
+    const float fx = std::sin(view.yaw);
+    const float fy = -std::cos(view.yaw);
+    float nearest = -1.0F;
+    std::int32_t subject = -1;
+    for (const sim::Actor& actor : tavern.actors()) {
+        if (!actor.present()) {
+            continue;
+        }
+        const float ex = static_cast<float>(actor.x()) / 256.0F - view.x;
+        const float ey = static_cast<float>(actor.y()) / 256.0F - view.y;
+        const float along = ex * fx + ey * fy;
+        const float across = std::fabs(ex * fy - ey * fx);
+        if (along > 0.0F && along < kGearStageSubjectAlong && across < kGearStageSubjectAcross &&
+            (subject < 0 || along < nearest)) {
+            nearest = along;
+            subject = actor.id();
+        }
+    }
+    if (subject >= 0) {
+        stage.keep.push_back(subject);
+        // Stopped half a tile short of him, so his own shoulders are not
+        // the lane's.
+        stage.laneLength = std::max(0.0F, nearest - 0.5F);
+    }
+    return stage;
+}
+
+[[nodiscard]] bool offGearStage(const GearStage& stage, const render::Camera& eye, float px,
+                                float py) noexcept {
+    if (!stage.on) {
+        return false;
+    }
+    const float ex = px - eye.x;
+    const float ey = py - eye.y;
+    if (ex * ex + ey * ey < kGearStageEyeClear * kGearStageEyeClear) {
+        return true;
+    }
+    // Forward is (sin yaw, -cos yaw) in tiles, playerFigureSpot's frame.
+    const float fx = std::sin(eye.yaw);
+    const float fy = -std::cos(eye.yaw);
+    const float along = ex * fx + ey * fy;
+    const float across = std::fabs(ex * fy - ey * fx);
+    if (along > 0.0F && along < stage.laneLength && across < kStageLane) {
+        return true;
+    }
+    // CUT BY THE FRAME'S SIDE: a near body whose shoulders straddle the
+    // view's left or right edge (hfovTan, the half-width at a tile out)
+    // reads as half a person at the border -- the taproom frame's sleeve
+    // and skirt at the right edge. Inside kGearStageEdgeNear only; further
+    // out a body at the edge is small enough to be the room.
+    if (along > 0.0F && along < kGearStageEdgeNear) {
+        const float edge = along * eye.hfovTan;
+        return across + kGearStageShoulder > edge && across - kGearStageShoulder < edge;
+    }
+    return false;
+}
+
+}  // namespace
+
 std::vector<ActorInstance> actorInstances(const render::Session& session,
                                           const render::Camera& view,
                                           const ActorSceneParams& params) {
@@ -470,6 +670,8 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
     const render::LampGlow& glow = session.glow();
     static const std::vector<render::Lamp> kNoLive;
     const std::int64_t stepCount = session.body().stepCount();
+    // PHASE 9 ROUND 3: a composed gear frame's stage (offGearStage).
+    const GearStage stage = gearStageOf(session, view);
 
     // --- the ward ----------------------------------------------------------
     //
@@ -503,7 +705,7 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         // check either way -- the nudge moves nothing by more than
         // kPersonalSpaceTiles, negligible against params.maxDistance.
         const float distance = planarDistance(view, px, py);
-        if (distance > params.maxDistance) {
+        if (distance > params.maxDistance || offGearStage(stage, view, px, py)) {
             continue;
         }
         personalSpaceNudge(actor.id, actor.x, actor.y, actor.band, people.actors(), px, py);
@@ -547,6 +749,10 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         if (distance > params.maxDistance) {
             continue;
         }
+        if (offGearStage(stage, view, px, py) &&
+            std::find(stage.keep.begin(), stage.keep.end(), actor.id()) == stage.keep.end()) {
+            continue;
+        }
         const sim::WardType type = render::figureForRole(actor.role(), actor.id());
         ActorInstance body;
         // The Gull's roster: named, so the name's say first, the id draw
@@ -577,6 +783,44 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         body.skinned = distance <= params.skinDistance;
         if (!body.skinned && isFigureMeshId(body.instance.meshId)) {
             body.instance.meshId = figureFarMeshId(ActorLook::fromKey(body.lookKey));
+        }
+        // PHASE 9: what the Gull's own hold is in the hand -- the bouncer's
+        // cudgel, the nemesis's knife -- through the same kit the player's
+        // figure wears. The sim's Weapon byte, read, never written.
+        if (isFigureMeshId(body.instance.meshId)) {
+            GearLook held;
+            held.prop = gearPropOfWeapon(actor.weapon());
+            if (held.key() != 0U) {
+                body.gearKey = held.key();
+                // And stands, walks and talks holding it, as the player's
+                // own figure does.
+                body.clipFrame = figureStanceFrame(body.clipFrame, figureStanceOf(held));
+                // In a fight, his blow is drawn where the SIM's swing is:
+                // the tell is the club drawn back and coming over, the landing
+                // the strike, then the follow-through and the cock -- never a
+                // clock's loop that can stand him idle on the step he swings.
+                // (A bouncer squaring up keeps his Warning activity through
+                // the tell when his man is in reach -- tavern.cpp only marks a
+                // closing brawler Brawling -- so the fight is read off the
+                // fight's own roster and the tell, not the activity alone.)
+                bool swinging = actor.npcWindup() > 0 || actor.activity() == sim::Activity::Brawling ||
+                                actor.activity() == sim::Activity::Ejecting;
+                if (!swinging) {
+                    for (const sim::Fighter& fighter : session.tavern().currentFight()) {
+                        swinging = swinging || fighter.actorId == actor.id();
+                    }
+                }
+                if (figureStanceOf(held).grip == FigureGrip::OneHand && swinging &&
+                    body.clip != ActorClip::Recover && body.clip != ActorClip::Death) {
+                    const std::int32_t tell =
+                        actor.npcWindupHard() ? sim::kNpcHardWindupSteps : sim::kNpcWindupSteps;
+                    const std::int32_t since =
+                        (sim::kNpcSwingIntervalSteps - sim::kNpcWindupSteps) - actor.npcSwingTimer();
+                    body.clip = ActorClip::PunchRight;
+                    body.clipFrame = figureStanceFrame(figureArmedBlowFrame(actor.npcWindup(), tell, since),
+                                                       figureStanceOf(held));
+                }
+            }
         }
         out.push_back(body);
     }

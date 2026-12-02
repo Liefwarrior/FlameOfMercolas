@@ -52,27 +52,6 @@
         { "name": "cast",         "clip": "Assets/Malbers Animations/Common/Human Anims/Weapons/Spell_1H/H_1HSpell_Blast_Loop.fbx",    "clipName": "H_1HSpell_Blast_Loop" },
         { "name": "hit",          "clip": "Assets/Malbers Animations/Common/Human Anims/Hit/H_Hit_Front.fbx",                          "clipName": "H_Hit_Front" }
       ]
-    },
-    {
-      "name": "viewmodel_sword", "role": "viewmodel",
-      "rigPrefab": "Assets/Synty/PolygonFantasyHeroCharacters/Prefabs/Characters_Presets/Chr_FantasyHero_Preset_1.prefab",
-      "avatarModel": "Assets/Synty/PolygonFantasyHeroCharacters/Models/FixedScale/ModularCharacters.fbx",
-      "keepRenderers": ["ArmUpper", "ArmLower", "Hand", "ShoulderAttach", "ElbowAttach"],
-      "weapon": {
-        "prefab": "Assets/Synty/PolygonFantasyHeroCharacters/Prefabs/Weapons/SM_Wep_Sword_01.prefab",
-        "bone": "RightHand", "boneNameFallback": "Hand_R",
-        "localPos": [0, 0, 0], "localEuler": [0, 0, 0], "localScale": 1
-      },
-      "clipOverrides": [
-        { "name": "idle",         "clip": "Assets/Malbers Animations/Common/Human Anims/Idle/Idle_Combat.fbx",                                          "clipName": "Idle_Combat" },
-        { "name": "charging",     "clip": "Assets/Malbers Animations/Common/Human Anims/Weapons/Sword_OneHand/Human_SwordOneHand_Right.fbx",            "clipName": "Human_SwordOneHand_Right_Charge" },
-        { "name": "charged_hard", "clip": "Assets/Malbers Animations/Common/Human Anims/Weapons/Sword_OneHand/Human_SwordOneHand_Right.fbx",            "clipName": "Human_SwordOneHand_Right_Charge" },
-        { "name": "swing_light",  "clip": "Assets/Malbers Animations/Common/Human Anims/Weapons/Sword_OneHand/Human_SwordOneHand_Right.fbx",            "clipName": "Human_SwordOneHand_Right" },
-        { "name": "swing_hard",   "clip": "Assets/Malbers Animations/Common/Human Anims/Weapons/Sword_OneHand/Human_SwordOneHand_SwipeUp.fbx",          "clipName": "Human_SwordOneHand_SwipeUp" },
-        { "name": "block",        "clip": "Assets/Malbers Animations/Common/Human Anims/Block/H_Block_Axe.fbx",                                         "clipName": "H_Block_Axe" },
-        { "name": "cast",         "clip": "Assets/Malbers Animations/Common/Human Anims/Weapons/Spell_1H/H_1HSpell_Blast_Loop.fbx",                     "clipName": "H_1HSpell_Blast_Loop" },
-        { "name": "hit",          "clip": "Assets/Malbers Animations/Common/Human Anims/Hit/H_Hit_Front.fbx",                                           "clipName": "H_Hit_Front" }
-      ]
     }
   ]
 }
