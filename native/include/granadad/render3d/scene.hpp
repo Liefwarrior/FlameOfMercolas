@@ -407,6 +407,11 @@ struct StaticPieceRef {
     /// metres. A squared shaft is its own loaded model; the same file may
     /// dress another row as it comes.
     float squareHalf = 0.0F;
+    /// PHASE 9 ROUND 4: whether the piece draws into the sun's shadow map.
+    /// True for every piece but a set-dressing row that says otherwise
+    /// (the armourer's pitch's awning: at nine its shadow ran three tiles
+    /// north-west across the piers crossing, a frame pinned byte for byte).
+    bool castsShadow = true;
 };
 
 /// S LANE. ONE SYNTY BUILDING PIECE, PLACED: a wall segment on a wall tile's

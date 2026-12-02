@@ -29,6 +29,8 @@ constexpr std::string_view kHeavySet[] = {"iron_pot", "brigandine", "gauntlets",
 /// lighter of the two, because the line carries the maul at the same time
 /// and the load is the load), and the iron it takes Ox's blow on.
 constexpr std::string_view kTwoHander = "maul";
+/// The light set's piece the line's first take is photographed on.
+constexpr std::string_view kFirstTake = "cutlass";
 constexpr std::string_view kShield = "buckler";
 constexpr std::string_view kHelmet = "iron_pot";
 /// Every piece the whole line takes, for the hour the takes happen at.
@@ -203,6 +205,46 @@ void walkToGear(Session& session, std::int32_t tileX, std::int32_t tileY) {
         }
         const int pitches[2] = {underfoot ? -85 : -50, underfoot ? -85 : -60};
         for (const int pitch : pitches) {
+            session.body().setPitch(sim::angle_from_degrees(pitch));
+            aim = session.interactTarget();
+            if (aim.verb == "TAKE" && aim.subject == name) {
+                return true;
+            }
+        }
+        lookLevel(session);
+    }
+    return false;
+}
+
+/// PHASE 9 ROUND 4: THE FIRST TAKE IS SHOT AT A STANDING EYE, from the take's
+/// full reach (two tiles, kReachQ8 Manhattan) on the street side of the
+/// pitch, facing back across it to the awning -- so the frame is the
+/// armourer's pitch with the prompt on a thing, and not the cobbles under
+/// one from a tile off. Each stance a reach away is tried, the body set on
+/// its tile's centre and turned to the thing, the eye let down from 27
+/// degrees three at a time until the reticle names it (27 puts the reticle
+/// just over the thing a reach away, the awning's roof still in frame).
+/// False when no stance does; the caller falls back to aimAtStand's close
+/// look.
+[[nodiscard]] bool aimFromReach(Session& session, const sim::GroundItem& stand,
+                                const std::string& name, Session::InteractTarget& aim) {
+    // South first (the street side, looking north under the awning), then
+    // the diagonals a reach away, then east and west.
+    constexpr std::int32_t kStances[6][2] = {{0, 2}, {-1, 1}, {1, 1}, {0, 1}, {2, 0}, {-2, 0}};
+    for (const auto& at : kStances) {
+        const std::int32_t sx = stand.x + at[0];
+        const std::int32_t sy = stand.y + at[1];
+        if (!session.tiles().standable(sx, sy, stand.band)) {
+            continue;
+        }
+        walkToGear(session, sx, sy);
+        session.closeConversation();
+        if (session.body().tileX() != sx || session.body().tileY() != sy) {
+            continue;
+        }
+        session.placeBodyAt(sx, sy, stand.band);
+        facePlayerAndSync(session, sim::q8_tile_centre(stand.x), sim::q8_tile_centre(stand.y));
+        for (int pitch = -27; pitch >= -45; pitch -= 3) {
             session.body().setPitch(sim::angle_from_degrees(pitch));
             aim = session.interactTarget();
             if (aim.verb == "TAKE" && aim.subject == name) {
@@ -860,10 +902,20 @@ std::string gearWornIds(const Session& session) {
     }
 
     // 1. TAKE. The first piece by the crosshair, the prompt read before the
-    // press; then the rest of the light set.
+    // press; then the rest of the light set. PHASE 9 ROUND 4: the first is
+    // the cutlass (kFirstTake), on the pitch's middle row under the awning,
+    // read from a reach away on the street side (aimFromReach) -- the frame
+    // is the pitch at a standing eye with the blade under the prompt.
     enterTakeHour(session, kLineSet);
     Session::InteractTarget aim;
-    const bool prompted = aimAtGear(session, kLightSet[0], aim);
+    bool prompted = false;
+    if (const std::int32_t at = standFor(session, kFirstTake); at >= 0) {
+        const sim::GroundItem stand = tavern.groundItems()[static_cast<std::size_t>(at)];
+        prompted = aimFromReach(session, stand, nameOf(session, kFirstTake), aim);
+    }
+    if (!prompted) {
+        prompted = aimAtGear(session, kFirstTake, aim);
+    }
     noteAim("take", aim);
     if (ending == "take") {
         beat(landed, prompted, "take");
@@ -873,9 +925,9 @@ std::string gearWornIds(const Session& session) {
         session.interact();
     }
     lookLevel(session);
-    bool took = carriedGear(session, kLightSet[0]);
-    for (std::size_t i = 1; i < std::size(kLightSet); ++i) {
-        took = takeGear(session, kLightSet[i], {}) && took;
+    bool took = carriedGear(session, kFirstTake);
+    for (const std::string_view id : kLightSet) {
+        took = takeGear(session, id, {}) && took;
     }
     beat(landed, prompted && took, "take");  // 1
 

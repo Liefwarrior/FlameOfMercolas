@@ -732,3 +732,34 @@ TEST_CASE("the --sheet=gear stage is cleared of the crowd round the figure, roun
         }
     }
 }
+
+
+TEST_CASE("an armed man's blow is drawn where the sim's swing is: the tell winds the club back, never across his face") {
+    // The tell's first step is the cock; half through it the club is drawn
+    // back; its last stretch comes over the top; the landing is the strike;
+    // the follow-through runs back to the cock, which holds between blows.
+    CHECK(figureArmedBlowFrame(18, 18, 0) == 0U);
+    const std::uint32_t mid = figureArmedBlowFrame(9, 18, 0);
+    CHECK(mid > 4U);
+    CHECK(mid <= 12U);
+    CHECK(figureArmedBlowFrame(1, 18, 0) >= 12U);
+    CHECK(figureArmedBlowFrame(1, 30, 0) >= 12U);
+    CHECK(figureArmedBlowFrame(0, 18, 0) == 17U);
+    CHECK(figureArmedBlowFrame(0, 18, 200) == 0U);
+    // Posed: Ox's build in a cudgel's stance, through the whole tell the
+    // club hand is up and OUT by the right shoulder -- not in front of the
+    // face, not hanging at the hip.
+    const ActorLook ox = actorLookFor(sim::WardType::MilitiaWatch, 7, false);
+    GearLook club;
+    club.prop = GearProp::Cudgel;
+    const auto joints = figureRestJoints(ox);
+    for (std::int32_t left = 18; left >= 1; --left) {
+        INFO("tell left " << left);
+        const FigurePose pose = evaluateFigurePose(
+            joints.data(), ActorClip::PunchRight,
+            figureStanceFrame(figureArmedBlowFrame(left, 18, 0), figureStanceOf(club)));
+        const Vec3 wrist = pose.joint[static_cast<std::size_t>(FigureBone::HandR)];
+        CHECK(wrist.y > 1.40F);
+        CHECK(wrist.x > 0.12F);
+    }
+}

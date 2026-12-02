@@ -467,6 +467,11 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
             h.mixF32(piece.glassU1);
             h.mixF32(piece.glassV0);
             h.mixF32(piece.glassV1);
+            // A piece that casts no shadow says so; every other ref hashes
+            // exactly as it did before the flag existed.
+            if (!piece.castsShadow) {
+                h.mixU64(0x4E4F534841444F57ULL);  // "NOSHADOW"
+            }
             // And the trim, where there is one: a ref without one hashes
             // exactly as it did before the trim existed.
             if (piece.cutsTrim()) {

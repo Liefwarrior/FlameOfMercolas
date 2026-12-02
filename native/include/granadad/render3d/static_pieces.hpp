@@ -357,6 +357,9 @@ enum class WallClass : std::uint8_t {
 struct PieceSpec {
     PieceRole role = PieceRole::None;
     std::uint8_t variant = 0;
+    /// PHASE 9 ROUND 4: false keeps the piece out of the sun's shadow map
+    /// (an items-shaped row's `castsShadow`; see StaticPieceRef).
+    bool castsShadow = true;
     /// "<pack>/<file>" under the static model directory.
     std::string file;
     /// The piece's module along its local X, metres: what one tile-run is

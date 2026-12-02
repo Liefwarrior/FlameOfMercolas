@@ -358,6 +358,17 @@ inline constexpr std::uint32_t kFigureFrameMask = (1U << kFigureStanceShift) - 1
     return FigureStance::fromBits(frame >> kFigureStanceShift);
 }
 
+/// THE ARMED BLOW, KEPT TO THE SIM'S OWN RHYTHM. A one-hander's blow is
+/// the punch clip's loop drawn as wind-up, over, strike and follow-through
+/// (figure.cpp clubBlow); a man in a fight is posed on the frame of that loop
+/// his swing is really at, not on the clock's: `windupLeft` steps of his tell
+/// still to run out of `tellSteps` (the club drawn back, then coming over),
+/// or, the tell spent, `stepsSinceBlow` since it landed (the strike and the
+/// follow-through, then the club cocked in guard until the next tell). The
+/// frame returned is the punch clip's, without the stance bits.
+[[nodiscard]] std::uint32_t figureArmedBlowFrame(std::int32_t windupLeft, std::int32_t tellSteps,
+                                                 std::int32_t stepsSinceBlow) noexcept;
+
 /// Frames in a clip's loop (60 to the second), or in a one-shot's run.
 [[nodiscard]] std::uint32_t figureClipLength(ActorClip clip) noexcept;
 

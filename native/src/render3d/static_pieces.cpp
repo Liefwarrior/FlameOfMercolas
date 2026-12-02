@@ -4408,6 +4408,7 @@ StaticCatalogue StaticCatalogue::fromJson(std::string_view json, std::string_vie
                 }
             }
             spec.selfLit = row.value("selfLit", false);
+            spec.castsShadow = row.value("castsShadow", true);
             spec.tint = tintFromJson(row.contains("tint") ? row["tint"] : nlohmann::json(), Rgba8{});
             out.pieces_.push_back(std::move(spec));
             out.itemIds_.push_back(id);
@@ -4609,6 +4610,7 @@ std::vector<StaticPieceRef> StaticCatalogue::pieceRefs() const {
         // A squared shaft's half section, in the mesh's own metres.
         const float core = spec.core > 0.0F ? spec.core : spec.width;
         ref.squareHalf = spec.square ? 0.5F * core : 0.0F;
+        ref.castsShadow = spec.castsShadow;
         refs.push_back(std::move(ref));
     }
     return refs;

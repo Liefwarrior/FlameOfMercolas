@@ -795,6 +795,31 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                 // And stands, walks and talks holding it, as the player's
                 // own figure does.
                 body.clipFrame = figureStanceFrame(body.clipFrame, figureStanceOf(held));
+                // In a fight, his blow is drawn where the SIM's swing is:
+                // the tell is the club drawn back and coming over, the landing
+                // the strike, then the follow-through and the cock -- never a
+                // clock's loop that can stand him idle on the step he swings.
+                // (A bouncer squaring up keeps his Warning activity through
+                // the tell when his man is in reach -- tavern.cpp only marks a
+                // closing brawler Brawling -- so the fight is read off the
+                // fight's own roster and the tell, not the activity alone.)
+                bool swinging = actor.npcWindup() > 0 || actor.activity() == sim::Activity::Brawling ||
+                                actor.activity() == sim::Activity::Ejecting;
+                if (!swinging) {
+                    for (const sim::Fighter& fighter : session.tavern().currentFight()) {
+                        swinging = swinging || fighter.actorId == actor.id();
+                    }
+                }
+                if (figureStanceOf(held).grip == FigureGrip::OneHand && swinging &&
+                    body.clip != ActorClip::Recover && body.clip != ActorClip::Death) {
+                    const std::int32_t tell =
+                        actor.npcWindupHard() ? sim::kNpcHardWindupSteps : sim::kNpcWindupSteps;
+                    const std::int32_t since =
+                        (sim::kNpcSwingIntervalSteps - sim::kNpcWindupSteps) - actor.npcSwingTimer();
+                    body.clip = ActorClip::PunchRight;
+                    body.clipFrame = figureStanceFrame(figureArmedBlowFrame(actor.npcWindup(), tell, since),
+                                                       figureStanceOf(held));
+                }
             }
         }
         out.push_back(body);

@@ -4,7 +4,8 @@
     "Same shape as those tables. The weapons and the shields are the licensed packs' own SM_Wep files laid down by a pitch: a quarter turn the positive way stands an axe or a hammer on the face of its head, the negative way lays the boarding axe on its back with the blade up, and a shield lies flat on its rim. The hatchet is the cleaver head, the maul the long war hammer, the boarding axe the bearded axe the viewmodel holds.",
     "The armour has no file of its own in any pack, so it is what the coat, the hood and the boots already are: a sack at a hand's size and a tint, the gambeson a rolled quilt, the iron pot the camp pot it is named for.",
     "Every row's lift puts its lowest point on the boards; the drawn span (lift + the turned mesh at its scale) is what items_gear.json's drawnCm says, pinned against the meshes by test_kit_page.",
-    "PHASE 9 ROUND 3: the pitch is a PLACE. dressingPieces are Item-shaped rows (pack, file, lift, pitchDegrees, yawOffsetDegrees, scale, tint) read after every gear row under 'dress:<name>', so no item's variant moves and no registry id can name one; dressing stands them at authored points (x, y in tiles, fractional; band; yawDegrees), placed after every tile rule by placeStaticPieces. Render-only: the sim never reads either, and the stands' own tiles (items_gear.json, hashed) do not move. The iron pot lies as the conical camp pot in iron (a helmet's crown, not a cauldron's mouth), the brigandine as a riveted cloth laid flat, and the two shields are not rows here at all: the stands draw the hand's own procedural shield (ground_items.cpp putGroundShields, viewmodel.cpp buildViewmodelShield) laid face up -- the planked round with its iron rim and domed boss, the all-iron buckler -- so the shield on the ground is the shield on the arm."
+    "PHASE 9 ROUND 3: the pitch is a PLACE. dressingPieces are Item-shaped rows (pack, file, lift, pitchDegrees, yawOffsetDegrees, scale, tint) read after every gear row under 'dress:<name>', so no item's variant moves and no registry id can name one; dressing stands them at authored points (x, y in tiles, fractional; band; yawDegrees), placed after every tile rule by placeStaticPieces. Render-only: the sim never reads either, and the stands' own tiles (items_gear.json, hashed) do not move. The iron pot lies as the conical camp pot in iron (a helmet's crown, not a cauldron's mouth), the brigandine as a riveted cloth laid flat, and the two shields are not rows here at all: the stands draw the hand's own procedural shield (ground_items.cpp putGroundShields, viewmodel.cpp buildViewmodelShield) laid face up -- the planked round with its iron rim and domed boss, the all-iron buckler -- so the shield on the ground is the shield on the arm.",
+    "PHASE 9 ROUND 4: nothing of the dressing stands in the piers crossing's lane (x 156, y 56-61: --threshold=piers walks it and lands at 156,57); the crates moved east of the chest, the sign's post to the pitch's east end with the board hung back over it, and the ornate anvil is gone (no pack holds a plain smith's anvil). The awning casts no sun shadow (castsShadow false): at nine its shade fell three tiles north-west across the piers crossing's landing frame, which is pinned byte for byte."
   ],
   "items": {
     "hatchet": {
@@ -82,7 +83,9 @@
     "awning": {
       "pack": "PolygonKnights",
       "file": "SM_Bld_Leanto_01.gltf",
-      "maxDistance": 64
+      "maxDistance": 64,
+      "scale": 0.85,
+      "castsShadow": false
     },
     "crates": {
       "pack": "PolygonDungeonRealms",
@@ -95,13 +98,6 @@
       "file": "SM_Prop_Camp_Chest_01.gltf",
       "lift": 0.01,
       "scale": 0.8,
-      "maxDistance": 40
-    },
-    "anvil": {
-      "pack": "PolygonDungeonRealms",
-      "file": "SM_Prop_Anvil_01.gltf",
-      "scale": 0.7,
-      "tint": [150, 150, 156],
       "maxDistance": 40
     },
     "pole": {
@@ -120,11 +116,10 @@
     }
   },
   "dressing": [
-    { "piece": "awning", "x": 159.5, "y": 57.2, "band": 19, "yawDegrees": 0 },
-    { "piece": "crates", "x": 156.4, "y": 57.4, "band": 19, "yawDegrees": 0 },
+    { "piece": "awning", "x": 159.4, "y": 57.5, "band": 19, "yawDegrees": 0 },
+    { "piece": "crates", "x": 163.4, "y": 57.6, "band": 19, "yawDegrees": 90 },
     { "piece": "chest", "x": 162.4, "y": 58.2, "band": 19, "yawDegrees": 270 },
-    { "piece": "anvil", "x": 162.4, "y": 60.0, "band": 19, "yawDegrees": 90 },
-    { "piece": "pole", "x": 156.3, "y": 60.7, "band": 19, "yawDegrees": 0 },
-    { "piece": "sign", "x": 156.3, "y": 60.7, "band": 19, "yawDegrees": 0 }
+    { "piece": "pole", "x": 162.7, "y": 60.6, "band": 19, "yawDegrees": 0 },
+    { "piece": "sign", "x": 162.7, "y": 60.6, "band": 19, "yawDegrees": 180 }
   ]
 }

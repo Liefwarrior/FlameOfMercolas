@@ -1895,3 +1895,27 @@ TEST_CASE("PHASE 9: the pack's digits count only the rows a digit reaches -- HAN
     CHECK(second.rows[15].key == "2");  // PICKS
     CHECK(second.rows[1].key.empty());
 }
+
+TEST_CASE("PHASE 9 ROUND 4: the armourer's pitch's dressing stands clear of the piers crossing's lane") {
+    // --threshold=piers walks (156,60) north to (156,57) and photographs the
+    // finger piers from there (threshold_petition.cpp, kThresholds). Round 4
+    // stood a crate stack on (156,57): the camera was inside it and the
+    // frame lost the boats and the cranes to an untextured box. Nothing of
+    // the set dressing comes within a tile and a fifth of that lane.
+    namespace render3d = granadad::render3d;
+    const render3d::StaticCatalogue catalogue =
+        render3d::StaticCatalogue::load(render3d::staticCataloguePath(content::contentDir()));
+    REQUIRE_FALSE(catalogue.dressing().empty());
+    constexpr float kLaneX = 156.5F;
+    constexpr float kLaneY0 = 56.5F;
+    constexpr float kLaneY1 = 60.5F;
+    for (const render3d::DressingPlacement& at : catalogue.dressing()) {
+        INFO("dressing ", at.piece);
+        CHECK(catalogue.itemPiece(at.piece) != nullptr);
+        const float ny = std::clamp(at.y, kLaneY0, kLaneY1);
+        const float dx = at.x - kLaneX;
+        const float dy = at.y - ny;
+        const float clear = std::sqrt(dx * dx + dy * dy);
+        CHECK(clear >= 1.2F);
+    }
+}

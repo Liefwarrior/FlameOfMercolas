@@ -2181,6 +2181,25 @@ FigurePose evaluateFigurePose(const Vec3* restJoints, ActorClip clip, std::uint3
     return forward(restJoints, a);
 }
 
+std::uint32_t figureArmedBlowFrame(std::int32_t windupLeft, std::int32_t tellSteps,
+                                   std::int32_t stepsSinceBlow) noexcept {
+    // The loop's keys (clubBlow): the cock at 0, wound back by 0.30, over
+    // the top at 0.36, the strike at 0.42, followed through by 0.55, back to
+    // the cock at 1.
+    constexpr std::int32_t kFollowSteps = 26;
+    float t = 0.0F;
+    if (windupLeft > 0 && tellSteps > 0) {
+        const float p = 1.0F - static_cast<float>(std::min(windupLeft, tellSteps)) / static_cast<float>(tellSteps);
+        // Most of the tell drawing back; its last stretch coming over.
+        t = p < 0.7F ? 0.30F * p / 0.7F : 0.30F + 0.10F * (p - 0.7F) / 0.3F;
+    } else if (stepsSinceBlow >= 0 && stepsSinceBlow < kFollowSteps) {
+        t = 0.42F + 0.58F * static_cast<float>(stepsSinceBlow) / static_cast<float>(kFollowSteps);
+    }
+    const std::uint32_t length = figureClipLength(ActorClip::PunchRight);
+    const auto frame = static_cast<std::uint32_t>(t * static_cast<float>(length) + 0.5F);
+    return std::min(frame, length - 1U);
+}
+
 FigurePose figureRestPose(const Vec3* restJoints) noexcept { return forward(restJoints, Angles{}); }
 
 void skinFigure(const float* restPositions, const float* restNormals, const std::uint8_t* bones,
