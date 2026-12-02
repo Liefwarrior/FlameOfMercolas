@@ -37,6 +37,7 @@
 #include "granadad/render/controls.hpp"
 #include "granadad/render/creation_page.hpp"
 #include "granadad/render/dialogue_view.hpp"
+#include "granadad/render/trade_view.hpp"
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/hearing_page.hpp"
 #include "granadad/render/hud.hpp"
@@ -2162,6 +2163,16 @@ public:
     /// Everything the surface draws. Empty and closed when nobody is talking.
     [[nodiscard]] DialogueViewState dialogueView() const;
 
+    // --- Phase 10: two-column trade page ------------------------------------
+    [[nodiscard]] bool tradeOpen() const noexcept { return tradeOpen_ && talking(); }
+    [[nodiscard]] TradeViewState tradeView() const;
+    void openTrade(int column = 0);
+    void closeTrade();
+    void tradeSwapColumn();
+    void tradeMoveCursor(int delta);
+    bool tradeCommit();
+    bool tradeOpenHaggle();
+
     /// UI-EA-SPEC 1.7 (LANE PAGES, strip->card): true while one of the four
     /// pause-stack strips (pause, wait, options, grimoire) is up -- the family
     /// that now draws as ONE composed card (drawCreationPage's own generic
@@ -2584,6 +2595,18 @@ private:
     /// itself lives in the simulation; this is only which keyboard mode the
     /// client is in.
     bool forgeOpen_ = false;
+    /// Phase 10: two-column trade page state (render-only UI cursor/totals;
+    /// stock, Kit and purses live in the sim and are hashed there).
+    bool tradeOpen_ = false;
+    int tradeColumn_ = 0;
+    int tradeLeftCursor_ = 0;
+    int tradeRightCursor_ = 0;
+    std::int32_t tradeBoughtCount_ = 0;
+    std::int32_t tradeSpentCoin_ = 0;
+    std::int32_t tradeSoldCount_ = 0;
+    std::int32_t tradeEarnedCoin_ = 0;
+    std::string tradeStatusLine_;
+    bool tradeStatusError_ = false;
     /// What the last roof move did, for the HUD and for the tests.
     std::string roofMove_;
     /// The leap that is in the air, and whether one is. Settled by step() on
@@ -4413,6 +4436,9 @@ struct ShopLineResult {
     /// What the counters said, last.
     std::string boughtLine;
     std::string soldLine;
+    /// Phase 10: refused sale (--shop=refused: stolen item at warrant heat).
+    bool refused = false;
+    std::string refusedLine;
 };
 
 /// TIME-AND-TENURE BUILD. What a `--petition` run actually did, so a case can

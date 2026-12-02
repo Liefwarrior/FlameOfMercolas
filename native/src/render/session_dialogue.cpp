@@ -104,32 +104,47 @@ bool Session::wardAtCounter(const sim::WardActor& who) const noexcept {
 }
 
 void Session::settleCounterReply(sim::Reply& reply) {
-    // SHOPS (2026-10-09). The director said who wants what for how much; the
-    // Kit's owner says whether it fits, and the keeper's own purse -- the
-    // ward's -- takes the coin or pays it.
+    // SHOPS (2026-10-09; Phase 10). The director said who wants what for how
+    // much; the Kit's owner and ShopLedger say whether it is in stock and fits,
+    // and the keeper's own purse -- the ward's -- takes the coin or pays it.
     sim::DialogueDirector& talk = tavern_->dialogue();
     const sim::WardActor* keeper = people_->byId(wardTalkId_);
     if (keeper == nullptr) {
         return;
     }
+    const std::string counterId = talk.counter().counterId;
     std::string line;
     if (reply.kind == sim::TopicKind::BuyItem) {
         const sim::ServiceResult sold =
-            tavern_->buyFromCounter(reply.itemId, reply.itemPrice, line);
+            tavern_->buyFromCounter(counterId, reply.itemId, reply.itemPrice, line);
         if (sold == sim::ServiceResult::Served) {
             people_->payCoinTo(wardTalkId_, reply.itemPrice);
+            ++tradeBoughtCount_;
+            tradeSpentCoin_ += reply.itemPrice;
         }
         reply.ok = sold == sim::ServiceResult::Served;
     } else {
-        // A pawnbroker pays out of his own purse, and a short one is short.
-        if (keeper->coin < reply.itemPrice) {
+        const std::int32_t itemIndex = tavern_->items().indexOf(reply.itemId);
+        const sim::ItemDef* item = tavern_->items().at(itemIndex);
+        const bool isStolen = itemIndex >= 0 && tavern_->kit().stolen(itemIndex) > 0;
+        const sim::SellQuote quote =
+            item != nullptr ? talk.counterSellQuoteFor(item->royals, isStolen) : sim::SellQuote{};
+        if (quote.refused()) {
+            line = quote.reason.empty() ? "I WON'T BUY THAT." : quote.reason;
+            reply.ok = false;
+        } else if (keeper->coin < reply.itemPrice) {
             line = upperAscii(people_->identity(wardTalkId_).name) + " HAS NOT GOT IT TODAY.";
             reply.ok = false;
         } else {
             const sim::ServiceResult bought =
-                tavern_->sellToCounter(reply.itemId, reply.itemPrice, line);
+                tavern_->sellToCounter(counterId, reply.itemId, reply.itemPrice, line);
             if (bought == sim::ServiceResult::Served) {
                 (void)people_->takeCoinFrom(wardTalkId_, reply.itemPrice);
+                ++tradeSoldCount_;
+                tradeEarnedCoin_ += reply.itemPrice;
+                if (quote.check == sim::SaleCheck::HeatTaxed && !quote.reason.empty()) {
+                    line += " " + quote.reason;
+                }
             }
             reply.ok = bought == sim::ServiceResult::Served;
         }
@@ -137,7 +152,9 @@ void Session::settleCounterReply(sim::Reply& reply) {
     reply.line = line;
     reply.report = true;
     reply.coinDelta = 0;
-    // The shelf and the pawn list read the Kit and the purse: rebuild them.
+    tradeStatusLine_ = line;
+    tradeStatusError_ = !reply.ok;
+    // The shelf and the pawn list read the Kit, stock and purse: rebuild them.
     talk.setPlayerCoin(tavern_->playerCoin());
     talk.setCounter(tavern_->counterViewFor(talk.speaker().notableId, wardAtCounter(*keeper)));
     talk.refreshTopics();
@@ -573,6 +590,14 @@ void Session::chooseTopic(std::size_t index) {
         // The bench opens where the simulation put it.
         forgeOpen_ = true;
     }
+    if (reply.ok && talking()) {
+        const sim::CounterView& ctr = tavern_->dialogue().counter();
+        if (reply.kind == sim::TopicKind::Wares && ctr.keeps && ctr.atCounter) {
+            openTrade(0);
+        } else if (reply.kind == sim::TopicKind::Pawn && ctr.buys && ctr.atCounter) {
+            openTrade(1);
+        }
+    }
     if (talking()) {
         const int count = static_cast<int>(tavern_->dialogue().topics().size());
         if (count > 0 && topicCursor_ >= count) {
@@ -815,7 +840,10 @@ void Session::adjustOffer(int delta) {
     if (!haggling()) {
         return;
     }
-    const int ceiling = std::max(1, tavern_->dialogue().haggle().asking());
+    const auto& h = tavern_->dialogue().haggle();
+    const int ceiling = h.terms().goods == sim::Goods::SellItem
+                            ? std::max(10, h.asking() * 2 + 10)
+                            : std::max(1, h.asking());
     haggleOffer_ = std::clamp(haggleOffer_ + delta, 0, ceiling);
 }
 
@@ -824,11 +852,25 @@ void Session::makeOffer() {
         return;
     }
     const std::string who = tavern_->dialogue().speaker().name;
-    const sim::Reply reply = tavern_->offerPrice(haggleOffer_);
+    sim::Reply reply = tavern_->offerPrice(haggleOffer_);
+    if ((reply.kind == sim::TopicKind::BuyItem || reply.kind == sim::TopicKind::SellItem) &&
+        !reply.itemId.empty()) {
+        settleCounterReply(reply);
+    } else if (tradeOpen_ && !reply.line.empty()) {
+        tradeStatusLine_ = reply.line;
+        tradeStatusError_ = false;
+    }
     if (!reply.line.empty()) {
         sayAs(who, reply.line, reply.report);
     }
-    haggleOffer_ = haggling() ? std::min(haggleOffer_, tavern_->dialogue().haggle().asking()) : 0;
+    if (haggling()) {
+        const auto& h = tavern_->dialogue().haggle();
+        haggleOffer_ = h.terms().goods == sim::Goods::SellItem
+                           ? std::max(haggleOffer_, h.asking())
+                           : std::min(haggleOffer_, h.asking());
+    } else {
+        haggleOffer_ = 0;
+    }
 }
 
 void Session::takeAskingPrice() {
@@ -836,11 +878,244 @@ void Session::takeAskingPrice() {
         return;
     }
     const std::string who = tavern_->dialogue().speaker().name;
-    const sim::Reply reply = tavern_->takeAskingPrice();
+    sim::Reply reply = tavern_->takeAskingPrice();
+    if ((reply.kind == sim::TopicKind::BuyItem || reply.kind == sim::TopicKind::SellItem) &&
+        !reply.itemId.empty()) {
+        settleCounterReply(reply);
+    } else if (tradeOpen_ && !reply.line.empty()) {
+        tradeStatusLine_ = reply.line;
+        tradeStatusError_ = false;
+    }
     if (!reply.line.empty()) {
         sayAs(who, reply.line, reply.report);
     }
     haggleOffer_ = 0;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 10: two-column trade page
+// ---------------------------------------------------------------------------
+
+void Session::openTrade(int column) {
+    if (!talking()) {
+        return;
+    }
+    const sim::CounterView& ctr = tavern_->dialogue().counter();
+    if (!ctr.keeps || !ctr.atCounter) {
+        return;
+    }
+    if (!tradeOpen_) {
+        tradeBoughtCount_ = 0;
+        tradeSpentCoin_ = 0;
+        tradeSoldCount_ = 0;
+        tradeEarnedCoin_ = 0;
+        tradeLeftCursor_ = 0;
+        tradeRightCursor_ = 0;
+        tradeStatusLine_.clear();
+        tradeStatusError_ = false;
+    }
+    tradeOpen_ = true;
+    tradeColumn_ = (column == 1 && ctr.buys) ? 1 : 0;
+}
+
+void Session::closeTrade() {
+    if (haggling()) {
+        (void)tavern_->dialogue().endHaggle();
+        haggleOffer_ = 0;
+    }
+    tradeOpen_ = false;
+    tradeStatusLine_.clear();
+    tradeStatusError_ = false;
+}
+
+void Session::tradeSwapColumn() {
+    if (!tradeOpen()) {
+        return;
+    }
+    tradeColumn_ = tradeColumn_ == 0 ? 1 : 0;
+}
+
+void Session::tradeMoveCursor(int delta) {
+    if (!tradeOpen() || delta == 0) {
+        return;
+    }
+    const TradeViewState view = tradeView();
+    if (tradeColumn_ == 0) {
+        const int n = static_cast<int>(view.shopRows.size());
+        if (n > 0) {
+            tradeLeftCursor_ = ((tradeLeftCursor_ + delta) % n + n) % n;
+        }
+    } else {
+        const int n = static_cast<int>(view.packRows.size());
+        if (n > 0) {
+            tradeRightCursor_ = ((tradeRightCursor_ + delta) % n + n) % n;
+        }
+    }
+}
+
+bool Session::tradeCommit() {
+    if (!tradeOpen() || haggling()) {
+        return false;
+    }
+    const TradeViewState view = tradeView();
+    sim::Reply reply;
+    if (tradeColumn_ == 0) {
+        if (view.shopRows.empty()) {
+            return false;
+        }
+        const int idx = std::clamp(tradeLeftCursor_, 0, static_cast<int>(view.shopRows.size()) - 1);
+        const TradeRow& row = view.shopRows[static_cast<std::size_t>(idx)];
+        reply.kind = sim::TopicKind::BuyItem;
+        reply.itemId = row.itemId;
+        reply.itemPrice = row.price;
+    } else {
+        if (!view.counterBuys || view.packRows.empty()) {
+            tradeStatusLine_ = view.counterBuys ? "NOTHING UNWORN TO SELL." : "THIS COUNTER DOES NOT BUY.";
+            tradeStatusError_ = true;
+            say(tradeStatusLine_);
+            return false;
+        }
+        const int idx = std::clamp(tradeRightCursor_, 0, static_cast<int>(view.packRows.size()) - 1);
+        const TradeRow& row = view.packRows[static_cast<std::size_t>(idx)];
+        reply.kind = sim::TopicKind::SellItem;
+        reply.itemId = row.itemId;
+        reply.itemPrice = row.price;
+    }
+    settleCounterReply(reply);
+    if (!reply.line.empty()) {
+        sayAs(tavern_->dialogue().speaker().name, reply.line, reply.report);
+    }
+    // Clamp cursors if a pack row disappeared after selling the last unit.
+    const TradeViewState after = tradeView();
+    if (!after.shopRows.empty()) {
+        tradeLeftCursor_ = std::clamp(tradeLeftCursor_, 0, static_cast<int>(after.shopRows.size()) - 1);
+    } else {
+        tradeLeftCursor_ = 0;
+    }
+    if (!after.packRows.empty()) {
+        tradeRightCursor_ = std::clamp(tradeRightCursor_, 0, static_cast<int>(after.packRows.size()) - 1);
+    } else {
+        tradeRightCursor_ = 0;
+    }
+    return reply.ok;
+}
+
+bool Session::tradeOpenHaggle() {
+    if (!tradeOpen() || haggling()) {
+        return false;
+    }
+    const TradeViewState view = tradeView();
+    sim::DialogueDirector& talk = tavern_->dialogue();
+    if (tradeColumn_ == 0) {
+        if (view.shopRows.empty()) {
+            return false;
+        }
+        const int idx = std::clamp(tradeLeftCursor_, 0, static_cast<int>(view.shopRows.size()) - 1);
+        const TradeRow& row = view.shopRows[static_cast<std::size_t>(idx)];
+        if (row.count <= 0) {
+            tradeStatusLine_ = "OUT OF STOCK.";
+            tradeStatusError_ = true;
+            return false;
+        }
+        const sim::ItemDef* def = tavern_->items().find(row.itemId);
+        const std::int32_t base = def != nullptr ? def->royals : row.price;
+        const sim::Reply r = talk.openItemHaggle(true, row.itemId, row.name, base);
+        if (r.haggling) {
+            haggleOffer_ = talk.haggle().asking();
+            tradeStatusLine_ = r.line;
+            tradeStatusError_ = false;
+            return true;
+        }
+        return false;
+    }
+    if (!view.counterBuys || view.packRows.empty()) {
+        return false;
+    }
+    const int idx = std::clamp(tradeRightCursor_, 0, static_cast<int>(view.packRows.size()) - 1);
+    const TradeRow& row = view.packRows[static_cast<std::size_t>(idx)];
+    if (row.refused || row.price <= 0) {
+        tradeStatusLine_ = row.reason.empty() ? "REFUSED." : row.reason;
+        tradeStatusError_ = true;
+        return false;
+    }
+    const sim::Reply r = talk.openItemHaggle(false, row.itemId, row.name, row.price);
+    if (r.haggling) {
+        haggleOffer_ = talk.haggle().asking();
+        tradeStatusLine_ = r.line;
+        tradeStatusError_ = false;
+        return true;
+    }
+    return false;
+}
+
+TradeViewState Session::tradeView() const {
+    TradeViewState view;
+    if (!tradeOpen()) {
+        return view;
+    }
+    const sim::DialogueDirector& talk = tavern_->dialogue();
+    const sim::CounterView& ctr = talk.counter();
+    view.open = true;
+    view.counterName = ctr.name;
+    view.keeperName = talk.speaker().name;
+    view.attitude = std::string(sim::attitudeName(talk.attitude()));
+    view.playerCoin = tavern_->playerCoin();
+    const sim::WardActor* keeper = people_ != nullptr ? people_->byId(wardTalkId_) : nullptr;
+    view.keeperCoin = keeper != nullptr ? keeper->coin : 0;
+    view.playerStreetwise = talk.skills().level(sim::kHaggleSkill);
+    view.keeperStreetwise = talk.speaker().haggleSkill;
+    view.guildPercent = talk.speakerGuildPercent();
+    view.heat = talk.crimes().heat();
+    view.counterBuys = ctr.buys;
+    view.activeColumn = tradeColumn_;
+    view.leftCursor = tradeLeftCursor_;
+    view.rightCursor = tradeRightCursor_;
+    view.boughtCount = tradeBoughtCount_;
+    view.spentCoin = tradeSpentCoin_;
+    view.soldCount = tradeSoldCount_;
+    view.earnedCoin = tradeEarnedCoin_;
+    view.statusLine = tradeStatusLine_;
+    view.statusError = tradeStatusError_;
+    view.openAmount = 1.0F;
+
+    for (const sim::CounterWare& ware : ctr.sells) {
+        const sim::ItemDef* def = tavern_->items().find(ware.itemId);
+        TradeRow row;
+        row.itemId = ware.itemId;
+        row.name = ware.name;
+        row.count = ware.stock;
+        row.price = talk.counterPriceFor(ware.royals);
+        row.desc = def != nullptr ? def->desc : std::string();
+        view.shopRows.push_back(std::move(row));
+    }
+    if (ctr.buys) {
+        for (const sim::CounterWare& ware : ctr.pawnable) {
+            const sim::ItemDef* def = tavern_->items().find(ware.itemId);
+            const std::int32_t rawWorth = ware.itemRoyals > 0 ? ware.itemRoyals : ware.royals;
+            const sim::SellQuote quote = talk.counterSellQuoteFor(rawWorth, ware.stolen);
+            TradeRow row;
+            row.itemId = ware.itemId;
+            row.name = ware.name;
+            row.count = ware.stock;
+            row.price = quote.offer;
+            row.stolen = ware.stolen;
+            row.refused = quote.refused();
+            row.reason = quote.reason;
+            row.desc = def != nullptr ? def->desc : std::string();
+            view.packRows.push_back(std::move(row));
+        }
+    }
+
+    if (talk.isHaggling()) {
+        const sim::Haggle& h = talk.haggle();
+        view.haggling = true;
+        view.haggleSelling = h.terms().goods == sim::Goods::SellItem;
+        view.haggleItem = talk.haggleItemName();
+        view.asking = h.asking();
+        view.offer = haggleOffer_;
+        view.patience = h.patience();
+    }
+    return view;
 }
 
 DialogueViewState Session::dialogueView() const {
@@ -1141,6 +1416,7 @@ void Session::endTalk(bool walkedOff) {
     }
     tavern_->endConversation();
     wardTalkId_ = -1;
+    tradeOpen_ = false;
     topicCursor_ = 0;
     topicPage_ = 0;
     haggleOffer_ = 0;

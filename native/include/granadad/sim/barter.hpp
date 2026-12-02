@@ -39,10 +39,13 @@
 
 namespace granadad::sim {
 
-/// What is on the counter. The Gull sells two things; later houses sell more.
+/// What is on the counter. The Gull sells two things; Phase 10 extends the
+/// same haggle state machine to shop buys and sales (append-only).
 enum class Goods : std::uint8_t {
     Drink = 0,
     Room = 1,
+    BuyItem = 2,
+    SellItem = 3,
 };
 
 [[nodiscard]] std::string_view goodsName(Goods goods) noexcept;

@@ -2275,6 +2275,37 @@ void print_usage() {
     }
 
     if (session.talking()) {
+        // Phase 10: when the two-column trade page is open, it owns Tab (column
+        // swap), Up/Down (row cursor), Enter (buy/sell), H (haggle sub-mode),
+        // and Esc (close trade back to conversation). Haggle sub-mode runs
+        // first when active.
+        if (session.tradeOpen() && !session.haggling()) {
+            if (key == render::Key::Tab || tab != 0) {
+                session.tradeSwapColumn();
+                return true;
+            }
+            if (up) {
+                session.tradeMoveCursor(-1);
+                return true;
+            }
+            if (downward) {
+                session.tradeMoveCursor(1);
+                return true;
+            }
+            if (confirm) {
+                (void)session.tradeCommit();
+                return true;
+            }
+            if (key == render::Key::H) {
+                (void)session.tradeOpenHaggle();
+                return true;
+            }
+            if (key == render::Key::Escape) {
+                session.closeTrade();
+                return true;
+            }
+            return true;
+        }
         // NINE AND THE STICKS: a conversation has no pages and no sub-tabs;
         // the bumpers and triggers are swallowed here rather than reaching
         // CAST, SWING and GUARD through pressed() and putting the counter

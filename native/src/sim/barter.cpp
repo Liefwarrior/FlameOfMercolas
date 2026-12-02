@@ -10,6 +10,10 @@ std::string_view goodsName(Goods goods) noexcept {
             return "A DRINK";
         case Goods::Room:
             return "A ROOM";
+        case Goods::BuyItem:
+            return "WARES";
+        case Goods::SellItem:
+            return "SALE";
     }
     return "GOODS";
 }
@@ -106,8 +110,19 @@ void Haggle::reset() noexcept {
 void Haggle::open(const HaggleTerms& terms) {
     reset();
     terms_ = terms;
-    asking_ = askingPrice(terms);
-    reserve_ = reservePrice(terms);
+    if (terms.goods == Goods::SellItem) {
+        // Selling TO a merchant: `basePrice` is the counter's opening offer
+        // (already adjusted by attitude/skill/guild/heat). The merchant opens
+        // there and can be pushed UP by at most 20..40% depending on player
+        // streetwise, never below asking.
+        asking_ = std::max(1, terms.basePrice);
+        const std::int32_t room = std::clamp(20 + terms.playerSkill / 5, 20, 40);
+        const std::int32_t cap = std::max(asking_, (asking_ * (100 + room) + 50) / 100);
+        reserve_ = cap;
+    } else {
+        asking_ = askingPrice(terms);
+        reserve_ = reservePrice(terms);
+    }
     patience_ = kHagglePatience;
     active_ = true;
     outcome_ = HaggleOutcome::Open;
@@ -146,6 +161,55 @@ HaggleOutcome Haggle::offer(std::int32_t coins) {
     ++rounds_;
     lastEffort_ = 0;
     const std::int32_t named = std::max(0, coins);
+
+    if (terms_.goods == Goods::SellItem) {
+        // Selling TO a merchant: asking_ is what they offer now, reserve_ is
+        // the most they will pay. Lower or equal is taken on the spot.
+        if (named <= asking_) {
+            settled_ = asking_;
+            active_ = false;
+            outcome_ = HaggleOutcome::Struck;
+            lastDeed_ = Deed::PaidAsking;
+            return outcome_;
+        }
+        if (named <= reserve_) {
+            settled_ = named;
+            active_ = false;
+            outcome_ = HaggleOutcome::Struck;
+            const std::int32_t midpoint = asking_ + (reserve_ - asking_) / 2;
+            if (named <= midpoint) {
+                lastDeed_ = Deed::HaggledFair;
+                lastEffort_ = 1;
+            } else {
+                lastDeed_ = Deed::HaggledHard;
+                lastEffort_ = 2;
+            }
+            return outcome_;
+        }
+        const std::int32_t insultCeil = reserve_ + std::max(2, reserve_ / 2);
+        if (named > insultCeil) {
+            patience_ -= 2;
+            lastDeed_ = Deed::Lowballed;
+            if (patience_ <= 0) {
+                active_ = false;
+                outcome_ = HaggleOutcome::Refused;
+                return outcome_;
+            }
+            outcome_ = HaggleOutcome::Insulted;
+            return outcome_;
+        }
+        --patience_;
+        const std::int32_t target = std::min(named, reserve_);
+        asking_ = std::min(reserve_, asking_ + std::max(1, (target - asking_) / 2));
+        lastDeed_ = Deed::HaggledHard;
+        if (patience_ <= 0) {
+            active_ = false;
+            outcome_ = HaggleOutcome::Refused;
+            return outcome_;
+        }
+        outcome_ = HaggleOutcome::Countered;
+        return outcome_;
+    }
 
     // Over the asking price is not a negotiation, it is a tip.
     if (named >= asking_) {

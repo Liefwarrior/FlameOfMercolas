@@ -101,21 +101,71 @@ ShopLineResult runShopLine(Session& session, const std::string& end) {
         session.tavern().setPlayerCoin(price);
     }
 
-    // 3. BUY IT. The Kit, the purse and Brann's purse, before and after.
+    // 3. BUY IT (through the two-column trade page, Enter = tradeCommit).
+    // The Kit, the shelf stock, the purse and Brann's purse, before and after.
     const std::int32_t carried = session.tavern().kit().count(lantern);
     const std::int32_t coin = session.tavern().playerCoin();
     const std::int32_t brannCoin = session.people().byId(brannId)->coin;
-    (void)chooseFirst(session, sim::TopicKind::BuyItem, kWant);
+    const std::int32_t stockBefore = session.tavern().shopStock().stockOf("branns", kWant);
+    if (session.tradeOpen()) {
+        const TradeViewState tv = session.tradeView();
+        for (std::size_t i = 0; i < tv.shopRows.size(); ++i) {
+            if (tv.shopRows[i].itemId == kWant) {
+                while (session.tradeView().leftCursor != static_cast<int>(i)) {
+                    session.tradeMoveCursor(1);
+                }
+                break;
+            }
+        }
+        (void)session.tradeCommit();
+    } else {
+        (void)chooseFirst(session, sim::TopicKind::BuyItem, kWant);
+    }
     out.boughtLine = session.lastMessage();
     out.bought = session.tavern().kit().count(lantern) == carried + 1 &&
+                 session.tavern().shopStock().stockOf("branns", kWant) == stockBefore - 1 &&
                  session.tavern().playerCoin() == coin - price &&
                  session.people().byId(brannId)->coin == brannCoin + price;
     if (!out.bought || end == "bought") {
-        session.closeConversation();
+        if (end != "bought") {
+            session.closeConversation();
+        }
         out.coinEnd = session.tavern().playerCoin();
         return out;
     }
     session.closeConversation();
+
+    // 3b. REFUSED SALE (--shop=refused): mark a carried lantern as stolen
+    // (THEIRS) and raise Watch heat to warrant level (>= 60), then try to sell
+    // it across Fenner's counter -- Fenner refuses while Watch paper is out.
+    if (end == "refused") {
+        session.tavern().markKitStolen(lantern, 1);
+        while (session.tavern().dialogue().crimes().heat() < sim::kPawnHeatRefuseAt) {
+            session.tavern().dialogue().noteCrime(sim::Crime::Burgle, true);
+        }
+        out.pawnbroker = talkToKeeperAtCounter(session, "fenner");
+        if (!out.pawnbroker) {
+            out.coinEnd = session.tavern().playerCoin();
+            return out;
+        }
+        (void)chooseFirst(session, sim::TopicKind::Pawn);
+        if (session.tradeOpen()) {
+            const TradeViewState tv = session.tradeView();
+            for (std::size_t i = 0; i < tv.packRows.size(); ++i) {
+                if (tv.packRows[i].itemId == kWant) {
+                    while (session.tradeView().rightCursor != static_cast<int>(i)) {
+                        session.tradeMoveCursor(1);
+                    }
+                    break;
+                }
+            }
+            const bool accepted = session.tradeCommit();
+            out.refused = !accepted;
+            out.refusedLine = session.tradeView().statusLine;
+        }
+        out.coinEnd = session.tavern().playerCoin();
+        return out;
+    }
 
     // 4. FENNER, AT HIS PAWN, AND WHAT HE WOULD TAKE.
     out.pawnbroker = talkToKeeperAtCounter(session, "fenner");
@@ -138,17 +188,32 @@ ShopLineResult runShopLine(Session& session, const std::string& end) {
         return out;
     }
 
-    // 5. SELL IT BACK.
+    // 5. SELL IT BACK (through the two-column trade page, right column).
     const std::int32_t held = session.tavern().kit().count(lantern);
     const std::int32_t before = session.tavern().playerCoin();
     const std::int32_t fennerCoin = session.people().byId(fennerId)->coin;
-    (void)chooseFirst(session, sim::TopicKind::SellItem, kWant);
+    const std::int32_t fennerStockBefore = session.tavern().shopStock().stockOf("fenners", kWant);
+    if (session.tradeOpen()) {
+        const TradeViewState tv = session.tradeView();
+        for (std::size_t i = 0; i < tv.packRows.size(); ++i) {
+            if (tv.packRows[i].itemId == kWant) {
+                while (session.tradeView().rightCursor != static_cast<int>(i)) {
+                    session.tradeMoveCursor(1);
+                }
+                break;
+            }
+        }
+        (void)session.tradeCommit();
+    } else {
+        (void)chooseFirst(session, sim::TopicKind::SellItem, kWant);
+    }
     out.soldLine = session.lastMessage();
     out.sold = session.tavern().kit().count(lantern) == held - 1 &&
+               session.tavern().shopStock().stockOf("fenners", kWant) == fennerStockBefore + 1 &&
                session.tavern().playerCoin() == before + offer &&
                session.people().byId(fennerId)->coin == fennerCoin - offer;
     out.coinEnd = session.tavern().playerCoin();
-    // Left talking: Fenner's list, one lantern lighter, is the shutter.
+    // Left talking on the two-column trade page: Fenner's list, one lantern lighter, is the shutter.
     return out;
 }
 

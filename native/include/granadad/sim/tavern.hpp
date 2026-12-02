@@ -1925,11 +1925,22 @@ public:
     /// numbers TAKE prints when it refuses). `line` is what the counter says,
     /// served or not.
     ServiceResult buyFromCounter(std::string_view id, std::int32_t price, std::string& line);
+    /// Phase 10: stock-checked counter buy against `shopStock_`.
+    ServiceResult buyFromCounter(std::string_view counterId, std::string_view id,
+                                 std::int32_t price, std::string& line);
     /// Sells one carried, unworn `id` for `offer`. The keeper's own purse is
     /// the caller's to check and to debit (it is the ward's, not this
     /// house's).
     ServiceResult sellToCounter(std::string_view id, std::int32_t offer, std::string& line);
+    /// Phase 10: counter sale that also adds the sold unit onto `shopStock_`.
+    ServiceResult sellToCounter(std::string_view counterId, std::string_view id,
+                                std::int32_t offer, std::string& line);
     [[nodiscard]] const ShopRaws& shops() const noexcept { return shops_; }
+    [[nodiscard]] const ShopLedger& shopStock() const noexcept { return shopStock_; }
+    [[nodiscard]] ShopLedger& shopStock() noexcept { return shopStock_; }
+    void markKitStolen(std::int32_t itemIndex, std::int32_t units) { kit_.markStolen(itemIndex, units); }
+    /// Phase 10: restocks every counter on the day clock from ward production.
+    std::int32_t restockShopsForDay(std::int64_t day, std::int32_t wardProductionUnits);
 
     /// A DEAD roster body within reach, or nullptr: the SEARCH subject.
     /// Roster only -- the street's people carry nothing (D10).
@@ -1980,6 +1991,8 @@ private:
     /// SHOPS: the ward's counters, pruned at load to the item ids and keepers
     /// the raws actually have.
     ShopRaws shops_;
+    /// PHASE 10: live per-counter stock counts, hashed and byte-encodable.
+    ShopLedger shopStock_;
     /// Hashed (the one declared tavern move of the Kit build): what is on
     /// the body decides what the next blow does, how fast the legs go and
     /// what the Watch finds -- state the twin-run gate compares.

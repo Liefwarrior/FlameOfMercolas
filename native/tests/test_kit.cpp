@@ -791,12 +791,12 @@ TEST_CASE("a worn coat turns a flat DR off a landed blow, never below one, and h
 // that buys them back
 // ===========================================================================
 
-TEST_CASE("the shop raws load: three counters on the gazetteer's sites, every shelf row an item") {
+TEST_CASE("the shop raws load: seven counters on the gazetteer's sites, every shelf row an item") {
     const ShopRaws shops = ShopRaws::load(content::contentDir());
     REQUIRE(shops.loaded());
-    REQUIRE(shops.counters().size() == 3);
+    REQUIRE(shops.counters().size() == 7);
     const ItemRegistry items = ItemRegistry::load(content::contentDir());
-    for (const char* keeper : {"brann", "neddry", "fenner"}) {
+    for (const char* keeper : {"brann", "neddry", "fenner", "hemp", "crumb", "squall", "harl"}) {
         INFO(keeper);
         const ShopCounter* counter = shops.forKeeper(keeper);
         REQUIRE(counter != nullptr);

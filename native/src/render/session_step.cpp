@@ -1073,6 +1073,13 @@ void Session::syncWardToCalendar() {
     if (ward_ != nullptr && tavern_ != nullptr) {
         ward_->advanceToDay(tavern_->dayNumber());
     }
+    if (tavern_ != nullptr) {
+        const std::int32_t production =
+            people_ != nullptr ? static_cast<std::int32_t>(std::min<std::int64_t>(
+                                     people_->foodHeld(), 1000000))
+                               : 1;
+        (void)tavern_->restockShopsForDay(tavern_->dayNumber(), production);
+    }
     // #78: AND THE PEOPLE FOLLOW IT TOO, for the identical reason. A skip that
     // moved the taproom's clock and not the population's would photograph a
     // district still keeping the hours of whenever the session booted -- the

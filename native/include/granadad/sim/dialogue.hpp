@@ -49,6 +49,7 @@
 #include "granadad/sim/notables.hpp"
 #include "granadad/sim/questline.hpp"
 #include "granadad/sim/radiant_quest.hpp"
+#include "granadad/sim/shops.hpp"
 #include "granadad/sim/social.hpp"
 #include "granadad/sim/spellbook.hpp"
 #include "granadad/sim/spellforge.hpp"
@@ -412,15 +413,26 @@ enum class DialogueMenu : std::uint8_t {
     Pawn = 8,
 };
 
-/// SHOPS (2026-10-09). One row of a counter, as the conversation shows it.
+/// SHOPS (2026-10-09; Phase 10). One row of a counter, as the conversation
+/// and trade screen show it.
 struct CounterWare {
     /// items.json id.
     std::string itemId;
     /// The sheet's own name for it: "LANTERN".
     std::string name;
-    /// SELLS: the thing's authored worth, before the guild term. PAWNABLE:
-    /// what this counter pays for one, already worked out.
+    /// SELLS: the thing's authored worth, before barter/guild terms.
+    /// PAWNABLE: base counterOffer(item->royals, buysPercent) for callers reading
+    /// the view directly; `itemRoyals` carries the raw authored worth for live quotes.
     std::int32_t royals = 0;
+    std::int32_t itemRoyals = 0;
+    /// Phase 10: live shelf count (for sells) or carried count (for pawnable).
+    std::int32_t stock = 0;
+    /// Phase 10: true if the player's carried stack includes stolen units (THEIRS).
+    bool stolen = false;
+    /// Phase 10: heat / stolen-goods sale verdict.
+    SaleCheck saleCheck = SaleCheck::Allowed;
+    /// Phase 10: refusal or heat-tax line when non-empty.
+    std::string refusalReason;
 };
 
 /// SHOPS. What the speaker's counter offers, assembled by whoever owns the
@@ -432,11 +444,16 @@ struct CounterView {
     bool keeps = false;
     /// ...and is standing at it. A keeper met in the street says so.
     bool atCounter = false;
+    /// Phase 10: raws counter id ("branns", "fenners", "ropewalk", ...).
+    std::string counterId;
     /// "Brann's Chandlery".
     std::string name;
     std::vector<CounterWare> sells;
-    /// The counter buys (Fenner's).
+    /// The counter buys (Fenner's, plus Phase 10 extra counters).
     bool buys = false;
+    /// Phase 10: buysPercent and stolen-goods acceptance for live quote calculation.
+    std::int32_t buysPercent = 0;
+    bool acceptsStolen = false;
     /// What it would take off you right now: carried, not worn, worth
     /// something, and not on its never list.
     std::vector<CounterWare> pawnable;
@@ -595,8 +612,14 @@ public:
     /// something the list reads (a purchase settled across the counter).
     void refreshTopics();
     /// What this counter asks for a thing worth `royals`, through the
-    /// speaker's guild term. Zero when no conversation is open.
+    /// speaker's barter (attitude, Streetwise) and guild terms. Zero when closed.
     [[nodiscard]] std::int32_t counterPriceFor(std::int32_t royals) const noexcept;
+    /// Phase 10: what this counter pays (or why it refuses) for a carried item
+    /// worth `royals`, given whether it is stolen and current Watch heat.
+    [[nodiscard]] SellQuote counterSellQuoteFor(std::int32_t royals,
+                                                bool isStolen) const noexcept;
+    /// Phase 10: the speaker's current guild price adjustment in whole percent.
+    [[nodiscard]] std::int32_t speakerGuildPercent() const noexcept;
     /// ERRANDS A HUMAN CAN FINISH (2026-10-09). The offered errand this
     /// speaker names when asked WHO NEEDS A HAND? -- see TopicKind::AskErrand
     /// -- or null when the board has nothing up that is not their own.
@@ -714,6 +737,11 @@ public:
     // --- haggling -----------------------------------------------------------
 
     [[nodiscard]] bool isHaggling() const noexcept { return haggle_.active(); }
+    /// Phase 10: opens the haggle sub-mode for a shop buy or sale (extending
+    /// Haggle past ale and rooms).
+    Reply openItemHaggle(bool buying, std::string_view itemId, std::string_view itemName,
+                         std::int32_t basePrice);
+    [[nodiscard]] const std::string& haggleItemName() const noexcept { return haggleItemName_; }
     /// The player names a number.
     Reply offerPrice(std::int32_t coins);
     /// The player takes the price on the table.
@@ -874,6 +902,9 @@ private:
     std::shared_ptr<const RadiantRaws> radiantRaws_;
     /// SHOPS: the speaker's counter, if any. Derived, never hashed.
     CounterView counter_;
+    /// Phase 10: active shop item under haggle (cleared when haggle/talk closes).
+    std::string haggleItemId_;
+    std::string haggleItemName_;
     RadiantBoard radiant_;
     ForgeBench bench_;
     /// Which authored line the bench was opened for, and at which stage. Held
