@@ -67,7 +67,8 @@ void drawColumnRows(Framebuffer& target, const PanelRect& pane, const PanelMetri
         return;
     }
 
-    // Column heading on row 0.
+    // Column heading on row 0, with a 1-row breather (row 1) so the active
+    // heading's inverted accent fill never merges into row 0's selection bar.
     const std::string heading = isBuyColumn ? "SHOP STOCK" : "YOUR PACK";
     if (active) {
         drawInvertedFill(target, pane, metric, 0, 0, static_cast<int>(heading.size()), kGoldInk,
@@ -77,17 +78,17 @@ void drawColumnRows(Framebuffer& target, const PanelRect& pane, const PanelMetri
         drawCellText(target, pane, metric, 0, 0, heading, kDimInk, alpha);
     }
 
-    const int listSlots = maxRows - 1;
+    const int listSlots = maxRows - 2;
     if (listSlots <= 0) {
         return;
     }
 
     if (!isBuyColumn && !counterBuys) {
-        drawCellText(target, pane, metric, 0, 1, "THIS COUNTER DOES NOT BUY.", kDimInk, alpha);
+        drawCellText(target, pane, metric, 0, 2, "THIS COUNTER DOES NOT BUY.", kDimInk, alpha);
         return;
     }
     if (rows.empty()) {
-        drawCellText(target, pane, metric, 0, 1,
+        drawCellText(target, pane, metric, 0, 2,
                      isBuyColumn ? "SHELF IS EMPTY." : "NOTHING UNWORN TO SELL.", kDimInk, alpha);
         return;
     }
@@ -104,7 +105,7 @@ void drawColumnRows(Framebuffer& target, const PanelRect& pane, const PanelMetri
             break;
         }
         const TradeRow& row = rows[static_cast<std::size_t>(idx)];
-        const int r = vis + 1;
+        const int r = vis + 2;
         const bool selected = active && idx == clampedCursor;
 
         std::string rightTag;
@@ -247,8 +248,8 @@ void drawTrade(Framebuffer& target, const TradeViewState& state) {
         selected = &state.packRows[static_cast<std::size_t>(idx)];
     }
 
+    std::string priceLine;
     if (selected != nullptr) {
-        std::string priceLine;
         Rgb priceInk = kGoldInk;
         if (state.activeColumn == 0) {
             priceLine = selected->count <= 0
@@ -279,7 +280,9 @@ void drawTrade(Framebuffer& target, const TradeViewState& state) {
         drawCellText(target, detail, metric, 0, 0, "SELECT AN ITEM TO TRADE.", kDimInk, alpha);
     }
 
-    if (!state.statusLine.empty()) {
+    // Avoid repeating the exact same refusal sentence on both row 0 and row 2:
+    // when statusLine matches priceLine, fall back to the item's description.
+    if (!state.statusLine.empty() && state.statusLine != priceLine) {
         drawCellText(target, detail, metric, 0, 2, clipCells(state.statusLine, totalCells),
                      state.statusError ? kAlertInk : kWarmInk, alpha);
     } else if (selected != nullptr && !selected->desc.empty()) {

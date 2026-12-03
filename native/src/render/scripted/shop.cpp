@@ -93,6 +93,32 @@ ShopLineResult runShopLine(Session& session, const std::string& end) {
         return out;
     }
 
+    // 1b. HAGGLE SUB-MODE (--shop=haggle): press H on Brann's lantern, dial
+    // the offer down by 2c, and stop with the live Haggle counter up at the
+    // foot of the two-column trade screen.
+    if (end == "haggle") {
+        if (session.tradeOpen()) {
+            const TradeViewState tv = session.tradeView();
+            for (std::size_t i = 0; i < tv.shopRows.size(); ++i) {
+                if (tv.shopRows[i].itemId == kWant) {
+                    while (session.tradeView().leftCursor != static_cast<int>(i)) {
+                        session.tradeMoveCursor(1);
+                    }
+                    break;
+                }
+            }
+            if (session.tradeOpenHaggle()) {
+                session.adjustOffer(-2);
+                const TradeViewState hv = session.tradeView();
+                out.haggled = hv.haggling && hv.offer < hv.asking;
+                out.haggleAsk = hv.asking;
+                out.haggleOffer = hv.offer;
+            }
+        }
+        out.coinEnd = session.tavern().playerCoin();
+        return out;
+    }
+
     // 2. THE PURSE -- capture plumbing, said out loud in the summary: a fresh
     // character's purse is whatever the biography gave, and this line is about
     // the counter, not the biography.

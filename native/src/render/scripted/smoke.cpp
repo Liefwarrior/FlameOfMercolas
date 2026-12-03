@@ -863,15 +863,19 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.talking = session.talking();
         const ShopLineResult& shop = result.shopResult;
         const int wanted = config.shopEnd == "wares"     ? 2
+                           : config.shopEnd == "haggle"  ? 3
                            : config.shopEnd == "bought"  ? 3
                            : config.shopEnd == "refused" ? 5
                            : config.shopEnd == "pawn"    ? 5
                                                          : 6;
         const int landed = (shop.chandler ? 1 : 0) + (shop.wares ? 1 : 0) +
-                           (shop.bought ? 1 : 0) + (shop.pawnbroker ? 1 : 0) +
-                           (config.shopEnd == "refused" ? (shop.refused ? 1 : 0)
-                                                        : ((shop.pawnList ? 1 : 0) +
-                                                           (shop.sold ? 1 : 0)));
+                           (config.shopEnd == "haggle"
+                                ? (shop.haggled ? 1 : 0)
+                                : ((shop.bought ? 1 : 0) + (shop.pawnbroker ? 1 : 0) +
+                                   (config.shopEnd == "refused"
+                                        ? (shop.refused ? 1 : 0)
+                                        : ((shop.pawnList ? 1 : 0) +
+                                           (shop.sold ? 1 : 0)))));
         result.scriptedWanted += wanted;
         result.scriptedLanded += std::min(wanted, landed);
     }
@@ -1708,7 +1712,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << " pawnbroker=" << (shop.pawnbroker ? "yes" : "no")
                 << " listed=" << (shop.pawnList ? "yes" : "no") << " offer=" << shop.offer
                 << " sold=" << (shop.sold ? "yes" : "no")
-                << " refused=" << (shop.refused ? "yes" : "no") << " coin=" << shop.coinStart << "->"
+                << " refused=" << (shop.refused ? "yes" : "no")
+                << " haggled=" << (shop.haggled ? "yes" : "no") << " coin=" << shop.coinStart
+                << "->"
                 << shop.coinEnd << " granted=" << shop.granted << " bought_line=\""
                 << shop.boughtLine << "\" sold_line=\"" << shop.soldLine << "\"";
     }

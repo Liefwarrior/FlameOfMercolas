@@ -5,14 +5,17 @@
 #include <string>
 #include <vector>
 
+#include "granadad/content/content_dir.hpp"
 #include "granadad/render/framebuffer.hpp"
+#include "granadad/render/session.hpp"
 #include "granadad/render/trade_view.hpp"
 #include "granadad/sim/barter.hpp"
 #include "granadad/sim/items.hpp"
 #include "granadad/sim/notables.hpp"
 #include "granadad/sim/shops.hpp"
+#include "granadad/sim/tavern.hpp"
+#include "granadad/sim/ward_actors.hpp"
 #include "granadad/sim/world_hash.hpp"
-#include "granadad/content/content_dir.hpp"
 
 namespace {
 
@@ -243,4 +246,124 @@ TEST_CASE("PHASE 10: drawTrade renders two-column buy/sell/haggle views cleanly"
     state.offer = 7;
     state.patience = 3;
     render::drawTrade(fb, state);
+}
+
+TEST_CASE("PHASE 10: all four new K-site counters live in the Docks, open trade, haggle live, and restock across midnight") {
+    render::SessionConfig cfg;
+    cfg.contentDir = content::contentDir();
+    cfg.timeOfDay = 9 * 3600;
+    render::Session session(cfg);
+    REQUIRE(session.tavern().shops().counters().size() == 7U);
+
+    // 1. All four Phase 10 keepers exist as live WardActors in docks_surface
+    //    and have seeded, non-empty shelves in ShopLedger.
+    for (const char* keeperId : {"hemp", "crumb", "squall", "harl"}) {
+        INFO(keeperId);
+        const sim::ShopCounter* ctr = session.tavern().shops().forKeeper(keeperId);
+        REQUIRE(ctr != nullptr);
+        bool foundActor = false;
+        for (const sim::WardActor& actor : session.people().actors()) {
+            if (session.people().identity(actor.id).notableId == keeperId) {
+                foundActor = true;
+                break;
+            }
+        }
+        CHECK(foundActor);
+        const sim::CounterStock* stock = session.tavern().shopStock().counter(ctr->id);
+        REQUIRE(stock != nullptr);
+        CHECK_FALSE(stock->rows.empty());
+        CHECK(stock->rows[0].count > 0);
+    }
+
+    // 2. End-to-end live item haggle through Session on Brann's counter:
+    //    walk to Brann at his post, open trade, press H (tradeOpenHaggle),
+    //    bid down to reserve, strike deal, and verify stock + coin moved.
+    const sim::WardActor* brann = nullptr;
+    for (int step = 0; step < 24 && brann == nullptr; ++step) {
+        if (step > 0) {
+            session.skipToHour((session.timeOfDay() / 3600 + 1) % 24);
+            session.stepMany(sim::MoveInput{}, 1);
+        }
+        for (const sim::WardActor& actor : session.people().actors()) {
+            if (actor.visible() && session.people().identity(actor.id).notableId == "brann" &&
+                session.wardAtCounterNow(actor)) {
+                brann = &actor;
+                break;
+            }
+        }
+    }
+    REQUIRE(brann != nullptr);
+
+    bool opened = false;
+    for (std::int32_t oy = -2; oy <= 2 && !opened; ++oy) {
+        for (std::int32_t ox = -2; ox <= 2 && !opened; ++ox) {
+            const std::int32_t sx = brann->x + ox;
+            const std::int32_t sy = brann->y + oy;
+            if ((ox == 0 && oy == 0) || !session.tiles().standable(sx, sy, brann->band)) {
+                continue;
+            }
+            session.placeBodyAt(sx, sy, brann->band);
+            if (brann->x > sx) {
+                session.body().setYaw(sim::angle_from_degrees(0));
+            } else if (brann->x < sx) {
+                session.body().setYaw(sim::angle_from_degrees(180));
+            } else if (brann->y > sy) {
+                session.body().setYaw(sim::angle_from_degrees(90));
+            } else {
+                session.body().setYaw(sim::angle_from_degrees(270));
+            }
+            session.stepMany(sim::MoveInput{}, 1);
+            session.interact();
+            if (session.talking() && session.wardTalkingTo() == brann->id) {
+                opened = true;
+            } else if (session.talking()) {
+                session.closeConversation();
+            }
+        }
+    }
+    REQUIRE(opened);
+
+    // Open Wares -> two-column trade screen opens.
+    const auto& topics = session.tavern().dialogue().topics();
+    std::size_t waresIdx = topics.size();
+    for (std::size_t i = 0; i < topics.size(); ++i) {
+        if (topics[i].kind == sim::TopicKind::Wares) {
+            waresIdx = i;
+            break;
+        }
+    }
+    REQUIRE(waresIdx < topics.size());
+    session.chooseTopic(waresIdx);
+    REQUIRE(session.tradeOpen());
+
+    // Give enough coin, open haggle on lantern (row 0), bid reserve, strike!
+    session.tavern().setPlayerCoin(50);
+    const std::int32_t lanternIdx = session.tavern().items().indexOf("lantern");
+    REQUIRE(lanternIdx >= 0);
+    const std::int32_t stockBefore = session.tavern().shopStock().stockOf("branns", "lantern");
+    const std::int32_t kitBefore = session.tavern().kit().count(lanternIdx);
+    REQUIRE(session.tradeOpenHaggle());
+    REQUIRE(session.haggling());
+    const std::int32_t asking = session.tavern().dialogue().haggle().asking();
+    const std::int32_t reserve = session.tavern().dialogue().haggle().reserve();
+    REQUIRE(reserve < asking);
+    session.adjustOffer(-(asking - reserve));
+    session.makeOffer();
+    CHECK_FALSE(session.haggling());
+    CHECK(session.tavern().kit().count(lanternIdx) == kitBefore + 1);
+    CHECK(session.tavern().shopStock().stockOf("branns", "lantern") == stockBefore - 1);
+    CHECK(session.tavern().playerCoin() == 50 - reserve);
+    session.closeConversation();
+
+    // 3. Day-clock restock through Session::skipToHour across midnight:
+    //    deplete lantern to 0, skip past midnight, verify automatic restock.
+    while (session.tavern().shopStock().stockOf("branns", "lantern") > 0) {
+        REQUIRE(session.tavern().shopStock().take("branns", "lantern", 1));
+    }
+    CHECK(session.tavern().shopStock().stockOf("branns", "lantern") == 0);
+    const std::int64_t dayBefore = session.tavern().dayNumber();
+    session.skipToHour(23);
+    session.skipToHour(8);
+    CHECK(session.tavern().dayNumber() > dayBefore);
+    CHECK(session.tavern().shopStock().stockOf("branns", "lantern") >= 1);
 }

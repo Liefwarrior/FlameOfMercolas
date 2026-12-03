@@ -4439,6 +4439,10 @@ struct ShopLineResult {
     /// Phase 10: refused sale (--shop=refused: stolen item at warrant heat).
     bool refused = false;
     std::string refusedLine;
+    /// Phase 10: haggle sub-mode (--shop=haggle: open haggle bar on Brann's lantern).
+    bool haggled = false;
+    std::int32_t haggleAsk = 0;
+    std::int32_t haggleOffer = 0;
 };
 
 /// TIME-AND-TENURE BUILD. What a `--petition` run actually did, so a case can
