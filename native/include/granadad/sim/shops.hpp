@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "granadad/sim/barter.hpp"
@@ -163,9 +164,15 @@ public:
 
     /// Advances restocking when `day > lastRestockDay_`. `wardProductionUnits`
     /// is an integer signal from the ward's farms/K-sites (>0 = normal supply,
-    /// 0 = shortage: half daily restock, floored at 1). Returns total units
-    /// added across all counters.
+    /// 0 = shortage: `daily / 2` for `daily >= 2`, and even-days-only for
+    /// `daily == 1`). Returns total units added across all counters.
     std::int32_t restockForDay(std::int64_t day, std::int32_t wardProductionUnits);
+    /// Per-counter restock overload: each entry in `counterSupply` maps a
+    /// `counterId` to that counter's production-site supply (>0 = normal,
+    /// 0 = shortage). Counters absent from `counterSupply` use `fallbackSupply`.
+    std::int32_t restockForDay(
+        std::int64_t day, const std::vector<std::pair<std::string, std::int32_t>>& counterSupply,
+        std::int32_t fallbackSupply);
 
     void hashInto(HashSink& sink) const;
     [[nodiscard]] std::vector<std::uint8_t> encode() const;
@@ -198,6 +205,20 @@ inline constexpr std::int32_t kPawnHeatRefuseAt = 60;
 [[nodiscard]] std::int32_t counterBuyPrice(std::int32_t royals, Attitude attitude,
                                            std::int32_t playerSkill, std::int32_t merchantSkill,
                                            std::int32_t guildPercent) noexcept;
+
+/// Phase 10: the lowest price this counter will EVER sell an item for (even at
+/// the bottom of a buy haggle), via `sim::reservePrice(HaggleTerms)`.
+[[nodiscard]] std::int32_t counterMinBuyPrice(std::int32_t royals, Attitude attitude,
+                                              std::int32_t playerSkill, std::int32_t merchantSkill,
+                                              std::int32_t guildPercent) noexcept;
+
+/// Phase 10: the highest price this counter will EVER pay when buying an item
+/// back (even at the top of a sell haggle): strictly `< counterMinBuyPrice(...)`
+/// whenever `minBuy > 1` (and `1` when `minBuy == 1`), so no buy/sell haggle
+/// round-trip can ever mint coin.
+[[nodiscard]] std::int32_t counterMaxSellPrice(std::int32_t royals, Attitude attitude,
+                                               std::int32_t playerSkill, std::int32_t merchantSkill,
+                                               std::int32_t guildPercent) noexcept;
 
 enum class SaleCheck : std::uint8_t {
     Allowed = 0,

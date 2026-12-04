@@ -45,6 +45,8 @@ struct TradeViewState {
     std::int32_t keeperStreetwise = 0;
     std::int32_t guildPercent = 0;
     std::int32_t heat = 0;
+    bool heatQuestioned = false;
+    bool heatRefused = false;
     bool counterBuys = false;
 
     /// 0 = shop stock (left), 1 = player carried (right).

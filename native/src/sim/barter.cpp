@@ -114,10 +114,17 @@ void Haggle::open(const HaggleTerms& terms) {
         // Selling TO a merchant: `basePrice` is the counter's opening offer
         // (already adjusted by attitude/skill/guild/heat). The merchant opens
         // there and can be pushed UP by at most 20..40% depending on player
-        // streetwise, never below asking.
+        // streetwise, never below asking and never above `maxSellReserve` when
+        // provided (which caps sales below the counter's own buy reserve).
         asking_ = std::max(1, terms.basePrice);
+        if (terms.maxSellReserve > 0 && asking_ > terms.maxSellReserve) {
+            asking_ = terms.maxSellReserve;
+        }
         const std::int32_t room = std::clamp(20 + terms.playerSkill / 5, 20, 40);
-        const std::int32_t cap = std::max(asking_, (asking_ * (100 + room) + 50) / 100);
+        std::int32_t cap = std::max(asking_, (asking_ * (100 + room) + 50) / 100);
+        if (terms.maxSellReserve > 0) {
+            cap = std::min(cap, std::max(asking_, terms.maxSellReserve));
+        }
         reserve_ = cap;
     } else {
         asking_ = askingPrice(terms);

@@ -5363,6 +5363,12 @@ std::int32_t Tavern::restockShopsForDay(std::int64_t day, std::int32_t wardProdu
     return shopStock_.restockForDay(day, wardProductionUnits);
 }
 
+std::int32_t Tavern::restockShopsForDay(
+    std::int64_t day, const std::vector<std::pair<std::string, std::int32_t>>& counterSupply,
+    std::int32_t fallbackSupply) {
+    return shopStock_.restockForDay(day, counterSupply, fallbackSupply);
+}
+
 ServiceResult Tavern::buyFromCounter(std::string_view counterId, std::string_view id,
                                      std::int32_t price, std::string& line) {
     if (!counterId.empty() && shopStock_.stockOf(counterId, id) <= 0) {

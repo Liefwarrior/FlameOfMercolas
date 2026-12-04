@@ -614,6 +614,11 @@ public:
     /// What this counter asks for a thing worth `royals`, through the
     /// speaker's barter (attitude, Streetwise) and guild terms. Zero when closed.
     [[nodiscard]] std::int32_t counterPriceFor(std::int32_t royals) const noexcept;
+    /// Phase 10: lowest buy price this counter will ever accept in a haggle.
+    [[nodiscard]] std::int32_t counterMinBuyPriceFor(std::int32_t royals) const noexcept;
+    /// Phase 10: highest sell price this counter will ever pay (strictly below
+    /// `counterMinBuyPriceFor` when > 1, preventing any haggle coin loop).
+    [[nodiscard]] std::int32_t counterMaxSellPriceFor(std::int32_t royals) const noexcept;
     /// Phase 10: what this counter pays (or why it refuses) for a carried item
     /// worth `royals`, given whether it is stolen and current Watch heat.
     [[nodiscard]] SellQuote counterSellQuoteFor(std::int32_t royals,
@@ -738,9 +743,14 @@ public:
 
     [[nodiscard]] bool isHaggling() const noexcept { return haggle_.active(); }
     /// Phase 10: opens the haggle sub-mode for a shop buy or sale (extending
-    /// Haggle past ale and rooms).
+    /// Haggle past ale and rooms). `maxSellPrice` caps the sell-side reserve
+    /// below the counter's own buy reserve so no haggle loop can mint coin.
     Reply openItemHaggle(bool buying, std::string_view itemId, std::string_view itemName,
-                         std::int32_t basePrice);
+                         std::int32_t basePrice, std::int32_t maxSellPrice = 0);
+    /// Phase 10: commits or discards the Streetwise skill XP and social deed
+    /// earned by a struck item haggle once the caller confirms whether the
+    /// coin/stock/load settlement actually succeeded.
+    void confirmItemHaggle(bool settled);
     [[nodiscard]] const std::string& haggleItemName() const noexcept { return haggleItemName_; }
     /// The player names a number.
     Reply offerPrice(std::int32_t coins);
@@ -905,6 +915,11 @@ private:
     /// Phase 10: active shop item under haggle (cleared when haggle/talk closes).
     std::string haggleItemId_;
     std::string haggleItemName_;
+    /// Phase 10: held Streetwise effort & social deed from a struck item haggle
+    /// until the caller confirms the trade actually settled (confirmItemHaggle).
+    bool pendingItemHaggle_ = false;
+    Deed pendingHaggleDeed_ = Deed::Spoke;
+    std::int32_t pendingHaggleEffort_ = 0;
     RadiantBoard radiant_;
     ForgeBench bench_;
     /// Which authored line the bench was opened for, and at which stage. Held

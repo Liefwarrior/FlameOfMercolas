@@ -151,9 +151,7 @@ void ShopRaws::appendJson(std::string_view json) {
         if (stolenIt != node.end() && stolenIt->is_boolean()) {
             counter.acceptsStolen = stolenIt->get<bool>();
         } else {
-            // Fenner's Pawn is canonically the stolen-goods pawnbroker; shops.json
-            // is read-only, so this defaults true for `fenners` only.
-            counter.acceptsStolen = (counter.id == "fenners");
+            counter.acceptsStolen = false;
         }
 
         // Support either Phase 10 `stock: [{item, initial, cap, daily}]` or
@@ -198,6 +196,31 @@ void ShopRaws::appendJson(std::string_view json) {
             continue;
         }
         counters_.push_back(std::move(counter));
+    }
+    // Optional `"overrides": { "<counterId>": { "acceptsStolen": ..., "productionSite": ... } }`
+    // lets additive files (shops_extra.json) annotate read-only counters from shops.json
+    // without hard-coding counter ids in C++.
+    const auto overridesIt = document.find("overrides");
+    if (overridesIt != document.end() && overridesIt->is_object()) {
+        for (auto it = overridesIt->begin(); it != overridesIt->end(); ++it) {
+            if (!it.value().is_object()) {
+                continue;
+            }
+            for (ShopCounter& existing : counters_) {
+                if (existing.id != it.key()) {
+                    continue;
+                }
+                const auto stolen = it.value().find("acceptsStolen");
+                if (stolen != it.value().end() && stolen->is_boolean()) {
+                    existing.acceptsStolen = stolen->get<bool>();
+                }
+                const std::string site = stringField(it.value(), "productionSite");
+                if (!site.empty()) {
+                    existing.productionSite = site;
+                }
+                break;
+            }
+        }
     }
 }
 
@@ -325,24 +348,56 @@ void ShopLedger::put(std::string_view counterId, std::string_view itemId, std::i
 }
 
 std::int32_t ShopLedger::restockForDay(std::int64_t day, std::int32_t wardProductionUnits) {
+    static const std::vector<std::pair<std::string, std::int32_t>> kEmpty;
+    return restockForDay(day, kEmpty, wardProductionUnits);
+}
+
+std::int32_t ShopLedger::restockForDay(
+    std::int64_t day, const std::vector<std::pair<std::string, std::int32_t>>& counterSupply,
+    std::int32_t fallbackSupply) {
     if (day <= lastRestockDay_) {
         return 0;
     }
-    const std::int64_t daysElapsed = std::min<std::int64_t>(day - lastRestockDay_, 30);
+    const std::int64_t startDay = lastRestockDay_ + 1;
+    const std::int64_t clampedDays = std::min<std::int64_t>(day - lastRestockDay_, 30);
+    const std::int64_t endDay = startDay + clampedDays - 1;
     lastRestockDay_ = day;
     std::int32_t addedTotal = 0;
-    const bool shortage = wardProductionUnits <= 0;
     for (CounterStock& c : counters_) {
+        std::int32_t supply = fallbackSupply;
+        for (const auto& entry : counterSupply) {
+            if (entry.first == c.counterId) {
+                supply = entry.second;
+                break;
+            }
+        }
+        const bool shortage = supply <= 0;
         for (ShopStockRow& r : c.rows) {
             if (r.daily <= 0 || r.count >= r.cap) {
                 continue;
             }
-            const std::int32_t perDay = shortage ? std::max<std::int32_t>(1, r.daily / 2) : r.daily;
-            const std::int32_t gain = static_cast<std::int32_t>(
-                std::min<std::int64_t>(r.cap - r.count, static_cast<std::int64_t>(perDay) * daysElapsed));
-            if (gain > 0) {
-                r.count += gain;
-                addedTotal += gain;
+            std::int32_t totalGain = 0;
+            if (!shortage) {
+                totalGain = static_cast<std::int32_t>(std::min<std::int64_t>(
+                    r.cap - r.count, static_cast<std::int64_t>(r.daily) * clampedDays));
+            } else if (r.daily >= 2) {
+                const std::int32_t perDay = r.daily / 2;
+                totalGain = static_cast<std::int32_t>(std::min<std::int64_t>(
+                    r.cap - r.count, static_cast<std::int64_t>(perDay) * clampedDays));
+            } else {
+                // `daily == 1` during a shortage restocks only on even days (half rate).
+                std::int64_t evenDays = 0;
+                for (std::int64_t d = startDay; d <= endDay; ++d) {
+                    if ((d % 2) == 0) {
+                        ++evenDays;
+                    }
+                }
+                totalGain = static_cast<std::int32_t>(
+                    std::min<std::int64_t>(r.cap - r.count, evenDays));
+            }
+            if (totalGain > 0) {
+                r.count += totalGain;
+                addedTotal += totalGain;
             }
         }
     }
@@ -468,6 +523,25 @@ std::int32_t counterBuyPrice(std::int32_t royals, Attitude attitude, std::int32_
     return askingPrice(terms);
 }
 
+std::int32_t counterMinBuyPrice(std::int32_t royals, Attitude attitude, std::int32_t playerSkill,
+                                std::int32_t merchantSkill, std::int32_t guildPercent) noexcept {
+    HaggleTerms terms;
+    terms.basePrice = std::max(1, royals);
+    terms.attitude = attitude;
+    terms.playerSkill = playerSkill;
+    terms.merchantSkill = merchantSkill;
+    terms.goods = Goods::BuyItem;
+    terms.guildPercent = guildPercent;
+    return reservePrice(terms);
+}
+
+std::int32_t counterMaxSellPrice(std::int32_t royals, Attitude attitude, std::int32_t playerSkill,
+                                 std::int32_t merchantSkill, std::int32_t guildPercent) noexcept {
+    const std::int32_t minBuy =
+        counterMinBuyPrice(royals, attitude, playerSkill, merchantSkill, guildPercent);
+    return minBuy > 1 ? (minBuy - 1) : 1;
+}
+
 SellQuote counterSellQuote(std::int32_t royals, std::int32_t buysPercent, bool acceptsStolen,
                            bool isStolen, std::int32_t heat, Attitude attitude,
                            std::int32_t playerSkill, std::int32_t merchantSkill,
@@ -513,11 +587,13 @@ SellQuote counterSellQuote(std::int32_t royals, std::int32_t buysPercent, bool a
         out.reason = "THE WATCH IS ASKING AROUND. YOU TAKE LESS.";
     }
 
-    // Never pay as much as the counter asks to sell the same item back.
-    const std::int32_t buyBack =
-        counterBuyPrice(royals, attitude, playerSkill, merchantSkill, guildPercent);
-    if (buyBack > 1 && offer >= buyBack) {
-        offer = buyBack - 1;
+    // Never pay as much as the lowest price the counter would ever sell the same
+    // item for (its buy reserve), so neither flat trades nor haggling both sides
+    // can ever mint coin.
+    const std::int32_t maxSell =
+        counterMaxSellPrice(royals, attitude, playerSkill, merchantSkill, guildPercent);
+    if (offer > maxSell) {
+        offer = maxSell;
     }
     out.offer = std::max<std::int32_t>(1, offer);
     return out;

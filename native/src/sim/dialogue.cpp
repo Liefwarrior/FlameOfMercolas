@@ -422,6 +422,8 @@ void DialogueDirector::close() noexcept {
     counter_ = CounterView{};
     haggleItemId_.clear();
     haggleItemName_.clear();
+    pendingItemHaggle_ = false;
+    pendingHaggleEffort_ = 0;
 }
 
 void DialogueDirector::setCounter(CounterView view) {
@@ -448,6 +450,24 @@ std::int32_t DialogueDirector::counterPriceFor(std::int32_t royals) const noexce
     return counterBuyPrice(royals, ledger_.attitudeOf(speaker_.actorId),
                            skills_.level(kHaggleSkill), speaker_.haggleSkill,
                            guildPricePercent(standings_, speakerFaction()));
+}
+
+std::int32_t DialogueDirector::counterMinBuyPriceFor(std::int32_t royals) const noexcept {
+    if (!open_) {
+        return 0;
+    }
+    return counterMinBuyPrice(royals, ledger_.attitudeOf(speaker_.actorId),
+                              skills_.level(kHaggleSkill), speaker_.haggleSkill,
+                              guildPricePercent(standings_, speakerFaction()));
+}
+
+std::int32_t DialogueDirector::counterMaxSellPriceFor(std::int32_t royals) const noexcept {
+    if (!open_) {
+        return 0;
+    }
+    return counterMaxSellPrice(royals, ledger_.attitudeOf(speaker_.actorId),
+                               skills_.level(kHaggleSkill), speaker_.haggleSkill,
+                               guildPricePercent(standings_, speakerFaction()));
 }
 
 SellQuote DialogueDirector::counterSellQuoteFor(std::int32_t royals,
@@ -2474,10 +2494,13 @@ Reply DialogueDirector::endForge() {
 // ---------------------------------------------------------------------------
 
 Reply DialogueDirector::openItemHaggle(bool buying, std::string_view itemId,
-                                       std::string_view itemName, std::int32_t basePrice) {
+                                       std::string_view itemName, std::int32_t basePrice,
+                                       std::int32_t maxSellPrice) {
     if (!open_ || itemId.empty() || basePrice <= 0) {
         return Reply{};
     }
+    pendingItemHaggle_ = false;
+    pendingHaggleEffort_ = 0;
     HaggleTerms terms;
     terms.basePrice = basePrice;
     terms.attitude = ledger_.attitudeOf(speaker_.actorId);
@@ -2485,6 +2508,9 @@ Reply DialogueDirector::openItemHaggle(bool buying, std::string_view itemId,
     terms.merchantSkill = speaker_.haggleSkill;
     terms.goods = buying ? Goods::BuyItem : Goods::SellItem;
     terms.guildPercent = guildPricePercent(standings_, speakerFaction());
+    if (!buying && maxSellPrice > 0) {
+        terms.maxSellReserve = maxSellPrice;
+    }
     haggle_.open(terms);
     haggleItemId_ = std::string(itemId);
     haggleItemName_ = std::string(itemName.empty() ? itemId : itemName);
@@ -2498,6 +2524,23 @@ Reply DialogueDirector::openItemHaggle(bool buying, std::string_view itemId,
     return out;
 }
 
+void DialogueDirector::confirmItemHaggle(bool settled) {
+    if (!pendingItemHaggle_) {
+        return;
+    }
+    const Deed deed = pendingHaggleDeed_;
+    const std::int32_t effort = pendingHaggleEffort_;
+    pendingItemHaggle_ = false;
+    pendingHaggleEffort_ = 0;
+    if (!settled || !open_) {
+        return;
+    }
+    recordDeed(deed);
+    if (effort > 0) {
+        skills_.use(kHaggleSkill, effort);
+    }
+}
+
 Reply DialogueDirector::settleHaggle(HaggleOutcome outcome) {
     const std::int32_t before = ledger_.dispositionOf(speaker_.actorId);
     const Goods goods = haggle_.terms().goods;
@@ -2506,11 +2549,13 @@ Reply DialogueDirector::settleHaggle(HaggleOutcome outcome) {
         case HaggleOutcome::Idle:
             return out;
         case HaggleOutcome::Struck: {
-            recordDeed(haggle_.lastDeed());
-            if (haggle_.lastSkillEffort() > 0) {
-                skills_.use(kHaggleSkill, haggle_.lastSkillEffort());
-            }
             if (goods == Goods::BuyItem || goods == Goods::SellItem) {
+                // Hold the deed and Streetwise XP until the caller settles coin,
+                // load, and keeper purse (confirmItemHaggle), so a failed buy or
+                // short keeper purse cannot farm free Streetwise XP.
+                pendingItemHaggle_ = true;
+                pendingHaggleDeed_ = haggle_.lastDeed();
+                pendingHaggleEffort_ = haggle_.lastSkillEffort();
                 const TopicKind kind =
                     goods == Goods::BuyItem ? TopicKind::BuyItem : TopicKind::SellItem;
                 out = reply(kind, "DONE - " + coins(haggle_.settledPrice()) + ".");
@@ -2520,6 +2565,10 @@ Reply DialogueDirector::settleHaggle(HaggleOutcome outcome) {
                 haggleItemId_.clear();
                 haggleItemName_.clear();
             } else {
+                recordDeed(haggle_.lastDeed());
+                if (haggle_.lastSkillEffort() > 0) {
+                    skills_.use(kHaggleSkill, haggle_.lastSkillEffort());
+                }
                 out = reply(TopicKind::Trade, "DONE - " + coins(haggle_.settledPrice()) + ".");
                 out.coinDelta = -haggle_.settledPrice();
             }

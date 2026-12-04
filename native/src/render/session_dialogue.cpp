@@ -129,19 +129,24 @@ void Session::settleCounterReply(sim::Reply& reply) {
         const bool isStolen = itemIndex >= 0 && tavern_->kit().stolen(itemIndex) > 0;
         const sim::SellQuote quote =
             item != nullptr ? talk.counterSellQuoteFor(item->royals, isStolen) : sim::SellQuote{};
-        if (quote.refused()) {
+        const std::int32_t maxSell =
+            item != nullptr ? talk.counterMaxSellPriceFor(item->royals) : 0;
+        const std::int32_t payPrice =
+            maxSell > 0 ? std::min(reply.itemPrice, maxSell) : reply.itemPrice;
+        if (quote.refused() || payPrice <= 0) {
             line = quote.reason.empty() ? "I WON'T BUY THAT." : quote.reason;
             reply.ok = false;
-        } else if (keeper->coin < reply.itemPrice) {
+        } else if (keeper->coin < payPrice) {
             line = upperAscii(people_->identity(wardTalkId_).name) + " HAS NOT GOT IT TODAY.";
             reply.ok = false;
         } else {
+            reply.itemPrice = payPrice;
             const sim::ServiceResult bought =
-                tavern_->sellToCounter(counterId, reply.itemId, reply.itemPrice, line);
+                tavern_->sellToCounter(counterId, reply.itemId, payPrice, line);
             if (bought == sim::ServiceResult::Served) {
-                (void)people_->takeCoinFrom(wardTalkId_, reply.itemPrice);
+                (void)people_->takeCoinFrom(wardTalkId_, payPrice);
                 ++tradeSoldCount_;
-                tradeEarnedCoin_ += reply.itemPrice;
+                tradeEarnedCoin_ += payPrice;
                 if (quote.check == sim::SaleCheck::HeatTaxed && !quote.reason.empty()) {
                     line += " " + quote.reason;
                 }
@@ -149,6 +154,9 @@ void Session::settleCounterReply(sim::Reply& reply) {
             reply.ok = bought == sim::ServiceResult::Served;
         }
     }
+    // Only commit the Streetwise XP and social deed from a struck item haggle
+    // if the coin/stock/load settlement actually succeeded.
+    talk.confirmItemHaggle(reply.ok);
     reply.line = line;
     reply.report = true;
     reply.coinDelta = 0;
@@ -1019,6 +1027,18 @@ bool Session::tradeOpenHaggle() {
         }
         const sim::ItemDef* def = tavern_->items().find(row.itemId);
         const std::int32_t base = def != nullptr ? def->royals : row.price;
+        const std::int32_t minBuy = talk.counterMinBuyPriceFor(base);
+        if (tavern_->playerCoin() < minBuy) {
+            tradeStatusLine_ = "YOUR PURSE WILL NOT COVER IT.";
+            tradeStatusError_ = true;
+            return false;
+        }
+        if (def != nullptr && def->drams > 0 &&
+            tavern_->loadDrams() + def->drams > tavern_->loadBudget()) {
+            tradeStatusLine_ = "TOO MUCH ON YOU ALREADY.";
+            tradeStatusError_ = true;
+            return false;
+        }
         const sim::Reply r = talk.openItemHaggle(true, row.itemId, row.name, base);
         if (r.haggling) {
             haggleOffer_ = talk.haggle().asking();
@@ -1038,7 +1058,15 @@ bool Session::tradeOpenHaggle() {
         tradeStatusError_ = true;
         return false;
     }
-    const sim::Reply r = talk.openItemHaggle(false, row.itemId, row.name, row.price);
+    if (view.keeperCoin < row.price) {
+        tradeStatusLine_ = upperAscii(view.keeperName) + " HAS NOT GOT IT TODAY.";
+        tradeStatusError_ = true;
+        return false;
+    }
+    const sim::ItemDef* def = tavern_->items().find(row.itemId);
+    const std::int32_t maxSell =
+        def != nullptr ? talk.counterMaxSellPriceFor(def->royals) : row.price;
+    const sim::Reply r = talk.openItemHaggle(false, row.itemId, row.name, row.price, maxSell);
     if (r.haggling) {
         haggleOffer_ = talk.haggle().asking();
         tradeStatusLine_ = r.line;
@@ -1066,6 +1094,8 @@ TradeViewState Session::tradeView() const {
     view.keeperStreetwise = talk.speaker().haggleSkill;
     view.guildPercent = talk.speakerGuildPercent();
     view.heat = talk.crimes().heat();
+    view.heatQuestioned = view.heat >= sim::kPawnHeatQuestionAt;
+    view.heatRefused = view.heat >= sim::kPawnHeatRefuseAt;
     view.counterBuys = ctr.buys;
     view.activeColumn = tradeColumn_;
     view.leftCursor = tradeLeftCursor_;

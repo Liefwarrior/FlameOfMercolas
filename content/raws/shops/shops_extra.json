@@ -9,6 +9,11 @@
     "  K06_HARLS_YARD (harl, Harl): shipwright's heavy tools, mauls, boarding axes, bucklers, round shields, iron pots, gambesons, brigandines, gauntlets, cudgels -- gives the player a working market for Phase 9 gear.",
     "Stock rows carry {item, initial, cap, daily}: live counts live in sim::ShopLedger (hashed and byte-encodable) and restock on the day clock from the ward's production."
   ],
+  "overrides": {
+    "fenners": {
+      "acceptsStolen": true
+    }
+  },
   "counters": [
     {
       "id": "ropewalk",

@@ -1074,11 +1074,49 @@ void Session::syncWardToCalendar() {
         ward_->advanceToDay(tavern_->dayNumber());
     }
     if (tavern_ != nullptr) {
-        const std::int32_t production =
+        const std::int32_t foodSupply =
             people_ != nullptr ? static_cast<std::int32_t>(std::min<std::int64_t>(
                                      people_->foodHeld(), 1000000))
                                : 1;
-        (void)tavern_->restockShopsForDay(tavern_->dayNumber(), production);
+        if (people_ != nullptr) {
+            std::vector<std::pair<std::string, std::int32_t>> siteSupply;
+            const auto& actors = people_->actors();
+            const auto& ids = people_->identities();
+            for (const sim::ShopCounter& ctr : tavern_->shops().counters()) {
+                // Find the counter's keeper anchor in the live ward population
+                // and count living workers anchored at that K-site.
+                const sim::WardActor* keeper = nullptr;
+                for (std::size_t i = 0; i < actors.size() && i < ids.size(); ++i) {
+                    if (ids[i].notableId == ctr.keeper) {
+                        keeper = &actors[i];
+                        break;
+                    }
+                }
+                std::int32_t siteUnits = 0;
+                if (keeper != nullptr) {
+                    for (const sim::WardActor& worker : actors) {
+                        if (worker.dead || worker.slain) {
+                            continue;
+                        }
+                        if (worker.anchorBand == keeper->anchorBand &&
+                            std::abs(worker.anchorX - keeper->anchorX) <= 6 &&
+                            std::abs(worker.anchorY - keeper->anchorY) <= 6) {
+                            ++siteUnits;
+                        }
+                    }
+                } else {
+                    siteUnits = foodSupply;
+                }
+                // Bakery / provisioning sites also depend on the ward's food stock.
+                if (ctr.productionSite == "K27_HARDTACK") {
+                    siteUnits = foodSupply > 0 ? siteUnits : 0;
+                }
+                siteSupply.emplace_back(ctr.id, siteUnits);
+            }
+            (void)tavern_->restockShopsForDay(tavern_->dayNumber(), siteSupply, foodSupply);
+        } else {
+            (void)tavern_->restockShopsForDay(tavern_->dayNumber(), foodSupply);
+        }
     }
     // #78: AND THE PEOPLE FOLLOW IT TOO, for the identical reason. A skip that
     // moved the taproom's clock and not the population's would photograph a

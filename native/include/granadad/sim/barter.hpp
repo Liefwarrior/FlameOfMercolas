@@ -66,6 +66,10 @@ struct HaggleTerms {
     /// -- see guildPricePercent -- so this file still has no idea what a guild
     /// is and can still be tested with nothing loaded.
     std::int32_t guildPercent = 0;
+    /// Phase 10: optional hard ceiling on `reserve_` when `goods == SellItem`
+    /// (set to `counterMaxSellPrice(...)`, strictly below the counter's own
+    /// buy reserve so haggling both sides can never open a coin loop). 0 = none.
+    std::int32_t maxSellReserve = 0;
 };
 
 /// How far the standing alone moves the price, in whole percent.

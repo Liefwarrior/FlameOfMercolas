@@ -218,11 +218,11 @@ void drawTrade(Framebuffer& target, const TradeViewState& state) {
     std::string rightReadout =
         "PURSE " + std::to_string(state.playerCoin) + "C  KEEPER " +
         std::to_string(state.keeperCoin) + "C";
-    if (state.heat >= 30) {
+    if (state.heatQuestioned) {
         rightReadout += "  HEAT " + std::to_string(state.heat);
     }
     drawCellTextRight(target, header, metric, 0, 0, rightReadout,
-                      state.heat >= 60 ? kAlertInk : kGoldInk, alpha);
+                      state.heatRefused ? kAlertInk : kGoldInk, alpha);
 
     // --- 2. Two columns (SHOP STOCK | YOUR PACK) ----------------------------
     const PanelRect listBand = frame.band(listStartRow, listRowCount);
@@ -293,11 +293,15 @@ void drawTrade(Framebuffer& target, const TradeViewState& state) {
     // --- 4. Footer strip: Running total + key hints OR Haggle sub-mode ------
     const PanelRect foot = frame.band(footRuleRow + 1, footRows);
     const std::int32_t net = state.earnedCoin - state.spentCoin;
-    const std::string netStr = (net >= 0 ? "+" : "") + std::to_string(net) + "C";
+    const std::string spentStr =
+        state.spentCoin > 0 ? ("-" + std::to_string(state.spentCoin) + "C") : "0C";
+    const std::string earnedStr =
+        state.earnedCoin > 0 ? ("+" + std::to_string(state.earnedCoin) + "C") : "0C";
+    const std::string netStr =
+        net > 0 ? ("+" + std::to_string(net) + "C") : (std::to_string(net) + "C");
     const std::string totalLine =
-        "TOTAL  BOUGHT " + std::to_string(state.boughtCount) + " (-" +
-        std::to_string(state.spentCoin) + "C)  SOLD " + std::to_string(state.soldCount) + " (+" +
-        std::to_string(state.earnedCoin) + "C)  NET " + netStr;
+        "TOTAL  BOUGHT " + std::to_string(state.boughtCount) + " (" + spentStr + ")  SOLD " +
+        std::to_string(state.soldCount) + " (" + earnedStr + ")  NET " + netStr;
     drawCellText(target, foot, metric, 0, 0, clipCells(totalLine, totalCells), ink.prose, alpha);
 
     if (state.haggling) {

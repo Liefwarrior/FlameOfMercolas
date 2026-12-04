@@ -1941,6 +1941,10 @@ public:
     void markKitStolen(std::int32_t itemIndex, std::int32_t units) { kit_.markStolen(itemIndex, units); }
     /// Phase 10: restocks every counter on the day clock from ward production.
     std::int32_t restockShopsForDay(std::int64_t day, std::int32_t wardProductionUnits);
+    /// Phase 10: per-counter K-site production restock overload.
+    std::int32_t restockShopsForDay(
+        std::int64_t day, const std::vector<std::pair<std::string, std::int32_t>>& counterSupply,
+        std::int32_t fallbackSupply);
 
     /// A DEAD roster body within reach, or nullptr: the SEARCH subject.
     /// Roster only -- the street's people carry nothing (D10).

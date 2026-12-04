@@ -367,3 +367,204 @@ TEST_CASE("PHASE 10: all four new K-site counters live in the Docks, open trade,
     CHECK(session.tavern().dayNumber() > dayBefore);
     CHECK(session.tavern().shopStock().stockOf("branns", "lantern") >= 1);
 }
+
+TEST_CASE("PHASE 10: no haggle coin loop across attitude x Streetwise x guild x every stocked item") {
+    const sim::ShopRaws shops = sim::ShopRaws::load(content::contentDir());
+    const sim::ItemRegistry items = sim::ItemRegistry::load(content::contentDir());
+    REQUIRE(shops.loaded());
+
+    const sim::Attitude attitudes[] = {
+        sim::Attitude::Hostile, sim::Attitude::Cold,   sim::Attitude::Neutral,
+        sim::Attitude::Warm,    sim::Attitude::Friend, sim::Attitude::Kin,
+    };
+    const std::int32_t merchantSkills[] = {15, 22, 25, 40};
+    const std::int32_t guilds[] = {-20, -1, 0, 15};
+
+    for (const sim::ShopCounter& ctr : shops.counters()) {
+        if (!ctr.buys()) {
+            continue;
+        }
+        for (const std::string& itemId : ctr.sells) {
+            const sim::ItemDef* def = items.find(itemId);
+            REQUIRE(def != nullptr);
+            for (const sim::Attitude att : attitudes) {
+                for (const std::int32_t mSkill : merchantSkills) {
+                    for (const std::int32_t guild : guilds) {
+                        for (std::int32_t pSkill = 0; pSkill <= 100; pSkill += 5) {
+                            const std::int32_t minBuy =
+                                sim::counterMinBuyPrice(def->royals, att, pSkill, mSkill, guild);
+                            const std::int32_t maxSell =
+                                sim::counterMaxSellPrice(def->royals, att, pSkill, mSkill, guild);
+                            const sim::SellQuote quote = sim::counterSellQuote(
+                                def->royals, ctr.buysPercent, ctr.acceptsStolen, false, 0, att,
+                                pSkill, mSkill, guild);
+                            if (quote.refused()) {
+                                continue;
+                            }
+                            if (minBuy > 1) {
+                                REQUIRE(quote.offer < minBuy);
+                                REQUIRE(maxSell < minBuy);
+                            } else {
+                                REQUIRE(quote.offer <= 1);
+                                REQUIRE(maxSell <= 1);
+                            }
+
+                            sim::HaggleTerms sellTerms;
+                            sellTerms.basePrice = quote.offer;
+                            sellTerms.attitude = att;
+                            sellTerms.playerSkill = pSkill;
+                            sellTerms.merchantSkill = mSkill;
+                            sellTerms.goods = sim::Goods::SellItem;
+                            sellTerms.guildPercent = guild;
+                            sellTerms.maxSellReserve = maxSell;
+
+                            sim::Haggle sellHaggle;
+                            sellHaggle.open(sellTerms);
+                            if (minBuy > 1) {
+                                REQUIRE(sellHaggle.reserve() < minBuy);
+                            } else {
+                                REQUIRE(sellHaggle.reserve() <= 1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("PHASE 10: failed item haggle grants no Streetwise XP and zero-coin haggle is refused") {
+    render::SessionConfig cfg;
+    cfg.contentDir = content::contentDir();
+    cfg.timeOfDay = 9 * 3600;
+    render::Session session(cfg);
+
+    // Find Brann at his counter.
+    const sim::WardActor* brann = nullptr;
+    for (int step = 0; step < 24 && brann == nullptr; ++step) {
+        if (step > 0) {
+            session.skipToHour((session.timeOfDay() / 3600 + 1) % 24);
+            session.stepMany(sim::MoveInput{}, 1);
+        }
+        for (const sim::WardActor& actor : session.people().actors()) {
+            if (actor.visible() && session.people().identity(actor.id).notableId == "brann" &&
+                session.wardAtCounterNow(actor)) {
+                brann = &actor;
+                break;
+            }
+        }
+    }
+    REQUIRE(brann != nullptr);
+
+    bool opened = false;
+    for (std::int32_t oy = -2; oy <= 2 && !opened; ++oy) {
+        for (std::int32_t ox = -2; ox <= 2 && !opened; ++ox) {
+            const std::int32_t sx = brann->x + ox;
+            const std::int32_t sy = brann->y + oy;
+            if ((ox == 0 && oy == 0) || !session.tiles().standable(sx, sy, brann->band)) {
+                continue;
+            }
+            session.placeBodyAt(sx, sy, brann->band);
+            session.body().setYaw(sim::angle_from_degrees(
+                brann->x > sx ? 0 : (brann->x < sx ? 180 : (brann->y > sy ? 90 : 270))));
+            session.stepMany(sim::MoveInput{}, 1);
+            session.interact();
+            if (session.talking() && session.wardTalkingTo() == brann->id) {
+                opened = true;
+            } else if (session.talking()) {
+                session.closeConversation();
+            }
+        }
+    }
+    REQUIRE(opened);
+
+    session.openTrade(0);
+    REQUIRE(session.tradeOpen());
+
+    // With 0c, tradeOpenHaggle must refuse up front so the player cannot farm XP.
+    session.tavern().setPlayerCoin(0);
+    const std::int32_t usesBefore =
+        session.tavern().dialogue().skills().find(sim::kHaggleSkill)->uses;
+    CHECK_FALSE(session.tradeOpenHaggle());
+    CHECK_FALSE(session.haggling());
+    CHECK(session.tavern().dialogue().skills().find(sim::kHaggleSkill)->uses == usesBefore);
+
+    // Even if openItemHaggle is invoked directly and struck, confirmItemHaggle(false)
+    // discards the pending Streetwise XP and social deed.
+    sim::DialogueDirector& talk = session.tavern().dialogue();
+    const sim::Reply openRep = talk.openItemHaggle(true, "lantern", "LANTERN", 10);
+    REQUIRE(openRep.haggling);
+    const std::int32_t reserve = talk.haggle().reserve();
+    const sim::Reply struck = talk.offerPrice(reserve);
+    REQUIRE(struck.ok);
+    CHECK(talk.skills().find(sim::kHaggleSkill)->uses == usesBefore);
+    talk.confirmItemHaggle(false);
+    CHECK(talk.skills().find(sim::kHaggleSkill)->uses == usesBefore);
+}
+
+TEST_CASE("PHASE 10: per-site restock slows daily=1 rows in a shortage while supplied sites restock daily") {
+    const sim::ShopRaws shops = sim::ShopRaws::load(content::contentDir());
+    sim::ShopLedger ledger;
+    ledger.seed(shops);
+
+    // Deplete a daily=1 row on ropewalk (boat_hook) and harls (maul).
+    while (ledger.stockOf("ropewalk", "boat_hook") > 0) {
+        REQUIRE(ledger.take("ropewalk", "boat_hook", 1));
+    }
+    while (ledger.stockOf("harls", "maul") > 0) {
+        REQUIRE(ledger.take("harls", "maul", 1));
+    }
+    const std::vector<std::pair<std::string, std::int32_t>> supply = {
+        {"ropewalk", 6},
+        {"harls", 0},
+    };
+    // Day 1 (odd): ropewalk gets +1, harls (shortage, daily=1) gets 0.
+    (void)ledger.restockForDay(1, supply, 1);
+    CHECK(ledger.stockOf("ropewalk", "boat_hook") == 1);
+    CHECK(ledger.stockOf("harls", "maul") == 0);
+    // Day 2 (even): ropewalk gets +1 (now 2), harls gets +1 (half-rate even day).
+    (void)ledger.restockForDay(2, supply, 1);
+    CHECK(ledger.stockOf("ropewalk", "boat_hook") == 2);
+    CHECK(ledger.stockOf("harls", "maul") == 1);
+}
+
+TEST_CASE("PHASE 10: seven-day stock and price determinism across twin Sessions") {
+    render::SessionConfig cfg;
+    cfg.contentDir = content::contentDir();
+    cfg.timeOfDay = 8 * 3600;
+    render::Session a(cfg);
+    render::Session b(cfg);
+    a.tavern().setPlayerCoin(200);
+    b.tavern().setPlayerCoin(200);
+
+    const auto driveDay = [](render::Session& s, int dayIdx) {
+        std::string line;
+        // Buy one lantern at Brann's and one rope at Ropewalk each day.
+        const std::int32_t lanternPrice =
+            sim::counterBuyPrice(10, sim::Attitude::Neutral, 0, 25, 0);
+        const std::int32_t ropePrice = sim::counterBuyPrice(6, sim::Attitude::Neutral, 0, 25, 0);
+        (void)s.tavern().buyFromCounter("branns", "lantern", lanternPrice, line);
+        (void)s.tavern().buyFromCounter("ropewalk", "rope", ropePrice, line);
+        // Every other day, sell a lantern to Fenner's.
+        if ((dayIdx % 2) == 0) {
+            const sim::SellQuote q =
+                sim::counterSellQuote(10, 45, true, false, 0, sim::Attitude::Neutral, 0, 40, 0);
+            if (!q.refused()) {
+                (void)s.tavern().sellToCounter("fenners", "lantern", q.offer, line);
+            }
+        }
+        // Advance across midnight to trigger per-site restock.
+        s.skipToHour(23);
+        s.skipToHour(8);
+    };
+
+    for (int day = 1; day <= 7; ++day) {
+        driveDay(a, day);
+        driveDay(b, day);
+        INFO("day " << day);
+        CHECK(a.tavern().dayNumber() == b.tavern().dayNumber());
+        CHECK(a.tavern().playerCoin() == b.tavern().playerCoin());
+        CHECK(a.tavern().shopStock().encode() == b.tavern().shopStock().encode());
+        CHECK(hashLedger(a.tavern().shopStock()) == hashLedger(b.tavern().shopStock()));
+    }
+}
