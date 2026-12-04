@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "PHASE 10 (OBLIVION-PLAN section 8.4): additional Docks counters beyond the three placeholders in shops.json (which is never edited). Read after shops.json and appended to its counter list.",
+    "Every keeper is an authored notables.json id and every site is an authored K-site from docs/design/DOCKS-GAZETTEER.md:",
+    "  K07_ROPEWALK   (hemp, Foreman Cathal Hemp): cordage, boat-hooks, stevedore gloves, boots -- the Ropewalk's own output.",
+    "  K27_HARDTACK   (crumb, Baker Hobb Crumb): ship's biscuit, ale, bottles, galley hatchet -- provisions every outbound hull; restocks from the ward's compound farms and bakery.",
+    "  K18_BATHHOUSE  (squall, Squall): Squall's Apothecary -- copper-boiler apothecary station stocking bandages, clean linens, dock salve, bitter tonic, smelling salts, and bottles.",
+    "  K06_HARLS_YARD (harl, Harl): shipwright's heavy tools, mauls, boarding axes, bucklers, round shields, iron pots, gambesons, brigandines, gauntlets, cudgels -- gives the player a working market for Phase 9 gear.",
+    "Stock rows carry {item, initial, cap, daily}: live counts live in sim::ShopLedger (hashed and byte-encodable) and restock on the day clock from the ward's production."
+  ],
+  "overrides": {
+    "fenners": {
+      "acceptsStolen": true
+    }
+  },
+  "counters": [
+    {
+      "id": "ropewalk",
+      "keeper": "hemp",
+      "name": "the Ropewalk",
+      "productionSite": "K07_ROPEWALK",
+      "buysPercent": 40,
+      "neverBuys": ["the_evictor", "letter", "bale", "strongbox"],
+      "stock": [
+        { "item": "rope",        "initial": 6, "cap": 8, "daily": 2 },
+        { "item": "boat_hook",   "initial": 3, "cap": 4, "daily": 1 },
+        { "item": "work_gloves", "initial": 4, "cap": 5, "daily": 1 },
+        { "item": "boots",       "initial": 3, "cap": 4, "daily": 1 }
+      ]
+    },
+    {
+      "id": "hardtack",
+      "keeper": "crumb",
+      "name": "the Hardtack Oven",
+      "productionSite": "K27_HARDTACK",
+      "buysPercent": 35,
+      "neverBuys": ["the_evictor", "letter", "bale", "strongbox"],
+      "stock": [
+        { "item": "bread",   "initial": 8, "cap": 10, "daily": 3 },
+        { "item": "ale",     "initial": 4, "cap": 6,  "daily": 2 },
+        { "item": "bottle",  "initial": 4, "cap": 6,  "daily": 1 },
+        { "item": "hatchet", "initial": 1, "cap": 2,  "daily": 1 }
+      ]
+    },
+    {
+      "id": "apothecary",
+      "keeper": "squall",
+      "name": "Squall's Apothecary",
+      "productionSite": "K18_BATHHOUSE",
+      "buysPercent": 45,
+      "neverBuys": ["the_evictor", "letter", "bale", "strongbox"],
+      "stock": [
+        { "item": "bandage",        "initial": 6, "cap": 8,  "daily": 2 },
+        { "item": "clean_linen",    "initial": 8, "cap": 10, "daily": 3 },
+        { "item": "dock_salve",     "initial": 3, "cap": 5,  "daily": 1 },
+        { "item": "bitter_tonic",   "initial": 3, "cap": 4,  "daily": 1 },
+        { "item": "smelling_salts", "initial": 2, "cap": 4,  "daily": 1 },
+        { "item": "bottle",         "initial": 4, "cap": 6,  "daily": 1 }
+      ]
+    },
+    {
+      "id": "harls",
+      "keeper": "harl",
+      "name": "Harl's Yard",
+      "productionSite": "K06_HARLS_YARD",
+      "buysPercent": 45,
+      "neverBuys": ["the_evictor", "letter", "bale", "strongbox"],
+      "stock": [
+        { "item": "hatchet",      "initial": 2, "cap": 3, "daily": 1 },
+        { "item": "maul",         "initial": 1, "cap": 2, "daily": 1 },
+        { "item": "boarding_axe", "initial": 1, "cap": 2, "daily": 1 },
+        { "item": "buckler",      "initial": 2, "cap": 3, "daily": 1 },
+        { "item": "round_shield", "initial": 1, "cap": 2, "daily": 1 },
+        { "item": "iron_pot",     "initial": 2, "cap": 3, "daily": 1 },
+        { "item": "gambeson",     "initial": 2, "cap": 3, "daily": 1 },
+        { "item": "brigandine",   "initial": 1, "cap": 2, "daily": 1 },
+        { "item": "gauntlets",    "initial": 2, "cap": 3, "daily": 1 },
+        { "item": "cudgel",       "initial": 3, "cap": 4, "daily": 1 }
+      ]
+    }
+  ]
+}

@@ -316,6 +316,7 @@ add_library(granadad-render STATIC
     src/render/controls.cpp
     src/render/hud.cpp
     src/render/dialogue_view.cpp
+    src/render/trade_view.cpp
     # PANES PASS -- the terminal-panel drawing vocabulary every later UI phase
     # composes its screens out of: the +~-~- rules and alternating |/! edges,
     # the breadcrumb header, the tab row, the numbered option list with
@@ -837,6 +838,9 @@ if(GRANADAD_BUILD_TESTS)
         # PHASE 9 -- the off-hand and hands slots, grips, the loadout's own
         # codec, the Kit's v3 image, the comparison record.
         tests/test_gear.cpp
+        # PHASE 10 -- shops_extra.json, hashed ShopLedger + day restock + SH v1
+        # codec, barter/heat pricing, extended item haggle, two-column trade UI.
+        tests/test_shops.cpp
         # #82 -- THE DISTRICT MAP. Daggerfall's own travel map, scaled to one
         # district: known ground, open leads (each with a bearing and a range
         # from where the player is standing) and who among the named will

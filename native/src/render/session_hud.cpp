@@ -1598,7 +1598,11 @@ void Session::drawFrame(Framebuffer& target) const {
     // The panel FIRST, the HUD over it: a bouncer's warning has to survive
     // being told mid-conversation, and it is the one line that outranks a menu.
     if (furniture) {
-        drawDialogue(target, panel);
+        if (tradeOpen()) {
+            drawTrade(target, tradeView());
+        } else {
+            drawDialogue(target, panel);
+        }
         drawHud(target, hud);
         // THE RUNG PLATE: over the HUD, under the travel seam, the ceremonies
         // and the court's own plate -- everything below outranks it by being

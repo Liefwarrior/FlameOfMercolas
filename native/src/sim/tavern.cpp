@@ -395,6 +395,7 @@ Tavern::Tavern(const TileQuery& tiles, std::int32_t timeOfDaySeconds, std::uint6
             return item != nullptr && !item->fixed && item->contraband.empty() && item->royals > 0;
         },
         [this](const std::string& keeper) { return dialogue_.notables().find(keeper) != nullptr; });
+    shopStock_.seed(shops_);
     picksItem_ = items_.indexOf("picks");
     baleItem_ = items_.indexOf("bale");
     seedStands();
@@ -5295,23 +5296,46 @@ CounterView Tavern::counterViewFor(std::string_view notableId, bool atCounter) c
     }
     view.keeps = true;
     view.atCounter = atCounter;
+    view.counterId = counter->id;
     view.name = counter->name;
-    for (const std::string& id : counter->sells) {
-        const ItemDef* item = items_.find(id);
-        if (item != nullptr) {
-            view.sells.push_back(CounterWare{item->id, item->name, item->royals});
+    view.buys = counter->buys();
+    view.buysPercent = counter->buysPercent;
+    view.acceptsStolen = counter->acceptsStolen;
+
+    if (const CounterStock* stock = shopStock_.counter(counter->id); stock != nullptr) {
+        for (const ShopStockRow& row : stock->rows) {
+            const ItemDef* item = items_.find(row.itemId);
+            if (item != nullptr) {
+                CounterWare ware;
+                ware.itemId = item->id;
+                ware.name = item->name;
+                ware.royals = item->royals;
+                ware.stock = row.count;
+                view.sells.push_back(std::move(ware));
+            }
+        }
+    } else {
+        for (const std::string& id : counter->sells) {
+            const ItemDef* item = items_.find(id);
+            if (item != nullptr) {
+                CounterWare ware;
+                ware.itemId = item->id;
+                ware.name = item->name;
+                ware.royals = item->royals;
+                ware.stock = 1;
+                view.sells.push_back(std::move(ware));
+            }
         }
     }
-    view.buys = counter->buys();
+
     if (view.buys) {
         // What it would take: carried in the Kit, not worn (take it off
         // first -- a sold hand would leave the brawl reading a weapon that is
-        // gone), worth something, and not on the counter's never list. The
-        // sack and the picks are not the Kit's and are never offered here:
-        // the sack is the fence's business.
+        // gone), worth something, and not on the counter's never list.
         for (std::size_t i = 0; i < items_.size(); ++i) {
             const auto index = static_cast<std::int32_t>(i);
-            if (kit_.count(index) <= 0 || kit_.isWorn(index)) {
+            const std::int32_t count = kit_.count(index);
+            if (count <= 0 || kit_.isWorn(index)) {
                 continue;
             }
             const ItemDef* item = items_.at(index);
@@ -5322,11 +5346,40 @@ CounterView Tavern::counterViewFor(std::string_view notableId, bool atCounter) c
                 counter->neverBuys.end()) {
                 continue;
             }
-            view.pawnable.push_back(
-                CounterWare{item->id, item->name, counterOffer(item->royals, counter->buysPercent)});
+            CounterWare ware;
+            ware.itemId = item->id;
+            ware.name = item->name;
+            ware.royals = counterOffer(item->royals, counter->buysPercent);
+            ware.itemRoyals = item->royals;
+            ware.stock = count;
+            ware.stolen = kit_.stolen(index) > 0;
+            view.pawnable.push_back(std::move(ware));
         }
     }
     return view;
+}
+
+std::int32_t Tavern::restockShopsForDay(std::int64_t day, std::int32_t wardProductionUnits) {
+    return shopStock_.restockForDay(day, wardProductionUnits);
+}
+
+std::int32_t Tavern::restockShopsForDay(
+    std::int64_t day, const std::vector<std::pair<std::string, std::int32_t>>& counterSupply,
+    std::int32_t fallbackSupply) {
+    return shopStock_.restockForDay(day, counterSupply, fallbackSupply);
+}
+
+ServiceResult Tavern::buyFromCounter(std::string_view counterId, std::string_view id,
+                                     std::int32_t price, std::string& line) {
+    if (!counterId.empty() && shopStock_.stockOf(counterId, id) <= 0) {
+        line = "OUT OF STOCK.";
+        return ServiceResult::Refused;
+    }
+    const ServiceResult sold = buyFromCounter(id, price, line);
+    if (sold == ServiceResult::Served && !counterId.empty()) {
+        (void)shopStock_.take(counterId, id, 1);
+    }
+    return sold;
 }
 
 ServiceResult Tavern::buyFromCounter(std::string_view id, std::int32_t price, std::string& line) {
@@ -5352,6 +5405,15 @@ ServiceResult Tavern::buyFromCounter(std::string_view id, std::int32_t price, st
     dialogue_.setPlayerCoin(playerCoin_);
     line = "PAID " + std::to_string(price) + "C FOR THE " + item->name + ".";
     return ServiceResult::Served;
+}
+
+ServiceResult Tavern::sellToCounter(std::string_view counterId, std::string_view id,
+                                    std::int32_t offer, std::string& line) {
+    const ServiceResult bought = sellToCounter(id, offer, line);
+    if (bought == ServiceResult::Served && !counterId.empty()) {
+        shopStock_.put(counterId, id, 1);
+    }
+    return bought;
 }
 
 ServiceResult Tavern::sellToCounter(std::string_view id, std::int32_t offer, std::string& line) {
@@ -5908,6 +5970,7 @@ void Tavern::hash_into(HashSink& sink) const {
     // live gates compare THIS shape against itself); re-blessed ONCE at the
     // lane's landing. The population baseline never reaches this code.
     kit_.hashInto(sink, items_.baseRows());
+    shopStock_.hashInto(sink);
     sink.put_int(static_cast<std::uint32_t>(ground_.size()));
     for (const GroundItem& entry : ground_) {
         sink.put_int(static_cast<std::uint32_t>(entry.x));

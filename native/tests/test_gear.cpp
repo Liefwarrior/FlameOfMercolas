@@ -274,7 +274,8 @@ TEST_CASE("the gear file loads after the consumables: every earlier index holds,
         CHECK(row->effects.empty());
         ++at;
     }
-    CHECK(items.size() == 37);
+    // 23 base + 3 consumables + 11 gear + 4 phase 10 apothecary rows.
+    CHECK(items.size() == 41);
     // The grips, and the slots they belong to.
     CHECK(items.find("hatchet")->grip == WeaponGrip::OneHanded);
     CHECK(items.find("maul")->grip == WeaponGrip::TwoHanded);

@@ -1102,3 +1102,23 @@ file join the hash only when held. With `items_gear.json` removed the number is
 Windows/mingw (`dist\granadad-twin-gate.exe`). Population unmoved at `0x499B2D62A49840B5`, 23,419
 bytes, both toolchains. The gate stamp and `verify-windows.ps1` result for the head are in the
 phase 9 PR.
+
+## Phase 10 (shops and trading) -- the ONE declared tavern move (2026-12-03)
+
+```
+granadad-twin-gate --tavern --ticks 900
+COMBINED WORLD HASH: 0x24C0AECDC0DB77DB -> 0x8C76EB3C5DA2BEB8      <- DECLARED and RE-BLESSED
+```
+
+What moved it: `Tavern::hashInto` now hashes the `ShopLedger` state (`ShopLedger::hashInto`) —
+counter stock counts, restock caps, and the last restock day across all loaded counters
+(`content/raws/shops/shops.json` plus the four Docks K-site counters in
+`content/raws/shops/shops_extra.json`: `ropewalk`, `hardtack`, `apothecary`, `harls`, with
+apothecary remedies and clean linens loaded from `content/raws/items/items_apothecary.json` and
+no ground stands). No existing content file was modified and the tavern twin workload never opens
+a counter or buys/sells, so the entire delta is the seeded `ShopLedger` digest.
+
+`run A` == `run B` == `0x8C76EB3C5DA2BEB8`, 3,153 bytes, two invocations each on Linux/GCC 12 and on
+Windows/mingw (`dist\granadad-twin-gate.exe`). Population unmoved at `0x499B2D62A49840B5`, 23,419
+bytes, both toolchains. The gate stamp and `verify-windows.ps1` result for the head are in the
+phase 10 PR.

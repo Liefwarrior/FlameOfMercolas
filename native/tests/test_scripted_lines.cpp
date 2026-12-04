@@ -565,6 +565,36 @@ TEST_CASE("--shop=wares stops on Brann's shelf, the talk still open") {
     CHECK(played.talking);
 }
 
+TEST_CASE("--shop=refused refuses a stolen lantern at Fenner's counter under warrant heat") {
+    render::SmokeRunConfig run;
+    run.shop = true;
+    run.shopEnd = "refused";
+    const render::SmokeRunResult played = play(run);
+    INFO(played.summary);
+    CHECK(played.ok);
+    CHECK_FALSE(played.scriptFellShort());
+    CHECK(played.shopResult.bought);
+    CHECK(played.shopResult.pawnbroker);
+    CHECK(played.shopResult.refused);
+    CHECK(played.summary.find(" refused=yes") != std::string::npos);
+    CHECK(played.talking);
+}
+
+TEST_CASE("--shop=haggle opens the haggle sub-mode on Brann's lantern inside the trade screen") {
+    render::SmokeRunConfig run;
+    run.shop = true;
+    run.shopEnd = "haggle";
+    const render::SmokeRunResult played = play(run);
+    INFO(played.summary);
+    CHECK(played.ok);
+    CHECK_FALSE(played.scriptFellShort());
+    CHECK(played.shopResult.wares);
+    CHECK(played.shopResult.haggled);
+    CHECK(played.shopResult.haggleOffer < played.shopResult.haggleAsk);
+    CHECK(played.summary.find(" haggled=yes") != std::string::npos);
+    CHECK(played.talking);
+}
+
 TEST_CASE("--kit lands all ten of its beats: named, taken, dropped, THEIRS, the sheet, worn, slotted, the coat's turn, the search, the load") {
     // KIT BUILD. The whole line, through the real verbs -- see runKitLine.
     render::SmokeRunConfig run;

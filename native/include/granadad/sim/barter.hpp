@@ -39,10 +39,13 @@
 
 namespace granadad::sim {
 
-/// What is on the counter. The Gull sells two things; later houses sell more.
+/// What is on the counter. The Gull sells two things; Phase 10 extends the
+/// same haggle state machine to shop buys and sales (append-only).
 enum class Goods : std::uint8_t {
     Drink = 0,
     Room = 1,
+    BuyItem = 2,
+    SellItem = 3,
 };
 
 [[nodiscard]] std::string_view goodsName(Goods goods) noexcept;
@@ -63,6 +66,10 @@ struct HaggleTerms {
     /// -- see guildPricePercent -- so this file still has no idea what a guild
     /// is and can still be tested with nothing loaded.
     std::int32_t guildPercent = 0;
+    /// Phase 10: optional hard ceiling on `reserve_` when `goods == SellItem`
+    /// (set to `counterMaxSellPrice(...)`, strictly below the counter's own
+    /// buy reserve so haggling both sides can never open a coin loop). 0 = none.
+    std::int32_t maxSellReserve = 0;
 };
 
 /// How far the standing alone moves the price, in whole percent.

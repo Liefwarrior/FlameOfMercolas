@@ -791,12 +791,12 @@ TEST_CASE("a worn coat turns a flat DR off a landed blow, never below one, and h
 // that buys them back
 // ===========================================================================
 
-TEST_CASE("the shop raws load: three counters on the gazetteer's sites, every shelf row an item") {
+TEST_CASE("the shop raws load: seven counters on the gazetteer's sites, every shelf row an item") {
     const ShopRaws shops = ShopRaws::load(content::contentDir());
     REQUIRE(shops.loaded());
-    REQUIRE(shops.counters().size() == 3);
+    REQUIRE(shops.counters().size() == 7);
     const ItemRegistry items = ItemRegistry::load(content::contentDir());
-    for (const char* keeper : {"brann", "neddry", "fenner"}) {
+    for (const char* keeper : {"brann", "neddry", "fenner", "hemp", "crumb", "squall", "harl"}) {
         INFO(keeper);
         const ShopCounter* counter = shops.forKeeper(keeper);
         REQUIRE(counter != nullptr);
@@ -1028,8 +1028,8 @@ TEST_CASE("the consumables file loads after items.json: appended rows, a use on 
     CHECK(items.warnings().empty());
     // items.json's own rows are the base; the consumables come after every one.
     CHECK(items.baseRows() == 23);
-    // 23 + the three consumables + the eleven phase 9 gear rows.
-    CHECK(items.size() == 37);
+    // 23 + the three consumables + the eleven phase 9 gear rows + the four phase 10 apothecary rows.
+    CHECK(items.size() == 41);
     for (const char* id : {"bread", "ale", "bandage"}) {
         INFO("consumable: ", id);
         const ItemDef* row = items.find(id);
