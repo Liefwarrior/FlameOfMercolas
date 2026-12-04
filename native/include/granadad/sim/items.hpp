@@ -436,7 +436,8 @@ private:
 /// a later file lands after every row of an earlier one, so no saved index
 /// and no hashed index of an earlier row ever moves.
 inline constexpr std::string_view kExtraItemFiles[] = {"items_consumables.json",
-                                                       "items_gear.json"};
+                                                       "items_gear.json",
+                                                       "items_apothecary.json"};
 
 /// The skill a blow turned by worn kit trains. content/raws/skills/
 /// skills.json's own row: "harness", armour familiarity, governing VIG. Named

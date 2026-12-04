@@ -56,6 +56,17 @@ TEST_CASE("PHASE 10: shops_extra.json appends four K-site counters without touch
     CHECK_FALSE(shops.forKeeper("crumb")->acceptsStolen);
     CHECK_FALSE(shops.forKeeper("squall")->acceptsStolen);
     CHECK_FALSE(shops.forKeeper("harl")->acceptsStolen);
+
+    // Squall's Apothecary stocks remedies and clean linens from items_apothecary.json.
+    const sim::ShopCounter* apoth = shops.find("apothecary");
+    REQUIRE(apoth != nullptr);
+    CHECK(apoth->keeper == "squall");
+    for (const char* remedy : {"bandage", "clean_linen", "dock_salve", "bitter_tonic", "smelling_salts"}) {
+        INFO(remedy);
+        const sim::ItemDef* def = items.find(remedy);
+        REQUIRE(def != nullptr);
+        CHECK_FALSE(def->effects.empty());
+    }
 }
 
 TEST_CASE("PHASE 10: ShopLedger tracks stock, sells back, restocks by day and production, and encodes round-trip") {

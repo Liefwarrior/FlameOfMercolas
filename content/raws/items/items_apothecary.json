@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "PHASE 10 (OBLIVION-PLAN section 8.4): apothecary remedies and clean linens stocked at Squall's Apothecary (K18_BATHHOUSE). Read after items_gear.json via kExtraItemFiles; items.json, items_consumables.json, and items_gear.json are untouched.",
+    "No ground stands: these items enter the world through Squall's counter shelf, so no baked ground-item hash moves."
+  ],
+  "items": [
+    {
+      "id": "clean_linen", "name": "CLEAN LINEN", "drams": 4, "royals": 2, "slot": "none", "class": "fists",
+      "drawnCm": [0, 14],
+      "use": { "verb": "WRAP", "done": "WRAPPED", "effects": [ { "effect": "vitality", "magnitude": 18 } ] },
+      "desc": "FRESH-BOILED LINEN FROM SQUALL'S COPPER BOILERS. CLEAN CLOTH FOR A FRESH CUT."
+    },
+    {
+      "id": "dock_salve", "name": "DOCK SALVE", "drams": 6, "royals": 5, "slot": "none", "class": "fists",
+      "drawnCm": [0, 12],
+      "use": { "verb": "SALVE", "done": "SALVED", "effects": [ { "effect": "vitality", "magnitude": 45 } ] },
+      "desc": "TALLOW, SALT-TAR AND CRUSHED YARROW IN A TIN. STINGS LIKE BRINE, CLOSES A DEEP CUT."
+    },
+    {
+      "id": "bitter_tonic", "name": "BITTER TONIC", "drams": 8, "royals": 6, "slot": "none", "class": "fists",
+      "drawnCm": [0, 14],
+      "use": { "verb": "DRINK", "done": "DRANK", "effects": [ { "effect": "vitality", "magnitude": 10 }, { "effect": "attribute", "param": "VIG", "magnitude": 2, "seconds": 300 } ] },
+      "desc": "WORMWOOD AND IRON-WATER IN A CORKED PHIAL. PUTS THE BONE BACK IN YOUR LEGS."
+    },
+    {
+      "id": "smelling_salts", "name": "SMELLING SALTS", "drams": 3, "royals": 5, "slot": "none", "class": "fists",
+      "drawnCm": [0, 10],
+      "use": { "verb": "SNIFF", "done": "SNIFFED", "effects": [ { "effect": "attribute", "param": "AGI", "magnitude": 1, "seconds": 300 }, { "effect": "attribute", "param": "WIT", "magnitude": 1, "seconds": 300 } ] },
+      "desc": "SHARP HARTSHORN IN A STOPPED VIAL. CLEARS THE HEAD AND STEADIES THE EYE."
+    }
+  ]
+}
