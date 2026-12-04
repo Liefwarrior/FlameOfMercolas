@@ -94,13 +94,13 @@ TEST_CASE("the owner's eleven authored craftings all pass the rules this build e
     // raws ever disagree, this is where it shows, and the raws win.
     const Spellbook book = Spellbook::load(content::contentDir());
     REQUIRE(book.loaded());
-    CHECK(book.size() == 11);
+    // Eleven original craftings in spells.json + four Phase 11 core craftings in spells_core.json.
+    CHECK(book.size() == 15);
     for (const Spell& spell : book.spells()) {
         CAPTURE(spell.id);
         CHECK(targetShapeOf(spell.target) != TargetShape::Unknown);
-        // Every authored row is SELF or TOUCH: canon gates the unbridged link
-        // behind the gift, so the vocabulary supports RANGED and the public
-        // shelf withholds it.
+        // Every authored row is SELF, TOUCH, or BOLT: canon gates the unbridged
+        // RANGED link behind the gift, so the public shelf withholds it.
         CHECK(targetShapeOf(spell.target) != TargetShape::Ranged);
         CHECK(spell.skill == kCraftingSkill);
         REQUIRE_FALSE(spell.components.empty());
@@ -112,7 +112,9 @@ TEST_CASE("the owner's eleven authored craftings all pass the rules this build e
         // And the reach matches the link on every one of them.
         const TargetShape shape = targetShapeOf(spell.target);
         CHECK(((shape == TargetShape::Self && spell.range == 0) ||
-               (shape == TargetShape::Touch && spell.range == 1)));
+               (shape == TargetShape::Touch && spell.range == 1) ||
+               (shape == TargetShape::Bolt && spell.range >= kBoltRangeMin &&
+                spell.range <= kBoltRangeMax)));
     }
 }
 

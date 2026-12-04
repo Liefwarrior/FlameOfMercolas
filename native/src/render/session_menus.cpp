@@ -738,6 +738,37 @@ void Session::selectQuickSlot(int slot) {
     say("SLOT " + std::to_string(slot + 1) + " - EMPTY. THE GRIMOIRE BINDS.");
 }
 
+bool Session::cycleInferredSpell(int delta) {
+    if (!tavern_->cycleInferredSpell(delta)) {
+        return false;
+    }
+    if (audio_ != nullptr) {
+        audio_->playOneShot(audio::SoundId::UiTick);
+    }
+    syncPanelAnim();
+    return true;
+}
+
+void Session::cycleQuick(int delta) {
+    const int step = delta < 0 ? -1 : 1;
+    // Phase 11: slotless cycling by default -- when no quick slots have been
+    // manually bound, wheel / D-pad walks directly through the craftings whose
+    // physical anchor is currently satisfied in Kit.
+    bool anySlotBound = false;
+    for (std::int32_t slot = 0; slot < sim::Tavern::kQuickSlotCount; ++slot) {
+        if (tavern_->slotSpell(slot) != nullptr || tavern_->slotItem(slot) != nullptr) {
+            anySlotBound = true;
+            break;
+        }
+    }
+    if (!anySlotBound && !tavern_->inferredCastableSpells().empty()) {
+        (void)cycleInferredSpell(step);
+        return;
+    }
+    const int next = ((quickSlot_ + step) % 10 + 10) % 10;
+    selectQuickSlot(next);
+}
+
 void Session::showQuickBar() {
     // A couple of seconds past the last touch -- the strip is up exactly
     // while the wheel or the number row is being used. The countdown's own

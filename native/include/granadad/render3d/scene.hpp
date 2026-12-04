@@ -110,6 +110,11 @@ inline constexpr std::uint32_t kViewmodelShieldMeshIdCount = 8U;
 inline constexpr std::uint32_t kGroundGearMeshIdBase =
     kViewmodelShieldMeshIdBase + kViewmodelShieldMeshIdCount;
 inline constexpr std::uint32_t kGroundGearMeshIdCount = 64U;
+/// PHASE 11: procedural spell visuals (bolt crystal core, floating status/heal
+/// motes, impact bursts). Sixteen ids immediately after ground gear.
+inline constexpr std::uint32_t kSpellMeshIdBase =
+    kGroundGearMeshIdBase + kGroundGearMeshIdCount;
+inline constexpr std::uint32_t kSpellMeshIdCount = 16U;
 /// PHASE 9: a person's kit (figure.hpp, figureKitMeshId): 21 bits of key,
 /// near then far, wholly under the people's base.
 inline constexpr std::uint32_t kFigureKitMeshIdBase = 0x00400000U;

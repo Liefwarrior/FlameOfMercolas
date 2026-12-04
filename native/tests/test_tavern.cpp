@@ -896,7 +896,8 @@ TEST_CASE("the priest teaches out of the authored raws, not out of a table here"
     // The eleven spells the owner wrote, and every one of them modular: a list
     // of components rather than a baked outcome. That shape is what S4's
     // spellcrafting composes.
-    CHECK(tavern.spellbook().size() == 11);
+    // Eleven original rows from spells.json + four Phase 11 rows from spells_core.json.
+    CHECK(tavern.spellbook().size() == 15);
     const Spell* warm = tavern.spellbook().find("warm_the_hands");
     REQUIRE(warm != nullptr);
     CHECK(warm->displayName == "Warm the Hands");

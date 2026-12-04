@@ -307,6 +307,17 @@ int scriptedStartHour(const SmokeRunConfig& config) noexcept {
     if (config.skyrun) {
         return 1;
     }
+    if (config.spell) {
+        // Phase 11: light showcase at 22:00 dark night; heal at 10:00 morning;
+        // bolt/calm/frenzy at 19:00 dusk so figures and spell light both pop.
+        if (config.spellMode == "light") {
+            return 22;
+        }
+        if (config.spellMode == "heal") {
+            return 10;
+        }
+        return 19;
+    }
     // THE RUNG PLATE. Each track's shortest path is one of the smoke's own
     // lines' beats, so each borrows that line's hour -- see runRungLine.
     if (!config.rung.empty()) {
@@ -454,6 +465,11 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         if (hour >= 0) {
             started.timeOfDay = hour * 3600;
         }
+    }
+    if (config.spell) {
+        // Hold passer-by street barks off --spell frames so they never stack
+        // over the spell alert bar (same showcase polish as --gear).
+        started.holdVoiceBand = true;
     }
     Session session(started);
     if (!config.controlsFile.empty()) {
@@ -878,6 +894,31 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                            (shop.sold ? 1 : 0)))));
         result.scriptedWanted += wanted;
         result.scriptedLanded += std::min(wanted, landed);
+    }
+
+    if (config.spell) {
+        result.spellResult = runSpellLine(session, config.spellMode);
+        const SpellLineResult& sp = result.spellResult;
+        int wanted = 1;
+        int landed = 0;
+        if (sp.mode == "light") {
+            landed = sp.lightCast ? 1 : 0;
+        } else if (sp.mode == "heal") {
+            landed = sp.healCast ? 1 : 0;
+        } else if (sp.mode == "bolt") {
+            landed = sp.boltMidFlight ? 1 : 0;
+        } else if (sp.mode == "calm") {
+            landed = sp.calmCleared ? 1 : 0;
+        } else if (sp.mode == "frenzy") {
+            landed = sp.frenzyBrawled ? 1 : 0;
+        } else {
+            wanted = 5;
+            landed = (sp.lightCast ? 1 : 0) + (sp.healCast ? 1 : 0) +
+                     (sp.boltHit ? 1 : 0) + (sp.calmCleared ? 1 : 0) +
+                     (sp.frenzyBrawled ? 1 : 0);
+        }
+        result.scriptedWanted += wanted;
+        result.scriptedLanded += landed;
     }
 
     if (config.radiant) {
@@ -1583,7 +1624,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // --no-settle still means the opening bump).
         // PHASE 9 ROUND 3: a gear frame that ends on a blow is shot on it
         // (gGearShutterNow), not four seconds of the fight later.
-        const bool onTheBlow = config.gear && gGearShutterNow;
+        const bool onTheBlow = (config.gear && gGearShutterNow) || config.spell;
         const int steps = config.settleSteps >= 0 ? config.settleSteps
                           : onTheBlow             ? 0
                                                   : (config.settle ? kCaptureRestSteps : 0);
@@ -1717,6 +1758,18 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << "->"
                 << shop.coinEnd << " granted=" << shop.granted << " bought_line=\""
                 << shop.boughtLine << "\" sold_line=\"" << shop.soldLine << "\"";
+    }
+    if (config.spell) {
+        const SpellLineResult& sp = result.spellResult;
+        summary << " | spell mode=" << sp.mode
+                << " light=" << (sp.lightCast ? "yes" : "no")
+                << "(" << sp.lightBefore << "->" << sp.lightAfter << ")"
+                << " heal=" << (sp.healCast ? "yes" : "no")
+                << "(" << sp.hpBefore << "->" << sp.hpAfter << ")"
+                << " bolt=" << (sp.boltMidFlight ? "yes" : "no")
+                << " hit=" << (sp.boltHit ? "yes" : "no")
+                << " calm=" << (sp.calmCleared ? "yes" : "no")
+                << " frenzy=" << (sp.frenzyBrawled ? "yes" : "no");
     }
     if (config.radiant) {
         // RADIANT BUILD: which errand, whose word it is, and whether the
@@ -2128,6 +2181,11 @@ CaseWatchDrive recordCaseDrive(const SmokeRunConfig& config) {
         if (hour >= 0) {
             started.timeOfDay = hour * 3600;
         }
+    }
+    if (config.spell) {
+        // Hold passer-by street barks off --spell frames so they never stack
+        // over the spell alert bar (same showcase polish as --gear).
+        started.holdVoiceBand = true;
     }
     Session session(started);
     session.setWatchRecorder(&drive.ops);

@@ -44,6 +44,12 @@ EffectKind effectKindOf(std::string_view raw) noexcept {
     if (raw == "ATTRIBUTE") {
         return EffectKind::Attribute;
     }
+    if (raw == "LIGHT") {
+        return EffectKind::Light;
+    }
+    if (raw == "MORALE") {
+        return EffectKind::Morale;
+    }
     return EffectKind::Unknown;
 }
 
@@ -70,6 +76,9 @@ TargetShape targetShapeOf(std::string_view raw) noexcept {
     if (raw == "RANGED") {
         return TargetShape::Ranged;
     }
+    if (raw == "BOLT") {
+        return TargetShape::Bolt;
+    }
     return TargetShape::Unknown;
 }
 
@@ -81,6 +90,10 @@ std::string_view effectKindKey(EffectKind kind) noexcept {
             return "VITALITY";
         case EffectKind::Attribute:
             return "ATTRIBUTE";
+        case EffectKind::Light:
+            return "LIGHT";
+        case EffectKind::Morale:
+            return "MORALE";
         case EffectKind::Unknown:
             break;
     }
@@ -109,6 +122,8 @@ std::string_view targetShapeKey(TargetShape target) noexcept {
             return "TOUCH";
         case TargetShape::Ranged:
             return "RANGED";
+        case TargetShape::Bolt:
+            return "BOLT";
         case TargetShape::Unknown:
             break;
     }
@@ -129,6 +144,10 @@ std::string_view effectKindWord(EffectKind kind) noexcept {
             return "A WOUND";
         case EffectKind::Attribute:
             return "TUNING";
+        case EffectKind::Light:
+            return "LIGHT";
+        case EffectKind::Morale:
+            return "TEMPER";
         case EffectKind::Unknown:
             break;
     }
@@ -159,6 +178,8 @@ std::string_view targetShapeWord(TargetShape target) noexcept {
             // Canon's word for a link with no bridge under it. "RANGED" is the
             // raws' key and stays in the raws.
             return "OPEN AIR";
+        case TargetShape::Bolt:
+            return "A BOLT";
         case TargetShape::Unknown:
             break;
     }
@@ -193,9 +214,10 @@ std::string durationWords(std::int32_t seconds) {
 }
 
 bool isHeldAxis(EffectKind kind) noexcept {
-    // Heat and the body's own tuning are held; a wound is delivered. See the
+    // Heat, tuning, light, and morale are held; a wound is delivered. See the
     // header on why that is a statement about what code reads, not a taste.
-    return kind == EffectKind::Temperature || kind == EffectKind::Attribute;
+    return kind == EffectKind::Temperature || kind == EffectKind::Attribute ||
+           kind == EffectKind::Light || kind == EffectKind::Morale;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,15 +226,19 @@ bool isHeldAxis(EffectKind kind) noexcept {
 
 std::int32_t transferPoints(const SpellComponent& component) noexcept {
     const std::int32_t magnitude = magnitudeOf(component.magnitude);
+    const EffectKind kind = effectKindOf(component.effect);
     switch (effectModeOf(component.mode)) {
         case EffectMode::Instant:
             return magnitude;
         case EffectMode::OverTime:
             // Every dose it will deliver, so a long trickle is honestly dearer.
             return magnitude * std::max(1, component.durationTicks / kOverTimePeriodTicks);
-        case EffectMode::WhileActive:
+        case EffectMode::WhileActive: {
             // Every period it keeps the link open. Coarser on purpose.
-            return magnitude * std::max(1, component.durationTicks / kHeldPeriodTicks);
+            const std::int32_t scaledMag =
+                kind == EffectKind::Morale ? std::max(1, magnitude / 10) : magnitude;
+            return scaledMag * std::max(1, component.durationTicks / kHeldPeriodTicks);
+        }
         case EffectMode::Unknown:
             break;
     }
@@ -224,6 +250,13 @@ std::int32_t spellDifficulty(const std::vector<SpellComponent>& components, Targ
     std::int32_t total = 0;
     for (const SpellComponent& component : components) {
         total += transferPoints(component) * kResistPerTransferPoint;
+    }
+    if (target == TargetShape::Bolt) {
+        // Phase 11: thrown bolts bleed moderately over travel distance rather
+        // than paying the unbridged-gift wall, keeping novice bolts castable.
+        total += kResistBoltBase + std::max(0, range) / 2;
+        total += std::max(0, areaRadius) * kResistPerTile;
+        return total;
     }
     // Distance bleeds, and so does width: a crafting spread over an area is
     // paying the distance term once per ring it has to reach.
@@ -274,6 +307,10 @@ std::string_view forgeErrorName(ForgeError error) noexcept {
             return "beyond the student";
         case ForgeError::BeyondRank:
             return "beyond the rank";
+        case ForgeError::LightOutOfRange:
+            return "light out of range";
+        case ForgeError::MoraleOutOfRange:
+            return "morale out of range";
     }
     return "?";
 }
@@ -295,7 +332,7 @@ std::string_view forgeErrorReason(ForgeError error) noexcept {
         case ForgeError::ZeroMagnitude:
             return "NOTHING MOVED IS NOTHING DONE.";
         case ForgeError::HeldAxisNeedsHold:
-            return "HEAT AND TUNING ARE HELD, NOT DELIVERED.";
+            return "HEAT, LIGHT, TEMPER AND TUNING ARE HELD, NOT DELIVERED.";
         case ForgeError::DeliveredAxisCannotHold:
             return "A WOUND IS DELIVERED, NOT HELD.";
         case ForgeError::AttributeOverLimit:
@@ -308,6 +345,10 @@ std::string_view forgeErrorReason(ForgeError error) noexcept {
             return "BEYOND YOUR HANDS TONIGHT.";
         case ForgeError::BeyondRank:
             return "THE WORKSHOP IS NOT OPEN TO YOU.";
+        case ForgeError::LightOutOfRange:
+            return "A LANTERN ONLY FLARES SO BRIGHT.";
+        case ForgeError::MoraleOutOfRange:
+            return "A TEMPER ONLY BENDS SO FAR.";
     }
     return "";
 }
@@ -333,6 +374,13 @@ ForgeError componentError(const SpellComponent& component) noexcept {
     if (kind == EffectKind::Attribute &&
         magnitudeOf(component.magnitude) > kAttributeModifierLimit) {
         return ForgeError::AttributeOverLimit;
+    }
+    if (kind == EffectKind::Light &&
+        (component.magnitude < 1 || component.magnitude > kLightMagnitudeMax)) {
+        return ForgeError::LightOutOfRange;
+    }
+    if (kind == EffectKind::Morale && magnitudeOf(component.magnitude) > kMoraleMagnitudeMax) {
+        return ForgeError::MoraleOutOfRange;
     }
     if (mode == EffectMode::OverTime && component.durationTicks < kOverTimePeriodTicks) {
         return ForgeError::ShorterThanCadence;
@@ -399,7 +447,9 @@ ForgeResult forgeSpell(const ForgeRequest& request, std::int32_t linkcraftLevel)
     // (L459) -- and anything further is the unbridged link the gift is for.
     const bool reachOk = (request.target == TargetShape::Self && request.range == 0) ||
                          (request.target == TargetShape::Touch && request.range == 1) ||
-                         (request.target == TargetShape::Ranged && request.range >= 2);
+                         (request.target == TargetShape::Ranged && request.range >= 2) ||
+                         (request.target == TargetShape::Bolt && request.range >= kBoltRangeMin &&
+                          request.range <= kBoltRangeMax);
     if (!reachOk || request.areaRadius < 0) {
         out.error = ForgeError::RangeMismatch;
         return out;
@@ -476,6 +526,8 @@ std::int32_t ForgeBench::range() const noexcept {
             return 1;
         case TargetShape::Ranged:
             return 2;
+        case TargetShape::Bolt:
+            return 8;
         case TargetShape::Unknown:
             break;
     }
@@ -521,7 +573,7 @@ void ForgeBench::adjust(std::int32_t delta) noexcept {
     }
     switch (field) {
         case 0: {
-            const std::int32_t step = ((static_cast<std::int32_t>(axis) + delta) % 3 + 3) % 3;
+            const std::int32_t step = ((static_cast<std::int32_t>(axis) + delta) % 5 + 5) % 5;
             axis = static_cast<EffectKind>(step);
             // Snapped to a shape this axis can legally take. See the header on
             // why the bench does this and the SHAPE field still does not.
@@ -534,6 +586,11 @@ void ForgeBench::adjust(std::int32_t delta) noexcept {
                     if (magnitude == 0) {
                         magnitude = 1;
                     }
+                } else if (axis == EffectKind::Light) {
+                    magnitude = std::clamp(magnitude < 1 ? 3 : magnitude, 1, kLightMagnitudeMax);
+                } else if (axis == EffectKind::Morale) {
+                    magnitude = std::clamp(magnitude == 0 ? 40 : magnitude, -kMoraleMagnitudeMax,
+                                           kMoraleMagnitudeMax);
                 }
             } else {
                 mode = EffectMode::Instant;
@@ -554,9 +611,19 @@ void ForgeBench::adjust(std::int32_t delta) noexcept {
             break;
         }
         case 2: {
-            const std::int32_t limit =
-                axis == EffectKind::Attribute ? kAttributeModifierLimit : kBenchMagnitudeLimit;
-            magnitude = std::clamp(magnitude + delta, -limit, limit);
+            if (axis == EffectKind::Light) {
+                magnitude = std::clamp(magnitude + delta, 1, kLightMagnitudeMax);
+            } else if (axis == EffectKind::Morale) {
+                magnitude = std::clamp(magnitude + delta * 10, -kMoraleMagnitudeMax,
+                                       kMoraleMagnitudeMax);
+                if (magnitude == 0) {
+                    magnitude = delta > 0 ? 10 : -10;
+                }
+            } else {
+                const std::int32_t limit =
+                    axis == EffectKind::Attribute ? kAttributeModifierLimit : kBenchMagnitudeLimit;
+                magnitude = std::clamp(magnitude + delta, -limit, limit);
+            }
             break;
         }
         case 3:
@@ -564,7 +631,7 @@ void ForgeBench::adjust(std::int32_t delta) noexcept {
                 std::clamp(durationTicks + delta * kBenchDurationStep, 0, kBenchDurationLimit);
             break;
         case 4: {
-            const std::int32_t step = ((static_cast<std::int32_t>(target) + delta) % 3 + 3) % 3;
+            const std::int32_t step = ((static_cast<std::int32_t>(target) + delta) % 4 + 4) % 4;
             target = static_cast<TargetShape>(step);
             break;
         }
@@ -656,6 +723,16 @@ bool Grimoire::inscribe(const Spell& spell) {
     return true;
 }
 
+void Grimoire::restore(std::vector<Spell> spells, std::int32_t crafted) {
+    spells_.clear();
+    crafted_ = 0;
+    for (const Spell& spell : spells) {
+        (void)insert(spell);
+    }
+    const std::int32_t maxCrafted = static_cast<std::int32_t>(spells_.size());
+    crafted_ = std::clamp(crafted, 0, maxCrafted);
+}
+
 bool Grimoire::knows(std::string_view id) const noexcept {
     return find(id) != nullptr;
 }
@@ -693,6 +770,15 @@ void Grimoire::hashInto(HashSink& sink) const {
             // goldens (test_world_hash.cpp) hash fixed byte specs, not this
             // struct, and the live gates compare THIS shape against itself.
             put_string(sink, component.param);
+        }
+        // Phase 11: hash physical-anchor metadata only when authored, so
+        // pre-Phase-11 grimoires hash identically.
+        if (!spell.anchorItems.empty()) {
+            put_string(sink, spell.anchorWord);
+            sink.put_int(static_cast<std::uint32_t>(spell.anchorItems.size()));
+            for (const std::string& anchor : spell.anchorItems) {
+                put_string(sink, anchor);
+            }
         }
     }
 }

@@ -90,6 +90,14 @@ Session::Session(const SessionConfig& config)
     // day's errands are up before anybody has taken a step.
     tavern_->attachPeople(people_);
     engine_->boot();
+    // Phase 11: grant starter bare-hand Heal crafting (`knit_the_skin`) on a
+    // real new game (SessionConfig::grantStarterSpells).
+    if (config_.grantStarterSpells) {
+        if (const sim::Spell* heal = tavern_->spellbook().find("knit_the_skin");
+            heal != nullptr) {
+            (void)tavern_->dialogue().grimoire().learn(*heal);
+        }
+    }
     // S10: AND THE CASE. The bloodletter trail is the reason to be in the
     // district at all -- see sim/casebook.hpp. The raws are a member because
     // Casebook borrows them for its whole life, and a missing casebook.json
@@ -394,6 +402,33 @@ std::vector<Lamp> Session::tavernLights() const {
                 break;
         }
         lights.push_back(std::move(lamp));
+    }
+    // Phase 11: dynamic spell lights -- player's active LIGHT hold and every
+    // mid-flight SpellBolt cast real per-pixel and chunk-pool illumination.
+    if (const std::int32_t lum = tavern_->playerLightLuminance(); lum > 0 && body_ != nullptr) {
+        Lamp wisp;
+        wisp.x = body_->tileX();
+        wisp.y = body_->tileY();
+        wisp.z = body_->band();
+        wisp.name = "spell_light";
+        wisp.luminance = std::max(18, lum);
+        wisp.warmth = LampWarmth::Lantern;
+        lights.push_back(std::move(wisp));
+    }
+    for (const sim::Tavern::SpellBolt& bolt : tavern_->bolts()) {
+        Lamp glow;
+        glow.x = sim::q8_tile(bolt.xQ8);
+        glow.y = sim::q8_tile(bolt.yQ8);
+        glow.z = bolt.band;
+        glow.luminance = 16;
+        if (bolt.effect == sim::EffectKind::Morale) {
+            glow.name = bolt.magnitude > 0 ? "spell_calm" : "spell_frenzy";
+            glow.warmth = bolt.magnitude > 0 ? LampWarmth::Lantern : LampWarmth::Fire;
+        } else {
+            glow.name = "spell_bolt";
+            glow.warmth = LampWarmth::Fire;
+        }
+        lights.push_back(std::move(glow));
     }
     return lights;
 }

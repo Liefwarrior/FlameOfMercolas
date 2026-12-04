@@ -63,6 +63,7 @@
 #include "granadad/sim/player.hpp"
 #include "granadad/sim/region_path.hpp"
 #include "granadad/sim/spellbook.hpp"
+#include "granadad/sim/spellforge.hpp"
 #include "granadad/sim/tile_query.hpp"
 
 namespace granadad::sim {
@@ -1751,14 +1752,73 @@ public:
     // temperature lane is bake-time data), and holding a row nothing reads
     // would be a success toast over a no-op -- see playerCastEquipped().
 
+    /// Phase 11: fixed-point ranged spell projectile stepped at 60 Hz.
+    static constexpr std::int32_t kBoltSpeedQ8PerStep = 48;
+    static constexpr std::int32_t kBoltHitRadiusQ8 = kBodyHalfWidth;
+
+    struct SpellBolt {
+        std::int32_t id = 0;
+        std::int32_t xQ8 = 0;
+        std::int32_t yQ8 = 0;
+        std::int32_t band = gull::kGroundBand;
+        std::int32_t vxQ8 = 0;
+        std::int32_t vyQ8 = 0;
+        std::int32_t rangeLeftQ8 = 0;
+        std::string spellId;
+        EffectKind effect = EffectKind::Vitality;
+        EffectMode mode = EffectMode::Instant;
+        std::int32_t magnitude = 0;
+        std::int32_t durationTicks = 0;
+        bool fromPlayer = true;
+    };
+
+    /// Transient render-only mailbox emitted when a bolt hits a wall or actor.
+    /// NOT hashed; drained by Session::step() like WardPopulation::takeStreetBlows().
+    struct BoltImpact {
+        std::int32_t xQ8 = 0;
+        std::int32_t yQ8 = 0;
+        std::int32_t band = gull::kGroundBand;
+        EffectKind effect = EffectKind::Vitality;
+        std::int32_t magnitude = 0;
+        bool hitActor = false;
+    };
+
+    /// Outcome returned when Session settles a bolt hit against a street WardActor.
+    struct StreetBoltOutcome {
+        bool resolved = false;
+        bool lethal = false;
+        bool killed = false;
+        EffectKind effect = EffectKind::Vitality;
+        std::int32_t damage = 0;
+        std::int32_t hpAfter = 0;
+        std::int32_t moraleOffset = 0;
+        std::int32_t moraleDuration = 0;
+        std::string line;
+    };
+
+    /// Phase 11: live Calm (>0) or Frenzy (<0) morale hold on a Gull roster actor.
+    struct MoraleHold {
+        std::int32_t actorId = -1;
+        std::int32_t offset = 0;
+        std::int64_t expiresAt = 0;
+    };
+
+    /// Phase 11: distinguishes attribute tunings from live LIGHT holds in ActiveHold.
+    enum class HoldKind : std::uint8_t {
+        Attribute = 0,
+        Light = 1,
+    };
+
     /// One live hold. INTEGER STATE, hashed -- see hash_into's declared note.
     struct ActiveHold {
         /// The crafting that laid it -- the refresh/replace key, and how the
         /// HUD finds its display name in the grimoire.
         std::string spellId;
-        /// The string it tunes.
+        /// Whether this hold tunes an attribute or sheds live light.
+        HoldKind kind = HoldKind::Attribute;
+        /// The string it tunes (only consulted when kind == HoldKind::Attribute).
         AttributeId attribute = AttributeId::Might;
-        /// Signed, the component's own.
+        /// Signed attribute delta, or integer luminance (9..23) for HoldKind::Light.
         std::int32_t magnitude = 0;
         /// The elapsed_ tick it lapses on -- the same absolute-clock shape
         /// castCoolUntil_ uses, so a night asleep (skipTo) runs it out
@@ -1774,6 +1834,40 @@ public:
     [[nodiscard]] std::int64_t holdSecondsLeft(const ActiveHold& hold) const noexcept {
         return hold.expiresAt > elapsed_ ? hold.expiresAt - elapsed_ : 0;
     }
+    /// Phase 11: luminance (0..23) of the strongest live LIGHT hold on the player.
+    [[nodiscard]] std::int32_t playerLightLuminance() const noexcept;
+    /// Phase 11: true while a positive self-heal trickle is ticking on the player.
+    [[nodiscard]] bool playerHasHealTrickle() const noexcept;
+    /// Phase 11: active mid-flight bolts (hashed).
+    [[nodiscard]] const std::vector<SpellBolt>& bolts() const noexcept { return bolts_; }
+    /// Phase 11: drains transient bolt impact records for render/audio cues.
+    [[nodiscard]] std::vector<BoltImpact> takeBoltImpacts();
+    /// Phase 11: settles a mid-flight bolt hitting a street WardActor.
+    StreetBoltOutcome resolveBoltOnStreet(std::int32_t boltId, Fighter& sheet,
+                                          std::int32_t wardId, std::string_view name,
+                                          std::int32_t witnesses);
+    /// Phase 11: active Calm/Frenzy holds on Gull roster actors (sorted by actorId, hashed).
+    [[nodiscard]] const std::vector<MoraleHold>& moraleHolds() const noexcept {
+        return moraleHolds_;
+    }
+    [[nodiscard]] std::int32_t moraleOffsetOf(std::int32_t actorId) const noexcept;
+    void applyMoraleHold(std::int32_t actorId, std::int32_t offset,
+                         std::int32_t durationTicks);
+    void clearMoraleHold(std::int32_t actorId) noexcept;
+
+    /// Phase 11: physical-anchor affordance inference & slotless cast cycling.
+    /// True iff `spell.anchorItems` is empty (bare hands) or Kit carries >= 1 listed item.
+    [[nodiscard]] bool spellAnchorMet(const Spell& spell) const noexcept;
+    /// Upper-case display name of the carried physical anchor item, or empty if bare/missing.
+    [[nodiscard]] std::string spellAnchorName(const Spell& spell) const;
+    /// Known Grimoire craftings whose physical anchor is currently satisfied in Kit.
+    [[nodiscard]] std::vector<const Spell*> inferredCastableSpells() const;
+    /// Cycles `equippedSpellId_` cleanly through `inferredCastableSpells()` (slotless).
+    bool cycleInferredSpell(std::int32_t delta);
+
+    /// Phase 11: versioned spell-state save codec (`SP v1`, atomic decode).
+    [[nodiscard]] std::vector<std::uint8_t> encodeSpellState() const;
+    bool decodeSpellState(const std::uint8_t* data, std::size_t size);
     /// THE SHEET EVERY RUNTIME READER ACTUALLY READS: the chargen base plus
     /// every live tuning, the per-attribute total clamped to spellforge's
     /// +/-kAttributeModifierLimit ("held to +/-2 however many rows stack" --
@@ -2127,6 +2221,8 @@ private:
     void tickPatrons();
     /// Advances every trickle still delivering. One second per call.
     void tickSpellwork();
+    /// Phase 11: steps every mid-flight SpellBolt at 60 Hz (walls + Gull actors).
+    void stepBolts();
     /// HELD-EFFECTS BUILD. Drops every hold whose clock has run out and, when
     /// any did, re-derives what the pool's ceiling reads off the thinner
     /// sheet. Called every advanceSecond beside tickSpellwork, and at the end
@@ -2293,6 +2389,13 @@ private:
     /// site): a live tuning is read by every attribute reader in the game,
     /// so two runs that disagreed about one would be two different games.
     std::vector<ActiveHold> heldEffects_;
+    /// Phase 11: mid-flight projectiles (hashed) and next deterministic bolt id.
+    std::vector<SpellBolt> bolts_;
+    std::int32_t nextBoltId_ = 1;
+    /// Phase 11: transient bolt impact mailbox drained by Session::step() (unhashed).
+    std::vector<BoltImpact> boltImpacts_;
+    /// Phase 11: Calm/Frenzy holds on Gull roster actors, sorted by actorId (hashed).
+    std::vector<MoraleHold> moraleHolds_;
 
     // trade
     std::int32_t drinkStock_ = kOpeningStock;

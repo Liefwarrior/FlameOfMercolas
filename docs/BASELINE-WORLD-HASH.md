@@ -1122,3 +1122,29 @@ a counter or buys/sells, so the entire delta is the seeded `ShopLedger` digest.
 Windows/mingw (`dist\granadad-twin-gate.exe`). Population unmoved at `0x499B2D62A49840B5`, 23,419
 bytes, both toolchains. The gate stamp and `verify-windows.ps1` result for the head are in the
 phase 10 PR.
+
+## Phase 11 (simple spells) -- the ONE declared tavern + population move (2026-12-04)
+
+```
+granadad-twin-gate --tavern --ticks 900
+COMBINED WORLD HASH: 0x8C76EB3C5DA2BEB8 -> 0xBBCE73B6BAF697EC      <- DECLARED and RE-BLESSED
+
+granadad-twin-gate --population --population-hour 16 --ticks 7200
+COMBINED WORLD HASH: 0x499B2D62A49840B5 -> 0x1C825CED34982D02      <- DECLARED and RE-BLESSED
+```
+
+What moved them (OBLIVION-PLAN §9 row 11):
+- **Tavern (`0x8C76EB3C5DA2BEB8` -> `0xBBCE73B6BAF697EC`):** `Tavern::hash_into` now folds
+  `ActiveHold::kind` (`HoldKind::Attribute` vs `HoldKind::Light`), `nextBoltId_`, active fixed-point
+  `SpellBolt`s (`bolts_`), and active Gull `MoraleHold`s (`moraleHolds_`). Additive spells load from
+  `content/raws/spells/spells_core.json` without modifying `content/raws/spells/spells.json`.
+- **Population (`0x499B2D62A49840B5` -> `0x1C825CED34982D02`):** `WardPopulation::hash_into` now
+  folds sparse sorted street `WardMoraleHold` entries (`moraleHolds_`) driving Calm/Frenzy policy
+  selection in `WardPopulation::selectPolicy`.
+
+Both runs verified `run A` == `run B` (tavern `0xBBCE73B6BAF697EC` at 3,153 bytes; population
+`0x1C825CED34982D02` at 23,419 bytes) across two invocations on Windows/mingw
+(`dist\granadad-twin-gate.exe`) and in the Linux/GCC 12 Docker gate (`granadad-twin-run-gate-tavern`
+and `granadad-twin-run-gate-population`). Gate stamp `8c1ef2b29d2bd630cdc2945df73d73ea6eead66121c8e8805cc60543f1cc2358`
+(`1609` Linux ctests, `71/71` Windows content tests, `1527/1527` Windows sim tests / `20,788,527`
+assertions, cross-toolchain `content-fingerprint` and `world-hash` byte-for-byte identical).

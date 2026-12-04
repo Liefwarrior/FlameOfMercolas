@@ -1,0 +1,82 @@
+{
+  "id": "spells_core",
+  "notes": [
+    "PHASE 11 (OBLIVION-PLAN section 8.5): core playable spell kit appended after content/raws/spells/spells.json (which is never edited).",
+    "Adds the three additive effect/delivery extensions -- LIGHT, MORALE (calm/frenzy), and BOLT (fixed-point ranged projectile) -- plus physical-anchor inference (anchorItems / anchorWord): carrying a matching item in Kit anchors the crafting without consuming it (MAGIC-CANON.md L443, L459, L567).",
+    "No Flame of Mercolas row anywhere (MAGIC-CANON.md section 5.5)."
+  ],
+  "spells": [
+    {
+      "id": "lantern_wisp",
+      "displayName": "Lantern Wisp",
+      "skill": "linkcraft",
+      "minLevel": 0,
+      "baseResist": 0,
+      "cooldownTicks": 300,
+      "target": "SELF",
+      "range": 0,
+      "areaRadius": 0,
+      "anchorItems": ["lantern"],
+      "anchorWord": "LANTERN",
+      "components": [
+        { "effect": "LIGHT", "mode": "WHILE_ACTIVE", "magnitude": 3, "durationTicks": 600 }
+      ],
+      "canonAnchor": "Heat, light and force are interchangeable forms of energy (WorldBible §3.1 Thectrochanics); linked crafters flare an existing flame (L567)",
+      "provenance": "Phase 11 core Light crafting. Requires a carried lantern as the physical flame to flare (non-consumed). Writes a live SimLight (luminance 17) into Tavern::simLights() so the light illuminates both the 3D street and the integer stealth field."
+    },
+    {
+      "id": "spark_bolt",
+      "displayName": "Spark Bolt",
+      "skill": "linkcraft",
+      "minLevel": 0,
+      "baseResist": 0,
+      "cooldownTicks": 240,
+      "target": "BOLT",
+      "range": 10,
+      "areaRadius": 0,
+      "anchorItems": ["knife", "dagger", "cutlass", "boat_hook", "mace", "hatchet", "maul", "boarding_axe", "the_evictor"],
+      "anchorWord": "A BLADE OR TOOL",
+      "components": [
+        { "effect": "VITALITY", "mode": "INSTANT", "magnitude": -4 }
+      ],
+      "canonAnchor": "'too much energy hurts... you're applying it to a small part of his body' (L449); a blade or iron haft channels the impulse across open air (L459)",
+      "provenance": "Phase 11 ranged Bolt crafting. Requires a carried metal blade or tool as the physical conductor (non-consumed). Spawns a fixed-point Q8 SpellBolt advancing each step against walls and bodies; obeys kVitalityFloor in brawls and lethal rules once steel is out."
+    },
+    {
+      "id": "still_the_blood",
+      "displayName": "Still the Blood",
+      "skill": "linkcraft",
+      "minLevel": 1,
+      "baseResist": 0,
+      "cooldownTicks": 360,
+      "target": "BOLT",
+      "range": 8,
+      "areaRadius": 0,
+      "anchorItems": ["bottle", "bitter_tonic", "smelling_salts", "dock_salve", "ale"],
+      "anchorWord": "A VIAL OR BOTTLE",
+      "components": [
+        { "effect": "MORALE", "mode": "WHILE_ACTIVE", "magnitude": 40, "durationTicks": 300 }
+      ],
+      "canonAnchor": "Physiology and temperament are one body's state under the Source (L98, WorldBible §3.2); soothing heat and aromatics drawn from a carried vial",
+      "provenance": "Phase 11 Calm crafting (positive MORALE offset). Requires a carried bottle or apothecary vial (non-consumed). Ends active brawls and lifts street panic until expiry or until the target takes a blow."
+    },
+    {
+      "id": "stir_the_bile",
+      "displayName": "Stir the Bile",
+      "skill": "linkcraft",
+      "minLevel": 1,
+      "baseResist": 0,
+      "cooldownTicks": 360,
+      "target": "BOLT",
+      "range": 8,
+      "areaRadius": 0,
+      "anchorItems": ["bottle", "bitter_tonic", "smelling_salts", "dock_salve", "ale"],
+      "anchorWord": "A VIAL OR BOTTLE",
+      "components": [
+        { "effect": "MORALE", "mode": "WHILE_ACTIVE", "magnitude": -40, "durationTicks": 300 }
+      ],
+      "canonAnchor": "Still the Blood with the sign reversed: signed axes express opposition without separate systems (MAGIC-CANON.md §2)",
+      "provenance": "Phase 11 Frenzy crafting (negative MORALE offset). Requires a carried bottle or apothecary vial (non-consumed). Drives the struck body into immediate brawl aggression and counts as a hostile witnessed act."
+    }
+  ]
+}

@@ -402,6 +402,11 @@ void Session::castEquipped() {
     // so no sim field is added for a gesture). A refusal moves nothing.
     if (result.cast || tavern_->castCooldownLeft() > coolingBefore) {
         viewmodelCastPending_ = true;
+        if (audio_ != nullptr) {
+            audio_->playOneShot(result.cast ? audio::SoundId::Whoosh : audio::SoundId::UiTick);
+        }
+    } else if (audio_ != nullptr) {
+        audio_->playOneShot(audio::SoundId::UiError);
     }
     // NO NEW PULSE, DELIBERATELY. The restraint note in drawFrame() stands:
     // two real moments got a flash and a cast is not being bolted on as a

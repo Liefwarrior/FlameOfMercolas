@@ -76,6 +76,68 @@ void Session::step(const sim::MoveInput& input) {
          tavern_->loadSpeedQ8()) >>
         8));
     tavern_->stepMovement();
+    // Phase 11: settle surviving mid-flight SpellBolts against street WardActors.
+    if (people_ != nullptr && !tavern_->bolts().empty()) {
+        const std::vector<sim::Tavern::SpellBolt> activeBolts = tavern_->bolts();
+        for (const sim::Tavern::SpellBolt& bolt : activeBolts) {
+            const sim::WardActor* streetTarget = people_->boltTargetAt(
+                bolt.xQ8, bolt.yQ8, bolt.band, sim::Tavern::kBoltHitRadiusQ8);
+            if (streetTarget == nullptr) {
+                continue;
+            }
+            const std::int32_t wardId = streetTarget->id;
+            sim::Fighter sheet;
+            sheet.actorId = sim::kWardSpeakerIdBase + wardId;
+            sheet.hp = streetTarget->hp;
+            sheet.hpMax = sim::kActorHealth;
+            sheet.weapon = sim::Weapon::Fists;
+            sheet.intent = sim::Intent::Subdue;
+            const std::int32_t witnesses = people_->witnessesInSight(
+                streetTarget->x, streetTarget->y, streetTarget->band,
+                sim::kWatchSightTiles, wardId);
+            const sim::Tavern::StreetBoltOutcome outcome =
+                tavern_->resolveBoltOnStreet(bolt.id, sheet, wardId,
+                                             people_->identity(wardId).name, witnesses);
+            if (!outcome.resolved) {
+                continue;
+            }
+            if (outcome.effect == sim::EffectKind::Vitality && outcome.damage > 0) {
+                sim::Blow blow;
+                blow.landed = true;
+                blow.damage = outcome.damage;
+                blow.downed = outcome.hpAfter <= 0;
+                (void)people_->applyStreetBlow(wardId, outcome.hpAfter, blow, outcome.lethal);
+            } else if (outcome.effect == sim::EffectKind::Morale &&
+                       outcome.moraleOffset != 0) {
+                people_->applyMoraleOffset(wardId, outcome.moraleOffset,
+                                           outcome.moraleDuration);
+            }
+            if (!outcome.line.empty()) {
+                say(outcome.line);
+            }
+        }
+    }
+    // Phase 11: tick fading impact motes and drain new transient bolt impacts.
+    for (std::size_t i = 0; i < impactMotes_.size();) {
+        if (--impactMotes_[i].stepsLeft <= 0) {
+            impactMotes_.erase(impactMotes_.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
+    for (const sim::Tavern::BoltImpact& hit : tavern_->takeBoltImpacts()) {
+        impactMotes_.push_back(ImpactMote{hit.xQ8, hit.yQ8, hit.band, hit.effect,
+                                          hit.magnitude, kImpactMoteSteps, kImpactMoteSteps});
+        if (audio_ != nullptr) {
+            if (hit.effect == sim::EffectKind::Morale) {
+                audio_->playOneShot(audio::SoundId::UiConfirm);
+            } else if (hit.hitActor) {
+                audio_->playOneShot(audio::SoundId::PunchMedium);
+            } else {
+                audio_->playOneShot(audio::SoundId::ThudMedium);
+            }
+        }
+    }
     const std::int32_t shoveX = tavern_->takePlayerShoveX();
     const std::int32_t shoveY = tavern_->takePlayerShoveY();
     if (shoveX != 0 || shoveY != 0) {

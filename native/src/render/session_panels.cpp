@@ -79,6 +79,14 @@ std::vector<std::string> Session::grimoireRows() const {
     for (const sim::Spell& spell : book.spells()) {
         std::string row = upperAscii(spell.displayName);
         row += "  D" + std::to_string(sim::spellDifficulty(spell));
+        row += "  W" + std::to_string(sim::kCastFatiguePoints);
+        row += "  " + std::to_string(spell.cooldownTicks) + "S";
+        if (!tavern_->spellAnchorMet(spell)) {
+            const std::string need = spell.anchorWord.empty()
+                                         ? std::string("ANCHOR")
+                                         : upperAscii(spell.anchorWord);
+            row += "  NEEDS " + need;
+        }
         if (spell.id.rfind("forged.", 0) == 0) {
             row += "  FORGED";
         }

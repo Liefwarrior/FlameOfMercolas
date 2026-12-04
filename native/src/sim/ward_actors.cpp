@@ -801,7 +801,8 @@ WardPolicy WardPopulation::selectPolicy(const WardActor& actor) const {
     // so the type is the whole of the choice; a beast is never here (its Safety
     // is the hunt's business, and wardTypeCowers is false for it, so a beast
     // driven under the gate still FLEES the way 9a's mouse always did).
-    if (safety < kNeedCritical) {
+    const std::int32_t morale = moraleOffsetOf(actor.id);
+    if (morale <= 0 && safety < kNeedCritical) {
         offer(stats.fleePriority,
               wardTypeCowers(actor.type) ? WardPolicy::Cower : WardPolicy::Flee);
     }
@@ -810,7 +811,9 @@ WardPolicy WardPopulation::selectPolicy(const WardActor& actor) const {
     // runs and the player is known, BRAWL out-scores everything -- the fright
     // gate included, since a sailor who has decided to swing does not also
     // run. Priced above the whole band so nothing needs re-tuning under it.
-    if (actor.fightUntil > tick_ && playerKnown_) {
+    // PHASE 11: Calm (morale > 0) suppresses Brawl; Frenzy (morale < 0) forces it.
+    if (morale <= 0 && (actor.fightUntil > tick_ || (morale < 0 && isPerson(actor.type))) &&
+        playerKnown_) {
         offer(2000, WardPolicy::Brawl);
     }
     // STREET SENSES leg (c). THE WATCH CLOSING: a watchman with cause and a
@@ -2100,6 +2103,14 @@ void WardPopulation::tick(const TickContext& context) {
     // same rule.
     pendingBlows_.clear();
     pendingWatch_.clear();
+    // Phase 11: expire lapsed street morale holds before actors select policy.
+    for (std::size_t i = 0; i < moraleHolds_.size();) {
+        if (moraleHolds_[i].expiresAt <= tick_) {
+            moraleHolds_.erase(moraleHolds_.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
     runDailyProvision();
     for (WardActor& actor : actors_) {
         if (actor.dead) {
@@ -2719,6 +2730,10 @@ bool WardPopulation::applyStreetBlow(std::int32_t actorId, std::int32_t hpAfter,
     if (!blow.landed) {
         return false;
     }
+    // Phase 11: taking a landed blow immediately breaks Calm.
+    if (moraleOffsetOf(actorId) > 0) {
+        clearMoraleOffset(actorId);
+    }
     bool died = false;
     if (blow.downed) {
         // OFF THE BOARD, the tile freed: the corpse's rule and the caught
@@ -2763,6 +2778,156 @@ bool WardPopulation::applyStreetBlow(std::int32_t actorId, std::int32_t hpAfter,
     const AlarmSeverity severity = died ? AlarmSeverity::Kill : AlarmSeverity::Blow;
     (void)alarm(actor.x, actor.y, actor.band, alarmRadius(severity), severity);
     return died;
+}
+
+const WardActor* WardPopulation::boltTargetAt(std::int32_t xQ8, std::int32_t yQ8,
+                                              std::int32_t band,
+                                              std::int32_t radiusQ8) const noexcept {
+    const std::int32_t r = std::max(1, radiusQ8);
+    for (const WardActor& actor : actors_) {
+        if (!actor.visible() || !isPerson(actor.type) || actor.band != band) {
+            continue;
+        }
+        const std::int32_t ax = actor.x * 256 + 128;
+        const std::int32_t ay = actor.y * 256 + 128;
+        if (std::abs(ax - xQ8) <= r && std::abs(ay - yQ8) <= r) {
+            return &actor;
+        }
+    }
+    return nullptr;
+}
+
+void WardPopulation::applyMoraleOffset(std::int32_t actorId, std::int32_t offset,
+                                       std::int32_t durationSeconds) noexcept {
+    if (actorId < 0 || static_cast<std::size_t>(actorId) >= actors_.size() || offset == 0 ||
+        durationSeconds <= 0) {
+        return;
+    }
+    WardActor& actor = actors_[static_cast<std::size_t>(actorId)];
+    if (!actor.visible() || !isPerson(actor.type)) {
+        return;
+    }
+    const std::int64_t expires = tick_ + static_cast<std::int64_t>(durationSeconds);
+    bool updated = false;
+    for (WardMoraleHold& hold : moraleHolds_) {
+        if (hold.actorId == actorId) {
+            hold.offset = offset;
+            hold.expiresAt = expires;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated) {
+        const auto pos = std::lower_bound(
+            moraleHolds_.begin(), moraleHolds_.end(), actorId,
+            [](const WardMoraleHold& h, std::int32_t id) { return h.actorId < id; });
+        moraleHolds_.insert(pos, WardMoraleHold{actorId, offset, expires});
+    }
+    if (offset > 0) {
+        // Calm: end active fight and lift safety panic immediately.
+        actor.fightUntil = 0;
+        const std::size_t sIdx = static_cast<std::size_t>(Need::Safety);
+        if (actor.needs[sIdx] < kNeedLow) {
+            actor.needs[sIdx] = static_cast<std::int16_t>(kNeedLow);
+        }
+    } else if (isPerson(actor.type)) {
+        // Frenzy: push into brawl immediately.
+        actor.fightUntil = std::max(actor.fightUntil, expires);
+    }
+}
+
+void WardPopulation::clearMoraleOffset(std::int32_t actorId) noexcept {
+    for (std::size_t i = 0; i < moraleHolds_.size(); ++i) {
+        if (moraleHolds_[i].actorId == actorId) {
+            moraleHolds_.erase(moraleHolds_.begin() + static_cast<std::ptrdiff_t>(i));
+            return;
+        }
+    }
+}
+
+std::int32_t WardPopulation::moraleOffsetOf(std::int32_t actorId) const noexcept {
+    for (const WardMoraleHold& hold : moraleHolds_) {
+        if (hold.actorId == actorId && hold.expiresAt > tick_) {
+            return hold.offset;
+        }
+    }
+    return 0;
+}
+
+std::vector<std::uint8_t> WardPopulation::encodeMorale() const {
+    std::vector<std::uint8_t> out;
+    auto putU32 = [&out](std::uint32_t v) {
+        out.push_back(static_cast<std::uint8_t>(v & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 8U) & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 16U) & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 24U) & 0xFFU));
+    };
+    auto putU64 = [&putU32](std::uint64_t v) {
+        putU32(static_cast<std::uint32_t>(v & 0xFFFFFFFFULL));
+        putU32(static_cast<std::uint32_t>((v >> 32U) & 0xFFFFFFFFULL));
+    };
+    out.push_back('W');
+    out.push_back('M');
+    out.push_back(1U);
+    out.push_back(0U);
+    putU32(static_cast<std::uint32_t>(moraleHolds_.size()));
+    for (const WardMoraleHold& hold : moraleHolds_) {
+        putU32(static_cast<std::uint32_t>(hold.actorId));
+        putU32(static_cast<std::uint32_t>(hold.offset));
+        putU64(static_cast<std::uint64_t>(hold.expiresAt));
+    }
+    return out;
+}
+
+bool WardPopulation::decodeMorale(const std::uint8_t* data, std::size_t size) {
+    if (data == nullptr || size < 8U || data[0] != 'W' || data[1] != 'M' || data[2] != 1U) {
+        return false;
+    }
+    std::size_t pos = 4U;
+    auto readU32 = [&](std::uint32_t& out) -> bool {
+        if (pos + 4U > size) {
+            return false;
+        }
+        out = static_cast<std::uint32_t>(data[pos]) |
+              (static_cast<std::uint32_t>(data[pos + 1U]) << 8U) |
+              (static_cast<std::uint32_t>(data[pos + 2U]) << 16U) |
+              (static_cast<std::uint32_t>(data[pos + 3U]) << 24U);
+        pos += 4U;
+        return true;
+    };
+    auto readU64 = [&](std::uint64_t& out) -> bool {
+        std::uint32_t lo = 0;
+        std::uint32_t hi = 0;
+        if (!readU32(lo) || !readU32(hi)) {
+            return false;
+        }
+        out = static_cast<std::uint64_t>(lo) | (static_cast<std::uint64_t>(hi) << 32U);
+        return true;
+    };
+    std::uint32_t count = 0;
+    if (!readU32(count) || count > 1024U) {
+        return false;
+    }
+    std::vector<WardMoraleHold> parsed;
+    parsed.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::uint32_t id = 0;
+        std::uint32_t off = 0;
+        std::uint64_t exp = 0;
+        if (!readU32(id) || !readU32(off) || !readU64(exp)) {
+            return false;
+        }
+        parsed.push_back(WardMoraleHold{static_cast<std::int32_t>(id),
+                                        static_cast<std::int32_t>(off),
+                                        static_cast<std::int64_t>(exp)});
+    }
+    if (pos != size) {
+        return false;
+    }
+    std::sort(parsed.begin(), parsed.end(),
+              [](const WardMoraleHold& a, const WardMoraleHold& b) { return a.actorId < b.actorId; });
+    moraleHolds_ = std::move(parsed);
+    return true;
 }
 
 std::vector<StreetBlow> WardPopulation::takeStreetBlows() {
@@ -3085,6 +3250,14 @@ void WardPopulation::hash_into(HashSink& sink) const {
     // A house's own brawl is not street business -- folded for the same
     // reason: the Watch reads it too.
     sink.put_byte(playerIndoors_ ? 1u : 0u);
+    // PHASE 11: active street actor MORALE holds (Calm/Frenzy). Declared
+    // single population baseline move for Phase 11 (OBLIVION-PLAN §9 row 11).
+    sink.put_int(static_cast<std::uint32_t>(moraleHolds_.size()));
+    for (const WardMoraleHold& hold : moraleHolds_) {
+        sink.put_int(static_cast<std::uint32_t>(hold.actorId));
+        sink.put_int(static_cast<std::uint32_t>(hold.offset));
+        sink.put_long(static_cast<std::uint64_t>(hold.expiresAt));
+    }
 }
 
 }  // namespace granadad::sim

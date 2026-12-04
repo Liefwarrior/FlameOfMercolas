@@ -556,7 +556,8 @@ void Tavern::skipTo(std::int32_t secondOfDay) {
     // HELD-EFFECTS BUILD: a hold is on the absolute clock, so the night this
     // jump skipped ran it out -- swept here, not paused, for the same honesty
     // heat cooling above claims. A quarter-hour tuning does not survive a
-    // night in a rented bed.
+    // night in a rented bed. Phase 11: mid-flight bolts dissipate across a skip.
+    bolts_.clear();
     sweepHeldEffects();
 }
 
@@ -791,6 +792,7 @@ void Tavern::stepMovement() {
     // for this step were pushed by setPlayer/setPlayerYaw before this call.
     stepPlayerCombat();
     stepBrawl();
+    stepBolts();
 
     // THE RUN LANDS AT THE THRESHOLD, and it is a transition rather than a
     // state: a bale that is out of the house is out, and standing in the street
@@ -1391,6 +1393,11 @@ Tavern::PunchResult Tavern::playerPunchNearest() {
 }
 
 void Tavern::joinBrawl(Actor& actor) {
+    // Phase 11: a calmed body ignores non-damage provocation until Calm
+    // lapses or a landed blow breaks it.
+    if (moraleOffsetOf(actor.id()) > 0) {
+        return;
+    }
     if (std::find(brawlers_.begin(), brawlers_.end(), actor.id()) != brawlers_.end()) {
         return;
     }
@@ -1721,7 +1728,7 @@ Tavern::PlayerSwingResult Tavern::playerAttackUp() {
         }
         // A rematch put down -- grudge down, rung/house/toll/charge all stand.
         nemesis_.recordVictory(target->id());
-    } else {
+    } else if (moraleOffsetOf(target->id()) <= 0) {
         target->setActivity(Activity::Brawling);
     }
     if (!result.killed) {
@@ -2245,6 +2252,10 @@ bool Tavern::violenceInView() const noexcept {
 }
 
 bool Tavern::shouldRout(const Actor& actor) const noexcept {
+    if (moraleOffsetOf(actor.id()) < 0) {
+        // Phase 11: Frenzy suppresses rout.
+        return false;
+    }
     return actor.role() != ActorRole::Vermin && !isProfessional(actor) &&
            actor.intent() != Intent::Kill && isBloodied(actor.hp(), actor.hpMax());
 }
@@ -2351,6 +2362,13 @@ Blow Tavern::landPlayerBlow(Actor& target, bool hard, std::int32_t bonus, std::i
         staggered = true;
     }
     target.setHealth(victim.hp, victim.hpMax);
+    // Phase 11: taking a landed blow immediately breaks Calm and lets them fight back.
+    if (blow.damage > 0 && moraleOffsetOf(target.id()) > 0) {
+        clearMoraleHold(target.id());
+        if (target.role() != ActorRole::Vermin && !blow.downed) {
+            joinBrawl(target);
+        }
+    }
     return blow;
 }
 
@@ -3209,6 +3227,13 @@ std::vector<SimLight> Tavern::simLights() const {
         }
         lights.push_back(SimLight{light.x, light.y, light.band, luminance});
     }
+    // Phase 11: live LIGHT hold on the player enters the exact same SimLight list
+    // that lightOnPlayer(), lightAt(), and noticeBy() read.
+    const std::int32_t spellLum = playerLightLuminance();
+    if (playerKnown_ && spellLum > 0) {
+        lights.push_back(
+            SimLight{q8_tile(playerX_), q8_tile(playerY_), playerBand_, spellLum});
+    }
     return lights;
 }
 
@@ -3409,6 +3434,9 @@ AttributeBlock Tavern::effectiveAttributes() const noexcept {
     }
     std::array<std::int32_t, kAttributeCount> delta{};
     for (const ActiveHold& hold : heldEffects_) {
+        if (hold.kind != HoldKind::Attribute) {
+            continue;
+        }
         delta[static_cast<std::size_t>(hold.attribute)] += hold.magnitude;
     }
     for (std::size_t i = 0; i < kAttributeCount; ++i) {
@@ -3434,8 +3462,17 @@ void Tavern::sweepHeldEffects() {
     bool lapsed = false;
     for (std::size_t i = 0; i < heldEffects_.size();) {
         if (heldEffects_[i].expiresAt <= elapsed_) {
+            if (heldEffects_[i].kind == HoldKind::Attribute) {
+                lapsed = true;
+            }
             heldEffects_.erase(heldEffects_.begin() + static_cast<std::ptrdiff_t>(i));
-            lapsed = true;
+        } else {
+            ++i;
+        }
+    }
+    for (std::size_t i = 0; i < moraleHolds_.size();) {
+        if (moraleHolds_[i].expiresAt <= elapsed_) {
+            moraleHolds_.erase(moraleHolds_.begin() + static_cast<std::ptrdiff_t>(i));
         } else {
             ++i;
         }
@@ -4687,10 +4724,105 @@ const Spell* Tavern::equippedSpell() const noexcept {
     if (!equippedSpellId_.empty()) {
         return book.find(equippedSpellId_);
     }
-    // Nothing picked: the first known crafting is the default, so the first
-    // spell a priest hands over is READY without a menu trip. Grimoire order
-    // (ascending id) on both runs, so the default cannot disagree either.
+    // Phase 11: when nothing has been picked, prefer the first known crafting
+    // whose physical anchor is currently carried in Kit (grimoire order,
+    // ascending id). Falls back to the first known crafting if none is anchored.
+    for (const Spell& spell : book.spells()) {
+        if (spellAnchorMet(spell)) {
+            return &spell;
+        }
+    }
     return book.spells().empty() ? nullptr : &book.spells().front();
+}
+
+std::int32_t Tavern::playerLightLuminance() const noexcept {
+    std::int32_t best = 0;
+    for (const ActiveHold& hold : heldEffects_) {
+        if (hold.kind == HoldKind::Light && hold.expiresAt > elapsed_ && hold.magnitude > best) {
+            best = hold.magnitude;
+        }
+    }
+    return best;
+}
+
+bool Tavern::playerHasHealTrickle() const noexcept {
+    for (const SpellTrickle& trickle : trickles_) {
+        if (trickle.targetId < 0 && trickle.magnitude > 0 && trickle.dosesLeft > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Tavern::spellAnchorMet(const Spell& spell) const noexcept {
+    if (spell.anchorItems.empty()) {
+        return true;
+    }
+    for (const std::string& anchorId : spell.anchorItems) {
+        const std::int32_t idx = items_.indexOf(anchorId);
+        if (idx >= 0 && kit_.count(idx) > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string Tavern::spellAnchorName(const Spell& spell) const {
+    if (spell.anchorItems.empty()) {
+        return {};
+    }
+    // Prefer the item currently worn in the hand if it satisfies the anchor.
+    if (const ItemDef* held = heldItem(); held != nullptr) {
+        for (const std::string& anchorId : spell.anchorItems) {
+            if (held->id == anchorId) {
+                return upperCase(held->name);
+            }
+        }
+    }
+    for (const std::string& anchorId : spell.anchorItems) {
+        const std::int32_t idx = items_.indexOf(anchorId);
+        if (idx >= 0 && kit_.count(idx) > 0) {
+            if (const ItemDef* def = items_.at(idx); def != nullptr) {
+                return upperCase(def->name);
+            }
+        }
+    }
+    return {};
+}
+
+std::vector<const Spell*> Tavern::inferredCastableSpells() const {
+    std::vector<const Spell*> out;
+    for (const Spell& spell : dialogue_.grimoire().spells()) {
+        if (spellAnchorMet(spell)) {
+            out.push_back(&spell);
+        }
+    }
+    return out;
+}
+
+bool Tavern::cycleInferredSpell(std::int32_t delta) {
+    const std::vector<const Spell*> castable = inferredCastableSpells();
+    if (castable.empty()) {
+        return false;
+    }
+    const Spell* active = equippedSpell();
+    const std::string_view activeId = active != nullptr ? std::string_view(active->id) : std::string_view();
+    std::int32_t current = -1;
+    for (std::size_t i = 0; i < castable.size(); ++i) {
+        if (castable[i]->id == activeId) {
+            current = static_cast<std::int32_t>(i);
+            break;
+        }
+    }
+    const std::int32_t count = static_cast<std::int32_t>(castable.size());
+    std::int32_t next = 0;
+    if (current < 0) {
+        next = delta < 0 ? (count - 1) : 0;
+    } else {
+        next = ((current + delta) % count + count) % count;
+    }
+    equippedSpellId_ = castable[static_cast<std::size_t>(next)]->id;
+    return true;
 }
 
 bool Tavern::equipSpellAt(std::int32_t index) {
@@ -4814,35 +4946,34 @@ Tavern::CastResult Tavern::playerCastEquipped() {
                    std::to_string(castCoolUntil_ - elapsed_) + "S.";
         return out;
     }
-    // THE S13 REFUSAL BOUNDARY, MOVED. A held-effects engine exists now
-    // (heldEffects_, laid below), so a WHILE_ACTIVE tuning on the player's
-    // OWN body resolves: the delta flows through effectiveAttributes() into
-    // every runtime reader the fatigue build crossed. What still cannot
-    // resolve is refused, out loud, BEFORE anything is spent or drawn --
-    // resolving a row nothing reads while charging a cooldown and a skill-use
-    // would be a lie told with a success toast, the same contract as S13.
-    //
-    // VERIFICATION GAP (S15): TEMPERATURE STILL HAS NO READER. The baked
-    // map's temperature lane is bake-time data (content/world.hpp) and no
-    // live model -- cold, wet, a fire's reach -- reads a held warmth off a
-    // body, so the three authored warmth rows keep an honest refusal until a
-    // temperature model lands; inventing one was ruled out of this pass.
-    // Two narrower gaps share the sentence: a tuning laid on ANOTHER body
-    // (sap_the_step) refuses because roster and ward actors carry no
-    // attribute sheet (fatigue.hpp's player-scoped line -- giving them one
-    // moves the ward's daily-life determinism), and a FORGED tuning refuses
-    // because ForgeBench has no param field yet, so the row cannot say which
-    // string it tunes and the cast will not guess a limb.
+    // Phase 11: physical-anchor affordance check BEFORE spending wind,
+    // cooldown, or an RNG draw. Carrying any listed Kit item satisfies the
+    // physical link without consuming it (MAGIC-CANON L443/L459/L567).
+    if (!spellAnchorMet(*spell)) {
+        const std::string need = spell->anchorWord.empty()
+                                     ? std::string("AN ANCHOR")
+                                     : upperCase(spell->anchorWord);
+        out.line = "NEEDS " + need + ".";
+        return out;
+    }
+    const TargetShape shape = targetShapeOf(spell->target);
+    // Validate every component axis + target combination before spending wind or draw.
     for (const SpellComponent& component : spell->components) {
-        switch (effectKindOf(component.effect)) {
+        const EffectKind kind = effectKindOf(component.effect);
+        const EffectMode mode = effectModeOf(component.mode);
+        switch (kind) {
             case EffectKind::Vitality:
+                if (mode != EffectMode::Instant && mode != EffectMode::OverTime) {
+                    out.line = "VITALITY CANNOT BE HELD.";
+                    return out;
+                }
                 break;
             case EffectKind::Temperature:
                 out.line = "A BODY CAN HOLD NOW -- BUT NOTHING IN THIS WARD "
                            "READS ITS HEAT YET.";
                 return out;
             case EffectKind::Attribute:
-                if (targetShapeOf(spell->target) != TargetShape::Self) {
+                if (shape != TargetShape::Self) {
                     out.line = "NO SHEET ON THEM TO TUNE. ONLY YOUR OWN TUNING HOLDS.";
                     return out;
                 }
@@ -4852,14 +4983,27 @@ Tavern::CastResult Tavern::playerCastEquipped() {
                     return out;
                 }
                 break;
+            case EffectKind::Light:
+                if (shape != TargetShape::Self || mode != EffectMode::WhileActive ||
+                    component.magnitude < 1 || component.magnitude > kLightMagnitudeMax) {
+                    out.line = "LIGHT HOLDS ONLY ON YOURSELF.";
+                    return out;
+                }
+                break;
+            case EffectKind::Morale:
+                if ((shape != TargetShape::Touch && shape != TargetShape::Bolt) ||
+                    mode != EffectMode::WhileActive || component.magnitude == 0) {
+                    out.line = "TEMPER LINKS ONLY ANOTHER BODY.";
+                    return out;
+                }
+                break;
             case EffectKind::Unknown:
                 out.line = "NOTHING HOLDS " +
-                           std::string(effectKindWord(effectKindOf(component.effect))) +
+                           std::string(effectKindWord(kind)) +
                            " YET. THE CRAFT IS AHEAD OF THE HANDS.";
                 return out;
         }
     }
-    const TargetShape shape = targetShapeOf(spell->target);
     if (shape == TargetShape::Ranged || shape == TargetShape::Unknown) {
         // Canon gates the unbridged link behind the gift, no authored row
         // teaches it, and this build has no way to pick a body across a room
@@ -4867,18 +5011,12 @@ Tavern::CastResult Tavern::playerCastEquipped() {
         out.line = "THE LINK NEEDS A BRIDGE. AN ARM, A BLADE -- A TOUCH.";
         return out;
     }
+    if (shape == TargetShape::Bolt && !playerKnown_) {
+        out.line = "NOWHERE TO CAST FROM.";
+        return out;
+    }
     Actor* touched = nullptr;
     if (shape == TargetShape::Touch) {
-        // VETO 1: ONE TARGETING RULE, TWO VERBS. The touch-cast is the swing's
-        // twin on the sightline raycast -- the first body the crosshair passes
-        // through (sightlineTarget), not the nearest body by radius. The SIM
-        // slice shipped this on radial nearestTo with a deferral note, because
-        // the raycast reads playerYaw_ and nothing pushed the body's facing
-        // into the room yet; the presentation lane now pushes it every step
-        // (setPlayerYaw from syncTavernToBody), so the deferral is closed and
-        // the flip is the one line it was always going to be. Draw-free, as
-        // the swing's is: a cast still costs exactly the one draw its check
-        // takes, and nothing before it.
         const Actor* found = sightlineTarget();
         if (found == nullptr) {
             out.line = "NOBODY IN REACH TO LINK.";
@@ -4891,28 +5029,18 @@ Tavern::CastResult Tavern::playerCastEquipped() {
         }
         out.targetId = touched->id();
     }
-    bool harms = false;
+    bool harmsVitality = false;
     for (const SpellComponent& component : spell->components) {
-        if (component.magnitude < 0) {
-            harms = true;
+        if (effectKindOf(component.effect) == EffectKind::Vitality && component.magnitude < 0) {
+            harmsVitality = true;
         }
     }
     // The sightline has no species preference (VETO 1), so a rat first on the
     // line is the body the link bridges -- and a stung rat carries none of an
-    // assault's consequences, the exact silence playerPunchNearest and
-    // playerAttackUp keep for vermin: no brawl list, no classify, no ledger, no
-    // offence, nobody told. The dose still lands (applySpellDose); the house
-    // has no opinion about it. `assault` is the person-shaped half of `harms`.
+    // assault's consequences.
     const bool assault =
-        touched != nullptr && harms && touched->role() != ActorRole::Vermin;
+        touched != nullptr && harmsVitality && touched->role() != ActorRole::Vermin;
     if (assault) {
-        // A SCALD IS AN ASSAULT, whatever the hand was holding: the same
-        // consequences a punch carries, in the same order playerPunchNearest
-        // applies them -- join the fight, classify it BEFORE the harm lands,
-        // and (this legacy touch-cast path) refuse the room's resolution when
-        // steel is out, exactly as playerPunchNearest still does. The player's
-        // lethal KILL vector in v1 is the swing (playerAttackUp); the flip line
-        // is the veto-blessed literal.
         joinBrawl(*touched);
         const std::vector<Fighter> fighters = currentFight();
         out.fight = classifyFight(fighters);
@@ -4924,24 +5052,6 @@ Tavern::CastResult Tavern::playerCastEquipped() {
             return out;
         }
     }
-    // THE CHECK, and the ONE draw a cast costs -- taken only after every
-    // refusal above has passed, so a refused press leaves the draw stream
-    // exactly where it found it.
-    //
-    // FATIGUE BUILD, three readers, all neutral at the shipped baseline. WIT
-    // is percentage points on the check ((WIT-40)/5 -- the mind's runtime
-    // reader, fatigue.hpp); the FatigueTerm scales the whole chance DOWN from
-    // a full pool's x1 (term/kFatigueTermFullQ8, so a full pool computes the
-    // exact shipped number and an empty one x0.6 of it -- state degrading an
-    // outcome, never buying one past the ceiling the clamp still holds); and
-    // the body's share of working the link is paid in wind BEFORE the roll,
-    // slip or open -- effort spent is spent. Same single draw as ever.
-    // HELD-EFFECTS BUILD: the EFFECTIVE sheet, so a held Clear the Head is
-    // felt on the very next link -- "the one crafting that feeds itself",
-    // spells.json's own provenance. Read ONCE, here, before this cast lays
-    // or refreshes anything: the mind that opens this link is the mind that
-    // was held when the press landed, and the hold this cast itself lays
-    // pays out from the next read on, cooldown included.
     const std::int32_t level = dialogue_.skills().level(spell->skill);
     const std::int32_t difficulty = spellDifficulty(*spell);
     const std::int32_t wit = effectiveAttributes().value(AttributeId::Wit);
@@ -4957,28 +5067,59 @@ Tavern::CastResult Tavern::playerCastEquipped() {
                    kCastFloorPercent, kCastCeilPercent);
     const std::uint64_t roll = drawForPlayerAction();
     if (static_cast<std::int32_t>(roll % 100U) >= chance) {
-        // WIT is the magicka-analog and RECOVERY is where it is spent -- both
-        // cooldowns scale by (340-WIT)/300, exactly x1 at the base sheet.
         castCoolUntil_ = elapsed_ + witScaledCooldown(kFizzleCooldownTicks, wit);
-        // NO SKILL CHARGE on a slip: linkcraft is learned by links that open
-        // -- the same rule the teaching precedent set -- and a fizzle-farm
-        // in a quiet corner should train nothing.
         out.line = "THE LINK SLIPS.";
         return out;
     }
     out.cast = true;
     castCoolUntil_ = elapsed_ + witScaledCooldown(spell->cooldownTicks, wit);
     dialogue_.skills().use(spell->skill);
-    // HELD-EFFECTS BUILD: RECAST REFRESHES, PER CRAFTING. Every row this
-    // spell laid last time comes off before its new rows go on, so one
-    // crafting is one entry however often it is recast -- replaced whole,
-    // clock reset, never stacked against itself. Erasing keeps insertion
-    // order for everything else, so the table stays deterministic.
-    bool laysHold = false;
-    for (const SpellComponent& component : spell->components) {
-        laysHold = laysHold || effectModeOf(component.mode) == EffectMode::WhileActive;
+
+    // Phase 11: BOLT casts launch fixed-point projectiles stepped in stepBolts().
+    if (shape == TargetShape::Bolt) {
+        const std::int32_t fx = forward_x_q16(playerYaw_);
+        const std::int32_t fy = forward_y_q16(playerYaw_);
+        std::int32_t spawnX = playerX_ + ((fx * (kSubOne / 2)) >> 16);
+        std::int32_t spawnY = playerY_ + ((fy * (kSubOne / 2)) >> 16);
+        if (tiles_ != nullptr && tiles_->solid(q8_tile(spawnX), q8_tile(spawnY), playerBand_)) {
+            spawnX = playerX_;
+            spawnY = playerY_;
+        }
+        const std::int32_t vx = (fx * kBoltSpeedQ8PerStep) >> 16;
+        const std::int32_t vy = (fy * kBoltSpeedQ8PerStep) >> 16;
+        for (const SpellComponent& component : spell->components) {
+            SpellBolt bolt;
+            bolt.id = nextBoltId_++;
+            bolt.xQ8 = spawnX;
+            bolt.yQ8 = spawnY;
+            bolt.band = playerBand_;
+            bolt.vxQ8 = vx;
+            bolt.vyQ8 = vy;
+            bolt.rangeLeftQ8 = std::max(1, spell->range) * kSubOne;
+            bolt.spellId = spell->id;
+            bolt.effect = effectKindOf(component.effect);
+            bolt.mode = effectModeOf(component.mode);
+            bolt.magnitude = component.magnitude;
+            bolt.durationTicks = component.durationTicks;
+            bolt.fromPlayer = true;
+            bolts_.push_back(std::move(bolt));
+        }
+        out.line = upperCase(spell->displayName) + " -- LOOSED.";
+        return out;
     }
-    if (laysHold) {
+
+    // HELD-EFFECTS BUILD + Phase 11 LIGHT: RECAST REFRESHES, PER CRAFTING.
+    bool laysSelfHold = false;
+    bool laysAttrHold = false;
+    for (const SpellComponent& component : spell->components) {
+        const EffectKind kind = effectKindOf(component.effect);
+        if (effectModeOf(component.mode) == EffectMode::WhileActive &&
+            (kind == EffectKind::Attribute || kind == EffectKind::Light)) {
+            laysSelfHold = true;
+            laysAttrHold = laysAttrHold || (kind == EffectKind::Attribute);
+        }
+    }
+    if (laysSelfHold) {
         for (std::size_t i = 0; i < heldEffects_.size();) {
             if (heldEffects_[i].spellId == spell->id) {
                 heldEffects_.erase(heldEffects_.begin() + static_cast<std::ptrdiff_t>(i));
@@ -4987,15 +5128,17 @@ Tavern::CastResult Tavern::playerCastEquipped() {
             }
         }
     }
+    if (assault && moraleOffsetOf(touched->id()) > 0) {
+        clearMoraleHold(touched->id());
+        joinBrawl(*touched);
+    }
     for (const SpellComponent& component : spell->components) {
+        const EffectKind kind = effectKindOf(component.effect);
         switch (effectModeOf(component.mode)) {
             case EffectMode::Instant:
                 applySpellDose(out.targetId, component.magnitude);
                 break;
             case EffectMode::OverTime: {
-                // Every dose the cost model priced, delivered on the cadence
-                // it priced them at. The first lands one period in: a trickle
-                // is a trickle, not a blow with a tail.
                 SpellTrickle trickle;
                 trickle.targetId = out.targetId;
                 trickle.magnitude = component.magnitude;
@@ -5006,24 +5149,32 @@ Tavern::CastResult Tavern::playerCastEquipped() {
                 break;
             }
             case EffectMode::WhileActive: {
-                // The vet above proved this is a SELF tuning with a named
-                // string, so the row is layable as authored. Absolute expiry
-                // on the room's own clock, castCoolUntil_'s exact shape.
-                ActiveHold hold;
-                hold.spellId = spell->id;
-                hold.attribute = *attributeFromRaw(component.param);
-                hold.magnitude = component.magnitude;
-                hold.expiresAt = elapsed_ + component.durationTicks;
-                heldEffects_.push_back(std::move(hold));
+                if (kind == EffectKind::Light) {
+                    ActiveHold hold;
+                    hold.spellId = spell->id;
+                    hold.kind = HoldKind::Light;
+                    hold.attribute = AttributeId::Might;
+                    hold.magnitude = lightLuminanceOf(component.magnitude);
+                    hold.expiresAt = elapsed_ + component.durationTicks;
+                    heldEffects_.push_back(std::move(hold));
+                } else if (kind == EffectKind::Attribute) {
+                    ActiveHold hold;
+                    hold.spellId = spell->id;
+                    hold.kind = HoldKind::Attribute;
+                    hold.attribute = *attributeFromRaw(component.param);
+                    hold.magnitude = component.magnitude;
+                    hold.expiresAt = elapsed_ + component.durationTicks;
+                    heldEffects_.push_back(std::move(hold));
+                } else if (kind == EffectKind::Morale && touched != nullptr) {
+                    applyMoraleHold(touched->id(), component.magnitude, component.durationTicks);
+                }
                 break;
             }
             case EffectMode::Unknown:
-                // Unreachable: the component vet above refused every axis and
-                // shape the loader's pairing table would have refused too.
                 break;
         }
     }
-    if (laysHold) {
+    if (laysAttrHold) {
         applyHeldEffects();
     }
     if (assault) {
@@ -5106,6 +5257,575 @@ void Tavern::tickSpellwork() {
             trickles_.erase(trickles_.begin() + static_cast<std::ptrdiff_t>(i));
         }
     }
+}
+
+std::vector<Tavern::BoltImpact> Tavern::takeBoltImpacts() {
+    std::vector<BoltImpact> out;
+    out.swap(boltImpacts_);
+    return out;
+}
+
+std::int32_t Tavern::moraleOffsetOf(std::int32_t actorId) const noexcept {
+    for (const MoraleHold& hold : moraleHolds_) {
+        if (hold.actorId == actorId && hold.expiresAt > elapsed_) {
+            return hold.offset;
+        }
+    }
+    return 0;
+}
+
+void Tavern::clearMoraleHold(std::int32_t actorId) noexcept {
+    for (std::size_t i = 0; i < moraleHolds_.size(); ++i) {
+        if (moraleHolds_[i].actorId == actorId) {
+            moraleHolds_.erase(moraleHolds_.begin() + static_cast<std::ptrdiff_t>(i));
+            return;
+        }
+    }
+}
+
+void Tavern::applyMoraleHold(std::int32_t actorId, std::int32_t offset,
+                             std::int32_t durationTicks) {
+    if (offset == 0 || durationTicks <= 0) {
+        return;
+    }
+    const std::int64_t expires = elapsed_ + static_cast<std::int64_t>(durationTicks);
+    bool updated = false;
+    for (MoraleHold& hold : moraleHolds_) {
+        if (hold.actorId == actorId) {
+            hold.offset = offset;
+            hold.expiresAt = expires;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated) {
+        const auto pos = std::lower_bound(
+            moraleHolds_.begin(), moraleHolds_.end(), actorId,
+            [](const MoraleHold& h, std::int32_t id) { return h.actorId < id; });
+        moraleHolds_.insert(pos, MoraleHold{actorId, offset, expires});
+    }
+    Actor* actor = mutableActorById(actorId);
+    if (actor == nullptr || !actor->present() || isFloored(actor->activity())) {
+        return;
+    }
+    if (offset > 0) {
+        // Calm: remove from active brawlers, clear routing and Brawling activity.
+        brawlers_.erase(std::remove(brawlers_.begin(), brawlers_.end(), actorId),
+                        brawlers_.end());
+        actor->setRouting(false);
+        if (actor->activity() == Activity::Brawling) {
+            actor->setActivity(Activity::Watching);
+        }
+    } else if (actor->role() != ActorRole::Vermin) {
+        // Frenzy: push into brawl immediately and record as a hostile witnessed act.
+        actor->setRouting(false);
+        joinBrawl(*actor);
+        actor->setActivity(Activity::Brawling);
+        actor->faceToward(playerX_, playerY_);
+        dialogue_.ledger().record(actor->id(), Deed::Struck);
+        spreadWitness(actor->id(), Deed::Struck);
+        if (talkingToId_ == actor->id()) {
+            endConversation();
+        }
+        reportOffence(Offence::Brawled);
+    }
+}
+
+void Tavern::stepBolts() {
+    for (std::size_t i = 0; i < bolts_.size();) {
+        SpellBolt& bolt = bolts_[i];
+        bolt.xQ8 += bolt.vxQ8;
+        bolt.yQ8 += bolt.vyQ8;
+        bolt.rangeLeftQ8 -= kBoltSpeedQ8PerStep;
+
+        const std::int32_t tx = q8_tile(bolt.xQ8);
+        const std::int32_t ty = q8_tile(bolt.yQ8);
+        if (tiles_ != nullptr && tiles_->solid(tx, ty, bolt.band)) {
+            boltImpacts_.push_back(BoltImpact{bolt.xQ8, bolt.yQ8, bolt.band, bolt.effect,
+                                              bolt.magnitude, false});
+            bolts_.erase(bolts_.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+
+        // Check Gull roster actors in ascending id order (deterministic tie-break).
+        Actor* hit = nullptr;
+        for (Actor& actor : actors_) {
+            if (!actor.present() || isFloored(actor.activity()) || actor.band() != bolt.band) {
+                continue;
+            }
+            const std::int32_t dx = actor.x() - bolt.xQ8;
+            const std::int32_t dy = actor.y() - bolt.yQ8;
+            if ((dx < 0 ? -dx : dx) <= kBoltHitRadiusQ8 &&
+                (dy < 0 ? -dy : dy) <= kBoltHitRadiusQ8) {
+                hit = &actor;
+                break;
+            }
+        }
+        if (hit != nullptr) {
+            const SpellBolt copy = bolt;
+            bolts_.erase(bolts_.begin() + static_cast<std::ptrdiff_t>(i));
+            if (copy.effect == EffectKind::Vitality) {
+                if (copy.magnitude < 0) {
+                    if (moraleOffsetOf(hit->id()) > 0) {
+                        clearMoraleHold(hit->id());
+                    }
+                    if (hit->role() != ActorRole::Vermin) {
+                        joinBrawl(*hit);
+                        const FightClass fc = classifyFight(currentFight());
+                        if (fc == FightClass::Lethal && !escalationSeen_) {
+                            escalation_ = fc;
+                            noteEscalation(hit->id());
+                        }
+                        hit->setActivity(Activity::Brawling);
+                        hit->faceToward(playerX_, playerY_);
+                        dialogue_.ledger().record(hit->id(), Deed::Struck);
+                        spreadWitness(hit->id(), Deed::Struck);
+                        if (talkingToId_ == hit->id()) {
+                            endConversation();
+                        }
+                        reportOffence(Offence::Brawled);
+                    }
+                }
+                if (copy.mode == EffectMode::OverTime) {
+                    SpellTrickle trickle;
+                    trickle.targetId = hit->id();
+                    trickle.magnitude = copy.magnitude;
+                    trickle.dosesLeft =
+                        std::max(1, copy.durationTicks / kOverTimePeriodTicks);
+                    trickle.cadenceLeft = kOverTimePeriodTicks;
+                    trickles_.push_back(trickle);
+                } else {
+                    applySpellDose(hit->id(), copy.magnitude);
+                }
+            } else if (copy.effect == EffectKind::Morale) {
+                applyMoraleHold(hit->id(), copy.magnitude, copy.durationTicks);
+            }
+            boltImpacts_.push_back(BoltImpact{hit->x(), hit->y(), copy.band, copy.effect,
+                                              copy.magnitude, true});
+            continue;
+        }
+
+        if (bolt.rangeLeftQ8 <= 0) {
+            bolts_.erase(bolts_.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        ++i;
+    }
+}
+
+Tavern::StreetBoltOutcome Tavern::resolveBoltOnStreet(std::int32_t boltId, Fighter& sheet,
+                                                      std::int32_t wardId,
+                                                      std::string_view name,
+                                                      std::int32_t witnesses) {
+    StreetBoltOutcome out;
+    std::size_t idx = bolts_.size();
+    for (std::size_t i = 0; i < bolts_.size(); ++i) {
+        if (bolts_[i].id == boltId) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx == bolts_.size()) {
+        return out;
+    }
+    const SpellBolt bolt = bolts_[idx];
+    bolts_.erase(bolts_.begin() + static_cast<std::ptrdiff_t>(idx));
+    boltImpacts_.push_back(
+        BoltImpact{bolt.xQ8, bolt.yQ8, bolt.band, bolt.effect, bolt.magnitude, true});
+
+    out.resolved = true;
+    out.effect = bolt.effect;
+    const std::int32_t streetActorKey = kWardSpeakerIdBase + wardId;
+
+    if (bolt.effect == EffectKind::Vitality && bolt.magnitude < 0) {
+        std::vector<Fighter> fighters = currentFight();
+        Fighter street = sheet;
+        street.actorId = streetActorKey;
+        fighters.push_back(street);
+        const FightClass fc = classifyFight(fighters);
+        const bool lethal = fc == FightClass::Lethal;
+        out.lethal = lethal;
+        if (lethal && !escalationSeen_) {
+            escalation_ = fc;
+            noteEscalation(-1);
+        }
+        const std::int32_t floor = lethal ? 0 : kVitalityFloor;
+        const std::int32_t dmg = -bolt.magnitude;
+        const std::int32_t newHp = std::max(floor, sheet.hp - dmg);
+        sheet.hp = newHp;
+        out.damage = dmg;
+        out.hpAfter = newHp;
+        if (lethal && newHp <= 0) {
+            out.killed = true;
+            dialogue_.ledger().record(streetActorKey, Deed::Slew);
+            spreadWitness(streetActorKey, Deed::Slew);
+            if (witnesses > 0) {
+                dialogue_.crimes().markMurderer(witnesses);
+            }
+            out.line = "SPARK BOLT PUT " + upperCase(name) + " DOWN.";
+        } else {
+            dialogue_.ledger().record(streetActorKey, Deed::Struck);
+            spreadWitness(streetActorKey, Deed::Struck);
+            out.line = upperCase(name) + " STAGGERS -- " + std::to_string(dmg) + ".";
+        }
+        reportOffence(Offence::Brawled);
+    } else if (bolt.effect == EffectKind::Morale && bolt.magnitude != 0) {
+        out.moraleOffset = bolt.magnitude;
+        out.moraleDuration = bolt.durationTicks;
+        if (bolt.magnitude < 0) {
+            dialogue_.ledger().record(streetActorKey, Deed::Struck);
+            spreadWitness(streetActorKey, Deed::Struck);
+            reportOffence(Offence::Brawled);
+            out.line = upperCase(name) + " SNARLS -- FRENZIED.";
+        } else {
+            out.line = upperCase(name) + " STANDS DOWN -- CALMED.";
+        }
+    }
+    return out;
+}
+
+std::vector<std::uint8_t> Tavern::encodeSpellState() const {
+    std::vector<std::uint8_t> out;
+    auto putU8 = [&out](std::uint8_t v) { out.push_back(v); };
+    auto putU32 = [&out](std::uint32_t v) {
+        out.push_back(static_cast<std::uint8_t>(v & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 8U) & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 16U) & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 24U) & 0xFFU));
+    };
+    auto putU64 = [&putU32](std::uint64_t v) {
+        putU32(static_cast<std::uint32_t>(v & 0xFFFFFFFFULL));
+        putU32(static_cast<std::uint32_t>((v >> 32U) & 0xFFFFFFFFULL));
+    };
+    auto putStr = [&out, &putU32](std::string_view s) {
+        putU32(static_cast<std::uint32_t>(s.size()));
+        for (const char ch : s) {
+            out.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(ch)));
+        }
+    };
+
+    // Magic 'S', 'P', version 1, flags 0.
+    putU8('S');
+    putU8('P');
+    putU8(1U);
+    putU8(0U);
+
+    // Grimoire
+    const Grimoire& book = dialogue_.grimoire();
+    putU32(static_cast<std::uint32_t>(book.spells().size()));
+    putU32(static_cast<std::uint32_t>(book.craftedCount()));
+    for (const Spell& s : book.spells()) {
+        putStr(s.id);
+        putStr(s.displayName);
+        putStr(s.skill);
+        putU32(static_cast<std::uint32_t>(s.minLevel));
+        putStr(s.target);
+        putU32(static_cast<std::uint32_t>(s.range));
+        putU32(static_cast<std::uint32_t>(s.areaRadius));
+        putU32(static_cast<std::uint32_t>(s.cooldownTicks));
+        putStr(s.anchorWord);
+        putU32(static_cast<std::uint32_t>(s.anchorItems.size()));
+        for (const std::string& a : s.anchorItems) {
+            putStr(a);
+        }
+        putU32(static_cast<std::uint32_t>(s.components.size()));
+        for (const SpellComponent& c : s.components) {
+            putStr(c.effect);
+            putStr(c.mode);
+            putU32(static_cast<std::uint32_t>(c.magnitude));
+            putU32(static_cast<std::uint32_t>(c.durationTicks));
+            putStr(c.param);
+        }
+    }
+
+    // Equipped, cooldown, quick slots
+    putStr(equippedSpellId_);
+    putU64(static_cast<std::uint64_t>(castCoolUntil_));
+    for (const std::string& slotId : quickSlotIds_) {
+        putStr(slotId);
+    }
+
+    // Active holds
+    putU32(static_cast<std::uint32_t>(heldEffects_.size()));
+    for (const ActiveHold& hold : heldEffects_) {
+        putStr(hold.spellId);
+        putU8(static_cast<std::uint8_t>(hold.kind));
+        putU8(static_cast<std::uint8_t>(hold.attribute));
+        putU32(static_cast<std::uint32_t>(hold.magnitude));
+        putU64(static_cast<std::uint64_t>(hold.expiresAt));
+    }
+
+    // Trickles
+    putU32(static_cast<std::uint32_t>(trickles_.size()));
+    for (const SpellTrickle& t : trickles_) {
+        putU32(static_cast<std::uint32_t>(t.targetId));
+        putU32(static_cast<std::uint32_t>(t.magnitude));
+        putU32(static_cast<std::uint32_t>(t.dosesLeft));
+        putU32(static_cast<std::uint32_t>(t.cadenceLeft));
+    }
+
+    // Bolts
+    putU32(static_cast<std::uint32_t>(nextBoltId_));
+    putU32(static_cast<std::uint32_t>(bolts_.size()));
+    for (const SpellBolt& b : bolts_) {
+        putU32(static_cast<std::uint32_t>(b.id));
+        putU32(static_cast<std::uint32_t>(b.xQ8));
+        putU32(static_cast<std::uint32_t>(b.yQ8));
+        putU32(static_cast<std::uint32_t>(b.band));
+        putU32(static_cast<std::uint32_t>(b.vxQ8));
+        putU32(static_cast<std::uint32_t>(b.vyQ8));
+        putU32(static_cast<std::uint32_t>(b.rangeLeftQ8));
+        putStr(b.spellId);
+        putU8(static_cast<std::uint8_t>(b.effect));
+        putU8(static_cast<std::uint8_t>(b.mode));
+        putU32(static_cast<std::uint32_t>(b.magnitude));
+        putU32(static_cast<std::uint32_t>(b.durationTicks));
+        putU8(b.fromPlayer ? 1U : 0U);
+    }
+
+    // Morale holds
+    putU32(static_cast<std::uint32_t>(moraleHolds_.size()));
+    for (const MoraleHold& m : moraleHolds_) {
+        putU32(static_cast<std::uint32_t>(m.actorId));
+        putU32(static_cast<std::uint32_t>(m.offset));
+        putU64(static_cast<std::uint64_t>(m.expiresAt));
+    }
+    return out;
+}
+
+bool Tavern::decodeSpellState(const std::uint8_t* data, std::size_t size) {
+    if (data == nullptr || size < 12U || data[0] != 'S' || data[1] != 'P' || data[2] != 1U ||
+        data[3] != 0U) {
+        return false;
+    }
+    std::size_t pos = 4U;
+    auto readU8 = [&](std::uint8_t& out) -> bool {
+        if (pos + 1U > size) {
+            return false;
+        }
+        out = data[pos++];
+        return true;
+    };
+    auto readU32 = [&](std::uint32_t& out) -> bool {
+        if (pos + 4U > size) {
+            return false;
+        }
+        out = static_cast<std::uint32_t>(data[pos]) |
+              (static_cast<std::uint32_t>(data[pos + 1U]) << 8U) |
+              (static_cast<std::uint32_t>(data[pos + 2U]) << 16U) |
+              (static_cast<std::uint32_t>(data[pos + 3U]) << 24U);
+        pos += 4U;
+        return true;
+    };
+    auto readU64 = [&](std::uint64_t& out) -> bool {
+        std::uint32_t lo = 0;
+        std::uint32_t hi = 0;
+        if (!readU32(lo) || !readU32(hi)) {
+            return false;
+        }
+        out = static_cast<std::uint64_t>(lo) | (static_cast<std::uint64_t>(hi) << 32U);
+        return true;
+    };
+    auto readStr = [&](std::string& out) -> bool {
+        std::uint32_t len = 0;
+        if (!readU32(len) || len > 1024U || pos + len > size) {
+            return false;
+        }
+        out.assign(reinterpret_cast<const char*>(data + pos), len);
+        pos += len;
+        return true;
+    };
+
+    // Grimoire
+    std::uint32_t spellCount = 0;
+    std::uint32_t craftedRaw = 0;
+    if (!readU32(spellCount) || !readU32(craftedRaw) || spellCount > 512U) {
+        return false;
+    }
+    std::vector<Spell> parsedSpells;
+    parsedSpells.reserve(spellCount);
+    for (std::uint32_t i = 0; i < spellCount; ++i) {
+        Spell s;
+        std::uint32_t minLvl = 0;
+        std::uint32_t range = 0;
+        std::uint32_t area = 0;
+        std::uint32_t cd = 0;
+        std::uint32_t anchorCount = 0;
+        std::uint32_t compCount = 0;
+        if (!readStr(s.id) || !readStr(s.displayName) || !readStr(s.skill) || !readU32(minLvl) ||
+            !readStr(s.target) || !readU32(range) || !readU32(area) || !readU32(cd) ||
+            !readStr(s.anchorWord) || !readU32(anchorCount) || anchorCount > 32U) {
+            return false;
+        }
+        s.minLevel = static_cast<std::int32_t>(minLvl);
+        s.range = static_cast<std::int32_t>(range);
+        s.areaRadius = static_cast<std::int32_t>(area);
+        s.cooldownTicks = static_cast<std::int32_t>(cd);
+        s.anchorItems.resize(anchorCount);
+        for (std::uint32_t a = 0; a < anchorCount; ++a) {
+            if (!readStr(s.anchorItems[a])) {
+                return false;
+            }
+        }
+        if (!readU32(compCount) || compCount > 16U) {
+            return false;
+        }
+        s.components.resize(compCount);
+        for (std::uint32_t c = 0; c < compCount; ++c) {
+            std::uint32_t mag = 0;
+            std::uint32_t dur = 0;
+            if (!readStr(s.components[c].effect) || !readStr(s.components[c].mode) ||
+                !readU32(mag) || !readU32(dur) || !readStr(s.components[c].param)) {
+                return false;
+            }
+            s.components[c].magnitude = static_cast<std::int32_t>(mag);
+            s.components[c].durationTicks = static_cast<std::int32_t>(dur);
+        }
+        parsedSpells.push_back(std::move(s));
+    }
+
+    // Equipped, cooldown, quick slots
+    std::string parsedEquipped;
+    std::uint64_t parsedCool = 0;
+    std::array<std::string, kQuickSlotCount> parsedSlots{};
+    if (!readStr(parsedEquipped) || !readU64(parsedCool)) {
+        return false;
+    }
+    for (std::string& slotId : parsedSlots) {
+        if (!readStr(slotId)) {
+            return false;
+        }
+    }
+
+    // Active holds
+    std::uint32_t holdCount = 0;
+    if (!readU32(holdCount) || holdCount > 256U) {
+        return false;
+    }
+    std::vector<ActiveHold> parsedHolds;
+    parsedHolds.reserve(holdCount);
+    for (std::uint32_t i = 0; i < holdCount; ++i) {
+        ActiveHold hold;
+        std::uint8_t kindRaw = 0;
+        std::uint8_t attrRaw = 0;
+        std::uint32_t mag = 0;
+        std::uint64_t exp = 0;
+        if (!readStr(hold.spellId) || !readU8(kindRaw) || !readU8(attrRaw) || !readU32(mag) ||
+            !readU64(exp) || kindRaw > static_cast<std::uint8_t>(HoldKind::Light) ||
+            attrRaw >= kAttributeCount) {
+            return false;
+        }
+        hold.kind = static_cast<HoldKind>(kindRaw);
+        hold.attribute = static_cast<AttributeId>(attrRaw);
+        hold.magnitude = static_cast<std::int32_t>(mag);
+        hold.expiresAt = static_cast<std::int64_t>(exp);
+        parsedHolds.push_back(std::move(hold));
+    }
+
+    // Trickles
+    std::uint32_t trickleCount = 0;
+    if (!readU32(trickleCount) || trickleCount > 256U) {
+        return false;
+    }
+    std::vector<SpellTrickle> parsedTrickles;
+    parsedTrickles.reserve(trickleCount);
+    for (std::uint32_t i = 0; i < trickleCount; ++i) {
+        std::uint32_t tid = 0;
+        std::uint32_t mag = 0;
+        std::uint32_t doses = 0;
+        std::uint32_t cadence = 0;
+        if (!readU32(tid) || !readU32(mag) || !readU32(doses) || !readU32(cadence)) {
+            return false;
+        }
+        SpellTrickle t;
+        t.targetId = static_cast<std::int32_t>(tid);
+        t.magnitude = static_cast<std::int32_t>(mag);
+        t.dosesLeft = static_cast<std::int32_t>(doses);
+        t.cadenceLeft = static_cast<std::int32_t>(cadence);
+        parsedTrickles.push_back(t);
+    }
+
+    // Bolts
+    std::uint32_t parsedNextBoltId = 0;
+    std::uint32_t boltCount = 0;
+    if (!readU32(parsedNextBoltId) || !readU32(boltCount) || boltCount > 256U) {
+        return false;
+    }
+    std::vector<SpellBolt> parsedBolts;
+    parsedBolts.reserve(boltCount);
+    for (std::uint32_t i = 0; i < boltCount; ++i) {
+        SpellBolt b;
+        std::uint32_t id = 0;
+        std::uint32_t x = 0;
+        std::uint32_t y = 0;
+        std::uint32_t band = 0;
+        std::uint32_t vx = 0;
+        std::uint32_t vy = 0;
+        std::uint32_t rleft = 0;
+        std::uint8_t eff = 0;
+        std::uint8_t mod = 0;
+        std::uint32_t mag = 0;
+        std::uint32_t dur = 0;
+        std::uint8_t fp = 0;
+        if (!readU32(id) || !readU32(x) || !readU32(y) || !readU32(band) || !readU32(vx) ||
+            !readU32(vy) || !readU32(rleft) || !readStr(b.spellId) || !readU8(eff) ||
+            !readU8(mod) || !readU32(mag) || !readU32(dur) || !readU8(fp) ||
+            eff > static_cast<std::uint8_t>(EffectKind::Unknown) ||
+            mod > static_cast<std::uint8_t>(EffectMode::Unknown)) {
+            return false;
+        }
+        b.id = static_cast<std::int32_t>(id);
+        b.xQ8 = static_cast<std::int32_t>(x);
+        b.yQ8 = static_cast<std::int32_t>(y);
+        b.band = static_cast<std::int32_t>(band);
+        b.vxQ8 = static_cast<std::int32_t>(vx);
+        b.vyQ8 = static_cast<std::int32_t>(vy);
+        b.rangeLeftQ8 = static_cast<std::int32_t>(rleft);
+        b.effect = static_cast<EffectKind>(eff);
+        b.mode = static_cast<EffectMode>(mod);
+        b.magnitude = static_cast<std::int32_t>(mag);
+        b.durationTicks = static_cast<std::int32_t>(dur);
+        b.fromPlayer = fp != 0U;
+        parsedBolts.push_back(std::move(b));
+    }
+
+    // Morale holds
+    std::uint32_t moraleCount = 0;
+    if (!readU32(moraleCount) || moraleCount > 256U) {
+        return false;
+    }
+    std::vector<MoraleHold> parsedMorale;
+    parsedMorale.reserve(moraleCount);
+    for (std::uint32_t i = 0; i < moraleCount; ++i) {
+        std::uint32_t aid = 0;
+        std::uint32_t off = 0;
+        std::uint64_t exp = 0;
+        if (!readU32(aid) || !readU32(off) || !readU64(exp)) {
+            return false;
+        }
+        parsedMorale.push_back(MoraleHold{static_cast<std::int32_t>(aid),
+                                          static_cast<std::int32_t>(off),
+                                          static_cast<std::int64_t>(exp)});
+    }
+    if (pos != size) {
+        return false;
+    }
+    std::sort(parsedMorale.begin(), parsedMorale.end(),
+              [](const MoraleHold& a, const MoraleHold& b) { return a.actorId < b.actorId; });
+
+    // Atomic commit
+    dialogue_.grimoire().restore(std::move(parsedSpells), static_cast<std::int32_t>(craftedRaw));
+    equippedSpellId_ = std::move(parsedEquipped);
+    castCoolUntil_ = static_cast<std::int64_t>(parsedCool);
+    quickSlotIds_ = std::move(parsedSlots);
+    heldEffects_ = std::move(parsedHolds);
+    trickles_ = std::move(parsedTrickles);
+    nextBoltId_ = static_cast<std::int32_t>(parsedNextBoltId);
+    bolts_ = std::move(parsedBolts);
+    moraleHolds_ = std::move(parsedMorale);
+    boltImpacts_.clear();
+    applyHeldEffects();
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -5635,7 +6355,9 @@ Tavern::StealResult Tavern::useItem(std::int32_t index) {
         // A held tuning: replaced whole on a second use (clock reset, never
         // stacked against itself), the recast rule, keyed by the item's id.
         for (std::size_t i = 0; i < heldEffects_.size();) {
-            if (heldEffects_[i].spellId == item->id && heldEffects_[i].attribute == effect.attribute) {
+            if (heldEffects_[i].kind == HoldKind::Attribute &&
+                heldEffects_[i].spellId == item->id &&
+                heldEffects_[i].attribute == effect.attribute) {
                 heldEffects_.erase(heldEffects_.begin() + static_cast<std::ptrdiff_t>(i));
             } else {
                 ++i;
@@ -5955,8 +6677,38 @@ void Tavern::hash_into(HashSink& sink) const {
         for (const char character : hold.spellId) {
             sink.put_byte(static_cast<std::uint32_t>(static_cast<unsigned char>(character)));
         }
+        sink.put_byte(static_cast<std::uint32_t>(hold.kind));
         sink.put_byte(static_cast<std::uint32_t>(hold.attribute));
         sink.put_int(static_cast<std::uint32_t>(hold.magnitude));
+        sink.put_long(static_cast<std::uint64_t>(hold.expiresAt));
+    }
+    // PHASE 11: mid-flight ranged bolts and active Calm/Frenzy morale holds
+    // on Gull roster actors. Declared single tavern baseline move for Phase 11
+    // (OBLIVION-PLAN §9 row 11).
+    sink.put_int(static_cast<std::uint32_t>(nextBoltId_));
+    sink.put_int(static_cast<std::uint32_t>(bolts_.size()));
+    for (const SpellBolt& bolt : bolts_) {
+        sink.put_int(static_cast<std::uint32_t>(bolt.id));
+        sink.put_int(static_cast<std::uint32_t>(bolt.xQ8));
+        sink.put_int(static_cast<std::uint32_t>(bolt.yQ8));
+        sink.put_int(static_cast<std::uint32_t>(bolt.band));
+        sink.put_int(static_cast<std::uint32_t>(bolt.vxQ8));
+        sink.put_int(static_cast<std::uint32_t>(bolt.vyQ8));
+        sink.put_int(static_cast<std::uint32_t>(bolt.rangeLeftQ8));
+        sink.put_int(static_cast<std::uint32_t>(bolt.spellId.size()));
+        for (const char character : bolt.spellId) {
+            sink.put_byte(static_cast<std::uint32_t>(static_cast<unsigned char>(character)));
+        }
+        sink.put_byte(static_cast<std::uint32_t>(bolt.effect));
+        sink.put_byte(static_cast<std::uint32_t>(bolt.mode));
+        sink.put_int(static_cast<std::uint32_t>(bolt.magnitude));
+        sink.put_int(static_cast<std::uint32_t>(bolt.durationTicks));
+        sink.put_byte(bolt.fromPlayer ? 1U : 0U);
+    }
+    sink.put_int(static_cast<std::uint32_t>(moraleHolds_.size()));
+    for (const MoraleHold& hold : moraleHolds_) {
+        sink.put_int(static_cast<std::uint32_t>(hold.actorId));
+        sink.put_int(static_cast<std::uint32_t>(hold.offset));
         sink.put_long(static_cast<std::uint64_t>(hold.expiresAt));
     }
     // KIT BUILD: what is on the body (every count, every worn row), what is

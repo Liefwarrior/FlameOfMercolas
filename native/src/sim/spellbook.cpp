@@ -36,24 +36,36 @@ std::filesystem::path spellRawsPath(const std::filesystem::path& contentDir) {
     return contentDir / "raws" / "spells" / "spells.json";
 }
 
+std::filesystem::path spellCoreRawsPath(const std::filesystem::path& contentDir) {
+    return contentDir / "raws" / "spells" / "spells_core.json";
+}
+
 Spellbook Spellbook::load(const std::filesystem::path& contentDir) {
     Spellbook book;
-    std::ifstream file(spellRawsPath(contentDir), std::ios::binary);
-    if (!file) {
-        return book;
-    }
-    std::ostringstream text;
-    text << file.rdbuf();
+    auto readInto = [&book](const std::filesystem::path& path) {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) {
+            return;
+        }
+        std::ostringstream text;
+        text << file.rdbuf();
+        book.appendJson(text.str());
+    };
+    readInto(spellRawsPath(contentDir));
+    readInto(spellCoreRawsPath(contentDir));
+    return book;
+}
 
+void Spellbook::appendJson(std::string_view json) {
     // Never throws out of here: the tavern must still open when the raws are
     // missing. Same rule the lamp bake follows.
-    const nlohmann::json document = nlohmann::json::parse(text.str(), nullptr, false);
+    const nlohmann::json document = nlohmann::json::parse(json, nullptr, false);
     if (document.is_discarded() || !document.is_object()) {
-        return book;
+        return;
     }
     const auto spells = document.find("spells");
     if (spells == document.end() || !spells->is_array()) {
-        return book;
+        return;
     }
 
     for (const nlohmann::json& node : *spells) {
@@ -62,7 +74,7 @@ Spellbook Spellbook::load(const std::filesystem::path& contentDir) {
         }
         Spell spell;
         spell.id = stringOr(node, "id", "");
-        if (spell.id.empty()) {
+        if (spell.id.empty() || find(spell.id) != nullptr) {
             continue;
         }
         spell.displayName = stringOr(node, "displayName", spell.id.c_str());
@@ -72,6 +84,15 @@ Spellbook Spellbook::load(const std::filesystem::path& contentDir) {
         spell.target = stringOr(node, "target", "SELF");
         spell.range = intOr(node, "range", 0);
         spell.areaRadius = intOr(node, "areaRadius", 0);
+        spell.anchorWord = stringOr(node, "anchorWord", "");
+        const auto anchors = node.find("anchorItems");
+        if (anchors != node.end() && anchors->is_array()) {
+            for (const nlohmann::json& item : *anchors) {
+                if (item.is_string() && !item.get<std::string>().empty()) {
+                    spell.anchorItems.push_back(item.get<std::string>());
+                }
+            }
+        }
 
         const auto components = node.find("components");
         if (components != node.end() && components->is_array()) {
@@ -88,10 +109,9 @@ Spellbook Spellbook::load(const std::filesystem::path& contentDir) {
                 spell.components.push_back(std::move(component));
             }
         }
-        book.spells_.push_back(std::move(spell));
+        spells_.push_back(std::move(spell));
     }
-    book.loaded_ = !book.spells_.empty();
-    return book;
+    loaded_ = !spells_.empty();
 }
 
 const Spell* Spellbook::find(std::string_view id) const noexcept {

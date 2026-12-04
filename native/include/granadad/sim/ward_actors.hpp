@@ -1279,6 +1279,32 @@ public:
     bool applyStreetBlow(std::int32_t actorId, std::int32_t hpAfter, const Blow& blow,
                          bool lethal) noexcept;
 
+    // --- PHASE 11: Spell bolts & per-actor MORALE holds ---------------------
+
+    /// Live morale offset laid on a street actor (Calm > 0, Frenzy < 0).
+    /// Sparse, ascending by actorId, hashed and byte-encodable (`WM v1`).
+    struct WardMoraleHold {
+        std::int32_t actorId = -1;
+        std::int32_t offset = 0;
+        std::int64_t expiresAt = 0;
+    };
+
+    /// Standing body whose tile centre lies within `radiusQ8` of `(xQ8, yQ8)`
+    /// on `band`, lowest id breaking ties. Draw-free.
+    [[nodiscard]] const WardActor* boltTargetAt(std::int32_t xQ8, std::int32_t yQ8,
+                                                std::int32_t band,
+                                                std::int32_t radiusQ8) const noexcept;
+    /// Applies a Calm (> 0) or Frenzy (< 0) morale offset for `durationSeconds`.
+    void applyMoraleOffset(std::int32_t actorId, std::int32_t offset,
+                           std::int32_t durationSeconds) noexcept;
+    void clearMoraleOffset(std::int32_t actorId) noexcept;
+    [[nodiscard]] std::int32_t moraleOffsetOf(std::int32_t actorId) const noexcept;
+    [[nodiscard]] const std::vector<WardMoraleHold>& moraleHolds() const noexcept {
+        return moraleHolds_;
+    }
+    [[nodiscard]] std::vector<std::uint8_t> encodeMorale() const;
+    [[nodiscard]] bool decodeMorale(const std::uint8_t* data, std::size_t size);
+
     /// The blows fighting-back bodies threw AT THE PLAYER this tick (one draw
     /// each, on the thrower's own key), read-and-clear. A MAILBOX, not state:
     /// produced inside tick() and consumed by the client the same step (or
@@ -1672,6 +1698,8 @@ private:
     /// The mice's contiguous id range, recorded at the bake. See preyFirst().
     std::int32_t preyFirst_ = 0;
     std::int32_t preyEnd_ = 0;
+    /// Phase 11: active Calm/Frenzy holds on street actors, ascending by actorId.
+    std::vector<WardMoraleHold> moraleHolds_;
 };
 
 /// The two labels walkComponent_ carries. A cell is on the ward's own walking

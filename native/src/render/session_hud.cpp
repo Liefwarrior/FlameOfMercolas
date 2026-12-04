@@ -544,11 +544,20 @@ void Session::syncPanelAnim() noexcept {
             const sim::Spell* bound = tavern_->slotSpell(slot);
             // KIT BUILD: a slot is a spell OR an item; the strip prints
             // whichever it holds by name, the same cell either way.
+            // Phase 11: show difficulty and cooldown beside bound spell names.
             const sim::ItemDef* thing = tavern_->slotItem(slot);
-            quickBarNames_[static_cast<std::size_t>(slot)] =
-                bound != nullptr ? upperAscii(bound->displayName)
-                : thing != nullptr ? thing->name
-                                   : std::string();
+            if (bound != nullptr) {
+                const std::int64_t cd =
+                    tavern_->castCooldownLeft() > 0 ? tavern_->castCooldownLeft()
+                                                    : bound->cooldownTicks;
+                quickBarNames_[static_cast<std::size_t>(slot)] =
+                    upperAscii(bound->displayName) + " D" +
+                    std::to_string(sim::spellDifficulty(*bound)) + " " +
+                    std::to_string(cd) + "S";
+            } else {
+                quickBarNames_[static_cast<std::size_t>(slot)] =
+                    thing != nullptr ? thing->name : std::string();
+            }
         }
     }
     quickBarAnim_.setTarget(barWanted);
@@ -700,6 +709,11 @@ std::string Session::spellLine() const {
     const std::int64_t cooling = tavern_->castCooldownLeft();
     if (cooling > 0) {
         line += " (" + std::to_string(cooling) + "S)";
+    } else if (!tavern_->spellAnchorMet(*spell)) {
+        const std::string need = spell->anchorWord.empty()
+                                     ? std::string("ANCHOR")
+                                     : upperAscii(spell->anchorWord);
+        line += " (NEEDS " + need + ")";
     }
     return clip(std::move(line), 34);
 }

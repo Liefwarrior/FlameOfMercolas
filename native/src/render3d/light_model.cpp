@@ -69,15 +69,36 @@ float lampFalloff(float distance, float radius, float peak) noexcept {
 ScenePointLight pointLightOf(const render::Lamp& lamp, float gutter) noexcept {
     ScenePointLight light;
     const bool fire = lamp.warmth == render::LampWarmth::Fire;
+    float height = fire ? kFireHeight : kLanternHeight;
+    // An open flame is ember orange; a shielded lantern burns whiter.
+    // Phase 11: spell lamps carry their own distinct hue and height.
+    Vec3 colour = fire ? Vec3{1.0F, 0.50F, 0.18F} : Vec3{1.0F, 0.74F, 0.42F};
+    float flickerDepth = fire ? 0.16F : 0.05F;
+    if (lamp.name == "spell_light") {
+        colour = Vec3{1.0F, 0.86F, 0.56F};
+        flickerDepth = 0.04F;
+        height = 1.25F;
+    } else if (lamp.name == "spell_bolt") {
+        colour = Vec3{1.0F, 0.62F, 0.16F};
+        flickerDepth = 0.12F;
+        height = 0.65F;
+    } else if (lamp.name == "spell_calm") {
+        colour = Vec3{0.42F, 0.78F, 1.0F};
+        flickerDepth = 0.03F;
+        height = 0.65F;
+    } else if (lamp.name == "spell_frenzy") {
+        colour = Vec3{1.0F, 0.22F, 0.12F};
+        flickerDepth = 0.14F;
+        height = 0.65F;
+    }
     light.position = toScene(static_cast<float>(lamp.x) + 0.5F, static_cast<float>(lamp.y) + 0.5F,
-                             render::bandSurface(lamp.z) + (fire ? kFireHeight : kLanternHeight));
+                             render::bandSurface(lamp.z) + height);
     light.radius =
         static_cast<float>(sim::lightRadiusQ4(lamp.luminance)) / kRadiusUnitF;
     light.peak = static_cast<float>(sim::lightPeak(lamp.luminance)) / 100.0F * gutter;
-    // An open flame is ember orange; a shielded lantern burns whiter.
-    light.colour = fire ? Vec3{1.0F, 0.50F, 0.18F} : Vec3{1.0F, 0.74F, 0.42F};
+    light.colour = colour;
     light.flicker = hashLamp(lamp);
-    light.flickerDepth = fire ? 0.16F : 0.05F;
+    light.flickerDepth = flickerDepth;
     return light;
 }
 
