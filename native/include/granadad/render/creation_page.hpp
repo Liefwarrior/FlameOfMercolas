@@ -107,6 +107,21 @@ enum class CreationListShape : std::uint8_t {
     Keys,
 };
 
+/// One detail-pane payload measured ONLY for body-height sizing.
+///
+/// creationLayout() sizes a step's body height against the tallest detail any
+/// cursor position on that step can display at the layout's actual resolved
+/// detailRect width -- so arrowing or hovering with a mouse NEVER resizes the
+/// box or shifts list rows under the pointer, while still wrapping prose
+/// honestly at every window size without clipping.
+struct CreationDetailMeasure {
+    bool hasBadge = false;
+    int factCount = 0;
+    int barCount = 0;
+    std::vector<PanelLine> lines;
+    bool hasCommitVerb = false;
+};
+
 /// Everything one creation step puts on screen. Built by CreationFlow::page().
 struct CreationPage {
     // --- the header -------------------------------------------------------
@@ -162,6 +177,19 @@ struct CreationPage {
     /// real height still enters the maximum, so a floor set too low costs a
     /// small jump and never a clipped line.
     int bodyHoldRows = 0;
+    /// Optional worst-case detail-pane payloads across ALL selectable rows of
+    /// this step. When populated, creationLayout() takes the maximum of
+    /// detailContentRows() across the current row AND every sample at the
+    /// layout's real resolved detail width -- guaranteeing fixed height and
+    /// seat position as the cursor moves, at every window size.
+    std::vector<CreationDetailMeasure> detailHoldSamples;
+    /// Minimum master-pane natural width (in cells) at measure time, so paged
+    /// lists (such as wait/options cards) keep a constant box width across
+    /// pages instead of resizing when turning to a shorter or longer page.
+    int measureMasterCells = 0;
+    /// Minimum readout width (in cells) at measure time, so a growing tab-row
+    /// readout never widens the frame mid-step.
+    int measureReadoutCells = 0;
 
     // --- the detail pane --------------------------------------------------
     bool hasDetail = true;
