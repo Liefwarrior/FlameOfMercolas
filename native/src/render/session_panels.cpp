@@ -779,7 +779,10 @@ CreationPage Session::stripCard() const {
         rows = waitRows();
         cursor = waitCursor_;
         window = waitPage_;
-        out.bodyHoldRows = 12;
+        // Twelve hour rows plus the `+N` fold indicator on page 0 = 13 rows,
+        // held across both pages so turning from hour 12 to hour 13 never
+        // shrinks the card vertically.
+        out.bodyHoldRows = 13;
     } else if (optionsOpen_) {
         // NINE AND THE STICKS: THE KEYS PAGE'S OWN TAB STRIP, so the sibling
         // pair reads as one surface from both sides -- CONTROLS, then KEYS
@@ -851,6 +854,18 @@ CreationPage Session::stripCard() const {
     // ahead, information, not a key.
     const bool selfNumbered = waitOpen_;
     const bool digits = dev != InputDevice::Pad;
+    // Measure master width across ALL pages of the list (plus the armed QUIT
+    // wording on pause) so turning pages or arming quit never shifts width.
+    const int keyCells = (digits && !selfNumbered) ? 2 : 0;
+    int maxMaster = 0;
+    for (const std::string& r : rows) {
+        maxMaster = std::max(maxMaster, keyCells + static_cast<int>(r.size()));
+    }
+    if (pauseOpen_) {
+        const std::string armed = "QUIT -- SURE? " + std::string(promptConfirmKey(dev));
+        maxMaster = std::max(maxMaster, keyCells + static_cast<int>(armed.size()));
+    }
+    out.measureMasterCells = maxMaster;
     for (int i = first; i < last; ++i) {
         CreationPageRow row;
         const int slot = i - windowFirst;
