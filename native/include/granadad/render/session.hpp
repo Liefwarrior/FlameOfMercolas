@@ -2258,6 +2258,11 @@ public:
     /// Scrolls the reply history up (+delta) or down (-delta) in visual rows,
     /// clamped to [0, maxScroll] for the current viewport size.
     void scrollReplyHistory(int delta);
+    /// Routes a keyboard or gamepad key while a normal conversation is open
+    /// (Tab/LT/RT/Left/Right for keywords, PageUp/PageDown/LB/RB for reply
+    /// history scroll, Up/Down/1-9/0 for topics, Enter/E/PadA to ask). Returns
+    /// true when consumed; false lets the client decline or handle Escape.
+    [[nodiscard]] bool routeTalkingKey(Key key);
     void closeConversation();
     /// Who in the WARD is being spoken to, or -1. The Gilded Gull's own
     /// fourteen are Tavern::talkingTo()'s business and never appear here.

@@ -2348,14 +2348,6 @@ void print_usage() {
             }
             return true;
         }
-        // NINE AND THE STICKS: a conversation has no pages and no sub-tabs;
-        // the bumpers and triggers are swallowed here rather than reaching
-        // CAST, SWING and GUARD through pressed() and putting the counter
-        // down with a spell or a punch. The forge and the haggle below take
-        // their own keys first and inherit this for the rest.
-        if (tab != 0 || page != 0) {
-            return true;
-        }
         if (session.forging()) {
             // The workbench takes the keyboard the way the counter does. Up and
             // down walk the five fields, left and right change the one under the
@@ -2387,6 +2379,9 @@ void print_usage() {
             return true;  // nothing else reaches the world through a workbench
         }
         if (session.haggling()) {
+            if (tab != 0 || page != 0) {
+                return true;
+            }
             const int stride = g_video_shift_held ? 5 : 1;
             if (leftward || downward) {
                 session.adjustOffer(-stride);
@@ -2417,47 +2412,7 @@ void print_usage() {
             }
             return declined();
         }
-        if (key == render::Key::Tab || tab != 0) {
-            session.moveKeywordCursor(tab != 0 ? tab : 1);
-            return true;
-        }
-        if (leftward) {
-            session.moveKeywordCursor(-1);
-            return true;
-        }
-        if (rightward) {
-            session.moveKeywordCursor(1);
-            return true;
-        }
-        if (key == render::Key::PageUp || page < 0) {
-            session.scrollReplyHistory(1);
-            return true;
-        }
-        if (key == render::Key::PageDown || page > 0) {
-            session.scrollReplyHistory(-1);
-            return true;
-        }
-        if (up) {
-            session.moveTopicCursor(-1);
-            return true;
-        }
-        if (downward) {
-            session.moveTopicCursor(1);
-            return true;
-        }
-        if (numbered) {
-            // The number printed BESIDE the topic, which is a slot on the
-            // visible page and not an index into the whole list. On page two, 1
-            // is the tenth topic.
-            session.chooseVisibleTopic(slot);
-            return true;
-        }
-        if (pageKey) {
-            session.nextTopicPage();
-            return true;
-        }
-        if (confirm) {
-            session.interact();
+        if (session.routeTalkingKey(key)) {
             return true;
         }
         return declined();

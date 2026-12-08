@@ -405,6 +405,65 @@ void Session::scrollReplyHistory(int delta) {
     }
 }
 
+bool Session::routeTalkingKey(Key key) {
+    if (!talking() || forging() || haggling() || tradeOpen_) {
+        return false;
+    }
+    const Action action = controls_.actionFor(key);
+    const int tab = tabStep(key);
+    const int page = pageStep(key);
+    if (key == Key::Tab || tab != 0) {
+        moveKeywordCursor(tab != 0 ? tab : 1);
+        return true;
+    }
+    const bool leftward =
+        key == Key::Left || key == Key::PadLeft || action == Action::StrafeLeft;
+    const bool rightward =
+        key == Key::Right || key == Key::PadRight || action == Action::StrafeRight;
+    if (leftward) {
+        moveKeywordCursor(-1);
+        return true;
+    }
+    if (rightward) {
+        moveKeywordCursor(1);
+        return true;
+    }
+    if (key == Key::PageUp || page < 0) {
+        scrollReplyHistory(1);
+        return true;
+    }
+    if (key == Key::PageDown || page > 0) {
+        scrollReplyHistory(-1);
+        return true;
+    }
+    const bool up = key == Key::Up || key == Key::PadUp || key == Key::WheelUp ||
+                    action == Action::Forward;
+    const bool downward = key == Key::Down || key == Key::PadDown || key == Key::WheelDown ||
+                          action == Action::Back;
+    if (up) {
+        moveTopicCursor(-1);
+        return true;
+    }
+    if (downward) {
+        moveTopicCursor(1);
+        return true;
+    }
+    const int slot = static_cast<int>(action) - static_cast<int>(Action::QuickSlot1);
+    if (slot >= 0 && slot < kTopicPageSize) {
+        chooseVisibleTopic(slot);
+        return true;
+    }
+    if (action == Action::QuickSlot0) {
+        nextTopicPage();
+        return true;
+    }
+    if (key == Key::Enter || action == Action::Interact) {
+        interact();
+        return true;
+    }
+    return false;
+}
+
 int Session::menuCursor() const noexcept {
     // KIT POLISH. THE SAME ROUTE moveTopicCursor() TAKES, read instead of
     // moved -- see the header. Kept beside it on purpose: a list this

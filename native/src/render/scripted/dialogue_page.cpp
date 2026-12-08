@@ -84,62 +84,103 @@ bool runDriveCheck(Session& session, bool padMode, DialoguePageResult& out) {
         return false;
     }
 
-    // 1. Reach every keyword with Tab/Right (or RT/PadRight) and Left (or LT/PadLeft).
-    std::vector<bool> visitedFwd(nKw, false);
+    // 1. Reach every keyword through the REAL key router (routeTalkingKey):
+    // Tab + Right + Left on keyboard; PadRightTrigger + PadRight + PadLeft +
+    // PadLeftTrigger on gamepad.
+    std::vector<bool> visitedTab(nKw, false);
+    std::vector<bool> visitedArrows(nKw, false);
     if (session.keywordCursor() >= 0 && static_cast<std::size_t>(session.keywordCursor()) < nKw) {
-        visitedFwd[static_cast<std::size_t>(session.keywordCursor())] = true;
+        visitedTab[static_cast<std::size_t>(session.keywordCursor())] = true;
+        visitedArrows[static_cast<std::size_t>(session.keywordCursor())] = true;
     }
+    const Key tabKey = padMode ? Key::PadRightTrigger : Key::Tab;
+    const Key rightKey = padMode ? Key::PadRight : Key::Right;
+    const Key leftKey = padMode ? Key::PadLeft : Key::Left;
+    const Key confirmKey = padMode ? Key::PadSouth : Key::Enter;
+    const Key scrollUpKey = padMode ? Key::PadLeftBumper : Key::PageUp;
+    const Key scrollDownKey = padMode ? Key::PadRightBumper : Key::PageDown;
+
     for (std::size_t s = 0; s < nKw; ++s) {
-        session.moveKeywordCursor(1);
+        if (!session.routeTalkingKey(tabKey)) {
+            return false;
+        }
         if (session.keywordCursor() >= 0 &&
             static_cast<std::size_t>(session.keywordCursor()) < nKw) {
-            visitedFwd[static_cast<std::size_t>(session.keywordCursor())] = true;
+            visitedTab[static_cast<std::size_t>(session.keywordCursor())] = true;
         }
     }
-    std::vector<bool> visitedBwd(nKw, false);
     for (std::size_t s = 0; s < nKw; ++s) {
-        session.moveKeywordCursor(-1);
+        if (!session.routeTalkingKey(rightKey)) {
+            return false;
+        }
         if (session.keywordCursor() >= 0 &&
             static_cast<std::size_t>(session.keywordCursor()) < nKw) {
-            visitedBwd[static_cast<std::size_t>(session.keywordCursor())] = true;
+            visitedArrows[static_cast<std::size_t>(session.keywordCursor())] = true;
+        }
+    }
+    // Also verify backward step wraps cleanly (Left / PadLeft / LT).
+    const int beforeBack = session.keywordCursor();
+    if (!session.routeTalkingKey(leftKey) ||
+        session.keywordCursor() != ((beforeBack - 1 + static_cast<int>(nKw)) %
+                                    static_cast<int>(nKw))) {
+        return false;
+    }
+    if (padMode) {
+        const int beforeLt = session.keywordCursor();
+        if (!session.routeTalkingKey(Key::PadLeftTrigger) ||
+            session.keywordCursor() != ((beforeLt - 1 + static_cast<int>(nKw)) %
+                                        static_cast<int>(nKw))) {
+            return false;
         }
     }
     out.allKeywordsReached =
-        std::all_of(visitedFwd.begin(), visitedFwd.end(), [](bool v) { return v; }) &&
-        std::all_of(visitedBwd.begin(), visitedBwd.end(), [](bool v) { return v; });
+        std::all_of(visitedTab.begin(), visitedTab.end(), [](bool v) { return v; }) &&
+        std::all_of(visitedArrows.begin(), visitedArrows.end(), [](bool v) { return v; });
 
-    // 2. Enter / PadSouth (Session::interact) asks the keyword under the cursor.
-    session.moveKeywordCursor(1);  // move to keyword 1
+    // 2. Enter / PadSouth asks the keyword under the cursor through routeTalkingKey.
+    (void)session.routeTalkingKey(tabKey);
     const std::string pickedTopic =
         session.replyHistory().back().keywords[static_cast<std::size_t>(session.keywordCursor())]
             .topicId;
     const std::size_t histBeforeEnter = session.replyHistory().size();
-    session.interact();
+    if (!session.routeTalkingKey(confirmKey)) {
+        return false;
+    }
     settleReply(session);
     out.enterAskedCursor = session.replyHistory().size() == histBeforeEnter + 1U &&
                            !session.tavern().dialogue().learnedTopics().isNew(pickedTopic);
 
-    // 3. Existing 1-9 (chooseVisibleTopic) still works (and topic Up/Down works on pad).
+    // 3. Existing 1-9 (and topic Up/Down + A on pad) strictly produce a reply (>).
     const std::size_t histBeforeDigit = session.replyHistory().size();
     if (padMode) {
-        session.moveTopicCursor(1);
-        session.interact();
+        // Move to topic row 1 ("THE VANISHED CLERK") and confirm with PadSouth.
+        if (!session.routeTalkingKey(Key::PadDown) || !session.routeTalkingKey(Key::PadSouth)) {
+            return false;
+        }
     } else {
-        session.chooseVisibleTopic(0);
+        // Press Num2 ("THE VANISHED CLERK", a real non-closing speaking topic).
+        if (!session.routeTalkingKey(Key::Num2)) {
+            return false;
+        }
     }
     settleReply(session);
-    out.digitsWork = session.replyHistory().size() >= histBeforeDigit;
+    out.digitsWork = session.replyHistory().size() > histBeforeDigit;
 
     // 4. Ask one more topic if needed so history definitely exceeds pane height,
-    // then verify scrolling both ways (up and back down to 0).
+    // then verify scrolling both ways through routeTalkingKey (PageUp/PageDown
+    // on keyboard; PadLeftBumper/PadRightBumper on gamepad).
     const int bodyIdx = findKeywordTopic(session, "mission-body");
     if (bodyIdx >= 0) {
         session.chooseTopic(static_cast<std::size_t>(bodyIdx));
         settleReply(session);
     }
-    session.scrollReplyHistory(2);
+    if (!session.routeTalkingKey(scrollUpKey) || !session.routeTalkingKey(scrollUpKey)) {
+        return false;
+    }
     const int scrolledUp = session.replyScroll();
-    session.scrollReplyHistory(-2);
+    if (!session.routeTalkingKey(scrollDownKey) || !session.routeTalkingKey(scrollDownKey)) {
+        return false;
+    }
     const int scrolledBack = session.replyScroll();
     out.scrollUpAndDown = (scrolledUp > 0) && (scrolledBack == 0);
 

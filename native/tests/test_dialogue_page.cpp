@@ -284,38 +284,51 @@ TEST_CASE("phase 12b: keyword cursor, Enter asking, 1-9 unchanged, NEW clears, h
     REQUIRE(kws.size() >= 2U);
     CHECK(talkSession.keywordCursor() == 0);
 
-    // Forward wrap-around with Tab / Right / PadRight / RT.
+    // Forward wrap-around through routeTalkingKey with Tab and Right/RT.
     const int nKw = static_cast<int>(kws.size());
     for (int step = 1; step <= nKw; ++step) {
-        talkSession.moveKeywordCursor(1);
+        CHECK(talkSession.routeTalkingKey(Key::Tab));
         CHECK(talkSession.keywordCursor() == (step % nKw));
     }
-    // Backward wrap-around with Left / PadLeft / LT.
-    talkSession.moveKeywordCursor(-1);
+    // Backward wrap-around with Left and PadLeftTrigger.
+    CHECK(talkSession.routeTalkingKey(Key::Left));
     CHECK(talkSession.keywordCursor() == nKw - 1);
-
-    // Moving topic cursor hands focus back to topic list (-1), and keyword
-    // step brings it back.
-    talkSession.moveTopicCursor(1);
-    CHECK(talkSession.keywordCursor() == -1);
-    talkSession.moveKeywordCursor(1);
+    CHECK(talkSession.routeTalkingKey(Key::PadRightTrigger));
+    CHECK(talkSession.keywordCursor() == 0);
+    CHECK(talkSession.routeTalkingKey(Key::PadLeftTrigger));
+    CHECK(talkSession.keywordCursor() == nKw - 1);
+    CHECK(talkSession.routeTalkingKey(Key::Right));
     CHECK(talkSession.keywordCursor() == 0);
 
-    // Enter (Session::interact()) asks the selected keyword (index 1).
-    talkSession.moveKeywordCursor(1);
+    // Moving topic cursor via Down hands focus back to topic list (-1), and
+    // Tab/PadRight brings it back.
+    CHECK(talkSession.routeTalkingKey(Key::Down));
+    CHECK(talkSession.keywordCursor() == -1);
+    CHECK(talkSession.routeTalkingKey(Key::Tab));
+    CHECK(talkSession.keywordCursor() == 0);
+
+    // Enter asks the selected keyword (index 1) through routeTalkingKey.
+    CHECK(talkSession.routeTalkingKey(Key::Right));
     const std::string expectedTopic = kws[1].topicId;
-    talkSession.interact();
+    CHECK(talkSession.routeTalkingKey(Key::Enter));
     REQUIRE(talkSession.replyHistory().size() == 3U);
     CHECK_FALSE(talkSession.tavern().dialogue().learnedTopics().isNew(expectedTopic));
 
-    // Existing 1-9 topic pick (chooseVisibleTopic) keeps working unchanged.
+    // Existing 1-9 topic pick strictly appends a reply (>).
     const std::size_t histBeforeDigit = talkSession.replyHistory().size();
-    talkSession.chooseVisibleTopic(0);
-    CHECK(talkSession.replyHistory().size() >= histBeforeDigit);
+    CHECK(talkSession.routeTalkingKey(Key::Num2));
+    CHECK(talkSession.replyHistory().size() > histBeforeDigit);
 
-    // History scrolls both ways once multiple replies exceed the 3-row 720p pane.
-    talkSession.scrollReplyHistory(1);
+    // History scrolls both ways via PageUp/PageDown AND pad LB/RB.
+    CHECK(talkSession.routeTalkingKey(Key::PageUp));
     CHECK(talkSession.replyScroll() == 1);
+    CHECK(talkSession.routeTalkingKey(Key::PageDown));
+    CHECK(talkSession.replyScroll() == 0);
+    CHECK(talkSession.routeTalkingKey(Key::PadLeftBumper));
+    CHECK(talkSession.replyScroll() == 1);
+    CHECK(talkSession.routeTalkingKey(Key::PadRightBumper));
+    CHECK(talkSession.replyScroll() == 0);
+
     talkSession.scrollReplyHistory(100);
     const int maxScroll = talkSession.replyScroll();
     CHECK(maxScroll >= 1);
