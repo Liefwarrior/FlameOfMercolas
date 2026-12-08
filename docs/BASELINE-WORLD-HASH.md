@@ -1176,3 +1176,36 @@ Both toolchains verified green on `native/` digest
 ctest / `1,616` cases; `verify-windows.ps1` PASS: `71/71` content tests, `1,534/1,534` Windows
 sim tests / `20,788,703` assertions, cross-toolchain `content-fingerprint` and `world-hash`
 reports byte-for-byte identical). Final clean-HEAD `GATE-STAMP.txt` is recorded in the Phase 11 PR.
+
+---
+
+## Phase 12a (Morrowind-style keyword dialogue: sim, data, codec, linter) -- BOTH baselines UNMOVED (2026-12-08)
+
+```
+granadad-twin-gate --tavern --ticks 900
+COMBINED WORLD HASH: 0x8C76EB3C5DA2BEB8  (UNMOVED from Phase 10/11, 3,153 bytes)
+
+granadad-twin-gate --population --population-hour 16 --ticks 7200
+COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED from Phase 10/11, 23,419 bytes)
+```
+
+### Why neither baseline moved (conditional `"LT12"` fold, Phase 8 / Phase 11 pattern)
+
+- `DialogueDirector::hashInto` delegates to `LearnedTopics::hashInto(sink)`, which emits **zero bytes** when `entries_.empty()` and only writes the `"LT12"` tagged block once the player learns a topic from a reply, casebook lead, or letter.
+- The 5 new dialogue JSON files (`content/raws/dialogue/{topics,answers_person,answers_job,answers_faction,deflections}.json`) are additive and read-only (`TopicCatalog`), leaving all existing `content/` files untouched and never hashed into `Tavern` or `WardPopulation`.
+- `TopicKind::Keyword = 39` is appended without renumbering any existing `TopicKind` ordinal, and `DialogueDirector::buildTopics()` emits no `Keyword` rows while `learnedTopics_.empty()`.
+
+### Isolation proof & determinism
+
+- **Zero-talk isolation:** `native/tests/test_dialogue_topics.cpp` (`"Conditional LT12 hash fold leaves zero-talk baselines unmoved and is deterministic"`) verifies `emptyTopics.hashInto(sink)` writes 0 bytes and `Tavern::hash_into` matches the unlearned baseline bit-for-bit before learning and strictly diverges after `learnFromLead`.
+- **Same-process twin determinism:** Two independent `Session` instances examining a lead, learning from a letter, and asking a keyword topic produce bit-identical `Tavern` hashes and `TD v1` encodings.
+- **Content linter (`granadad-lint-dialogue`):** Passes on `content/` with 0 issues (`25 topics, 36 person, 32 job, 11 faction, 23 deflections`), registered in `ctest` and `docker/build.Dockerfile`.
+
+Both toolchains verified green on `native/` digest
+`3079f6d15534d216a52583816e8a5426d6749bec551b759b723e95d3154d569d` (`431` files, `1,625` Linux
+ctest cases; `verify-windows.ps1` PASS: `71/71` content tests / `902,135` assertions,
+`1,542/1,542` Windows sim tests / `20,815,525` assertions, `granadad-lint-dialogue.exe` PASS,
+cross-toolchain `content-fingerprint` and `world-hash` reports byte-for-byte identical). Two
+runs each of `granadad-twin-gate.exe` returned `0x8C76EB3C5DA2BEB8` (`3,153` bytes, tavern) and
+`0x499B2D62A49840B5` (`23,419` bytes, population), `run A == run B`. Final clean-HEAD stamp
+recorded in `dist/GATE-STAMP.txt`.
