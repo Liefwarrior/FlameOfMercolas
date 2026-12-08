@@ -63,7 +63,7 @@ inline constexpr std::string_view kCraftingSkill = "linkcraft";
 // the vocabulary, as the raws spell it
 // ---------------------------------------------------------------------------
 
-/// What a component moves. The three axes the owner's spells.json authors over.
+/// What a component moves. The three original axes plus Phase 11's LIGHT and MORALE.
 enum class EffectKind : std::uint8_t {
     /// Heat. The working currency (L445).
     Temperature = 0,
@@ -71,7 +71,11 @@ enum class EffectKind : std::uint8_t {
     Vitality = 1,
     /// The body's own tuning -- WIT, MGT, AGI (L98).
     Attribute = 2,
-    Unknown = 3,
+    /// Phase 11: illumination held on the caster (changes stealth + 3D point light).
+    Light = 3,
+    /// Phase 11: signed temperament offset on a target (+ Calm, - Frenzy).
+    Morale = 4,
+    Unknown = 5,
 };
 
 /// How it moves over time.
@@ -89,7 +93,9 @@ enum class TargetShape : std::uint8_t {
     /// The unbridged link. Canon gates it behind "the gift" and no authored row
     /// uses it -- the vocabulary supports it and the public shelf withholds it.
     Ranged = 2,
-    Unknown = 3,
+    /// Phase 11: a ranged energy bolt travelling in fixed-point Q8 steps.
+    Bolt = 3,
+    Unknown = 4,
 };
 
 [[nodiscard]] EffectKind effectKindOf(std::string_view raw) noexcept;
@@ -142,6 +148,19 @@ inline constexpr std::int32_t kHeldPeriodTicks = 300;
 inline constexpr std::int32_t kHeldCadenceTicks = 50;
 inline constexpr std::int32_t kAttributeModifierLimit = 2;
 inline constexpr std::int32_t kVitalityFloor = 1;
+/// Phase 11: bounds for LIGHT, MORALE, and BOLT delivery.
+/// Morale holds are binary (+1 Calm, -1 Frenzy), flat cost per held period,
+/// and run full duration without mid-hold decay (broken early only by damage
+/// on a calmed target).
+inline constexpr std::int32_t kLightMagnitudeMax = 5;
+inline constexpr std::int32_t kMoraleMagnitudeMax = 1;
+inline constexpr std::int32_t kBoltRangeMin = 2;
+inline constexpr std::int32_t kBoltRangeMax = 12;
+/// Maps a LIGHT component magnitude (1..kLightMagnitudeMax) onto SimLight::luminance (0..31).
+[[nodiscard]] constexpr std::int32_t lightLuminanceOf(std::int32_t magnitude) noexcept {
+    const std::int32_t lum = 8 + magnitude * 3;
+    return lum < 9 ? 9 : (lum > 23 ? 23 : lum);
+}
 /// How many pieces one crafting may be composed of. Three is what the forge
 /// surface can show and price legibly; the authored shelf uses one.
 inline constexpr std::int32_t kMaxComponents = 3;
@@ -159,6 +178,9 @@ inline constexpr std::int32_t kMaxComponents = 3;
                                            std::int32_t areaRadius) noexcept;
 /// The same, for an authored row out of the raws.
 [[nodiscard]] std::int32_t spellDifficulty(const Spell& spell) noexcept;
+/// Wind points spent to attempt opening a crafting (at least kCastFatiguePoints,
+/// scaling modestly with spellDifficulty so heavier links draw more wind).
+[[nodiscard]] std::int32_t spellWindCost(const Spell& spell) noexcept;
 
 // ---------------------------------------------------------------------------
 // what the forge refuses
@@ -190,6 +212,10 @@ enum class ForgeError : std::uint8_t {
     BeyondSkill = 12,
     /// The Mission has not opened the workshop to you.
     BeyondRank = 13,
+    /// Phase 11: LIGHT magnitude must sit in 1..kLightMagnitudeMax.
+    LightOutOfRange = 14,
+    /// Phase 11: MORALE magnitude must sit in [-kMoraleMagnitudeMax, +kMoraleMagnitudeMax].
+    MoraleOutOfRange = 15,
 };
 
 [[nodiscard]] std::string_view forgeErrorName(ForgeError error) noexcept;
@@ -199,6 +225,10 @@ enum class ForgeError : std::uint8_t {
 
 /// Whether one piece is a legal composition. This is the whole pairing table.
 [[nodiscard]] ForgeError componentError(const SpellComponent& component) noexcept;
+/// Whether a full Spell definition (target, range, area, components) obeys the
+/// forge's composition rules. Used by SP v1 decode to reject forged/corrupt
+/// saves before committing them into the live Grimoire.
+[[nodiscard]] ForgeError spellShapeError(const Spell& spell) noexcept;
 
 // ---------------------------------------------------------------------------
 // composing
@@ -320,6 +350,13 @@ public:
     /// Records one the player composed. Same storage; `crafted()` counts them
     /// apart, because "he taught me four" and "I made one" are different facts.
     bool inscribe(const Spell& spell);
+    void clear() noexcept {
+        spells_.clear();
+        crafted_ = 0;
+    }
+    /// Restores a decoded grimoire atomically (sorted by id, deduplicated,
+    /// crafted count clamped to [0, size]). Used by SP v1 decode.
+    void restore(std::vector<Spell> spells, std::int32_t crafted);
 
     [[nodiscard]] bool knows(std::string_view id) const noexcept;
     [[nodiscard]] const Spell* find(std::string_view id) const noexcept;

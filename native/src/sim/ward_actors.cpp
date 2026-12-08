@@ -11,6 +11,8 @@
 #include "granadad/sim/docks.hpp"
 #include "granadad/sim/engine_error.hpp"
 #include "granadad/sim/fixed.hpp"
+#include "granadad/sim/spellforge.hpp"
+#include "granadad/sim/stealth.hpp"
 
 namespace granadad::sim {
 
@@ -801,7 +803,8 @@ WardPolicy WardPopulation::selectPolicy(const WardActor& actor) const {
     // so the type is the whole of the choice; a beast is never here (its Safety
     // is the hunt's business, and wardTypeCowers is false for it, so a beast
     // driven under the gate still FLEES the way 9a's mouse always did).
-    if (safety < kNeedCritical) {
+    const std::int32_t morale = moraleOffsetOf(actor.id);
+    if (morale <= 0 && safety < kNeedCritical) {
         offer(stats.fleePriority,
               wardTypeCowers(actor.type) ? WardPolicy::Cower : WardPolicy::Flee);
     }
@@ -810,15 +813,18 @@ WardPolicy WardPopulation::selectPolicy(const WardActor& actor) const {
     // runs and the player is known, BRAWL out-scores everything -- the fright
     // gate included, since a sailor who has decided to swing does not also
     // run. Priced above the whole band so nothing needs re-tuning under it.
-    if (actor.fightUntil > tick_ && playerKnown_) {
+    // PHASE 11: Calm (morale > 0) suppresses Brawl; Frenzy (morale < 0) forces it.
+    if (morale <= 0 && (actor.fightUntil > tick_ || (morale < 0 && isPerson(actor.type))) &&
+        playerKnown_) {
         offer(2000, WardPolicy::Brawl);
     }
     // STREET SENSES leg (c). THE WATCH CLOSING: a watchman with cause and a
     // clock walks the player down. Under Brawl -- a blow on him makes him a
     // brawler and he fights rather than arrests -- and over everything else;
-    // never for a presented Wielder (deference, absolute).
-    if (actor.type == WardType::MilitiaWatch && actor.closingUntil > tick_ && playerKnown_ &&
-        !playerWielder_) {
+    // never for a presented Wielder (deference, absolute), and suppressed while
+    // Calmed (morale > 0).
+    if (morale <= 0 && actor.type == WardType::MilitiaWatch && actor.closingUntil > tick_ &&
+        playerKnown_ && !playerWielder_) {
         offer(1900, WardPolicy::Close);
     }
 
@@ -1529,14 +1535,27 @@ bool WardPopulation::standUp(WardActor& actor) {
     return false;
 }
 
+void WardPopulation::setPlayerLightLuminance(std::int32_t luminance) noexcept {
+    playerLightLum_ = luminance > 0 ? std::min(luminance, 31) : 0;
+}
+
+std::int32_t WardPopulation::playerLightSightBonus() const noexcept {
+    if (playerLightLum_ <= 0) {
+        return 0;
+    }
+    return std::max(1, lightRadiusQ4(playerLightLum_) / 16);
+}
+
 bool WardPopulation::canSeePlayer(const WardActor& actor) const noexcept {
     // The Gull's canSeePlayer, asked of a street body: standing, the player's
-    // band, within kWatchSightTiles (the room's own eight), and a line to him.
+    // band, within kWatchSightTiles (+ Light bonus when player carries a live
+    // Light hold, B3), and a line to him.
     // The same three clauses alarm() and witnessesInSight keep.
     if (!playerKnown_ || !actor.visible() || actor.band != playerBand_) {
         return false;
     }
-    if (chebyshev(actor.x, actor.y, playerX_, playerY_) > kWatchSightTiles) {
+    const std::int32_t sightTiles = kWatchSightTiles + playerLightSightBonus();
+    if (chebyshev(actor.x, actor.y, playerX_, playerY_) > sightTiles) {
         return false;
     }
     if (actor.x == playerX_ && actor.y == playerY_) {
@@ -2100,6 +2119,14 @@ void WardPopulation::tick(const TickContext& context) {
     // same rule.
     pendingBlows_.clear();
     pendingWatch_.clear();
+    // Phase 11: expire lapsed street morale holds before actors select policy.
+    for (std::size_t i = 0; i < moraleHolds_.size();) {
+        if (moraleHolds_[i].expiresAt <= tick_) {
+            moraleHolds_.erase(moraleHolds_.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
     runDailyProvision();
     for (WardActor& actor : actors_) {
         if (actor.dead) {
@@ -2572,8 +2599,12 @@ std::int32_t WardPopulation::alarm(std::int32_t x, std::int32_t y, std::int32_t 
             // ending the fight the arc was mid-way through. playerIndoors_ is
             // the one fact Tavern::playerInside() can hand this file that the
             // ward's own geometry cannot answer for itself.
+            const std::int32_t lightBonus =
+                (playerKnown_ && band == playerBand_ && x == playerX_ && y == playerY_)
+                    ? playerLightSightBonus()
+                    : 0;
             if (playerWielder_ || playerIndoors_ ||
-                distance > std::min(radiusTiles, kWatchSightTiles)) {
+                distance > std::min(radiusTiles + lightBonus, kWatchSightTiles + lightBonus)) {
                 continue;
             }
             if ((actor.x != x || actor.y != y) &&
@@ -2596,8 +2627,13 @@ std::int32_t WardPopulation::alarm(std::int32_t x, std::int32_t y, std::int32_t 
             }
             continue;
         }
-        // WITHIN RANGE. Chebyshev, the metric witnessesAround already uses.
-        if (distance > radiusTiles) {
+        // WITHIN RANGE. Chebyshev, the metric witnessesAround already uses,
+        // widened by playerLightSightBonus() when the alarm sits on a lit player.
+        const std::int32_t lightBonus =
+            (playerKnown_ && band == playerBand_ && x == playerX_ && y == playerY_)
+                ? playerLightSightBonus()
+                : 0;
+        if (distance > radiusTiles + lightBonus) {
             continue;
         }
         // LINE OF SIGHT, the clause witnessesAround lacks and the street needs
@@ -2684,6 +2720,13 @@ std::int32_t WardPopulation::witnessesInSight(std::int32_t x, std::int32_t y, st
     // included (a watchman who saw a killing saw it; that he does not run is
     // a different rule) -- with the victim left out. Dead men tell no tales
     // and a body on the floor is not a witness: both are !visible().
+    // Phase 11 (B3): a live LIGHT crafting carried by the player widens street
+    // detection when querying the player's own tile.
+    const std::int32_t lightBonus =
+        (playerKnown_ && band == playerBand_ && x == playerX_ && y == playerY_)
+            ? playerLightSightBonus()
+            : 0;
+    const std::int32_t effectiveRadius = radiusTiles + lightBonus;
     std::int32_t seen = 0;
     for (const WardActor& actor : actors_) {
         if (actor.id == exceptId || !actor.visible() || !isPerson(actor.type)) {
@@ -2692,7 +2735,7 @@ std::int32_t WardPopulation::witnessesInSight(std::int32_t x, std::int32_t y, st
         if (actor.band != band) {
             continue;
         }
-        if (chebyshev(actor.x, actor.y, x, y) > radiusTiles) {
+        if (chebyshev(actor.x, actor.y, x, y) > effectiveRadius) {
             continue;
         }
         if ((actor.x != x || actor.y != y) && !tiles_->lineOfSight(actor.x, actor.y, x, y, band)) {
@@ -2718,6 +2761,10 @@ bool WardPopulation::applyStreetBlow(std::int32_t actorId, std::int32_t hpAfter,
     actor.hp = static_cast<std::int16_t>(std::max(0, hpAfter));
     if (!blow.landed) {
         return false;
+    }
+    // Phase 11: taking a landed blow immediately breaks Calm.
+    if (moraleOffsetOf(actorId) > 0) {
+        clearMoraleOffset(actorId);
     }
     bool died = false;
     if (blow.downed) {
@@ -2763,6 +2810,173 @@ bool WardPopulation::applyStreetBlow(std::int32_t actorId, std::int32_t hpAfter,
     const AlarmSeverity severity = died ? AlarmSeverity::Kill : AlarmSeverity::Blow;
     (void)alarm(actor.x, actor.y, actor.band, alarmRadius(severity), severity);
     return died;
+}
+
+const WardActor* WardPopulation::boltTargetAt(std::int32_t xQ8, std::int32_t yQ8,
+                                              std::int32_t band,
+                                              std::int32_t radiusQ8) const noexcept {
+    const std::int32_t r = std::max(1, radiusQ8);
+    for (const WardActor& actor : actors_) {
+        if (!actor.visible() || !isPerson(actor.type) || actor.band != band) {
+            continue;
+        }
+        const std::int32_t ax = actor.x * 256 + 128;
+        const std::int32_t ay = actor.y * 256 + 128;
+        if (std::abs(ax - xQ8) <= r && std::abs(ay - yQ8) <= r) {
+            return &actor;
+        }
+    }
+    return nullptr;
+}
+
+void WardPopulation::applyMoraleOffset(std::int32_t actorId, std::int32_t offset,
+                                       std::int32_t durationSeconds) noexcept {
+    if (actorId < 0 || static_cast<std::size_t>(actorId) >= actors_.size() || offset == 0 ||
+        durationSeconds <= 0) {
+        return;
+    }
+    WardActor& actor = actors_[static_cast<std::size_t>(actorId)];
+    if (!actor.visible() || !isPerson(actor.type)) {
+        return;
+    }
+    // Phase 11 (S3): binary morale (+1 Calm, -1 Frenzy), flat duration without
+    // mid-hold decay; runs until expiresAt or until damage breaks Calm.
+    const std::int32_t signedUnit = offset > 0 ? 1 : -1;
+    const std::int64_t expires = tick_ + static_cast<std::int64_t>(durationSeconds);
+    bool updated = false;
+    for (WardMoraleHold& hold : moraleHolds_) {
+        if (hold.actorId == actorId) {
+            hold.offset = signedUnit;
+            hold.expiresAt = expires;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated) {
+        const auto pos = std::lower_bound(
+            moraleHolds_.begin(), moraleHolds_.end(), actorId,
+            [](const WardMoraleHold& h, std::int32_t id) { return h.actorId < id; });
+        moraleHolds_.insert(pos, WardMoraleHold{actorId, signedUnit, expires});
+    }
+    if (signedUnit > 0) {
+        // Calm: end active fight/chase and lift safety panic immediately.
+        actor.fightUntil = 0;
+        actor.closingUntil = 0;
+        actor.closeCause = 0;
+        actor.sheatheBy = 0;
+        const std::size_t sIdx = static_cast<std::size_t>(Need::Safety);
+        if (actor.needs[sIdx] < kNeedLow) {
+            actor.needs[sIdx] = static_cast<std::int16_t>(kNeedLow);
+        }
+    } else if (isPerson(actor.type)) {
+        // Frenzy: push into brawl immediately.
+        actor.fightUntil = std::max(actor.fightUntil, expires);
+    }
+}
+
+void WardPopulation::clearMoraleOffset(std::int32_t actorId) noexcept {
+    for (std::size_t i = 0; i < moraleHolds_.size(); ++i) {
+        if (moraleHolds_[i].actorId == actorId) {
+            moraleHolds_.erase(moraleHolds_.begin() + static_cast<std::ptrdiff_t>(i));
+            return;
+        }
+    }
+}
+
+std::int32_t WardPopulation::moraleOffsetOf(std::int32_t actorId) const noexcept {
+    for (const WardMoraleHold& hold : moraleHolds_) {
+        if (hold.actorId == actorId && hold.expiresAt > tick_) {
+            return hold.offset;
+        }
+    }
+    return 0;
+}
+
+std::vector<std::uint8_t> WardPopulation::encodeMorale() const {
+    std::vector<std::uint8_t> out;
+    auto putU32 = [&out](std::uint32_t v) {
+        out.push_back(static_cast<std::uint8_t>(v & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 8U) & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 16U) & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((v >> 24U) & 0xFFU));
+    };
+    auto putU64 = [&putU32](std::uint64_t v) {
+        putU32(static_cast<std::uint32_t>(v & 0xFFFFFFFFULL));
+        putU32(static_cast<std::uint32_t>((v >> 32U) & 0xFFFFFFFFULL));
+    };
+    out.push_back('W');
+    out.push_back('M');
+    out.push_back(1U);
+    out.push_back(0U);
+    putU32(static_cast<std::uint32_t>(moraleHolds_.size()));
+    for (const WardMoraleHold& hold : moraleHolds_) {
+        putU32(static_cast<std::uint32_t>(hold.actorId));
+        putU32(static_cast<std::uint32_t>(hold.offset));
+        putU64(static_cast<std::uint64_t>(hold.expiresAt));
+    }
+    return out;
+}
+
+bool WardPopulation::decodeMorale(const std::uint8_t* data, std::size_t size) {
+    // S8: check flags byte (data[3] == 0), valid binary offsets, and unique actor ids.
+    if (data == nullptr || size < 8U || data[0] != 'W' || data[1] != 'M' || data[2] != 1U ||
+        data[3] != 0U) {
+        return false;
+    }
+    std::size_t pos = 4U;
+    auto readU32 = [&](std::uint32_t& out) -> bool {
+        if (pos + 4U > size) {
+            return false;
+        }
+        out = static_cast<std::uint32_t>(data[pos]) |
+              (static_cast<std::uint32_t>(data[pos + 1U]) << 8U) |
+              (static_cast<std::uint32_t>(data[pos + 2U]) << 16U) |
+              (static_cast<std::uint32_t>(data[pos + 3U]) << 24U);
+        pos += 4U;
+        return true;
+    };
+    auto readU64 = [&](std::uint64_t& out) -> bool {
+        std::uint32_t lo = 0;
+        std::uint32_t hi = 0;
+        if (!readU32(lo) || !readU32(hi)) {
+            return false;
+        }
+        out = static_cast<std::uint64_t>(lo) | (static_cast<std::uint64_t>(hi) << 32U);
+        return true;
+    };
+    std::uint32_t count = 0;
+    if (!readU32(count) || count > 1024U) {
+        return false;
+    }
+    std::vector<WardMoraleHold> parsed;
+    parsed.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::uint32_t id = 0;
+        std::uint32_t off = 0;
+        std::uint64_t exp = 0;
+        if (!readU32(id) || !readU32(off) || !readU64(exp)) {
+            return false;
+        }
+        const std::int32_t signedOff = static_cast<std::int32_t>(off);
+        if (signedOff == 0 || signedOff < -kMoraleMagnitudeMax ||
+            signedOff > kMoraleMagnitudeMax) {
+            return false;
+        }
+        parsed.push_back(WardMoraleHold{static_cast<std::int32_t>(id), signedOff,
+                                        static_cast<std::int64_t>(exp)});
+    }
+    if (pos != size) {
+        return false;
+    }
+    std::sort(parsed.begin(), parsed.end(),
+              [](const WardMoraleHold& a, const WardMoraleHold& b) { return a.actorId < b.actorId; });
+    for (std::size_t i = 1; i < parsed.size(); ++i) {
+        if (parsed[i].actorId == parsed[i - 1].actorId) {
+            return false;
+        }
+    }
+    moraleHolds_ = std::move(parsed);
+    return true;
 }
 
 std::vector<StreetBlow> WardPopulation::takeStreetBlows() {
@@ -3085,6 +3299,23 @@ void WardPopulation::hash_into(HashSink& sink) const {
     // A house's own brawl is not street business -- folded for the same
     // reason: the Watch reads it too.
     sink.put_byte(playerIndoors_ ? 1u : 0u);
+    // PHASE 11 (R4/B5): conditional tagged tails matching the Phase 8 pattern.
+    // Active street morale holds and live player Light luminance fold into the
+    // population hash ONLY when present, keeping the zero-cast population gate
+    // workload byte-identical to its Phase 10 baseline.
+    if (!moraleHolds_.empty()) {
+        sink.put_int(0x574D3131U);  // "WM11"
+        sink.put_int(static_cast<std::uint32_t>(moraleHolds_.size()));
+        for (const WardMoraleHold& hold : moraleHolds_) {
+            sink.put_int(static_cast<std::uint32_t>(hold.actorId));
+            sink.put_int(static_cast<std::uint32_t>(hold.offset));
+            sink.put_long(static_cast<std::uint64_t>(hold.expiresAt));
+        }
+    }
+    if (playerLightLum_ > 0) {
+        sink.put_int(0x574C3131U);  // "WL11"
+        sink.put_int(static_cast<std::uint32_t>(playerLightLum_));
+    }
 }
 
 }  // namespace granadad::sim
