@@ -200,6 +200,7 @@ bool Session::talkToWard() {
     }
     sim::DialogueDirector& talk = tavern_->dialogue();
     talk.setPlayerCoin(tavern_->playerCoin());
+    talk.setElapsedSeconds(static_cast<std::int32_t>(elapsedSeconds()));
     const sim::Speaker speaker = sim::wardSpeakerFor(
         *who, people_->identity(who->id), talk.notables(), talk.factions(), talk.barks());
     // SHOPS (2026-10-09). If they keep a counter, the shelf behind it -- open
@@ -422,16 +423,22 @@ void Session::chooseVisibleTopic(int slot) {
                 }
                 // TASK #82. A ROW HERE IS A CHOICE, THE SAME WAY A LEAD IS ON
                 // THE JOURNAL TILE -- picking a title opens the letter under
-                // it. Still pure UI: nothing in the simulation moves when a
-                // letter is opened, exactly as reading a casebook entry does
-                // not.
+                // it and teaches any Phase 12a keyword topics linked to it.
                 const int index = lettersPage_ * kTopicPageSize + slot;
-                if (index >= static_cast<int>(unlockedLetters().size())) {
+                const auto letters = unlockedLetters();
+                if (index >= static_cast<int>(letters.size())) {
                     return;
                 }
                 lettersCursor_ = index;
                 lettersEntry_ = index;
                 lettersBodyPage_ = 0;
+                const std::int32_t letterIdx = letters[static_cast<std::size_t>(index)];
+                if (letterIdx >= 0 &&
+                    static_cast<std::size_t>(letterIdx) < letterRaws_.letters().size()) {
+                    (void)tavern_->dialogue().learnFromLetter(
+                        letterRaws_.letters()[static_cast<std::size_t>(letterIdx)].id,
+                        static_cast<std::int32_t>(elapsedSeconds()));
+                }
                 return;
             }
             case kMenuFocusJournal:
@@ -498,14 +505,22 @@ void Session::chooseTopic(std::size_t index) {
         return;
     }
     if (casebookOpen_ && menuFocus_ == kMenuFocusLetters) {
-        // TASK #82. Opening a letter is exactly as pure-UI as opening a
-        // casebook entry -- see that branch's own note. A no-op while a
-        // letter is already open, for the identical reason
-        // chooseVisibleTopic's own kMenuFocusLetters branch gives.
-        if (lettersEntry_ < 0 && index < unlockedLetters().size()) {
+        // TASK #82. Opening a letter unfolds it and records any Phase 12a
+        // keyword topics linked to that letter. A no-op while a letter is
+        // already open, for the identical reason chooseVisibleTopic's own
+        // kMenuFocusLetters branch gives.
+        const auto letters = unlockedLetters();
+        if (lettersEntry_ < 0 && index < letters.size()) {
             lettersCursor_ = static_cast<int>(index);
             lettersEntry_ = static_cast<int>(index);
             lettersBodyPage_ = 0;
+            const std::int32_t letterIdx = letters[index];
+            if (letterIdx >= 0 &&
+                static_cast<std::size_t>(letterIdx) < letterRaws_.letters().size()) {
+                (void)tavern_->dialogue().learnFromLetter(
+                    letterRaws_.letters()[static_cast<std::size_t>(letterIdx)].id,
+                    static_cast<std::int32_t>(elapsedSeconds()));
+            }
             // AUDIO WIRING: unfolding a letter is paper too.
             if (audio_ != nullptr) {
                 audio_->playOneShot(audio::SoundId::BookFlip);
@@ -761,6 +776,7 @@ void Session::closeConversation() {
 sim::Reply Session::chooseWardTopic(std::size_t index) {
     sim::DialogueDirector& talk = tavern_->dialogue();
     talk.setPlayerCoin(tavern_->playerCoin());
+    talk.setElapsedSeconds(static_cast<std::int32_t>(elapsedSeconds()));
     sim::Reply reply = talk.choose(index);
     if (!reply.ok) {
         if (reply.closes || !talk.isOpen()) {

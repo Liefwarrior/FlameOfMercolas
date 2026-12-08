@@ -1,0 +1,174 @@
+{
+  "id": "dialogue_deflections",
+  "notes": [
+    "PHASE 12a (OBLIVION-PLAN section 8.6): Tier 5 voiced deflections covering all 6 attitudes x 3 tones plus job-family voices."
+  ],
+  "deflections": [
+    {
+      "attitude": "hostile",
+      "tone": "polite",
+      "text": "Keep your smooth tongue for someone who forgot what you did. I have nothing for you.",
+      "canon": "social.hpp Attitude::Hostile & Tone::Polite; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection hostile/polite."
+    },
+    {
+      "attitude": "hostile",
+      "tone": "normal",
+      "text": "Save your breath. Walk on before I call the Watch.",
+      "canon": "social.hpp Attitude::Hostile & Tone::Normal; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection hostile/normal."
+    },
+    {
+      "attitude": "hostile",
+      "tone": "blunt",
+      "text": "Say another word in that tone and we settle this in the mud.",
+      "canon": "social.hpp Attitude::Hostile & Tone::Blunt; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection hostile/blunt."
+    },
+    {
+      "attitude": "cold",
+      "tone": "polite",
+      "text": "Polite enough, yet it is still none of my business. Ask elsewhere.",
+      "canon": "social.hpp Attitude::Cold & Tone::Polite; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection cold/polite."
+    },
+    {
+      "attitude": "cold",
+      "tone": "normal",
+      "text": "I know nothing worth telling you. Try another door.",
+      "canon": "social.hpp Attitude::Cold & Tone::Normal; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection cold/normal."
+    },
+    {
+      "attitude": "cold",
+      "tone": "blunt",
+      "text": "Do not bark questions at me. Ask somebody who owes you an answer.",
+      "canon": "social.hpp Attitude::Cold & Tone::Blunt; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection cold/blunt."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "polite",
+      "text": "Wish I could help you, friend, but that matter never crossed my bench.",
+      "canon": "social.hpp Attitude::Neutral & Tone::Polite; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection neutral/polite."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "normal",
+      "text": "Never heard enough of that to speak on it. You are standing in front of the wrong person.",
+      "canon": "DECISIONS.md topic gate ('wrong person'); OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection neutral/normal."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "blunt",
+      "text": "Wrong mouth to press. Move along.",
+      "canon": "social.hpp Attitude::Neutral & Tone::Blunt; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection neutral/blunt."
+    },
+    {
+      "attitude": "warm",
+      "tone": "polite",
+      "text": "If I knew the truth of it, I would tell you plainly. Ask someone closer to that trade.",
+      "canon": "social.hpp Attitude::Warm & Tone::Polite; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection warm/polite."
+    },
+    {
+      "attitude": "warm",
+      "tone": "normal",
+      "text": "That sits outside my walk, though I hope you turn it up.",
+      "canon": "social.hpp Attitude::Warm & Tone::Normal; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection warm/normal."
+    },
+    {
+      "attitude": "warm",
+      "tone": "blunt",
+      "text": "Plainly then: I have no answer on that, no matter how hard you ask.",
+      "canon": "social.hpp Attitude::Warm & Tone::Blunt; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection warm/blunt."
+    },
+    {
+      "attitude": "friend",
+      "tone": "polite",
+      "text": "You know I would never hold back on you, yet on this one my ears are empty.",
+      "canon": "social.hpp Attitude::Friend & Tone::Polite; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection friend/polite."
+    },
+    {
+      "attitude": "friend",
+      "tone": "normal",
+      "text": "Even between friends, I cannot tell you what I have never seen.",
+      "canon": "social.hpp Attitude::Friend & Tone::Normal; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection friend/normal."
+    },
+    {
+      "attitude": "friend",
+      "tone": "blunt",
+      "text": "No point dressing it up: I honestly do not know.",
+      "canon": "social.hpp Attitude::Friend & Tone::Blunt; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection friend/blunt."
+    },
+    {
+      "attitude": "kin",
+      "tone": "polite",
+      "text": "By our hearth, if I had heard a single word of it, you would already hold it.",
+      "canon": "social.hpp Attitude::Kin & Tone::Polite; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection kin/polite."
+    },
+    {
+      "attitude": "kin",
+      "tone": "normal",
+      "text": "Nothing reaches my corner on that matter, kin. Look farther down the quay.",
+      "canon": "social.hpp Attitude::Kin & Tone::Normal; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection kin/normal."
+    },
+    {
+      "attitude": "kin",
+      "tone": "blunt",
+      "text": "Still blank on that one. Ask someone who actually works that pier.",
+      "canon": "social.hpp Attitude::Kin & Tone::Blunt; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a base deflection kin/blunt."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "normal",
+      "family": "watch",
+      "text": "Not on my patrol log. If it is Watch business, bring it to Saltgate.",
+      "canon": "barks.hpp JobFamily::Watch; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a Watch family deflection override."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "normal",
+      "family": "clergy",
+      "text": "The Mission keeps the ward fed, not every harbour secret. Ask Father Maell if it touches the roll.",
+      "canon": "barks.hpp JobFamily::Clergy; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a Clergy family deflection override."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "normal",
+      "family": "wastrel",
+      "text": "Not a scrap worth selling on that. Try somebody with coin in his coat.",
+      "canon": "barks.hpp JobFamily::Wastrel; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a Wastrel family deflection override."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "normal",
+      "family": "trade",
+      "text": "My books tally coin and stock, not dockyard ghosts.",
+      "canon": "barks.hpp JobFamily::Trade; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a Trade family deflection override."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "normal",
+      "family": "maritime",
+      "text": "I know tides and rigging, not that business ashore.",
+      "canon": "barks.hpp JobFamily::Maritime; OBLIVION-PLAN section 8.6.",
+      "provenance": "Phase 12a Maritime family deflection override."
+    }
+  ]
+}

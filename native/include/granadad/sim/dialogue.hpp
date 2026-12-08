@@ -45,6 +45,7 @@
 #include "granadad/sim/barter.hpp"
 #include "granadad/sim/contract.hpp"
 #include "granadad/sim/crime.hpp"
+#include "granadad/sim/dialogue_topics.hpp"
 #include "granadad/sim/faction.hpp"
 #include "granadad/sim/notables.hpp"
 #include "granadad/sim/questline.hpp"
@@ -321,6 +322,10 @@ enum class TopicKind : std::uint8_t {
     /// pick the .polite/.blunt line wherever one is authored, and say which
     /// deed listening was. No roll. APPENDED at 38.
     Tone = 38,
+    /// PHASE 12a. Ask the speaker about a learned Morrowind-style keyword topic
+    /// (`arg` holds the canonical topic id). APPENDED at 39 so all existing
+    /// TopicKind ordinals remain unchanged.
+    Keyword = 39,
 };
 
 [[nodiscard]] std::string_view topicKindName(TopicKind kind) noexcept;
@@ -512,6 +517,14 @@ struct Reply {
     /// decides who saw it and reports back.
     Crime crime = Crime::Lift;
     bool criminal = false;
+    /// PHASE 12a: raw response (with inline `{id|surface}` markers), resolution
+    /// tier, asked topic id, byte-indexed keyword spans inside `line`, and any
+    /// topic ids newly learned from this reply.
+    std::string rawLine;
+    TopicAnswerTier answerTier = TopicAnswerTier::None;
+    std::string matchedTopicId;
+    std::vector<KeywordSpan> keywords;
+    std::vector<std::string> newlyLearnedTopics;
 };
 
 // ---------------------------------------------------------------------------
@@ -556,6 +569,18 @@ public:
     [[nodiscard]] const Spellbook& spellbook() const noexcept { return spellbook_; }
     [[nodiscard]] Grimoire& grimoire() noexcept { return grimoire_; }
     [[nodiscard]] const Grimoire& grimoire() const noexcept { return grimoire_; }
+    [[nodiscard]] const TopicCatalog& topicCatalog() const noexcept { return *topicCatalog_; }
+    [[nodiscard]] LearnedTopics& learnedTopics() noexcept { return learnedTopics_; }
+    [[nodiscard]] const LearnedTopics& learnedTopics() const noexcept { return learnedTopics_; }
+    /// Seeds monotonic simulation second for `LearnedTopicRecord::learnedTurn`.
+    void setElapsedSeconds(std::int32_t seconds) noexcept { elapsedTurn_ = seconds; }
+    /// Teaches topics linked to `leadId` (source = Notes). Returns newly learned ids.
+    std::vector<std::string> learnFromLead(std::string_view leadId, std::int32_t simTurn);
+    /// Teaches topics linked to `letterId` (source = Letter). Returns newly learned ids.
+    std::vector<std::string> learnFromLetter(std::string_view letterId, std::int32_t simTurn);
+    /// Asks the current speaker about `topicId`, resolving through the 5-tier
+    /// table and learning any linked keywords from their reply.
+    [[nodiscard]] Reply askTopic(std::string_view topicId, std::int32_t simTurn);
 
     // --- S5: the trade on the roofs -----------------------------------------
 
@@ -962,6 +987,11 @@ private:
     /// Bumped by every conversation opened. Hashed, so replaying the same
     /// actions reproduces the same rotation through the authored rows.
     std::int32_t conversations_ = 0;
+    /// PHASE 12a: keyword topic catalog (shared, read-only) & per-player
+    /// learned-topic set (conditionally hashed only when non-empty).
+    std::shared_ptr<const TopicCatalog> topicCatalog_;
+    LearnedTopics learnedTopics_;
+    std::int32_t elapsedTurn_ = 0;
 };
 
 }  // namespace granadad::sim

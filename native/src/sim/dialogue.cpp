@@ -158,13 +158,16 @@ std::string_view topicKindName(TopicKind kind) noexcept {
             return "sell item";
         case TopicKind::Tone:
             return "tone";
+        case TopicKind::Keyword:
+            return "keyword";
     }
     return "?";
 }
 
 DialogueDirector::DialogueDirector()
     : factions_(std::make_shared<FactionRegistry>()),
-      radiantRaws_(std::make_shared<const RadiantRaws>()) {
+      radiantRaws_(std::make_shared<const RadiantRaws>()),
+      topicCatalog_(std::make_shared<const TopicCatalog>()) {
     standings_.attach(factions_);
 }
 
@@ -186,6 +189,7 @@ DialogueDirector DialogueDirector::load(const std::filesystem::path& contentDir)
     // refuse against here: a radiant template's cast is WardTypes, and
     // RadiantRaws::load refuses its own rows by name against that vocabulary.
     out.radiantRaws_ = std::make_shared<const RadiantRaws>(RadiantRaws::load(contentDir));
+    out.topicCatalog_ = std::make_shared<const TopicCatalog>(TopicCatalog::load(contentDir));
     return out;
 }
 
@@ -976,6 +980,23 @@ void DialogueDirector::buildTopics() {
         topic.kind = TopicKind::YieldWrit;
         topic.label = "GIVE THE WRIT BACK";
         topics_.push_back(std::move(topic));
+    }
+
+    // PHASE 12a: learned Morrowind-style keyword topics can be asked of ANY
+    // non-beast speaker. Empty when nothing has been learned yet, keeping the
+    // existing root list identical.
+    if (!learnedTopics_.empty() && topicCatalog_ != nullptr) {
+        for (const LearnedTopicRecord& rec : learnedTopics_.entries()) {
+            const DialogueTopicDef* def = topicCatalog_->find(rec.topicId);
+            if (def == nullptr) {
+                continue;
+            }
+            Topic topic;
+            topic.kind = TopicKind::Keyword;
+            topic.label = def->title;
+            topic.arg = rec.topicId;
+            topics_.push_back(std::move(topic));
+        }
     }
 
     // THE TONE DIAL (2026-10-09). The register you are speaking in, and the
@@ -2249,6 +2270,9 @@ Reply DialogueDirector::choose(std::size_t index) {
             out.line += " (" + upper(pick->displayName) + ")";
             break;
         }
+        case TopicKind::Keyword: {
+            return askTopic(topic.arg, elapsedTurn_);
+        }
         case TopicKind::Forge: {
             const std::int32_t index = speakerFaction();
             if (!standings_.unlocked(index, "forge")) {
@@ -2681,6 +2705,85 @@ void DialogueDirector::hashInto(HashSink& sink) const {
     // looking at is exactly the class of bug this hash exists to catch.
     sink.put_byte(static_cast<std::uint32_t>(menu_));
     sink.put_int(static_cast<std::uint32_t>(topics_.size()));
+    // PHASE 12a: conditional fold -- emits 0 bytes when no topics are learned,
+    // leaving zero-talk twin-gate baselines byte-identical to Phase 11.
+    learnedTopics_.hashInto(sink);
+}
+
+std::vector<std::string> DialogueDirector::learnFromLead(std::string_view leadId,
+                                                         std::int32_t simTurn) {
+    std::vector<std::string> added;
+    if (topicCatalog_ == nullptr || leadId.empty()) {
+        return added;
+    }
+    for (const DialogueTopicDef* def : topicCatalog_->topicsForLead(leadId)) {
+        if (def != nullptr &&
+            learnedTopics_.learn(def->id, simTurn, -1, "CASEBOOK", LearnedSource::Notes)) {
+            added.push_back(def->id);
+        }
+    }
+    if (!added.empty() && open_) {
+        rebuildCurrentLevel();
+    }
+    return added;
+}
+
+std::vector<std::string> DialogueDirector::learnFromLetter(std::string_view letterId,
+                                                           std::int32_t simTurn) {
+    std::vector<std::string> added;
+    if (topicCatalog_ == nullptr || letterId.empty()) {
+        return added;
+    }
+    for (const DialogueTopicDef* def : topicCatalog_->topicsForLetter(letterId)) {
+        if (def != nullptr &&
+            learnedTopics_.learn(def->id, simTurn, -1, "LETTER", LearnedSource::Letter)) {
+            added.push_back(def->id);
+        }
+    }
+    if (!added.empty() && open_) {
+        rebuildCurrentLevel();
+    }
+    return added;
+}
+
+Reply DialogueDirector::askTopic(std::string_view topicId, std::int32_t simTurn) {
+    if (!open_ || speaker_.beast || topicCatalog_ == nullptr) {
+        return Reply{};
+    }
+    const DialogueTopicDef* def = topicCatalog_->find(topicId);
+    if (def == nullptr) {
+        return Reply{};
+    }
+    const Attitude ledgerAtt = ledger_.attitudeOf(speaker_.actorId);
+    const Attitude effectiveAtt = toneAttitude();
+    const ResolvedTopicAnswer resolved =
+        topicCatalog_->resolveAnswer(speaker_, ledgerAtt, effectiveAtt, tone_, topicId, notables_);
+    if (resolved.tier == TopicAnswerTier::None) {
+        return Reply{};
+    }
+    const bool wasNew = learnedTopics_.isNew(topicId);
+    learnedTopics_.markSeen(topicId);
+    const std::string displayText =
+        resolved.parsed.valid ? resolved.parsed.plainText : resolved.rawText;
+    if (resolved.tier != TopicAnswerTier::Deflection) {
+        recordDeed(toneListenDeed());
+    }
+    Reply out = reply(TopicKind::Keyword, displayText);
+    out.rawLine = resolved.rawText;
+    out.answerTier = resolved.tier;
+    out.matchedTopicId = std::string(topicId);
+    out.keywords = resolved.parsed.spans;
+    for (const std::string& taught : resolved.teaches) {
+        if (topicCatalog_->find(taught) != nullptr &&
+            learnedTopics_.learn(taught, simTurn, speaker_.actorId, speaker_.name,
+                                 LearnedSource::Reply)) {
+            out.newlyLearnedTopics.push_back(taught);
+        }
+    }
+    if (wasNew || !out.newlyLearnedTopics.empty()) {
+        rebuildCurrentLevel();
+    }
+    return out;
 }
 
 }  // namespace granadad::sim

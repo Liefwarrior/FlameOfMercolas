@@ -1,0 +1,232 @@
+{
+  "id": "dialogue_answers_job",
+  "notes": [
+    "PHASE 12a (OBLIVION-PLAN section 8.6): Tier 2 answers keyed (topic, job) covering all 7 speaking JobFamily values."
+  ],
+  "answers": [
+    {
+      "topic": "the-outfall",
+      "job": "maritime",
+      "text": "Warm tidewater off that grate fouls every haulline. Half the crews refuse night berth near {mission-of-the-flame|the Mission}.",
+      "canon": "bloodletter_letters.json maell-letter-1 & maell-letter-2.",
+      "provenance": "Phase 12a maritime job response on the Outfall."
+    },
+    {
+      "topic": "the-outfall",
+      "job": "serf",
+      "text": "Smells like hot tallow and old drains after dark. Nobody from the compounds fishes past the grate anymore.",
+      "canon": "casebook.json the-outfall; bloodletter_letters.json maell-letter-1.",
+      "provenance": "Phase 12a serf job response on the Outfall."
+    },
+    {
+      "topic": "the-outfall",
+      "job": "watch",
+      "text": "The iron bars are rusted shut from outside. Whatever washed onto {mission-of-the-flame|the Mission} step did not swim in off the bay.",
+      "canon": "casebook.json the-outfall ('CORRODED SHUT. FROM OUTSIDE').",
+      "provenance": "Phase 12a watch job response on the Outfall."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "watch",
+      "text": "Murder on the Docks draws extra lanterns on the Rise, yet {saltgate-watch|the Watch} found no broken lock by {the-outfall|the grate}.",
+      "canon": "casebook.json mission-backroom & the-outfall.",
+      "provenance": "Phase 12a watch job response on the Bloodletter."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "clergy",
+      "text": "We washed the {mission-body|body} and knelt till dawn. Only Father Maell knows what the {black-ichor|flagstones} still hold.",
+      "canon": "casebook.json mission-backroom & mission-flagstones.",
+      "provenance": "Phase 12a clergy job response on the Bloodletter."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "wastrel",
+      "text": "Folks whisper a thing slips through cracks like smoke. Keep a lantern handy if you walk past {drowned-hold|the Drowned Hold}.",
+      "canon": "Lore/Lord of Trojia (indexable).txt L2335; topic_barks.json location.drowned_hold.wastrel.",
+      "provenance": "Phase 12a wastrel job response on the Bloodletter."
+    },
+    {
+      "topic": "vanished-clerk",
+      "job": "watch",
+      "text": "No assault was logged at the Weighhouse, yet Crell's clerk vanished overnight. Ask {weighhouse-ledger|the Weighhouse} or his landlady.",
+      "canon": "casebook.json weighhouse-ledger; notables.json sedge & crell.",
+      "provenance": "Phase 12a watch job response on the vanished clerk."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "job": "maritime",
+      "text": "Coasters berth, pay tariff, and clear out on the tide. If a line got scratched, ask down at {harls-yard|Harl's Yard}.",
+      "canon": "casebook.json weighhouse-ledger & harls-yard.",
+      "provenance": "Phase 12a maritime job response on the Weighhouse ledger."
+    },
+    {
+      "topic": "kings-bond",
+      "job": "watch",
+      "text": "Royal padlocks hold the Bond. Even {saltgate-watch|our sergeants} wait outside when Grieve turns his key.",
+      "canon": "casebook.json kings-bond ('EVEN THE HARBORMASTER KNOCKS AT THIS DOOR').",
+      "provenance": "Phase 12a watch job response on King's Bond."
+    },
+    {
+      "topic": "kings-bond",
+      "job": "trade",
+      "text": "Bonded goods sit safe behind iron, unlike half the crates rolled toward {drowned-hold|the east end} after dark.",
+      "canon": "casebook.json kings-bond & drowned-hold.",
+      "provenance": "Phase 12a trade job response on King's Bond."
+    },
+    {
+      "topic": "drowned-hold",
+      "job": "wastrel",
+      "text": "Empty buildings do not burn {gray-ledger|lamp oil} past midnight. Give that condemned door wide berth.",
+      "canon": "topic_barks.json location.drowned_hold.wastrel; casebook.json branns-grayledger.",
+      "provenance": "Phase 12a wastrel job response on the Drowned Hold."
+    },
+    {
+      "topic": "drowned-hold",
+      "job": "watch",
+      "text": "Condemned nine years and off our beat. Higher ups say nothing inside needs guarding.",
+      "canon": "topic_barks.json location.drowned_hold.watch.",
+      "provenance": "Phase 12a watch job response on the Drowned Hold."
+    },
+    {
+      "topic": "drowned-hold",
+      "job": "husbandry",
+      "text": "Neither hound nor goat will settle near that wall after sunset. Even {kennel-row|Kennel Row} goes quiet when the breeze blows west.",
+      "canon": "casebook.json kennel-row; bloodletter_letters.json maell-letter-3.",
+      "provenance": "Phase 12a husbandry job response on the Drowned Hold."
+    },
+    {
+      "topic": "kennel-row",
+      "job": "husbandry",
+      "text": "Dogs smell trouble hours before a man sees a blade. When the pens bark north toward {drowned-hold|the Hold}, keep your shutters barred.",
+      "canon": "casebook.json kennel-row; bloodletter_letters.json maell-letter-3.",
+      "provenance": "Phase 12a husbandry job response on Kennel Row."
+    },
+    {
+      "topic": "drowned-name-wall",
+      "job": "serf",
+      "text": "We light stubs for kin the harbour kept, never for the living. Whoever cut that new name works faster than the tide.",
+      "canon": "casebook.json drowned-name-wall; bloodletter_letters.json maell-letter-2.",
+      "provenance": "Phase 12a serf job response on the Drowned-Name Wall."
+    },
+    {
+      "topic": "drowned-name-wall",
+      "job": "clergy",
+      "text": "It is a commoners' shrine, yet Father Maell counts every fresh scratch and checks it against the {mission-of-the-flame|Mission} roll.",
+      "canon": "bloodletter_letters.json maell-letter-2; casebook.json drowned-name-wall.",
+      "provenance": "Phase 12a clergy job response on the Drowned-Name Wall."
+    },
+    {
+      "topic": "gilded-gull",
+      "job": "maritime",
+      "text": "Good wine and charts that only deceive green pilots. Better than drowning your pay down in {the-bilge|the Bilge}.",
+      "canon": "topic_barks.json location.gilded_gull.maritime.",
+      "provenance": "Phase 12a maritime job response on the Gilded Gull."
+    },
+    {
+      "topic": "gilded-gull",
+      "job": "wastrel",
+      "text": "Captains' house; they watch your boots at the door. {the-bilge|Redda's place} pours cheaper for folk like us.",
+      "canon": "topic_barks.json location.gilded_gull.wastrel.",
+      "provenance": "Phase 12a wastrel job response on the Gilded Gull."
+    },
+    {
+      "topic": "harls-yard",
+      "job": "wastrel",
+      "text": "Harl pays hush-silver when odd hulls slip out on a dark tide. Watch which way the carts roll toward {drowned-hold|the east end}.",
+      "canon": "casebook.json harls-yard; notables.json harl.",
+      "provenance": "Phase 12a wastrel job response on Harl's Yard."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "job": "clergy",
+      "text": "Soup, bunks, and an open lantern at every hour. That is the whole duty {the-flame|the Flame} asks of this house.",
+      "canon": "topic_barks.json location.mission.clergy.",
+      "provenance": "Phase 12a clergy job response on Mission of the Flame."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "job": "serf",
+      "text": "When {ground-penny|rent} leaves the pot bare, the Mission fills a bowl without asking your father's name.",
+      "canon": "topic_barks.json location.mission; DECISIONS.md tenure ruling.",
+      "provenance": "Phase 12a serf job response on Mission of the Flame."
+    },
+    {
+      "topic": "ground-penny",
+      "job": "serf",
+      "text": "Pay the Den Duke his penny each quarter or sign your back to bond-work. Nobody on the quay owns the earth under his bed.",
+      "canon": "DECISIONS.md tenure ruling; topic_barks.json thing.ground_penny.",
+      "provenance": "Phase 12a serf job response on the ground penny."
+    },
+    {
+      "topic": "ground-penny",
+      "job": "trade",
+      "text": "Same paper rules our yards: pay the lease on time and {mission-of-the-flame|the Mission} keeps your covenant safe on the roll.",
+      "canon": "topic_barks.json thing.ground_penny.trade; DECISIONS.md tenure ruling.",
+      "provenance": "Phase 12a trade job response on the ground penny."
+    },
+    {
+      "topic": "source-crafting",
+      "job": "clergy",
+      "text": "Six crafts in the world, and Trojja's Source moves heat, light, and force along one bridged link. Our {mission-of-the-flame|Mission} teaches only the lawful public books.",
+      "canon": "MAGIC-CANON.md sections 2, 5.4, 5.5.",
+      "provenance": "Phase 12a clergy job response on Source crafting."
+    },
+    {
+      "topic": "source-crafting",
+      "job": "trade",
+      "text": "If a crafter needs copper or lamp-wax, he pays coin like anyone else. Magic does not balance a ledger.",
+      "canon": "MAGIC-CANON.md section 5.5 (public-issue shelf); DOCKS-GAZETTEER.md.",
+      "provenance": "Phase 12a trade job response on Source crafting."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "job": "maritime",
+      "text": "Dagny prices wreckage faster than a quartermaster. If a hull breaks outside {the-outfall|the seawall}, it lands on her bench.",
+      "canon": "casebook.json wrackhouse-salvage; notables.json dagny.",
+      "provenance": "Phase 12a maritime job response on the Wrackhouse."
+    },
+    {
+      "topic": "tarry-jek",
+      "job": "wastrel",
+      "text": "Jek knows every drain and shingle-pocket along the strand. If he will not sleep indoors now, something spooked him good.",
+      "canon": "casebook.json tarry-jek; notables.json jek.",
+      "provenance": "Phase 12a wastrel job response on Tarry Jek."
+    },
+    {
+      "topic": "the-bilge",
+      "job": "serf",
+      "text": "Two copper buys thin ale and nobody glares at muddy clogs. Just watch your pockets when {the-skyrunners|roof folk} drink.",
+      "canon": "notables.json redda; factions.json skyrunners.",
+      "provenance": "Phase 12a serf job response on the Bilge."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "job": "serf",
+      "text": "Dagny pays quick copper for anything pulled off the strand after a squall, and {tarry-jek|Jek} knows every drain that spits it out.",
+      "canon": "casebook.json wrackhouse-salvage; notables.json dagny & jek.",
+      "provenance": "Phase 12a serf job response on the Wrackhouse."
+    },
+    {
+      "topic": "the-ropewalk",
+      "job": "trade",
+      "text": "Half the rope contracts dried up once {mercian-war|the Mercian war} thinned the harbour traffic. Hemp sits coiled while ships stay south.",
+      "canon": "rumors.json maell-netter-shortfall; shops_extra.json ropewalk.",
+      "provenance": "Phase 12a trade job response on the Ropewalk."
+    },
+    {
+      "topic": "mercian-war",
+      "job": "maritime",
+      "text": "Every Mercian grain bottom stays clear of our berth while the front burns. Only smugglers risk dark water past {the-outfall|the seawall}.",
+      "canon": "rumors.json maell-netter-shortfall; Lore/Lord of Trojia (indexable).txt L2363.",
+      "provenance": "Phase 12a maritime job response on the Mercian war."
+    },
+    {
+      "topic": "inner-wall-passport",
+      "job": "wastrel",
+      "text": "Inside the wall they eat salmon on silver while we fight over harbor scraps. No paper, no gate past {saltgate-watch|the Watch}.",
+      "canon": "Lore/Lord of Trojia (indexable).txt L2328, L2351, L2410.",
+      "provenance": "Phase 12a wastrel job response on the Inner Wall divide."
+    }
+  ]
+}

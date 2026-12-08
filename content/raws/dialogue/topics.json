@@ -1,0 +1,286 @@
+{
+  "id": "dialogue_topics",
+  "notes": [
+    "PHASE 12a (OBLIVION-PLAN section 8.6): 25-topic vertical slice for Morrowind-style keyword dialogue.",
+    "Appended under content/raws/dialogue/ without modifying any existing content/ file."
+  ],
+  "topics": [
+    {
+      "id": "the-bloodletter",
+      "title": "THE BLOODLETTER",
+      "category": "case",
+      "publicRumor": true,
+      "linkedLead": "mission-backroom",
+      "teaches": ["mission-body", "the-outfall"],
+      "general": "A bled corpse washed against {the-outfall|the Outfall grate}; {mission-of-the-flame|the Mission} took the {mission-body|body} in for rites.",
+      "canon": "Lore/Lord of Trojia (indexable).txt L2330, L2409, L2421 (bloodletter killing inside Trojian territory); casebook.json lead mission-backroom.",
+      "provenance": "Phase 12a vertical-slice investigation hub topic."
+    },
+    {
+      "id": "mission-body",
+      "title": "THE MISSION BODY",
+      "category": "case",
+      "publicRumor": false,
+      "linkedLead": "mission-backroom",
+      "teaches": ["black-ichor", "the-outfall", "weighhouse-ledger"],
+      "canon": "casebook.json lead mission-backroom ('CLAW WOUNDS. BLED PAST WHAT THEY EXPLAIN').",
+      "provenance": "Phase 12a case opening clue topic."
+    },
+    {
+      "id": "black-ichor",
+      "title": "BLACK ICHOR",
+      "category": "case",
+      "publicRumor": false,
+      "linkedLead": "mission-flagstones",
+      "linkedLetter": "maell-letter-1",
+      "teaches": ["drowned-name-wall", "mission-of-the-flame"],
+      "canon": "casebook.json lead mission-flagstones ('BLACK, TACKY ICHOR') and bloodletter_letters.json maell-letter-1.",
+      "provenance": "Phase 12a physical-evidence topic tied to the Mission flagstones."
+    },
+    {
+      "id": "the-outfall",
+      "title": "THE OUTFALL",
+      "category": "place",
+      "publicRumor": true,
+      "linkedLead": "the-outfall",
+      "teaches": ["mission-body"],
+      "general": "The sewer grate in the seawall; warm ebb-tide water has kept the fishing boats clear of it all week.",
+      "canon": "DOCKS-GAZETTEER.md section 5.4; casebook.json lead the-outfall; bloodletter_letters.json maell-letter-1.",
+      "provenance": "Phase 12a landmark & dead-end clue topic."
+    },
+    {
+      "id": "weighhouse-ledger",
+      "title": "WEIGHHOUSE LEDGER",
+      "category": "case",
+      "rumorHistory": "gilt-crell-erasure",
+      "publicRumor": false,
+      "linkedLead": "weighhouse-ledger",
+      "linkedLetter": "crell-memo",
+      "teaches": ["vanished-clerk", "harls-yard", "kings-bond", "gray-ledger"],
+      "general": "A grain coaster berthed three nights under an erased manifest line; the {vanished-clerk|clerk} who initialed it is gone.",
+      "canon": "casebook.json lead weighhouse-ledger; bloodletter_letters.json crell-memo.",
+      "provenance": "Phase 12a harbor customs trail topic."
+    },
+    {
+      "id": "vanished-clerk",
+      "title": "THE VANISHED CLERK",
+      "category": "person",
+      "rumorHistory": "gilt-crell-erasure",
+      "publicRumor": false,
+      "linkedLead": "weighhouse-ledger",
+      "teaches": ["weighhouse-ledger", "kings-bond"],
+      "general": "Crell's own manifest clerk stopped sitting at his desk after striking a line from the {weighhouse-ledger|ledger}.",
+      "canon": "casebook.json lead weighhouse-ledger; notables.json sedge & crell; rumors.json gilt-crell-erasure.",
+      "provenance": "Phase 12a vanished-clerk cross-reference topic."
+    },
+    {
+      "id": "harls-yard",
+      "title": "HARL'S YARD",
+      "category": "place",
+      "rumorHistory": "harl-quayward-silence",
+      "publicRumor": false,
+      "linkedLead": "harls-yard",
+      "teaches": ["drowned-hold", "wrackhouse-salvage"],
+      "general": "Timber repair slip on the east quay; a grain coaster slipped out of there after dark with fresh hull planks.",
+      "canon": "casebook.json lead harls-yard; notables.json harl; rumors.json harl-quayward-silence.",
+      "provenance": "Phase 12a east-quay boatyard topic."
+    },
+    {
+      "id": "kings-bond",
+      "title": "THE KING'S BOND",
+      "category": "place",
+      "publicRumor": true,
+      "linkedLead": "kings-bond",
+      "teaches": ["saltgate-watch", "weighhouse-ledger"],
+      "general": "Royal padlocked warehouse where struck cargo is supposed to sit under seal, though {saltgate-watch|the Watch} knocks before entering.",
+      "canon": "casebook.json lead kings-bond; notables.json grieve.",
+      "provenance": "Phase 12a bonded-cargo dead-end topic."
+    },
+    {
+      "id": "gray-ledger",
+      "title": "THE GRAY LEDGER",
+      "category": "case",
+      "rumorHistory": "brann-dagny-grayledger",
+      "publicRumor": false,
+      "linkedLead": "branns-grayledger",
+      "teaches": ["drowned-hold"],
+      "general": "Two books at Brann's chandlery; the gray one tracks night-oil going east toward {drowned-hold|the Drowned Hold}.",
+      "canon": "casebook.json lead branns-grayledger; rumors.json brann-dagny-grayledger.",
+      "provenance": "Phase 12a chandlery ledger trail topic."
+    },
+    {
+      "id": "drowned-name-wall",
+      "title": "DROWNED-NAME WALL",
+      "category": "place",
+      "publicRumor": true,
+      "linkedLead": "drowned-name-wall",
+      "linkedLetter": "maell-letter-2",
+      "teaches": ["kennel-row"],
+      "general": "A seawall niche of candle stubs where serfs scratch names the sea took; one new name went up before any corpse.",
+      "canon": "casebook.json lead drowned-name-wall; bloodletter_letters.json maell-letter-2.",
+      "provenance": "Phase 12a seawall shrine clue topic."
+    },
+    {
+      "id": "drowned-hold",
+      "title": "THE DROWNED HOLD",
+      "category": "place",
+      "publicRumor": true,
+      "linkedLead": "drowned-hold",
+      "linkedLetter": "gabri-dispatch",
+      "teaches": ["kennel-row", "the-skyrunners"],
+      "general": "Condemned warehouse nine years empty at the east quay, though someone still carries {gray-ledger|lamp oil} past its sagging floor.",
+      "canon": "casebook.json lead drowned-hold; topic_barks.json location.drowned_hold; bloodletter_letters.json gabri-dispatch.",
+      "provenance": "Phase 12a climax warehouse topic."
+    },
+    {
+      "id": "gilded-gull",
+      "title": "THE GILDED GULL",
+      "category": "place",
+      "publicRumor": true,
+      "teaches": ["the-bilge", "saltgate-watch"],
+      "general": "Captains' tavern on the Tarwalk; Master Venn keeps charts on the wall and factors at the corner table.",
+      "canon": "topic_barks.json location.gilded_gull; notables.json venn; DOCKS-GAZETTEER.md section 3.",
+      "provenance": "Phase 12a Tarwalk tavern landmark topic."
+    },
+    {
+      "id": "saltgate-watch",
+      "title": "THE SALTGATE WATCH",
+      "category": "faction",
+      "publicRumor": true,
+      "teaches": ["the-skyrunners", "kings-bond"],
+      "general": "Garrison patrols out of the Rise post; Sergeant Vess and Sergeant Brakk keep separate rosters and neither shares much.",
+      "canon": "factions.json watch; topic_barks.json location.saltgate_watch; rumors.json vess-brakk-rivalry.",
+      "provenance": "Phase 12a Watch garrison topic."
+    },
+    {
+      "id": "the-skyrunners",
+      "title": "THE SKYRUNNERS",
+      "category": "faction",
+      "rumorHistory": "harl-quayward-silence",
+      "publicRumor": false,
+      "teaches": ["ground-penny", "the-bilge"],
+      "general": "Rooftop thieves and fence-runners who cross compound tiles while {saltgate-watch|the Watch} walks the cobbles below.",
+      "canon": "factions.json skyrunners; DECISIONS.md compounds & Skyrunners ruling.",
+      "provenance": "Phase 12a rooftop guild topic."
+    },
+    {
+      "id": "mission-of-the-flame",
+      "title": "MISSION OF THE FLAME",
+      "category": "place",
+      "publicRumor": true,
+      "teaches": ["the-flame", "mission-body"],
+      "general": "Father Maell's soup-house and bunks by the waterline; {the-flame|the Flame}'s door stays open all night.",
+      "canon": "topic_barks.json location.mission; notables.json maell & onna; Lore/Lord of Trojia (indexable).txt L2411.",
+      "provenance": "Phase 12a Mission landmark topic."
+    },
+    {
+      "id": "the-flame",
+      "title": "THE FLAME",
+      "category": "faction",
+      "publicRumor": true,
+      "teaches": ["mission-of-the-flame", "source-crafting", "inner-wall-passport"],
+      "general": "An office and a vigil kept at {mission-of-the-flame|the Mission}; public folk see the white robes and the soup-kettle.",
+      "canon": "MAGIC-CANON.md section 5.5; topic_barks.json thing.the_flame; Lore/Lord of Trojia (indexable).txt L2343, L2413.",
+      "provenance": "Phase 12a Temple & office distinction topic."
+    },
+    {
+      "id": "ground-penny",
+      "title": "THE GROUND PENNY",
+      "category": "harbour",
+      "publicRumor": true,
+      "teaches": ["the-ropewalk", "the-skyrunners"],
+      "general": "Quarterly ground rent owed to a compound's Den Duke; miss a quarter and you go bondsworn until it is worked off.",
+      "canon": "DECISIONS.md tenure ruling ('ground penny = rent'); topic_barks.json thing.ground_penny.",
+      "provenance": "Phase 12a Trojian tenure & serfdom topic."
+    },
+    {
+      "id": "source-crafting",
+      "title": "SOURCE CRAFTING",
+      "category": "harbour",
+      "publicRumor": true,
+      "teaches": ["the-flame"],
+      "general": "Trojja's Source is one of the six crafts in the world; public-issue books teach only small bridged links, and {mission-of-the-flame|the Mission} keeps to lawful teaching.",
+      "canon": "MAGIC-CANON.md section 5.4 ('six, never seven') & section 2; spells.json & spells_core.json.",
+      "provenance": "Phase 12a magic canon topic (obeys six-system rule)."
+    },
+    {
+      "id": "wrackhouse-salvage",
+      "title": "THE WRACKHOUSE",
+      "category": "harbour",
+      "rumorHistory": "brann-dagny-grayledger",
+      "publicRumor": false,
+      "linkedLead": "wrackhouse-salvage",
+      "teaches": ["tarry-jek"],
+      "general": "Dagny's salvage shed buys whatever the tide spits on the shingle, including things brought in by {tarry-jek|Tarry Jek}.",
+      "canon": "casebook.json lead wrackhouse-salvage; notables.json dagny & jek.",
+      "provenance": "Phase 12a salvage & mudlark bridge topic."
+    },
+    {
+      "id": "tarry-jek",
+      "title": "TARRY JEK",
+      "category": "person",
+      "rumorHistory": "onna-jek-tideglass",
+      "publicRumor": false,
+      "linkedLead": "tarry-jek",
+      "teaches": ["drowned-hold", "wrackhouse-salvage"],
+      "general": "Mudlark who combs the beaching strand; he sleeps out on the shingle now and avoids {drowned-hold|the east warehouse}.",
+      "canon": "casebook.json lead tarry-jek; rumors.json fenner-jek-hook & onna-jek-tideglass.",
+      "provenance": "Phase 12a mudlark witness topic."
+    },
+    {
+      "id": "kennel-row",
+      "title": "KENNEL ROW",
+      "category": "place",
+      "rumorHistory": "cobb-cull-line",
+      "publicRumor": false,
+      "linkedLead": "kennel-row",
+      "linkedLetter": "maell-letter-3",
+      "teaches": ["drowned-hold"],
+      "general": "Old Cobb's hound pens by the wall; every dog on the row refuses to cross past {drowned-hold|the Drowned Hold}'s door.",
+      "canon": "casebook.json lead kennel-row; bloodletter_letters.json maell-letter-3; rumors.json cobb-cull-line.",
+      "provenance": "Phase 12a hound warning topic."
+    },
+    {
+      "id": "the-bilge",
+      "title": "THE BILGE",
+      "category": "place",
+      "rumorHistory": "finch-mag-loyalty",
+      "publicRumor": false,
+      "teaches": ["gilded-gull", "the-skyrunners"],
+      "general": "Redda's low-water taproom below the quay lip; cheaper ale than {gilded-gull|the Gull}, and fewer Watch boots inside.",
+      "canon": "notables.json redda; rumors.json vess-venn-grudge & finch-mag-loyalty.",
+      "provenance": "Phase 12a lower-quay tavern topic."
+    },
+    {
+      "id": "the-ropewalk",
+      "title": "THE ROPEWALK",
+      "category": "harbour",
+      "publicRumor": true,
+      "teaches": ["mercian-war", "ground-penny"],
+      "general": "Foreman Hemp's long shed twists cordage for every hull; {mercian-war|the Mercian war} has left half the walk idle.",
+      "canon": "notables.json hemp; rumors.json maell-netter-shortfall; shops_extra.json ropewalk.",
+      "provenance": "Phase 12a harbour industry topic."
+    },
+    {
+      "id": "mercian-war",
+      "title": "THE MERCIAN WAR",
+      "category": "harbour",
+      "rumorHistory": "maell-netter-shortfall",
+      "publicRumor": false,
+      "teaches": ["the-ropewalk", "inner-wall-passport"],
+      "general": "With Trojia fighting Mercia inland, fewer Mercian bottoms berth at the quay and half {the-ropewalk|the Ropewalk} goes short.",
+      "canon": "Lore/Lord of Trojia (indexable).txt L2363-L2401; rumors.json maell-netter-shortfall.",
+      "provenance": "Phase 12a war-shortage backdrop topic."
+    },
+    {
+      "id": "inner-wall-passport",
+      "title": "INNER-WALL PASSPORT",
+      "category": "harbour",
+      "publicRumor": true,
+      "teaches": ["the-flame", "saltgate-watch"],
+      "general": "Only {the-flame|the Wielder}'s passport opens the Inner City gate without question; ward folk stay outside the wall.",
+      "canon": "Lore/Lord of Trojia (indexable).txt L2327-L2328, L2410, L2414 ('showed the guard his passport'); topic_barks.json.",
+      "provenance": "Phase 12a Inner Wall separation topic."
+    }
+  ]
+}

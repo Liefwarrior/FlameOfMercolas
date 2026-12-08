@@ -115,6 +115,7 @@ add_library(granadad-sim STATIC
     src/sim/social.cpp
     src/sim/barter.cpp
     src/sim/dialogue.cpp
+    src/sim/dialogue_topics.cpp
     # Attribute/skill allocation mechanics -- attributes.cpp gives
     # content/raws/skills/skills.json's governingAttribute/aptitudeTier
     # columns (parsed by social.cpp's SkillTrack::load) an actual value a
@@ -504,6 +505,11 @@ target_link_libraries(granadad-pack-content PRIVATE granadad-audio)
 granadad_apply_determinism(granadad-pack-content)
 granadad_static_runtime(granadad-pack-content)
 
+add_executable(granadad-lint-dialogue src/tools/lint_dialogue.cpp)
+target_link_libraries(granadad-lint-dialogue PRIVATE granadad-sim)
+granadad_apply_determinism(granadad-lint-dialogue)
+granadad_static_runtime(granadad-lint-dialogue)
+
 if(GRANADAD_BUILD_CLIENT)
     # The ONLY audio target that sees SDL. The client links THIS at wiring
     # time, never granadad-audio directly.
@@ -847,6 +853,10 @@ if(GRANADAD_BUILD_TESTS)
         # Frenzy + B1 fight classification), SP v1 / WM v1 codecs, conditional
         # baseline folds, and twin-Session determinism across sim + 3D scenes.
         tests/test_spells_phase11.cpp
+        # PHASE 12a -- Morrowind-style keyword dialogue: TopicCatalog, inline
+        # {id|surface} markers, 5-tier precedence, LearnedTopics + TD v1 codec,
+        # conditional LT12 hash fold, and content linter.
+        tests/test_dialogue_topics.cpp
         # #82 -- THE DISTRICT MAP. Daggerfall's own travel map, scaled to one
         # district: known ground, open leads (each with a bearing and a range
         # from where the player is standing) and who among the named will
@@ -1170,6 +1180,8 @@ if(GRANADAD_BUILD_TESTS)
     # Cross builds skip it for the same reason as above: the .exe does not run
     # here. scripts/verify-windows.ps1 runs it natively on the other side.
     if(NOT CMAKE_CROSSCOMPILING)
+        add_test(NAME granadad-lint-dialogue
+                 COMMAND granadad-lint-dialogue "${GRANADAD_CONTENT_DIR}")
         add_test(NAME granadad-twin-run-gate COMMAND granadad-twin-gate)
         add_test(NAME granadad-world-hash-fingerprint
             COMMAND granadad-twin-gate --fingerprint
@@ -1292,3 +1304,4 @@ install(TARGETS granadad-audio-probe RUNTIME DESTINATION .)
 # done. The docker build still packs its own standalone every green run --
 # that is the CI proof of the mechanism -- but it is no longer the only path.
 install(TARGETS granadad-pack-content RUNTIME DESTINATION .)
+install(TARGETS granadad-lint-dialogue RUNTIME DESTINATION .)

@@ -1,0 +1,260 @@
+{
+  "id": "dialogue_answers_person",
+  "notes": [
+    "PHASE 12a (OBLIVION-PLAN section 8.6): Tier 1 answers keyed (topic, person) against notables.json."
+  ],
+  "answers": [
+    {
+      "topic": "the-bloodletter",
+      "person": "maell",
+      "text": "The corpse lay above {the-outfall|the Outfall grate}, bled dry of more than claws explain. Look at the {black-ichor|flagstones} inside.",
+      "canon": "casebook.json mission-backroom & mission-flagstones; bloodletter_letters.json maell-letter-1.",
+      "provenance": "Phase 12a Father Maell personal opening on the Bloodletter."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "onna",
+      "text": "I pulled the {mission-body|body} off the stone on night rounds. Whatever opened that throat came up from the sewer side, not the sea.",
+      "canon": "casebook.json mission-backroom; notables.json onna.",
+      "provenance": "Phase 12a Onna first-hand witness account."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "vess",
+      "text": "One dead deckhand by the grate is a coroner's errand, not a riot. Keep {the-outfall|the Outfall} rumour quiet or the quay panics.",
+      "canon": "notables.json vess; casebook.json the-bloodletter.",
+      "provenance": "Phase 12a Sergeant Vess Watch containment stance."
+    },
+    {
+      "topic": "mission-body",
+      "person": "onna",
+      "text": "No sea salt in the lungs, no crab-rot on the skin. The {black-ichor|ichor} left on our flagstones does not belong to any fish.",
+      "canon": "casebook.json mission-backroom & mission-flagstones.",
+      "provenance": "Phase 12a Onna corpse examination."
+    },
+    {
+      "topic": "mission-body",
+      "person": "maell",
+      "text": "Three unanswered letters to the Monastery before this body even landed. Check the {black-ichor|ichor} by the bunks.",
+      "canon": "casebook.json mission-flagstones; bloodletter_letters.json maell-letter-1.",
+      "provenance": "Phase 12a Father Maell flagstones pointer."
+    },
+    {
+      "topic": "black-ichor",
+      "person": "maell",
+      "text": "Thick as pitch and cold to the iron spoon. It soaked into the stone overnight while {drowned-name-wall|the Name Wall} gained a fresh cut.",
+      "canon": "casebook.json mission-flagstones & drowned-name-wall.",
+      "provenance": "Phase 12a Father Maell ichor observation."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "wake",
+      "text": "My boat would not hold a line off that grate on three straight ebbs. Warm water came out of the stone at dawn near {mission-of-the-flame|the Mission}.",
+      "canon": "bloodletter_letters.json maell-letter-1; flame_barks.json quest.flame-disciple.water.wake.",
+      "provenance": "Phase 12a Captain Wake ebb-tide testimony."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "maell",
+      "text": "I dipped my own hand in that ebb water. Whatever used that grate is already inside the ward's drains; ask about {black-ichor|the ichor}.",
+      "canon": "bloodletter_letters.json maell-letter-1 & maell-letter-2.",
+      "provenance": "Phase 12a Father Maell Outfall deduction."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "crell",
+      "text": "Ask item by item. One grain coaster berthed three nights, then sailed; a line was struck by my {vanished-clerk|vanished clerk}.",
+      "canon": "casebook.json weighhouse-ledger; bloodletter_letters.json crell-memo.",
+      "provenance": "Phase 12a Harbormaster Crell item-by-item ledger admission."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "grieve",
+      "text": "If Crell struck a cargo line, it never reached {kings-bond|the King's Bond}. Check who unloaded it down at {harls-yard|Harl's Yard}.",
+      "canon": "casebook.json weighhouse-ledger & kings-bond; notables.json grieve.",
+      "provenance": "Phase 12a Bondsman Grieve customs cross-check."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "crell",
+      "text": "He initialed that erasure at midnight and has not touched his inkwell since. Ask his landlady Widow Sedge or {kings-bond|the Bond}.",
+      "canon": "bloodletter_letters.json crell-memo; notables.json sedge.",
+      "provenance": "Phase 12a Crell account of his missing clerk."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "sedge",
+      "text": "My lodger packed neither boots nor coat. He left a lamp burning and never came back from {weighhouse-ledger|the Weighhouse}.",
+      "canon": "notables.json sedge; rumors.json gilt-crell-erasure.",
+      "provenance": "Phase 12a Widow Sedge lodger disappearance."
+    },
+    {
+      "topic": "harls-yard",
+      "person": "harl",
+      "text": "I patched that grain coaster's lower hold and took coin not to talk about the claw-marks inside. The crates rolled east to {drowned-hold|the Drowned Hold}.",
+      "canon": "casebook.json harls-yard; notables.json harl.",
+      "provenance": "Phase 12a Harl confession on the repaired coaster."
+    },
+    {
+      "topic": "kings-bond",
+      "person": "grieve",
+      "text": "Royal padlocks hold every crate under my roof, and the struck manifest line never crossed this sill. Try {harls-yard|Harl's Yard}.",
+      "canon": "casebook.json kings-bond; notables.json grieve.",
+      "provenance": "Phase 12a Bondsman Grieve inspection clearance."
+    },
+    {
+      "topic": "gray-ledger",
+      "person": "brann",
+      "text": "To the Flame, then: the gray book logs nine weeks of lamp oil paid in silver and carted east toward {drowned-hold|the Drowned Hold}.",
+      "canon": "casebook.json branns-grayledger; notables.json brann.",
+      "provenance": "Phase 12a Chandler Brann gray-ledger disclosure."
+    },
+    {
+      "topic": "drowned-name-wall",
+      "person": "maell",
+      "text": "Serfs tend that niche, not the Mission, yet a fresh name appeared on the stone before anyone in the ward was reported missing.",
+      "canon": "casebook.json drowned-name-wall; bloodletter_letters.json maell-letter-2.",
+      "provenance": "Phase 12a Father Maell shrine anomaly."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "tolley",
+      "text": "Lantern light under condemned planks at midnight, and scratching from inside an iron crate. {kennel-row|Cobb's dogs} know why.",
+      "canon": "casebook.json drowned-hold; notables.json tolley.",
+      "provenance": "Phase 12a Mad Tolley witness account."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "jek",
+      "text": "Men hauled crates in by night, and something thin slid under the door-crack without opening a latch. I sleep on the shingle now.",
+      "canon": "casebook.json tarry-jek; Lore/Lord of Trojia (indexable).txt L2335 ('slid through the crack').",
+      "provenance": "Phase 12a Tarry Jek entry-without-force observation."
+    },
+    {
+      "topic": "gilded-gull",
+      "person": "venn",
+      "text": "Best wine on the Tarwalk, honest charts on the wall, and no steel drawn under my roof. Need a quiet pour instead? Try {the-bilge|the Bilge}.",
+      "canon": "notables.json venn; DECISIONS.md brawl line & Gilded Gull.",
+      "provenance": "Phase 12a Master Venn house pride."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "vess",
+      "text": "My beat runs from the Rise down to the quays. Brakk's night guard drinks too much and misses half {the-skyrunners|the roof-runners}.",
+      "canon": "notables.json vess & brakk; rumors.json vess-brakk-rivalry.",
+      "provenance": "Phase 12a Sergeant Vess rivalry line."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "brakk",
+      "text": "Vess files neat parchment while we clear the alleys. Even Cull at the impound hears more truth than Vess's desk.",
+      "canon": "notables.json brakk & cull; rumors.json vess-brakk-rivalry.",
+      "provenance": "Phase 12a Sergeant Brakk night-watch retort."
+    },
+    {
+      "topic": "the-skyrunners",
+      "person": "finch",
+      "text": "The roofs belong to nobody who carries a halberd. Ask down at {the-bilge|the Bilge} if you want to know who moves goods without manifests.",
+      "canon": "notables.json finch; rumors.json finch-mag-loyalty.",
+      "provenance": "Phase 12a Finch rooftop-brotherhood hint."
+    },
+    {
+      "topic": "the-skyrunners",
+      "person": "mag",
+      "text": "Stay off the high slates unless you can keep your footing and pay your rung. {the-bilge|Redda's lamp} remembers who keeps quiet.",
+      "canon": "notables.json mag; rumors.json finch-mag-loyalty.",
+      "provenance": "Phase 12a Gullet Mag warning."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "sethra",
+      "text": "The Mission keeps its kettle hot from dusk to dawn. Maell tends {the-flame|the Flame}'s house, and I keep the Lantern Room's peace.",
+      "canon": "notables.json sethra; rumors.json sethra-maell-ember.",
+      "provenance": "Phase 12a Mother Sethra Mission note."
+    },
+    {
+      "topic": "the-flame",
+      "person": "maell",
+      "text": "This ward sees our white robes and thinks only of soup. Ask about {source-crafting|Source craft} if you want the public books; the Flame is an office and a vigil.",
+      "canon": "MAGIC-CANON.md section 5.5 ('This is not the Flame'); DECISIONS.md.",
+      "provenance": "Phase 12a Father Maell canon Flame vs Source distinction."
+    },
+    {
+      "topic": "ground-penny",
+      "person": "withy",
+      "text": "Nobody under the seawall owns the dirt beneath his floorboards. Miss your rent to a Den Duke and you go bondsworn down at {the-ropewalk|the Ropewalk}.",
+      "canon": "DECISIONS.md tenure ruling; notables.json withy.",
+      "provenance": "Phase 12a Grandmother Withy tenure summary."
+    },
+    {
+      "topic": "source-crafting",
+      "person": "maell",
+      "text": "Six crafts in the world, and Trojja's Source is ours; public books teach only small bridged links, since unbridged distance bleeds effort fast. I teach what is lawful.",
+      "canon": "MAGIC-CANON.md section 2 & 5.4 ('six, never seven'); DECISIONS.md spellcrafting.",
+      "provenance": "Phase 12a Father Maell Source teaching overview."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "dagny",
+      "text": "What washes ashore is salvage, and I ask no names over wet copper. {tarry-jek|Jek} sold me a ring off cold fingers and vanished.",
+      "canon": "casebook.json wrackhouse-salvage; notables.json dagny.",
+      "provenance": "Phase 12a Dagny salvage admission."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "dagny",
+      "text": "Sharp eyes on the shingle, empty pockets by noon. He has not darkened my shed since he pawned that ring.",
+      "canon": "casebook.json wrackhouse-salvage & tarry-jek.",
+      "provenance": "Phase 12a Dagny account of Tarry Jek."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "fenner",
+      "text": "That mudlark owes half the Docks for hooks and twine. If he is hiding out on the strand, check near {wrackhouse-salvage|Dagny's shed}.",
+      "canon": "rumors.json fenner-jek-hook; notables.json fenner.",
+      "provenance": "Phase 12a Fenner debt remark on Jek."
+    },
+    {
+      "topic": "kennel-row",
+      "person": "cobb",
+      "text": "Forty years breeding yard dogs and not one will walk past {drowned-hold|the Drowned Hold}. Even Herdis moved her goats off the waterline.",
+      "canon": "casebook.json kennel-row; bloodletter_letters.json maell-letter-3; notables.json cobb.",
+      "provenance": "Phase 12a Old Cobb hound testimony."
+    },
+    {
+      "topic": "kennel-row",
+      "person": "cull",
+      "text": "Cobb's old pup and my yard line go back twenty years, though neither of us sets foot past {drowned-hold|that east warehouse} at night.",
+      "canon": "rumors.json cobb-cull-line; notables.json cull.",
+      "provenance": "Phase 12a Watchman Cull Kennel Row remark."
+    },
+    {
+      "topic": "the-bilge",
+      "person": "redda",
+      "text": "Small coin buys a mug here and nobody asks whose cargo paid for it. Even {gilded-gull|Venn}'s castoffs end up at my rail.",
+      "canon": "notables.json redda; rumors.json vess-venn-grudge.",
+      "provenance": "Phase 12a Redda taproom welcome."
+    },
+    {
+      "topic": "the-ropewalk",
+      "person": "hemp",
+      "text": "Half the spindles sit bare with {mercian-war|the war} keeping Mercian hulls away. My men still earn their {ground-penny|penny}, somehow.",
+      "canon": "notables.json hemp; rumors.json maell-netter-shortfall.",
+      "provenance": "Phase 12a Foreman Hemp Ropewalk report."
+    },
+    {
+      "topic": "mercian-war",
+      "person": "hemp",
+      "text": "Generals fight inland while the harbour starves for keels. Fewer ships mean thinner wages and harder {ground-penny|ground pennies}.",
+      "canon": "Lore/Lord of Trojia (indexable).txt L2363-L2401; rumors.json maell-netter-shortfall.",
+      "provenance": "Phase 12a Foreman Hemp war-economy impact."
+    },
+    {
+      "topic": "inner-wall-passport",
+      "person": "squall",
+      "text": "Folks inside the Inner Wall dine on clean linen while we scrub pitch off docksmen. Only {the-flame|the Flame}'s high office and the Den Dukes pass both gates freely.",
+      "canon": "Lore/Lord of Trojia (indexable).txt L2327-L2328, L2410; notables.json squall.",
+      "provenance": "Phase 12a Squall class-divide observation."
+    }
+  ]
+}
