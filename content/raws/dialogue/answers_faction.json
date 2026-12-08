@@ -1,0 +1,96 @@
+{
+  "id": "dialogue_answers_faction",
+  "notes": [
+    "PHASE 12a (OBLIVION-PLAN section 8.6): Tier 3 answers keyed (topic, faction, minAttitude) across all 5 factions.json guilds."
+  ],
+  "answers": [
+    {
+      "topic": "saltgate-watch",
+      "faction": "watch",
+      "minAttitude": "warm",
+      "text": "Since you stand well with the garrison: keep your eyes on {harls-yard|Harl's Yard} and {drowned-hold|the east warehouse}. Our patrols are stretched thin.",
+      "canon": "factions.json watch; casebook.json harls-yard & drowned-hold.",
+      "provenance": "Phase 12a Watch faction warm-band intelligence."
+    },
+    {
+      "topic": "saltgate-watch",
+      "faction": "watch",
+      "minAttitude": "neutral",
+      "text": "The Saltgate garrison keeps the king's peace on the Rise. Keep your steel sheathed and your coin honest.",
+      "canon": "factions.json watch; DECISIONS.md Watch stance.",
+      "provenance": "Phase 12a Watch faction neutral-band line."
+    },
+    {
+      "topic": "the-skyrunners",
+      "faction": "skyrunners",
+      "minAttitude": "warm",
+      "text": "You earned roof-trust, so hear it plain: somebody moved crates into {drowned-hold|the Drowned Hold} without paying our toll.",
+      "canon": "factions.json skyrunners; casebook.json drowned-hold.",
+      "provenance": "Phase 12a Skyrunners faction warm-band intelligence."
+    },
+    {
+      "topic": "the-skyrunners",
+      "faction": "skyrunners",
+      "minAttitude": "cold",
+      "text": "We keep the high slates; {saltgate-watch|the Watch} keeps the mud. Do not go looking up unless you mean to climb.",
+      "canon": "factions.json skyrunners; DECISIONS.md Skyrunners mirror.",
+      "provenance": "Phase 12a Skyrunners faction guarded line."
+    },
+    {
+      "topic": "the-flame",
+      "faction": "temple",
+      "minAttitude": "warm",
+      "text": "The Mission guards every covenant and tends the {drowned-name-wall|dead}. Carry the Flame's patience into {drowned-hold|the dark}.",
+      "canon": "factions.json temple; DECISIONS.md tenure trust; Lore/Lord of Trojia (indexable).txt L2411.",
+      "provenance": "Phase 12a Temple faction warm-band blessing."
+    },
+    {
+      "topic": "the-flame",
+      "faction": "temple",
+      "minAttitude": "neutral",
+      "text": "What we teach is public {source-crafting|Source craft}, never the vigil itself. Respect the altar and the soup stays warm.",
+      "canon": "MAGIC-CANON.md section 5.5; factions.json temple.",
+      "provenance": "Phase 12a Temple faction neutral-band boundary."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "faction": "merchants",
+      "minAttitude": "warm",
+      "text": "Between guild-friends, Crell's {vanished-clerk|clerk} took hush-silver before disappearing, and {gray-ledger|Brann's gray book} saw the buyer.",
+      "canon": "factions.json merchants; casebook.json weighhouse-ledger & branns-grayledger.",
+      "provenance": "Phase 12a Merchant Row warm-band tip."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "faction": "merchants",
+      "minAttitude": "neutral",
+      "text": "Merchant Row pays its tariffs and asks no questions about private cargo unless {saltgate-watch|the Watch} waves a seal.",
+      "canon": "factions.json merchants; casebook.json weighhouse-ledger.",
+      "provenance": "Phase 12a Merchant Row neutral-band line."
+    },
+    {
+      "topic": "the-ropewalk",
+      "faction": "dockhands",
+      "minAttitude": "warm",
+      "text": "Our gang hauls clean hemp when there is work, and we remember who buys a round after shift. {mercian-war|The war} starves us all.",
+      "canon": "factions.json dockhands; rumors.json maell-netter-shortfall.",
+      "provenance": "Phase 12a Dockhands warm-band solidarity."
+    },
+    {
+      "topic": "the-ropewalk",
+      "faction": "dockhands",
+      "minAttitude": "cold",
+      "text": "Dockhands work for coin, not idle talk. Mind your {ground-penny|own penny} and stay clear of our winches.",
+      "canon": "factions.json dockhands; DECISIONS.md ground penny.",
+      "provenance": "Phase 12a Dockhands cold-band dismissal."
+    },
+    {
+      "topic": "ground-penny",
+      "faction": "temple",
+      "minAttitude": "neutral",
+      "text": "The Mission holds every plot's covenant in trust for the Den Dukes so no family is turned out without a priest's weighing.",
+      "canon": "DECISIONS.md three-tier tenure & Hall of Covenants ruling.",
+      "provenance": "Phase 12a Temple faction covenant explanation."
+    }
+  ]
+}
