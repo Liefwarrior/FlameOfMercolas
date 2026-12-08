@@ -357,6 +357,19 @@ struct ActorSceneParams {
 /// ambient + baked + dynamic glow wardSprites/actorSprites use, folded into
 /// Instance::tint). Pure over the session; call putActorRigs on the
 /// description once so the placeholders are there to draw.
+/// Minimum horizontal eye clearance (tiles) before a same-band actor is
+/// culled so the camera never sits inside a point-blank actor's head or torso:
+/// body radius (90/256 = 0.3516 tiles) plus camera near-plane margin (~0.10).
+/// Keeps brawlers and patrons visible at close-quarters melee/talk range (>= 0.45).
+inline constexpr float kMinActorEyeClear = 0.45F;
+
+/// True iff an actor centred at `(px, py)` standing on `surfaceY` with
+/// height `height` overlaps the camera eye (placing the camera inside
+/// their head/torso). Talking/melee reach (>= 1.0 tile) and actors on
+/// other floor bands stay visible.
+[[nodiscard]] bool actorOverlapsCameraEye(const render::Camera& view, float px, float py,
+                                          float surfaceY, float height) noexcept;
+
 [[nodiscard]] std::vector<ActorInstance> actorInstances(const render::Session& session,
                                                         const render::Camera& view,
                                                         const ActorSceneParams& params = {});

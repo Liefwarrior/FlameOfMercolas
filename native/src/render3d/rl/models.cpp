@@ -1,4 +1,5 @@
 #include "internal.hpp"
+#include "granadad/render3d/viewmodel.hpp"
 
 // glb RIGS, glTF BUILDING PIECES, THE GLASS CUT AND THE TRIM.
 
@@ -426,6 +427,65 @@ std::size_t Backend::Impl::rigsLoaded() const noexcept {
     return count;
 }
 
+/// Trims triangles influenced by clavicle, shoulder/pauldron, or elbow
+/// attachment bones on a first-person arms rig so they never clip across the
+/// camera near plane. Returns the number of dropped triangles.
+static int trimViewmodelNearEyeBones(Model& model) {
+    if (model.skeleton.boneCount <= 0 || model.skeleton.bones == nullptr) {
+        return 0;
+    }
+    std::vector<bool> dropBone(static_cast<std::size_t>(model.skeleton.boneCount), false);
+    for (int b = 0; b < model.skeleton.boneCount; ++b) {
+        if (viewmodelBoneClippedNearEye(model.skeleton.bones[b].name)) {
+            dropBone[static_cast<std::size_t>(b)] = true;
+        }
+    }
+    int trimmed = 0;
+    for (int m = 0; m < model.meshCount; ++m) {
+        Mesh& mesh = model.meshes[m];
+        if (mesh.indices == nullptr || mesh.boneIndices == nullptr ||
+            mesh.boneWeights == nullptr || mesh.triangleCount <= 0) {
+            continue;
+        }
+        const int origTriangles = mesh.triangleCount;
+        int kept = 0;
+        for (int tri = 0; tri < origTriangles; ++tri) {
+            bool drop = false;
+            for (int c = 0; c < 3 && !drop; ++c) {
+                const unsigned short vi = mesh.indices[tri * 3 + c];
+                for (int k = 0; k < 4; ++k) {
+                    const float w = mesh.boneWeights[static_cast<std::size_t>(vi) * 4U + k];
+                    const unsigned char bid = mesh.boneIndices[static_cast<std::size_t>(vi) * 4U + k];
+                    if (w > 0.25F && static_cast<std::size_t>(bid) < dropBone.size() &&
+                        dropBone[bid]) {
+                        drop = true;
+                        break;
+                    }
+                }
+            }
+            if (!drop) {
+                if (kept != tri) {
+                    mesh.indices[kept * 3 + 0] = mesh.indices[tri * 3 + 0];
+                    mesh.indices[kept * 3 + 1] = mesh.indices[tri * 3 + 1];
+                    mesh.indices[kept * 3 + 2] = mesh.indices[tri * 3 + 2];
+                }
+                ++kept;
+            }
+        }
+        if (kept > 0 && kept < origTriangles) {
+            mesh.triangleCount = kept;
+            if (mesh.vboId != nullptr &&
+                mesh.vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_INDICES] != 0U) {
+                rlUpdateVertexBufferElements(
+                    mesh.vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_INDICES], mesh.indices,
+                    kept * 3 * static_cast<int>(sizeof(unsigned short)), 0);
+            }
+            trimmed += origTriangles - kept;
+        }
+    }
+    return trimmed;
+}
+
 RigModel* Backend::Impl::handRigFor(std::uint8_t kind) {
     const std::string_view file = viewmodelRigFileOf(kind);
     if (file.empty() || config.modelDir.empty()) {
@@ -442,14 +502,23 @@ RigModel* Backend::Impl::handRigFor(std::uint8_t kind) {
         auto candidate = std::make_unique<RigModel>();
         candidate->model = LoadModel(path.c_str());
         if (candidate->model.meshCount > 0) {
+            const int trimmed = trimViewmodelNearEyeBones(candidate->model);
             candidate->clips = LoadModelAnimations(path.c_str(), &candidate->clipCount);
             if (candidate->clips == nullptr) {
                 candidate->clipCount = 0;
             }
             candidate->loaded = true;
-            std::printf("granadad: render3d: hands %s -- %d mesh(es), %d bone(s), %d clip(s)\n",
-                        key.c_str(), candidate->model.meshCount,
-                        candidate->model.skeleton.boneCount, candidate->clipCount);
+            if (trimmed > 0) {
+                std::printf(
+                    "granadad: render3d: hands %s -- %d mesh(es), %d bone(s), %d clip(s) "
+                    "(trimmed %d upper-arm/shoulder tris)\n",
+                    key.c_str(), candidate->model.meshCount,
+                    candidate->model.skeleton.boneCount, candidate->clipCount, trimmed);
+            } else {
+                std::printf("granadad: render3d: hands %s -- %d mesh(es), %d bone(s), %d clip(s)\n",
+                            key.c_str(), candidate->model.meshCount,
+                            candidate->model.skeleton.boneCount, candidate->clipCount);
+            }
             loaded = std::move(candidate);
         } else {
             UnloadModel(candidate->model);

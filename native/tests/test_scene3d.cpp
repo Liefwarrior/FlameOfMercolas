@@ -926,3 +926,47 @@ TEST_CASE("every mesh in a description carries unit normals the shader can light
     }
     CHECK(directions.size() == 6);
 }
+
+TEST_CASE("point-blank same-band actors overlapping the camera eye are culled while reach and other bands stay") {
+    render::Camera eye{};
+    eye.x = 10.0F;
+    eye.y = 10.0F;
+    eye.z = 5.0F;
+
+    // Same band, overlapping eye -> culled.
+    CHECK(actorOverlapsCameraEye(eye, 10.05F, 10.05F, 3.5F, 1.875F));
+    CHECK(actorOverlapsCameraEye(eye, 10.30F, 10.0F, 3.5F, 1.875F));
+    // Outside clearance & close melee distance (> 0.45 tile) -> visible.
+    CHECK_FALSE(actorOverlapsCameraEye(eye, 10.46F, 10.0F, 3.5F, 1.875F));
+    CHECK_FALSE(actorOverlapsCameraEye(eye, 10.50F, 10.0F, 3.5F, 1.875F));
+    // Talking / melee reach (>= 1.0 tile) -> visible.
+    CHECK_FALSE(actorOverlapsCameraEye(eye, 11.0F, 10.0F, 3.5F, 1.875F));
+    // Directly above or below on a different floor band -> visible.
+    CHECK_FALSE(actorOverlapsCameraEye(eye, 10.05F, 10.05F, 6.0F, 1.875F));
+    CHECK_FALSE(actorOverlapsCameraEye(eye, 10.05F, 10.05F, 1.0F, 1.875F));
+
+    // Integration over real ward actors: placing the camera eye inside a visible
+    // ward actor omits them from actorInstances().
+    render::Session session(morningConfig());
+    const sim::WardActor* target = nullptr;
+    for (const sim::WardActor& a : session.people().actors()) {
+        if (a.visible() && sim::isPerson(a.type)) {
+            target = &a;
+            break;
+        }
+    }
+    REQUIRE(target != nullptr);
+    render::Camera inside = session.camera();
+    inside.x = static_cast<float>(target->x) + 0.5F;
+    inside.y = static_cast<float>(target->y) + 0.5F;
+    inside.z = render::bandSurface(target->band) + 1.5F;
+    const std::vector<ActorInstance> culled = actorInstances(session, inside);
+    for (const ActorInstance& inst : culled) {
+        const float dx = inst.instance.position.x - inside.x;
+        const float dy = inst.instance.position.z - inside.y;
+        const float horizSq = dx * dx + dy * dy;
+        const bool sameHeight = inside.z >= inst.instance.position.y - 0.15F &&
+                                inside.z <= inst.instance.position.y + 2.2F;
+        CHECK_FALSE((horizSq < kMinActorEyeClear * kMinActorEyeClear && sameHeight));
+    }
+}
