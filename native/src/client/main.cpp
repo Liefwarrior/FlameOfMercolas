@@ -1516,6 +1516,27 @@ void print_usage() {
             options.smoke.shop = true;
             options.smoke.shopEnd = value;
             options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--dialogue-page") == 0) {
+            options.smoke.dialoguePage = true;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--dialogue-page=", &value)) {
+            const std::string_view mode(value);
+            if (mode != "keywords" && mode != "person-a" && mode != "person-b" &&
+                mode != "deflection" && mode != "scrolled" && mode != "drive-kb" &&
+                mode != "drive-pad") {
+                std::printf(
+                    "granadad: --dialogue-page: unknown mode '%s' "
+                    "(expected keywords, person-a, person-b, deflection, scrolled, drive-kb, or "
+                    "drive-pad)\n",
+                    value);
+                print_usage();
+                stop = true;
+                exitCode = 2;
+                return options;
+            }
+            options.smoke.dialoguePage = true;
+            options.smoke.dialoguePageMode = std::string(mode);
+            options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--spell") == 0) {
             options.smoke.spell = true;
             options.wantsSmoke = true;

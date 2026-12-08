@@ -580,7 +580,7 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     }
     const int listCells = geometry.cells - 2;
     const int listRowsAvail = geometry.rows - 2;
-    const OptionListStyle style = topicListStyle();
+    OptionListStyle style = topicListStyle();
     const Rgb accent = state.attitude.empty() ? kTopicPicked : attitudeInk(state.attitude);
 
     // PLANNED AGAINST THE WHOLE PAGE FIRST, then drawn against that one plan,
@@ -594,6 +594,7 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     const int realRows =
         std::min(static_cast<int>(state.topics.size()), firstTopic + kTopicPageSize) - firstTopic;
 
+    bool hasNewOnPage = false;
     const auto makeOption = [&](std::size_t rowIdx, const TopicRow& topicRow) {
         PanelOption opt = topicOption(topicRow.label, accent);
         if (static_cast<int>(rowIdx) < realRows) {
@@ -602,6 +603,7 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
             if (topicIdx < state.topicIsNew.size() && state.topicIsNew[topicIdx]) {
                 opt.value = "NEW";
                 opt.valueInk = InkRole::Dim;
+                hasNewOnPage = true;
             }
         }
         return opt;
@@ -612,6 +614,7 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     for (std::size_t i = 0; i < printed.size(); ++i) {
         layout.options.push_back(makeOption(i, printed[i]));
     }
+    style.alignValues = hasNewOnPage;
     const PanelRect probe{0, 0, metric.widthOf(listCells), metric.heightOf(listRowsAvail)};
     layout.plan = planOptionList(layout.options, probe, metric, style);
     // ---- the narrow-window fallback, and the order of its two losses ---
@@ -820,6 +823,13 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     const PanelMetric metric = panelMetric(target.width(), target.height());
     const CentreRect centre = hudCentreRect(target.width(), target.height());
     const Rgb accent = state.attitude.empty() ? kTopicPicked : attitudeInk(state.attitude);
+    // Inline keywords use the speaker's attitude accent when coloured
+    // (HOSTILE/COLD/WARM/FRIEND/KIN), and fall back to the page's warm gold
+    // accent (kTopicPicked) when attitude is empty or NEUTRAL, because
+    // neutral grey sits too close to kSpeechInk for unhighlighted keywords to
+    // read clearly against prose.
+    const Rgb keywordAccent =
+        (state.attitude.empty() || state.attitude == "NEUTRAL") ? kTopicPicked : accent;
 
     // =====================================================================
     // the top band -- who, what they think of you, and what they just said
@@ -1020,12 +1030,12 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
                                          run.keywordIndex == state.keywordCursor;
                     if (focused) {
                         drawInvertedFill(target, body, metric, static_cast<int>(run.colStart), row,
-                                         static_cast<int>(drawLen), accent, 0.95F * fade);
+                                         static_cast<int>(drawLen), keywordAccent, 0.95F * fade);
                         drawCellTextKnockout(target, body, metric, static_cast<int>(run.colStart),
                                              row, spanText, panelInk().knockout, fade);
                     } else {
                         drawCellText(target, body, metric, static_cast<int>(run.colStart), row,
-                                     spanText, accent, 0.98F * fade);
+                                     spanText, keywordAccent, 0.98F * fade);
                     }
                 }
             }

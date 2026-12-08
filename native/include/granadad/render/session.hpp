@@ -4288,6 +4288,12 @@ struct SmokeRunConfig {
     bool spell = false;
     std::string spellMode = "all";
 
+    /// PHASE 12b (--dialogue-page[=MODE]), VERIFICATION ONLY: drives a real
+    /// conversation through real verbs (`keywords`, `person-a`, `person-b`,
+    /// `deflection`, `scrolled`, `drive-kb`, `drive-pad`).
+    bool dialoguePage = false;
+    std::string dialoguePageMode = "keywords";
+
     /// THE TONE DIAL (2026-10-09), VERIFICATION ONLY: once a conversation is
     /// open (--street, --talk), press its TONE row until the register reads
     /// this ("polite", "normal", "blunt"), the way a player would. One beat.
@@ -4520,6 +4526,25 @@ struct SpellLineResult {
     bool frenzyBrawled = false;
 };
 
+/// PHASE 12b: what a --dialogue-page run did (printed in the summary line).
+struct DialoguePageResult {
+    std::string mode;
+    bool modeValid = true;
+    bool ok = false;
+    std::string speaker;
+    std::string replyLine;
+    int historyCount = 0;
+    int keywordCount = 0;
+    int keywordCursor = -1;
+    int scrollOffset = 0;
+    bool allKeywordsReached = false;
+    bool enterAskedCursor = false;
+    bool digitsWork = false;
+    bool newMarkShown = false;
+    bool newMarkCleared = false;
+    bool scrollUpAndDown = false;
+};
+
 /// TIME-AND-TENURE BUILD. What a `--petition` run actually did, so a case can
 /// assert the arc -- found somebody on the ground, opened, read, petitioned,
 /// and what the roll now says -- rather than reading pixels.
@@ -4702,6 +4727,8 @@ struct SmokeRunResult {
     ShopLineResult shopResult;
     /// PHASE 11: what a --spell run did.
     SpellLineResult spellResult;
+    /// PHASE 12b: what a --dialogue-page run did.
+    DialoguePageResult dialoguePageResult;
     /// DISTRICT PHASE D: what a --threshold run walked and whether the plate
     /// actually fired, printed in the summary for the identical reason. A
     /// screenshot of a plate that is not there looks exactly like a screenshot
@@ -4841,6 +4868,10 @@ StreetLineResult runStreetAssault(Session& session, const std::string& where);
 ShopLineResult runShopLine(Session& session, const std::string& end);
 /// PHASE 11. Plays the simple-spell line -- see SmokeRunConfig::spell.
 SpellLineResult runSpellLine(Session& session, const std::string& mode);
+
+/// PHASE 12b. Plays the conversation page capture/drive line -- see
+/// SmokeRunConfig::dialoguePage.
+DialoguePageResult runDialoguePageLine(Session& session, const std::string& mode);
 
 /// TIME-AND-TENURE BUILD. Plays the leasehold petition end to end -- see
 /// SmokeRunConfig::petition. Exposed for exactly runStreetLine's reason: the

@@ -254,6 +254,7 @@ TEST_CASE("phase 12b: keyword cursor, Enter asking, 1-9 unchanged, NEW clears, h
     DialogueViewState onPage = viewBefore;
     onPage.page = topicPageOf(bloodletterIdx);
     const TopicLayout layoutBefore = dialogueTopicLayout(onPage, 1280, 720);
+    CHECK(layoutBefore.plan.valueCells > 0);
     const int slotBefore = bloodletterIdx % kTopicPageSize;
     REQUIRE(static_cast<std::size_t>(slotBefore) < layoutBefore.options.size());
     CHECK(layoutBefore.options[static_cast<std::size_t>(slotBefore)].value == "NEW");
