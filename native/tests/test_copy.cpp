@@ -31,6 +31,7 @@
 #include "granadad/sim/barter.hpp"
 #include "granadad/sim/casebook.hpp"
 #include "granadad/sim/contraband.hpp"
+#include "granadad/sim/dialogue_topics.hpp"
 #include "granadad/sim/legend.hpp"
 #include "granadad/sim/player.hpp"
 #include "granadad/sim/questline.hpp"
@@ -285,5 +286,36 @@ TEST_CASE("every authored line in every raws file is drawable") {
             mustDraw("stage objective", stage.objective);
             mustDraw("stage log", stage.log);
         }
+    }
+
+    const TopicCatalog dialogueTopics = TopicCatalog::load(content::contentDir());
+    REQUIRE(dialogueTopics.loaded());
+    for (const DialogueTopicDef& topic : dialogueTopics.topics()) {
+        mustDraw("dialogue topic title", topic.title);
+        if (!topic.general.empty()) {
+            const ParsedTopicText parsed = parseTopicMarkers(topic.general, &dialogueTopics);
+            REQUIRE(parsed.valid);
+            mustDraw("dialogue topic general", parsed.plainText);
+        }
+    }
+    for (const PersonAnswerRow& row : dialogueTopics.personAnswers()) {
+        const ParsedTopicText parsed = parseTopicMarkers(row.text, &dialogueTopics);
+        REQUIRE(parsed.valid);
+        mustDraw("dialogue person answer", parsed.plainText);
+    }
+    for (const JobAnswerRow& row : dialogueTopics.jobAnswers()) {
+        const ParsedTopicText parsed = parseTopicMarkers(row.text, &dialogueTopics);
+        REQUIRE(parsed.valid);
+        mustDraw("dialogue job answer", parsed.plainText);
+    }
+    for (const FactionAnswerRow& row : dialogueTopics.factionAnswers()) {
+        const ParsedTopicText parsed = parseTopicMarkers(row.text, &dialogueTopics);
+        REQUIRE(parsed.valid);
+        mustDraw("dialogue faction answer", parsed.plainText);
+    }
+    for (const DeflectionRow& row : dialogueTopics.deflections()) {
+        const ParsedTopicText parsed = parseTopicMarkers(row.text, &dialogueTopics);
+        REQUIRE(parsed.valid);
+        mustDraw("dialogue deflection", parsed.plainText);
     }
 }
