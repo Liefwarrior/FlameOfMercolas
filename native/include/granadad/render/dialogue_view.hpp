@@ -52,6 +52,36 @@
 
 namespace granadad::render {
 
+/// Phase 12b: byte-indexed inline keyword span inside a reply's plain text.
+struct DialogueKeywordSpan {
+    std::size_t start = 0;
+    std::size_t length = 0;
+    std::string topicId;
+};
+
+/// Phase 12b: one speaker reply in the conversation history.
+struct DialogueHistoryEntry {
+    std::string text;
+    std::vector<DialogueKeywordSpan> keywords;
+};
+
+/// Phase 12b: one highlighted keyword run on a single wrapped visual line.
+struct WrappedKeywordRun {
+    std::size_t colStart = 0;
+    std::size_t colLength = 0;
+    int keywordIndex = -1;
+    std::string topicId;
+};
+
+/// Phase 12b: one visual row inside the reply pane (wrapped text or blank
+/// paragraph separator between replies).
+struct WrappedDialogueLine {
+    std::string text;
+    std::vector<WrappedKeywordRun> keywords;
+    int entryIndex = -1;
+    bool blank = false;
+};
+
 /// Everything the surface draws. Nothing here is authoritative: the simulation
 /// owns all of it and this only puts it on the screen.
 struct DialogueViewState {
@@ -259,6 +289,21 @@ struct DialogueViewState {
     /// keyboard's digits pick a row outright; a pad has none, walks the list
     /// on the D-pad and confirms on A, so its rows print the words alone.
     bool showDigits = true;
+
+    // --- Phase 12b: Morrowind-style conversation page -----------------------
+    /// Speaker replies in chronological order (oldest first, newest last).
+    /// When empty, drawDialogue falls back to `line` for all non-dialogue
+    /// pages (journal, pause, options, controls, grimoire, wait).
+    std::vector<DialogueHistoryEntry> replyHistory;
+    /// Visual rows scrolled UP from the bottom of `replyHistory` (0 = newest
+    /// reply anchored at the bottom of the reply pane).
+    int replyScroll = 0;
+    /// Active keyword index inside the newest reply's `keywords` vector, or
+    /// -1 when focus is on the topic list rather than an inline keyword.
+    int keywordCursor = -1;
+    /// Parallel to `topics`: true when the topic is newly learned and has not
+    /// been seen yet (renders a dim "NEW" mark after the topic label).
+    std::vector<bool> topicIsNew;
 };
 
 /// The topic grid, AS IT WAS AUTHORED AND AS IT IS NO LONGER DRAWN.
@@ -304,6 +349,24 @@ inline constexpr int kTopicPageSize = 9;
 /// Draws the whole surface over a rendered frame. A closed conversation draws
 /// nothing at all.
 void drawDialogue(Framebuffer& target, const DialogueViewState& state);
+
+/// Phase 12b: wraps one reply paragraph to `columns` cells with no widows
+/// (the last wrapped line holds at least two words unless the paragraph is one
+/// word long or pulling a word down would exceed `columns`) and without
+/// splitting any keyword span across lines unless the span alone exceeds
+/// `columns`.
+[[nodiscard]] std::vector<WrappedDialogueLine> wrapDialogueParagraph(
+    const std::string& text,
+    const std::vector<DialogueKeywordSpan>& keywords,
+    std::size_t columns,
+    int entryIndex = 0);
+
+/// Phase 12b: wraps a sequence of replies into visual rows, inserting one
+/// blank paragraph-spacing row between consecutive replies (never inside a
+/// reply).
+[[nodiscard]] std::vector<WrappedDialogueLine> wrapDialogueHistory(
+    const std::vector<DialogueHistoryEntry>& history,
+    std::size_t columns);
 
 /// Breaks a line at spaces to fit `columns` characters. Never splits a word
 /// unless the word alone is longer than the column.

@@ -169,6 +169,7 @@ constexpr KeyName kKeys[] = {
     {Key::PadStart, "PAD_START"},   {Key::PadBack, "PAD_BACK"},
     {Key::PadUp, "PAD_UP"},         {Key::PadDown, "PAD_DOWN"},
     {Key::PadLeft, "PAD_LEFT"},     {Key::PadRight, "PAD_RIGHT"},
+    {Key::PageUp, "PGUP"},          {Key::PageDown, "PGDN"},
 };
 
 [[nodiscard]] std::string upper(std::string_view text) {

@@ -2242,6 +2242,22 @@ public:
     void chooseVisibleTopic(int slot);
     /// Picks a topic by index into the whole list. Out of range does nothing.
     void chooseTopic(std::size_t index);
+    /// Phase 12b: inline keyword cursor (-1 = topic list focused, >= 0 = index
+    /// into the newest reply's keyword spans).
+    [[nodiscard]] int keywordCursor() const noexcept { return keywordCursor_; }
+    [[nodiscard]] int replyScroll() const noexcept { return replyScroll_; }
+    [[nodiscard]] const std::vector<DialogueHistoryEntry>& replyHistory() const noexcept {
+        return replyHistory_;
+    }
+    /// Steps the inline keyword cursor forward (+1) or backward (-1) with
+    /// wrap-around across the current reply's keywords.
+    void moveKeywordCursor(int delta);
+    /// Asks the currently focused inline keyword through chooseTopic (or
+    /// directly via DialogueDirector::askTopic if on a sub-menu level).
+    void askFocusedKeyword();
+    /// Scrolls the reply history up (+delta) or down (-delta) in visual rows,
+    /// clamped to [0, maxScroll] for the current viewport size.
+    void scrollReplyHistory(int delta);
     void closeConversation();
     /// Who in the WARD is being spoken to, or -1. The Gilded Gull's own
     /// fourteen are Tavern::talkingTo()'s business and never appear here.
@@ -2608,6 +2624,16 @@ private:
     /// Which page of a long topic list is showing. Pure UI state: the list
     /// itself is the simulation's and paging never reorders it.
     int topicPage_ = 0;
+    /// Phase 12b: render-only conversation page state (reply history, inline
+    /// keyword cursor, and scroll offset). All sim state lives in
+    /// sim::DialogueDirector.
+    std::vector<DialogueHistoryEntry> replyHistory_;
+    int replyScroll_ = 0;
+    int keywordCursor_ = -1;
+    void recordDialogueReply(const std::string& text,
+                             const std::vector<sim::KeywordSpan>& keywords);
+    void clearDialoguePageState() noexcept;
+    [[nodiscard]] int maxReplyScrollRows() const;
     int haggleOffer_ = 0;
     /// Which body in the WARD the open conversation is with, or -1 for none --
     /// which includes every conversation held inside the Gilded Gull, because

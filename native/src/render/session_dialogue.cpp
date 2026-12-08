@@ -276,12 +276,133 @@ void Session::moveTopicCursor(int delta) {
     if (!talking()) {
         return;
     }
+    // Moving the topic list cursor hands Enter back to the topic list so
+    // there is never ambiguity between a focused inline keyword and a topic.
+    keywordCursor_ = -1;
     // Wraps, so holding one direction walks the whole list. The page FOLLOWS
     // the cursor: walking off the bottom of a page turns it, so the arrow
     // keys reach every topic and the numbers on screen are always the numbers
     // that pick the ones you can see.
     wrapCursorAndPage(topicCursor_, topicPage_, delta,
                        static_cast<int>(tavern_->dialogue().topics().size()));
+}
+
+void Session::clearDialoguePageState() noexcept {
+    replyHistory_.clear();
+    replyScroll_ = 0;
+    keywordCursor_ = -1;
+}
+
+void Session::recordDialogueReply(const std::string& text,
+                                  const std::vector<sim::KeywordSpan>& keywords) {
+    if (text.empty()) {
+        return;
+    }
+    DialogueHistoryEntry entry;
+    entry.text = text;
+    entry.keywords.reserve(keywords.size());
+    for (const sim::KeywordSpan& kw : keywords) {
+        entry.keywords.push_back(DialogueKeywordSpan{kw.start, kw.length, kw.topicId});
+    }
+    replyHistory_.push_back(std::move(entry));
+    replyScroll_ = 0;
+    keywordCursor_ = replyHistory_.back().keywords.empty() ? -1 : 0;
+}
+
+int Session::maxReplyScrollRows() const {
+    if (replyHistory_.empty()) {
+        return 0;
+    }
+    const int w = config_.width;
+    const int h = config_.height;
+    const PanelMetric metric = panelMetric(w, h);
+    const CentreRect centre = hudCentreRect(w, h);
+    const int reservedRight = hudTopRightReserve(w, h);
+    const int topCells = std::max(4, metric.cellsIn(w - reservedRight));
+    const int topTextCells = std::max(1, topCells - 2);
+    const int topRowsAvail = metric.rowsIn(centre.y0);
+    const int topContentAvail = topRowsAvail - 2;
+    if (topContentAvail < 1) {
+        return 0;
+    }
+    const int ruleRows = topContentAvail >= 4 ? 1 : 0;
+    const int caseRefRows = (reactionSteps_ > 0 && !reactionLine_.empty()) ? 1 : 0;
+    const int maxSpeechRows = std::max(1, topContentAvail - 1 - ruleRows - caseRefRows);
+    const std::vector<WrappedDialogueLine> lines =
+        wrapDialogueHistory(replyHistory_, static_cast<std::size_t>(topTextCells));
+    return std::max(0, static_cast<int>(lines.size()) - maxSpeechRows);
+}
+
+void Session::moveKeywordCursor(int delta) {
+    if (!talking() || replyHistory_.empty() || delta == 0) {
+        return;
+    }
+    const std::vector<DialogueKeywordSpan>& kws = replyHistory_.back().keywords;
+    if (kws.empty()) {
+        return;
+    }
+    const int count = static_cast<int>(kws.size());
+    if (keywordCursor_ < 0) {
+        keywordCursor_ = delta > 0 ? 0 : (count - 1);
+    } else {
+        keywordCursor_ = ((keywordCursor_ + delta) % count + count) % count;
+    }
+    replyScroll_ = 0;
+    if (audio_ != nullptr) {
+        audio_->playOneShot(audio::SoundId::UiTick);
+    }
+}
+
+void Session::askFocusedKeyword() {
+    if (!talking() || replyHistory_.empty() || keywordCursor_ < 0) {
+        return;
+    }
+    const std::vector<DialogueKeywordSpan>& kws = replyHistory_.back().keywords;
+    if (static_cast<std::size_t>(keywordCursor_) >= kws.size()) {
+        return;
+    }
+    const std::string topicId = kws[static_cast<std::size_t>(keywordCursor_)].topicId;
+    const std::vector<sim::Topic>& topics = tavern_->dialogue().topics();
+    for (std::size_t i = 0; i < topics.size(); ++i) {
+        if (topics[i].kind == sim::TopicKind::Keyword && topics[i].arg == topicId) {
+            chooseTopic(i);
+            return;
+        }
+    }
+    // Fallback when on a sub-menu level where root keyword topics are hidden.
+    if (audio_ != nullptr) {
+        audio_->playOneShot(audio::SoundId::UiConfirm);
+    }
+    sim::Reply reply =
+        tavern_->dialogue().askTopic(topicId, static_cast<std::int32_t>(elapsedSeconds()));
+    if (!reply.ok || reply.line.empty()) {
+        return;
+    }
+    sayAs(tavern_->dialogue().speaker().name, reply.line, reply.report);
+    recordDialogueReply(reply.line, reply.keywords);
+    if (talking()) {
+        const int count = static_cast<int>(tavern_->dialogue().topics().size());
+        if (count > 0 && topicCursor_ >= count) {
+            topicCursor_ = count - 1;
+        }
+        topicPage_ = std::min(topicPageOf(topicCursor_),
+                              topicPageCount(static_cast<std::size_t>(count)) - 1);
+    }
+    syncPanelAnim();
+}
+
+void Session::scrollReplyHistory(int delta) {
+    if (!talking() || replyHistory_.empty() || delta == 0) {
+        return;
+    }
+    const int maxScroll = maxReplyScrollRows();
+    const int next = std::clamp(replyScroll_ + delta, 0, maxScroll);
+    if (next != replyScroll_) {
+        replyScroll_ = next;
+        if (audio_ != nullptr) {
+            audio_->playOneShot(audio::SoundId::UiTick);
+        }
+    }
 }
 
 int Session::menuCursor() const noexcept {
@@ -598,6 +719,9 @@ void Session::chooseTopic(std::size_t index) {
             }
         } else {
             sayAs(tavern_->dialogue().speaker().name, reply.line, reply.report);
+            if (talking()) {
+                recordDialogueReply(reply.line, reply.keywords);
+            }
         }
     }
     // VOICE LANE, THE ADDRESS: A WORDED REACTION when the reply moved them.
@@ -632,6 +756,7 @@ void Session::chooseTopic(std::size_t index) {
     } else {
         topicCursor_ = 0;
         topicPage_ = 0;
+        clearDialoguePageState();
     }
     if (!reply.journalLine.empty()) {
         say(reply.journalLine);
@@ -1391,8 +1516,13 @@ DialogueViewState Session::dialogueView() const {
     if (reactionSteps_ > 0 && !reactionLine_.empty()) {
         view.caseRef = reactionLine_;
     }
+    view.replyHistory = replyHistory_;
+    view.replyScroll = replyScroll_;
+    view.keywordCursor = keywordCursor_;
     for (const sim::Topic& topic : talk.topics()) {
         view.topics.push_back(topic.label);
+        view.topicIsNew.push_back(topic.kind == sim::TopicKind::Keyword &&
+                                  talk.learnedTopics().isNew(topic.arg));
     }
     if (talk.isForging()) {
         const sim::ForgeBench& bench = talk.bench();
@@ -1465,6 +1595,7 @@ void Session::endTalk(bool walkedOff) {
     tradeOpen_ = false;
     topicCursor_ = 0;
     topicPage_ = 0;
+    clearDialoguePageState();
     haggleOffer_ = 0;
     forgeOpen_ = false;
     reactionLine_.clear();

@@ -247,7 +247,11 @@ void Session::interact() {
         return;
     }
     if (talking()) {
-        chooseTopic(static_cast<std::size_t>(std::max(0, topicCursor_)));
+        if (keywordCursor_ >= 0) {
+            askFocusedKeyword();
+        } else {
+            chooseTopic(static_cast<std::size_t>(std::max(0, topicCursor_)));
+        }
         return;
     }
     syncTavernToBody();
@@ -342,11 +346,13 @@ void Session::interact() {
         const auto opened = [this]() {
             topicCursor_ = 0;
             haggleOffer_ = 0;
+            clearDialoguePageState();
             // VOICE LANE, THE ADDRESS: where the talk was opened from, so
             // the walk-off close can tell who left -- see step().
             talkOpenTileX_ = body_->tileX();
             talkOpenTileY_ = body_->tileY();
             const sim::DialogueDirector& talk = tavern_->dialogue();
+            recordDialogueReply(talk.greeting(), {});
             sayAs(talk.speaker().name, talk.greeting(), false);
         };
         if (const sim::Actor* near = tavern_->nearestTo(body_->x(), body_->y(), sim::kReachQ8);

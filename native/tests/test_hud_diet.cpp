@@ -699,3 +699,74 @@ TEST_CASE("PHASE 11 (N3/S6): Grimoire rows and quick-bar stay compact with all f
         CHECK(frame.width() == w);
     }
 }
+
+TEST_CASE("phase 12b: dialogue page with keywords, cursor, NEW marks, and scroll keeps centre clear") {
+    // Every new DialogueViewState field (replyHistory, keywordCursor,
+    // replyScroll, topicIsNew) must respect hudCentreRect(w, h) at all
+    // standard resolutions without growing the top band into the centre.
+    DialogueViewState base;
+    base.open = true;
+    base.speaker = "FATHER MAELL";
+    base.epithet = "PRIEST OF THE MISSION OF THE FLAME";
+    base.attitude = "WARM";
+    base.replyHistory = {
+        DialogueHistoryEntry{
+            "The corpse lay above the Outfall grate, bled dry of more than claws explain. Look at "
+            "the flagstones inside.",
+            {
+                DialogueKeywordSpan{21, 17, "the-outfall"},
+                DialogueKeywordSpan{89, 10, "black-ichor"},
+            }},
+        DialogueHistoryEntry{
+            "A bled corpse washed against the Outfall grate; the Mission took the body in for "
+            "rites.",
+            {
+                DialogueKeywordSpan{29, 17, "the-outfall"},
+                DialogueKeywordSpan{48, 11, "mission-of-the-flame"},
+                DialogueKeywordSpan{69, 4, "mission-body"},
+            }},
+    };
+    base.topics = {
+        "THE BLOODLETTER",
+        "THE OUTFALL",
+        "BLACK ICHOR",
+        "THE MISSION BODY",
+        "WEIGHHOUSE LEDGER",
+        "SAY NO MORE",
+    };
+    base.topicIsNew = {false, true, true, true, false, false};
+
+    for (const auto& [w, h] : {std::pair{640, 360}, std::pair{1280, 720}, std::pair{1920, 1080}}) {
+        const CentreRect centre = hudCentreRect(w, h);
+        const Rgb ground{0.16F, 0.14F, 0.12F};
+
+        for (int kwCursor : {-1, 0, 1, 2}) {
+            for (int scroll : {0, 1, 3}) {
+                DialogueViewState st = base;
+                st.keywordCursor = kwCursor;
+                st.replyScroll = scroll;
+
+                Framebuffer clean(w, h);
+                clean.clear(ground);
+                Framebuffer drawnFrame(w, h);
+                drawnFrame.clear(ground);
+                drawDialogue(drawnFrame, st);
+
+                int centreDirty = 0;
+                for (int y = centre.y0; y < centre.y1; ++y) {
+                    for (int x = centre.x0; x < centre.x1; ++x) {
+                        const std::size_t off = drawnFrame.index(x, y);
+                        if (drawnFrame.pixels()[off] != clean.pixels()[off]) {
+                            ++centreDirty;
+                        }
+                    }
+                }
+                CAPTURE(w);
+                CAPTURE(h);
+                CAPTURE(kwCursor);
+                CAPTURE(scroll);
+                CHECK(centreDirty == 0);
+            }
+        }
+    }
+}

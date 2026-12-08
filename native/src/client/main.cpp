@@ -2396,6 +2396,26 @@ void print_usage() {
             }
             return declined();
         }
+        if (key == render::Key::Tab || tab != 0) {
+            session.moveKeywordCursor(tab != 0 ? tab : 1);
+            return true;
+        }
+        if (leftward) {
+            session.moveKeywordCursor(-1);
+            return true;
+        }
+        if (rightward) {
+            session.moveKeywordCursor(1);
+            return true;
+        }
+        if (key == render::Key::PageUp || page < 0) {
+            session.scrollReplyHistory(1);
+            return true;
+        }
+        if (key == render::Key::PageDown || page > 0) {
+            session.scrollReplyHistory(-1);
+            return true;
+        }
         if (up) {
             session.moveTopicCursor(-1);
             return true;
@@ -3098,6 +3118,8 @@ constexpr ScanRow kScanTable[] = {
     {render::Key::RightBracket, SDL_SCANCODE_RIGHTBRACKET},
     {render::Key::Backslash, SDL_SCANCODE_BACKSLASH},
     {render::Key::Grave, SDL_SCANCODE_GRAVE},
+    {render::Key::PageUp, SDL_SCANCODE_PAGEUP},
+    {render::Key::PageDown, SDL_SCANCODE_PAGEDOWN},
 };
 
 struct PadRow {
