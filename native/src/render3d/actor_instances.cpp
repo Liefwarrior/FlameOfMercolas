@@ -660,6 +660,16 @@ struct GearStage {
 
 }  // namespace
 
+bool actorOverlapsCameraEye(const render::Camera& view, float px, float py, float surfaceY,
+                            float height) noexcept {
+    const float dx = px - view.x;
+    const float dy = py - view.y;
+    if (dx * dx + dy * dy >= kMinActorEyeClear * kMinActorEyeClear) {
+        return false;
+    }
+    return view.z >= surfaceY - 0.15F && view.z <= surfaceY + height + 0.20F;
+}
+
 std::vector<ActorInstance> actorInstances(const render::Session& session,
                                           const render::Camera& view,
                                           const ActorSceneParams& params) {
@@ -718,6 +728,12 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         body.instance.yaw = yawOf(actor.facing);
         body.instance.scale = actorInstanceScale(actor.type);
         dressBody(body, actor.type, actor.id, people.identity(actor.id).name);
+        const float surfaceY = render::bandSurface(actor.band);
+        const float height =
+            sim::isPerson(actor.type) ? kPersonHeightTiles * body.instance.scale : 0.75F;
+        if (actorOverlapsCameraEye(view, px, py, surfaceY, height)) {
+            continue;
+        }
         body.instance.tint =
             params.perPixel ? Rgba8{255, 255, 255, 255}
                             : bodyTint(sky, params.pool, params.spill, glow, kNoLive, actor.x, actor.y, actor.band);
@@ -764,6 +780,12 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         body.instance.yaw = yawOf(actor.facing());
         body.instance.scale = actorInstanceScale(type);
         dressBody(body, type, actor.id(), actor.name());
+        const float surfaceY = render::bandSurface(actor.band());
+        const float height =
+            sim::isPerson(type) ? kPersonHeightTiles * body.instance.scale : 0.75F;
+        if (actorOverlapsCameraEye(view, px, py, surfaceY, height)) {
+            continue;
+        }
         body.instance.tint = params.perPixel
                                  ? Rgba8{255, 255, 255, 255}
                                  : bodyTint(sky, params.pool, params.spill, glow, live, actor.tileX(),

@@ -186,6 +186,12 @@ inline constexpr Vec3 kViewmodelShieldGrip{0.0F, 0.0F, 0.034F};
 /// 0..7 == ViewmodelState.
 [[nodiscard]] std::string_view viewmodelRigFile(ViewmodelKind kind) noexcept;
 
+/// True iff a bone on a licensed first-person arms rig belongs to the
+/// clavicles, shoulders/pauldrons, or elbow attachments that clip through
+/// the camera near plane; the adapter trims those triangles at load time
+/// so only the forearms, cuffs, gloves, and hands render.
+[[nodiscard]] bool viewmodelBoneClippedNearEye(std::string_view boneName) noexcept;
+
 
 /// The placeholder's parts. A kind's set is always the four arm parts and
 /// the two glove cuffs (drawn only when a HANDS row is worn); the weapon part

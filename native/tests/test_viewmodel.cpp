@@ -1464,3 +1464,21 @@ TEST_CASE("phase 9: the hand model is the thing in the hand, and the shield show
     CHECK(one.frame == doctest::Approx(kViewmodelCockFrame));
     CHECK(two.frame < one.frame);
 }
+
+TEST_CASE("first-person arms rig trims clavicle, shoulder, and elbow-attachment bones near the eye") {
+    CHECK(viewmodelBoneClippedNearEye("Clavicle_L"));
+    CHECK(viewmodelBoneClippedNearEye("Clavicle_R"));
+    CHECK(viewmodelBoneClippedNearEye("Shoulder_L"));
+    CHECK(viewmodelBoneClippedNearEye("Shoulder_R"));
+    CHECK(viewmodelBoneClippedNearEye("Shoulder_Attachment_L"));
+    CHECK(viewmodelBoneClippedNearEye("Shoulder_Attachment_R"));
+    CHECK(viewmodelBoneClippedNearEye("Elbow_Attachment_R"));
+
+    CHECK_FALSE(viewmodelBoneClippedNearEye("Elbow_L"));
+    CHECK_FALSE(viewmodelBoneClippedNearEye("Elbow_R"));
+    CHECK_FALSE(viewmodelBoneClippedNearEye("Hand_L"));
+    CHECK_FALSE(viewmodelBoneClippedNearEye("Hand_R"));
+    CHECK_FALSE(viewmodelBoneClippedNearEye("Finger_01"));
+    CHECK_FALSE(viewmodelBoneClippedNearEye("Thumb_01"));
+    CHECK_FALSE(viewmodelBoneClippedNearEye("IndexFinger_01"));
+}

@@ -264,8 +264,8 @@ constexpr float kDegToRad = kPi / 180.0F;
     return ViewmodelRigPlacement{offset, kViewmodelRigYaw - turnLeftDegrees * kDegToRad,
                                  pitchDegrees * kDegToRad};
 }
-constexpr ViewmodelRigPlacement kFistsGuard = placementOf(Vec3{0.10F, -1.34F, 0.14F}, 8.0F, 35.0F);
-constexpr ViewmodelRigPlacement kFistsBlock = placementOf(Vec3{0.0F, -1.22F, -0.41F}, 0.0F, 10.0F);
+constexpr ViewmodelRigPlacement kFistsGuard = placementOf(Vec3{0.10F, -1.50F, 0.10F}, 8.0F, 35.0F);
+constexpr ViewmodelRigPlacement kFistsBlock = placementOf(Vec3{0.0F, -1.28F, -0.36F}, 0.0F, 10.0F);
 /// The punches lunge: the shoulder comes half a metre forward through the
 /// clip, so the rig sits further back and barely leans for them, the
 /// shoulders behind the near plane in every frame and the fist flying in
@@ -691,6 +691,11 @@ std::string_view viewmodelRigFile(ViewmodelKind kind) noexcept {
     // hand is the placeholder arms, closed round what they hold, in every
     // build; the licensed arms throw the bare punches.
     return kind == ViewmodelKind::Fists ? "viewmodel_fists.glb" : std::string_view{};
+}
+
+bool viewmodelBoneClippedNearEye(std::string_view boneName) noexcept {
+    return boneName.starts_with("Clavicle_") || boneName.starts_with("Shoulder_") ||
+           boneName.starts_with("Elbow_Attachment_");
 }
 
 ViewmodelDress viewmodelDressOf(GearBody body, GearHands hands) noexcept {
