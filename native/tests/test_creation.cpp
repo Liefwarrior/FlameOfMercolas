@@ -1747,13 +1747,174 @@ TEST_CASE("moving the cursor moves nothing but the highlight and the detail pane
     flow.moveChoiceCursor(3);
     const render::CreationLayout later = render::creationLayout(flow.page(), 960, 540);
     CHECK(first.bounds.x == later.bounds.x);
+    CHECK(first.bounds.y == later.bounds.y);
     CHECK(first.bounds.w == later.bounds.w);
+    CHECK(first.bounds.h == later.bounds.h);
     CHECK(first.bodyBand.y == later.bodyBand.y);
     CHECK(first.bodyBand.h == later.bodyBand.h);
     CHECK(first.listRect.w == later.listRect.w);
     CHECK(first.detailRect.x == later.detailRect.x);
     CHECK(first.navBand.y == later.navBand.y);
     CHECK(first.ruleRows == later.ruleRows);
+}
+
+TEST_CASE("every creation menu screen stays fixed size across arrow keys, mouse hover, and edits") {
+    const auto sameLayout = [](const render::CreationLayout& a, const render::CreationLayout& b) {
+        CHECK(a.bounds.x == b.bounds.x);
+        CHECK(a.bounds.y == b.bounds.y);
+        CHECK(a.bounds.w == b.bounds.w);
+        CHECK(a.bounds.h == b.bounds.h);
+        CHECK(a.bodyBand.y == b.bodyBand.y);
+        CHECK(a.bodyBand.h == b.bodyBand.h);
+        CHECK(a.listRect.x == b.listRect.x);
+        CHECK(a.listRect.y == b.listRect.y);
+        CHECK(a.listRect.w == b.listRect.w);
+        CHECK(a.listRect.h == b.listRect.h);
+        CHECK(a.detailRect.x == b.detailRect.x);
+        CHECK(a.detailRect.y == b.detailRect.y);
+        CHECK(a.detailRect.w == b.detailRect.w);
+        CHECK(a.detailRect.h == b.detailRect.h);
+        CHECK(a.navBand.y == b.navBand.y);
+        CHECK(a.ruleRows == b.ruleRows);
+    };
+
+    constexpr int kFrames[][2] = {{320, 180}, {640, 360}, {960, 540}, {1280, 720}, {1920, 1080}};
+    for (const auto& size : kFrames) {
+        const int w = size[0];
+        const int h = size[1];
+        INFO("window ", w, "x", h);
+
+        // 1. ORIGIN (the startup menu): all 5 doors including GABRI and DEVIN
+        // bios must keep identical bounds, AND hovering any row with a mouse
+        // must leave that exact row under the pointer on the very next frame.
+        {
+            render::CreationFlow flow = fresh();
+            const render::CreationLayout base = render::creationLayout(flow.page(), w, h);
+            REQUIRE(base.usable);
+            const int doorCount = static_cast<int>(render::originTemplates().size());
+            for (int i = 0; i < doorCount; ++i) {
+                INFO("origin door ", i);
+                int px = 0;
+                int py = 0;
+                REQUIRE(pixelOfRow(flow.page(), w, h, i, &px, &py));
+                flow.setOriginCursor(i);
+                const render::CreationLayout cur = render::creationLayout(flow.page(), w, h);
+                sameLayout(base, cur);
+                // Re-hit-test the exact same pixel after moving the cursor:
+                // zero row jump under the mouse pointer.
+                const render::CreationHit afterHover =
+                    render::creationHitTest(flow, w, h, px, py);
+                CHECK(afterHover.zone == render::CreationHit::Zone::Row);
+                CHECK(afterHover.index == i);
+            }
+        }
+
+        // 2. CALLING: all 9 trades hold one fixed box.
+        {
+            render::CreationFlow flow = atCalling();
+            const render::CreationLayout base = render::creationLayout(flow.page(), w, h);
+            REQUIRE(base.usable);
+            const int count = static_cast<int>(flow.page().rows.size());
+            for (int i = 0; i < count; ++i) {
+                INFO("calling row ", i);
+                flow.setChoiceCursor(i);
+                sameLayout(base, render::creationLayout(flow.page(), w, h));
+            }
+        }
+
+        // 3. QUIZ: all 3 answers across all 10 questions hold one fixed box,
+        // and the verdict holds one fixed box across both choices.
+        {
+            render::CreationFlow flow = atQuiz(0);
+            const render::CreationLayout base = render::creationLayout(flow.page(), w, h);
+            REQUIRE(base.usable);
+            for (int q = 0; q < 10 && flow.step() == render::CreationStep::Quiz &&
+                            !flow.quizVerdict().has_value();
+                 ++q) {
+                for (int a = 0; a < 3; ++a) {
+                    INFO("quiz q=", q, " a=", a);
+                    flow.setChoiceCursor(a);
+                    sameLayout(base, render::creationLayout(flow.page(), w, h));
+                }
+                flow.setChoiceCursor(q % 3);
+                flow.chooseChoice();
+            }
+            REQUIRE(flow.quizVerdict().has_value());
+            const render::CreationLayout verdictBase = render::creationLayout(flow.page(), w, h);
+            flow.setChoiceCursor(1);
+            sameLayout(verdictBase, render::creationLayout(flow.page(), w, h));
+        }
+
+        // 4. BACKGROUND (PAST): all answers (including AT RANDOM and 7-effect
+        // answers) across all 12 questions hold one fixed box.
+        {
+            render::CreationFlow flow = atCalling();
+            flow.chooseChoice();  // take first calling -> Background
+            REQUIRE(flow.step() == render::CreationStep::Background);
+            const render::CreationLayout base = render::creationLayout(flow.page(), w, h);
+            REQUIRE(base.usable);
+            for (int q = 0; q < 12 && flow.step() == render::CreationStep::Background; ++q) {
+                const int rows = static_cast<int>(flow.page().rows.size());
+                for (int a = 0; a < rows; ++a) {
+                    INFO("background q=", q, " a=", a);
+                    flow.setChoiceCursor(a);
+                    sameLayout(base, render::creationLayout(flow.page(), w, h));
+                }
+                // Pick answer 0 (never AT RANDOM) so all 12 questions walk.
+                flow.setChoiceCursor(0);
+                flow.chooseChoice();
+            }
+        }
+
+        // 5. CUSTOMIZE (SHEET): arrowing all rows, cycling LOOK through every
+        // appearance, toggling name entry, designating skills and spending
+        // attribute points all hold one fixed box.
+        {
+            render::CreationFlow flow = atSheet();
+            const render::CreationLayout base = render::creationLayout(flow.page(), w, h);
+            REQUIRE(base.usable);
+            const int rows = static_cast<int>(flow.page().rows.size());
+            for (int i = 0; i < rows; ++i) {
+                INFO("sheet row ", i);
+                flow.setCustomizeCursor(i);
+                sameLayout(base, render::creationLayout(flow.page(), w, h));
+            }
+            // Toggle NAME editing on and off.
+            flow.setCustomizeCursor(0);
+            flow.chooseCustomizeRow();
+            REQUIRE(flow.editingName());
+            sameLayout(base, render::creationLayout(flow.page(), w, h));
+            flow.chooseCustomizeRow();
+            REQUIRE_FALSE(flow.editingName());
+            sameLayout(base, render::creationLayout(flow.page(), w, h));
+            // Cycle LOOK through every playable appearance.
+            flow.setCustomizeCursor(1);
+            for (std::size_t i = 0; i < sim::appearanceOptions().size(); ++i) {
+                flow.adjustCustomizeRow(1);
+                sameLayout(base, render::creationLayout(flow.page(), w, h));
+            }
+            // Designate a skill and spend an attribute point.
+            flow.setCustomizeCursor(2);
+            flow.adjustCustomizeRow(1);
+            sameLayout(base, render::creationLayout(flow.page(), w, h));
+            flow.setCustomizeCursor(rows - 2);  // last attribute before BEGIN
+            flow.adjustCustomizeRow(1);
+            sameLayout(base, render::creationLayout(flow.page(), w, h));
+        }
+
+        // 6. OSK: all 30 cells hold one fixed box.
+        {
+            render::CreationFlow flow = atSheet();
+            flow.chooseCustomizeRow();
+            flow.openOsk();
+            const render::CreationLayout base = render::creationLayout(flow.page(), w, h);
+            REQUIRE(base.usable);
+            for (int i = 0; i < static_cast<int>(render::CreationFlow::oskCells().size()); ++i) {
+                flow.setOskCursor(i);
+                sameLayout(base, render::creationLayout(flow.page(), w, h));
+            }
+        }
+    }
 }
 
 TEST_CASE("typing a name moves nothing: the sheet is measured at the cap") {
@@ -2020,15 +2181,16 @@ TEST_CASE("THE DOOR measures to its own widest row and is seated 45/55 across") 
     CHECK(small.metric.cellsIn(small.bounds.w) == small.metric.cellsIn(320));
 
     // WRAP FEEDBACK: the height measure runs AFTER the width measure, against
-    // the measured panes. DEVIN's door carries a companion bio, and at the
-    // measured detail width it wraps to more rows than the full window would
-    // have given it -- so the body must equal what measureProse says AT THE
-    // LAYOUT'S OWN DETAIL WIDTH (badge 2 + facts 4 + prose + verb 2, plus the
-    // breathing row), not the shorter full-width wrap. An implementation that
-    // measured height before width goes red here.
-    render::CreationFlow devin = fresh();
-    devin.moveOriginCursor(4);
-    const render::CreationPage quick = devin.page();
+    // the measured panes, AND holds the tallest door across the whole step
+    // (GABRI's companion bio) so arrowing or mouse-hovering across the five
+    // doors never resizes or shifts the box. At 640x360 the body must equal
+    // what measureProse says for GABRI AT THE LAYOUT'S OWN DETAIL WIDTH
+    // (badge 2 + prose + verb 2, plus the breathing row), not the shorter
+    // full-width wrap -- and door 0, GABRI, and DEVIN must all share the exact
+    // same bounds and bodyRows.
+    render::CreationFlow gabri = fresh();
+    gabri.moveOriginCursor(3);
+    const render::CreationPage quick = gabri.page();
     // THE FORMULA MOVED WITH THE DIET: the door's detail pane carries no
     // key/value facts any more (the explainer prints for the highlighted row
     // only, UI-EA-SPEC 1.1 #1), so the ask is badge + prose + verb, plus the
@@ -2042,6 +2204,19 @@ TEST_CASE("THE DOOR measures to its own widest row and is seated 45/55 across") 
         quick.lines);
     REQUIRE(prose >= 6);  // not vacuous: the bio genuinely wraps
     CHECK(tall.bodyRows == 2 + prose + 2 + 1);
+    CHECK(at640.bounds.x == tall.bounds.x);
+    CHECK(at640.bounds.y == tall.bounds.y);
+    CHECK(at640.bounds.w == tall.bounds.w);
+    CHECK(at640.bounds.h == tall.bounds.h);
+    CHECK(at640.bodyRows == tall.bodyRows);
+    render::CreationFlow devin = fresh();
+    devin.moveOriginCursor(4);
+    const render::CreationLayout devinLayout = render::creationLayout(devin.page(), 640, 360);
+    CHECK(devinLayout.bounds.x == tall.bounds.x);
+    CHECK(devinLayout.bounds.y == tall.bounds.y);
+    CHECK(devinLayout.bounds.w == tall.bounds.w);
+    CHECK(devinLayout.bounds.h == tall.bounds.h);
+    CHECK(devinLayout.bodyRows == tall.bodyRows);
 }
 
 TEST_CASE("THE NAME measures to its keyboard, and the narrower prose is counted taller") {

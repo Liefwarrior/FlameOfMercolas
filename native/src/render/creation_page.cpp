@@ -141,31 +141,56 @@ inline constexpr int kMinMasterCells = 18;
     return planOptionList(options, master, metric, columnStyle(page)).rows;
 }
 
+/// The rows one detail-pane payload wants at `detail`'s width -- badge, facts,
+/// bars, prose, and the two rows the commit verb and its restatement own at
+/// the foot. Shared between the live row and `CreationPage::detailHoldSamples`
+/// so both walk the exact same vertical arithmetic.
+[[nodiscard]] int detailMeasureRows(bool hasBadge, int factCount, int barCount,
+                                    const std::vector<PanelLine>& lines, bool hasCommitVerb,
+                                    const PanelRect& detail, const PanelMetric& metric) {
+    if (detail.empty()) {
+        return 0;
+    }
+    int at = 0;
+    if (hasBadge) {
+        at += 2;
+    }
+    if (factCount > 0) {
+        at += factCount + 1;
+    }
+    if (barCount > 0) {
+        at += barCount + 1;
+    }
+    if (!lines.empty()) {
+        at += measureProse(detail, metric, lines);
+    }
+    if (hasCommitVerb) {
+        at += 2;
+    }
+    return at;
+}
+
 /// The rows the DETAIL pane wants, walked in exactly the order the draw call
 /// lays it out -- badge, facts, bars, prose, and the two rows the commit verb
 /// and its restatement own at the foot.
 [[nodiscard]] int detailContentRows(const CreationPage& page, const PanelRect& detail,
                                     const PanelMetric& metric) {
-    if (detail.empty()) {
-        return 0;
+    return detailMeasureRows(!page.detailBadge.empty(), static_cast<int>(page.facts.size()),
+                             static_cast<int>(page.bars.size()), page.lines,
+                             !page.commitVerb.empty(), detail, metric);
+}
+
+/// The tallest detail height across the current row AND any step-wide hold
+/// samples declared on `page`, evaluated at the layout's actual detail width.
+[[nodiscard]] int heldDetailContentRows(const CreationPage& page, const PanelRect& detail,
+                                        const PanelMetric& metric) {
+    int rows = detailContentRows(page, detail, metric);
+    for (const CreationDetailMeasure& sample : page.detailHoldSamples) {
+        rows = std::max(rows,
+                        detailMeasureRows(sample.hasBadge, sample.factCount, sample.barCount,
+                                          sample.lines, sample.hasCommitVerb, detail, metric));
     }
-    int at = 0;
-    if (!page.detailBadge.empty()) {
-        at += 2;
-    }
-    if (!page.facts.empty()) {
-        at += static_cast<int>(page.facts.size()) + 1;
-    }
-    if (!page.bars.empty()) {
-        at += static_cast<int>(page.bars.size()) + 1;
-    }
-    if (!page.lines.empty()) {
-        at += measureProse(detail, metric, page.lines);
-    }
-    if (!page.commitVerb.empty()) {
-        at += 2;
-    }
-    return at;
+    return rows;
 }
 
 /// Below this a body band is not a pane, it is a slot.
@@ -340,6 +365,7 @@ inline constexpr int kMinBodyRows = 6;
             master = optionListNaturalCells(plan, style.gutterCells);
         }
     }
+    master = std::max(master, page.measureMasterCells);
     int want = master;
     if (page.hasDetail && full.body.split) {
         const int heldDetail =
@@ -347,7 +373,13 @@ inline constexpr int kMinBodyRows = 6;
         want = masterDetailCellsFor(page.masterShare, kMinMasterCells,
                                     std::max(master, kMinMasterCells), heldDetail);
     }
-    want = std::max(want, tabRowCells(page.title, page.tabs, page.readout));
+    std::string measureReadout = page.readout;
+    if (page.measureReadoutCells > static_cast<int>(measureReadout.size())) {
+        measureReadout.append(static_cast<std::size_t>(page.measureReadoutCells) -
+                                  measureReadout.size(),
+                              ' ');
+    }
+    want = std::max(want, tabRowCells(page.title, page.tabs, measureReadout));
     if (!page.nav.empty()) {
         // The nav band is ONE fixed row in this composition (unlike the
         // casebook's, which may take two), so a frame its list overflows
@@ -411,7 +443,7 @@ CreationLayout creationLayout(const CreationPage& page, int frameWidth, int fram
     // per-step composition decision masterShare already is, and
     // test_creation's "moving the cursor moves nothing" case is its guard.
     const int need = std::max({masterContentRows(page, full.listRect, full.metric),
-                               detailContentRows(page, full.detailRect, full.metric),
+                               heldDetailContentRows(page, full.detailRect, full.metric),
                                page.bodyHoldRows});
     // One blank row of breathing space under the taller pane -- the same the
     // panes already leave between their content and their stippled field.

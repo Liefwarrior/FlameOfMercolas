@@ -1331,13 +1331,54 @@ CreationPage CreationFlow::page() const {
         out.shape = CreationListShape::Columns;
         out.maxColumns = 1;
         out.masterShare = 40;
-        // FIVE DOORS IN A TWENTY-EIGHT-ROW PANE was the shape of this screen,
-        // and it is the first screen anybody sees. The frame now ends after the
-        // taller of its two halves; this floor is what the DETAIL half can
-        // reach -- badge, the explainer, and the commit verb -- held constant
-        // so arrowing the doors moves nothing but the fill.
+        // FIVE DOORS, ONE FIXED FRAME SIZE. Every door's detail payload --
+        // including GABRI's and DEVIN's full companion bios -- enters
+        // detailHoldSamples so creationLayout() sizes the frame once against
+        // the tallest door at the layout's real detail width. Arrowing or
+        // hovering with a mouse moves nothing but the highlight and the detail
+        // pane, never the box or the list rows under the pointer.
         out.bodyHoldRows = 11;
+        const auto companionForDoor = [this](const std::string& id) -> const sim::CompanionTemplate* {
+            if (id == "devin" && devinTemplate_.loaded()) {
+                return &devinTemplate_;
+            }
+            if (id == "gabri" && gabriTemplate_.loaded()) {
+                return &gabriTemplate_;
+            }
+            return nullptr;
+        };
+        const auto doorDetailLines = [&companionForDoor](const OriginTemplate& door) {
+            std::vector<PanelLine> lines;
+            // THE EXPLAINER, FOR THE HIGHLIGHTED ROW ONLY (UI-EA-SPEC 1.1 #1):
+            // the door's own tag, then ONE route line naming NO question counts --
+            // the census's 12-versus-10 contradiction dies by never counting at
+            // all. Trimmed to what a stranger needs: what this door is, and what
+            // is on the road behind it.
+            PanelLine blurb;
+            blurb.body = door.tag;
+            lines.push_back(std::move(blurb));
+            PanelLine route;
+            route.bodyInk = InkRole::Dim;
+            if (door.id == "calling") {
+                route.body = "A TRADE, YOUR PAST, THE SHEET.";
+            } else if (door.id == "quiz") {
+                route.body = "QUESTIONS, A VERDICT, YOUR PAST.";
+            } else if (door.id == "custom") {
+                route.body = "THE WHOLE SHEET, YOUR PAST.";
+            } else {
+                route.body = "A WRITTEN SHEET. STRAIGHT TO REVIEW.";
+            }
+            lines.push_back(std::move(route));
+            const sim::CompanionTemplate* companion = companionForDoor(door.id);
+            if (companion != nullptr && !companion->bio().empty()) {
+                PanelLine bio;
+                bio.body = companion->bio();
+                lines.push_back(std::move(bio));
+            }
+            return lines;
+        };
         const std::vector<OriginTemplate>& doors = originTemplates();
+        out.detailHoldSamples.reserve(doors.size());
         for (std::size_t i = 0; i < doors.size(); ++i) {
             CreationPageRow row;
             row.key = std::to_string(i + 1);
@@ -1345,35 +1386,16 @@ CreationPage CreationFlow::page() const {
             row.accent = doorAccent(doors[i].id);
             row.labelTakesAccent = true;
             out.rows.push_back(std::move(row));
+
+            CreationDetailMeasure sample;
+            sample.hasBadge = true;
+            sample.lines = doorDetailLines(doors[i]);
+            sample.hasCommitVerb = true;
+            out.detailHoldSamples.push_back(std::move(sample));
         }
         out.cursor = originCursor_;
         out.detailBadge = hovered.name;
-        // THE EXPLAINER, FOR THE HIGHLIGHTED ROW ONLY (UI-EA-SPEC 1.1 #1):
-        // the door's own tag, then ONE route line naming NO question counts --
-        // the census's 12-versus-10 contradiction dies by never counting at
-        // all. Trimmed to what a stranger needs: what this door is, and what
-        // is on the road behind it.
-        PanelLine blurb;
-        blurb.body = hovered.tag;
-        out.lines.push_back(std::move(blurb));
-        PanelLine route;
-        route.bodyInk = InkRole::Dim;
-        if (hovered.id == "calling") {
-            route.body = "A TRADE, YOUR PAST, THE SHEET.";
-        } else if (hovered.id == "quiz") {
-            route.body = "QUESTIONS, A VERDICT, YOUR PAST.";
-        } else if (hovered.id == "custom") {
-            route.body = "THE WHOLE SHEET, YOUR PAST.";
-        } else {
-            route.body = "A WRITTEN SHEET. STRAIGHT TO REVIEW.";
-        }
-        out.lines.push_back(std::move(route));
-        const sim::CompanionTemplate* companion = chosenCompanion();
-        if (companion != nullptr && !companion->bio().empty()) {
-            PanelLine bio;
-            bio.body = companion->bio();
-            out.lines.push_back(std::move(bio));
-        }
+        out.lines = doorDetailLines(hovered);
         out.commitVerb = confirmVerbOf(promptDevice_, "OPEN");
         out.nav = navFeet(promptDevice_, "LEAVE", "OPEN", "");
         return out;
@@ -1394,8 +1416,15 @@ CreationPage CreationFlow::page() const {
         // The tallest sheet any of the nine trades puts in the detail pane:
         // badge, four attribute bars, a line of flavour and three skill
         // bullets that can each wrap once at a narrow window, then the commit
-        // verb. Held so the roster does not breathe as you arrow it.
+        // verb. Every trade enters detailHoldSamples so the roster holds a
+        // strictly fixed size at every resolution.
         out.bodyHoldRows = 17;
+        int maxAxisWord = static_cast<int>(std::string_view("TAKEN").size());
+        for (const sim::CallingTemplate& calling : roster) {
+            maxAxisWord = std::max(
+                maxAxisWord, static_cast<int>(meterName(pageAxisName(calling.dominantAxis)).size()));
+        }
+        out.detailHoldSamples.reserve(roster.size());
         for (std::size_t i = 0; i < roster.size(); ++i) {
             CreationPageRow row;
             row.key = std::to_string(i + 1);
@@ -1412,7 +1441,20 @@ CreationPage CreationFlow::page() const {
             row.value = roster[i].id == chosenCallingId_
                             ? std::string("TAKEN")
                             : meterName(pageAxisName(roster[i].dominantAxis));
+            row.measureValueCells = maxAxisWord;
             out.rows.push_back(std::move(row));
+
+            CreationDetailMeasure sample;
+            sample.hasBadge = true;
+            sample.barCount = static_cast<int>(sim::kAttributeCount);
+            PanelLine sampleFlavour;
+            sampleFlavour.body = roster[i].oneLine;
+            sample.lines.push_back(std::move(sampleFlavour));
+            for (PanelLine& line : pageTierLines(roster[i], axisAccent(roster[i].dominantAxis))) {
+                sample.lines.push_back(std::move(line));
+            }
+            sample.hasCommitVerb = true;
+            out.detailHoldSamples.push_back(std::move(sample));
         }
         out.cursor = choiceCursor_;
         if (choiceCursor_ >= 0 && choiceCursor_ < static_cast<int>(roster.size())) {
@@ -1451,9 +1493,22 @@ CreationPage CreationFlow::page() const {
         out.masterShare = 34;
         // TWO ROWS OF MASTER, so the card in the detail pane sets this height
         // by itself: badge, three tally bars, the reading and its three skill
-        // lines, the commit verb. Two rows of master in a twenty-eight-row
-        // pane was the worst ratio in the flow.
+        // lines, the commit verb. Held across all callings so the verdict card
+        // stays fixed whatever trade the tally named.
         out.bodyHoldRows = 13;
+        for (const sim::CallingTemplate& candidate : callings_.callings()) {
+            CreationDetailMeasure sample;
+            sample.hasBadge = true;
+            sample.barCount = static_cast<int>(sim::kChargenAxisCount);
+            PanelLine sampleFlavour;
+            sampleFlavour.body = candidate.oneLine;
+            sample.lines.push_back(std::move(sampleFlavour));
+            for (PanelLine& line : pageTierLines(candidate, axisAccent(candidate.dominantAxis))) {
+                sample.lines.push_back(std::move(line));
+            }
+            sample.hasCommitVerb = true;
+            out.detailHoldSamples.push_back(std::move(sample));
+        }
         const sim::CallingTemplate* calling = callings_.find(verdict_->calling);
         out.accent = calling != nullptr ? axisAccent(calling->dominantAxis) : panelInk().accent;
         out.readout = pageTallyReadout(verdict_->counts);
@@ -1515,9 +1570,27 @@ CreationPage CreationFlow::page() const {
         out.shape = CreationListShape::Columns;
         out.maxColumns = 1;
         out.masterShare = 40;
-        // The detail half's floor: the full answer wrapped (up to five rows),
-        // the three axis bars, the scored delta, and the verb.
+        // The detail half's floor: every answer across all ten questions enters
+        // detailHoldSamples so neither arrowing through answers nor advancing
+        // from question to question ever resizes the frame.
         out.bodyHoldRows = 14;
+        for (const sim::QuizQuestion& q : questions) {
+            for (const sim::QuizAnswer& a : q.answers) {
+                CreationDetailMeasure sample;
+                sample.hasBadge = true;
+                sample.barCount = static_cast<int>(sim::kChargenAxisCount);
+                PanelLine full;
+                full.body = a.text;
+                sample.lines.push_back(std::move(full));
+                PanelLine scored;
+                scored.bullet = Bullet::Dot;
+                scored.body = "+1";
+                scored.bodyInk = InkRole::Number;
+                sample.lines.push_back(std::move(scored));
+                sample.hasCommitVerb = true;
+                out.detailHoldSamples.push_back(std::move(sample));
+            }
+        }
         const std::array<std::int32_t, sim::kChargenAxisCount> counts = quizTallySoFar();
         out.readout = std::to_string(at + 1) + "/" + std::to_string(questions.size());
         if (at < questions.size()) {
@@ -1584,6 +1657,41 @@ CreationPage CreationFlow::page() const {
         out.masterShare = 40;
         out.bodyHoldRows = 14;
         out.readout = pagePastReadout();
+        // Hold tab-row width against the longest past readout ("COIN -60  HEAT 40  SKILLS 10  TIES 5")
+        // so accumulating skills and faction ties never widens the box mid-past.
+        out.measureReadoutCells = 36;
+        // Every biography answer across all twelve questions (plus AT RANDOM)
+        // enters detailHoldSamples so neither arrowing through answers nor
+        // stepping from B1 to B12 ever resizes the frame.
+        for (const sim::BiographyQuestion& q : questions) {
+            for (const sim::BiographyAnswer& a : q.answers) {
+                CreationDetailMeasure sample;
+                sample.hasBadge = true;
+                PanelLine full;
+                full.body = a.text;
+                sample.lines.push_back(std::move(full));
+                if (!a.note.empty()) {
+                    PanelLine note;
+                    note.bodyInk = InkRole::Dim;
+                    note.body = a.note;
+                    sample.lines.push_back(std::move(note));
+                }
+                for (PanelLine& line : pageEffectLines(a.effects, out.accent)) {
+                    sample.lines.push_back(std::move(line));
+                }
+                sample.hasCommitVerb = true;
+                out.detailHoldSamples.push_back(std::move(sample));
+            }
+        }
+        {
+            CreationDetailMeasure randomSample;
+            randomSample.hasBadge = true;
+            PanelLine line;
+            line.body = "THE REST OF YOUR PAST, ROLLED IN ONE THROW.";
+            randomSample.lines.push_back(std::move(line));
+            randomSample.hasCommitVerb = true;
+            out.detailHoldSamples.push_back(std::move(randomSample));
+        }
         if (at < questions.size()) {
             const sim::BiographyQuestion& question = questions[at];
             out.instruction = question.prompt;
@@ -1722,6 +1830,25 @@ CreationPage CreationFlow::pageForSheet() const {
     out.shape = CreationListShape::Columns;
     out.maxColumns = 2;
     out.masterShare = 52;
+    // Hold the detail pane's height across all five sheet row kinds
+    // (Name, Look, Skill, Attribute, Begin) so arrowing or hovering through
+    // the sheet never resizes the frame -- even if the master list is shorter
+    // than an Attribute row's four-bar detail pane.
+    out.bodyHoldRows = 11;
+    {
+        CreationDetailMeasure attrSample;
+        attrSample.hasBadge = true;
+        attrSample.factCount = 1;
+        attrSample.barCount = static_cast<int>(sim::kAttributeCount);
+        attrSample.hasCommitVerb = true;
+        out.detailHoldSamples.push_back(std::move(attrSample));
+
+        CreationDetailMeasure skillSample;
+        skillSample.hasBadge = true;
+        skillSample.factCount = 3;
+        skillSample.hasCommitVerb = true;
+        out.detailHoldSamples.push_back(std::move(skillSample));
+    }
     const sim::CompanionTemplate* companion = chosenCompanion();
     const sim::CallingTemplate* taken =
         chosenCallingId_.empty() ? nullptr : callings_.find(chosenCallingId_);
@@ -1896,6 +2023,13 @@ CreationPageRow CreationFlow::pageRowFor(const CustomizeRow& row) const {
             out.label = "LOOK";
             out.value = option != nullptr ? std::string(option->label) : std::string();
             out.accent = panelInk().accent;
+            // Hold the LOOK value column at the widest playable appearance label
+            // so cycling LOOK with LEFT/RIGHT never shifts width or column count.
+            int widestLook = 0;
+            for (const sim::AppearanceOption& opt : sim::appearanceOptions()) {
+                widestLook = std::max(widestLook, static_cast<int>(opt.label.size()));
+            }
+            out.measureValueCells = widestLook;
             break;
         }
         case CustomizeRow::Kind::Skill: {
@@ -1910,6 +2044,9 @@ CreationPageRow CreationFlow::pageRowFor(const CustomizeRow& row) const {
                 out.accent = designationAccent(tier);
                 out.labelTakesAccent = tier != sim::SkillDesignation::None;
             }
+            // Hold at 3 cells ("PRI"/"MAJ"/"MIN" or a 2-3 digit level) so
+            // designating the first skill from "-" never widens the column.
+            out.measureValueCells = 3;
             break;
         }
         case CustomizeRow::Kind::Attribute: {
@@ -1921,6 +2058,7 @@ CreationPageRow CreationFlow::pageRowFor(const CustomizeRow& row) const {
             out.value = std::to_string(value);
             out.accent = attributeAccent(row.attribute);
             out.labelTakesAccent = true;
+            out.measureValueCells = 3;
             break;
         }
         case CustomizeRow::Kind::Begin:
