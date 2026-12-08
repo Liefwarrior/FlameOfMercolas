@@ -1122,3 +1122,57 @@ a counter or buys/sells, so the entire delta is the seeded `ShopLedger` digest.
 Windows/mingw (`dist\granadad-twin-gate.exe`). Population unmoved at `0x499B2D62A49840B5`, 23,419
 bytes, both toolchains. The gate stamp and `verify-windows.ps1` result for the head are in the
 phase 10 PR.
+
+## Phase 11 (simple spells) -- BOTH baselines UNMOVED (2026-12-08)
+
+```
+granadad-twin-gate --tavern --ticks 900
+COMBINED WORLD HASH: 0x8C76EB3C5DA2BEB8  (UNMOVED from Phase 10, 3,153 bytes)
+
+granadad-twin-gate --population --population-hour 16 --ticks 7200
+COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED from Phase 10, 23,419 bytes)
+```
+
+### Why neither baseline moved (conditional hash folds, Phase 8 pattern)
+
+Neither twin-gate workload casts a spell, so Phase 11 folds its new simulation state into
+`Tavern::hash_into` and `WardPopulation::hash_into` **only when present** (tagged conditional
+blocks, matching Phase 8's conditional `Kit` fold):
+
+- **`Tavern::hash_into`:**
+  - Writes `"HLD1"` + hold kinds only if any `ActiveHold` in `heldEffects_` has `HoldKind::Light`
+    (attribute holds keep the exact pre-Phase-11 word stream).
+  - Writes `"SP11"` + `nextBoltId_`, `bolts_`, and `moraleHolds_` only when
+    `nextBoltId_ > 1 || !bolts_.empty() || !moraleHolds_.empty()`.
+- **`WardPopulation::hash_into`:**
+  - Writes `"WM11"` + sorted `moraleHolds_` only when `!moraleHolds_.empty()`.
+  - Writes `"WL11"` + `playerLightLuminance_` only when `playerLightLuminance_ > 0`.
+
+Additive spells load from `content/raws/spells/spells_core.json` without modifying
+`content/raws/spells/spells.json`, and neither `Tavern` nor `WardPopulation` hashes the static
+catalog.
+
+### Isolation proof & active-casting determinism
+
+- **Zero-cast isolation (`R4`/`B5`):** With zero active Phase 11 state (no bolts launched, no
+  light/morale holds, zero player light luminance), every conditional block is skipped, so the
+  hash stream is byte-for-byte identical to Phase 10 (`dedbaf5a`): tavern returns
+  `0x8C76EB3C5DA2BEB8` (3,153 bytes) and population returns `0x499B2D62A49840B5` (23,419 bytes)
+  across two invocations each on Windows/mingw (`dist\granadad-twin-gate.exe`) and in the
+  Linux/GCC 12 Docker gate (`granadad-twin-run-gate-tavern`, `granadad-twin-run-gate-population`).
+- **Active-state sensitivity & determinism:** `native/tests/test_spells_phase11.cpp` proves both
+  sides directly:
+  1. `"Conditional hash folds keep uncast baselines inert and fold active Phase 11 state (R4/B5)"`
+     proves each conditional tag (`"HLD1"`, `"SP11"`, `"WM11"`, `"WL11"`) leaves the uncast hash
+     untouched and strictly moves the hash the moment any bolt, light hold, morale hold, or street
+     light luminance is active.
+  2. `"Twin Session runs with active Light, Heal, Bolt, Calm, Frenzy, codec round-trip, and 3D sceneHash match bit-for-bit"`
+     proves active spellcasting, bolt flight, Gull/street morale, `SP v1`/`WM v1` persistence, and
+     3D `SceneRig::sceneHash` are deterministic across two independent `Session` instances in the
+     same process.
+
+Both toolchains verified green on `native/` digest
+`4bdd3840dfe072c82567dd8e98ea65e81bb7d9035231ec67292e8538a83aa612` (`427` files, `113/113` Linux
+ctest / `1,616` cases; `verify-windows.ps1` PASS: `71/71` content tests, `1,534/1,534` Windows
+sim tests / `20,788,703` assertions, cross-toolchain `content-fingerprint` and `world-hash`
+reports byte-for-byte identical). Final clean-HEAD `GATE-STAMP.txt` is recorded in the Phase 11 PR.
