@@ -299,7 +299,7 @@ No intent UI is added. The verbs carry it:
 |---|---|---|
 | NPC at 0 hp | Downed; +1 hp/s; stands at quarter (shipped) | **Dead** (§4.4) — except a `crowned` Evictor blow, which downs |
 | Player floor | `kPlayerBrawlFloor = 1`; `applyDefeat` → nemesis promotion, coin, quay revive (shipped) | **floor removed**; 0 hp → death (§4.5) routed through the same `applyDefeat` |
-| Spell vitality floor | 1 (shipped `kVitalityFloor`) | **removed** — a killing link kills |
+| Spell vitality floor | 1 (shipped `kVitalityFloor`) | **holds** -- no link kills, bolts included (MAGIC-CANON.md :133, :207; DECISIONS.md Phase 11 row). Steel kills, a Source link floors at 1 hp |
 | The Watch | not their business (house handles brawls) | **their business** (§4.4 murder law) |
 
 ### 4.4 Death — everyone can die, costed honestly (VETO 2)
