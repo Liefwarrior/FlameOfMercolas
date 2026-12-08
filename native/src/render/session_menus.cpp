@@ -738,6 +738,14 @@ void Session::selectQuickSlot(int slot) {
     say("SLOT " + std::to_string(slot + 1) + " - EMPTY. THE GRIMOIRE BINDS.");
 }
 
+void Session::cycleQuick(int delta) {
+    const int step = delta < 0 ? -1 : 1;
+    const int next = ((quickSlot_ + step) % sim::Tavern::kQuickSlotCount +
+                      sim::Tavern::kQuickSlotCount) %
+                     sim::Tavern::kQuickSlotCount;
+    selectQuickSlot(next);
+}
+
 void Session::showQuickBar() {
     // A couple of seconds past the last touch -- the strip is up exactly
     // while the wheel or the number row is being used. The countdown's own

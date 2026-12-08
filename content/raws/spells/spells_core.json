@@ -1,0 +1,74 @@
+{
+  "id": "spells_core",
+  "notes": [
+    "PHASE 11 (OBLIVION-PLAN section 8.5): core playable spell kit appended after content/raws/spells/spells.json (which is never edited).",
+    "Adds the three additive effect/delivery extensions -- LIGHT, MORALE (flat binary +1 Calm / -1 Frenzy, no mid-hold decay), and BOLT (fixed-point ranged projectile paying the canon unbridged cost wall RESIST_UNBRIDGED + range * RESIST_PER_TILE).",
+    "The structural vitality floor (kVitalityFloor = 1, MAGIC-CANON.md L516/L567) holds on every crafting including BOLT. No Flame of Mercolas row anywhere (MAGIC-CANON.md section 5.5)."
+  ],
+  "spells": [
+    {
+      "id": "lantern_wisp",
+      "displayName": "Lantern Wisp",
+      "skill": "linkcraft",
+      "minLevel": 0,
+      "baseResist": 0,
+      "cooldownTicks": 300,
+      "target": "SELF",
+      "range": 0,
+      "areaRadius": 0,
+      "components": [
+        { "effect": "LIGHT", "mode": "WHILE_ACTIVE", "magnitude": 3, "durationTicks": 600 }
+      ],
+      "canonAnchor": "Heat, light and force are interchangeable forms of energy (WorldBible §3.1 Thectrochanics); crafters flare light from a held transfer (L567)",
+      "provenance": "Phase 11 core Light crafting. Writes a live SimLight (luminance 17) into Tavern::simLights() and pushes playerLightLuminance into WardPopulation so the light changes both Gull notice and street sight, alongside a smooth sub-tile 3D point light."
+    },
+    {
+      "id": "spark_bolt",
+      "displayName": "Spark Bolt",
+      "skill": "linkcraft",
+      "minLevel": 3,
+      "baseResist": 0,
+      "cooldownTicks": 360,
+      "target": "BOLT",
+      "range": 6,
+      "areaRadius": 0,
+      "components": [
+        { "effect": "VITALITY", "mode": "INSTANT", "magnitude": -4 }
+      ],
+      "canonAnchor": "'too much energy hurts... you're applying it to a small part of his body' (L449); throwing an unbridged impulse past arm-or-blade reach pays distance bleed (L454) and the unbridged link wall (L459)",
+      "provenance": "Phase 11 ranged Bolt crafting. Priced with RESIST_UNBRIDGED (20) plus 4 per tile of range like any unbridged link. Spawns a fixed-point Q8 SpellBolt advancing each step against walls and bodies; obeys the structural kVitalityFloor (1 HP) at all combat intents."
+    },
+    {
+      "id": "still_the_blood",
+      "displayName": "Still the Blood",
+      "skill": "linkcraft",
+      "minLevel": 3,
+      "baseResist": 0,
+      "cooldownTicks": 360,
+      "target": "BOLT",
+      "range": 5,
+      "areaRadius": 0,
+      "components": [
+        { "effect": "MORALE", "mode": "WHILE_ACTIVE", "magnitude": 1, "durationTicks": 300 }
+      ],
+      "canonAnchor": "Physiology and temperament are one body's state under the Source (L98, WorldBible §3.2); projected unbridged at canon distance and unbridged link cost (L454, L459)",
+      "provenance": "Phase 11 Calm crafting (flat +1 MORALE hold, no decay). Ends active brawls and lifts street panic until expiry or until the target takes a blow."
+    },
+    {
+      "id": "stir_the_bile",
+      "displayName": "Stir the Bile",
+      "skill": "linkcraft",
+      "minLevel": 3,
+      "baseResist": 0,
+      "cooldownTicks": 360,
+      "target": "BOLT",
+      "range": 5,
+      "areaRadius": 0,
+      "components": [
+        { "effect": "MORALE", "mode": "WHILE_ACTIVE", "magnitude": -1, "durationTicks": 300 }
+      ],
+      "canonAnchor": "Still the Blood with the sign reversed: signed axes express opposition without separate systems (MAGIC-CANON.md §2); projected unbridged at canon cost (L454, L459)",
+      "provenance": "Phase 11 Frenzy crafting (flat -1 MORALE hold, no decay). Drives the struck body into immediate brawl aggression, suppresses rout, and counts as a hostile witnessed act."
+    }
+  ]
+}

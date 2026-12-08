@@ -62,9 +62,15 @@ struct Spell {
 /// would be this file inventing a curriculum.
 class Spellbook {
 public:
-    /// Reads content/raws/spells/spells.json under `contentDir`. Never throws:
-    /// a missing or malformed file yields an empty book, and `loaded()` says so.
+    /// Reads content/raws/spells/spells.json and optional spells_core.json
+    /// under `contentDir`. Never throws: a missing or malformed file yields an
+    /// empty book, and `loaded()` says so.
     [[nodiscard]] static Spellbook load(const std::filesystem::path& contentDir);
+    /// Reads a single spell JSON file (e.g. spells.json alone for strict base checks).
+    [[nodiscard]] static Spellbook loadFile(const std::filesystem::path& path);
+    /// Appends rows from an additional spell JSON document without overwriting
+    /// any spell id already loaded.
+    void appendJson(std::string_view json);
 
     [[nodiscard]] bool loaded() const noexcept { return loaded_; }
     [[nodiscard]] const std::vector<Spell>& spells() const noexcept { return spells_; }
@@ -85,5 +91,7 @@ private:
 
 /// content/raws/spells/spells.json.
 [[nodiscard]] std::filesystem::path spellRawsPath(const std::filesystem::path& contentDir);
+/// Phase 11: content/raws/spells/spells_core.json (additive, optional).
+[[nodiscard]] std::filesystem::path spellCoreRawsPath(const std::filesystem::path& contentDir);
 
 }  // namespace granadad::sim

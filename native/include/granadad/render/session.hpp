@@ -182,6 +182,11 @@ struct SessionConfig {
     /// them, and a fighter or the body on the swing's ray is always drawn.
     /// `--gear=` sets it; nothing else does.
     bool clearStage = false;
+    /// PHASE 11. Grants the starter bare-hand Heal crafting (`knit_the_skin`)
+    /// at session boot. OFF by default (keeping headless unit tests like
+    /// test_grimoire.cpp starting with an empty grimoire) and ON for a real
+    /// new game in client/main.cpp.
+    bool grantStarterSpells = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -1781,7 +1786,27 @@ public:
     /// so out loud rather than letting the key read as broken. There is still
     /// no item model: a slot holds a spell id and nothing else.
     void selectQuickSlot(int slot);
+    void cycleQuick(int delta);
     [[nodiscard]] int quickSlot() const noexcept { return quickSlot_; }
+    /// Resyncs the skill-rise toast watcher to the current sim skill levels
+    /// without queuing a toast (used by scripted setup after staging a level).
+    void syncSkillWatch();
+
+    /// Phase 11: transient render-only impact burst mote spawned when a SpellBolt
+    /// lands on a wall or actor. Derived purely from Tavern::takeBoltImpacts().
+    struct ImpactMote {
+        std::int32_t xQ8 = 0;
+        std::int32_t yQ8 = 0;
+        std::int32_t band = 0;
+        sim::EffectKind effect = sim::EffectKind::Vitality;
+        std::int32_t magnitude = 0;
+        std::int32_t stepsLeft = 0;
+        std::int32_t totalSteps = 18;
+    };
+    static constexpr std::int32_t kImpactMoteSteps = 18;
+    [[nodiscard]] const std::vector<ImpactMote>& impactMotes() const noexcept {
+        return impactMotes_;
+    }
     /// Keeps the bottom-centre quick bar strip on screen for a couple of
     /// seconds -- called by selectQuickSlot itself (every digit, wheel and
     /// D-pad step lands there), so the strip is up exactly while it is being
@@ -2961,6 +2986,8 @@ private:
     int optionPage_ = 0;
     bool awaitingKey_ = false;
     int quickSlot_ = 0;
+    /// Phase 11: render-only fading bolt impact flashes (stepped in Session::step).
+    std::vector<ImpactMote> impactMotes_;
     /// The pause menu: whether it is up, which row the cursor is on, whether
     /// QUIT is one press from happening, and whether it has landed. The last
     /// two are separate on purpose -- see quitArmed()/quitRequested().
@@ -4230,6 +4257,11 @@ struct SmokeRunConfig {
     /// whole round trip (six).
     std::string shopEnd = "sold";
 
+    /// PHASE 11 (--spell[=MODE]), VERIFICATION ONLY: exercises the five core
+    /// simple spells (`light`, `heal`, `bolt`, `calm`, `frenzy`, or `all`).
+    bool spell = false;
+    std::string spellMode = "all";
+
     /// THE TONE DIAL (2026-10-09), VERIFICATION ONLY: once a conversation is
     /// open (--street, --talk), press its TONE row until the register reads
     /// this ("polite", "normal", "blunt"), the way a player would. One beat.
@@ -4445,6 +4477,23 @@ struct ShopLineResult {
     std::int32_t haggleOffer = 0;
 };
 
+/// PHASE 11. What a `--spell` run actually did: light luminance jump, heal
+/// trickle HP gain, bolt mid-flight/hit, calm brawl clear, frenzy brawl trigger.
+struct SpellLineResult {
+    std::string mode;
+    bool modeValid = true;
+    bool lightCast = false;
+    std::int32_t lightBefore = 0;
+    std::int32_t lightAfter = 0;
+    bool healCast = false;
+    std::int32_t hpBefore = 0;
+    std::int32_t hpAfter = 0;
+    bool boltMidFlight = false;
+    bool boltHit = false;
+    bool calmCleared = false;
+    bool frenzyBrawled = false;
+};
+
 /// TIME-AND-TENURE BUILD. What a `--petition` run actually did, so a case can
 /// assert the arc -- found somebody on the ground, opened, read, petitioned,
 /// and what the roll now says -- rather than reading pixels.
@@ -4625,6 +4674,8 @@ struct SmokeRunResult {
     RadiantLineResult radiantResult;
     /// SHOPS: what a --shop run did.
     ShopLineResult shopResult;
+    /// PHASE 11: what a --spell run did.
+    SpellLineResult spellResult;
     /// DISTRICT PHASE D: what a --threshold run walked and whether the plate
     /// actually fired, printed in the summary for the identical reason. A
     /// screenshot of a plate that is not there looks exactly like a screenshot
@@ -4762,6 +4813,8 @@ StreetLineResult runStreetAssault(Session& session, const std::string& where);
 /// SHOPS (2026-10-09). Plays the shop line -- see SmokeRunConfig::shop.
 /// Exposed for runStreetLine's reason: a case asserts the Kit and the purses.
 ShopLineResult runShopLine(Session& session, const std::string& end);
+/// PHASE 11. Plays the simple-spell line -- see SmokeRunConfig::spell.
+SpellLineResult runSpellLine(Session& session, const std::string& mode);
 
 /// TIME-AND-TENURE BUILD. Plays the leasehold petition end to end -- see
 /// SmokeRunConfig::petition. Exposed for exactly runStreetLine's reason: the

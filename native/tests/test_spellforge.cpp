@@ -92,7 +92,7 @@ TEST_CASE("what else the forge refuses, and why each refusal is a canon argument
 TEST_CASE("the owner's eleven authored craftings all pass the rules this build enforces") {
     // The case that keeps the two honest. If the pairing table and the shipped
     // raws ever disagree, this is where it shows, and the raws win.
-    const Spellbook book = Spellbook::load(content::contentDir());
+    const Spellbook book = Spellbook::loadFile(spellRawsPath(content::contentDir()));
     REQUIRE(book.loaded());
     CHECK(book.size() == 11);
     for (const Spell& spell : book.spells()) {
@@ -134,8 +134,14 @@ TEST_CASE("distance bleeds, magnitude bleeds, and time is transfer too") {
           kResistPerTile);
 
     // L459: the unbridged link takes the gift, and it is priced like it.
+    // Phase 11 (R2): BOLT crosses open air too and pays the same cost wall.
     CHECK(spellDifficulty({small}, TargetShape::Ranged, 2, 0) -
               spellDifficulty({small}, TargetShape::Touch, 2, 0) ==
+          kResistUnbridged);
+    CHECK(spellDifficulty({small}, TargetShape::Bolt, 5, 0) ==
+          spellDifficulty({small}, TargetShape::Ranged, 5, 0));
+    CHECK(spellDifficulty({small}, TargetShape::Bolt, 5, 0) -
+              spellDifficulty({small}, TargetShape::Touch, 5, 0) ==
           kResistUnbridged);
 
     // A trickle pays for every dose it will deliver.

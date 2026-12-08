@@ -1,9 +1,12 @@
 #include "granadad/sim/spellbook.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
 #include <nlohmann/json.hpp>
+
+#include "granadad/sim/spellforge.hpp"
 
 namespace granadad::sim {
 
@@ -36,24 +39,43 @@ std::filesystem::path spellRawsPath(const std::filesystem::path& contentDir) {
     return contentDir / "raws" / "spells" / "spells.json";
 }
 
-Spellbook Spellbook::load(const std::filesystem::path& contentDir) {
+std::filesystem::path spellCoreRawsPath(const std::filesystem::path& contentDir) {
+    return contentDir / "raws" / "spells" / "spells_core.json";
+}
+
+Spellbook Spellbook::loadFile(const std::filesystem::path& path) {
     Spellbook book;
-    std::ifstream file(spellRawsPath(contentDir), std::ios::binary);
+    std::ifstream file(path, std::ios::binary);
     if (!file) {
         return book;
     }
     std::ostringstream text;
     text << file.rdbuf();
+    book.appendJson(text.str());
+    return book;
+}
 
+Spellbook Spellbook::load(const std::filesystem::path& contentDir) {
+    Spellbook book = loadFile(spellRawsPath(contentDir));
+    std::ifstream core(spellCoreRawsPath(contentDir), std::ios::binary);
+    if (core) {
+        std::ostringstream text;
+        text << core.rdbuf();
+        book.appendJson(text.str());
+    }
+    return book;
+}
+
+void Spellbook::appendJson(std::string_view json) {
     // Never throws out of here: the tavern must still open when the raws are
     // missing. Same rule the lamp bake follows.
-    const nlohmann::json document = nlohmann::json::parse(text.str(), nullptr, false);
+    const nlohmann::json document = nlohmann::json::parse(json, nullptr, false);
     if (document.is_discarded() || !document.is_object()) {
-        return book;
+        return;
     }
     const auto spells = document.find("spells");
     if (spells == document.end() || !spells->is_array()) {
-        return book;
+        return;
     }
 
     for (const nlohmann::json& node : *spells) {
@@ -62,7 +84,7 @@ Spellbook Spellbook::load(const std::filesystem::path& contentDir) {
         }
         Spell spell;
         spell.id = stringOr(node, "id", "");
-        if (spell.id.empty()) {
+        if (spell.id.empty() || find(spell.id) != nullptr) {
             continue;
         }
         spell.displayName = stringOr(node, "displayName", spell.id.c_str());
@@ -88,10 +110,9 @@ Spellbook Spellbook::load(const std::filesystem::path& contentDir) {
                 spell.components.push_back(std::move(component));
             }
         }
-        book.spells_.push_back(std::move(spell));
+        spells_.push_back(std::move(spell));
     }
-    book.loaded_ = !book.spells_.empty();
-    return book;
+    loaded_ = !spells_.empty();
 }
 
 const Spell* Spellbook::find(std::string_view id) const noexcept {
@@ -111,6 +132,20 @@ std::vector<const Spell*> Spellbook::teachableAt(std::string_view skill,
             offer.push_back(&spell);
         }
     }
+    // Order by literacy tier (minLevel), then computed difficulty, then id --
+    // so additive raws files (spells_core.json) interleave cleanly with the
+    // base shelf instead of sitting behind harder same-level craftings.
+    std::sort(offer.begin(), offer.end(), [](const Spell* a, const Spell* b) {
+        if (a->minLevel != b->minLevel) {
+            return a->minLevel < b->minLevel;
+        }
+        const std::int32_t da = spellDifficulty(*a);
+        const std::int32_t db = spellDifficulty(*b);
+        if (da != db) {
+            return da < db;
+        }
+        return a->id < b->id;
+    });
     return offer;
 }
 

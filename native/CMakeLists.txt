@@ -372,6 +372,7 @@ add_library(granadad-render STATIC
     src/render/scripted/roofs_skyrun.cpp
     src/render/scripted/rung.cpp
     src/render/scripted/shop.cpp
+    src/render/scripted/spell.cpp
     src/render/scripted/smoke.cpp
     src/render/scripted/street.cpp
     src/render/scripted/threshold_petition.cpp
@@ -841,6 +842,11 @@ if(GRANADAD_BUILD_TESTS)
         # PHASE 10 -- shops_extra.json, hashed ShopLedger + day restock + SH v1
         # codec, barter/heat pricing, extended item haggle, two-column trade UI.
         tests/test_shops.cpp
+        # PHASE 11 -- Simple Spells: spells_core.json, canon BOLT cost & R1
+        # vitality floor, LIGHT (Gull + street sight), binary MORALE (Calm /
+        # Frenzy + B1 fight classification), SP v1 / WM v1 codecs, conditional
+        # baseline folds, and twin-Session determinism across sim + 3D scenes.
+        tests/test_spells_phase11.cpp
         # #82 -- THE DISTRICT MAP. Daggerfall's own travel map, scaled to one
         # district: known ground, open leads (each with a bearing and a range
         # from where the player is standing) and who among the named will

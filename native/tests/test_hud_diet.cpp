@@ -645,3 +645,57 @@ TEST_CASE("PHASE 9 ROUND 5: the health bar shows the first point lost and the la
     // One point still draws a sliver; nothing draws none.
     CHECK(last.pixels() != gone.pixels());
 }
+
+TEST_CASE("PHASE 11 (N3/S6): Grimoire rows and quick-bar stay compact with all five core spells known") {
+    SessionConfig config = quietDocks(14);
+    Session session(config);
+    session.stepMany(sim::MoveInput{}, 2);
+
+    sim::Tavern& tavern = session.tavern();
+    const char* coreIds[] = {"knit_the_skin", "lantern_wisp", "spark_bolt", "still_the_blood",
+                             "stir_the_bile"};
+    for (int i = 0; i < 5; ++i) {
+        const sim::Spell* def = tavern.spellbook().find(coreIds[i]);
+        REQUIRE(def != nullptr);
+        REQUIRE(tavern.dialogue().grimoire().learn(*def));
+        REQUIRE(tavern.bindSpellToSlot(i, coreIds[i]));
+    }
+
+    // Grimoire rows must carry real per-spell wind cost + WIT-scaled cooldown
+    // and fit comfortably inside stripCard width without anchor-suffix bloat.
+    session.toggleGrimoire();
+    session.stepMany(sim::MoveInput{}, 2);
+    const std::vector<std::string> rows = session.grimoireRows();
+    REQUIRE(rows.size() == 5U);
+    bool sawHigherWind = false;
+    for (const std::string& row : rows) {
+        CAPTURE(row);
+        CHECK(row.size() <= 46U);
+        CHECK(row.find("NEEDS") == std::string::npos);
+        if (row.find("W14") != std::string::npos || row.find("W12") != std::string::npos) {
+            sawHigherWind = true;
+        }
+    }
+    CHECK(sawHigherWind);
+
+    // Grimoire page draws cleanly across resolutions with all five spells known.
+    for (const auto& [w, h] : {std::pair{640, 360}, std::pair{960, 540}, std::pair{1280, 720}}) {
+        Framebuffer frame(w, h);
+        frame.clear(Rgb{0.18F, 0.16F, 0.14F});
+        session.drawFrame(frame);
+        CHECK(frame.width() == w);
+    }
+
+    // Quick-bar strip draws cleanly with Spark Bolt selected (real W14 & WIT-scaled cooldown).
+    session.toggleGrimoire();
+    session.selectQuickSlot(2);  // spark_bolt
+    session.stepMany(sim::MoveInput{}, 2);
+    CHECK(session.quickBarWanted());
+    CHECK(session.spellLine().find("SPARK BOLT") != std::string::npos);
+    for (const auto& [w, h] : {std::pair{640, 360}, std::pair{960, 540}, std::pair{1280, 720}}) {
+        Framebuffer frame(w, h);
+        frame.clear(Rgb{0.18F, 0.16F, 0.14F});
+        session.drawFrame(frame);
+        CHECK(frame.width() == w);
+    }
+}
