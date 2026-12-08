@@ -966,6 +966,8 @@ void print_usage() {
         "                       sell it back across Fenner's pawn. END is\n"
         "                       wares, bought (pair with --character to see\n"
         "                       it in the Kit), pawn or sold (the default)\n"
+        "  --spell[=MODE]       VERIFICATION ONLY: Phase 11 simple-spell showcase.\n"
+        "                       MODE is light, light-before, heal, bolt, calm, frenzy or all\n"
         "  --quickbar           VERIFICATION ONLY: bind the first crafting to\n"
         "                       slot 3 through the Grimoire page, close it and\n"
         "                       press the number, so the bottom-centre strip\n"
@@ -1513,6 +1515,25 @@ void print_usage() {
         } else if (starts_with(arg, "--shop=", &value)) {
             options.smoke.shop = true;
             options.smoke.shopEnd = value;
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--spell") == 0) {
+            options.smoke.spell = true;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--spell=", &value)) {
+            const std::string_view mode(value);
+            if (mode != "light" && mode != "light-before" && mode != "heal" && mode != "bolt" &&
+                mode != "calm" && mode != "frenzy" && mode != "all") {
+                std::printf(
+                    "granadad: --spell: unknown mode '%s' "
+                    "(expected light, light-before, heal, bolt, calm, frenzy, or all)\n",
+                    value);
+                print_usage();
+                stop = true;
+                exitCode = 2;
+                return options;
+            }
+            options.smoke.spell = true;
+            options.smoke.spellMode = value;
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--radiant") == 0) {
             // VERIFICATION ONLY. See SmokeRunConfig::radiant's own header.
@@ -4499,6 +4520,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
         // note proves byte-identical. Same off-by-default-on-in-the-client
         // pattern as openingPage, one line up.
         start.courier = !options.demo;
+        // Phase 11: real new games start with the bare-hand starter Heal
+        // crafting (`knit_the_skin`) ready; --demo keeps its committed frames.
+        start.grantStarterSpells = !options.demo;
         if (!start.timeOfDayGiven) {
             start.timeOfDay = 8 * 3600;
         }
@@ -5068,12 +5092,12 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                     session.toggleWait();
                     return;
                 case render::Action::QuickNext:
-                    quickSlot = (quickSlot + 1) % 10;
-                    session.selectQuickSlot(quickSlot);
+                    session.cycleQuick(+1);
+                    quickSlot = session.quickSlot();
                     return;
                 case render::Action::QuickPrev:
-                    quickSlot = (quickSlot + 9) % 10;
-                    session.selectQuickSlot(quickSlot);
+                    session.cycleQuick(-1);
+                    quickSlot = session.quickSlot();
                     return;
                 case render::Action::Screenshot:
                     // 3D BUILD. THE SHUTTER CAPTURES THE COMPOSITED FRAME: the

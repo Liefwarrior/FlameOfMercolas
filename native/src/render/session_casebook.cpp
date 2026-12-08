@@ -484,6 +484,14 @@ std::vector<CasebookShelfRow> Session::casebookShelfRows() const {
     return rows;
 }
 
+void Session::syncSkillWatch() {
+    (void)skillRise_.diff(tavern_->dialogue().skills());
+    skillToastQueue_.clear();
+    skillToastText_.clear();
+    skillToastShowSteps_ = 0;
+    skillToastAnim_.snapTo(false);
+}
+
 void Session::stepPull() {
     // 1. THE FRONTED BOOK'S CLOSE EDGE, read before the watcher advances.
     if (caseFront_ >= 0 && caseFront_ < kCaseBookCount &&

@@ -76,6 +76,86 @@ void Session::step(const sim::MoveInput& input) {
          tavern_->loadSpeedQ8()) >>
         8));
     tavern_->stepMovement();
+    // Phase 11 (B3): keep the ward's street sight rule synced with player Light.
+    if (people_ != nullptr) {
+        people_->setPlayerLightLuminance(tavern_->playerLightLuminance());
+    }
+    // Phase 11 (N2/S4/R1): settle surviving mid-flight SpellBolts against street
+    // WardActors using lightweight bolt ids (no vector/string copy).
+    if (people_ != nullptr && !tavern_->bolts().empty()) {
+        std::vector<std::int32_t> boltIds;
+        boltIds.reserve(tavern_->bolts().size());
+        for (const sim::Tavern::SpellBolt& bolt : tavern_->bolts()) {
+            boltIds.push_back(bolt.id);
+        }
+        for (const std::int32_t boltId : boltIds) {
+            const sim::Tavern::SpellBolt* bolt = tavern_->boltById(boltId);
+            if (bolt == nullptr) {
+                continue;
+            }
+            const sim::WardActor* streetTarget = people_->boltTargetAt(
+                bolt->xQ8, bolt->yQ8, bolt->band, sim::Tavern::kBoltHitRadiusQ8);
+            if (streetTarget == nullptr) {
+                continue;
+            }
+            const std::int32_t wardId = streetTarget->id;
+            sim::Fighter sheet;
+            sheet.actorId = sim::kWardSpeakerIdBase + wardId;
+            sheet.hp = streetTarget->hp;
+            sheet.hpMax = sim::kActorHealth;
+            sheet.weapon = sim::Weapon::Fists;
+            sheet.intent = sim::Intent::Subdue;
+            const std::int32_t witnesses = people_->witnessesInSight(
+                streetTarget->x, streetTarget->y, streetTarget->band,
+                sim::kWatchSightTiles, wardId);
+            const sim::Tavern::StreetBoltOutcome outcome =
+                tavern_->resolveBoltOnStreet(boltId, sheet, wardId,
+                                             people_->identity(wardId).name, witnesses);
+            if (!outcome.resolved) {
+                continue;
+            }
+            if (outcome.damage > 0) {
+                sim::Blow blow;
+                blow.landed = true;
+                blow.damage = outcome.damage;
+                blow.downed = false;  // R1: bolts floor at kVitalityFloor and never down/kill
+                (void)people_->applyStreetBlow(wardId, outcome.hpAfter, blow, outcome.lethal);
+            }
+            if (outcome.moraleOffset != 0) {
+                people_->applyMoraleOffset(wardId, outcome.moraleOffset,
+                                           outcome.moraleDuration);
+            }
+            if (!outcome.line.empty()) {
+                say(outcome.line);
+            }
+        }
+    }
+    // Phase 11 (N2): compact fading impact motes in-place and drain new bolt impacts.
+    {
+        std::size_t write = 0;
+        for (std::size_t i = 0; i < impactMotes_.size(); ++i) {
+            if (--impactMotes_[i].stepsLeft > 0) {
+                if (write != i) {
+                    impactMotes_[write] = impactMotes_[i];
+                }
+                ++write;
+            }
+        }
+        impactMotes_.resize(write);
+    }
+    for (const sim::Tavern::BoltImpact& hit : tavern_->takeBoltImpacts()) {
+        impactMotes_.push_back(ImpactMote{hit.xQ8, hit.yQ8, hit.band, hit.effect,
+                                          hit.magnitude, kImpactMoteSteps, kImpactMoteSteps});
+        if (audio_ != nullptr) {
+            if (hit.effect == sim::EffectKind::Morale) {
+                audio_->playOneShot(audio::SoundId::UiConfirm);
+            } else if (hit.hitActor) {
+                audio_->playOneShot(audio::SoundId::PunchMedium);
+            } else {
+                audio_->playOneShot(audio::SoundId::ThudMedium);
+            }
+        }
+    }
     const std::int32_t shoveX = tavern_->takePlayerShoveX();
     const std::int32_t shoveY = tavern_->takePlayerShoveY();
     if (shoveX != 0 || shoveY != 0) {
@@ -733,6 +813,8 @@ void Session::step(const sim::MoveInput& input) {
         // the ordinary crowd, but the Watch has no jurisdiction over what
         // Watchman Cull's own separate watch already polices).
         people_->setPlayerIndoors(tavern_->playerInside());
+        // Phase 11 (B3): live player Light luminance widens street detection.
+        people_->setPlayerLightLuminance(tavern_->playerLightLuminance());
     }
 
     // One engine tick a simulated second. clockScale > 1 makes the world's

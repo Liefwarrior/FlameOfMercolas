@@ -90,6 +90,14 @@ Session::Session(const SessionConfig& config)
     // day's errands are up before anybody has taken a step.
     tavern_->attachPeople(people_);
     engine_->boot();
+    // Phase 11: grant starter bare-hand Heal crafting (`knit_the_skin`) on a
+    // real new game (SessionConfig::grantStarterSpells).
+    if (config_.grantStarterSpells) {
+        if (const sim::Spell* heal = tavern_->spellbook().find("knit_the_skin");
+            heal != nullptr) {
+            (void)tavern_->dialogue().grimoire().learn(*heal);
+        }
+    }
     // S10: AND THE CASE. The bloodletter trail is the reason to be in the
     // district at all -- see sim/casebook.hpp. The raws are a member because
     // Casebook borrows them for its whole life, and a missing casebook.json

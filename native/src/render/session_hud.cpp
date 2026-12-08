@@ -540,15 +540,29 @@ void Session::syncPanelAnim() noexcept {
     // so the strip finishes its fade with its labels still on it.
     const bool barWanted = !conversing && quickBarShowSteps_ > 0;
     if (barWanted) {
+        const std::int32_t wit =
+            tavern_->effectiveAttributes().value(sim::AttributeId::Wit);
         for (std::int32_t slot = 0; slot < sim::Tavern::kQuickSlotCount; ++slot) {
             const sim::Spell* bound = tavern_->slotSpell(slot);
             // KIT BUILD: a slot is a spell OR an item; the strip prints
             // whichever it holds by name, the same cell either way.
+            // Phase 11 (S6): show difficulty, real wind cost, and WIT-scaled
+            // cooldown (or remaining cooldown while cooling) beside bound spells.
             const sim::ItemDef* thing = tavern_->slotItem(slot);
-            quickBarNames_[static_cast<std::size_t>(slot)] =
-                bound != nullptr ? upperAscii(bound->displayName)
-                : thing != nullptr ? thing->name
-                                   : std::string();
+            if (bound != nullptr) {
+                const std::int64_t cd =
+                    tavern_->castCooldownLeft() > 0
+                        ? tavern_->castCooldownLeft()
+                        : sim::witScaledCooldown(bound->cooldownTicks, wit);
+                quickBarNames_[static_cast<std::size_t>(slot)] =
+                    upperAscii(bound->displayName) + " D" +
+                    std::to_string(sim::spellDifficulty(*bound)) + " W" +
+                    std::to_string(sim::spellWindCost(*bound)) + " " +
+                    std::to_string(cd) + "S";
+            } else {
+                quickBarNames_[static_cast<std::size_t>(slot)] =
+                    thing != nullptr ? thing->name : std::string();
+            }
         }
     }
     quickBarAnim_.setTarget(barWanted);
