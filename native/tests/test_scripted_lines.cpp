@@ -1058,3 +1058,23 @@ TEST_CASE("E does not talk to a man trading blows with you, and the crosshair of
     CHECK_FALSE(session.talking());
     CHECK(session.lastMessage() == "NOT WHILE THEY ARE SWINGING AT YOU.");
 }
+
+TEST_CASE("Phase 11 --spell scripted lines land every showcase beat and reject unknown modes") {
+    for (const char* mode : {"light-before", "light", "heal", "bolt", "calm", "frenzy", "all"}) {
+        CAPTURE(mode);
+        render::SmokeRunConfig run;
+        run.spell = true;
+        run.spellMode = mode;
+        const render::SmokeRunResult played = play(run);
+        INFO(played.summary);
+        CHECK(played.ok);
+        CHECK_FALSE(played.scriptFellShort());
+    }
+    // S2: an unknown --spell=<unknown> mode must fail loudly rather than running "all".
+    render::SmokeRunConfig bogus;
+    bogus.spell = true;
+    bogus.spellMode = "not-a-real-mode";
+    const render::SmokeRunResult rejected = play(bogus);
+    CHECK_FALSE(rejected.spellResult.modeValid);
+    CHECK(rejected.scriptFellShort());
+}
