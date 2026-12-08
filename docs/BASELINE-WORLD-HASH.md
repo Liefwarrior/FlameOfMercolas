@@ -1209,3 +1209,21 @@ cross-toolchain `content-fingerprint` and `world-hash` reports byte-for-byte ide
 runs each of `granadad-twin-gate.exe` returned `0x8C76EB3C5DA2BEB8` (`3,153` bytes, tavern) and
 `0x499B2D62A49840B5` (`23,419` bytes, population), `run A == run B`. Final clean-HEAD stamp
 recorded in `dist/GATE-STAMP.txt`.
+
+---
+
+## Phase 12b (Morrowind-style conversation page and layout) -- BOTH baselines UNMOVED (2026-12-08)
+
+```
+granadad-twin-gate --tavern --ticks 900
+COMBINED WORLD HASH: 0x8C76EB3C5DA2BEB8  (UNMOVED from Phase 10/11/12a, 3,153 bytes)
+
+granadad-twin-gate --population --population-hour 16 --ticks 7200
+COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED from Phase 10/11/12a, 23,419 bytes)
+```
+
+### Why neither baseline moved
+
+- Phase 12b is strictly render/UI and client input routing (`native/include/granadad/render/*`, `native/src/render/*`, `native/src/client/main.cpp`, `native/tests/test_dialogue_page.cpp`, `native/tests/test_hud_diet.cpp`). Zero files under `native/src/sim/`, `native/include/granadad/sim/`, or `content/` were modified.
+- `Key::PageUp` and `Key::PageDown` were appended before `Key::Count` without renumbering any existing key enum value.
+- Verified green on both Linux/GCC (`scripts\gate.ps1`) and Windows/MinGW (`scripts\verify-windows.ps1` + two runs each of `granadad-twin-gate.exe` returning `0x8C76EB3C5DA2BEB8` / `3,153` bytes and `0x499B2D62A49840B5` / `23,419` bytes, `run A == run B`, cross-toolchain reports byte-for-byte identical).
