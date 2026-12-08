@@ -191,6 +191,14 @@ if (Test-Path -LiteralPath $simExe) {
     if ($LASTEXITCODE -ne 0) { Fail "granadad-tests.exe failed on Windows (exit $LASTEXITCODE)." }
 }
 
+$lintExe = Join-Path $DistDir 'granadad-lint-dialogue.exe'
+if (Test-Path -LiteralPath $lintExe) {
+    Write-Host ''
+    Write-Host '--- 1b2. the dialogue content linter, under mingw/Windows'
+    & $lintExe $ContentDir
+    if ($LASTEXITCODE -ne 0) { Fail "granadad-lint-dialogue.exe failed on Windows (exit $LASTEXITCODE)." }
+}
+
 Write-Host ''
 Write-Host '--- 1c. the twin-run determinism gate, under mingw/Windows'
 # The gate proved determinism WITHIN the Linux process. Running it here proves

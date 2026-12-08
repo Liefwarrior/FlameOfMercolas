@@ -185,6 +185,7 @@ COPY content/raws/actors /src/content/raws/actors
 # would fail loudly on loaded() rather than proving anything about the sheets
 # themselves.
 COPY content/raws/companions /src/content/raws/companions
+COPY content/raws/dialogue /src/content/raws/dialogue
 
 # THE STANDALONE'S CONTENT, in two strokes (see granadad-pack-content).
 #
@@ -1249,6 +1250,21 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     done; \
     echo "ok: the 3D static pieces lane's cases are all registered"; \
     \
+    for f in topics.json answers_person.json answers_job.json answers_faction.json deflections.json; do \
+        test -f "/src/content/raws/dialogue/$f" \
+            || { echo "FATAL: /src/content/raws/dialogue/$f is missing from the build context."; exit 1; }; \
+    done; \
+    case "$ctest_list" in *"granadad-lint-dialogue"*) ;; *) \
+        echo "FATAL: the ctest entry granadad-lint-dialogue is not registered."; exit 1;; esac; \
+    for case in \
+        "Shipped Phase 12a dialogue catalog loads and passes linter with zero issues" \
+        "Conditional LT12 hash fold leaves zero-talk baselines unmoved and is deterministic" \
+        ; do \
+        case "$ctest_list" in *"$case"*) ;; *) \
+            echo "FATAL: the case \"$case\" is not registered."; exit 1;; esac; \
+    done; \
+    echo "ok: Phase 12a dialogue linter and test cases are registered"; \
+    \
     # ---------------------------------------------------------------------
     # AND THE SUITE RUNS IN PARALLEL, WHICH IS NOT A SUBSTITUTE FOR ANYTHING.
     # ---------------------------------------------------------------------
@@ -1588,7 +1604,8 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     for required in granadad-content-tests.exe content-fingerprint-linux-gcc.txt \
                     granadad-tests.exe granadad-twin-gate.exe world-hash-linux-gcc.txt \
                     granadad-standalone.exe granadad-twin-gate-standalone.exe \
-                    granadad-pack-content.exe granadad-base-stripped.exe; do \
+                    granadad-pack-content.exe granadad-base-stripped.exe \
+                    granadad-lint-dialogue.exe; do \
         test -f "/out/$required" \
             || { echo "FATAL: /out/$required is missing. Without it the"; \
                  echo "       cross-toolchain comparison cannot be run on Windows"; \

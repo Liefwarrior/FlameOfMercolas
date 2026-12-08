@@ -1863,6 +1863,10 @@ public:
     /// Phase 11: versioned spell-state save codec (`SP v1`, atomic decode).
     [[nodiscard]] std::vector<std::uint8_t> encodeSpellState() const;
     bool decodeSpellState(const std::uint8_t* data, std::size_t size);
+
+    /// Phase 12a: versioned learned-topics save codec (`TD v1`, atomic decode).
+    [[nodiscard]] std::vector<std::uint8_t> encodeDialogueTopics() const;
+    bool decodeDialogueTopics(const std::uint8_t* data, std::size_t size);
     /// THE SHEET EVERY RUNTIME READER ACTUALLY READS: the chargen base plus
     /// every live tuning, the per-attribute total clamped to spellforge's
     /// +/-kAttributeModifierLimit ("held to +/-2 however many rows stack" --

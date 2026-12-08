@@ -146,6 +146,12 @@ void Session::examine() {
         return got;
     };
     sim::LookResult saw = lookIn(casebook_);
+    if (saw.found && saw.lead >= 0 && casebook_.raws() != nullptr &&
+        saw.lead < static_cast<int>(casebook_.raws()->leads().size())) {
+        (void)tavern_->dialogue().learnFromLead(
+            casebook_.raws()->leads()[static_cast<std::size_t>(saw.lead)].id,
+            static_cast<std::int32_t>(elapsedSeconds()));
+    }
     // COURIER CASE. THE SECOND BOOK GETS THE IDENTICAL LOOK, asked only when
     // the first found nothing at all here -- member order is the tiebreak,
     // fixed and deterministic. The two files share exactly one site (the
