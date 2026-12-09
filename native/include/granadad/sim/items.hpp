@@ -62,6 +62,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -761,6 +762,12 @@ struct GroundItem {
 struct CorpseLoot {
     std::int32_t actorId = -1;
     std::uint32_t takenMask = 0;
+
+    // --- PHASE 14: the save codec ---
+    /// "CL" v1: the actor id and the mask. Atomic: false and untouched on
+    /// anything it does not recognise.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
 };
 
 /// The codec for a whole ground list, the Kit's shape: magic, version, then

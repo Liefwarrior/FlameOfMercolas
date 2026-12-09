@@ -40,6 +40,7 @@
 // sorted by id.
 
 #include <cstdint>
+#include <span>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -146,12 +147,9 @@ struct QuestProgress {
 
 /// What the player has started, where they are, and what the journal says.
 ///
-/// SIMULATION STATE and hashed. There is deliberately NO byte codec here, and
-/// that is a disclosure rather than an oversight: a save only needs
-/// (questId, stage, counter, flags), which the ledger codecs already show how
-/// to write, and the log lines are re-derivable from the raws given those four.
-/// Writing a second encoding for strings that are already in a content file
-/// would be inventing a format nothing reads.
+/// SIMULATION STATE and hashed. PHASE 14 gave it the byte codec it was
+/// waiting for (encodeSave/decodeSave below) -- the rows, and the log lines
+/// as written, so a save never depends on the raws keeping their words.
 class QuestJournal {
 public:
     void start(std::string_view questId);
@@ -174,6 +172,17 @@ public:
     [[nodiscard]] const std::vector<std::string>& log() const noexcept { return log_; }
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "QJ" v1: every row (ascending by quest id, as held) and the log's
+    /// own lines. The lines are stored rather than re-derived: they are what
+    /// the player read, and re-deriving them would mean trusting the raws
+    /// never changed a word.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     [[nodiscard]] const QuestProgress* rowFor(std::string_view questId) const noexcept;

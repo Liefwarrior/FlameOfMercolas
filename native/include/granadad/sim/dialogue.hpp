@@ -35,6 +35,7 @@
 // before.
 
 #include <cstdint>
+#include <span>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -817,6 +818,18 @@ public:
     Reply endForge();
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "DD" v1: the ledger, skills, haggle, standings, quest journal,
+    /// crimes (stash inside), both boards, the bench, the learned topics, the
+    /// ask log, and the conversation scalars the hash folds. SAVE ONLY WITH
+    /// THE CONVERSATION CLOSED (Tavern::canSave): an open one is written as
+    /// closed. The grimoire is NOT in here -- it travels in the Tavern's SP
+    /// image beside the equipped crafting it belongs with.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
 
 private:
     void buildTopics();

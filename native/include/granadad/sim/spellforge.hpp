@@ -42,6 +42,7 @@
 // NO FLOATS. Every magnitude, duration, range and difficulty is an integer.
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -314,6 +315,15 @@ struct ForgeBench {
     [[nodiscard]] std::string fieldValue(std::int32_t index) const;
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "FB" v1: every field of the bench. Reset by every close(), so in
+    /// practice it saves as a put-down bench -- stored whole anyway, it is
+    /// six numbers.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
 };
 
 /// The widest and longest a bench will let a composition go. Not balance for

@@ -30,6 +30,7 @@
 // vector kept sorted by actor id.
 
 #include <cstdint>
+#include <span>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -270,10 +271,8 @@ inline constexpr std::string_view kRoofSkill = "skyrunning";
 // player's own (DialogueDirector::skills()). It IS simulation state -- a
 // dagger the twin-run gate cannot see is a dagger it does not protect -- so
 // hashInto() commits it. That is a deliberate hash-STRUCTURE change, stated
-// in its own commit. There is no save frame to bump: SkillTrack has no
-// encode()/decode() pair yet (the same S3 verification gap the SocialLedger
-// header states), so the day one is written, the multiplier goes into frame
-// one.
+// in its own commit. PHASE 14 wrote the save frame (SkillTrack::encodeSave)
+// and the multiplier went into it first, as promised.
 inline constexpr std::int32_t kDaggerNeutralQ8 = 256;
 /// 0.3x, the slowest advancement the custom path may buy...
 inline constexpr std::int32_t kDaggerMinQ8 = 77;
@@ -350,6 +349,17 @@ public:
                                                   std::int32_t level) const noexcept;
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "SK" v1: the dagger, then every skill BY ID with its level and uses. An
+    /// id the raws no longer have refuses the image; a skill the image never
+    /// names comes back at level 0, 0 uses -- the decode is a pure function of
+    /// the bytes and the raws, never of what this track held before.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     [[nodiscard]] Entry* findMutable(std::string_view id) noexcept;

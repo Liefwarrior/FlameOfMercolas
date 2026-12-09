@@ -31,6 +31,8 @@
 // gate.
 
 #include <cstdint>
+#include <vector>
+#include <span>
 #include <string_view>
 
 #include "granadad/sim/barks.hpp"
@@ -142,6 +144,17 @@ public:
     HaggleOutcome walkAway();
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "HG" v1: the terms and every number on the table. A haggle is never
+    /// LIVE across a save -- the conversation it belongs to is closed first
+    /// and close() resets it -- but the terms survive reset() and the hash
+    /// folds them, so the codec carries them anyway.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     HaggleTerms terms_;

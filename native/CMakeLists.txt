@@ -232,6 +232,14 @@ add_library(granadad-sim STATIC
     # thing this library builds.
     src/sim/radiant_quest.cpp
     src/sim/shops.cpp
+    # PHASE 14 -- SAVE AND LOAD. savefile.cpp is the .granasav container (magic,
+    # format version, CRC32C-sealed tagged sections, all-or-nothing decode);
+    # save_codecs.cpp is the byte codec every hashed piece of state that had
+    # none now has; tavern_save.cpp is the Gull's, mirroring hash_into field
+    # for field. Last, because they reach into everything above.
+    src/sim/savefile.cpp
+    src/sim/save_codecs.cpp
+    src/sim/tavern_save.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -874,6 +882,15 @@ if(GRANADAD_BUILD_TESTS)
         # map on where they were met), keyboard and pad routing, every row
         # keyed on both.
         tests/test_journal_page.cpp
+        # PHASE 14 -- SAVE AND LOAD. The container: round trip, golden bytes for
+        # a one-section file, and every refusal (flipped CRC, cut short, newer
+        # format, a tag twice) -- plus every new codec's round trip, version
+        # bump and atomicity.
+        tests/test_savefile.cpp
+        # PHASE 14 -- THE PROOF. Run the Gull T ticks, save, load onto a fresh
+        # room: same hash, and the same hash for every tick after. At more
+        # than one T, one of them mid-brawl.
+        tests/test_save_tavern.cpp
         # #82 -- THE DISTRICT MAP. Daggerfall's own travel map, scaled to one
         # district: known ground, open leads (each with a bearing and a range
         # from where the player is standing) and who among the named will

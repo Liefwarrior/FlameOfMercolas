@@ -51,6 +51,8 @@
 // parameter.
 
 #include <cstdint>
+#include <vector>
+#include <span>
 #include <string_view>
 
 #include "granadad/sim/attributes.hpp"
@@ -241,6 +243,14 @@ public:
     void regen(std::int32_t fine) noexcept;
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "FT" v1: current, max, winded. Current never above max.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     /// Born full at the base-40 sheet's size, so a Tavern nobody hands a

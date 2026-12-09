@@ -47,6 +47,7 @@
 // the twin-run gate.
 
 #include <cstdint>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -183,6 +184,14 @@ public:
     [[nodiscard]] std::int32_t actNoise() const noexcept;
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "ST" v1: stance, moving, running, the fading act and its clock.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     Stance stance_ = Stance::Upright;

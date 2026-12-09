@@ -36,6 +36,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -629,6 +630,36 @@ public:
     /// poured, bouncers decide, and a fight resolves one exchange.
     void tick(const TickContext& context) override;
     void hash_into(HashSink& sink) const override;
+
+    // --- PHASE 14: the save codec -------------------------------------------
+    //
+    // "TV" v1. Mirrors hash_into field for field -- every scalar it folds, the
+    // roster, the corpses, the nemesis book, stealth and the wire, the swing
+    // and the cast clocks -- plus what it does not fold but the next tick
+    // still reads (the room's tick, playerHpMax_, the talk clock, the last
+    // lines said). The sub-systems travel as their own length-prefixed images:
+    // the kit, the shelves, the floor, the SP spell state, the sheet, the
+    // wind, and the dialogue director (social, faction, crime + stash, both
+    // boards, quests, skills, topics, the ask log).
+    //
+    // Decode ONTO a Tavern constructed fresh with the same tiles, the same
+    // world seed and the same content -- the roster, the raws and the stands
+    // are the constructor's; the image only carries what has moved. A seed or
+    // a roster that disagrees with the image is refused. Atomic: false and
+    // the room untouched on any failure.
+    //
+    // Left out on purpose (each also said at its member): boltImpacts_ (the
+    // render mailbox -- cleared, as decodeSpellState already does), the four
+    // reports lastArrest_/lastServed_/runEnd_/lastDefeat_ (read by the session
+    // the step they are raised; every fact in them is derived from state that
+    // IS stored), the borrowed roll_ and wardPeople_ (the session re-attaches
+    // them), the RegionPath scratch, and the raws.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+    /// True when the room is at a point a save may be taken: no conversation
+    /// open. A conversation is written as closed (see DialogueDirector::
+    /// encodeSave), so the session closes it -- or refuses SAVE -- first.
+    [[nodiscard]] bool canSave() const noexcept;
 
     // --- the movement clock -------------------------------------------------
 

@@ -29,6 +29,7 @@
 // NO FLOATS. Nothing in this file or its implementation may become one.
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -300,6 +301,17 @@ public:
 
     /// Folds everything that IS this actor into the sink, in a fixed order.
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "AC" v1: everything that moves -- position, route, activity, health,
+    /// kit, purse, the swing clocks and the rout. Decoded ONTO a roster actor:
+    /// the id and role in the image must be this actor's, because the name,
+    /// epithet and schedule are the roster's and are never stored.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     std::int32_t id_;

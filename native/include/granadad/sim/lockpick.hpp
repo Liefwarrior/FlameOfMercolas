@@ -47,6 +47,8 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
+#include <span>
 #include <string_view>
 
 #include "granadad/sim/world_hash.hpp"
@@ -239,6 +241,15 @@ public:
     [[nodiscard]] std::int32_t probes() const noexcept { return probes_; }
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "LP" v1: the lock, its pin depths, and every field of the attempt --
+    /// a half-picked lock resumes exactly where the wire was.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     Lock lock_;
