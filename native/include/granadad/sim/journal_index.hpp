@@ -80,6 +80,15 @@ public:
     /// the HUD font cannot draw becomes a space. A row whose text would not
     /// survive the codec (bad markers, undrawable text, too long) or whose
     /// tier is None is refused. Returns true when the row was kept.
+    ///
+    /// AT THE CAP (kJournalLogMaxRows) something has to go, in this order:
+    ///   1. the oldest row that is a REPEAT (an ask the same person already
+    ///      answered, or refused, on the same topic earlier in the log);
+    ///   2. if every kept row is a first and the new row is itself a repeat
+    ///      of one of them, the NEW row is dropped and record() returns
+    ///      false -- the first answer is the one worth keeping;
+    ///   3. if every kept row is a first and the new row is a first too, the
+    ///      oldest row goes.
     bool record(JournalLogRow row);
 
     [[nodiscard]] const std::vector<JournalLogRow>& rows() const noexcept { return rows_; }
@@ -159,8 +168,10 @@ struct JournalSaid {
 struct JournalEntry {
     JournalEntryKind kind = JournalEntryKind::Topic;
     /// Topic and place entries: the topic id. Person entries: a person
-    /// topic's id, or "@" + the upper-cased name for somebody who only ever
-    /// spoke. Lead entries: the casebook.json lead id.
+    /// topic's id, or "@" + the speaker's actor id ("@1000042") for somebody
+    /// who only ever spoke -- the id, never the name, so two people whose
+    /// names fold alike stay two entries. Lead entries: the casebook.json
+    /// lead id.
     std::string key;
     std::string title;
     /// The ASCII-folded, upper-cased title with a leading "THE " dropped --
@@ -174,7 +185,15 @@ struct JournalEntry {
     std::string topicId;
     std::int32_t learnedTurn = -1;
     std::string learnedFrom;
+    std::int32_t learnedFromId = -1;
     LearnedSource source = LearnedSource::Reply;
+
+    /// PERSON entries: the actor this person is (-1 for a person topic
+    /// nobody has spoken as yet). A person topic whose title is a speaker's
+    /// name takes that speaker's id the first time they speak -- TARRY JEK
+    /// the topic is Tarry Jek the man -- and a second speaker with the same
+    /// folded name gets an entry of their own.
+    std::int32_t personActorId = -1;
 
     /// Topic/place: every logged ask about it. Person: every logged ask of
     /// them. In log order.

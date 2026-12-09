@@ -1867,7 +1867,8 @@ public:
     /// Phase 12a: versioned learned-topics save codec (`TD v1`, atomic decode).
     [[nodiscard]] std::vector<std::uint8_t> encodeDialogueTopics() const;
     bool decodeDialogueTopics(const std::uint8_t* data, std::size_t size);
-    /// Phase 13: versioned journal ask-log save codec (`EL v1`, atomic decode).
+    /// Phase 13: the journal ask-log codec (`EL v1`, atomic decode). A codec
+    /// and its round trip only: no save path calls it yet (nor TD v1's).
     [[nodiscard]] std::vector<std::uint8_t> encodeJournalLog() const;
     bool decodeJournalLog(const std::uint8_t* data, std::size_t size);
     /// THE SHEET EVERY RUNTIME READER ACTUALLY READS: the chargen base plus

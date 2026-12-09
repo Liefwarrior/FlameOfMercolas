@@ -370,24 +370,40 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
         }
         return -1;
     };
-    const auto personEntry = [&all](std::string_view name) -> int {
-        const std::string folded = journalFold(name);
+    // PEOPLE ARE WHO THEY ARE, NOT WHAT THEY ARE CALLED: an entry is found
+    // by actor id. The name only matters once, to let a person topic with
+    // that name become the speaker's own entry.
+    const auto personEntry = [&all](std::int32_t actorId) -> int {
+        if (actorId < 0) {
+            return -1;
+        }
         for (std::size_t i = 0; i < all.size(); ++i) {
-            if (all[i].kind == JournalEntryKind::Person && journalFold(all[i].title) == folded) {
+            if (all[i].kind == JournalEntryKind::Person && all[i].personActorId == actorId) {
                 return static_cast<int>(i);
             }
         }
         return -1;
     };
-    const auto ensurePerson = [&all, &personEntry](std::string_view name) -> int {
-        const int found = personEntry(name);
+    const auto ensurePerson = [&all, &personEntry](std::int32_t actorId,
+                                                   std::string_view name) -> int {
+        const int found = personEntry(actorId);
         if (found >= 0) {
             return found;
         }
+        const std::string folded = journalFold(name);
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            JournalEntry& topic = all[i];
+            if (topic.kind == JournalEntryKind::Person && !topic.topicId.empty() &&
+                topic.personActorId < 0 && journalFold(topic.title) == folded) {
+                topic.personActorId = actorId;
+                return static_cast<int>(i);
+            }
+        }
         JournalEntry person;
         person.kind = JournalEntryKind::Person;
-        person.title = journalFold(name);
-        person.key = "@" + person.title;
+        person.title = folded;
+        person.key = "@" + std::to_string(actorId);
+        person.personActorId = actorId;
         all.push_back(std::move(person));
         return static_cast<int>(all.size()) - 1;
     };
@@ -409,6 +425,7 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
         entry.isNew = !rec.seen;
         entry.learnedTurn = rec.learnedTurn;
         entry.learnedFrom = rec.learnedFromName;
+        entry.learnedFromId = rec.learnedFromId;
         entry.source = rec.source;
         // A topic goes back to whoever taught it until somebody answers it;
         // a person goes back to the person or to nobody.
@@ -424,7 +441,7 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
     // person's entry and the topic's. A person topic whose title is their
     // name is the same entry (TARRY JEK the topic is Tarry Jek the man).
     for (const JournalLogRow& row : log.rows()) {
-        if (row.speakerName.empty()) {
+        if (row.speakerName.empty() || row.actorId < 0) {
             continue;
         }
         const DialogueTopicDef* def = catalog.find(row.topicId);
@@ -437,7 +454,7 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
         said.deflected = row.deflected();
         said.parsed = parseTopicMarkers(row.text, &catalog);
 
-        const int person = ensurePerson(row.speakerName);
+        const int person = ensurePerson(row.actorId, row.speakerName);
         JournalEntry& who = all[static_cast<std::size_t>(person)];
         who.said.push_back(said);
         who.talkActorId = row.actorId;
@@ -459,12 +476,12 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
             }
         }
     }
-    // Whoever taught a topic is in the book even with no logged ask (a save
-    // from before the log existed has only LearnedTopics to go on).
+    // Whoever taught a topic is in the book even with no logged ask (topics
+    // learned before the log existed have only LearnedTopics to go on).
     for (const LearnedTopicRecord& rec : learned.entries()) {
         if (rec.source == LearnedSource::Reply && rec.learnedFromId >= 0 &&
             !rec.learnedFromName.empty() && catalog.find(rec.topicId) != nullptr) {
-            const int person = ensurePerson(rec.learnedFromName);
+            const int person = ensurePerson(rec.learnedFromId, rec.learnedFromName);
             JournalEntry& who = all[static_cast<std::size_t>(person)];
             if (who.talkActorId < 0) {
                 who.talkActorId = rec.learnedFromId;
@@ -507,12 +524,11 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
         }
         links.push_back(JournalLink{target.kind, target.key, target.title, refused});
     };
-    // Did everything `name` said about `topicId` amount to a refusal?
-    const auto onlyRefused = [&log](std::string_view name, std::string_view topicId) {
-        const std::string folded = journalFold(name);
+    // Did everything `actorId` said about `topicId` amount to a refusal?
+    const auto onlyRefused = [&log](std::int32_t actorId, std::string_view topicId) {
         bool any = false;
         for (const JournalLogRow& row : log.rows()) {
-            if (row.topicId == topicId && journalFold(row.speakerName) == folded) {
+            if (row.topicId == topicId && row.actorId == actorId) {
                 if (!row.deflected()) {
                     return false;
                 }
@@ -545,12 +561,12 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
                             addLink(i, topicEntry(span.topicId), false);
                         }
                     }
-                    addLink(i, personEntry(said.speakerName),
-                            onlyRefused(said.speakerName, snapshot.topicId));
+                    addLink(i, personEntry(said.actorId),
+                            onlyRefused(said.actorId, snapshot.topicId));
                 }
             }
-            if (snapshot.source == LearnedSource::Reply && !snapshot.learnedFrom.empty()) {
-                addLink(i, personEntry(snapshot.learnedFrom), false);
+            if (snapshot.source == LearnedSource::Reply) {
+                addLink(i, personEntry(snapshot.learnedFromId), false);
             }
         }
         if (snapshot.kind == JournalEntryKind::Person) {
@@ -559,10 +575,10 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
                 if (said.topicId == snapshot.topicId) {
                     continue;  // a person topic asked of somebody else
                 }
-                if (journalFold(said.speakerName) != journalFold(snapshot.title)) {
+                if (said.actorId != snapshot.personActorId) {
                     continue;
                 }
-                const bool no = onlyRefused(said.speakerName, said.topicId);
+                const bool no = onlyRefused(said.actorId, said.topicId);
                 addLink(i, topicEntry(said.topicId), no);
                 if (no && std::find(refused.begin(), refused.end(), said.topicTitle) ==
                               refused.end()) {
@@ -570,8 +586,8 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
                 }
             }
             for (const LearnedTopicRecord& rec : learned.entries()) {
-                if (rec.source == LearnedSource::Reply &&
-                    journalFold(rec.learnedFromName) == journalFold(snapshot.title)) {
+                if (rec.source == LearnedSource::Reply && snapshot.personActorId >= 0 &&
+                    rec.learnedFromId == snapshot.personActorId) {
                     addLink(i, topicEntry(rec.topicId), false);
                 }
             }
