@@ -16,6 +16,7 @@
 #include "granadad/content/ascii.hpp"
 #include "granadad/content/content_dir.hpp"
 #include "granadad/content/coords.hpp"
+#include "granadad/content/crc32c.hpp"
 #include "granadad/content/lanes.hpp"
 #include "granadad/content/world.hpp"
 #include "granadad/content/world_reader.hpp"
@@ -966,7 +967,7 @@ public:
         {
             sim::SaveSection clock;
             clock.tag = sim::saveTag("CLOK");
-            clock.version = 1;
+            clock.version = kGateSectionVersion;
             sb::putI64(clock.bytes, engine_->current_tick());
             sections.push_back(std::move(clock));
         }
@@ -974,7 +975,7 @@ public:
             const sim::SimulationSystem& system = engine_->system_at(i);
             sim::SaveSection one;
             one.tag = sim::saveTag(system.id().section_id());
-            one.version = 1;
+            one.version = kGateSectionVersion;
             encode_system(system, one.bytes);
             sections.push_back(std::move(one));
         }
@@ -1000,6 +1001,16 @@ public:
         const sim::SaveSection* clock = file.find("CLOK");
         if (clock == nullptr) {
             return "no clock section";
+        }
+        // EVERY SECTION'S VERSION BYTE IS READ, the clock's included: a
+        // layout this build didn't write is refused by name, never decoded
+        // in this build's terms.
+        for (const sim::SaveSection& one : file.sections) {
+            if (one.version != kGateSectionVersion) {
+                return "section " + std::string(one.tag.data(), one.tag.size()) + " is version " +
+                       dec(static_cast<std::uint64_t>(one.version)) + ", this build reads " +
+                       dec(static_cast<std::uint64_t>(kGateSectionVersion));
+            }
         }
         sb::Reader r(clock->bytes);
         const std::int64_t tick = r.i64();
@@ -1221,6 +1232,7 @@ SaveLoadRun run_workload_through_save(const WorkloadConfig& config, std::int64_t
         Workload first(config);
         first.run_until(save_at);
         out.save = first.encode();
+        out.save_crc = content::crc32c(std::span<const std::uint8_t>(out.save));
         report = first.report();
     }
     // THE SECOND: a fresh engine from the same config, the bytes read in,
@@ -1237,6 +1249,11 @@ SaveLoadRun run_workload_through_save(const WorkloadConfig& config, std::int64_t
     out.result = second.finish();
     out.loaded = true;
     return out;
+}
+
+std::string load_workload_save(const WorkloadConfig& config, std::span<const std::uint8_t> bytes) {
+    Workload fresh(config);
+    return fresh.decode(bytes);
 }
 
 }  // namespace granadad::gate

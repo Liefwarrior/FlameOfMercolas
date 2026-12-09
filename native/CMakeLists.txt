@@ -1318,6 +1318,16 @@ if(GRANADAD_BUILD_TESTS)
                 COMMAND granadad-twin-gate --tavern --ward --population
                         --population-hour ${granadad_save_hour} --ticks 2400 --save-at 2000)
         endforeach()
+        # And two longer ones. The population baseline's own run -- 7200
+        # ticks from 16:00, two hours of the district -- cut in half at t=3600,
+        # so the number the baseline is taken from is also proved to survive
+        # a save. And a save that CROSSES MIDNIGHT: the Gull opens at 19:00,
+        # so t=17940 is 23:59 and the run carries on to 00:10 -- the day
+        # number rolls on the far side of the load.
+        add_test(NAME granadad-twin-run-gate-save-load-population-7200
+            COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200 --save-at 3600)
+        add_test(NAME granadad-twin-run-gate-save-load-midnight
+            COMMAND granadad-twin-gate --tavern --ward --ticks 18600 --save-at 17940)
     endif()
 endif()
 

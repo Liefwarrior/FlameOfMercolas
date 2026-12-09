@@ -14,12 +14,16 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <span>
 #include <string>
+#include <vector>
 
+#include "granadad/content/crc32c.hpp"
 #include "granadad/gate/twin_run.hpp"
 #include "granadad/gate/workload.hpp"
 #include "granadad/sim/contract.hpp"
 #include "granadad/sim/docks.hpp"
+#include "granadad/sim/savefile.hpp"
 
 using namespace granadad::gate;
 
@@ -292,4 +296,30 @@ TEST_CASE("the gate passes on the code as it stands") {
     CHECK(outcome.log.find("=== PASS ===") != std::string::npos);
     CHECK(outcome.log.find("[1/2]") != std::string::npos);
     CHECK(outcome.log.find("[2/2]") != std::string::npos);
+}
+
+TEST_CASE("the gate's save-load run: same answer, a CRC over the file it wrote, newer sections refused") {
+    const WorkloadConfig config = tiny();
+    const SaveLoadRun through = run_workload_through_save(config, 20);
+    CAPTURE(through.problem);
+    REQUIRE(through.loaded);
+    CHECK(through.result.combined_hash == run_workload(config).combined_hash);
+    CHECK(through.save_crc ==
+          granadad::content::crc32c(std::span<const std::uint8_t>(through.save)));
+    CHECK(load_workload_save(config, through.save).empty());
+
+    // Every section, the clock's included, one version up: refused by name.
+    const granadad::sim::SaveDecodeResult file = granadad::sim::decodeSaveFile(through.save);
+    REQUIRE(file.ok());
+    REQUIRE_FALSE(file.sections.empty());
+    for (std::size_t i = 0; i < file.sections.size(); ++i) {
+        std::vector<granadad::sim::SaveSection> sections = file.sections;
+        CHECK(sections[i].version == kGateSectionVersion);
+        sections[i].version = static_cast<std::uint8_t>(kGateSectionVersion + 1U);
+        const std::vector<std::uint8_t> bad =
+            granadad::sim::encodeSaveFile(file.header, sections);
+        const std::string problem = load_workload_save(config, bad);
+        CAPTURE(i);
+        CHECK(problem.find("version 2, this build reads 1") != std::string::npos);
+    }
 }

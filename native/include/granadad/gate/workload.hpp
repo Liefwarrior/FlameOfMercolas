@@ -26,6 +26,7 @@
 // own system and this one stops being the interesting part of the gate.
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -139,10 +140,24 @@ struct SaveLoadRun {
     RunResult result;
     /// The bytes that crossed the gap.
     std::vector<std::uint8_t> save;
+    /// CRC32C over every byte of `save`. Printed in the gate's log and in the
+    /// cross-toolchain report, so Linux and Windows are held to writing the
+    /// SAME file, not just to reading back what they each wrote.
+    std::uint32_t save_crc = 0;
 };
+
+/// The version byte every gate section carries, the clock's included. A save
+/// whose sections say anything else is refused by name on load.
+inline constexpr std::uint8_t kGateSectionVersion = 1;
 
 [[nodiscard]] SaveLoadRun run_workload_through_save(const WorkloadConfig& config,
                                                     std::int64_t save_at);
+
+/// A fresh workload from `config`, `bytes` read into it, nothing run. Empty
+/// on success, otherwise what refused -- the load half of the gate on its
+/// own, so a test can hand it bytes the gate never wrote.
+[[nodiscard]] std::string load_workload_save(const WorkloadConfig& config,
+                                             std::span<const std::uint8_t> bytes);
 
 /// The tag the combined hash is printed under, so a report can be grepped for
 /// it the same way the Java soak's is.

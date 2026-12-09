@@ -102,6 +102,7 @@ TwinRunOutcome twin_run(const WorkloadConfig& config) {
         outcome.log += "  run B  saved at t=" + dec(config.save_at) + " (" +
                        dec(static_cast<std::uint64_t>(through.save.size())) +
                        " bytes), loaded into a fresh engine, carried on\n";
+        outcome.log += "  save   crc32c 0x" + content::hexDigits(through.save_crc, 8) + "\n";
         if (!through.loaded) {
             outcome.log += "  LOAD REFUSED: " + through.problem + "\n";
             outcome.log += "\n=== FAIL ===\n";
