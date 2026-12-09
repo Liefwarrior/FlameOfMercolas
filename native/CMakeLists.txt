@@ -364,6 +364,7 @@ add_library(granadad-render STATIC
     src/render/session_journal.cpp
     src/render/session_save.cpp
     src/render/save_slots.cpp
+    src/render/front_page.cpp
     src/render/session_map.cpp
     src/render/session_menus.cpp
     src/render/session_movement.cpp

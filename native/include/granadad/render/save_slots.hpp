@@ -2,20 +2,32 @@
 
 // The save folder -- PHASE 14.
 //
-// Four files and nothing else: an autosave and three manual slots, in a
-// `saves/` folder beside the exe. Same precedent as the controls file
-// (granadad-controls.cfg sits next to the exe too): no installer, no profile
+// Five files and nothing else: two autosaves and three manual slots, in a
+// `saves/` folder beside the exe (resolved off the exe's own path, not the
+// working directory, so a shortcut that starts it somewhere else still finds
+// them). Same precedent as the controls file: no installer, no profile
 // folder, and a file the player can see and delete beats one they can't find.
 // `--save-dir=` moves it, which is how a capture or a test keeps its hands
 // off the real ones.
 //
-//   saves/autosave.granasav    slot 0 -- sleep and quitting write it
-//   saves/slot1.granasav       slots 1..3 -- the pause menu's SAVE writes them
+//   saves/autosave.granasav         slot 0 -- sleep and quitting write it
+//   saves/slot1.granasav            slots 1..3 -- the pause menu's SAVE
 //   saves/slot2.granasav
 //   saves/slot3.granasav
+//   saves/autosave-older.granasav   slot 4 -- the autosave before this run's
 //
-// A write goes to `<name>.tmp` first and is renamed over the real file, so a
-// crash mid-write leaves the old save standing rather than half a new one.
+// THE TWO AUTOSAVES ROTATE BY RUN, NOT BY WRITE. Every new game and every
+// load is a new run (Session's branch id); the first autosave a run makes
+// moves the autosave already there -- some OTHER run's -- into slot 4, and
+// every later one overwrites slot 0 in place. So loading an older save and
+// quitting can't eat a newer autosave, and NEW GAME never costs the last
+// game its progress: it's one row down the LOAD list.
+//
+// A write goes to `<name>.tmp`, is flushed to the disk, and only then is
+// renamed over the real file in one move the OS promises is atomic
+// (MoveFileExW with REPLACE_EXISTING and WRITE_THROUGH on Windows, rename on
+// POSIX). The live save is never deleted first: a write that fails leaves it
+// exactly as it was.
 //
 // Nothing here knows what is IN a save. It reads the header (savefile.hpp's
 // display block -- day, second, place, real time) for the list, and moves
@@ -32,14 +44,17 @@
 
 namespace granadad::render {
 
-/// Slot 0 is the autosave; 1..kManualSaveSlots are the manual ones.
+/// Slot 0 is the autosave; 1..kManualSaveSlots are the manual ones; the
+/// last is the older autosave (see the rotation above).
 inline constexpr int kAutosaveSlot = 0;
 inline constexpr int kManualSaveSlots = 3;
-inline constexpr int kSaveSlotCount = kManualSaveSlots + 1;
+inline constexpr int kOlderAutosaveSlot = kManualSaveSlots + 1;
+inline constexpr int kSaveSlotCount = kOlderAutosaveSlot + 1;
 
-/// "saves", relative -- beside the exe when the game is started from its own
-/// folder, which is how it ships. The controls file's own rule.
-[[nodiscard]] std::filesystem::path defaultSaveDir();
+/// `saves` in the folder `exeDir` names -- the exe's own folder, which the
+/// client works out (SDL_GetBasePath) and hands in. Empty `exeDir` gives the
+/// bare relative `saves`.
+[[nodiscard]] std::filesystem::path defaultSaveDir(const std::filesystem::path& exeDir = {});
 
 /// dir/autosave.granasav, dir/slot1.granasav, ...
 [[nodiscard]] std::filesystem::path saveSlotPath(const std::filesystem::path& dir, int slot);
@@ -67,11 +82,16 @@ struct SaveSlotInfo {
 /// The whole file, or false with `error` filled.
 bool readSaveBytes(const std::filesystem::path& file, std::vector<std::uint8_t>& out,
                    std::string* error);
-/// `<file>.tmp`, flushed, then renamed over `file`. Makes the folder if it
-/// has to. False with `error` filled on any failure, and the old file (if
-/// there was one) is still there.
+/// `<file>.tmp`, flushed to the disk, then moved over `file` in one atomic
+/// replace. Makes the folder if it has to. False with `error` filled on any
+/// failure, and then the old file (if there was one) is untouched -- it is
+/// never removed to make room.
 bool writeSaveAtomically(const std::filesystem::path& file, std::span<const std::uint8_t> bytes,
                          std::string* error);
+/// `from` moved over `to` in the same one atomic replace. The autosave
+/// rotation's move. False with `error` filled, both files as they were.
+bool replaceSaveFile(const std::filesystem::path& from, const std::filesystem::path& to,
+                     std::string* error);
 
 /// "2026-12-09 14:05" -- UTC, from seconds since 1970. Integer calendar
 /// arithmetic, no locale, no libc time zone: the same stamp prints the same
@@ -79,10 +99,14 @@ bool writeSaveAtomically(const std::filesystem::path& file, std::span<const std:
 [[nodiscard]] std::string realDateLabel(std::uint64_t secondsSince1970);
 /// "DAY 3 21:40" -- the header's day (already 1-based) and second of day.
 [[nodiscard]] std::string gameTimeLabel(std::int32_t day, std::int32_t secondOfDay);
-/// "AUTOSAVE" or "SLOT 2".
+/// "AUTOSAVE", "SLOT 2" or "OLDER AUTOSAVE".
 [[nodiscard]] std::string slotName(int slot);
-/// One row of the list: "SLOT 1  DAY 3 21:40  THE TARWALK  2026-12-09 14:05",
-/// "SLOT 2  EMPTY", or "SLOT 3  SAVE IS DAMAGED".
+/// One row of the list: "SLOT 1  DAY 3 21:40", "SLOT 2  EMPTY", or
+/// "SLOT 3  DAMAGED". The place and the real date are the header band's to
+/// say, once, for the row under the cursor.
 [[nodiscard]] std::string slotRowLabel(const SaveSlotInfo& info);
+/// A slot's refusal as a sentence about that slot: "AUTOSAVE IS DAMAGED",
+/// "SLOT 2 WAS SAVED BY A NEWER BUILD".
+[[nodiscard]] std::string slotProblemLine(const SaveSlotInfo& info);
 
 }  // namespace granadad::render

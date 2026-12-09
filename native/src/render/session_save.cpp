@@ -7,6 +7,8 @@
 
 #include "session_internal.hpp"
 
+#include <chrono>
+#include <cstdio>
 #include <exception>
 
 #include "granadad/sim/save_bytes.hpp"
@@ -68,11 +70,6 @@ void putBoot(std::vector<std::uint8_t>& out, const SavedBoot& boot) {
     return out;
 }
 
-[[nodiscard]] PanelOption pageFootKey(std::string key, std::string verb) {
-    return PanelOption{std::move(key), std::move(verb), "", panelInk().accent, InkRole::Dim,
-                       false};
-}
-
 /// Title rows, by index. NEW and SETTINGS keep the digits the pause menu's
 /// own SETTINGS row has (3), so BACK out of the settings page lands on it
 /// from either opener with the one returnToPause(3).
@@ -95,6 +92,23 @@ constexpr int kPauseLoadRow = 5;
 void Session::setSaveContext(std::filesystem::path dir, std::function<std::uint64_t()> wallClock) {
     saveDir_ = std::move(dir);
     wallClock_ = std::move(wallClock);
+    // A NEW RUN: a new game, or a load. Never the sim's to know or hash --
+    // it only answers "did THIS run write the autosave on disk?" for the
+    // rotation, so the machine's clocks are fine to draw it from.
+    const auto mix = [](std::uint64_t x) {
+        x += 0x9E3779B97F4A7C15ull;
+        x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ull;
+        x = (x ^ (x >> 27U)) * 0x94D049BB133111EBull;
+        return x ^ (x >> 31U);
+    };
+    const auto wall = static_cast<std::uint64_t>(
+        std::chrono::system_clock::now().time_since_epoch().count());
+    const auto steady = static_cast<std::uint64_t>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    branchId_ = mix(wall ^ mix(steady) ^ mix(reinterpret_cast<std::uintptr_t>(this)));
+    if (branchId_ == 0) {
+        branchId_ = 1;
+    }
 }
 
 std::string Session::saveRefusal() const {
@@ -139,6 +153,8 @@ void Session::encodeSessionSection(std::vector<std::uint8_t>& out) const {
     boot.startTimeOfDay = static_cast<std::int32_t>(config_.timeOfDay);
     boot.courier = config_.courier;
     putBoot(out, boot);
+    // Which run wrote it -- the autosave rotation's question (save_slots.hpp).
+    putU64(out, branchId_);
     // The errands' own flags -- what the courier and eviction machines read
     // on the next step.
     putBool(out, writServed_);
@@ -165,6 +181,15 @@ void Session::encodeSessionSection(std::vector<std::uint8_t>& out) const {
     // never would have.
     putI32(out, lastRoomHpForAlarm_);
     putI32(out, lastCorpsesForAlarm_);
+    // What the player picked to follow (the pull's arrow and the objective
+    // row): losing it on a load is a visible loss, so it's carried.
+    putU8(out, static_cast<std::uint32_t>(followedLead_.book));
+    putI32(out, followedLead_.lead);
+    // The quick bar's picked slot, and how many times the wheel's how-to has
+    // been shown -- a hint the player has already had twice doesn't come
+    // back because they loaded.
+    putI32(out, quickSlot_);
+    putI32(out, wheelHintShows_);
 }
 
 std::vector<std::uint8_t> Session::encodeSave(std::uint64_t realTimeSeconds,
@@ -247,6 +272,9 @@ bool Session::decodeSessionSection(std::span<const std::uint8_t> in) {
         boot.startTimeOfDay != config_.timeOfDay || boot.courier != config_.courier) {
         return false;
     }
+    // The run that wrote it. Not taken: a load is a new run, and its id
+    // comes with the save context (setSaveContext).
+    (void)r.u64();
     const bool writServed = r.boolean();
     const bool evictKnocked = r.boolean();
     const bool evictEverKnocked = r.boolean();
@@ -267,11 +295,19 @@ bool Session::decodeSessionSection(std::span<const std::uint8_t> in) {
     const std::int32_t stoodY = r.i32();
     const std::int32_t roomHp = r.i32();
     const std::int32_t corpses = r.i32();
+    const std::uint8_t followedBook = r.u8();
+    const std::int32_t followedLead = r.i32();
+    const std::int32_t quickSlot = r.i32();
+    const std::int32_t wheelHints = r.i32();
     if (!r.done()) {
         return false;
     }
     if (courierStage < 0 || courierStage > 2 || courierSteps < 0 ||
         landingMove > static_cast<std::uint8_t>(sim::RoofMove::Winded)) {
+        return false;
+    }
+    if (followedBook >= static_cast<std::uint8_t>(kCaseBookCount) || followedLead < -1 ||
+        quickSlot < 0 || quickSlot > 9 || wheelHints < 0) {
         return false;
     }
     for (const std::uint8_t flag : placesStood) {
@@ -297,6 +333,10 @@ bool Session::decodeSessionSection(std::span<const std::uint8_t> in) {
     placesStoodTileY_ = stoodY;
     lastRoomHpForAlarm_ = roomHp;
     lastCorpsesForAlarm_ = corpses;
+    followedLead_.book = static_cast<CaseBookId>(followedBook);
+    followedLead_.lead = followedLead;
+    quickSlot_ = quickSlot;
+    wheelHintShows_ = std::min(wheelHints, kWheelHintShows);
     return true;
 }
 
@@ -494,7 +534,8 @@ bool Session::saveToSlot(int slot, std::string* problem) {
     }
     std::string error;
     if (!writeSaveAtomically(saveSlotPath(saveDir_, slot), bytes, &error)) {
-        return fail("COULDN'T WRITE THE SAVE.");
+        std::fprintf(stderr, "granadad: save failed: %s\n", error.c_str());
+        return fail("COULDN'T WRITE THE SAVE -- " + slotName(slot) + " IS AS IT WAS.");
     }
     lastSavedTick_ = engine_->current_tick();
     return true;
@@ -504,7 +545,51 @@ bool Session::autosave() {
     if (!saveEnabled() || !saveRefusal().empty()) {
         return false;
     }
-    return saveToSlot(kAutosaveSlot, nullptr);
+    // THE ROTATION (save_slots.hpp): the autosave on disk belongs to another
+    // run -- an older game, or the save this one was loaded over -- so it
+    // steps down to OLDER AUTOSAVE before this run takes slot 0. This run's
+    // own autosave is just written over.
+    const std::filesystem::path live = saveSlotPath(saveDir_, kAutosaveSlot);
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(live, ec)) {
+        std::vector<std::uint8_t> bytes;
+        const bool ours = readSaveBytes(live, bytes, nullptr) && saveBranchOf(bytes) == branchId_;
+        if (!ours) {
+            std::string error;
+            if (!replaceSaveFile(live, saveSlotPath(saveDir_, kOlderAutosaveSlot), &error)) {
+                std::fprintf(stderr, "granadad: autosave rotation failed: %s\n", error.c_str());
+                say("AUTOSAVE FAILED -- THE LAST ONE IS SAFE.");
+                return false;
+            }
+        }
+    }
+    std::string problem;
+    if (!saveToSlot(kAutosaveSlot, &problem)) {
+        // The player hears it: an autosave that didn't happen is progress
+        // they think is safe.
+        say("AUTOSAVE FAILED -- THE LAST ONE IS SAFE.");
+        return false;
+    }
+    saveToast_ = "AUTOSAVED";
+    return true;
+}
+
+std::uint64_t Session::saveBranchOf(std::span<const std::uint8_t> bytes) {
+    const sim::SaveDecodeResult file = sim::decodeSaveFile(bytes);
+    if (!file.ok()) {
+        return 0;
+    }
+    const sim::SaveSection* sess = file.find(kSessionTag);
+    if (sess == nullptr) {
+        return 0;
+    }
+    Reader r(sess->bytes);
+    if (!r.head('S', 'N', kSessionVersion)) {
+        return 0;
+    }
+    (void)readBoot(r);
+    const std::uint64_t branch = r.u64();
+    return r.ok() ? branch : 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -542,7 +627,7 @@ void Session::openTitle(std::string note) {
 }
 
 void Session::openSaveList() {
-    const std::string why = saveRefusal();
+    const std::string why = saveEnabled() ? saveRefusal() : std::string("SAVING IS OFF THIS RUN.");
     if (!why.empty()) {
         // THE PLAIN REFUSAL: said, and printed on the card it was asked
         // from, the menu left standing.
@@ -602,6 +687,7 @@ std::vector<int> Session::slotListSlots() const {
     std::vector<int> out;
     if (pauseMode_ == PauseMode::LoadList) {
         out.push_back(kAutosaveSlot);
+        out.push_back(kOlderAutosaveSlot);
     }
     for (int slot = 1; slot <= kManualSaveSlots; ++slot) {
         out.push_back(slot);
@@ -637,6 +723,11 @@ std::vector<std::string> Session::slotListRows() const {
 }
 
 bool Session::slotRowLive(int row) const {
+    if (pauseMode_ == PauseMode::Menu) {
+        // Every menu row takes the cursor -- a dimmed SAVE included, so
+        // ENTER on it can say why.
+        return row >= 0 && row < static_cast<int>(pauseRows().size());
+    }
     if (pauseMode_ == PauseMode::Title) {
         return row != kTitleContinue || newestSaveSlot(saveSlots_) >= 0;
     }
@@ -689,12 +780,13 @@ void Session::noteLoadRefused(std::string problem) {
 }
 
 void Session::pointSavePageCursor(int row) {
-    if (!savePageOpen() || row == pauseCursor_ || !slotRowLive(row) || row < 0 ||
+    if (!frontPageOpen() || row == pauseCursor_ || !slotRowLive(row) || row < 0 ||
         row >= static_cast<int>(pauseRows().size())) {
         return;
     }
     slotArmed_ = -1;
     quitArmed_ = false;
+    pauseNote_.clear();
     pauseCursor_ = row;
 }
 
@@ -761,9 +853,12 @@ void Session::chooseSlotRow() {
         }
         refreshSaveSlots();
         say("SAVED -- " + slotName(slot) + ".");
-        // Back to the menu it came from, on the SAVE row.
+        saveToast_ = "SAVED -- " + slotName(slot);
+        // Back to the menu it came from, on the SAVE row, the answer printed
+        // where the question was asked.
         pauseMode_ = PauseMode::Menu;
         pauseCursor_ = kPauseSaveRow;
+        pauseNote_ = "SAVED -- " + slotName(slot) + ".";
         syncPanelAnim();
         return;
     }
@@ -801,52 +896,52 @@ void Session::backOutOfSavePage() {
     syncPanelAnim();
 }
 
-DialogueViewState Session::savePageView() const {
-    DialogueViewState view;
+FrontPageState Session::frontPageView() const {
+    FrontPageState view;
     const InputDevice dev = promptDevice_;
-    const bool pad = dev == InputDevice::Pad;
     view.open = true;
     view.openAmount = std::max(panelAnim_.value(), 0.0F);
-    view.phase = static_cast<float>(body_->stepCount()) / 60.0F;
-    view.confirmKey = std::string(promptConfirmKey(dev));
-    view.backKey = std::string(promptBackKey(dev));
-    view.showDigits = !pad;
-    view.replyAnchorTop = true;
-    view.keywordCursor = -1;
-    view.topics = pauseRows();
-    view.cursor = std::clamp(pauseCursor_, 0, std::max(0, static_cast<int>(view.topics.size()) - 1));
-    for (int i = 0; i < static_cast<int>(view.topics.size()); ++i) {
-        if (!slotRowLive(i)) {
-            view.dimRows.push_back(i);
-        }
-    }
+    view.showDigits = dev != InputDevice::Pad;
+    view.rows = pauseRows();
+    view.cursor = std::clamp(pauseCursor_, 0, std::max(0, static_cast<int>(view.rows.size()) - 1));
     const std::string confirm(promptConfirmKey(dev));
     const std::string back(promptBackKey(dev));
     const std::string move(promptMoveKeys(dev));
-    const auto line = [&view](std::string text) {
-        view.replyHistory.push_back(DialogueHistoryEntry{std::move(text), {}});
+    const auto findSlot = [this](int slot) -> const SaveSlotInfo* {
+        for (const SaveSlotInfo& info : saveSlots_) {
+            if (info.slot == slot) {
+                return &info;
+            }
+        }
+        return nullptr;
     };
+    // A save's own answer ("SAVED -- SLOT 2.", a refusal said out loud) is
+    // printed on the page it was asked from, in the alert ink.
+    const std::string said = messageSteps_ > 0 ? message_ : std::string();
 
     if (pauseMode_ == PauseMode::Title) {
-        view.speaker = "GRANADAD";
-        view.epithet = "THE DARKSTREETS";
-        view.bandSubject = "TITLE";
+        view.title = true;
+        view.heading = "GRANADAD";
+        view.subheading = "THE DARKSTREETS";
+        for (int i = 0; i < static_cast<int>(view.rows.size()); ++i) {
+            if (!slotRowLive(i)) {
+                view.dimRows.push_back(i);
+            }
+        }
         const int newest = newestSaveSlot(saveSlots_);
         switch (view.cursor) {
             case kTitleNew:
-                line("A NEW WIELDER, OFF THE BOAT AT DAWN.");
+                view.detail.push_back("A NEW WIELDER, OFF THE BOAT AT DAWN.");
                 break;
             case kTitleContinue:
-                if (newest < 0) {
-                    line("NOTHING SAVED YET.");
+                if (const SaveSlotInfo* info = findSlot(newest); info != nullptr) {
+                    view.detail.push_back(slotName(newest) + " -- " +
+                                          gameTimeLabel(info->header.day, info->header.secondOfDay) +
+                                          (info->header.place.empty() ? std::string()
+                                                                      : ", " + info->header.place) +
+                                          ".");
                 } else {
-                    for (const SaveSlotInfo& info : saveSlots_) {
-                        if (info.slot == newest) {
-                            line("PICK UP WHERE YOU LEFT OFF -- " + slotName(newest) + ".");
-                            line(gameTimeLabel(info.header.day, info.header.secondOfDay) + ", " +
-                                 info.header.place + ".");
-                        }
-                    }
+                    view.detail.push_back("NOTHING SAVED YET.");
                 }
                 break;
             case kTitleLoad: {
@@ -854,60 +949,99 @@ DialogueViewState Session::savePageView() const {
                 for (const SaveSlotInfo& info : saveSlots_) {
                     count += info.readable ? 1 : 0;
                 }
-                line(count == 0 ? std::string("NOTHING SAVED YET.")
-                                : std::to_string(count) + (count == 1 ? " SAVE" : " SAVES") +
-                                      " ON DISK. PICK ONE.");
+                view.detail.push_back(count == 0 ? std::string("NOTHING SAVED YET.")
+                                                 : std::to_string(count) +
+                                                       (count == 1 ? " SAVE" : " SAVES") +
+                                                       " ON DISK. PICK ONE.");
                 break;
             }
             case kTitleSettings:
-                line("KEYS, THE PAD, THE VIEW.");
+                view.detail.push_back("KEYS, THE PAD, THE VIEW.");
                 break;
             default:
-                line("BACK TO THE DESKTOP.");
+                view.detail.push_back("BACK TO THE DESKTOP.");
                 break;
         }
-        if (!titleNote_.empty()) {
-            view.alert = titleNote_;
+        // The note: a load that just refused, or -- said up front, not left
+        // for CONTINUE to skip in silence -- an autosave that won't open.
+        view.note = titleNote_;
+        if (view.note.empty()) {
+            for (const int slot : {kAutosaveSlot, kOlderAutosaveSlot}) {
+                const SaveSlotInfo* info = findSlot(slot);
+                if (info != nullptr && info->present && !info->readable) {
+                    view.note = slotProblemLine(*info) +
+                                (newest >= 0 ? " -- CONTINUE LOADS " + slotName(newest)
+                                             : std::string(" -- NOTHING ELSE TO CONTINUE"));
+                    break;
+                }
+            }
         }
-        view.footKeys = {pageFootKey(move, "MOVE"), pageFootKey(confirm, "PICK")};
+        if (view.note.empty()) {
+            view.note = said;
+        }
+        view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "PICK"}};
+        return view;
+    }
+
+    if (pauseMode_ == PauseMode::Menu) {
+        // The build stamp rides the menu's heading, where it always has.
+        view.heading = "GRANADAD";
+        view.subheading = std::string(sim::build_info().version);
+        // The clock and the place, here rather than in the corner: the
+        // header band has the top edge while the menu's up, and the pause
+        // is where a player stands still to read the hour.
+        view.detail.push_back(gameTimeLabel(tavern_->dayNumber() + 1,
+                                            static_cast<std::int32_t>(timeOfDay_)) +
+                              ", " + savePlaceLabel() + ".");
+        // SAVE dims while it would refuse; the row still takes the cursor,
+        // and ENTER on it says why.
+        if (!saveEnabled() || !saveRefusal().empty()) {
+            view.dimRows.push_back(kPauseSaveRow);
+        }
+        view.note = pauseNote_;
+        view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "PICK"},
+                     FrontPageKey{back, "BACK"}};
         return view;
     }
 
     const bool saving = pauseMode_ == PauseMode::SaveList;
-    view.speaker = saving ? "SAVE" : "LOAD";
-    view.bandSubject = saving ? "SAVE -- PICK A SLOT" : "LOAD -- PICK A SAVE";
-    const std::vector<int> slots = slotListSlots();
-    const int slot = slots.empty() ? -1 : slots[static_cast<std::size_t>(view.cursor)];
-    const SaveSlotInfo* info = nullptr;
-    for (const SaveSlotInfo& one : saveSlots_) {
-        if (one.slot == slot) {
-            info = &one;
+    view.heading = saving ? "SAVE" : "LOAD";
+    view.subheading = saving ? "PICK A SLOT" : "PICK A SAVE";
+    for (int i = 0; i < static_cast<int>(view.rows.size()); ++i) {
+        if (!slotRowLive(i)) {
+            view.dimRows.push_back(i);
         }
     }
-    view.epithet = slotName(slot);
+    const std::vector<int> slots = slotListSlots();
+    const int slot = slots.empty() ? -1 : slots[static_cast<std::size_t>(view.cursor)];
+    const SaveSlotInfo* info = findSlot(slot);
+    // The row says which slot and what time of the game; the band says the
+    // rest of it, once: where, and when it was written.
     if (info == nullptr || !info->present) {
-        line(saving ? "EMPTY. IT'S YOURS." : "EMPTY.");
+        view.detail.push_back(saving ? "EMPTY -- SAVE HERE." : "EMPTY.");
     } else if (!info->readable) {
-        line(info->problem + ".");
+        view.detail.push_back(slotProblemLine(*info) + ".");
         if (saving) {
-            line("SAVING HERE WRITES OVER IT.");
+            view.detail.push_back("SAVING HERE WRITES OVER IT.");
         }
     } else {
-        line(gameTimeLabel(info->header.day, info->header.secondOfDay) + ", " +
-             info->header.place + ".");
-        line("SAVED " + realDateLabel(info->header.realTimeSeconds) + ".");
+        if (!info->header.place.empty()) {
+            view.detail.push_back(info->header.place + ".");
+        }
+        view.detail.push_back("SAVED " + realDateLabel(info->header.realTimeSeconds) + ".");
         if (saving) {
-            line("SAVING HERE WRITES OVER IT.");
+            view.detail.push_back("SAVING HERE WRITES OVER IT.");
         }
     }
     if (!saving && listOpener_ == PauseMode::Menu && unsavedPlay()) {
-        line("WHAT YOU'VE DONE SINCE YOUR LAST SAVE GOES.");
+        view.detail.push_back("WHAT YOU'VE DONE SINCE YOUR LAST SAVE GOES.");
     }
-    if (!saveEnabled()) {
-        view.alert = "SAVING IS OFF THIS RUN.";
+    view.note = said;
+    if (view.note.empty() && !saveEnabled()) {
+        view.note = "SAVING IS OFF THIS RUN.";
     }
-    view.footKeys = {pageFootKey(move, "MOVE"), pageFootKey(confirm, saving ? "SAVE" : "LOAD"),
-                     pageFootKey(back, "BACK")};
+    view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, saving ? "SAVE" : "LOAD"},
+                 FrontPageKey{back, "BACK"}};
     return view;
 }
 

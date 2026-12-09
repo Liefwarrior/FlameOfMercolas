@@ -52,6 +52,7 @@
 #include "granadad/render/street_voice.hpp"
 #include "granadad/render/pull.hpp"
 #include "granadad/render/rung_plate.hpp"
+#include "granadad/render/front_page.hpp"
 #include "granadad/render/save_slots.hpp"
 #include "granadad/render/scene_types.hpp"
 #include "granadad/render/vertical.hpp"
@@ -1482,9 +1483,9 @@ public:
     // every key and pad press the pause menu answers -- the arrows, ENTER,
     // the digits, ESC -- reaches them through the same doors:
     // movePauseCursor, choosePause, chooseVisibleTopic and closeConversation.
-    // Unlike the pause card they draw on the conversation surface, two bands
-    // and the middle of the frame left to the street (savePageView), so the
-    // centre rule holds on all three.
+    // All four faces, the pause menu included, draw as front pages
+    // (front_page.hpp): two bands and the middle of the frame left to the
+    // street, so the centre rule holds on every one.
 
     enum class PauseMode : std::uint8_t {
         Menu = 0,
@@ -1504,12 +1505,14 @@ public:
         return pauseOpen_ &&
                (pauseMode_ == PauseMode::SaveList || pauseMode_ == PauseMode::LoadList);
     }
-    /// Any of the three -- the pages drawn by savePageView().
+    /// The title or either list -- the three faces that aren't the menu.
     [[nodiscard]] bool savePageOpen() const noexcept {
         return pauseOpen_ && pauseMode_ != PauseMode::Menu;
     }
-    /// The page, as the conversation surface draws it.
-    [[nodiscard]] DialogueViewState savePageView() const;
+    /// Any of the four faces, the menu included: what frontPageView() draws.
+    [[nodiscard]] bool frontPageOpen() const noexcept { return pauseOpen_; }
+    /// The page up, as drawFrontPage draws it.
+    [[nodiscard]] FrontPageState frontPageView() const;
     /// The pause menu's SAVE / LOAD rows' doors, by name.
     void openSaveList();
     void openLoadList();
@@ -1523,8 +1526,9 @@ public:
     /// the next session from) and a NEW chosen on the title.
     [[nodiscard]] std::optional<std::filesystem::path> takeLoadRequest();
     [[nodiscard]] bool takeNewGameRequest() noexcept;
-    /// The pointer's door: the cursor straight onto list row `row`, when
-    /// that row can be picked. A dead row leaves it where it was.
+    /// The pointer's door: the cursor straight onto row `row` of whichever
+    /// face is up, when that row can be picked. A dead row leaves it where
+    /// it was.
     void pointSavePageCursor(int row);
     /// A load that refused, said where the player asked for it: on the
     /// title's note row when the title is up, on the alert row otherwise.
@@ -2342,10 +2346,9 @@ public:
     /// composition) instead of a HUD strip, the ship note's standing item
     /// extended to the family. The card's content comes from stripCard().
     [[nodiscard]] bool stripCardOpen() const noexcept {
-        // PHASE 14: the pause page's other faces (the title, the slot lists)
-        // draw on the conversation surface instead -- savePageOpen().
-        return (pauseOpen_ && pauseMode_ == PauseMode::Menu) || waitOpen_ || optionsOpen_ ||
-               grimoireOpen_;
+        // PHASE 14: the pause menu and its other faces (the title, the slot
+        // lists) draw as front pages instead -- frontPageOpen().
+        return !pauseOpen_ && (waitOpen_ || optionsOpen_ || grimoireOpen_);
     }
     /// The composed card for whichever pause-stack page is up. Rows, cursor
     /// and digit windows keep exactly the meaning the strip gave them --
@@ -3321,6 +3324,15 @@ private:
     bool newGameRequested_ = false;
     /// The engine tick at the last save or load; unsavedPlay() compares.
     std::int64_t lastSavedTick_ = 0;
+    /// Which run this is: a new id with every save context (a new game, a
+    /// load). Written into SESS so the autosave rotation can tell its own
+    /// autosave from another run's. Never hashed.
+    std::uint64_t branchId_ = 0;
+    /// "AUTOSAVED" / "SAVED -- SLOT 2", waiting for the toast row to be free
+    /// and the front pages to be down (stepPull).
+    std::string saveToast_;
+    /// The run id a .granasav was written by, or 0.
+    [[nodiscard]] static std::uint64_t saveBranchOf(std::span<const std::uint8_t> bytes);
     /// PHASE 14 internals (session_save.cpp).
     [[nodiscard]] std::vector<std::string> titleRows() const;
     [[nodiscard]] std::vector<std::string> slotListRows() const;

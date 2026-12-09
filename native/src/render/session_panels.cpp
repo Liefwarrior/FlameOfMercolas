@@ -760,20 +760,9 @@ CreationPage Session::stripCard() const {
     std::vector<std::string> rows;
     int cursor = 0;
     int window = 0;
-    if (pauseOpen_) {
-        // THE BUILD STAMP RIDES THE PAUSE TITLE (UI-EA-SPEC sec. 2) -- the
-        // HUD's own corner is quiet now, and the one page a player opens to
-        // stand still is where a version belongs.
-        out.title = "GRANADAD " + std::string(sim::build_info().version);
-        rows = pauseRows();
-        cursor = pauseCursor_;
-        out.bodyHoldRows = static_cast<int>(rows.size());
-        // PHASE 14: a refused SAVE says why, here, on the card it was
-        // pressed on. Empty on every other frame, which draws as it did.
-        if (!pauseNote_.empty()) {
-            out.instruction = pauseNote_;
-        }
-    } else if (waitOpen_) {
+    // PHASE 14: the pause menu draws as a front page now (frontPageView), the
+    // build stamp riding its heading.
+    if (waitOpen_) {
         out.title = waitSleep_ ? "SLEEP" : "WAIT";
         // The flavour is four words (spec #38, 15 -> 4) -- or the live
         // refusal, which outranks it and is register, not chrome. Sleep keeps
@@ -862,16 +851,12 @@ CreationPage Session::stripCard() const {
     // ahead, information, not a key.
     const bool selfNumbered = waitOpen_;
     const bool digits = dev != InputDevice::Pad;
-    // Measure master width across ALL pages of the list (plus the armed QUIT
-    // wording on pause) so turning pages or arming quit never shifts width.
+    // Measure master width across ALL pages of the list so turning pages
+    // never shifts width.
     const int keyCells = (digits && !selfNumbered) ? 2 : 0;
     int maxMaster = 0;
     for (const std::string& r : rows) {
         maxMaster = std::max(maxMaster, keyCells + static_cast<int>(r.size()));
-    }
-    if (pauseOpen_) {
-        const std::string armed = "QUIT -- SURE? " + std::string(promptConfirmKey(dev));
-        maxMaster = std::max(maxMaster, keyCells + static_cast<int>(armed.size()));
     }
     out.measureMasterCells = maxMaster;
     for (int i = first; i < last; ++i) {

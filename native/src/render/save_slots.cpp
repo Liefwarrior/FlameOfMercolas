@@ -6,6 +6,22 @@
 #include <iterator>
 #include <system_error>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstdio>
+#endif
+
 namespace granadad::render {
 
 namespace {
@@ -21,11 +37,16 @@ namespace {
 
 }  // namespace
 
-std::filesystem::path defaultSaveDir() { return std::filesystem::path("saves"); }
+std::filesystem::path defaultSaveDir(const std::filesystem::path& exeDir) {
+    return exeDir.empty() ? std::filesystem::path("saves") : exeDir / "saves";
+}
 
 std::filesystem::path saveSlotPath(const std::filesystem::path& dir, int slot) {
     if (slot == kAutosaveSlot) {
         return dir / "autosave.granasav";
+    }
+    if (slot == kOlderAutosaveSlot) {
+        return dir / "autosave-older.granasav";
     }
     return dir / ("slot" + std::to_string(slot) + ".granasav");
 }
@@ -98,6 +119,90 @@ bool readSaveBytes(const std::filesystem::path& file, std::vector<std::uint8_t>&
     return true;
 }
 
+namespace {
+
+void setError(std::string* error, std::string text) {
+    if (error != nullptr) {
+        *error = std::move(text);
+    }
+}
+
+#if defined(_WIN32)
+
+/// The whole buffer into a fresh file, flushed past the OS cache.
+[[nodiscard]] bool writeFlushed(const std::filesystem::path& file,
+                                std::span<const std::uint8_t> bytes) {
+    const HANDLE handle = CreateFileW(file.wstring().c_str(), GENERIC_WRITE, 0, nullptr,
+                                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    bool ok = true;
+    std::size_t at = 0;
+    while (ok && at < bytes.size()) {
+        const std::size_t chunk = std::min<std::size_t>(bytes.size() - at, 1U << 20U);
+        DWORD wrote = 0;
+        ok = WriteFile(handle, bytes.data() + at, static_cast<DWORD>(chunk), &wrote, nullptr) != 0 &&
+             wrote == chunk;
+        at += wrote;
+    }
+    ok = ok && FlushFileBuffers(handle) != 0;
+    ok = CloseHandle(handle) != 0 && ok;
+    return ok;
+}
+
+[[nodiscard]] bool replaceInOneMove(const std::filesystem::path& from,
+                                    const std::filesystem::path& to) {
+    return MoveFileExW(from.wstring().c_str(), to.wstring().c_str(),
+                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+
+#else
+
+[[nodiscard]] bool writeFlushed(const std::filesystem::path& file,
+                                std::span<const std::uint8_t> bytes) {
+    const int fd = ::open(file.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
+        return false;
+    }
+    bool ok = true;
+    std::size_t at = 0;
+    while (ok && at < bytes.size()) {
+        const ssize_t wrote = ::write(fd, bytes.data() + at, bytes.size() - at);
+        if (wrote < 0 && errno == EINTR) {
+            continue;
+        }
+        ok = wrote > 0;
+        if (ok) {
+            at += static_cast<std::size_t>(wrote);
+        }
+    }
+    ok = ok && ::fsync(fd) == 0;
+    ok = ::close(fd) == 0 && ok;
+    return ok;
+}
+
+[[nodiscard]] bool replaceInOneMove(const std::filesystem::path& from,
+                                    const std::filesystem::path& to) {
+    if (std::rename(from.c_str(), to.c_str()) != 0) {
+        return false;
+    }
+    // And the folder's own entry, so the rename itself survives a power cut.
+    // Best effort: a filesystem that won't sync a directory still renamed.
+    const std::filesystem::path parent = to.parent_path().empty() ? std::filesystem::path(".")
+                                                                  : to.parent_path();
+    const int dir = ::open(parent.c_str(), O_RDONLY | O_CLOEXEC);
+    if (dir >= 0) {
+        (void)::fsync(dir);
+        (void)::close(dir);
+    }
+    return true;
+}
+
+#endif
+
+}  // namespace
+
 bool writeSaveAtomically(const std::filesystem::path& file, std::span<const std::uint8_t> bytes,
                          std::string* error) {
     std::error_code ec;
@@ -107,42 +212,27 @@ bool writeSaveAtomically(const std::filesystem::path& file, std::span<const std:
     }
     std::filesystem::path temp = file;
     temp += ".tmp";
-    {
-        std::ofstream output(temp, std::ios::binary | std::ios::trunc);
-        if (!output) {
-            if (error != nullptr) {
-                *error = "can't write " + temp.string();
-            }
-            return false;
-        }
-        output.write(reinterpret_cast<const char*>(bytes.data()),
-                     static_cast<std::streamsize>(bytes.size()));
-        output.flush();
-        if (!output) {
-            output.close();
-            std::filesystem::remove(temp, ec);
-            if (error != nullptr) {
-                *error = "can't write " + temp.string();
-            }
-            return false;
-        }
+    // THE NEW COPY, WHOLE AND ON THE DISK, before anything touches the live
+    // save. A write that fails here stops here.
+    if (!writeFlushed(temp, bytes)) {
+        std::filesystem::remove(temp, ec);
+        setError(error, "can't write " + temp.string());
+        return false;
     }
-    // The rename is the commit. Most libraries replace the target in one
-    // move; an older mingw one refuses when the target exists, so on a
-    // refusal the old file goes first and the rename is tried once more.
-    // The window between the two is a missing save, never a torn one -- the
-    // full new copy is sitting in .tmp the whole time.
-    std::filesystem::rename(temp, file, ec);
-    if (ec) {
-        std::error_code removed;
-        std::filesystem::remove(file, removed);
-        ec.clear();
-        std::filesystem::rename(temp, file, ec);
+    // THE COMMIT: one move that replaces the target or doesn't happen. The
+    // live save is never removed first -- if this refuses, it's untouched.
+    if (!replaceInOneMove(temp, file)) {
+        std::filesystem::remove(temp, ec);
+        setError(error, "can't move " + temp.string() + " into place");
+        return false;
     }
-    if (ec) {
-        if (error != nullptr) {
-            *error = "can't move " + temp.string() + " into place";
-        }
+    return true;
+}
+
+bool replaceSaveFile(const std::filesystem::path& from, const std::filesystem::path& to,
+                     std::string* error) {
+    if (!replaceInOneMove(from, to)) {
+        setError(error, "can't move " + from.string() + " to " + to.string());
         return false;
     }
     return true;
@@ -179,23 +269,57 @@ std::string slotName(int slot) {
     if (slot == kAutosaveSlot) {
         return "AUTOSAVE";
     }
+    if (slot == kOlderAutosaveSlot) {
+        return "OLDER AUTOSAVE";
+    }
     return "SLOT " + std::to_string(slot);
 }
 
+namespace {
+
+/// The container's refusal cut to the word a list row has room for.
+[[nodiscard]] std::string shortProblem(const std::string& problem) {
+    if (problem == "SAVED BY A NEWER BUILD") {
+        return "NEWER BUILD";
+    }
+    if (problem == "SAVE IS CUT SHORT") {
+        return "CUT SHORT";
+    }
+    if (problem == "NOT A SAVE FILE") {
+        return "NOT A SAVE";
+    }
+    if (problem == "SAVE CAN'T BE READ") {
+        return "CAN'T BE READ";
+    }
+    return "DAMAGED";
+}
+
+}  // namespace
+
 std::string slotRowLabel(const SaveSlotInfo& info) {
-    std::string out = slotName(info.slot);
+    const std::string out = slotName(info.slot);
     if (!info.present) {
         return out + "  EMPTY";
     }
     if (!info.readable) {
-        return out + "  " + info.problem;
+        return out + "  " + shortProblem(info.problem);
     }
-    out += "  " + gameTimeLabel(info.header.day, info.header.secondOfDay);
-    if (!info.header.place.empty()) {
-        out += "  " + info.header.place;
+    return out + "  " + gameTimeLabel(info.header.day, info.header.secondOfDay);
+}
+
+std::string slotProblemLine(const SaveSlotInfo& info) {
+    const std::string name = slotName(info.slot);
+    const std::string& problem = info.problem;
+    if (problem.rfind("SAVE ", 0) == 0) {
+        return name + problem.substr(4);  // "SAVE IS DAMAGED" -> "AUTOSAVE IS DAMAGED"
     }
-    out += "  " + realDateLabel(info.header.realTimeSeconds);
-    return out;
+    if (problem.rfind("SAVED ", 0) == 0) {
+        return name + " WAS " + problem;
+    }
+    if (problem == "NOT A SAVE FILE") {
+        return name + " ISN'T A SAVE FILE";
+    }
+    return name + ": " + problem;
 }
 
 }  // namespace granadad::render

@@ -1420,9 +1420,6 @@ DialogueViewState Session::dialogueView() const {
         view.page = waitPage_;
         return view;
     }
-    if (savePageOpen()) {
-        return savePageView();
-    }
     if (pauseOpen_) {
         view.open = true;
         view.speaker = "MENU";

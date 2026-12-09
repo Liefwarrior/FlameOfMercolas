@@ -14,8 +14,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -79,9 +81,11 @@ TEST_CASE("a saved session loads into a fresh one with the same hash, and the tw
         // Off the opening page, into the street, and long enough for the
         // clock to cross whole ticks and land mid-second.
         walk(a, 0, 60 * 7 + 23);
+        // The hour it's saved in is the hour named above -- the plan's claim.
+        CHECK(a.timeOfDay() / 3600 == hour);
 
         std::string refusal;
-        const std::vector<std::uint8_t> bytes = a.encodeSave(1765283100, &refusal);
+        const std::vector<std::uint8_t> bytes = a.encodeSave(1767268800, &refusal);
         CAPTURE(refusal);
         REQUIRE_FALSE(bytes.empty());
 
@@ -117,11 +121,11 @@ TEST_CASE("a saved session loads into a fresh one with the same hash, and the tw
 TEST_CASE("the save's header says where and when, in the slot list's words") {
     render::Session a(base(20));
     walk(a, 0, 120);
-    const std::vector<std::uint8_t> bytes = a.encodeSave(1765283100);
+    const std::vector<std::uint8_t> bytes = a.encodeSave(1767268800);
     REQUIRE_FALSE(bytes.empty());
     const sim::SaveDecodeResult file = sim::decodeSaveFile(bytes);
     REQUIRE(file.ok());
-    CHECK(file.header.realTimeSeconds == 1765283100U);
+    CHECK(file.header.realTimeSeconds == 1767268800U);
     CHECK(file.header.day == a.tavern().dayNumber() + 1);
     CHECK(file.header.secondOfDay == a.timeOfDay());
     CHECK(file.header.place == a.savePlaceLabel());
@@ -130,7 +134,7 @@ TEST_CASE("the save's header says where and when, in the slot list's words") {
         CAPTURE(tag);
         CHECK(file.find(tag) != nullptr);
     }
-    CHECK(render::realDateLabel(1765283100) == "2025-12-09 12:25");
+    CHECK(render::realDateLabel(1767268800) == "2026-01-01 12:00");
     CHECK(render::realDateLabel(0) == "--");
     CHECK(render::gameTimeLabel(3, 21 * 3600 + 40 * 60) == "DAY 3 21:40");
 }
@@ -230,7 +234,7 @@ TEST_CASE("the slot folder: written atomically, listed, the newest found, the au
     CHECK_FALSE(std::filesystem::exists(dir / "slot2.granasav.tmp"));
 
     std::vector<render::SaveSlotInfo> slots = render::listSaveSlots(dir);
-    REQUIRE(slots.size() == 4U);
+    REQUIRE(slots.size() == 5U);
     CHECK(slots[0].readable);
     CHECK_FALSE(slots[1].present);
     CHECK(slots[2].readable);
@@ -248,7 +252,8 @@ TEST_CASE("the slot folder: written atomically, listed, the newest found, the au
     slots = render::listSaveSlots(dir);
     CHECK(slots[3].present);
     CHECK_FALSE(slots[3].readable);
-    CHECK(render::slotRowLabel(slots[3]) == "SLOT 3  SAVE IS DAMAGED");
+    CHECK(render::slotRowLabel(slots[3]) == "SLOT 3  DAMAGED");
+    CHECK(render::slotProblemLine(slots[3]) == "SLOT 3 IS DAMAGED");
 
     // And a slot loads off the disk into a session with the same hash.
     std::unique_ptr<render::Session> loaded =
@@ -263,7 +268,7 @@ TEST_CASE("the pause menu's SAVE and LOAD: the lists, the two questions, the way
     const std::filesystem::path dir = scratch("granadad-save-pages-test");
     render::Session session(base(20));
     walk(session, 0, 60);
-    session.setSaveContext(dir, [] { return std::uint64_t{1765283100}; });
+    session.setSaveContext(dir, [] { return std::uint64_t{1767268800}; });
 
     session.togglePause();
     REQUIRE(session.pauseRows()[4] == "SAVE");
@@ -275,7 +280,8 @@ TEST_CASE("the pause menu's SAVE and LOAD: the lists, the two questions, the way
     REQUIRE(session.pauseMode() == render::Session::PauseMode::SaveList);
     REQUIRE(session.pauseRows().size() == 3U);
     CHECK(session.pauseRows()[0] == "SLOT 1  EMPTY");
-    CHECK(session.savePageView().dimRows.empty());
+    CHECK(session.frontPageView().dimRows.empty());
+    CHECK(session.frontPageView().detail == std::vector<std::string>{"EMPTY -- SAVE HERE."});
     // An empty slot just takes it, and the page goes back to the menu.
     session.chooseVisibleTopic(0);
     CHECK(session.pauseOpen());
@@ -297,25 +303,31 @@ TEST_CASE("the pause menu's SAVE and LOAD: the lists, the two questions, the way
     session.chooseVisibleTopic(0);
     CHECK(session.pauseMode() == render::Session::PauseMode::Menu);
 
-    // LOAD -> the autosave and slots 1-3, the empty ones dim and dead.
+    // LOAD -> both autosaves and slots 1-3, the empty ones dim and dead.
     walk(session, 60, 120);
     REQUIRE(session.unsavedPlay());
     session.chooseVisibleTopic(5);
     REQUIRE(session.saveListOpen());
     REQUIRE(session.pauseMode() == render::Session::PauseMode::LoadList);
-    REQUIRE(session.pauseRows().size() == 4U);
+    REQUIRE(session.pauseRows().size() == 5U);
     CHECK(session.pauseRows()[0] == "AUTOSAVE  EMPTY");
-    const render::DialogueViewState view = session.savePageView();
-    CHECK(view.dimRows == std::vector<int>{0, 2, 3});
-    CHECK(view.cursor == 1);  // on the newest save
+    CHECK(session.pauseRows()[1] == "OLDER AUTOSAVE  EMPTY");
+    const render::FrontPageState view = session.frontPageView();
+    CHECK(view.dimRows == std::vector<int>{0, 1, 3, 4});
+    CHECK(view.cursor == 2);  // on the newest save
+    // The row is the slot and the game time; the band says where and when.
+    CHECK(session.pauseRows()[2].rfind("SLOT 1  DAY ", 0) == 0);
+    REQUIRE_FALSE(view.detail.empty());
+    CHECK(view.detail[0] == render::readSaveSlot(dir, 1).header.place + ".");
+    CHECK(view.detail[1] == "SAVED 2026-01-01 12:00.");
     // A digit on an empty slot does nothing at all.
-    session.chooseVisibleTopic(2);
+    session.chooseVisibleTopic(3);
     CHECK_FALSE(session.takeLoadRequest().has_value());
     // Play that isn't saved asks first.
-    session.chooseVisibleTopic(1);
+    session.chooseVisibleTopic(2);
     CHECK_FALSE(session.takeLoadRequest().has_value());
-    CHECK(session.pauseRows()[1].find("LOSE WHAT'S UNSAVED?") != std::string::npos);
-    session.chooseVisibleTopic(1);
+    CHECK(session.pauseRows()[2].find("LOSE WHAT'S UNSAVED?") != std::string::npos);
+    session.chooseVisibleTopic(2);
     const auto request = session.takeLoadRequest();
     REQUIRE(request.has_value());
     CHECK(*request == dir / "slot1.granasav");
@@ -337,7 +349,8 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
 
     session.openTitle();
     REQUIRE(session.titleOpen());
-    REQUIRE_FALSE(session.stripCardOpen());  // the conversation surface, not the card
+    REQUIRE_FALSE(session.stripCardOpen());  // a front page, not the card
+    REQUIRE(session.frontPageOpen());
     const std::vector<std::string> rows = session.pauseRows();
     REQUIRE(rows.size() == 5U);
     CHECK(rows[0] == "NEW GAME");
@@ -345,11 +358,11 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     CHECK(rows[2] == "LOAD");
     CHECK(rows[3] == "SETTINGS");
     CHECK(rows[4] == "QUIT GRANADAD");
-    CHECK(session.savePageView().dimRows == std::vector<int>{1});
-    CHECK(session.savePageView().cursor == 0);
+    CHECK(session.frontPageView().dimRows == std::vector<int>{1});
+    CHECK(session.frontPageView().cursor == 0);
     // The cursor walks past the dead row.
     session.movePauseCursor(1);
-    CHECK(session.savePageView().cursor == 2);
+    CHECK(session.frontPageView().cursor == 2);
     // ESC does nothing to the title.
     session.closeConversation();
     CHECK(session.titleOpen());
@@ -360,7 +373,7 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     CHECK(session.optionsOpen());
     session.closeConversation();
     CHECK(session.titleOpen());
-    CHECK(session.savePageView().cursor == 3);
+    CHECK(session.frontPageView().cursor == 3);
     // NEW is a request the client acts on.
     session.chooseVisibleTopic(0);
     CHECK(session.takeNewGameRequest());
@@ -377,8 +390,8 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
         REQUIRE(other.saveToSlot(3));
     }
     session.openTitle();
-    CHECK(session.savePageView().dimRows.empty());
-    CHECK(session.savePageView().cursor == 1);
+    CHECK(session.frontPageView().dimRows.empty());
+    CHECK(session.frontPageView().cursor == 1);
     session.choosePause();
     const auto request = session.takeLoadRequest();
     REQUIRE(request.has_value());
@@ -391,3 +404,231 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     CHECK(session.quitRequested());
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("a newer build's save is refused by name -- the container and every section") {
+    const render::SessionConfig config = base(20);
+    render::Session a(config);
+    walk(a, 0, 90);
+    const std::vector<std::uint8_t> good = a.encodeSave(1);
+    REQUIRE_FALSE(good.empty());
+    std::string problem;
+
+    SUBCASE("the container's own format number") {
+        // "GRANASAV" then a little-endian u16: one past what this build writes.
+        std::vector<std::uint8_t> bad = good;
+        const std::uint32_t next = sim::kSaveFormatVersion + 1U;
+        bad[8] = static_cast<std::uint8_t>(next & 0xFFU);
+        bad[9] = static_cast<std::uint8_t>(next >> 8U);
+        CHECK(render::Session::loadSave(config, bad, &problem) == nullptr);
+        CHECK(problem == "SAVED BY A NEWER BUILD");
+    }
+    for (const char* tag : {"CLOK", "BODY", "CASE", "SESS", "TVRN", "WARD", "PEOP"}) {
+        CAPTURE(tag);
+        sim::SaveDecodeResult file = sim::decodeSaveFile(good);
+        REQUIRE(file.ok());
+        {
+            // The section's version byte, one up: refused before a byte of it
+            // is read.
+            std::vector<sim::SaveSection> sections = file.sections;
+            for (sim::SaveSection& one : sections) {
+                if (one.tag == sim::saveTag(tag)) {
+                    one.version = static_cast<std::uint8_t>(one.version + 1U);
+                }
+            }
+            const std::vector<std::uint8_t> bad = sim::encodeSaveFile(file.header, sections);
+            problem.clear();
+            CHECK(render::Session::loadSave(config, bad, &problem) == nullptr);
+            CHECK(problem == "SAVED BY A NEWER BUILD");
+        }
+        {
+            // And the codec's own head inside it ("CK", "PB", "CS", "SN" and
+            // the sim's), its version one up: never read as this build's.
+            std::vector<sim::SaveSection> sections = file.sections;
+            for (sim::SaveSection& one : sections) {
+                if (one.tag == sim::saveTag(tag)) {
+                    REQUIRE(one.bytes.size() > 3U);
+                    one.bytes[2] = static_cast<std::uint8_t>(one.bytes[2] + 1U);
+                }
+            }
+            const std::vector<std::uint8_t> bad = sim::encodeSaveFile(file.header, sections);
+            problem.clear();
+            CHECK(render::Session::loadSave(config, bad, &problem) == nullptr);
+            CHECK_FALSE(problem.empty());
+        }
+    }
+}
+
+TEST_CASE("what the player picked rides the save: the followed lead, the quick slot, the wheel hint") {
+    const render::SessionConfig config = base(20);
+    render::Session a(config);
+    walk(a, 0, 60);
+    // Follow the first lead any book will take.
+    bool followed = false;
+    for (const render::CaseBookId book :
+         {render::CaseBookId::Bloodletter, render::CaseBookId::Courier, render::CaseBookId::Eviction}) {
+        for (std::int32_t lead = 0; lead < 8 && !followed; ++lead) {
+            followed = a.followLead(book, lead);
+        }
+    }
+    a.selectQuickSlot(3);
+    REQUIRE(a.quickSlot() == 3);
+    std::string problem;
+    std::unique_ptr<render::Session> b =
+        render::Session::loadSave(config, a.encodeSave(1), &problem);
+    CAPTURE(problem);
+    REQUIRE(b != nullptr);
+    CHECK(b->quickSlot() == 3);
+    CHECK(b->followedLead().book == a.followedLead().book);
+    CHECK(b->followedLead().lead == a.followedLead().lead);
+    if (followed) {
+        CHECK(b->followedLead().chosen());
+    }
+    CHECK(b->simHash() == a.simHash());
+}
+
+TEST_CASE("a write that fails leaves the save that was there, and the player hears it") {
+    const std::filesystem::path dir = scratch("granadad-save-atomic-test");
+    render::Session session(base(20));
+    walk(session, 0, 60);
+    std::uint64_t now = 1000;
+    session.setSaveContext(dir, [&now] { return now; });
+    REQUIRE(session.saveToSlot(1));
+    std::vector<std::uint8_t> before;
+    REQUIRE(render::readSaveBytes(dir / "slot1.granasav", before, nullptr));
+
+    // Something in the way of the temp file (a folder where it goes, with a
+    // file in it so nothing tidies it off): the write can't happen.
+    std::filesystem::create_directories(dir / "slot1.granasav.tmp");
+    {
+        std::vector<std::uint8_t> one = {1};
+        REQUIRE(render::writeSaveAtomically(dir / "slot1.granasav.tmp" / "stuck", one, nullptr));
+    }
+    walk(session, 60, 60);
+    now = 2000;
+    std::string problem;
+    CHECK_FALSE(session.saveToSlot(1, &problem));
+    CHECK(problem == "COULDN'T WRITE THE SAVE -- SLOT 1 IS AS IT WAS.");
+    std::vector<std::uint8_t> after;
+    REQUIRE(render::readSaveBytes(dir / "slot1.granasav", after, nullptr));
+    CHECK(after == before);
+
+    // The same for the autosave, said out loud.
+    std::filesystem::create_directories(dir / "autosave.granasav.tmp" / "stuck");
+    CHECK_FALSE(session.autosave());
+    CHECK(session.lastMessage() == "AUTOSAVE FAILED -- THE LAST ONE IS SAFE.");
+    CHECK_FALSE(std::filesystem::exists(dir / "autosave.granasav"));
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("the autosaves rotate by run: a load or a new game never eats a newer autosave") {
+    const std::filesystem::path dir = scratch("granadad-autosave-rotation-test");
+    const render::SessionConfig config = base(20);
+
+    // RUN ONE plays a while and autosaves twice: the second writes over the
+    // first in place, nothing steps down.
+    render::Session first(config);
+    walk(first, 0, 60);
+    first.setSaveContext(dir, [] { return std::uint64_t{1000}; });
+    REQUIRE(first.saveToSlot(1));  // an older manual save to come back to
+    walk(first, 60, 600);
+    REQUIRE(first.autosave());
+    walk(first, 660, 60);
+    REQUIRE(first.autosave());
+    CHECK_FALSE(std::filesystem::exists(dir / "autosave-older.granasav"));
+    std::vector<std::uint8_t> newest;
+    REQUIRE(render::readSaveBytes(dir / "autosave.granasav", newest, nullptr));
+
+    // RUN TWO loads the OLDER manual save and autosaves (quitting, say):
+    // run one's autosave is not lost, it's one row down.
+    std::string problem;
+    std::unique_ptr<render::Session> second =
+        render::Session::loadSaveFile(config, dir / "slot1.granasav", &problem);
+    CAPTURE(problem);
+    REQUIRE(second != nullptr);
+    second->setSaveContext(dir, [] { return std::uint64_t{2000}; });
+    REQUIRE(second->autosave());
+    std::vector<std::uint8_t> older;
+    REQUIRE(render::readSaveBytes(dir / "autosave-older.granasav", older, nullptr));
+    CHECK(older == newest);
+    REQUIRE(second->autosave());  // its own again: in place
+    REQUIRE(render::readSaveBytes(dir / "autosave-older.granasav", older, nullptr));
+    CHECK(older == newest);
+
+    // And the LOAD list carries both.
+    const std::vector<render::SaveSlotInfo> slots = render::listSaveSlots(dir);
+    CHECK(slots[render::kAutosaveSlot].readable);
+    CHECK(slots[render::kOlderAutosaveSlot].readable);
+    CHECK(render::slotName(render::kOlderAutosaveSlot) == "OLDER AUTOSAVE");
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("the save says it saved, a damaged autosave says so on the title, QUIT says what it costs") {
+    const std::filesystem::path dir = scratch("granadad-save-say-test");
+    {
+        render::Session session(base(20));
+        walk(session, 0, 60);
+        session.setSaveContext(dir, [] { return std::uint64_t{1000}; });
+
+        // AUTOSAVED, in the toast row, once nothing else is up.
+        REQUIRE(session.autosave());
+        bool toasted = false;
+        for (int i = 0; i < 120 && !toasted; ++i) {
+            session.step(sim::MoveInput{});
+            toasted = session.skillToastLabel() == "AUTOSAVED";
+        }
+        CHECK(toasted);
+
+        // The manual SAVE: the answer on the menu, and the toast once it's down.
+        session.togglePause();
+        session.chooseVisibleTopic(4);
+        REQUIRE(session.saveListOpen());
+        session.chooseVisibleTopic(0);
+        REQUIRE(session.pauseMode() == render::Session::PauseMode::Menu);
+        CHECK(session.frontPageView().note == "SAVED -- SLOT 1.");
+        session.closeConversation();
+        REQUIRE_FALSE(session.pauseOpen());
+        toasted = false;
+        for (int i = 0; i < 400 && !toasted; ++i) {
+            session.step(sim::MoveInput{});
+            toasted = session.skillToastLabel() == "SAVED -- SLOT 1";
+        }
+        CHECK(toasted);
+
+        // QUIT with the autosave refused names the cost.
+        sim::Speaker someone;
+        someone.actorId = 11;
+        someone.name = "Master Venn";
+        someone.family = sim::JobFamily::Trade;
+        someone.factionId = "merchants";
+        REQUIRE(session.tavern().dialogue().open(someone, 20 * 3600));
+        REQUIRE_FALSE(session.saveRefusal().empty());
+        session.togglePause();
+        if (session.pauseOpen()) {
+            for (int i = 0; i < 6; ++i) {
+                session.movePauseCursor(1);
+            }
+            session.choosePause();
+            REQUIRE(session.quitArmed());
+            CHECK(session.pauseRows()[6].rfind("NOT SAVED -- QUIT ANYWAY? ", 0) == 0);
+            // The menu's SAVE is dimmed while it would refuse.
+            const std::vector<int> dim = session.frontPageView().dimRows;
+            CHECK(std::find(dim.begin(), dim.end(), 4) != dim.end());
+        }
+        session.tavern().dialogue().close();
+    }
+
+    // A damaged autosave is said up front on the title, with what CONTINUE
+    // loads instead.
+    {
+        std::vector<std::uint8_t> bytes;
+        REQUIRE(render::readSaveBytes(dir / "autosave.granasav", bytes, nullptr));
+        bytes[bytes.size() / 2] ^= 0xFFU;
+        REQUIRE(render::writeSaveAtomically(dir / "autosave.granasav", bytes, nullptr));
+    }
+    render::Session title(base(20));
+    title.setSaveContext(dir, [] { return std::uint64_t{3000}; });
+    title.openTitle();
+    CHECK(title.frontPageView().note == "AUTOSAVE IS DAMAGED -- CONTINUE LOADS SLOT 1");
+    std::filesystem::remove_all(dir);
+}
+

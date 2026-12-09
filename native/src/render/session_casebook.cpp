@@ -597,6 +597,17 @@ void Session::stepPull() {
             audio_->playOneShot(audio::SoundId::SkillUp);
         }
     }
+    // PHASE 14: "AUTOSAVED" / "SAVED -- SLOT 2" takes the same row, the same
+    // hold, after any skill toast already waiting, and only once the front
+    // pages are down -- a save made from the pause menu lands as it closes.
+    // No chime: a save is a receipt, not news.
+    if (skillToastShowSteps_ == 0 && skillToastQueue_.empty() && !saveToast_.empty() &&
+        !frontPageOpen() && skillToastAnim_.settled() && !rungPlateWanted() &&
+        rungPlateAnim_.settled() && !rungPlateAnim_.target() && rungPlateQueue_.empty()) {
+        skillToastText_ = std::move(saveToast_);
+        saveToast_.clear();
+        skillToastShowSteps_ = kCasePlateShowSteps;
+    }
     // 3b. THE PAGE NOTE's own countdown, the plate family's rule.
     if (pageNoteSteps_ > 0) {
         --pageNoteSteps_;

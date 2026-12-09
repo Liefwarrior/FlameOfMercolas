@@ -875,11 +875,12 @@ TEST_CASE("phase 13: the journal index, an entry and a search keep the centre cl
     }
 }
 
-TEST_CASE("phase 14: the title, the SAVE list, the LOAD list and their questions keep the centre clear") {
-    // The three new faces of the pause page draw on the conversation surface,
-    // so they keep its rule too: two bands, the middle of the frame the
-    // street's. One slot written so the lists carry a full row, an empty row
-    // and (on LOAD) the dim one; every armed question drawn as well.
+TEST_CASE("phase 14: the front pages -- menu, title, SAVE, LOAD and their questions -- keep the centre clear") {
+    // All four faces of the pause page draw as front pages: two bands, the
+    // middle of the frame the street's. One slot written so the lists carry
+    // a full row, an empty row and (on LOAD) the dim ones; every armed
+    // question drawn as well. And no row pokes out of the frame or into the
+    // band's edge line.
     const std::filesystem::path dir =
         std::filesystem::temp_directory_path() / "granadad-hud-diet-p14";
     std::filesystem::remove_all(dir);
@@ -887,27 +888,35 @@ TEST_CASE("phase 14: the title, the SAVE list, the LOAD list and their questions
     cfg.contentDir = granadad::content::contentDir();
     cfg.timeOfDay = 20 * 3600;
     Session session(cfg);
-    session.setSaveContext(dir, [] { return std::uint64_t{1765283100}; });
+    session.setSaveContext(dir, [] { return std::uint64_t{1767268800}; });
     REQUIRE(session.saveToSlot(1));
 
-    std::vector<std::pair<std::string, DialogueViewState>> views;
+    std::vector<std::pair<std::string, FrontPageState>> views;
     for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
         session.noteInputDevice(dev);
         session.togglePause();
         REQUIRE(session.pauseOpen());
+        REQUIRE(session.frontPageOpen());
+        views.emplace_back("menu", session.frontPageView());
+        for (int i = 0; i < 6; ++i) {
+            session.movePauseCursor(1);
+        }
+        session.choosePause();  // QUIT, half-pressed
+        views.emplace_back("menu-quit-armed", session.frontPageView());
+        session.closeConversation();  // disarms
         session.openSaveList();
         REQUIRE(session.saveListOpen());
-        views.emplace_back("save", session.savePageView());
+        views.emplace_back("save", session.frontPageView());
         session.chooseVisibleTopic(0);  // slot 1 is full: the question
-        views.emplace_back("save-armed", session.savePageView());
+        views.emplace_back("save-armed", session.frontPageView());
         session.closeConversation();
         session.closeConversation();
         session.openLoadList();
         REQUIRE(session.saveListOpen());
-        views.emplace_back("load", session.savePageView());
+        views.emplace_back("load", session.frontPageView());
         session.stepMany(sim::MoveInput{}, 120);  // play that isn't saved
         session.choosePause();
-        views.emplace_back("load-armed", session.savePageView());
+        views.emplace_back("load-armed", session.frontPageView());
         session.closeConversation();
         session.closeConversation();
         session.closeConversation();
@@ -919,9 +928,9 @@ TEST_CASE("phase 14: the title, the SAVE list, the LOAD list and their questions
         session.noteInputDevice(dev);
         session.openTitle();
         REQUIRE(session.titleOpen());
-        views.emplace_back("title", session.savePageView());
+        views.emplace_back("title", session.frontPageView());
         session.movePauseCursor(1);
-        views.emplace_back("title-moved", session.savePageView());
+        views.emplace_back("title-moved", session.frontPageView());
         session.closeConversation();
         REQUIRE(session.titleOpen());
     }
@@ -935,9 +944,9 @@ TEST_CASE("phase 14: the title, the SAVE list, the LOAD list and their questions
             clean.clear(ground);
             Framebuffer drawn(w, h);
             drawn.clear(ground);
-            DialogueViewState settled = view;
+            FrontPageState settled = view;
             settled.openAmount = 1.0F;
-            drawDialogue(drawn, settled);
+            drawFrontPage(drawn, settled);
             int centreDirty = 0;
             for (int y = centre.y0; y < centre.y1; ++y) {
                 for (int x = centre.x0; x < centre.x1; ++x) {
@@ -951,6 +960,24 @@ TEST_CASE("phase 14: the title, the SAVE list, the LOAD list and their questions
             CAPTURE(h);
             CAPTURE(name);
             CHECK(centreDirty == 0);
+            const FrontPageLayout layout = frontPageLayout(settled, w, h);
+            REQUIRE(layout.usable);
+            CHECK(layout.rows.size() == settled.rows.size());
+            for (const FrontPageRowRect& r : layout.rows) {
+                CAPTURE(r.index);
+                // Inside the frame, clear of the bottom band's top edge.
+                CHECK(r.x >= 0);
+                CHECK(r.x + r.w <= w);
+                CHECK(r.y > layout.bottomY);
+                CHECK(r.y + r.h <= h);
+                // Every row reachable by the pointer at its own middle.
+                CHECK(frontPageRowAt(settled, w, h, r.x + r.w / 2, r.y + r.h / 2) == r.index);
+            }
+            for (const FrontPageLine& line : layout.lines) {
+                CHECK(line.x >= 0);
+                CHECK(line.y >= 0);
+                CHECK(line.y + 6 * line.scale <= layout.topHeight);
+            }
         }
     }
 }

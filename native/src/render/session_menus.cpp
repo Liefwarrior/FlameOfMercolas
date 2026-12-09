@@ -592,7 +592,12 @@ std::vector<std::string> Session::pauseRows() const {
         "SAVE",
         "LOAD",
         // SHIP NOTE MOVE 3: the armed row names the device's own confirm.
-        quitArmed_ ? "QUIT -- SURE? " + std::string(promptConfirmKey(promptDevice_))
+        // PHASE 14: and says so when quitting loses play -- the autosave on
+        // the way out would be refused (a conversation, custody), so what
+        // happened since the last save goes with the window.
+        quitArmed_ ? (saveEnabled() && !saveRefusal().empty() ? "NOT SAVED -- QUIT ANYWAY? "
+                                                               : "QUIT -- SURE? ") +
+                         std::string(promptConfirmKey(promptDevice_))
                    : std::string("QUIT GRANADAD"),
     };
 }
