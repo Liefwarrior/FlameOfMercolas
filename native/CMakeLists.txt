@@ -957,6 +957,12 @@ if(GRANADAD_BUILD_TESTS)
         # sprint arriving at, and a soak that watches the mouse count actually
         # fall and come back.
         tests/test_ward_hunt.cpp
+        # PHASE 14 (OBLIVION-PLAN section 8.7) -- THE WARD, SAVED. The people
+        # and the compound roll round-trip byte for byte, a newer version or
+        # another world is refused without touching anything, and the proof:
+        # save, load, run on == run on straight, at 01:00 and at eight.
+        tests/test_population_save.cpp
+        tests/test_ward_save.cpp
         # STREET PANIC BUILD (feel/build, 9a) -- AND WHETHER THE STREET RUNS
         # FROM A KNIFE. The alarm against the three-clause witness rule,
         # computed independently (same band, in range, line of sight); the

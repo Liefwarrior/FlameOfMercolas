@@ -1635,4 +1635,376 @@ void Ward::hash_into(HashSink& sink) const {
     }
 }
 
+// ---------------------------------------------------------------------------
+// the save (phase 14)
+// ---------------------------------------------------------------------------
+//
+// The hash's fields in the hash's order, then what the hash skips that still
+// matters: a bed's last yield, a plot's residents and tallies, almsToday_,
+// the soak's stats and the last hearing. Not written, on purpose:
+//   raws_ -- the content, loaded by the constructor (and checked: plot ids
+//     and bed counts are in the blob).
+//   rng_ -- a pure function of the seed and the ward's salt, never re-begun;
+//     the seed's written as a check instead.
+
+namespace {
+
+constexpr std::uint8_t kWardSaveMagic0 = 'W';
+constexpr std::uint8_t kWardSaveMagic1 = 'C';
+constexpr std::uint8_t kWardSaveVersion = 1;
+
+// What a blob may claim before it's a corrupt blob.
+constexpr std::uint32_t kMaxSavedText = 1U << 16;
+constexpr std::uint32_t kMaxSavedHouseholds = 1U << 16;
+constexpr std::uint32_t kMaxSavedResidents = 1U << 16;
+constexpr std::uint8_t kLastTenure = static_cast<std::uint8_t>(Tenure::Vacant);
+constexpr std::uint8_t kLastHouseKind = static_cast<std::uint8_t>(HouseKind::Wastrel);
+constexpr std::uint8_t kLastVerdict = static_cast<std::uint8_t>(Verdict::ChargeRevoked);
+
+// Every int64 tally on WardStats, in declaration order. peakStarvingHeads and
+// the verdict row ride separately below.
+constexpr std::int64_t WardStats::*kSavedStats[] = {
+    &WardStats::days,           &WardStats::grown,          &WardStats::eaten,
+    &WardStats::boughtAtMarket, &WardStats::fromCourtyard,  &WardStats::fromAlms,
+    &WardStats::fromKeep,       &WardStats::importedToMarket, &WardStats::spoiledOverCap,
+    &WardStats::harvests,       &WardStats::bedsFailed,     &WardStats::bedTendsWanted,
+    &WardStats::bedTendsDone,   &WardStats::headDaysHungry, &WardStats::headDaysStarving,
+    &WardStats::headDays,       &WardStats::penniesPaid,    &WardStats::penniesShort,
+    &WardStats::roofRentPaid,   &WardStats::chargeRentPaid, &WardStats::quarters,
+    &WardStats::bondsTaken,     &WardStats::bondsDischarged, &WardStats::petitions,
+    &WardStats::housesDistrained, &WardStats::lodgersTurnedOut,
+};
+
+void wardPutU8(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    out.push_back(static_cast<std::uint8_t>(value & 0xFFU));
+}
+
+void wardPutFlag(std::vector<std::uint8_t>& out, bool value) {
+    out.push_back(value ? std::uint8_t{1} : std::uint8_t{0});
+}
+
+void wardPutI32(std::vector<std::uint8_t>& out, std::int32_t value) {
+    const auto v = static_cast<std::uint32_t>(value);
+    for (std::uint32_t shift = 0; shift < 32U; shift += 8U) {
+        out.push_back(static_cast<std::uint8_t>((v >> shift) & 0xFFU));
+    }
+}
+
+void wardPutI64(std::vector<std::uint8_t>& out, std::int64_t value) {
+    const auto v = static_cast<std::uint64_t>(value);
+    for (std::uint32_t shift = 0; shift < 64U; shift += 8U) {
+        out.push_back(static_cast<std::uint8_t>((v >> shift) & 0xFFU));
+    }
+}
+
+void wardPutText(std::vector<std::uint8_t>& out, std::string_view text) {
+    wardPutI32(out, static_cast<std::int32_t>(text.size()));
+    for (const char c : text) {
+        out.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(c)));
+    }
+}
+
+// Little-endian off a span, sticky-false on the first short read or bad byte.
+class WardReader {
+public:
+    explicit WardReader(std::span<const std::uint8_t> in) noexcept : in_(in) {}
+
+    [[nodiscard]] bool ok() const noexcept { return ok_; }
+    [[nodiscard]] bool done() const noexcept { return ok_ && at_ == in_.size(); }
+    [[nodiscard]] std::size_t left() const noexcept { return in_.size() - at_; }
+
+    std::uint8_t u8() { return static_cast<std::uint8_t>(take(1)); }
+    std::int32_t i32() {
+        return static_cast<std::int32_t>(static_cast<std::uint32_t>(take(4)));
+    }
+    std::int64_t i64() { return static_cast<std::int64_t>(take(8)); }
+
+    bool flag() {
+        const std::uint8_t v = u8();
+        if (v > 1U) {
+            ok_ = false;
+        }
+        return v == 1U;
+    }
+
+    std::string text() {
+        const std::int32_t size = i32();
+        if (!ok_ || size < 0 || static_cast<std::uint32_t>(size) > kMaxSavedText ||
+            static_cast<std::size_t>(size) > left()) {
+            ok_ = false;
+            return {};
+        }
+        std::string out;
+        out.reserve(static_cast<std::size_t>(size));
+        for (std::int32_t i = 0; i < size; ++i) {
+            out.push_back(static_cast<char>(in_[at_]));
+            ++at_;
+        }
+        return out;
+    }
+
+private:
+    std::uint64_t take(std::size_t n) {
+        if (!ok_ || in_.size() - at_ < n) {
+            ok_ = false;
+            return 0;
+        }
+        std::uint64_t v = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            v |= static_cast<std::uint64_t>(in_[at_ + i]) << (8U * i);
+        }
+        at_ += n;
+        return v;
+    }
+
+    std::span<const std::uint8_t> in_;
+    std::size_t at_ = 0;
+    bool ok_ = true;
+};
+
+}  // namespace
+
+void Ward::encodeSave(std::vector<std::uint8_t>& out) const {
+    out.push_back(kWardSaveMagic0);
+    out.push_back(kWardSaveMagic1);
+    out.push_back(kWardSaveVersion);
+    // WHICH WORLD: the seed the petitions draw off, and the roll's shape.
+    wardPutI64(out, static_cast<std::int64_t>(rng_.world_seed()));
+    wardPutI64(out, day_);
+    wardPutI64(out, seconds_);
+    wardPutI32(out, market_);
+    wardPutI32(out, playerCoin_);
+    wardPutI32(out, playerHousehold_);
+    wardPutI32(out, playerRentHeld_);
+    // almsToday_ is refilled at the top of every eatDay before anything reads
+    // it, but it's four bytes and a value nobody has to argue about.
+    wardPutI32(out, almsToday_);
+    wardPutI32(out, static_cast<std::int32_t>(plots_.size()));
+    for (const Plot& plot : plots_) {
+        // raw and the id are the content's: a CHECK.
+        wardPutI32(out, plot.raw);
+        wardPutText(out, raws_.plots()[static_cast<std::size_t>(plot.raw)].id);
+        wardPutU8(out, static_cast<std::uint32_t>(plot.tenure));
+        wardPutI32(out, plot.larder);
+        wardPutI32(out, plot.dukeCoin);
+        wardPutI32(out, plot.dukeArrears);
+        wardPutI32(out, plot.flameStanding);
+        wardPutFlag(out, plot.playerIsDuke);
+        wardPutText(out, plot.heldBy);
+        // The bed COUNT is the raws' (a CHECK); what's in each bed is state.
+        wardPutI32(out, static_cast<std::int32_t>(plot.beds.size()));
+        for (const CropBed& bed : plot.beds) {
+            wardPutI32(out, bed.age);
+            wardPutI32(out, bed.tends);
+            wardPutI32(out, bed.lastYield);
+        }
+        // Unhashed: who lives here (the player's roof lands on this list), and
+        // the yard's own tallies the report prints.
+        wardPutI32(out, static_cast<std::int32_t>(plot.residents.size()));
+        for (const std::int32_t id : plot.residents) {
+            wardPutI32(out, id);
+        }
+        wardPutI32(out, plot.bedsFailed);
+        wardPutI32(out, plot.harvests);
+        wardPutI64(out, plot.grown);
+    }
+    // Every household, the player's included -- the roll only grows, and the
+    // ones the player added aren't in a fresh bake.
+    wardPutI32(out, static_cast<std::int32_t>(households_.size()));
+    for (const Household& home : households_) {
+        wardPutI32(out, home.id);
+        wardPutI32(out, home.plot);
+        wardPutU8(out, static_cast<std::uint32_t>(home.kind));
+        wardPutI32(out, home.heads);
+        wardPutI32(out, home.coin);
+        wardPutI32(out, home.food);
+        wardPutI32(out, home.groundPenny);
+        wardPutI32(out, home.roofRent);
+        wardPutI32(out, home.landlord);
+        wardPutI32(out, home.arrears);
+        wardPutI32(out, home.stayQuarters);
+        wardPutI32(out, home.quartersBehind);
+        wardPutI32(out, home.bondholder);
+        wardPutI32(out, home.bondDaysServed);
+        wardPutI32(out, home.discharges);
+        wardPutI32(out, home.hungryDays);
+        wardPutI32(out, home.quartersKept);
+        wardPutFlag(out, home.roofed);
+        wardPutFlag(out, home.bondOrdered);
+        wardPutFlag(out, home.player);
+    }
+    // Unhashed, and printed: the soak's tallies and the last hearing.
+    for (const auto field : kSavedStats) {
+        wardPutI64(out, stats_.*field);
+    }
+    wardPutI32(out, stats_.peakStarvingHeads);
+    for (const std::int64_t verdicts : stats_.verdicts) {
+        wardPutI64(out, verdicts);
+    }
+    wardPutFlag(out, lastHearing_.heard);
+    wardPutU8(out, static_cast<std::uint32_t>(lastHearing_.verdict));
+    wardPutI32(out, lastHearing_.household);
+    wardPutI32(out, lastHearing_.plot);
+    wardPutI32(out, lastHearing_.arrears);
+    wardPutI32(out, lastHearing_.offering);
+    wardPutI32(out, lastHearing_.weight);
+    wardPutI32(out, lastHearing_.lodgersTurnedOut);
+    wardPutText(out, lastHearing_.line);
+}
+
+bool Ward::decodeSave(std::span<const std::uint8_t> in) {
+    WardReader r(in);
+    const std::uint8_t magic0 = r.u8();
+    const std::uint8_t magic1 = r.u8();
+    const std::uint8_t version = r.u8();
+    if (!r.ok() || magic0 != kWardSaveMagic0 || magic1 != kWardSaveMagic1 ||
+        version != kWardSaveVersion) {
+        return false;
+    }
+    const auto seed = static_cast<std::uint64_t>(r.i64());
+    const std::int64_t day = r.i64();
+    const std::int64_t seconds = r.i64();
+    const std::int32_t market = r.i32();
+    const std::int32_t playerCoin = r.i32();
+    const std::int32_t playerHousehold = r.i32();
+    const std::int32_t playerRentHeld = r.i32();
+    const std::int32_t almsToday = r.i32();
+    const std::int32_t plotCount = r.i32();
+    if (!r.ok() || seed != rng_.world_seed() || day < 0 || seconds < 0 ||
+        plotCount != static_cast<std::int32_t>(plots_.size())) {
+        return false;  // another seed, or another set of raws
+    }
+
+    // INTO A COPY. The live roll isn't touched until the last byte checks out.
+    std::vector<Plot> plots = plots_;
+    for (std::size_t p = 0; p < plots.size(); ++p) {
+        Plot& plot = plots[p];
+        const std::int32_t raw = r.i32();
+        const std::string id = r.text();
+        const std::uint8_t tenure = r.u8();
+        if (!r.ok() || raw != plot.raw ||
+            id != raws_.plots()[static_cast<std::size_t>(plot.raw)].id || tenure > kLastTenure) {
+            return false;
+        }
+        plot.tenure = static_cast<Tenure>(tenure);
+        plot.larder = r.i32();
+        plot.dukeCoin = r.i32();
+        plot.dukeArrears = r.i32();
+        plot.flameStanding = r.i32();
+        plot.playerIsDuke = r.flag();
+        plot.heldBy = r.text();
+        const std::int32_t beds = r.i32();
+        if (!r.ok() || beds != static_cast<std::int32_t>(plot.beds.size())) {
+            return false;
+        }
+        for (CropBed& bed : plot.beds) {
+            bed.age = r.i32();
+            bed.tends = r.i32();
+            bed.lastYield = r.i32();
+        }
+        const std::int32_t residents = r.i32();
+        if (!r.ok() || residents < 0 ||
+            static_cast<std::uint32_t>(residents) > kMaxSavedResidents ||
+            static_cast<std::size_t>(residents) * 4U > r.left()) {
+            return false;
+        }
+        plot.residents.assign(static_cast<std::size_t>(residents), 0);
+        for (std::int32_t& resident : plot.residents) {
+            resident = r.i32();
+        }
+        plot.bedsFailed = r.i32();
+        plot.harvests = r.i32();
+        plot.grown = r.i64();
+        if (!r.ok()) {
+            return false;
+        }
+    }
+    const std::int32_t householdCount = r.i32();
+    if (!r.ok() || householdCount < 0 ||
+        static_cast<std::uint32_t>(householdCount) > kMaxSavedHouseholds ||
+        static_cast<std::size_t>(householdCount) * 4U > r.left()) {
+        return false;
+    }
+    std::vector<Household> households(static_cast<std::size_t>(householdCount));
+    for (std::size_t h = 0; h < households.size(); ++h) {
+        Household& home = households[h];
+        home.id = r.i32();
+        home.plot = r.i32();
+        const std::uint8_t kind = r.u8();
+        // A household's id IS its index -- householdAt() indexes by it.
+        if (!r.ok() || home.id != static_cast<std::int32_t>(h) || home.plot < 0 ||
+            home.plot >= plotCount || kind > kLastHouseKind) {
+            return false;
+        }
+        home.kind = static_cast<HouseKind>(kind);
+        home.heads = r.i32();
+        home.coin = r.i32();
+        home.food = r.i32();
+        home.groundPenny = r.i32();
+        home.roofRent = r.i32();
+        home.landlord = r.i32();
+        home.arrears = r.i32();
+        home.stayQuarters = r.i32();
+        home.quartersBehind = r.i32();
+        home.bondholder = r.i32();
+        home.bondDaysServed = r.i32();
+        home.discharges = r.i32();
+        home.hungryDays = r.i32();
+        home.quartersKept = r.i32();
+        home.roofed = r.flag();
+        home.bondOrdered = r.flag();
+        home.player = r.flag();
+        if (!r.ok()) {
+            return false;
+        }
+    }
+    // Every resident on a plot has to be somebody on the roll.
+    for (const Plot& plot : plots) {
+        for (const std::int32_t id : plot.residents) {
+            if (id < 0 || id >= householdCount) {
+                return false;
+            }
+        }
+    }
+    if (playerHousehold < -1 || playerHousehold >= householdCount) {
+        return false;
+    }
+    WardStats stats;
+    for (const auto field : kSavedStats) {
+        stats.*field = r.i64();
+    }
+    stats.peakStarvingHeads = r.i32();
+    for (std::int64_t& verdicts : stats.verdicts) {
+        verdicts = r.i64();
+    }
+    Hearing hearing;
+    hearing.heard = r.flag();
+    const std::uint8_t verdict = r.u8();
+    hearing.household = r.i32();
+    hearing.plot = r.i32();
+    hearing.arrears = r.i32();
+    hearing.offering = r.i32();
+    hearing.weight = r.i32();
+    hearing.lodgersTurnedOut = r.i32();
+    hearing.line = r.text();
+    if (!r.done() || verdict > kLastVerdict) {
+        return false;  // short, trailing bytes, or a verdict nobody can give
+    }
+    hearing.verdict = static_cast<Verdict>(verdict);
+
+    // COMMIT.
+    plots_ = std::move(plots);
+    households_ = std::move(households);
+    market_ = market;
+    almsToday_ = almsToday;
+    day_ = day;
+    seconds_ = seconds;
+    playerCoin_ = playerCoin;
+    playerHousehold_ = playerHousehold;
+    playerRentHeld_ = playerRentHeld;
+    stats_ = stats;
+    lastHearing_ = std::move(hearing);
+    return true;
+}
+
 }  // namespace granadad::sim
