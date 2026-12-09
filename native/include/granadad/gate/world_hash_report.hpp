@@ -32,7 +32,7 @@ namespace granadad::gate {
 /// Bump when the layout changes, so an old report and a new one fail loudly
 /// instead of diffing into noise.
 /// v2 (Phase 14): a save-load block at the end -- the gate's 01:00 save, by
-/// size and CRC32C, and the hash it loads into.
+/// size and 64-bit HashSink digest, and the hash it loads into.
 inline constexpr int kWorldHashReportVersion = 2;
 
 /// Builds the whole report. Throws if the content directory is unusable.

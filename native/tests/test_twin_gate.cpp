@@ -301,20 +301,44 @@ TEST_CASE("the gate passes on the code as it stands") {
     CHECK(outcome.log.find("[2/2]") != std::string::npos);
 }
 
-TEST_CASE("the gate's save-load run: same answer, a CRC over the file it wrote, newer sections refused") {
+TEST_CASE("the gate's save-load run: same answer, a 64-bit hash over the file it wrote, newer sections refused") {
     const WorkloadConfig config = tiny();
     const SaveLoadRun through = run_workload_through_save(config, 20);
     CAPTURE(through.problem);
     REQUIRE(through.loaded);
     CHECK(through.result.combined_hash == run_workload(config).combined_hash);
-    CHECK(through.save_crc ==
-          granadad::content::crc32c(std::span<const std::uint8_t>(through.save)));
+    CHECK(through.save_hash == save_bytes_hash(std::span<const std::uint8_t>(through.save)));
     CHECK(load_workload_save(config, through.save).empty());
 
-    // Every section, the clock's included, one version up: refused by name.
+    // Mutate one payload byte inside a valid, re-sealed .granasav section: the
+    // whole-file digest MUST move. (CRC32C over CRC32C-terminated blocks
+    // cancels payload bytes over GF(2) and collides here; HashSink must not.)
     const granadad::sim::SaveDecodeResult file = granadad::sim::decodeSaveFile(through.save);
     REQUIRE(file.ok());
     REQUIRE_FALSE(file.sections.empty());
+    {
+        std::vector<granadad::sim::SaveSection> mutated = file.sections;
+        bool flipped = false;
+        for (granadad::sim::SaveSection& sec : mutated) {
+            if (!sec.bytes.empty()) {
+                sec.bytes[0] ^= 0x5AU;
+                flipped = true;
+                break;
+            }
+        }
+        REQUIRE(flipped);
+        const std::vector<std::uint8_t> resealed =
+            granadad::sim::encodeSaveFile(file.header, mutated);
+        REQUIRE(resealed.size() == through.save.size());
+        CHECK(resealed != through.save);
+        // Proof of why CRC32C was blind: same block lengths -> identical CRC32C.
+        CHECK(granadad::content::crc32c(std::span<const std::uint8_t>(resealed)) ==
+              granadad::content::crc32c(std::span<const std::uint8_t>(through.save)));
+        // HashSink sees the payload byte change.
+        CHECK(save_bytes_hash(std::span<const std::uint8_t>(resealed)) != through.save_hash);
+    }
+
+    // Every section, the clock's included, one version up: refused by name.
     for (std::size_t i = 0; i < file.sections.size(); ++i) {
         std::vector<granadad::sim::SaveSection> sections = file.sections;
         CHECK(sections[i].version == kGateSectionVersion);
@@ -396,7 +420,7 @@ TEST_CASE("a save says nothing about where the content was read from") {
     CAPTURE(there.problem);
     REQUIRE(there.loaded);
     CHECK(there.save.size() == here.save.size());
-    CHECK(there.save_crc == here.save_crc);
+    CHECK(there.save_hash == here.save_hash);
     CHECK(there.save == here.save);
     CHECK(there.result.combined_hash == here.result.combined_hash);
     // And each one loads into a run reading the OTHER folder.

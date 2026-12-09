@@ -140,11 +140,20 @@ struct SaveLoadRun {
     RunResult result;
     /// The bytes that crossed the gap.
     std::vector<std::uint8_t> save;
-    /// CRC32C over every byte of `save`. Printed in the gate's log and in the
-    /// cross-toolchain report, so Linux and Windows are held to writing the
-    /// SAME file, not just to reading back what they each wrote.
-    std::uint32_t save_crc = 0;
+    /// 64-bit HashSink digest over every byte of `save` (NOT CRC32C: .granasav
+    /// appends a CRC32C to every header and section, so running CRC32C over the
+    /// whole file cancels every payload byte out over GF(2) and depends only on
+    /// block lengths). Printed in the gate's log and in the cross-toolchain
+    /// report, so Linux and Windows are held to writing the SAME file, not just
+    /// to reading back what they each wrote.
+    std::uint64_t save_hash = 0;
 };
+
+/// Pinned salt ("SAVEDIG1") for hashing the raw bytes of a .granasav file.
+inline constexpr std::uint64_t kSaveDigestSalt = 0x5341564544494731ull;
+
+/// Canonical 64-bit HashSink digest over raw save bytes.
+[[nodiscard]] std::uint64_t save_bytes_hash(std::span<const std::uint8_t> bytes) noexcept;
 
 /// The version byte every gate section carries, the clock's included. A save
 /// whose sections say anything else is refused by name on load.

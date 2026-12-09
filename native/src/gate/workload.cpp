@@ -17,7 +17,6 @@
 #include "granadad/content/ascii.hpp"
 #include "granadad/content/content_dir.hpp"
 #include "granadad/content/coords.hpp"
-#include "granadad/content/crc32c.hpp"
 #include "granadad/content/lanes.hpp"
 #include "granadad/content/world.hpp"
 #include "granadad/content/world_reader.hpp"
@@ -1232,6 +1231,12 @@ RunResult run_workload(const WorkloadConfig& config) {
     return workload.finish();
 }
 
+std::uint64_t save_bytes_hash(std::span<const std::uint8_t> bytes) noexcept {
+    sim::HashSink sink(kSaveDigestSalt);
+    sink.put_bytes(bytes);
+    return sink.finished();
+}
+
 SaveLoadRun run_workload_through_save(const WorkloadConfig& config, std::int64_t save_at) {
     if (save_at < 0 || save_at > config.ticks) {
         throw sim::EngineError("save_at must be between 0 and ticks");
@@ -1245,7 +1250,7 @@ SaveLoadRun run_workload_through_save(const WorkloadConfig& config, std::int64_t
         Workload first(config);
         first.run_until(save_at);
         out.save = first.encode();
-        out.save_crc = content::crc32c(std::span<const std::uint8_t>(out.save));
+        out.save_hash = save_bytes_hash(std::span<const std::uint8_t>(out.save));
         report = first.report();
     }
     // THE SECOND: a fresh engine from the same config, the bytes read in,

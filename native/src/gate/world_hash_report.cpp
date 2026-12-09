@@ -76,9 +76,10 @@ void report_world(std::string& out, const std::string& name) {
 
 /// PHASE 14. THE SAVE ITSELF, on both toolchains. The twin gate proves a
 /// save loads back into the same world in one process; this proves Linux and
-/// Windows WRITE the same file -- every byte, by size and CRC32C -- and land
-/// in the same place after loading it. The save-load gate's own 01:00 run,
-/// cut at t=2000: the hour the brief named, the ward asleep, everything on.
+/// Windows WRITE the same file -- every byte, by size and 64-bit HashSink
+/// digest -- and land in the same place after loading it. The save-load gate's
+/// own 01:00 run, cut at t=2000: the hour the brief named, the ward asleep,
+/// everything on.
 void report_save(std::string& out) {
     WorkloadConfig config;
     config.seed = 0x4752414E41444144ull;  // "GRANADAD"
@@ -90,7 +91,7 @@ void report_save(std::string& out) {
     const SaveLoadRun run = run_workload_through_save(config, 2000);
     out += "\nsave-load --tavern --ward --population --population-hour 1 --ticks 2400 --save-at 2000\n";
     out += "  save.bytes " + dec(static_cast<std::uint64_t>(run.save.size())) + "\n";
-    out += "  save.crc32c 0x" + content::hexDigits(run.save_crc, 8) + "\n";
+    out += "  save.hash " + hex64(run.save_hash) + "\n";
     out += std::string("  loaded ") + (run.loaded ? "yes" : "NO") + "\n";
     if (run.loaded) {
         out += "  loaded.wrld " + hex64(run.result.world_hash) + "\n";
