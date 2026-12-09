@@ -351,6 +351,9 @@ void Session::interact() {
             // the walk-off close can tell who left -- see step().
             talkOpenTileX_ = body_->tileX();
             talkOpenTileY_ = body_->tileY();
+            // PHASE 13: and the same tile goes on every answer this talk
+            // logs, so the journal can say where you met them.
+            tavern_->dialogue().setSpeakerSite(body_->tileX(), body_->tileY(), body_->band());
             const sim::DialogueDirector& talk = tavern_->dialogue();
             recordDialogueReply(talk.greeting(), {});
             sayAs(talk.speaker().name, talk.greeting(), false);

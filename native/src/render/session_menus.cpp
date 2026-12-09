@@ -13,6 +13,7 @@ namespace granadad::render {
 /// the second thing a new player does.
 void Session::dismissOverlays() noexcept {
     casebookOpen_ = false;
+    resetJournalPage();
     keysOpen_ = false;
     grimoireOpen_ = false;
     waitOpen_ = false;
@@ -1028,6 +1029,7 @@ void Session::toggleMenuFocused(int focus) {
             // you are already looking at" rather than to a page that no
             // longer exists on its own.
             casebookOpen_ = false;
+            resetJournalPage();
             caseCursor_ = 0;
             casePage_ = 0;
             caseEntry_ = -1;
@@ -1060,6 +1062,7 @@ void Session::toggleMenuFocused(int focus) {
         quitArmed_ = false;
         awaitingKey_ = false;
         casebookOpen_ = true;
+        resetJournalPage();
         menuFocus_ = wrapped;
         caseCursor_ = 0;
         casePage_ = 0;
