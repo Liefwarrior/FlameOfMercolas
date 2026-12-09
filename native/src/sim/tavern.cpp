@@ -5954,6 +5954,14 @@ bool Tavern::decodeDialogueTopics(const std::uint8_t* data, std::size_t size) {
                                  &dialogue_.topicCatalog());
 }
 
+std::vector<std::uint8_t> Tavern::encodeJournalLog() const {
+    return dialogue_.journalLog().encode();
+}
+
+bool Tavern::decodeJournalLog(const std::uint8_t* data, std::size_t size) {
+    return JournalLog::decode(data, size, dialogue_.journalLog(), &dialogue_.topicCatalog());
+}
+
 // ---------------------------------------------------------------------------
 // hashing
 // ---------------------------------------------------------------------------

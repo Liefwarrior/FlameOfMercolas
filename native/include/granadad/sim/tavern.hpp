@@ -1867,6 +1867,9 @@ public:
     /// Phase 12a: versioned learned-topics save codec (`TD v1`, atomic decode).
     [[nodiscard]] std::vector<std::uint8_t> encodeDialogueTopics() const;
     bool decodeDialogueTopics(const std::uint8_t* data, std::size_t size);
+    /// Phase 13: versioned journal ask-log save codec (`EL v1`, atomic decode).
+    [[nodiscard]] std::vector<std::uint8_t> encodeJournalLog() const;
+    bool decodeJournalLog(const std::uint8_t* data, std::size_t size);
     /// THE SHEET EVERY RUNTIME READER ACTUALLY READS: the chargen base plus
     /// every live tuning, the per-attribute total clamped to spellforge's
     /// +/-kAttributeModifierLimit ("held to +/-2 however many rows stack" --

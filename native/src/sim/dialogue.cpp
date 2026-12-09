@@ -376,6 +376,9 @@ bool DialogueDirector::open(const Speaker& speaker, std::int32_t secondOfDay) {
     haggle_.reset();
     speaker_ = speaker;
     secondOfDay_ = secondOfDay;
+    speakerSiteX_ = -1;
+    speakerSiteY_ = -1;
+    speakerSiteBand_ = -1;
     open_ = true;
     ++conversations_;
     // The counter that rotates the authored rows is bumped BEFORE the greeting
@@ -2708,6 +2711,9 @@ void DialogueDirector::hashInto(HashSink& sink) const {
     // PHASE 12a: conditional fold -- emits 0 bytes when no topics are learned,
     // leaving zero-talk twin-gate baselines byte-identical to Phase 11.
     learnedTopics_.hashInto(sink);
+    // PHASE 13: the same conditional shape -- nothing while nobody has been
+    // asked a keyword topic, so the twin workloads hash as they did.
+    journalLog_.hashInto(sink);
 }
 
 std::vector<std::string> DialogueDirector::learnFromLead(std::string_view leadId,
@@ -2763,6 +2769,20 @@ Reply DialogueDirector::askTopic(std::string_view topicId, std::int32_t simTurn)
     }
     const bool wasNew = learnedTopics_.isNew(topicId);
     learnedTopics_.markSeen(topicId);
+    // PHASE 13: the journal keeps what was said, refusals included.
+    {
+        JournalLogRow row;
+        row.turn = simTurn;
+        row.actorId = speaker_.actorId;
+        row.speakerName = speaker_.name;
+        row.topicId = def->id;
+        row.tier = resolved.tier;
+        row.text = resolved.rawText;
+        row.siteX = speakerSiteX_;
+        row.siteY = speakerSiteY_;
+        row.siteBand = speakerSiteBand_;
+        (void)journalLog_.record(std::move(row));
+    }
     const std::string displayText =
         resolved.parsed.valid ? resolved.parsed.plainText : resolved.rawText;
     if (resolved.tier != TopicAnswerTier::Deflection) {

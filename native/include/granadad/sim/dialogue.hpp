@@ -47,6 +47,7 @@
 #include "granadad/sim/crime.hpp"
 #include "granadad/sim/dialogue_topics.hpp"
 #include "granadad/sim/faction.hpp"
+#include "granadad/sim/journal_index.hpp"
 #include "granadad/sim/notables.hpp"
 #include "granadad/sim/questline.hpp"
 #include "granadad/sim/radiant_quest.hpp"
@@ -574,6 +575,19 @@ public:
     [[nodiscard]] const LearnedTopics& learnedTopics() const noexcept { return learnedTopics_; }
     /// Seeds monotonic simulation second for `LearnedTopicRecord::learnedTurn`.
     void setElapsedSeconds(std::int32_t seconds) noexcept { elapsedTurn_ = seconds; }
+    /// PHASE 13: every keyword ask that resolved, answered or turned down --
+    /// what the journal index is built from. Conditionally hashed ("EL13",
+    /// nothing while empty).
+    [[nodiscard]] JournalLog& journalLog() noexcept { return journalLog_; }
+    [[nodiscard]] const JournalLog& journalLog() const noexcept { return journalLog_; }
+    /// PHASE 13: the tile this conversation was opened from, stamped on every
+    /// row the log takes while it stays open. Conversation context like
+    /// groundPlot_: the caller sets it after open(), open() clears it.
+    void setSpeakerSite(std::int32_t x, std::int32_t y, std::int32_t band) noexcept {
+        speakerSiteX_ = x;
+        speakerSiteY_ = y;
+        speakerSiteBand_ = band;
+    }
     /// Teaches topics linked to `leadId` (source = Notes). Returns newly learned ids.
     std::vector<std::string> learnFromLead(std::string_view leadId, std::int32_t simTurn);
     /// Teaches topics linked to `letterId` (source = Letter). Returns newly learned ids.
@@ -992,6 +1006,12 @@ private:
     std::shared_ptr<const TopicCatalog> topicCatalog_;
     LearnedTopics learnedTopics_;
     std::int32_t elapsedTurn_ = 0;
+    /// PHASE 13: the ask log (hashed when non-empty) and the open
+    /// conversation's site (context, never hashed on its own).
+    JournalLog journalLog_;
+    std::int32_t speakerSiteX_ = -1;
+    std::int32_t speakerSiteY_ = -1;
+    std::int32_t speakerSiteBand_ = -1;
 };
 
 }  // namespace granadad::sim
