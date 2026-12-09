@@ -14,10 +14,13 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "granadad/content/content_dir.hpp"
 #include "granadad/content/crc32c.hpp"
 #include "granadad/gate/twin_run.hpp"
 #include "granadad/gate/workload.hpp"
@@ -322,4 +325,80 @@ TEST_CASE("the gate's save-load run: same answer, a CRC over the file it wrote, 
         CAPTURE(i);
         CHECK(problem.find("version 2, this build reads 1") != std::string::npos);
     }
+}
+
+namespace {
+
+/// Points the content lookup at `dir` for the life of the object, then puts
+/// back whatever was there.
+class ContentDirOverride {
+public:
+    explicit ContentDirOverride(const std::filesystem::path& dir) {
+        const char* was = std::getenv(granadad::content::kContentDirEnvVar);
+        had_ = was != nullptr;
+        if (had_) {
+            old_ = was;
+        }
+        set(dir.string());
+    }
+    ~ContentDirOverride() { set(had_ ? old_ : std::string()); }
+    ContentDirOverride(const ContentDirOverride&) = delete;
+    ContentDirOverride& operator=(const ContentDirOverride&) = delete;
+
+private:
+    static void set(const std::string& value) {
+#if defined(_WIN32)
+        (void)_putenv_s(granadad::content::kContentDirEnvVar, value.c_str());
+#else
+        if (value.empty()) {
+            (void)unsetenv(granadad::content::kContentDirEnvVar);
+        } else {
+            (void)setenv(granadad::content::kContentDirEnvVar, value.c_str(), 1);
+        }
+#endif
+    }
+    bool had_ = false;
+    std::string old_;
+};
+
+}  // namespace
+
+TEST_CASE("a save says nothing about where the content was read from") {
+    // The same worlds and raws under two different folders: the save the
+    // gate writes is the same file, byte for byte, and loads either way. A
+    // path anywhere in a codec would show up here as a size or a CRC.
+    WorkloadConfig config;
+    config.world = "docks_surface";
+    config.with_tavern = true;
+    config.with_ward = true;
+    config.with_population = true;
+    config.population_start_second = 8 * 3600;
+    config.ticks = 120;
+    const std::filesystem::path home = granadad::content::contentDir();
+    const SaveLoadRun here = run_workload_through_save(config, 60);
+    CAPTURE(here.problem);
+    REQUIRE(here.loaded);
+
+    const std::filesystem::path moved =
+        std::filesystem::temp_directory_path() / "granadad relocated content, longer path";
+    std::filesystem::remove_all(moved);
+    std::filesystem::create_directories(moved / "maps");
+    std::filesystem::copy(home / "maps" / "baked", moved / "maps" / "baked",
+                          std::filesystem::copy_options::recursive);
+    std::filesystem::copy(home / "raws", moved / "raws", std::filesystem::copy_options::recursive);
+    SaveLoadRun there;
+    {
+        const ContentDirOverride relocate(moved);
+        REQUIRE(granadad::content::contentDir() == moved);
+        there = run_workload_through_save(config, 60);
+    }
+    std::filesystem::remove_all(moved);
+    CAPTURE(there.problem);
+    REQUIRE(there.loaded);
+    CHECK(there.save.size() == here.save.size());
+    CHECK(there.save_crc == here.save_crc);
+    CHECK(there.save == here.save);
+    CHECK(there.result.combined_hash == here.result.combined_hash);
+    // And each one loads into a run reading the OTHER folder.
+    CHECK(load_workload_save(config, there.save).empty());
 }

@@ -1354,8 +1354,13 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     #   2. a bogus path -> non-zero exit. This is the one that shows the
     #      variable is actually being read.
     echo "=== \$GRANADAD_CONTENT_DIR is read at run time ==="; \
+    # The raws go too. The world-hash report's save-load block (Phase 14)
+    # runs the ward, its people and the Gull, and they read content/raws;
+    # a tree with only maps/baked builds them from nothing, which is a
+    # different run, not a relocated one.
     mkdir -p /out /relocated/maps; \
     cp -a /src/content/maps/baked /relocated/maps/baked; \
+    cp -a /src/content/raws /relocated/raws; \
     /build-cache/hostcheck/bin/granadad-content-tests \
         --fingerprint /out/content-fingerprint-linux-gcc.txt; \
     GRANADAD_CONTENT_DIR=/relocated \
