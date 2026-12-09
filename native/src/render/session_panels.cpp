@@ -768,6 +768,11 @@ CreationPage Session::stripCard() const {
         rows = pauseRows();
         cursor = pauseCursor_;
         out.bodyHoldRows = static_cast<int>(rows.size());
+        // PHASE 14: a refused SAVE says why, here, on the card it was
+        // pressed on. Empty on every other frame, which draws as it did.
+        if (!pauseNote_.empty()) {
+            out.instruction = pauseNote_;
+        }
     } else if (waitOpen_) {
         out.title = waitSleep_ ? "SLEEP" : "WAIT";
         // The flavour is four words (spec #38, 15 -> 4) -- or the live

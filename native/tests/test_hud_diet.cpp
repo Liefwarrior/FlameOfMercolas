@@ -20,6 +20,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -869,6 +871,86 @@ TEST_CASE("phase 13: the journal index, an entry and a search keep the centre cl
                 }
                 CHECK(gutterDrawn > 0);
             }
+        }
+    }
+}
+
+TEST_CASE("phase 14: the title, the SAVE list, the LOAD list and their questions keep the centre clear") {
+    // The three new faces of the pause page draw on the conversation surface,
+    // so they keep its rule too: two bands, the middle of the frame the
+    // street's. One slot written so the lists carry a full row, an empty row
+    // and (on LOAD) the dim one; every armed question drawn as well.
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / "granadad-hud-diet-p14";
+    std::filesystem::remove_all(dir);
+    SessionConfig cfg;
+    cfg.contentDir = granadad::content::contentDir();
+    cfg.timeOfDay = 20 * 3600;
+    Session session(cfg);
+    session.setSaveContext(dir, [] { return std::uint64_t{1765283100}; });
+    REQUIRE(session.saveToSlot(1));
+
+    std::vector<std::pair<std::string, DialogueViewState>> views;
+    for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
+        session.noteInputDevice(dev);
+        session.togglePause();
+        REQUIRE(session.pauseOpen());
+        session.openSaveList();
+        REQUIRE(session.saveListOpen());
+        views.emplace_back("save", session.savePageView());
+        session.chooseVisibleTopic(0);  // slot 1 is full: the question
+        views.emplace_back("save-armed", session.savePageView());
+        session.closeConversation();
+        session.closeConversation();
+        session.openLoadList();
+        REQUIRE(session.saveListOpen());
+        views.emplace_back("load", session.savePageView());
+        session.stepMany(sim::MoveInput{}, 120);  // play that isn't saved
+        session.choosePause();
+        views.emplace_back("load-armed", session.savePageView());
+        session.closeConversation();
+        session.closeConversation();
+        session.closeConversation();
+        REQUIRE_FALSE(session.pauseOpen());
+    }
+    // The title last: it has no BACK (ESC only takes back a half-pressed
+    // QUIT), so once it's up it stays up -- which is the point of it.
+    for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
+        session.noteInputDevice(dev);
+        session.openTitle();
+        REQUIRE(session.titleOpen());
+        views.emplace_back("title", session.savePageView());
+        session.movePauseCursor(1);
+        views.emplace_back("title-moved", session.savePageView());
+        session.closeConversation();
+        REQUIRE(session.titleOpen());
+    }
+    std::filesystem::remove_all(dir);
+
+    for (const auto& [w, h] : {std::pair{640, 360}, std::pair{1280, 720}, std::pair{1920, 1080}}) {
+        const CentreRect centre = hudCentreRect(w, h);
+        const Rgb ground{0.16F, 0.14F, 0.12F};
+        for (const auto& [name, view] : views) {
+            Framebuffer clean(w, h);
+            clean.clear(ground);
+            Framebuffer drawn(w, h);
+            drawn.clear(ground);
+            DialogueViewState settled = view;
+            settled.openAmount = 1.0F;
+            drawDialogue(drawn, settled);
+            int centreDirty = 0;
+            for (int y = centre.y0; y < centre.y1; ++y) {
+                for (int x = centre.x0; x < centre.x1; ++x) {
+                    const std::size_t off = drawn.index(x, y);
+                    if (drawn.pixels()[off] != clean.pixels()[off]) {
+                        ++centreDirty;
+                    }
+                }
+            }
+            CAPTURE(w);
+            CAPTURE(h);
+            CAPTURE(name);
+            CHECK(centreDirty == 0);
         }
     }
 }

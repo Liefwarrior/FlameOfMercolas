@@ -537,7 +537,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             session.choosePause();
             landed = session.keysOpen();
         } else if (config.pauseEnd == "armed") {
-            session.movePauseCursor(4);  // ... -> SETTINGS -> QUIT
+            session.movePauseCursor(6);  // ... -> SETTINGS -> SAVE -> LOAD -> QUIT
             session.choosePause();       // arms it; does not fire on one press
             landed = session.pauseOpen() && session.quitArmed();
         } else {

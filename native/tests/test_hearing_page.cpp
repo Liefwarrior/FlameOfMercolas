@@ -364,7 +364,7 @@ TEST_CASE("TAKEN: an arrest with paper puts the body at the Mission's door, says
         session.togglePause();
         REQUIRE(session.pauseOpen());
         const std::vector<std::string> rows = session.pauseRows();
-        REQUIRE(rows.size() == 5);
+        REQUIRE(rows.size() == 7);
         CHECK(rows[1] == "THE WATCH HAS YOU.");
         session.movePauseCursor(1);
         session.choosePause();
@@ -516,7 +516,7 @@ TEST_CASE("TAKEN: an arrest with paper puts the body at the Mission's door, says
     REQUIRE(session.pauseOpen());
     CHECK(session.courtOpen());
     const std::vector<std::string> rows = session.pauseRows();
-    REQUIRE(rows.size() == 5);
+    REQUIRE(rows.size() == 7);
     CHECK(rows[1] == "THE PRIEST IS WAITING.");
     session.movePauseCursor(1);
     session.choosePause();

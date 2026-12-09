@@ -22,6 +22,8 @@ void Session::dismissOverlays() noexcept {
     awaitingKey_ = false;
     firstRun_ = false;
     pauseOpen_ = false;
+    pauseMode_ = PauseMode::Menu;
+    slotArmed_ = -1;
     quitArmed_ = false;
     menuFocus_ = kMenuFocusJournal;
     // TASK #83. Ten call sites deep (climb, dropDown, steal, toggleCrouch,
@@ -512,6 +514,12 @@ void Session::togglePause() {
     if (ropeCeremonyUp()) {
         return;
     }
+    // PHASE 14: the Pause key on the title or a slot list is the BACK it is
+    // everywhere else on those pages -- one layer, never the whole stack.
+    if (savePageOpen()) {
+        backOutOfSavePage();
+        return;
+    }
     const bool willOpen = !pauseOpen_;
     // EVERY OTHER OVERLAY STANDS DOWN, same as toggleOptions -- opening the
     // pause menu over an already-open casebook or keys page would be the same
@@ -526,6 +534,9 @@ void Session::togglePause() {
     awaitingKey_ = false;
     menuFocus_ = kMenuFocusJournal;
     pauseOpen_ = willOpen;
+    pauseMode_ = PauseMode::Menu;
+    slotArmed_ = -1;
+    pauseNote_.clear();
     pauseCursor_ = 0;
     quitArmed_ = false;
     firstRun_ = false;
@@ -547,6 +558,14 @@ std::string Session::custodyWaitLine() const {
 }
 
 std::vector<std::string> Session::pauseRows() const {
+    // PHASE 14: the same page, other faces -- the title and the slot lists
+    // answer every pause key through these rows (see session_save.cpp).
+    if (pauseMode_ == PauseMode::Title) {
+        return titleRows();
+    }
+    if (pauseMode_ != PauseMode::Menu) {
+        return slotListRows();
+    }
     // MORROWIND ROUND: CONTROLS IS NEW. The tiled Menu's four tiles have no
     // room for a long, read-top-to-bottom reference list (session.hpp's own
     // note), so Keys followed Options' own precedent -- SETTINGS has always
@@ -567,6 +586,11 @@ std::vector<std::string> Session::pauseRows() const {
         inCustody() ? custodyWaitLine() : std::string("WAIT"),
         "CONTROLS",
         "SETTINGS",
+        // PHASE 14: SAVE and LOAD, above QUIT and below the two a player
+        // visits once. SAVE opens the slot list or says why not; LOAD always
+        // opens (a load is how you get OUT of a bad spot).
+        "SAVE",
+        "LOAD",
         // SHIP NOTE MOVE 3: the armed row names the device's own confirm.
         quitArmed_ ? "QUIT -- SURE? " + std::string(promptConfirmKey(promptDevice_))
                    : std::string("QUIT GRANADAD"),
@@ -586,6 +610,13 @@ void Session::movePauseCursor(int delta) {
     if (audio_ != nullptr && delta != 0) {
         audio_->playOneShot(audio::SoundId::UiTick);
     }
+    pauseNote_.clear();
+    if (pauseMode_ != PauseMode::Menu) {
+        // Moving off an armed slot takes the question back, same rule.
+        slotArmed_ = -1;
+        moveSavePageCursor(delta);
+        return;
+    }
     const int count = static_cast<int>(pauseRows().size());
     if (count <= 0) {
         return;
@@ -603,6 +634,14 @@ void Session::choosePause() {
     // the panel pair in syncPanelAnim(), as every close is.
     if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::UiConfirm);
+    }
+    if (pauseMode_ == PauseMode::Title) {
+        chooseTitle();
+        return;
+    }
+    if (pauseMode_ != PauseMode::Menu) {
+        chooseSlotRow();
+        return;
     }
     switch (pauseCursor_) {
         case 0:
@@ -646,6 +685,15 @@ void Session::choosePause() {
             toggleOptions();
             return;
         case 4:
+            // SAVE (PHASE 14). The slot list, or the line that says why not
+            // with the menu left standing.
+            openSaveList();
+            return;
+        case 5:
+            // LOAD (PHASE 14).
+            openLoadList();
+            return;
+        case 6:
             // QUIT. ITS OWN NUMBERED CASE, and now `default` truly is the
             // loud-failure arm the CONTROLS insertion promised: a future
             // seventh pause row that nobody wires here does NOTHING rather
@@ -1012,6 +1060,11 @@ void Session::chooseWaitRow(int slot) {
     syncPanelAnim();
     say((waitSleep_ ? std::string("SLEPT UNTIL ") : std::string("WAITED UNTIL ")) +
         hourLabel(target) + ".");
+    // PHASE 14: a night in a bed autosaves, the R verb's own rule
+    // (settleSleep). A wait doesn't -- it's not a sleep.
+    if (waitSleep_) {
+        (void)autosave();
+    }
 }
 
 void Session::toggleMenuFocused(int focus) {

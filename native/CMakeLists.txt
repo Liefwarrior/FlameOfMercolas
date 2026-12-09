@@ -362,6 +362,8 @@ add_library(granadad-render STATIC
     src/render/session_hud.cpp
     src/render/session_interact.cpp
     src/render/session_journal.cpp
+    src/render/session_save.cpp
+    src/render/save_slots.cpp
     src/render/session_map.cpp
     src/render/session_menus.cpp
     src/render/session_movement.cpp
@@ -1122,6 +1124,11 @@ if(GRANADAD_BUILD_TESTS)
         # one frame, the veil in the description and in the headless frame twice
         # over, the summary's weather= field, and the wind bed's one-way wire.
         tests/test_weather.cpp
+        # PHASE 14 -- THE SESSION, SAVED AND LOADED. A live session written to
+        # a .granasav, a fresh one built from the bytes, the hashes equal on
+        # the spot and still equal after both run on; the refusals; the slot
+        # folder; the title and the SAVE / LOAD lists and their questions.
+        tests/test_save_session.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

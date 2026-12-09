@@ -563,6 +563,15 @@ void Session::chooseVisibleTopic(int slot) {
         // read" is the one talking() gets below: the press both moves the
         // cursor and acts, immediately.
         if (slot < static_cast<int>(pauseRows().size())) {
+            // PHASE 14: a digit on a row that can't be picked (an empty
+            // slot to load, CONTINUE with nothing saved) does nothing.
+            if (savePageOpen() && !slotRowLive(slot)) {
+                return;
+            }
+            if (savePageOpen() && slot != pauseCursor_) {
+                slotArmed_ = -1;
+                quitArmed_ = false;
+            }
             pauseCursor_ = slot;
             choosePause();
         }
@@ -830,6 +839,12 @@ void Session::chooseTopic(std::size_t index) {
 }
 
 void Session::closeConversation() {
+    if (savePageOpen()) {
+        // PHASE 14: one layer back -- a question, then the list, then the
+        // menu or the title it was opened from. The title itself stays.
+        backOutOfSavePage();
+        return;
+    }
     if (pauseOpen_) {
         // ESC out of QUIT's second press first, and out of the menu second --
         // the same shape as awaitingKey_ below, for the same reason: a player
@@ -841,6 +856,7 @@ void Session::closeConversation() {
         }
         pauseOpen_ = false;
         pauseCursor_ = 0;
+        pauseNote_.clear();
         syncPanelAnim();
         return;
     }
@@ -857,7 +873,8 @@ void Session::closeConversation() {
         pageOpenedFromPause_ = false;
         pauseOpen_ = true;
         // The row indices are pauseRows()' own order: RESUME, WAIT,
-        // CONTROLS, SETTINGS, QUIT.
+        // CONTROLS, SETTINGS, SAVE, LOAD, QUIT -- and the title keeps
+        // SETTINGS on the same row, so the one index serves both openers.
         pauseCursor_ = row;
         quitArmed_ = false;
         syncPanelAnim();
@@ -1402,6 +1419,9 @@ DialogueViewState Session::dialogueView() const {
         view.cursor = waitCursor_;
         view.page = waitPage_;
         return view;
+    }
+    if (savePageOpen()) {
+        return savePageView();
     }
     if (pauseOpen_) {
         view.open = true;

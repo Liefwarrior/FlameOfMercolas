@@ -1432,6 +1432,35 @@ void Session::drawFrame(Framebuffer& target) const {
     // conversation surface, two bands and nothing between them, so the
     // middle of the frame is the street's whatever the index holds. The HUD
     // stands down the way it does under the book.
+    // PHASE 14: the title and the SAVE / LOAD lists, the same surface and
+    // the same stand-down as the index below -- the street holds the middle.
+    if (savePageOpen()) {
+        DialogueViewState view = savePageView();
+        if (warned && view.alert.empty()) {
+            view.alert = tavern_->lastWarning();
+        }
+        if (view.alert.empty() && messageSteps_ > 0) {
+            // A save's own answer ("SAVED -- SLOT 2.", a refusal) is said
+            // on the page it was asked from.
+            view.alert = message_;
+        }
+        hud.timeOfDaySeconds = -1;
+        hud.coin = -1;
+        hud.showCompass = false;
+        hud.placePlateFade = 0.0F;
+        hud.casePlateFade = 0.0F;
+        hud.showHealth = false;
+        hud.showAlert = false;
+        hud.voiceFade = 0.0F;
+        if (furniture) {
+            drawDialogue(target, view);
+            drawHud(target, hud);
+            dipTravelSeam(target, travelFadeAnim_.value());
+        }
+        panelTailTiles_ = false;
+        panelTailCourt_ = false;
+        return;
+    }
     if (journalIndexOpen()) {
         DialogueViewState view = journalIndexView();
         if (warned) {

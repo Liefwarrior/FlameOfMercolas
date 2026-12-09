@@ -26,6 +26,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -51,6 +52,7 @@
 #include "granadad/render/street_voice.hpp"
 #include "granadad/render/pull.hpp"
 #include "granadad/render/rung_plate.hpp"
+#include "granadad/render/save_slots.hpp"
 #include "granadad/render/scene_types.hpp"
 #include "granadad/render/vertical.hpp"
 #include "granadad/render/viewmodel_machine.hpp"
@@ -1417,6 +1419,117 @@ public:
     /// never touches SDL, here or anywhere else in it.
     [[nodiscard]] bool quitRequested() const noexcept { return quitRequested_; }
 
+    // --- PHASE 14: save and load ---------------------------------------------
+    //
+    // THE WHOLE STATE, ENCODED -- never the inputs replayed. A .granasav holds
+    // one section per owner (savefile.hpp's container): CLOK the engine tick
+    // and the session's clock, TVRN the Gull and the player's whole sheet,
+    // WARD the roll, PEOP the ward's people, BODY the body, CASE the three
+    // books, SESS the errands' own flags and the few session-side numbers the
+    // next step still reads. Pages, cursors, toasts and eases are NOT saved: a
+    // load opens on the world with nothing up, and everything that eases is
+    // snapped to the loaded state the way the constructor snaps it at boot.
+    //
+    // A LOAD IS A FRESH SESSION. Built from the caller's config with the
+    // save's own world, seed, starting hour and courier switch, then the
+    // engine clock is put back on the saved tick, then every section decodes
+    // onto it. Any section that refuses and the whole load is refused -- the
+    // half-built session is thrown away, never handed back.
+    //
+    // THE WALL CLOCK IS THE CLIENT'S. The real-time stamp a slot shows comes
+    // in through setSaveContext's clock (or encodeSave's argument); the sim
+    // never reads the time of day off the machine.
+
+    /// Where the slots live and how to read the wall clock. Without one
+    /// (every test, every capture that didn't ask) SAVE and the autosaves
+    /// write nothing and say so.
+    void setSaveContext(std::filesystem::path dir, std::function<std::uint64_t()> wallClock);
+    [[nodiscard]] bool saveEnabled() const noexcept { return !saveDir_.empty(); }
+    [[nodiscard]] const std::filesystem::path& saveDir() const noexcept { return saveDir_; }
+    /// Empty when a save may be taken right now; otherwise the line that
+    /// says why not ("CAN'T SAVE WHILE YOU'RE TALKING.").
+    [[nodiscard]] std::string saveRefusal() const;
+    /// The whole .granasav, stamped with `realTimeSeconds`. Empty when
+    /// saveRefusal() is not -- and then `refusal` (if given) carries it.
+    [[nodiscard]] std::vector<std::uint8_t> encodeSave(std::uint64_t realTimeSeconds,
+                                                       std::string* refusal = nullptr) const;
+    /// A fresh session at the saved moment, or nullptr with `problem` set:
+    /// a damaged file, a newer build's, another world's, a missing part.
+    [[nodiscard]] static std::unique_ptr<Session> loadSave(const SessionConfig& base,
+                                                           std::span<const std::uint8_t> bytes,
+                                                           std::string* problem);
+    /// The same, off a file.
+    [[nodiscard]] static std::unique_ptr<Session> loadSaveFile(const SessionConfig& base,
+                                                               const std::filesystem::path& file,
+                                                               std::string* problem);
+    /// Writes slot `slot` (0 the autosave) in the save folder. False with
+    /// `problem` filled on a refusal or a disk that said no.
+    bool saveToSlot(int slot, std::string* problem = nullptr);
+    /// The autosave: slot 0, silently, and only when a save may be taken.
+    /// Called on sleep and by the client on the way out. True if it wrote.
+    bool autosave();
+    /// "THE TARWALK" -- where the slot list says the body was standing.
+    [[nodiscard]] std::string savePlaceLabel() const;
+    /// True when the world has moved since the last save or load -- what
+    /// arms the confirm before a LOAD throws it away.
+    [[nodiscard]] bool unsavedPlay() const noexcept;
+
+    // --- PHASE 14: the title, and the slot lists -----------------------------
+    //
+    // THREE MORE FACES OF THE PAUSE PAGE. The title (NEW, CONTINUE, LOAD,
+    // SETTINGS, QUIT), the SAVE list (slots 1-3) and the LOAD list (the
+    // autosave and slots 1-3) all ride pauseOpen_ with their own mode, so
+    // every key and pad press the pause menu answers -- the arrows, ENTER,
+    // the digits, ESC -- reaches them through the same doors:
+    // movePauseCursor, choosePause, chooseVisibleTopic and closeConversation.
+    // Unlike the pause card they draw on the conversation surface, two bands
+    // and the middle of the frame left to the street (savePageView), so the
+    // centre rule holds on all three.
+
+    enum class PauseMode : std::uint8_t {
+        Menu = 0,
+        Title = 1,
+        SaveList = 2,
+        LoadList = 3,
+    };
+    [[nodiscard]] PauseMode pauseMode() const noexcept { return pauseMode_; }
+    /// The title page up over the world. What a plain interactive start
+    /// opens on; never a scripted run.
+    void openTitle(std::string note = {});
+    [[nodiscard]] bool titleOpen() const noexcept {
+        return pauseOpen_ && pauseMode_ == PauseMode::Title;
+    }
+    /// The SAVE or LOAD list is up.
+    [[nodiscard]] bool saveListOpen() const noexcept {
+        return pauseOpen_ &&
+               (pauseMode_ == PauseMode::SaveList || pauseMode_ == PauseMode::LoadList);
+    }
+    /// Any of the three -- the pages drawn by savePageView().
+    [[nodiscard]] bool savePageOpen() const noexcept {
+        return pauseOpen_ && pauseMode_ != PauseMode::Menu;
+    }
+    /// The page, as the conversation surface draws it.
+    [[nodiscard]] DialogueViewState savePageView() const;
+    /// The pause menu's SAVE / LOAD rows' doors, by name.
+    void openSaveList();
+    void openLoadList();
+    /// The slot list re-read off the disk. The pages call it as they open;
+    /// a capture or a test that wrote a file behind their back calls it too.
+    void refreshSaveSlots();
+    [[nodiscard]] const std::vector<SaveSlotInfo>& saveSlots() const noexcept {
+        return saveSlots_;
+    }
+    /// What the client acts on, once each: a LOAD chosen (the file to build
+    /// the next session from) and a NEW chosen on the title.
+    [[nodiscard]] std::optional<std::filesystem::path> takeLoadRequest();
+    [[nodiscard]] bool takeNewGameRequest() noexcept;
+    /// The pointer's door: the cursor straight onto list row `row`, when
+    /// that row can be picked. A dead row leaves it where it was.
+    void pointSavePageCursor(int row);
+    /// A load that refused, said where the player asked for it: on the
+    /// title's note row when the title is up, on the alert row otherwise.
+    void noteLoadRefused(std::string problem);
+
     // --- the character sheet ---------------------------------------------------
     //
     // WHO YOU HAVE BECOME, ON THE FIVE TRACKS legend.hpp ALREADY ADDS UP, PLUS
@@ -2229,7 +2342,10 @@ public:
     /// composition) instead of a HUD strip, the ship note's standing item
     /// extended to the family. The card's content comes from stripCard().
     [[nodiscard]] bool stripCardOpen() const noexcept {
-        return pauseOpen_ || waitOpen_ || optionsOpen_ || grimoireOpen_;
+        // PHASE 14: the pause page's other faces (the title, the slot lists)
+        // draw on the conversation surface instead -- savePageOpen().
+        return (pauseOpen_ && pauseMode_ == PauseMode::Menu) || waitOpen_ || optionsOpen_ ||
+               grimoireOpen_;
     }
     /// The composed card for whichever pause-stack page is up. Rows, cursor
     /// and digit windows keep exactly the meaning the strip gave them --
@@ -3185,6 +3301,46 @@ private:
     int pauseCursor_ = 0;
     bool quitArmed_ = false;
     bool quitRequested_ = false;
+    /// PHASE 14. Which face the pause page is showing (see PauseMode), the
+    /// one it goes back to (a list opened off the title backs out to the
+    /// title), the slot a second ENTER will overwrite or load (-1 none), the
+    /// title's own note (a load that was refused), the folder and the wall
+    /// clock, the slots as last read, and the two requests the client polls.
+    PauseMode pauseMode_ = PauseMode::Menu;
+    /// The pause card's one line of say-so: SAVE refused, and why. Read on
+    /// the card's instruction row; gone the moment the cursor moves or the
+    /// menu closes.
+    std::string pauseNote_;
+    PauseMode listOpener_ = PauseMode::Menu;
+    int slotArmed_ = -1;
+    std::string titleNote_;
+    std::filesystem::path saveDir_;
+    std::function<std::uint64_t()> wallClock_;
+    std::vector<SaveSlotInfo> saveSlots_;
+    std::optional<std::filesystem::path> loadRequest_;
+    bool newGameRequested_ = false;
+    /// The engine tick at the last save or load; unsavedPlay() compares.
+    std::int64_t lastSavedTick_ = 0;
+    /// PHASE 14 internals (session_save.cpp).
+    [[nodiscard]] std::vector<std::string> titleRows() const;
+    [[nodiscard]] std::vector<std::string> slotListRows() const;
+    /// The list rows' slot numbers, parallel to slotListRows().
+    [[nodiscard]] std::vector<int> slotListSlots() const;
+    [[nodiscard]] bool slotRowLive(int row) const;
+    void chooseTitle();
+    void chooseSlotRow();
+    void moveSavePageCursor(int delta);
+    void backOutOfSavePage();
+    /// The constructor's frame-one snaps, shared with a load: every eased
+    /// row put straight onto its target, every last-seen edge re-read off
+    /// the state that is there now, so nothing that was already true when
+    /// the session started plays as if it just happened.
+    void snapPresentation();
+    /// The load's half of that: the comparison baselines the constructor
+    /// leaves at zero because at boot zero IS the state.
+    void seedAfterLoad();
+    void encodeSessionSection(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeSessionSection(std::span<const std::uint8_t> in);
     /// TIME-AND-TENURE BUILD. The Wait page: whether it is up, whether it is
     /// the rented bed's healing door (sleep mode) or the pause row's plain
     /// one, and its own cursor/page -- the Grimoire page's exact shape. UI
@@ -3902,6 +4058,25 @@ struct SmokeRunConfig {
     /// its two presses already in, so the "SURE? ENTER" row is on screen).
     bool pause = false;
     std::string pauseEnd = "menu";
+    /// PHASE 14 CAPTURES. Which save page is up when the shutter goes:
+    ///   "title"      `--title`        the title over the world, one save on
+    ///                                 disk so CONTINUE is live
+    ///   "save-list"  `--save-list`    pause -> SAVE, slot 1 full
+    ///   "load-list"  `--load-list`    pause -> LOAD, slot 1 and the
+    ///                                 autosave full, the cursor on the newest
+    ///   "refused"    `--save-refused` the hearing page up (the line sets
+    ///                                 `court`), pause -> SAVE, refused, the
+    ///                                 card saying why
+    /// Empty opens none. Every one writes into `saveDir`, or a fresh folder
+    /// under the temp dir when that's empty, and the real-time stamp is a
+    /// fixed one so the frame is the same every run -- never the real
+    /// `saves/` and never the machine's clock.
+    std::string savePage;
+    /// `--save-roundtrip`: the line's session saved after every scripted
+    /// beat, loaded into a FRESH session, and the LOADED one settled and
+    /// shot. The summary says whether the two hashed the same.
+    bool saveRoundtrip = false;
+    std::filesystem::path saveDir;
     /// VERIFICATION. Opens the tiled Menu, focused on the Character tile,
     /// before the shutter goes -- Session::toggleCharacter(). Added while
     /// adversarially verifying an earlier round's menu/HUD polish: the

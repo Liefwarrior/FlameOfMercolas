@@ -704,6 +704,10 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
                 opt.valueInk = InkRole::Dim;
                 hasNewOnPage = true;
             }
+            if (std::find(state.dimRows.begin(), state.dimRows.end(),
+                          static_cast<int>(topicIdx)) != state.dimRows.end()) {
+                opt.selectable = false;
+            }
         }
         return opt;
     };

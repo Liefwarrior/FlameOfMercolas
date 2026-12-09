@@ -1119,6 +1119,10 @@ void Session::syncClockAfterSkip() {
 void Session::settleSleep() {
     syncClockAfterSkip();
     say("SLEPT UNTIL MORNING.");
+    // PHASE 14: THE AUTOSAVE ON WAKING. A no-op with no save folder (every
+    // test, every capture that didn't ask), and silent where a save is
+    // refused.
+    (void)autosave();
 }
 
 void Session::skipToHour(int hour) {

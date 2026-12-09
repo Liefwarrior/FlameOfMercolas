@@ -221,13 +221,14 @@ TEST_CASE("the pause stack's cards hold their word ceilings") {
     REQUIRE_FALSE(session.casebookOpen());
 
     // PAUSE (census 33, spec 15): title (the build stamp's new home), five
-    // verbs, a keycap foot.
+    // verbs, a keycap foot. PHASE 14: seven verbs -- SAVE and LOAD are one
+    // word each, and the ceiling grows by exactly those two.
     session.togglePause();
     REQUIRE(session.stripCardOpen());
     {
         const int words = pageWords(session.stripCard());
         INFO("pause card: ", words);
-        CHECK(words <= 17);
+        CHECK(words <= 19);
     }
 
     // WAIT (census 81, spec 34): twelve rows of the 24-hour clock visible,
