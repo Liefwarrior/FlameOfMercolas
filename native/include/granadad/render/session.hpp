@@ -2553,17 +2553,25 @@ public:
     /// The entry's detail pane, scrolled DOWN from its first line by this
     /// many wrapped rows (`[` `]`, PAGE UP/DOWN, pad LB RB).
     [[nodiscard]] int journalDetailScroll() const noexcept { return journalDetailScroll_; }
-    /// How far the detail pane can scroll at this window size; 0 when the
-    /// whole entry fits.
+    /// How far an open entry can turn at this window size: the last page of
+    /// the side column (or, too narrow for one, the last row of the top
+    /// band); 0 when the whole entry fits.
     [[nodiscard]] int journalDetailMaxScroll() const;
     void scrollJournalDetail(int delta);
     /// Pad Y on the list: the cursor to the first entry under the next
     /// initial letter, wrapping -- the pad's search, since it has no keys.
     void jumpJournalLetter();
+    /// The letter pad Y would jump the list to right now ('M'), or 0 when
+    /// there's nowhere to go -- what the pad's foot names on its Y key.
+    [[nodiscard]] char journalNextLetter() const;
     /// The ward map's header banner after an out-of-reach link back --
     /// "FATHER MAELL -- LAST MET: THE GILDED GULL" -- while the map still
     /// has that place selected on its overview. Empty otherwise.
     [[nodiscard]] std::string journalMapBanner() const;
+    /// The case clock (start hour plus everything since, caseNowSeconds) as
+    /// the talk paths stamp it: every ask in the journal log and every
+    /// learnedTurn in LearnedTopics. So "DAY 1 20:00" means 20:00.
+    [[nodiscard]] std::int32_t talkTurn() const noexcept;
 
 private:
     /// TASK #82. Every letter whose `lead` (sim::Letter::lead, a
@@ -4735,6 +4743,8 @@ struct JournalLineResult {
     std::string speaker;
     /// talk / away mode, when the map opened: its LAST MET banner.
     std::string banner;
+    /// book mode: the key the casebook's foot offers for the INDEX ("I").
+    std::string indexKey;
 };
 
 /// TIME-AND-TENURE BUILD. What a `--petition` run actually did, so a case can

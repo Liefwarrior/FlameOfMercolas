@@ -80,6 +80,9 @@ constexpr std::size_t kJournalSearchMax = 24;
     return datedLine(prefix, said);
 }
 
+/// Where a topic first came up, once: your notes, a letter, or who told
+/// you. Worded as a first so it can't fight the asks under it -- "HEARD
+/// FROM YOUR NOTES" over "FATHER MAELL TOLD YOU" read as two sources.
 [[nodiscard]] std::string learnedLine(const sim::JournalEntry& entry) {
     if (entry.learnedTurn < 0) {
         return {};
@@ -87,18 +90,46 @@ constexpr std::size_t kJournalSearchMax = 24;
     std::string from;
     switch (entry.source) {
         case sim::LearnedSource::Letter:
-            from = "A LETTER";
+            from = "FIRST CAME UP IN A LETTER";
             break;
         case sim::LearnedSource::Notes:
-            from = "YOUR NOTES";
+            from = "FIRST CAME UP IN YOUR NOTES";
             break;
         case sim::LearnedSource::Reply:
         default:
-            from = entry.learnedFrom.empty() ? std::string("SOMEBODY")
-                                             : upperAscii(entry.learnedFrom);
+            from = "FIRST HEARD FROM " + (entry.learnedFrom.empty()
+                                              ? std::string("SOMEBODY")
+                                              : upperAscii(entry.learnedFrom));
             break;
     }
-    return "HEARD FROM " + from + ", " + formatCaseDay(entry.learnedTurn) + ".";
+    return from + ", " + formatCaseDay(entry.learnedTurn) + ".";
+}
+
+/// "MASTER VENN TURNED YOU DOWN." / "MASTER VENN AND FATHER MAELL TURNED
+/// YOU DOWN." -- every name once, in the order they did it. Empty when
+/// nobody has.
+[[nodiscard]] std::string refusersLine(const sim::JournalEntry& entry) {
+    std::vector<std::string> names;
+    for (const sim::JournalSaid& said : entry.said) {
+        if (!said.deflected) {
+            continue;
+        }
+        const std::string name = upperAscii(said.speakerName);
+        if (std::find(names.begin(), names.end(), name) == names.end()) {
+            names.push_back(name);
+        }
+    }
+    if (names.empty()) {
+        return {};
+    }
+    std::string line;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (i > 0) {
+            line += i + 1 == names.size() ? " AND " : ", ";
+        }
+        line += names[i];
+    }
+    return line + " TURNED YOU DOWN.";
 }
 
 /// Where the entry's speaker was last met, worded, or empty.
@@ -120,44 +151,11 @@ constexpr std::size_t kJournalSearchMax = 24;
            said.actorId == entry.personActorId;
 }
 
-/// The whole entry, line by line: what the detail pane holds.
-[[nodiscard]] std::vector<DialogueHistoryEntry> detailFor(const sim::JournalEntry& entry) {
-    std::vector<DialogueHistoryEntry> out;
-    if (entry.kind == sim::JournalEntryKind::Lead) {
-        out.push_back(DialogueHistoryEntry{entry.leadText, {}});
-        return out;
-    }
-    const std::string heard = learnedLine(entry);
-    if (!heard.empty()) {
-        out.push_back(DialogueHistoryEntry{heard, {}});
-    }
-    if (entry.kind == sim::JournalEntryKind::Person) {
-        const std::string met = lastMetPlace(entry);
-        if (!met.empty()) {
-            out.push_back(DialogueHistoryEntry{"LAST MET: " + met + ".", {}});
-        }
-        for (const bool refusals : {false, true}) {
-            for (const sim::JournalSaid& said : entry.said) {
-                if (saidByThem(entry, said) && said.deflected == refusals) {
-                    out.push_back(personLine(said));
-                }
-            }
-        }
-    }
-    for (const sim::JournalSaid& said : entry.said) {
-        if (!saidByThem(entry, said)) {
-            out.push_back(askLine(said));
-        }
-    }
-    if (out.empty()) {
-        out.push_back(DialogueHistoryEntry{"NOBODY HAS SAID A WORD ON IT YET.", {}});
-    }
-    return out;
-}
-
-/// The index's upper pane for the row under the cursor: what it is, who
-/// told you and when, and the gist.
-[[nodiscard]] std::vector<DialogueHistoryEntry> previewFor(const sim::JournalEntry& entry) {
+/// The top of an open entry, and of the list's preview: what it is in a
+/// line or two. A person: what they told you, what they wouldn't, where you
+/// last met. A topic or place: where it first came up and who turned you
+/// down on it. A lead: its own words.
+[[nodiscard]] std::vector<DialogueHistoryEntry> summaryFor(const sim::JournalEntry& entry) {
     std::vector<DialogueHistoryEntry> out;
     if (entry.kind == sim::JournalEntryKind::Lead) {
         out.push_back(DialogueHistoryEntry{entry.leadText, {}});
@@ -187,24 +185,59 @@ constexpr std::size_t kJournalSearchMax = 24;
         }
         return out;
     }
-    const std::string heard = learnedLine(entry);
-    // THE GIST: the latest real answer, said by whom.
-    const sim::JournalSaid* gist = nullptr;
-    int refusals = 0;
-    for (const sim::JournalSaid& said : entry.said) {
-        if (said.deflected) {
-            ++refusals;
-        } else {
-            gist = &said;
-        }
-    }
-    std::string first = heard;
-    if (refusals > 0) {
-        first += (first.empty() ? "" : " ") + std::string("TURNED DOWN ") +
-                 std::to_string(refusals) + (refusals == 1 ? " TIME." : " TIMES.");
+    std::string first = learnedLine(entry);
+    const std::string refusers = refusersLine(entry);
+    if (!refusers.empty()) {
+        first += (first.empty() ? "" : " ") + refusers;
     }
     if (!first.empty()) {
         out.push_back(DialogueHistoryEntry{first, {}});
+    }
+    return out;
+}
+
+/// Every ask behind an entry, dated, oldest first: what the side column
+/// holds. A person's own lines group TOLD YOU before TURNED YOU DOWN; a
+/// person topic then has what other people said about them. Empty for a
+/// lead (its words are the summary).
+[[nodiscard]] std::vector<DialogueHistoryEntry> columnFor(const sim::JournalEntry& entry) {
+    std::vector<DialogueHistoryEntry> out;
+    if (entry.kind == sim::JournalEntryKind::Lead) {
+        return out;
+    }
+    if (entry.kind == sim::JournalEntryKind::Person) {
+        for (const bool refusals : {false, true}) {
+            for (const sim::JournalSaid& said : entry.said) {
+                if (saidByThem(entry, said) && said.deflected == refusals) {
+                    out.push_back(personLine(said));
+                }
+            }
+        }
+    }
+    for (const sim::JournalSaid& said : entry.said) {
+        if (!saidByThem(entry, said)) {
+            out.push_back(askLine(said));
+        }
+    }
+    if (out.empty()) {
+        out.push_back(DialogueHistoryEntry{"NOBODY HAS SAID A WORD ON IT YET.", {}});
+    }
+    return out;
+}
+
+/// The index's upper pane for the row under the cursor: the summary, and
+/// for a topic the gist -- the latest real answer, said by whom.
+[[nodiscard]] std::vector<DialogueHistoryEntry> previewFor(const sim::JournalEntry& entry) {
+    std::vector<DialogueHistoryEntry> out = summaryFor(entry);
+    if (entry.kind == sim::JournalEntryKind::Lead ||
+        entry.kind == sim::JournalEntryKind::Person) {
+        return out;
+    }
+    const sim::JournalSaid* gist = nullptr;
+    for (const sim::JournalSaid& said : entry.said) {
+        if (!said.deflected) {
+            gist = &said;
+        }
     }
     if (gist != nullptr) {
         out.push_back(datedLine(upperAscii(gist->speakerName) + ": ", *gist));
@@ -212,6 +245,11 @@ constexpr std::size_t kJournalSearchMax = 24;
         out.push_back(DialogueHistoryEntry{"NOBODY HAS TOLD YOU MORE YET.", {}});
     }
     return out;
+}
+
+/// The initial a list row files under ("THE OUTFALL" under O).
+[[nodiscard]] char initialOf(const sim::JournalEntry& entry) noexcept {
+    return entry.sortKey.empty() ? ' ' : entry.sortKey.front();
 }
 
 /// The bracketed kind (and refusal) after an index or link row's title.
@@ -692,19 +730,34 @@ std::vector<DialogueHistoryEntry> Session::journalDetailLines() const {
     if (entry == nullptr) {
         return {DialogueHistoryEntry{"THAT PAGE IS GONE.", {}}};
     }
-    return detailFor(*entry);
+    return columnFor(*entry);
 }
 
 int Session::journalDetailMaxScroll() const {
     if (!journalEntryOpen_) {
         return 0;
     }
+    // THE SIDE COLUMN turns a page at a time, so its scroll IS the page.
+    if (dialogueSideColumn(config_.width, config_.height).usable) {
+        return std::max(0, dialogueSideColumnPages(journalDetailLines(), config_.width,
+                                                   config_.height) -
+                               1);
+    }
+    // Too narrow for a column: the asks ride the top band under the
+    // summary, scrolled a row at a time as before.
     const DetailPane pane = detailPaneFor(config_.width, config_.height);
     if (pane.speechRows <= 0) {
         return 0;
     }
+    const sim::JournalIndex index = journalIndex();
+    const sim::JournalEntry* entry = index.find(journalEntryKind_, journalEntryKey_);
+    std::vector<DialogueHistoryEntry> all =
+        entry != nullptr ? summaryFor(*entry) : std::vector<DialogueHistoryEntry>{};
+    for (DialogueHistoryEntry& line : journalDetailLines()) {
+        all.push_back(std::move(line));
+    }
     const std::vector<WrappedDialogueLine> lines =
-        wrapDialogueHistory(journalDetailLines(), static_cast<std::size_t>(pane.textCells));
+        wrapDialogueHistory(all, static_cast<std::size_t>(pane.textCells));
     return std::max(0, static_cast<int>(lines.size()) - pane.speechRows);
 }
 
@@ -712,9 +765,12 @@ void Session::scrollJournalDetail(int delta) {
     if (!journalIndexOpen() || !journalEntryOpen_ || delta == 0) {
         return;
     }
-    // A PAGE AT A TIME, less a row, so the last line read stays on screen.
-    const DetailPane pane = detailPaneFor(config_.width, config_.height);
-    const int step = std::max(1, pane.speechRows - 1);
+    // A PAGE AT A TIME: a whole column page, or (no column) a band's worth
+    // less a row, so the last line read stays on screen.
+    int step = 1;
+    if (!dialogueSideColumn(config_.width, config_.height).usable) {
+        step = std::max(1, detailPaneFor(config_.width, config_.height).speechRows - 1);
+    }
     const int next = std::clamp(journalDetailScroll_ + delta * step, 0, journalDetailMaxScroll());
     if (next != journalDetailScroll_) {
         journalDetailScroll_ = next;
@@ -722,6 +778,28 @@ void Session::scrollJournalDetail(int delta) {
             audio_->playOneShot(audio::SoundId::UiTick);
         }
     }
+}
+
+char Session::journalNextLetter() const {
+    if (!journalIndexOpen() || journalEntryOpen_ || journalTyping_) {
+        return 0;
+    }
+    const sim::JournalIndex index = journalIndex();
+    const std::vector<int> shown = index.visible(journalFilter_, journalSearch_);
+    if (shown.size() < 2) {
+        return 0;
+    }
+    const std::size_t from = static_cast<std::size_t>(
+        std::clamp(journalCursor_, 0, static_cast<int>(shown.size()) - 1));
+    const char here = initialOf(index.entries()[static_cast<std::size_t>(shown[from])]);
+    for (std::size_t step = 1; step < shown.size(); ++step) {
+        const char next = initialOf(
+            index.entries()[static_cast<std::size_t>(shown[(from + step) % shown.size()])]);
+        if (next != here) {
+            return next;
+        }
+    }
+    return 0;
 }
 
 void Session::jumpJournalLetter() {
@@ -734,9 +812,7 @@ void Session::jumpJournalLetter() {
         return;
     }
     const auto initial = [&](std::size_t at) {
-        const std::string& key =
-            index.entries()[static_cast<std::size_t>(shown[at])].sortKey;
-        return key.empty() ? ' ' : key.front();
+        return initialOf(index.entries()[static_cast<std::size_t>(shown[at])]);
     };
     const std::size_t from =
         static_cast<std::size_t>(std::clamp(journalCursor_, 0, static_cast<int>(shown.size()) - 1));
@@ -824,20 +900,25 @@ DialogueViewState Session::journalIndexView() const {
         view.bandSubject = std::move(subject);
         const bool paged = topicPageCount(shown.size()) > 1;
         if (journalTyping_) {
-            view.footKeys = {footKey("A-Z", "TYPE"),
-                             footKey(std::string(promptKeyName(Key::Backspace)), "ERASE"),
+            // No A-Z TYPE: the blinking SEARCH line on the rule says it.
+            view.footKeys = {footKey(std::string(promptKeyName(Key::Backspace)), "ERASE"),
                              footKey(move, "MOVE"), footKey(confirm, "KEEP"),
                              footKey(back, "CLEAR")};
         } else if (pad) {
+            // THE PAD'S SEARCH IS THE LETTER JUMP, and its key says where it
+            // goes: "Y TO M". No keyboard-only hint on a pad -- a key the
+            // player can't press is a dead end on the foot.
             view.footKeys = {footKey(move, "MOVE"),
-                             footKey(std::string(promptTabKeys(dev)), "FILTER"),
-                             footKey(std::string(promptKeyName(Key::PadNorth)), "NEXT LETTER"),
-                             footKey(confirm, "OPEN")};
+                             footKey(std::string(promptTabKeys(dev)), "FILTER")};
+            if (const char next = journalNextLetter(); next != 0) {
+                view.footKeys.push_back(footKey(std::string(promptKeyName(Key::PadNorth)),
+                                                std::string("TO ") + next));
+            }
+            view.footKeys.push_back(footKey(confirm, "OPEN"));
             if (paged) {
                 view.footKeys.push_back(footKey(pages, "PAGE"));
             }
             view.footKeys.push_back(footKey(back, "BACK"));
-            view.footKeys.push_back(footKey("/", "SEARCH (KEYBOARD)"));
         } else {
             view.footKeys = {footKey(move, "MOVE"),
                              footKey(std::string(promptTabKeys(dev)), "FILTER"),
@@ -854,8 +935,20 @@ DialogueViewState Session::journalIndexView() const {
     const sim::JournalEntry* entry = index.find(journalEntryKind_, journalEntryKey_);
     view.speaker = entry != nullptr ? entry->title : std::string("THE INDEX");
     view.epithet = entry != nullptr ? std::string(sim::journalKindName(entry->kind)) : std::string();
-    view.replyHistory = journalDetailLines();
-    view.replyScroll = journalDetailScroll_;
+    // THE SUMMARY ON TOP, EVERY ASK DOWN THE LEFT. Where the window is too
+    // narrow for the column, the asks ride the top band under the summary.
+    view.replyHistory = entry != nullptr ? summaryFor(*entry)
+                                         : std::vector<DialogueHistoryEntry>{};
+    std::vector<DialogueHistoryEntry> asks = journalDetailLines();
+    if (dialogueSideColumn(config_.width, config_.height).usable) {
+        view.sideColumn = std::move(asks);
+        view.sidePage = journalDetailScroll_;
+    } else {
+        for (DialogueHistoryEntry& line : asks) {
+            view.replyHistory.push_back(std::move(line));
+        }
+        view.replyScroll = journalDetailScroll_;
+    }
     const std::vector<JournalEntryRow> rows = journalEntryRows();
     for (const JournalEntryRow& row : rows) {
         view.topics.push_back(row.label);
@@ -887,7 +980,7 @@ DialogueViewState Session::journalIndexView() const {
         view.footKeys.push_back(footKey(confirm, verb));
     }
     if (journalDetailMaxScroll() > 0) {
-        view.footKeys.push_back(footKey(pages, "SCROLL"));
+        view.footKeys.push_back(footKey(pages, "TURN PAGE"));
     }
     view.footKeys.push_back(footKey(back, "BACK"));
     return view;
@@ -1024,7 +1117,12 @@ bool Session::routeJournalKey(Key key) {
         return true;
     }
     if (key == Key::PadNorth) {
-        jumpJournalLetter();
+        // Y IS THE LIST'S LETTER JUMP AND NOTHING ELSE. On an entry it does
+        // nothing, on purpose, and no foot offers it there; it is still eaten
+        // so it can't reach the book under the page and open a second index.
+        if (!journalEntryOpen_) {
+            jumpJournalLetter();
+        }
         return true;
     }
     const bool up = key == Key::Up || key == Key::PadUp || key == Key::WheelUp ||

@@ -1,8 +1,11 @@
 # Phase 13 plan: journal and topic index
 
 Issue: Uncbox #33. Spec: OBLIVION-PLAN section 8.6 ("Journal and topic index"). Base: main at
-`7bc41b47` (12a and 12b merged). Built on `phase/13-journal-index`; the decisions are at the
-bottom.
+`7bc41b47` (12a and 12b merged). Built on `phase/13-journal-index`.
+
+This is what shipped, after two critic rounds. The gaps below are what was missing going in;
+everything from Design down describes the thing as it is now. The decisions, and the places it
+moved off the first plan, are at the bottom.
 
 ## What's already there
 
@@ -57,53 +60,89 @@ spans in the text. Backlinks are the same graph reversed, so every link has a wa
 pins that). Sort is alphabetical on the title; the HUD font is uppercase, so the sort key is
 ASCII-folded and stable.
 
-### Page (existing terminal-panel register, no new widget family)
+### Page (the 12b conversation surface, no new widget family)
 
-- The Journal tile opens on an **INDEX** page: a master list, alphabetical, with the Chart
-  page's tab grammar for the filter (ALL / TOPICS / PEOPLE / PLACES / LEADS) on `< >` and LB RB.
-- **Entry** page: title and kind above, the "told you" lines in the wide pane, the links as a
-  numbered list below. Enter follows a link, Back pops. NEW marks stay from 12a.
-- **Search**: `/` opens a one-line filter, typed letters narrow the list, Backspace edits, Esc
-  clears. (A bare letter can't start it; J, M, L and C are all taken in the ring.)
-- **Back to the conversation**: on a TOPIC or PERSON entry, a TALK row. If the speaker is within
-  talk reach it opens their page through the real `talkToWard` / `Tavern::talkTo` path. If not,
-  the row reads where they were last met and offers the map (`mapPlaceForLead`'s place rule).
-- The casebook is untouched. It stays a page of its own; LEAD entries link into it.
-- Centre of the screen stays empty under every state (`test_hud_diet`).
+- **Over the casebook page, not instead of it.** J opens the book like always. Once somebody
+  has told you something the book's foot shows an INDEX key: I on the keyboard, Y on the pad.
+  `/` from the book goes straight into a search.
+- **The list**: alphabetical (a leading THE doesn't count), filter tabs ALL / TOPICS / PEOPLE /
+  PLACES / LEADS on Tab, `< >` or the triggers and the D-pad's sides. The row under the
+  cursor is highlighted and the top band previews it: its title and kind, where it first came
+  up, who turned you down on it, and the gist (the latest real answer and who said it).
+  PERSON rows say TURNED DOWN when they did. The filter, the count and the search line sit on
+  the list's rule; PAGE shows on the foot when the list runs past one page.
+- **An entry**: the top band says what it is in a line or two. A topic or place says where it
+  first came up, once ("FIRST CAME UP IN YOUR NOTES, DAY 1 20:00.") and names whoever turned
+  you down. A person says what they told you, what they wouldn't, and where you last met. Every
+  ask behind the entry runs down a reading column in the left gutter, dated on the case clock
+  ("DAY 1 20:00 -- MASTER VENN TOLD YOU: ..."), a person's grouped TOLD YOU before TURNED YOU
+  DOWN. The column turns a page at a time on `[` `]` (LB RB), never opens a page on a blank or
+  strands a paragraph's first line at the foot, and reads "1/3" with the ^ v marks when
+  there's more. Below, the ways on: the way back first, then links with their kind, grouped
+  people first, refusals marked.
+- **Search**: `/` opens the line, letters narrow the list, Backspace erases, Enter keeps, Esc
+  clears. The pad doesn't type: its Y jumps the list to the next letter and the foot says
+  which ("Y TO M"). There's no keyboard-only search hint on a pad, and Y does nothing on an
+  entry.
+- **The way back**: TALK TO them when they're in reach, through the real `interact()`. Out of
+  reach the row reads "MASTER VENN WAS AT THE GILDED GULL" and opens the ward map on that
+  place, with "MASTER VENN -- LAST MET: THE GILDED GULL" across the map's header while it
+  shows that place.
+- **Keys** sit on a foot under the list in the casebook's key-cap style, KEY then VERB, and the
+  commit verb is the row's (TALK, SHOW ON MAP, OPEN IN BOOK, FOLLOW).
+- The centre of the screen stays clear under every state at every size (`test_hud_diet`): two
+  bands and the left gutter, nothing in the middle.
 
 ### Files
 
-New: `native/include/granadad/sim/journal_index.hpp`, `native/src/sim/journal_index.cpp`,
-`native/tests/test_journal_index.cpp`, `native/tests/test_journal_page.cpp`.
-Touched: `dialogue.hpp/.cpp` (the log and the one write), `tavern.cpp` (the fold and the codec
-hook, same spots as `LT12`), `render/session_panels.cpp` and `session_casebook.cpp` (the page),
-`render/session.hpp`, `render/controls.cpp` (the verbs), `render/main.cpp` (capture flags),
-`CMakeLists.txt`, the standard docs rows. No `content/` file changes, so the dialogue linter
-needs one added rule only: every `{id}` marker target and `teaches` target must be reachable as
-an index entry (it already checks they exist).
+New: `sim/journal_index.hpp/.cpp`, `render/session_journal.cpp`, `render/scripted/journal.cpp`,
+`tests/test_journal_index.cpp`, `tests/test_journal_page.cpp`.
+Touched: `dialogue.hpp/.cpp` (the log and its one write), `tavern.hpp/.cpp` (the fold, the codec
+and the talk clock), `render/dialogue_view.hpp/.cpp` (top-anchored history, the band subject,
+the key foot, the side column), `casebook_page` and `session_casebook.cpp` (the INDEX key),
+`session_dialogue.cpp` and `session_interact.cpp` (the case clock into every ask and every
+learned topic), `session_map.cpp` and `map_view.cpp` (the banner, a bearing that fits),
+`main.cpp` and `scripted/smoke.cpp` (capture flags), the standard docs rows. No `content/`
+changes.
 
 ## Tests (the section 9 proof: "index built from a scripted conversation; link-back test")
 
-1. **Log**: records answers and deflections; first-answer rows survive the cap; deterministic
-   across two runs; hash fold writes zero bytes when empty.
-2. **Codec**: round trip, plus truncated, bad magic, bad version, over-cap, control chars, an
-   unknown topic when a catalog is passed. All rejected without touching the output.
-3. **Index**: the scripted conversation (ask the-bloodletter of a docker, ask it of a watchman,
-   get one deflection) builds exactly the expected entries, kinds, links and backlinks; every
-   link target exists; alphabetical and filtered orders are stable.
-4. **Search**: narrows to the right entries, empty string restores, no match shows the empty
-   state, case folds.
-5. **Link-back**: through the real `Session::interact()`; reach opens the speaker's page, out of
-   reach shows the place row and the map offer.
-6. **Page**: `test_hud_diet` centre-empty case for index, entry and search; every visible choice
-   has a key on keyboard and pad.
+`test_journal_index.cpp` (sim):
+
+1. **Log**: keeps answers and refusals; every cap branch, including
+   the one where every row is a first and the new ask is a repeat (it's dropped).
+2. **Codec**: golden bytes for a one-row `EL v1` log; round trip; truncation, bad header, bad
+   rows and an unknown topic against the catalog all rejected without touching the log.
+3. **Hash fold**: zero bytes when the log is empty, moves when it isn't.
+4. **Index**: built from a conversation with two speakers; people keyed by actor id, so two
+   whose names fold the same stay two; links and backlinks both ways.
+5. **A real casebook**: `CasebookRaws::load` and `Casebook::begin`, a lead heard, and the
+   LEAD entry with its topic and lead links both ways.
+
+`test_journal_page.cpp` (the page, through `Session::routeJournalKey`, the window's router):
+
+6. **Link back**: through the real `interact()`. In reach opens their page; out of reach opens
+   the map with the LAST MET banner, which clears when the map closes.
+7. **Keyboard and pad**: filters, search, paging, letter jump; every key on the foot is one the
+   device has; Y names its letter and does nothing on an entry.
+8. **Master and detail**: the highlighted row and its preview; the source said once; who
+   turned you down named; every ask in the column; the column turns a page at a time.
+9. **The clock**: a session started at 20:00 dates its asks DAY 1 20:00, and an ask a minute
+   later dates later.
+10. **The column**: sits in the left gutter at all three sizes with room for six lines or
+    more, and its pages turn on whole thoughts.
+
+`test_hud_diet.cpp`: the index, a person, a topic, a topic turned a page, a search and an empty
+search keep the centre clear at 640x360, 1280x720 and 1920x1080, on keyboard and pad, and an
+open entry's column really draws.
 
 ## Captures (all through the real verbs, hidden desktop only)
 
-Three new flags, same style as `--spell=`: `--journal-index`, `--journal-entry=<topic>`,
-`--journal-search=<text>`. Shots: the index, a topic entry with its links, a person entry showing
-a refusal, a search narrowing the list, and the link-back. Plus the standard set before and after
-(they should be byte-identical, nobody opens the Journal on those lines).
+`--journal-index`, `--journal-entry=<key>`, `--journal-search=<text>`, `--journal-talk=<key>`,
+`--journal-away=<key>` (walk out to the street first, for the banner) and `--journal-book` (the
+casebook page with its INDEX key). Each plays the same scripted conversation first: Maell and
+Venn on the Bloodletter, Venn turning down black ichor. Plus the standard set before and after,
+byte-identical (nobody opens the journal on those lines).
 
 ## Gates, usage and order
 
@@ -120,8 +159,8 @@ once, one fix round at most. About 1,100 lines of C++, 500 of tests, no art, no 
    what they actually said, not what they'd say today. Same precedent as `LearnedTopics`
    keeping the teller's name.
 3. **Search is `/` on the keyboard.** The pad gets the filter tabs (LT RT, D-pad sides),
-   bumper paging and Y to jump to the next letter, no typing. The pad's foot says
-   "/ SEARCH (KEYBOARD)" so nobody wonders where it went.
+   bumper paging and Y to jump to the next letter, no typing. Its foot names the letter Y goes
+   to and offers nothing a pad can't press.
 4. **Out of reach shows where you met them.** The row reads something like "MASTER VENN WAS
    AT THE GILDED GULL" and takes you to that place on the ward map, with "MASTER VENN --
    LAST MET: THE GILDED GULL" across the map's header while it's showing that place. In
@@ -137,7 +176,7 @@ once, one fix round at most. About 1,100 lines of C++, 500 of tests, no art, no 
   search. Esc walks back out a step at a time. Swapping the Journal tile's default would've
   broken the book's own nav and every casebook capture for no real gain.
 - **Letters and notes aren't in the log.** `LearnedTopics` already says a topic came from a
-  letter or your notes, and the entry shows it ("HEARD FROM A LETTER"). The log is only for
+  letter or your notes, and the entry shows it ("FIRST CAME UP IN A LETTER"). The log is only for
   things people said to your face.
 - **The page code is its own file**, `render/session_journal.cpp`, not split across
   `session_panels.cpp` and `session_casebook.cpp`. The routing is `Session::routeJournalKey`,
@@ -145,12 +184,18 @@ once, one fix round at most. About 1,100 lines of C++, 500 of tests, no art, no 
 - **Sort drops a leading THE**, so THE OUTFALL files under O.
 - **No linter rule added.** Every marker and `teaches` target is a topic, and every learned
   topic is an entry, so the extra rule had nothing left to check.
-- **Two more capture flags**, `--journal-talk=<key>` and `--journal-away=<key>` (walk out
-  onto the street first), for the link-back shots.
+- **Three more capture flags**, `--journal-talk=<key>` and `--journal-away=<key>` (walk out
+  onto the street first) for the link-back shots, and `--journal-book` for the way in.
 - **The codec isn't a save yet.** `EL v1` is a codec and its round trip, same as `TD v1`. No
   save path calls either one; that's phase 14's job.
 - **People are keyed by who they are, not their name**, so two people whose names look the
   same stay two entries.
+- **One clock.** Asks and learned topics were stamped with seconds since the session
+  started, so a run that began at 20:00 read DAY 1 00:00. They carry the casebook's case
+  clock now (start hour plus everything since). Only runs that learn a topic write different
+  bytes, and the twin workloads don't.
+- **The entry reads down a column.** Two rows of top band cut answers off mid-sentence, so
+  the asks moved to a reading column in the left gutter, beside the centre and clear of it.
 - **The page, after the first critic round:** the list's row is highlighted and the pane
   above previews it (what it is, who told you and when, the gist). An entry shows every ask
   behind it, dated, and scrolls with `[` `]` (LB RB) and the same ^ v marks the conversation

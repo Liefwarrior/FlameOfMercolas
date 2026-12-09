@@ -72,8 +72,8 @@ bool askOffTheList(Session& session, std::string_view topicId) {
 /// landed.
 bool playTheConversation(Session& session, JournalLineResult& out) {
     // The two leads' topics, the 12b capture line's own way in.
-    (void)session.tavern().dialogue().learnFromLead("mission-backroom", 1);
-    (void)session.tavern().dialogue().learnFromLead("mission-flagstones", 1);
+    (void)session.tavern().dialogue().learnFromLead("mission-backroom", session.talkTurn());
+    (void)session.tavern().dialogue().learnFromLead("mission-flagstones", session.talkTurn());
     bool landed = true;
     if (!scripted::speakTo(session, "Father Maell")) {
         out.note += " maell-talk";
@@ -161,7 +161,7 @@ JournalLineResult runJournalLine(Session& session, const std::string& mode,
     out.mode = mode.empty() ? "index" : mode;
     out.arg = arg;
     if (out.mode != "index" && out.mode != "entry" && out.mode != "search" &&
-        out.mode != "talk" && out.mode != "away") {
+        out.mode != "talk" && out.mode != "away" && out.mode != "book") {
         out.modeValid = false;
         return out;
     }
@@ -180,6 +180,15 @@ JournalLineResult runJournalLine(Session& session, const std::string& mode,
     // J, then I: the book, then the index over it.
     session.toggleCasebook();
     session.stepMany(sim::MoveInput{}, 30);
+    if (out.mode == "book") {
+        // THE DOOR IN: the book itself, its foot showing the INDEX key now
+        // that somebody has told you something.
+        fillResult(session, out);
+        out.indexKey = session.casebookPageOpen() ? session.casebookPageState().indexKey
+                                                  : std::string();
+        out.ok = talked && session.casebookPageOpen() && !out.indexKey.empty();
+        return out;
+    }
     if (!session.routeJournalKey(Key::I) || !session.journalIndexOpen()) {
         out.note += " no-index";
         fillResult(session, out);

@@ -979,6 +979,8 @@ void print_usage() {
         "                       out of it\n"
         "  --journal-away=KEY   ...walk out onto the street first, then the\n"
         "                       same: the ward map and its LAST MET banner\n"
+        "  --journal-book       ...stop on the casebook page, its foot showing\n"
+        "                       the INDEX key (the way in)\n"
         "  --quickbar           VERIFICATION ONLY: bind the first crafting to\n"
         "                       slot 3 through the Grimoire page, close it and\n"
         "                       press the number, so the bottom-centre strip\n"
@@ -1548,10 +1550,11 @@ void print_usage() {
             options.smoke.dialoguePage = true;
             options.smoke.dialoguePageMode = std::string(mode);
             options.wantsSmoke = true;
-        } else if (std::strcmp(arg, "--journal-index") == 0) {
+        } else if (std::strcmp(arg, "--journal-index") == 0 ||
+                   std::strcmp(arg, "--journal-book") == 0) {
             // PHASE 13. VERIFICATION ONLY. See SmokeRunConfig::journal.
             options.smoke.journal = true;
-            options.smoke.journalMode = "index";
+            options.smoke.journalMode = std::strcmp(arg, "--journal-book") == 0 ? "book" : "index";
             options.wantsSmoke = true;
         } else if (starts_with(arg, "--journal-entry=", &value) ||
                    starts_with(arg, "--journal-search=", &value) ||

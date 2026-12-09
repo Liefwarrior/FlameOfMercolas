@@ -33,6 +33,10 @@ std::int64_t Session::caseNowSeconds() const noexcept {
     return static_cast<std::int64_t>(config_.timeOfDay) + elapsedSeconds_;
 }
 
+std::int32_t Session::talkTurn() const noexcept {
+    return static_cast<std::int32_t>(caseNowSeconds());
+}
+
 int Session::leadInLookReach() const {
     // THE SAME WALK examine() MAKES, WITH THE HANDS KEPT STILL. See this
     // method's own header in session.hpp on why it cannot simply call look().

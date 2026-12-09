@@ -751,6 +751,11 @@ public:
 
     [[nodiscard]] std::int32_t playerCoin() const noexcept { return playerCoin_; }
     void setPlayerCoin(std::int32_t coin) noexcept { playerCoin_ = coin; }
+    /// Phase 13: the clock talkTo and chooseTopic stamp asks and learned
+    /// topics with. Whoever owns the case clock (Session: start hour plus
+    /// every second since) pushes it in before a talk call; left unset (< 0)
+    /// it is this room's own elapsed_, which is all a headless run has.
+    void setTalkClock(std::int64_t seconds) noexcept { talkClock_ = seconds; }
     [[nodiscard]] std::int32_t drinkStock() const noexcept { return drinkStock_; }
     [[nodiscard]] std::int32_t drinksPlayerHasHad() const noexcept { return playerDrinks_; }
 
@@ -2475,6 +2480,8 @@ private:
     /// skipTo jumped. The clock on the wall wraps at midnight and the Watch's
     /// memory does not, so heat is charged against this and not timeOfDay_.
     std::int64_t elapsed_ = 0;
+    /// See setTalkClock. Not state the sim reads for anything else.
+    std::int64_t talkClock_ = -1;
 
     // --- S8 -------------------------------------------------------------------
     NemesisBook nemesis_;

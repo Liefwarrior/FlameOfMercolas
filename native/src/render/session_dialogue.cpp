@@ -200,7 +200,7 @@ bool Session::talkToWard() {
     }
     sim::DialogueDirector& talk = tavern_->dialogue();
     talk.setPlayerCoin(tavern_->playerCoin());
-    talk.setElapsedSeconds(static_cast<std::int32_t>(elapsedSeconds()));
+    talk.setElapsedSeconds(talkTurn());
     const sim::Speaker speaker = sim::wardSpeakerFor(
         *who, people_->identity(who->id), talk.notables(), talk.factions(), talk.barks());
     // SHOPS (2026-10-09). If they keep a counter, the shelf behind it -- open
@@ -374,7 +374,7 @@ void Session::askFocusedKeyword() {
         audio_->playOneShot(audio::SoundId::UiConfirm);
     }
     sim::Reply reply =
-        tavern_->dialogue().askTopic(topicId, static_cast<std::int32_t>(elapsedSeconds()));
+        tavern_->dialogue().askTopic(topicId, talkTurn());
     if (!reply.ok || reply.line.empty()) {
         return;
     }
@@ -617,7 +617,7 @@ void Session::chooseVisibleTopic(int slot) {
                     static_cast<std::size_t>(letterIdx) < letterRaws_.letters().size()) {
                     (void)tavern_->dialogue().learnFromLetter(
                         letterRaws_.letters()[static_cast<std::size_t>(letterIdx)].id,
-                        static_cast<std::int32_t>(elapsedSeconds()));
+                        talkTurn());
                 }
                 return;
             }
@@ -699,7 +699,7 @@ void Session::chooseTopic(std::size_t index) {
                 static_cast<std::size_t>(letterIdx) < letterRaws_.letters().size()) {
                 (void)tavern_->dialogue().learnFromLetter(
                     letterRaws_.letters()[static_cast<std::size_t>(letterIdx)].id,
-                    static_cast<std::int32_t>(elapsedSeconds()));
+                    talkTurn());
             }
             // AUDIO WIRING: unfolding a letter is paper too.
             if (audio_ != nullptr) {
@@ -723,6 +723,7 @@ void Session::chooseTopic(std::size_t index) {
     // Gull that is the Tavern, which has a bar to take a drink off and a
     // bouncer to send over. On the street it is the ward, which has neither --
     // so the ward has its own, much shorter, settlement.
+    tavern_->setTalkClock(caseNowSeconds());
     sim::Reply reply =
         wardTalkId_ >= 0 ? chooseWardTopic(index) : tavern_->chooseTopic(index);
     // TIME-AND-TENURE BUILD. The two ground topics are intents, exactly like
@@ -960,7 +961,7 @@ void Session::closeConversation() {
 sim::Reply Session::chooseWardTopic(std::size_t index) {
     sim::DialogueDirector& talk = tavern_->dialogue();
     talk.setPlayerCoin(tavern_->playerCoin());
-    talk.setElapsedSeconds(static_cast<std::int32_t>(elapsedSeconds()));
+    talk.setElapsedSeconds(talkTurn());
     sim::Reply reply = talk.choose(index);
     if (!reply.ok) {
         if (reply.closes || !talk.isOpen()) {

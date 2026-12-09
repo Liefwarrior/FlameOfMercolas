@@ -1398,7 +1398,8 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
             std::sqrt(static_cast<double>(dx) * dx + static_cast<double>(dy) * dy)));
         // THE WHOLE WORD. "(E)" after FACE IT read as a keycap -- the E key
         // -- one letter from the verb's own keycap; EAST is a bearing.
-        const std::string way(compassWord(sim::compass_point(sim::bearingTo(px, py, ax, ay))));
+        const std::string_view point = sim::compass_point(sim::bearingTo(px, py, ax, ay));
+        const std::string way(compassWord(point));
         const bool standingIn = place.contains(px, py);
         // THE ZERO-PACES PREDICATE (UI-EA-SPEC sec. 4 #12, SHIP-NOTE's top
         // polish item): within two paces of the landing, the ward stops
@@ -1410,9 +1411,15 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
         // creation flow wear, so a selected footprint and its detail pane read
         // as one object seen twice. The bearing rides it: the selection named
         // once, with the one fact you asked the map for.
-        const std::string badge =
+        std::string badge =
             shout(place.name) + " - " +
             (here ? std::string("HERE") : shout(way) + " " + std::to_string(paces));
+        // A LONG NAME KEEPS ITS BEARING. Where the whole word will not fit
+        // the pane ("THE GILDED GULL - SOUTHW.." at 1280x720), the bearing
+        // drops to its compass point rather than losing its tail.
+        if (!here && static_cast<int>(badge.size()) + 2 > metric.cellsIn(pane.w)) {
+            badge = shout(place.name) + " - " + std::string(point) + " " + std::to_string(paces);
+        }
         const int badgeCells = std::min(metric.cellsIn(pane.w),
                                         static_cast<int>(badge.size()) + 2);
         drawInvertedFill(target, pane, metric, 0, 0, badgeCells, accent, alpha);

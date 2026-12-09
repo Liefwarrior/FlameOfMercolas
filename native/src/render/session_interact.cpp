@@ -149,8 +149,7 @@ void Session::examine() {
     if (saw.found && saw.lead >= 0 && casebook_.raws() != nullptr &&
         saw.lead < static_cast<int>(casebook_.raws()->leads().size())) {
         (void)tavern_->dialogue().learnFromLead(
-            casebook_.raws()->leads()[static_cast<std::size_t>(saw.lead)].id,
-            static_cast<std::int32_t>(elapsedSeconds()));
+            casebook_.raws()->leads()[static_cast<std::size_t>(saw.lead)].id, talkTurn());
     }
     // COURIER CASE. THE SECOND BOOK GETS THE IDENTICAL LOOK, asked only when
     // the first found nothing at all here -- member order is the tiebreak,
@@ -363,6 +362,7 @@ void Session::interact() {
             say("NOT WHILE THEY ARE SWINGING AT YOU.");
             return;
         }
+        tavern_->setTalkClock(caseNowSeconds());
         if (tavern_->talkTo()) {
             opened();
             return;

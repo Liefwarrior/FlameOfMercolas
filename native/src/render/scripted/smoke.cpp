@@ -1831,6 +1831,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             summary << " talk=" << jr.talk << " speaker=\"" << jr.speaker << "\""
                     << " banner=\"" << jr.banner << "\"";
         }
+        if (jr.mode == "book") {
+            summary << " index_key=\"" << jr.indexKey << "\"";
+        }
         if (!jr.note.empty()) {
             summary << " short=" << jr.note;
         }

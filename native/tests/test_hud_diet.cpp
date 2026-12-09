@@ -855,6 +855,20 @@ TEST_CASE("phase 13: the journal index, an entry and a search keep the centre cl
             CAPTURE(h);
             CAPTURE(name);
             CHECK(centreDirty == 0);
+            // An open entry's asks are drawn: down the left gutter, beside
+            // the centre, where the frame had nothing.
+            if (!view.sideColumn.empty()) {
+                int gutterDrawn = 0;
+                for (int y = centre.y0; y < centre.y1; ++y) {
+                    for (int x = 0; x < centre.x0; ++x) {
+                        const std::size_t off = drawn.index(x, y);
+                        if (drawn.pixels()[off] != clean.pixels()[off]) {
+                            ++gutterDrawn;
+                        }
+                    }
+                }
+                CHECK(gutterDrawn > 0);
+            }
         }
     }
 }

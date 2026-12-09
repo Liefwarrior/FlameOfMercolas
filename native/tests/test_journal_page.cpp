@@ -9,13 +9,16 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/controls.hpp"
 #include "granadad/render/dialogue_view.hpp"
+#include "granadad/render/hud.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/sim/dialogue.hpp"
+#include "granadad/sim/human_scale.hpp"
 #include "granadad/sim/journal_index.hpp"
 
 namespace {
@@ -343,16 +346,22 @@ TEST_CASE("phase 13: the index answers the pad, no typing") {
     // The pad's key line has no digits and no `/`, and names its own keys.
     const DialogueViewState view = session.journalIndexView();
     CHECK_FALSE(view.showDigits);
-    // The foot names the pad's own keys, says search is the keyboard's, and
-    // offers Y's letter jump in its place.
+    // The foot names the pad's own keys and no keyboard-only one: no
+    // search hint a pad can't press. Y names the letter it goes to.
     std::string verbs;
+    bool yNamesItsLetter = false;
+    const char next = session.journalNextLetter();
     for (const PanelOption& key : view.footKeys) {
         CHECK_FALSE(key.key.empty());
+        CHECK(key.key != "/");
         verbs += key.label + "|";
+        if (key.key == "Y") {
+            yNamesItsLetter = next != 0 && key.label == std::string("TO ") + next;
+        }
     }
     CHECK(verbs.find("FILTER") != std::string::npos);
-    CHECK(verbs.find("NEXT LETTER") != std::string::npos);
-    CHECK(verbs.find("SEARCH (KEYBOARD)") != std::string::npos);
+    CHECK(verbs.find("SEARCH") == std::string::npos);
+    CHECK(yNamesItsLetter);
 
     CHECK(session.routeJournalKey(Key::Escape));
     CHECK_FALSE(session.journalIndexOpen());
@@ -462,8 +471,8 @@ TEST_CASE("phase 13: master and detail -- the pane above shows the row under the
         const DialogueViewState view = session.journalIndexView();
         int told = -1;
         int refused = -1;
-        for (std::size_t i = 0; i < view.replyHistory.size(); ++i) {
-            const std::string& line = view.replyHistory[i].text;
+        for (std::size_t i = 0; i < view.sideColumn.size(); ++i) {
+            const std::string& line = view.sideColumn[i].text;
             if (line.find("TOLD YOU -- DAY ") == 0U) {
                 told = static_cast<int>(i);
             }
@@ -494,27 +503,45 @@ TEST_CASE("phase 13: master and detail -- the pane above shows the row under the
         }
         CHECK(ichorRefused);
     }
-    SUBCASE("a topic's entry keeps every ask, and the pane scrolls") {
+    SUBCASE("a topic's entry: the source once on top, every ask down the column, pages turn") {
+        // Enough asks that the column has to turn a page at any size.
+        DialogueDirector& talk = session.tavern().dialogue();
+        REQUIRE(talk.open(makeSpeaker("", JobFamily::Trade, "merchants", 11, "Master Venn"),
+                          20 * 3600));
+        for (std::int32_t t = 0; t < 6; ++t) {
+            (void)talk.askTopic("the-bloodletter", 20 + t);
+        }
+        talk.close();
         REQUIRE(session.openJournalEntry(JournalEntryKind::Topic, "the-bloodletter"));
         const DialogueViewState view = session.journalIndexView();
-        std::string all;
+        std::string top;
         for (const DialogueHistoryEntry& line : view.replyHistory) {
-            all += line.text + "\n";
+            top += line.text + "\n";
         }
-        CHECK(all.find("HEARD FROM ") != std::string::npos);
-        CHECK(all.find(" -- FATHER MAELL TOLD YOU: ") != std::string::npos);
-        CHECK(all.find(" -- MASTER VENN TOLD YOU: ") != std::string::npos);
+        std::string column;
+        for (const DialogueHistoryEntry& line : view.sideColumn) {
+            column += line.text + "\n";
+        }
+        // Where it came from, said once and as a first, up top...
+        CHECK(top.find("FIRST CAME UP IN YOUR NOTES, DAY ") == 0U);
+        CHECK(top.find("HEARD FROM") == std::string::npos);
+        CHECK(top.find(" TOLD YOU") == std::string::npos);
+        // ...and who said what, down the column.
+        CHECK(column.find(" -- FATHER MAELL TOLD YOU: ") != std::string::npos);
+        CHECK(column.find(" -- MASTER VENN TOLD YOU: ") != std::string::npos);
+        CHECK(column.find("FIRST CAME UP") == std::string::npos);
         const int most = session.journalDetailMaxScroll();
-        REQUIRE(most > 0);  // three asks do not fit three rows at 1280x720
-        bool scrollKey = false;
+        REQUIRE(most > 0);
+        CHECK(most + 1 == dialogueSideColumnPages(view.sideColumn, 1280, 720));
+        bool turnKey = false;
         for (const PanelOption& key : view.footKeys) {
-            scrollKey = scrollKey || key.label == "SCROLL";
+            turnKey = turnKey || key.label == "TURN PAGE";
         }
-        CHECK(scrollKey);
+        CHECK(turnKey);
         CHECK(session.journalDetailScroll() == 0);
         REQUIRE(session.routeJournalKey(Key::RightBracket));
-        CHECK(session.journalDetailScroll() > 0);
-        CHECK(session.journalIndexView().replyScroll == session.journalDetailScroll());
+        CHECK(session.journalDetailScroll() == 1);  // a page, not a row
+        CHECK(session.journalIndexView().sidePage == session.journalDetailScroll());
         for (int i = 0; i < 20; ++i) {
             (void)session.routeJournalKey(Key::PageDown);
         }
@@ -538,5 +565,130 @@ TEST_CASE("phase 13: master and detail -- the pane above shows the row under the
         CHECK(now > 0);
         CHECK(initial(now) != before);
         CHECK(initial(now - 1) != initial(now));  // the FIRST under its letter
+    }
+    SUBCASE("the pad's Y does nothing on an entry, and the foot doesn't offer it") {
+        session.noteInputDevice(InputDevice::Pad);
+        REQUIRE(session.openJournalEntry(JournalEntryKind::Topic, "the-bloodletter"));
+        const int rowCursor = session.journalIndexView().cursor;
+        CHECK(session.routeJournalKey(Key::PadNorth));  // eaten, not passed to the book
+        CHECK(session.journalEntryOpen());
+        CHECK(session.journalEntryKey() == "the-bloodletter");
+        CHECK(session.journalIndexView().cursor == rowCursor);
+        CHECK(session.journalDetailScroll() == 0);
+        CHECK(session.journalNextLetter() == 0);
+        for (const PanelOption& key : session.journalIndexView().footKeys) {
+            CHECK(key.key != "Y");
+        }
+    }
+    SUBCASE("a topic says who turned you down, by name") {
+        REQUIRE(session.openJournalEntry(JournalEntryKind::Topic, "black-ichor"));
+        std::string top;
+        for (const DialogueHistoryEntry& line : session.journalIndexView().replyHistory) {
+            top += line.text + "\n";
+        }
+        CHECK(top.find("MASTER VENN TURNED YOU DOWN.") != std::string::npos);
+        CHECK(top.find(" TIME") == std::string::npos);  // no nameless count
+    }
+}
+
+TEST_CASE("phase 13: the journal's clock is the casebook's -- 20:00 reads 20:00") {
+    // The asks were stamped with the seconds since the session started, so a
+    // run that began at 20:00 dated everything DAY 1 00:00. They carry the
+    // case clock now, the same one the casebook's datelines read.
+    Session world(gullConfig());
+    const Actor* target = nullptr;
+    for (const Actor& a : world.tavern().actors()) {
+        if (a.present() && a.role() == ActorRole::Patron) {
+            target = &a;
+            break;
+        }
+    }
+    REQUIRE(target != nullptr);
+    SessionConfig talkCfg = gullConfig();
+    talkCfg.spawnX = target->tileX();
+    talkCfg.spawnY = target->tileY() + 1;
+    talkCfg.spawnBand = 0;
+    Session session(talkCfg);
+    session.stepMany(MoveInput{}, 2);
+    CHECK(session.talkTurn() >= 20 * 3600);
+    REQUIRE_FALSE(
+        session.tavern().dialogue().learnFromLead("mission-backroom", session.talkTurn()).empty());
+
+    session.interact();
+    REQUIRE(session.talking());
+    const int blood = keywordTopic(session, "the-bloodletter");
+    REQUIRE(blood >= 0);
+    session.chooseTopic(static_cast<std::size_t>(blood));
+    const JournalLog& log = session.tavern().dialogue().journalLog();
+    REQUIRE(log.size() == 1U);
+    const std::int32_t first = log.rows()[0].turn;
+    CHECK(first >= 20 * 3600);
+    CHECK(first < 20 * 3600 + 60);  // still 20:00
+
+    // A minute on, the same ask again: a later stamp, a later time.
+    session.stepMany(MoveInput{}, granadad::sim::kStepsPerSecond * 61);
+    if (!session.talking()) {
+        session.interact();
+    }
+    REQUIRE(session.talking());
+    const int again = keywordTopic(session, "the-bloodletter");
+    REQUIRE(again >= 0);
+    session.chooseTopic(static_cast<std::size_t>(again));
+    session.closeConversation();
+    REQUIRE(log.size() == 2U);
+    const std::int32_t second = log.rows()[1].turn;
+    CHECK(second >= first + 60);
+
+    // The page says so, top and column.
+    session.toggleCasebook();
+    REQUIRE(session.routeJournalKey(Key::I));
+    REQUIRE(session.openJournalEntry(JournalEntryKind::Topic, "the-bloodletter"));
+    const DialogueViewState view = session.journalIndexView();
+    REQUIRE_FALSE(view.replyHistory.empty());
+    CHECK(view.replyHistory.front().text.find("DAY 1 20:00.") != std::string::npos);
+    REQUIRE(view.sideColumn.size() >= 2U);
+    CHECK(view.sideColumn[0].text.find("DAY 1 20:00 -- ") == 0U);
+    CHECK(view.sideColumn[1].text.find("DAY 1 20:0") == 0U);
+    CHECK(view.sideColumn[1].text.find("DAY 1 20:00 -- ") != 0U);  // a later minute
+}
+
+TEST_CASE("phase 13: the side column sits in the left gutter and turns on whole thoughts") {
+    for (const auto& [w, h] : {std::pair{640, 360}, std::pair{1280, 720}, std::pair{1920, 1080}}) {
+        const SideColumnGeometry side = dialogueSideColumn(w, h);
+        const CentreRect centre = hudCentreRect(w, h);
+        CAPTURE(w);
+        CHECK(side.usable);
+        CHECK(side.bounds.x + side.bounds.w < centre.x0);
+        CHECK(side.bounds.y >= centre.y0);
+        CHECK(side.bounds.y + side.bounds.h <= centre.y1);
+        CHECK(side.textRows >= 6);  // five or six asks' worth of lines, at least
+    }
+    // A page never opens on a blank and never strands a paragraph's first
+    // line at its foot.
+    std::vector<WrappedDialogueLine> lines;
+    const auto para = [&lines](int entry, int count) {
+        if (!lines.empty()) {
+            WrappedDialogueLine gap;
+            gap.entryIndex = entry;
+            gap.blank = true;
+            lines.push_back(gap);
+        }
+        for (int i = 0; i < count; ++i) {
+            WrappedDialogueLine line;
+            line.entryIndex = entry;
+            line.text = "X";
+            lines.push_back(line);
+        }
+    };
+    para(0, 3);  // rows 0-2
+    para(1, 3);  // gap 3, rows 4-6
+    para(2, 2);  // gap 7, rows 8-9
+    // Five rows: 0-4 would leave paragraph 1's first line alone at the foot.
+    const std::vector<int> starts = sideColumnPageStarts(lines, 5);
+    REQUIRE(starts.size() >= 2U);
+    CHECK(starts[0] == 0);
+    CHECK(starts[1] == 4);
+    for (const int at : starts) {
+        CHECK_FALSE(lines[static_cast<std::size_t>(at)].blank);
     }
 }
