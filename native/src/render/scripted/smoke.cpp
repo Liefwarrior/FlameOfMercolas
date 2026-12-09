@@ -520,6 +520,24 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.talking = session.talking();
     }
 
+    // PHASE 14 CAPTURES: any capture that shows the pause card, a save/load
+    // page, a roundtrip, or the autosave toast gets a temp save folder (never
+    // touching the player's own saves/ beside the exe) and a pinned wall-clock
+    // stamp (2026-01-01 12:00 UTC) so SAVE shows its real live state and frames
+    // stay deterministic. Plain world captures (including the 7 standard shots)
+    // do not touch this path.
+    constexpr std::uint64_t kCaptureStamp = 1767268800;
+    std::filesystem::path captureSaveDir;
+    if (config.pause || !config.savePage.empty() || config.saveRoundtrip) {
+        captureSaveDir = config.saveDir;
+        if (captureSaveDir.empty()) {
+            captureSaveDir = std::filesystem::temp_directory_path() / "granadad-capture-saves";
+            std::error_code ec;
+            std::filesystem::remove_all(captureSaveDir, ec);
+        }
+        session.setSaveContext(captureSaveDir, [] { return kCaptureStamp; });
+    }
+
     if (config.pause) {
         // THE SAME THREE CALLS ESC, DOWN, DOWN AND ENTER MAKE -- see
         // Session::togglePause's own header on why this exists at all.
@@ -1619,24 +1637,10 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     }
 
     // PHASE 14 CAPTURES. See SmokeRunConfig::savePage and ::saveRoundtrip.
-    // Every save these write goes into a folder of the capture's own (a
-    // fresh one under the temp dir unless the line named one) and carries a
-    // fixed real-time stamp, so the frame is the same every run and the
-    // player's own saves/ is never touched.
-    // 2026-01-01 12:00 UTC: a round, plausible date that reads as pinned, not
-    // as whenever the shot happened to be taken.
-    constexpr std::uint64_t kCaptureStamp = 1767268800;
-    std::filesystem::path captureSaveDir;
-    if (!config.savePage.empty() || config.saveRoundtrip) {
-        captureSaveDir = config.saveDir;
-        if (captureSaveDir.empty()) {
-            captureSaveDir = std::filesystem::temp_directory_path() / "granadad-capture-saves";
-            std::error_code ec;
-            std::filesystem::remove_all(captureSaveDir, ec);
-        }
-    }
+    // captureSaveDir and setSaveContext were already wired above (before
+    // config.pause) so every pause/save capture uses the same temp folder and
+    // pinned 2026-01-01 12:00 UTC date stamp.
     if (!config.savePage.empty()) {
-        session.setSaveContext(captureSaveDir, [] { return kCaptureStamp; });
         result.scriptedWanted += 1;
         // The pause menu, fresh, from the street -- the same press ESC makes.
         const auto pauseFresh = [&session]() {
@@ -1646,7 +1650,16 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             session.togglePause();
         };
         bool landed = false;
-        if (config.savePage == "refused") {
+        if (config.savePage == "autosave-toast") {
+            // Walk past any boot settle, trigger an autosave, and step past
+            // the toast ease-in so AUTOSAVED draws at full opacity.
+            session.stepMany(sim::MoveInput{}, 30);
+            const bool saved = session.autosave();
+            session.stepMany(sim::MoveInput{}, 20);
+            landed = saved && session.skillToastLabel() == "AUTOSAVED" &&
+                     std::filesystem::is_regular_file(
+                         saveSlotPath(captureSaveDir, kAutosaveSlot));
+        } else if (config.savePage == "refused") {
             // pause -> SAVE, over the hearing: refused, and the card says why.
             pauseFresh();
             session.movePauseCursor(4);  // RESUME -> ... -> SETTINGS -> SAVE

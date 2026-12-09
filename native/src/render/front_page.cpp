@@ -19,6 +19,9 @@ namespace {
 constexpr Rgb kGround{0.04F, 0.04F, 0.05F};
 constexpr Rgb kEdge{0.44F, 0.40F, 0.31F};
 constexpr Rgb kSubInk{0.60F, 0.58F, 0.50F};
+/// The title's subheading: the game's second name, not a caption -- a full
+/// step brighter than kSubInk so it reads against the band at every size.
+constexpr Rgb kTitleSubInk{0.86F, 0.80F, 0.64F};
 constexpr Rgb kProseInk{0.88F, 0.86F, 0.80F};
 constexpr Rgb kPicked{0.98F, 0.86F, 0.42F};
 constexpr Rgb kAlertInk{0.90F, 0.62F, 0.30F};
@@ -27,13 +30,14 @@ constexpr Rgb kAlertInk{0.90F, 0.62F, 0.30F};
     return std::find(state.dimRows.begin(), state.dimRows.end(), row) != state.dimRows.end();
 }
 
-/// "3 " before a live row, two blanks before a dim one, nothing at all with
-/// digits off. Only the first nine rows have a key to print.
+/// "3 " before every row, dim or not -- a row's number is its key, and a key
+/// never changes meaning because a row went dim (the dim digit is drawn in
+/// the dim ink). Nothing at all with digits off; only nine rows have a key.
 [[nodiscard]] std::string digitPrefix(const FrontPageState& state, int row) {
     if (!state.showDigits) {
         return {};
     }
-    if (row >= 9 || isDim(state, row)) {
+    if (row >= 9) {
         return "  ";
     }
     return std::to_string(row + 1) + " ";
@@ -105,7 +109,9 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
     // the header band
     // =====================================================================
     const int topLimit = centre.y0;
-    const int topPad = std::max(minimumPad(metric), metric.cellH() / 2);
+    // A full row of air under the top edge when the band has it, stepped
+    // down (never under two units) only when the lines need the room.
+    int topPad = metric.cellH();
     const int textRoom = std::max(cellW, width - 2 * cellW);
     const std::string keysText = frontPageKeysText(state.keys);
 
@@ -170,8 +176,12 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
         }
         return false;
     };
-    // The title's name gives room back first, down to the HUD's register:
-    // a smaller name beats a lost line.
+    // Room is given back in this order: the air under the top edge (down to
+    // two units), the title's name (down to the HUD's register -- a smaller
+    // name beats a lost line), then whole lines.
+    while (total() + 2 * topPad > topLimit && topPad > std::max(minimumPad(metric), metric.cellH() / 2)) {
+        --topPad;
+    }
     if (state.title) {
         const int floor = std::max(m, std::min(lines.front().scale, hudScale(height)));
         while (total() + 2 * topPad > topLimit && lines.front().scale > floor) {
@@ -315,7 +325,8 @@ void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
                 }
                 break;
             case FrontPageLine::Kind::Subheading:
-                drawText(target, line.x, y + glyphInset(metric), line.text, kSubInk, 0.9F * fade,
+                drawText(target, line.x, y + glyphInset(metric), line.text,
+                         state.title ? kTitleSubInk : kSubInk, (state.title ? 1.0F : 0.9F) * fade,
                          line.scale);
                 break;
             case FrontPageLine::Kind::Detail:
@@ -371,7 +382,8 @@ void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
             drawText(target, x, textY, label, ink.knockout, fade, m, 0.0F);
             continue;
         }
-        const int x = textX + drawText(target, textX, textY, prefix, ink.key, fade, m);
+        const int x = textX + drawText(target, textX, textY, prefix, dim ? ink.dim : ink.key,
+                                       (dim ? 0.7F : 1.0F) * fade, m);
         drawText(target, x, textY, label, dim ? ink.dim : kProseInk, (dim ? 0.7F : 0.96F) * fade,
                  m);
     }

@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -869,6 +870,18 @@ public:
         engine_->register_system(std::move(ledger));
         engine_->register_system(std::move(drift));
         engine_->register_system(std::move(heartbeat));
+
+        // PHASE 14: the systems below read content/raws and, missing them,
+        // build from nothing without a word -- a different run that still
+        // reports, still saves, and agrees with nothing. Refused up front.
+        if (config.with_ward || config.with_population || config.with_tavern) {
+            const std::string missing = content::firstMissingRaw(content::contentDir());
+            if (!missing.empty()) {
+                throw std::runtime_error("the raws are incomplete: " +
+                                         (content::contentDir() / missing).string() +
+                                         " is missing");
+            }
+        }
 
         if (config.with_ward) {
             // THE COMPOUNDS. Registered before the tavern so registration order

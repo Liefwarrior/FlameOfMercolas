@@ -183,6 +183,9 @@ was taken:
 - `--save-refused` -- the hearing page up, pause -> SAVE, refused, the page saying why.
 - `--save-roundtrip` -- the line's session saved, loaded into a fresh one, and the fresh one shot;
   the summary says whether the hashes matched.
+- `--autosave-toast` -- triggers an autosave and shoots the `AUTOSAVED` toast on screen.
+- `--pause` -- gets the same temp save folder so the shot shows the real player pause card with
+  SAVE live; the seven standard world shots do not touch it.
 
 The title never shows on `--smoke`, `--threshold`, `--screenshot`, the demo, the case watch, a
 pad-scripted run or a frame dump. `--no-title` skips it on a plain start too.

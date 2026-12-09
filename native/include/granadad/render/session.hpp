@@ -3328,6 +3328,9 @@ private:
     /// load). Written into SESS so the autosave rotation can tell its own
     /// autosave from another run's. Never hashed.
     std::uint64_t branchId_ = 0;
+    /// The first required raw missing under the content folder (read by
+    /// setSaveContext), or empty. Non-empty refuses every save.
+    std::string rawsMissing_;
     /// "AUTOSAVED" / "SAVED -- SLOT 2", waiting for the toast row to be free
     /// and the front pages to be down (stepPull).
     std::string saveToast_;

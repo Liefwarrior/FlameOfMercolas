@@ -877,6 +877,7 @@ void print_usage() {
         "                       session and shoot THAT one; the summary says if\n"
         "                       the hashes matched. Captures save into a temp\n"
         "                       folder (or --save-dir) with a fixed date stamp\n"
+        "  --autosave-toast     trigger an autosave and shoot the AUTOSAVED toast\n"
         "  --pause[=WHERE]      open the pause menu before the shutter goes.\n"
         "                       WHERE is menu (freshly opened), controls\n"
         "                       (CONTROLS chosen, so the keys page is what\n"
@@ -1446,6 +1447,9 @@ void print_usage() {
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--save-roundtrip") == 0) {
             options.smoke.saveRoundtrip = true;
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--autosave-toast") == 0) {
+            options.smoke.savePage = "autosave-toast";
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.smoke.pause = true;
@@ -6277,6 +6281,19 @@ int main(int argc, char** argv) {
         // line -- a capture or a test wants a frame of the Docks (or, now,
         // of the creation flow via --creation), never a frame of one menu
         // blocking another.
+        // PHASE 14: A BROKEN INSTALL DOESN'T START. Without its raws the ward,
+        // its people and the Gull build from nothing -- a game that plays
+        // wrong and writes saves a good install can't load. Said plainly,
+        // before a window opens.
+        if (const std::string missing =
+                granadad::content::firstMissingRaw(granadad::content::contentDir());
+            !missing.empty()) {
+            std::printf("granadad: the game's files are incomplete -- %s is missing.\n"
+                        "granadad: reinstall, or point %s at a full content folder.\n",
+                        (granadad::content::contentDir() / missing).string().c_str(),
+                        granadad::content::kContentDirEnvVar);
+            return 1;
+        }
         std::unique_ptr<render3d::Backend> video = open_video();
         if (video == nullptr) {
             return 1;

@@ -88,8 +88,19 @@ bool readSaveBytes(const std::filesystem::path& file, std::vector<std::uint8_t>&
 /// never removed to make room.
 bool writeSaveAtomically(const std::filesystem::path& file, std::span<const std::uint8_t> bytes,
                          std::string* error);
-/// `from` moved over `to` in the same one atomic replace. The autosave
-/// rotation's move. False with `error` filled, both files as they were.
+/// writeSaveAtomically in its two halves, for a write that has to land with
+/// another move (the autosave rotation): STAGE puts `<file>.tmp` on the disk,
+/// flushed, touching nothing else; COMMIT moves it over `file` in the one
+/// atomic replace; DISCARD drops a staged copy that won't be committed.
+[[nodiscard]] std::filesystem::path stagedSavePath(const std::filesystem::path& file);
+bool stageSaveFile(const std::filesystem::path& file, std::span<const std::uint8_t> bytes,
+                   std::string* error);
+bool commitStagedSave(const std::filesystem::path& file, std::string* error);
+void discardStagedSave(const std::filesystem::path& file);
+/// `from` moved over `to` in the same one atomic replace. False with `error`
+/// filled, both files as they were. On Windows a refused move is logged with
+/// GetLastError and tried three times, fifty milliseconds apart (an antivirus
+/// or indexer lock is usually gone by then).
 bool replaceSaveFile(const std::filesystem::path& from, const std::filesystem::path& to,
                      std::string* error);
 
@@ -97,13 +108,17 @@ bool replaceSaveFile(const std::filesystem::path& from, const std::filesystem::p
 /// arithmetic, no locale, no libc time zone: the same stamp prints the same
 /// on both toolchains. 0 prints "--".
 [[nodiscard]] std::string realDateLabel(std::uint64_t secondsSince1970);
+/// "1 JAN 2026, 12:00" -- the same stamp in words, for the page: a month
+/// name can't be read as an in-game day the way "2026-01-01" next to
+/// "DAY 1 20:00" could.
+[[nodiscard]] std::string realDateWords(std::uint64_t secondsSince1970);
 /// "DAY 3 21:40" -- the header's day (already 1-based) and second of day.
 [[nodiscard]] std::string gameTimeLabel(std::int32_t day, std::int32_t secondOfDay);
 /// "AUTOSAVE", "SLOT 2" or "OLDER AUTOSAVE".
 [[nodiscard]] std::string slotName(int slot);
-/// One row of the list: "SLOT 1  DAY 3 21:40", "SLOT 2  EMPTY", or
-/// "SLOT 3  DAMAGED". The place and the real date are the header band's to
-/// say, once, for the row under the cursor.
+/// One row of the list: "SLOT 1  DAY 3 21:40  TARWALK", "SLOT 2  EMPTY", or
+/// "SLOT 3  DAMAGED". The real date is the header band's to say, once, for
+/// the row under the cursor.
 [[nodiscard]] std::string slotRowLabel(const SaveSlotInfo& info);
 /// A slot's refusal as a sentence about that slot: "AUTOSAVE IS DAMAGED",
 /// "SLOT 2 WAS SAVED BY A NEWER BUILD".

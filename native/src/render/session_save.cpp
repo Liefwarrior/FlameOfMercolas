@@ -70,6 +70,14 @@ void putBoot(std::vector<std::uint8_t>& out, const SavedBoot& boot) {
     return out;
 }
 
+/// "20:00" from a second of the day.
+[[nodiscard]] std::string clockLabel(std::int32_t second) {
+    const auto two = [](std::int32_t v) {
+        return (v < 10 ? std::string("0") : std::string()) + std::to_string(v);
+    };
+    return two((second / 3600) % 24) + ":" + two((second / 60) % 60);
+}
+
 /// Title rows, by index. NEW and SETTINGS keep the digits the pause menu's
 /// own SETTINGS row has (3), so BACK out of the settings page lands on it
 /// from either opener with the one returnToPause(3).
@@ -92,6 +100,9 @@ constexpr int kPauseLoadRow = 5;
 void Session::setSaveContext(std::filesystem::path dir, std::function<std::uint64_t()> wallClock) {
     saveDir_ = std::move(dir);
     wallClock_ = std::move(wallClock);
+    // A world built without its raws is a different world: a save from it
+    // won't load into a good install. Checked once, here, where saving starts.
+    rawsMissing_ = content::firstMissingRaw(config_.contentDir);
     // A NEW RUN: a new game, or a load. Never the sim's to know or hash --
     // it only answers "did THIS run write the autosave on disk?" for the
     // rotation, so the machine's clocks are fine to draw it from.
@@ -112,6 +123,9 @@ void Session::setSaveContext(std::filesystem::path dir, std::function<std::uint6
 }
 
 std::string Session::saveRefusal() const {
+    if (!rawsMissing_.empty()) {
+        return "CAN'T SAVE -- THE GAME'S FILES ARE INCOMPLETE.";
+    }
     if (talking()) {
         return "CAN'T SAVE WHILE YOU'RE TALKING.";
     }
@@ -545,32 +559,70 @@ bool Session::autosave() {
     if (!saveEnabled() || !saveRefusal().empty()) {
         return false;
     }
-    // THE ROTATION (save_slots.hpp): the autosave on disk belongs to another
-    // run -- an older game, or the save this one was loaded over -- so it
-    // steps down to OLDER AUTOSAVE before this run takes slot 0. This run's
-    // own autosave is just written over.
-    const std::filesystem::path live = saveSlotPath(saveDir_, kAutosaveSlot);
-    std::error_code ec;
-    if (std::filesystem::is_regular_file(live, ec)) {
-        std::vector<std::uint8_t> bytes;
-        const bool ours = readSaveBytes(live, bytes, nullptr) && saveBranchOf(bytes) == branchId_;
-        if (!ours) {
-            std::string error;
-            if (!replaceSaveFile(live, saveSlotPath(saveDir_, kOlderAutosaveSlot), &error)) {
-                std::fprintf(stderr, "granadad: autosave rotation failed: %s\n", error.c_str());
-                say("AUTOSAVE FAILED -- THE LAST ONE IS SAFE.");
-                return false;
-            }
-        }
-    }
-    std::string problem;
-    if (!saveToSlot(kAutosaveSlot, &problem)) {
-        // The player hears it: an autosave that didn't happen is progress
-        // they think is safe.
-        say("AUTOSAVE FAILED -- THE LAST ONE IS SAFE.");
+    const std::uint64_t now = wallClock_ ? wallClock_() : 0;
+    std::string refusal;
+    const std::vector<std::uint8_t> bytes = encodeSave(now, &refusal);
+    if (bytes.empty()) {
         return false;
     }
-    saveToast_ = "AUTOSAVED";
+    const std::filesystem::path live = saveSlotPath(saveDir_, kAutosaveSlot);
+    const std::filesystem::path older = saveSlotPath(saveDir_, kOlderAutosaveSlot);
+
+    // THE ROTATION (save_slots.hpp). Only a GOOD autosave from ANOTHER run
+    // steps down to OLDER AUTOSAVE. One that won't open -- damaged, cut
+    // short, a newer build's -- is worth nothing as a fallback and must never
+    // push a good older copy off the disk: it's written over in place and
+    // the older one is left alone. This run's own is just written over.
+    std::vector<std::uint8_t> liveBytes;
+    std::error_code ec;
+    const std::uint64_t liveBranch =
+        std::filesystem::is_regular_file(live, ec) && readSaveBytes(live, liveBytes, nullptr)
+            ? saveBranchOf(liveBytes)
+            : 0;
+    const bool rotate = liveBranch != 0 && liveBranch != branchId_;
+
+    const auto failed = [&](const std::string& error) {
+        discardStagedSave(live);
+        discardStagedSave(older);
+        std::fprintf(stderr, "granadad: autosave failed: %s\n", error.c_str());
+        // Where the progress the player can still count on is.
+        std::string safe = "NO EARLIER AUTOSAVE TO FALL BACK ON";
+        if (liveBranch != 0) {
+            safe = "THE AUTOSAVE IS AS IT WAS";
+        } else if (readSaveSlot(saveDir_, kOlderAutosaveSlot).readable) {
+            safe = "OLDER AUTOSAVE IS AS IT WAS";
+        }
+        say("AUTOSAVE FAILED -- " + safe + ".");
+        saveToast_ = "AUTOSAVE FAILED -- " + safe;
+        return false;
+    };
+    // 1. EVERYTHING NEW ON THE DISK FIRST: the new autosave, and (rotating)
+    //    a copy of the one it replaces, both staged and flushed. Nothing
+    //    live has moved, so a write that fails here leaves both slots as
+    //    they were.
+    std::string error;
+    if (!stageSaveFile(live, bytes, &error)) {
+        return failed(error);
+    }
+    if (rotate && !stageSaveFile(older, liveBytes, &error)) {
+        return failed(error);
+    }
+    // 2. The new autosave into place, in one move. Refused: both slots are
+    //    still exactly as they were.
+    if (!commitStagedSave(live, &error)) {
+        return failed(error);
+    }
+    lastSavedTick_ = engine_->current_tick();
+    // 3. The other run's copy into OLDER AUTOSAVE. It was on the disk before
+    //    step 2 moved anything, so even a refusal here loses nothing: the
+    //    copy stays as autosave-older.granasav.tmp and the player is told.
+    if (rotate && !commitStagedSave(older, &error)) {
+        std::fprintf(stderr, "granadad: autosave rotation failed: %s\n", error.c_str());
+        say("AUTOSAVED -- THE LAST RUN'S IS IN AUTOSAVE-OLDER.GRANASAV.TMP.");
+        saveToast_ = "AUTOSAVED -- THE LAST RUN'S IS IN THE .TMP";
+        return true;
+    }
+    saveToast_ = rotate ? "AUTOSAVED -- THE LAST RUN'S IS OLDER AUTOSAVE" : "AUTOSAVED";
     return true;
 }
 
@@ -935,11 +987,14 @@ FrontPageState Session::frontPageView() const {
                 break;
             case kTitleContinue:
                 if (const SaveSlotInfo* info = findSlot(newest); info != nullptr) {
-                    view.detail.push_back(slotName(newest) + " -- " +
-                                          gameTimeLabel(info->header.day, info->header.secondOfDay) +
-                                          (info->header.place.empty() ? std::string()
-                                                                      : ", " + info->header.place) +
-                                          ".");
+                    // A sentence, not a slot readout: where the game picks up.
+                    const std::int32_t second = std::max(info->header.secondOfDay, 0);
+                    std::string line = "CONTINUE -- DAY " + std::to_string(info->header.day) +
+                                       ", " + clockLabel(second);
+                    if (!info->header.place.empty()) {
+                        line += ", " + info->header.place;
+                    }
+                    view.detail.push_back(line + ".");
                 } else {
                     view.detail.push_back("NOTHING SAVED YET.");
                 }
@@ -995,10 +1050,18 @@ FrontPageState Session::frontPageView() const {
                               ", " + savePlaceLabel() + ".");
         // SAVE dims while it would refuse; the row still takes the cursor,
         // and ENTER on it says why.
-        if (!saveEnabled() || !saveRefusal().empty()) {
+        // And it says why without being pressed: the reason is the note by
+        // default, the row keeps its digit, and a key never changes meaning.
+        std::string why;
+        if (!saveEnabled()) {
+            why = "SAVING IS OFF THIS RUN.";
+        } else {
+            why = saveRefusal();
+        }
+        if (!why.empty()) {
             view.dimRows.push_back(kPauseSaveRow);
         }
-        view.note = pauseNote_;
+        view.note = !pauseNote_.empty() ? pauseNote_ : why;
         view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "PICK"},
                      FrontPageKey{back, "BACK"}};
         return view;
@@ -1025,10 +1088,10 @@ FrontPageState Session::frontPageView() const {
             view.detail.push_back("SAVING HERE WRITES OVER IT.");
         }
     } else {
-        if (!info->header.place.empty()) {
-            view.detail.push_back(info->header.place + ".");
-        }
-        view.detail.push_back("SAVED " + realDateLabel(info->header.realTimeSeconds) + ".");
+        // The row says the slot, the game's day and hour and the place; the
+        // band adds the one thing the row can't -- when, in the real world,
+        // it was written, in words that can't pass for a game date.
+        view.detail.push_back("SAVED " + realDateWords(info->header.realTimeSeconds) + ".");
         if (saving) {
             view.detail.push_back("SAVING HERE WRITES OVER IT.");
         }

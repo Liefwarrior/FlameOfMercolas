@@ -402,3 +402,30 @@ TEST_CASE("a save says nothing about where the content was read from") {
     // And each one loads into a run reading the OTHER folder.
     CHECK(load_workload_save(config, there.save).empty());
 }
+
+TEST_CASE("a workload that needs raws fails hard when the content folder is missing them") {
+    const std::filesystem::path home = granadad::content::contentDir();
+    const std::filesystem::path bare =
+        std::filesystem::temp_directory_path() / "granadad-workload-missing-raws";
+    std::filesystem::remove_all(bare);
+    std::filesystem::create_directories(bare / "maps" / "baked");
+    std::filesystem::copy_file(home / "maps" / "baked" / "docks_surface.trojsav",
+                               bare / "maps" / "baked" / "docks_surface.trojsav");
+
+    WorkloadConfig config;
+    config.world = "docks_surface";
+    config.with_tavern = true;
+    config.ticks = 10;
+
+    bool threw = false;
+    {
+        const ContentDirOverride relocate(bare);
+        try {
+            (void)run_workload(config);
+        } catch (const std::runtime_error& err) {
+            threw = std::string(err.what()).find("raws are incomplete") != std::string::npos;
+        }
+    }
+    std::filesystem::remove_all(bare);
+    CHECK(threw);
+}

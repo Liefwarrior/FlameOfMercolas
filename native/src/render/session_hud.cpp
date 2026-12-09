@@ -989,9 +989,10 @@ void Session::drawFrame(Framebuffer& target) const {
                                 static_cast<std::int32_t>(std::lround(anchorY * 256.0F)), band,
                                 false);
     };
-    // PHASE 14: and the title -- the front door is the name, not the
-    // street's signs behind it.
-    if (!hudStandDown_ && !titleOpen()) {
+    // PHASE 14: and every front page -- the title, the pause menu, the slot
+    // lists and their questions. A full page is the page; the street's signs
+    // don't talk through it.
+    if (!hudStandDown_ && !frontPageOpen()) {
         drawSignage(target, view, signage);
     }
 

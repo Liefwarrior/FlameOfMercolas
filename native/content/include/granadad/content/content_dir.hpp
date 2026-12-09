@@ -63,6 +63,24 @@ inline constexpr const char* kContentDirEnvVar = "GRANADAD_CONTENT_DIR";
 /// the filesystem could be picked up by accident.
 inline constexpr int kContentDirSearchLevels = 3;
 
+/// PHASE 14. The raws a running world cannot do without -- the ward's roll,
+/// its people's names and households, the factions, the skills, the items,
+/// the contracts, the quests, the barks, the spells. Missing ones don't throw
+/// anywhere downstream: the systems that read them build from nothing and
+/// carry on, which is a DIFFERENT world -- and a save written from it won't
+/// load into a good install. So the doors check up front.
+inline constexpr const char* kRequiredRaws[] = {
+    "raws/compounds/compounds.json", "raws/names/names.json",       "raws/names/notables.json",
+    "raws/actors/household.json",    "raws/factions/factions.json", "raws/skills/skills.json",
+    "raws/items/items.json",         "raws/contracts/contracts.json",
+    "raws/quests/radiant_quests.json", "raws/quests/casebook.json", "raws/barks/barks.json",
+    "raws/spells/spells.json",
+};
+
+/// The first of kRequiredRaws missing under `contentDir`, as its relative
+/// path, or empty when every one is there.
+[[nodiscard]] std::string firstMissingRaw(const std::filesystem::path& contentDir);
+
 /// The running executable's own file, or an empty path when the platform will
 /// not say. Windows asks the loader; Linux reads /proc/self/exe. The pack
 /// extractor (pack_extract.hpp) reads the appended content pack out of exactly

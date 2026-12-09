@@ -2,6 +2,7 @@
 
 #include "granadad/render/save_slots.hpp"
 
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <system_error>
@@ -19,7 +20,6 @@
 #include <unistd.h>
 
 #include <cerrno>
-#include <cstdio>
 #endif
 
 namespace granadad::render {
@@ -153,8 +153,25 @@ void setError(std::string* error, std::string text) {
 
 [[nodiscard]] bool replaceInOneMove(const std::filesystem::path& from,
                                     const std::filesystem::path& to) {
-    return MoveFileExW(from.wstring().c_str(), to.wstring().c_str(),
-                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    // An antivirus scan or the search indexer can hold the target open for a
+    // moment right after it was written. A refused move changes nothing --
+    // both files are as they were -- so trying again is safe: three tries,
+    // fifty milliseconds apart, every refusal logged with Windows' own code.
+    constexpr int kTries = 3;
+    for (int attempt = 1; attempt <= kTries; ++attempt) {
+        if (MoveFileExW(from.wstring().c_str(), to.wstring().c_str(),
+                        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
+            return true;
+        }
+        const DWORD code = GetLastError();
+        std::fprintf(stderr, "granadad: moving %s over %s refused (error %lu, try %d of %d)\n",
+                     from.string().c_str(), to.string().c_str(), static_cast<unsigned long>(code),
+                     attempt, kTries);
+        if (attempt < kTries) {
+            Sleep(50);
+        }
+    }
+    return false;
 }
 
 #else
@@ -203,15 +220,20 @@ void setError(std::string* error, std::string text) {
 
 }  // namespace
 
-bool writeSaveAtomically(const std::filesystem::path& file, std::span<const std::uint8_t> bytes,
-                         std::string* error) {
+std::filesystem::path stagedSavePath(const std::filesystem::path& file) {
+    std::filesystem::path temp = file;
+    temp += ".tmp";
+    return temp;
+}
+
+bool stageSaveFile(const std::filesystem::path& file, std::span<const std::uint8_t> bytes,
+                   std::string* error) {
     std::error_code ec;
     const std::filesystem::path parent = file.parent_path();
     if (!parent.empty()) {
         std::filesystem::create_directories(parent, ec);
     }
-    std::filesystem::path temp = file;
-    temp += ".tmp";
+    const std::filesystem::path temp = stagedSavePath(file);
     // THE NEW COPY, WHOLE AND ON THE DISK, before anything touches the live
     // save. A write that fails here stops here.
     if (!writeFlushed(temp, bytes)) {
@@ -219,11 +241,32 @@ bool writeSaveAtomically(const std::filesystem::path& file, std::span<const std:
         setError(error, "can't write " + temp.string());
         return false;
     }
+    return true;
+}
+
+bool commitStagedSave(const std::filesystem::path& file, std::string* error) {
     // THE COMMIT: one move that replaces the target or doesn't happen. The
     // live save is never removed first -- if this refuses, it's untouched.
+    const std::filesystem::path temp = stagedSavePath(file);
     if (!replaceInOneMove(temp, file)) {
-        std::filesystem::remove(temp, ec);
         setError(error, "can't move " + temp.string() + " into place");
+        return false;
+    }
+    return true;
+}
+
+void discardStagedSave(const std::filesystem::path& file) {
+    std::error_code ec;
+    std::filesystem::remove(stagedSavePath(file), ec);
+}
+
+bool writeSaveAtomically(const std::filesystem::path& file, std::span<const std::uint8_t> bytes,
+                         std::string* error) {
+    if (!stageSaveFile(file, bytes, error)) {
+        return false;
+    }
+    if (!commitStagedSave(file, error)) {
+        discardStagedSave(file);
         return false;
     }
     return true;
@@ -236,6 +279,47 @@ bool replaceSaveFile(const std::filesystem::path& from, const std::filesystem::p
         return false;
     }
     return true;
+}
+
+namespace {
+
+struct CivilTime {
+    std::int64_t year = 0;
+    std::int64_t month = 0;
+    std::int64_t day = 0;
+    std::int64_t secondOfDay = 0;
+};
+
+/// Howard Hinnant's civil_from_days, in integers -- UTC, no locale.
+[[nodiscard]] CivilTime civilFrom(std::uint64_t secondsSince1970) {
+    const std::int64_t secs = static_cast<std::int64_t>(secondsSince1970);
+    const std::int64_t days = secs / 86400;
+    const std::int64_t z = days + 719468;
+    const std::int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    const std::int64_t doe = z - era * 146097;
+    const std::int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const std::int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const std::int64_t mp = (5 * doy + 2) / 153;
+    CivilTime out;
+    out.day = doy - (153 * mp + 2) / 5 + 1;
+    out.month = mp < 10 ? mp + 3 : mp - 9;
+    out.year = yoe + era * 400 + (out.month <= 2 ? 1 : 0);
+    out.secondOfDay = secs % 86400;
+    return out;
+}
+
+}  // namespace
+
+std::string realDateWords(std::uint64_t secondsSince1970) {
+    if (secondsSince1970 == 0) {
+        return "--";
+    }
+    static constexpr const char* kMonths[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+                                              "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+    const CivilTime t = civilFrom(secondsSince1970);
+    return std::to_string(t.day) + " " + kMonths[static_cast<std::size_t>(t.month - 1)] + " " +
+           std::to_string(t.year) + ", " + twoDigits(t.secondOfDay / 3600) + ":" +
+           twoDigits((t.secondOfDay / 60) % 60);
 }
 
 std::string realDateLabel(std::uint64_t secondsSince1970) {
@@ -304,7 +388,11 @@ std::string slotRowLabel(const SaveSlotInfo& info) {
     if (!info.readable) {
         return out + "  " + shortProblem(info.problem);
     }
-    return out + "  " + gameTimeLabel(info.header.day, info.header.secondOfDay);
+    std::string row = out + "  " + gameTimeLabel(info.header.day, info.header.secondOfDay);
+    if (!info.header.place.empty()) {
+        row += "  " + info.header.place;
+    }
+    return row;
 }
 
 std::string slotProblemLine(const SaveSlotInfo& info) {

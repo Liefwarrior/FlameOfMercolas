@@ -315,11 +315,18 @@ TEST_CASE("the pause menu's SAVE and LOAD: the lists, the two questions, the way
     const render::FrontPageState view = session.frontPageView();
     CHECK(view.dimRows == std::vector<int>{0, 1, 3, 4});
     CHECK(view.cursor == 2);  // on the newest save
-    // The row is the slot and the game time; the band says where and when.
+    // The row carries slot, game time and place; the header band says when in
+    // the real world it was written, in words that can't pass for a game date.
+    const std::string place1 = render::readSaveSlot(dir, 1).header.place;
     CHECK(session.pauseRows()[2].rfind("SLOT 1  DAY ", 0) == 0);
+    if (!place1.empty()) {
+        CHECK(session.pauseRows()[2].find(place1) != std::string::npos);
+    }
     REQUIRE_FALSE(view.detail.empty());
-    CHECK(view.detail[0] == render::readSaveSlot(dir, 1).header.place + ".");
-    CHECK(view.detail[1] == "SAVED 2026-01-01 12:00.");
+    CHECK(view.detail[0] == "SAVED 1 JAN 2026, 12:00.");
+    CHECK(std::find(view.detail.begin(), view.detail.end(), place1 + ".") == view.detail.end());
+    CHECK(render::realDateWords(1767268800) == "1 JAN 2026, 12:00");
+    CHECK(render::realDateWords(0) == "--");
     // A digit on an empty slot does nothing at all.
     session.chooseVisibleTopic(3);
     CHECK_FALSE(session.takeLoadRequest().has_value());
@@ -512,11 +519,196 @@ TEST_CASE("a write that fails leaves the save that was there, and the player hea
     REQUIRE(render::readSaveBytes(dir / "slot1.granasav", after, nullptr));
     CHECK(after == before);
 
-    // The same for the autosave, said out loud.
+    // The same for the autosave, said out loud (naming where safety is).
     std::filesystem::create_directories(dir / "autosave.granasav.tmp" / "stuck");
     CHECK_FALSE(session.autosave());
-    CHECK(session.lastMessage() == "AUTOSAVE FAILED -- THE LAST ONE IS SAFE.");
+    CHECK(session.lastMessage() == "AUTOSAVE FAILED -- NO EARLIER AUTOSAVE TO FALL BACK ON.");
     CHECK_FALSE(std::filesystem::exists(dir / "autosave.granasav"));
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("fix round 2: damaged live autosave never overwrites a good older autosave") {
+    const std::filesystem::path dir = scratch("granadad-autosave-damaged-live-test");
+    const render::SessionConfig config = base(20);
+
+    // Run 1 writes a good autosave, then run 2 rotates it into OLDER AUTOSAVE.
+    render::Session first(config);
+    walk(first, 0, 60);
+    first.setSaveContext(dir, [] { return std::uint64_t{1000}; });
+    REQUIRE(first.autosave());
+    std::vector<std::uint8_t> goodOlder;
+    REQUIRE(render::readSaveBytes(dir / "autosave.granasav", goodOlder, nullptr));
+
+    render::Session second(config);
+    walk(second, 0, 120);
+    second.setSaveContext(dir, [] { return std::uint64_t{2000}; });
+    REQUIRE(second.autosave());
+    std::vector<std::uint8_t> rotated;
+    REQUIRE(render::readSaveBytes(dir / "autosave-older.granasav", rotated, nullptr));
+    REQUIRE(rotated == goodOlder);
+
+    // Now corrupt the live autosave (truncated/damaged -> saveBranchOf == 0).
+    {
+        const std::vector<std::uint8_t> garbage = {'B', 'A', 'D', 0, 1, 2, 3, 4};
+        REQUIRE(render::writeSaveAtomically(dir / "autosave.granasav", garbage, nullptr));
+    }
+
+    // Run 3 autosaves: must overwrite damaged live autosave IN PLACE and leave
+    // the good OLDER AUTOSAVE completely untouched.
+    render::Session third(config);
+    walk(third, 0, 180);
+    third.setSaveContext(dir, [] { return std::uint64_t{3000}; });
+    REQUIRE(third.autosave());
+    std::vector<std::uint8_t> olderAfter;
+    REQUIRE(render::readSaveBytes(dir / "autosave-older.granasav", olderAfter, nullptr));
+    CHECK(olderAfter == goodOlder);
+    CHECK(render::readSaveSlot(dir, render::kAutosaveSlot).readable);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("fix round 2: failed autosave write during rotation leaves both live and older untouched") {
+    const std::filesystem::path dir = scratch("granadad-autosave-stage-first-test");
+    const render::SessionConfig config = base(20);
+
+    // Run 1 writes live autosave, run 2 rotates it into older and writes a new live autosave.
+    render::Session first(config);
+    walk(first, 0, 60);
+    first.setSaveContext(dir, [] { return std::uint64_t{1000}; });
+    REQUIRE(first.autosave());
+
+    render::Session second(config);
+    walk(second, 0, 120);
+    second.setSaveContext(dir, [] { return std::uint64_t{2000}; });
+    REQUIRE(second.autosave());
+
+    std::vector<std::uint8_t> liveBefore;
+    std::vector<std::uint8_t> olderBefore;
+    REQUIRE(render::readSaveBytes(dir / "autosave.granasav", liveBefore, nullptr));
+    REQUIRE(render::readSaveBytes(dir / "autosave-older.granasav", olderBefore, nullptr));
+
+    // Block the staged temp file so run 3's write fails BEFORE any rotation moves.
+    std::filesystem::create_directories(dir / "autosave.granasav.tmp" / "stuck");
+
+    render::Session third(config);
+    walk(third, 0, 180);
+    third.setSaveContext(dir, [] { return std::uint64_t{3000}; });
+    CHECK_FALSE(third.autosave());
+    CHECK(third.lastMessage() == "AUTOSAVE FAILED -- THE AUTOSAVE IS AS IT WAS.");
+
+    // Both live and older autosaves must remain byte-for-byte untouched!
+    std::vector<std::uint8_t> liveAfter;
+    std::vector<std::uint8_t> olderAfter;
+    REQUIRE(render::readSaveBytes(dir / "autosave.granasav", liveAfter, nullptr));
+    REQUIRE(render::readSaveBytes(dir / "autosave-older.granasav", olderAfter, nullptr));
+    CHECK(liveAfter == liveBefore);
+    CHECK(olderAfter == olderBefore);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("fix round 2: missing raws are detected and refuse saving with a plain message") {
+    const std::filesystem::path emptyDir = scratch("granadad-missing-raws-test");
+    std::filesystem::create_directories(emptyDir);
+    const std::string missing = granadad::content::firstMissingRaw(emptyDir);
+    CHECK_FALSE(missing.empty());
+    CHECK(granadad::content::firstMissingRaw(granadad::content::contentDir()).empty());
+
+    // A content tree with baked maps but missing raws refuses every save.
+    const std::filesystem::path saveDir = scratch("granadad-missing-raws-saves");
+    const std::filesystem::path bakedDst = emptyDir / "maps" / "baked";
+    std::filesystem::create_directories(bakedDst);
+    std::filesystem::copy_file(
+        granadad::content::contentDir() / "maps" / "baked" / "docks_surface.trojsav",
+        bakedDst / "docks_surface.trojsav");
+
+    render::SessionConfig broken = base(20);
+    broken.contentDir = emptyDir;
+    render::Session session(broken);
+    session.setSaveContext(saveDir, [] { return std::uint64_t{1000}; });
+    CHECK(session.saveRefusal() == "CAN'T SAVE -- THE GAME'S FILES ARE INCOMPLETE.");
+    std::string why;
+    CHECK_FALSE(session.saveToSlot(1, &why));
+    CHECK(why == "CAN'T SAVE -- THE GAME'S FILES ARE INCOMPLETE.");
+    CHECK_FALSE(session.autosave());
+    std::filesystem::remove_all(emptyDir);
+    std::filesystem::remove_all(saveDir);
+}
+
+TEST_CASE("fix round 2: dimmed SAVE shows reason by default, title continue reads like a sentence, autosave toast draws") {
+    const std::filesystem::path dir = scratch("granadad-r2-ui-test");
+
+    // 1. Without a save folder, pause shows dimmed SAVE + default note without pressing ENTER.
+    {
+        render::Session session(base(20));
+        session.togglePause();
+        const render::FrontPageState view = session.frontPageView();
+        CHECK(std::find(view.dimRows.begin(), view.dimRows.end(), 4) != view.dimRows.end());
+        CHECK(view.note == "SAVING IS OFF THIS RUN.");
+    }
+
+    // 2. While talking (with save folder set), pause shows dimmed SAVE + refusal note immediately.
+    {
+        render::Session session(base(20));
+        session.setSaveContext(dir, [] { return std::uint64_t{1767268800}; });
+        REQUIRE(session.saveToSlot(1));
+        sim::Speaker someone;
+        someone.actorId = 11;
+        someone.name = "Master Venn";
+        someone.family = sim::JobFamily::Trade;
+        someone.factionId = "merchants";
+        REQUIRE(session.tavern().dialogue().open(someone, 20 * 3600));
+        session.togglePause();
+        const render::FrontPageState view = session.frontPageView();
+        CHECK(std::find(view.dimRows.begin(), view.dimRows.end(), 4) != view.dimRows.end());
+        CHECK(view.note == "CAN'T SAVE WHILE YOU'RE TALKING.");
+        session.tavern().dialogue().close();
+    }
+
+    // 3. Title CONTINUE line reads as a sentence ("CONTINUE -- DAY 1, 20:00, ...").
+    {
+        render::Session title(base(20));
+        title.setSaveContext(dir, [] { return std::uint64_t{1767268800}; });
+        title.openTitle();
+        const render::FrontPageState view = title.frontPageView();
+        REQUIRE_FALSE(view.detail.empty());
+        CHECK(view.detail[0].rfind("CONTINUE -- DAY 1, 20:00", 0) == 0);
+    }
+
+    // 4. Autosave toast draws visibly onto the framebuffer (including rotated multi-part toast).
+    {
+        render::Session session(base(20));
+        walk(session, 0, 30);
+        session.setSaveContext(dir, [] { return std::uint64_t{1767268800}; });
+        REQUIRE(session.autosave());
+        render::Framebuffer withoutToast(640, 360);
+        withoutToast.clear(render::Rgb{0.1F, 0.1F, 0.12F});
+        session.drawFrame(withoutToast);
+
+        for (int i = 0; i < 20; ++i) {
+            session.step(sim::MoveInput{});
+        }
+        CHECK(session.skillToastLabel() == "AUTOSAVED");
+        render::Framebuffer withToast(640, 360);
+        withToast.clear(render::Rgb{0.1F, 0.1F, 0.12F});
+        session.drawFrame(withToast);
+        CHECK(withToast.pixels() != withoutToast.pixels());
+    }
+
+    // 5. Long save toast ("AUTOSAVED -- ...") breaks on " -- " and draws at 640x360.
+    {
+        render::HudState plain;
+        plain.showCompass = true;
+        render::HudState toasted = plain;
+        toasted.skillToast = "AUTOSAVED -- THE LAST RUN'S IS OLDER AUTOSAVE";
+        toasted.skillToastFade = 1.0F;
+        render::Framebuffer a(640, 360);
+        render::Framebuffer b(640, 360);
+        a.clear(render::Rgb{0.1F, 0.1F, 0.12F});
+        b.clear(render::Rgb{0.1F, 0.1F, 0.12F});
+        render::drawHud(a, plain);
+        render::drawHud(b, toasted);
+        CHECK(a.pixels() != b.pixels());
+    }
+
     std::filesystem::remove_all(dir);
 }
 
