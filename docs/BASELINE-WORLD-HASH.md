@@ -1258,6 +1258,6 @@ COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED, 23,419 bytes)
   day rolling after the load).
 - The fingerprint (`world_hash_report`) is version 2: it gains a save-load block -- `--tavern
   --ward --population --population-hour 1 --ticks 2400 --save-at 2000`, the save's byte count and
-  CRC32C, whether it loaded, and the loaded run's world and combined hashes. Its earlier lines
-  are unchanged; only the version line and the new block differ, so a v1 fingerprint diffed
-  against a v2 one shows exactly that.
+  64-bit HashSink digest (`save.hash`), whether it loaded, and the loaded run's world and combined
+  hashes. Its earlier lines are unchanged; only the version line and the new block differ, so a v1
+  fingerprint diffed against a v2 one shows exactly that.
