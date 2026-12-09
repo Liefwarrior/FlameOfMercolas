@@ -1745,7 +1745,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // PHASE 9 ROUND 3: a gear frame that ends on a blow is shot on it
         // (gGearShutterNow), not four seconds of the fight later.
         const bool onTheBlow = (config.gear && gGearShutterNow) || config.spell ||
-                               config.dialoguePage || config.journal;
+                               config.dialoguePage || config.journal ||
+                               config.savePage == "autosave-toast";
         const int steps = config.settleSteps >= 0 ? config.settleSteps
                           : onTheBlow             ? 0
                                                   : (config.settle ? kCaptureRestSteps : 0);
