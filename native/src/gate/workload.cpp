@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -25,6 +27,8 @@
 #include "granadad/sim/fixed.hpp"
 #include "granadad/sim/player.hpp"
 #include "granadad/sim/rng.hpp"
+#include "granadad/sim/save_bytes.hpp"
+#include "granadad/sim/savefile.hpp"
 #include "granadad/sim/tavern.hpp"
 #include "granadad/sim/ward_actors.hpp"
 #include "granadad/sim/world_hash.hpp"
@@ -36,6 +40,8 @@ using content::dec;
 using content::hex64;
 using content::padLeft;
 using content::padRight;
+
+namespace sb = sim::savebytes;
 
 /// A signed integer, formatted without libc for the same reason everything else
 /// in this report is: the bytes are compared across two toolchains.
@@ -92,6 +98,29 @@ public:
     }
 
     [[nodiscard]] std::int64_t ticks() const noexcept { return ticks_; }
+
+    // PHASE 14. The synthetic systems carry codecs of their own, the same
+    // read-everything-then-commit shape the real ones have, so the save-load
+    // gate saves EVERY registered system and skips none.
+    void encode(std::vector<std::uint8_t>& out) const {
+        sb::putHead(out, 'H', 'B', 1);
+        sb::putI64(out, ticks_);
+        sb::putI64(out, last_tick_);
+    }
+    [[nodiscard]] bool decode(std::span<const std::uint8_t> in) {
+        sb::Reader r(in);
+        if (!r.head('H', 'B', 1)) {
+            return false;
+        }
+        const std::int64_t ticks = r.i64();
+        const std::int64_t last = r.i64();
+        if (!r.done()) {
+            return false;
+        }
+        ticks_ = ticks;
+        last_tick_ = last;
+        return true;
+    }
 
 private:
     sim::SystemId id_ = sim::SystemId::of("heartbeat");
@@ -205,6 +234,46 @@ public:
             sum += walker.chatter;
         }
         return sum;
+    }
+
+    // PHASE 14. Every walker, by index. The per-tick draw counters are not
+    // saved: tick() zeroes them before it reads one, so between ticks they
+    // carry nothing.
+    void encode(std::vector<std::uint8_t>& out) const {
+        sb::putHead(out, 'D', 'R', 1);
+        sb::putU32(out, static_cast<std::uint32_t>(walkers_.size()));
+        for (const Walker& walker : walkers_) {
+            sb::putI32(out, walker.cell);
+            sb::putI32(out, walker.moves);
+            sb::putI32(out, walker.blocked);
+            sb::putI32(out, walker.chatter);
+        }
+        sb::putI64(out, ticks_);
+    }
+    [[nodiscard]] bool decode(std::span<const std::uint8_t> in) {
+        sb::Reader r(in);
+        if (!r.head('D', 'R', 1)) {
+            return false;
+        }
+        // The walker count is the config's; a save with another count is
+        // another run's.
+        if (r.u32() != walkers_.size()) {
+            return false;
+        }
+        std::vector<Walker> walkers(walkers_.size());
+        for (Walker& walker : walkers) {
+            walker.cell = r.i32();
+            walker.moves = r.i32();
+            walker.blocked = r.i32();
+            walker.chatter = r.i32();
+        }
+        const std::int64_t ticks = r.i64();
+        if (!r.done()) {
+            return false;
+        }
+        walkers_ = std::move(walkers);
+        ticks_ = ticks;
+        return true;
     }
 
 private:
@@ -390,6 +459,24 @@ public:
         sink.put_long(static_cast<std::uint64_t>(ticks_));
     }
 
+    // PHASE 14. Its tick count -- every cadence above keys off it.
+    void encode(std::vector<std::uint8_t>& out) const {
+        sb::putHead(out, 'T', 'D', 1);
+        sb::putI64(out, ticks_);
+    }
+    [[nodiscard]] bool decode(std::span<const std::uint8_t> in) {
+        sb::Reader r(in);
+        if (!r.head('T', 'D', 1)) {
+            return false;
+        }
+        const std::int64_t ticks = r.i64();
+        if (!r.done() || ticks < 0) {
+            return false;
+        }
+        ticks_ = ticks;
+        return true;
+    }
+
 private:
     sim::SystemId id_ = sim::SystemId::of("tavern.movement", "TVMV");
     sim::Tavern* tavern_;
@@ -550,6 +637,52 @@ public:
         sink.put_int(static_cast<std::uint32_t>(arrests_));
     }
 
+    // PHASE 14. All of it: the window, the point it latched, the victim,
+    // the blows (they are the draw index) and the arrests.
+    void encode(std::vector<std::uint8_t>& out) const {
+        sb::putHead(out, 'S', 'A', 1);
+        sb::putI64(out, ticks_);
+        sb::putI32(out, x_);
+        sb::putI32(out, y_);
+        sb::putI32(out, band_);
+        sb::putBool(out, located_);
+        sb::putI32(out, victimId_);
+        sb::putI32(out, blows_);
+        sb::putBool(out, downedOnce_);
+        sb::putI32(out, arrests_);
+        sb::putBool(out, arrested_);
+    }
+    [[nodiscard]] bool decode(std::span<const std::uint8_t> in) {
+        sb::Reader r(in);
+        if (!r.head('S', 'A', 1)) {
+            return false;
+        }
+        const std::int64_t ticks = r.i64();
+        const std::int32_t x = r.i32();
+        const std::int32_t y = r.i32();
+        const std::int32_t band = r.i32();
+        const bool located = r.boolean();
+        const std::int32_t victim = r.i32();
+        const std::int32_t blows = r.i32();
+        const bool downed = r.boolean();
+        const std::int32_t arrests = r.i32();
+        const bool arrested = r.boolean();
+        if (!r.done() || ticks < 0) {
+            return false;
+        }
+        ticks_ = ticks;
+        x_ = x;
+        y_ = y;
+        band_ = band;
+        located_ = located;
+        victimId_ = victim;
+        blows_ = blows;
+        downedOnce_ = downed;
+        arrests_ = arrests;
+        arrested_ = arrested;
+        return true;
+    }
+
 private:
     /// Whether a watchman can see this body: the street Watch's own three
     /// clauses (same band, kWatchSightTiles, a line), asked of the roll.
@@ -654,6 +787,41 @@ public:
         return out;
     }
 
+    // PHASE 14. The balances in key order -- the map's own, so the bytes
+    // are a function of the books and nothing else. The account set is
+    // fixed; a save naming another one is refused.
+    void encode(std::vector<std::uint8_t>& out) const {
+        sb::putHead(out, 'L', 'G', 1);
+        sb::putU32(out, static_cast<std::uint32_t>(balances_.size()));
+        for (const auto& entry : balances_) {
+            sb::putStr(out, entry.first);
+            sb::putI64(out, entry.second);
+        }
+    }
+    [[nodiscard]] bool decode(std::span<const std::uint8_t> in) {
+        sb::Reader r(in);
+        if (!r.head('L', 'G', 1)) {
+            return false;
+        }
+        if (r.u32() != balances_.size()) {
+            return false;
+        }
+        std::map<std::string, std::int64_t> balances;
+        for (std::size_t i = 0; i < balances_.size(); ++i) {
+            std::string name = r.str();
+            const std::int64_t value = r.i64();
+            if (!r.ok() || balances_.find(name) == balances_.end()) {
+                return false;
+            }
+            balances[std::move(name)] = value;
+        }
+        if (!r.done() || balances.size() != balances_.size()) {
+            return false;
+        }
+        balances_ = std::move(balances);
+        return true;
+    }
+
 private:
     static constexpr const char* kAccounts[] = {"docks", "granary", "quay", "watch", "wharf"};
 
@@ -661,198 +829,414 @@ private:
     std::map<std::string, std::int64_t> balances_;
 };
 
-}  // namespace
+// ---------------------------------------------------------------------------
+// the workload, as an object that can stop and be picked up again
+// ---------------------------------------------------------------------------
+//
+// PHASE 14. run_workload used to be one function, start to finish. The
+// save-load gate needs to stop one at tick T, write every system down, build a
+// SECOND one from nothing, read the first one's bytes into it and carry on --
+// so the pieces are methods now, and run_workload is build + run + finish,
+// byte for byte the report it always wrote.
 
-RunResult run_workload(const WorkloadConfig& config) {
-    if (config.sample_every < 1) {
-        throw sim::EngineError("sample_every must be at least 1");
+class Workload {
+public:
+    explicit Workload(const WorkloadConfig& config)
+        : config_(config),
+          world_name_((config.with_tavern || config.with_ward || config.with_population)
+                          ? std::string(sim::docks::kWorldName)
+                          : config.world),
+          world_(content::loadWorldFile(content::bakedMap(world_name_))) {
+        if (config.sample_every < 1) {
+            throw sim::EngineError("sample_every must be at least 1");
+        }
+        if (config.with_tavern || config.with_population) {
+            tiles_ = std::make_unique<sim::TileQuery>(world_);
+        }
+
+        auto heartbeat = std::make_unique<HeartbeatSystem>();
+        auto drift = std::make_unique<DriftSystem>(world_, config.walkers);
+        auto ledger = std::make_unique<LedgerSystem>();
+        heartbeat_ = heartbeat.get();
+        drift_ = drift.get();
+        ledger_ = ledger.get();
+
+        engine_ = std::make_unique<sim::PhasedEngine>(config.seed, world_);
+        // Registered out of phase order on purpose: the engine sorts by phase and
+        // must preserve registration order inside a phase, so registering in the
+        // order they run would make a sorting bug invisible.
+        engine_->register_system(std::move(ledger));
+        engine_->register_system(std::move(drift));
+        engine_->register_system(std::move(heartbeat));
+
+        if (config.with_ward) {
+            // THE COMPOUNDS. Registered before the tavern so registration order
+            // inside the Actors phase stays a stated fact rather than an accident
+            // of which flag was typed first.
+            auto ward = std::make_unique<sim::Ward>(
+                config.seed, content::contentDir(),
+                sim::NotableRegistry::load(content::contentDir()));
+            ward_ = ward.get();
+            engine_->register_system(std::move(ward));
+        }
+
+        // #78. THE PEOPLE, registered after the roll and before the taproom, so
+        // registration order inside the Actors phase stays a stated fact rather
+        // than an accident of which flag was typed first.
+        if (config.with_population) {
+            auto people = std::make_unique<sim::WardPopulation>(
+                *tiles_, config.population_start_second, config.seed, content::contentDir());
+            people_ = people.get();
+            engine_->register_system(std::move(people));
+            // STREET SENSES, the violence leg: the scripted assault, registered
+            // right after the people it frightens. TickBegin, so it lands the
+            // fright before the Actors phase decides that tick -- and it moves
+            // the number the population baseline is taken from, which 9a's panic
+            // never did in a player-less run. See StreetAssaultDriver.
+            auto assault = std::make_unique<StreetAssaultDriver>(people_);
+            assault_ = assault.get();
+            engine_->register_system(std::move(assault));
+        }
+
+        if (config.with_tavern) {
+            auto tavern = std::make_unique<sim::Tavern>(*tiles_, sim::hourOfDay(19), config.seed,
+                                                        content::contentDir());
+            // A player standing at the bar, and never moving. Everything that
+            // happens from here -- fourteen actors keeping their hours, walking
+            // routes out of a breadth-first search, ordering drinks, a bouncer
+            // deciding who to look at -- is state the twin-run gate now compares.
+            tavern->setPlayer(sim::q8_tile_centre(sim::gull::kBartenderX),
+                              sim::q8_tile_centre(sim::gull::kBarY - 1), sim::gull::kGroundBand);
+            // RADIANT BUILD. A gate run carrying BOTH the taproom and the
+            // district's people wires the two together exactly as the client
+            // does, so the radiant board it hashes is a POPULATED one whose rows
+            // the driver above moves. attachPeople(nullptr) is a stated no-op,
+            // so the tavern-only gate keeps its empty board and its frozen shape.
+            tavern->attachPeople(people_);
+            tavern_ = tavern.get();
+            engine_->register_system(std::move(tavern));
+            auto driver = std::make_unique<TavernDriverSystem>(tavern_);
+            driver_ = driver.get();
+            engine_->register_system(std::move(driver));
+        }
+        engine_->boot();
+        write_header();
     }
 
-    const std::string world_name =
-        (config.with_tavern || config.with_ward || config.with_population)
-            ? std::string(sim::docks::kWorldName)
-            : config.world;
-    content::World world = content::loadWorldFile(content::bakedMap(world_name));
+    Workload(const Workload&) = delete;
+    Workload& operator=(const Workload&) = delete;
 
+    /// Ticks until the engine's clock reads `until`, sampling on the way.
+    void run_until(std::int64_t until) {
+        for (std::int64_t t = engine_->current_tick(); t < until; ++t) {
+            engine_->tick();
+            const std::int64_t tick = engine_->current_tick();
+            if (tick % config_.sample_every == 0 || t + 1 == config_.ticks) {
+                sample(tick);
+            }
+        }
+    }
+
+    [[nodiscard]] RunResult finish() {
+        sim::WorldHasher hasher;
+        engine_->hash_into(hasher);
+
+        RunResult result;
+        result.world_hash = hasher.section_hash(sim::WORLD_SECTION_SALT);
+        result.combined_hash = hasher.combined_hash();
+
+        std::string out = report_;
+        out += "sections\n";
+        out += "  WRLD  " + hex64(result.world_hash) + "\n";
+        for (std::size_t i = 0; i < engine_->system_count(); ++i) {
+            const sim::SimulationSystem& system = engine_->system_at(i);
+            out += "  " + system.id().section_id() + "  " +
+                   hex64(hasher.section_hash(system.id())) + "\n";
+        }
+        out += "  heartbeat ticks " + dec(heartbeat_->ticks()) + "\n";
+        out += std::string(kCombinedHashTag) + content::hexDigits(result.combined_hash, 16) + "\n";
+        result.report = std::move(out);
+        return result;
+    }
+
+    /// The whole engine as a .granasav: the tick in a clock section, then
+    /// every registered system under its own section id, in execution order.
+    [[nodiscard]] std::vector<std::uint8_t> encode() const {
+        std::vector<sim::SaveSection> sections;
+        {
+            sim::SaveSection clock;
+            clock.tag = sim::saveTag("CLOK");
+            clock.version = 1;
+            sb::putI64(clock.bytes, engine_->current_tick());
+            sections.push_back(std::move(clock));
+        }
+        for (std::size_t i = 0; i < engine_->system_count(); ++i) {
+            const sim::SimulationSystem& system = engine_->system_at(i);
+            sim::SaveSection one;
+            one.tag = sim::saveTag(system.id().section_id());
+            one.version = 1;
+            encode_system(system, one.bytes);
+            sections.push_back(std::move(one));
+        }
+        sim::SaveHeader header;
+        header.revision = "gate";
+        header.place = world_name_;
+        return sim::encodeSaveFile(header, sections);
+    }
+
+    /// Into THIS workload, which must be freshly built from the same config:
+    /// the clock first, then every system. Empty on success, otherwise what
+    /// refused.
+    [[nodiscard]] std::string decode(std::span<const std::uint8_t> bytes) {
+        const sim::SaveDecodeResult file = sim::decodeSaveFile(bytes);
+        if (!file.ok()) {
+            return "container: " + file.message;
+        }
+        if (file.sections.size() != engine_->system_count() + 1) {
+            return "the save holds " + dec(static_cast<std::uint64_t>(file.sections.size())) +
+                   " sections for " + dec(static_cast<std::uint64_t>(engine_->system_count())) +
+                   " systems and a clock";
+        }
+        const sim::SaveSection* clock = file.find("CLOK");
+        if (clock == nullptr) {
+            return "no clock section";
+        }
+        sb::Reader r(clock->bytes);
+        const std::int64_t tick = r.i64();
+        if (!r.done() || tick < 0) {
+            return "a malformed clock section";
+        }
+        engine_->restore_tick(tick);
+        // In LOAD order, which is not execution order: the roll and the people
+        // before the taproom that borrows them. The synthetic systems have no
+        // neighbours and go in any order.
+        for (const char* first : {"pass:ward", "pass:people", "pass:rest"}) {
+            const std::string_view pass(first);
+            for (std::size_t i = 0; i < engine_->system_count(); ++i) {
+                const sim::SimulationSystem& system = engine_->system_at(i);
+                const bool isWard =
+                    ward_ != nullptr && &system == static_cast<const sim::SimulationSystem*>(ward_);
+                const bool isPeople = people_ != nullptr &&
+                                      &system == static_cast<const sim::SimulationSystem*>(people_);
+                if ((pass == "pass:ward") != isWard || (pass == "pass:people") != isPeople) {
+                    continue;
+                }
+                const sim::SaveSection* section = file.find(system.id().section_id());
+                if (section == nullptr) {
+                    return "no section for " + system.id().name();
+                }
+                if (!decode_system(system, section->bytes)) {
+                    return system.id().name() + " refused its section";
+                }
+            }
+        }
+        return {};
+    }
+
+    void adopt_report(const std::string& report) { report_ = report; }
+    [[nodiscard]] const std::string& report() const noexcept { return report_; }
+
+private:
+    void write_header() {
+        std::string& out = report_;
+        out += "granadad twin-run workload v1\n";
+        out += "  world        " + world_name_ + "\n";
+        out += "  seed         " + hex64(config_.seed) + "\n";
+        out += "  ticks        " + dec(config_.ticks) + "\n";
+        out += "  walkers      " + dec(static_cast<std::uint64_t>(drift_->count())) + "\n";
+        out += "  chunks       " + dec(static_cast<std::uint64_t>(world_.chunkCount())) + "\n";
+        out += "  tiles        " + dec(static_cast<std::uint64_t>(world_.tileCount())) + "\n";
+        out += "  lanes        " + dec(static_cast<std::uint64_t>(world_.lanes().count())) + "\n";
+        out += "  systems      " + dec(static_cast<std::uint64_t>(engine_->system_count())) + "\n";
+        for (std::size_t i = 0; i < engine_->system_count(); ++i) {
+            const sim::SimulationSystem& system = engine_->system_at(i);
+            out += "  system " + dec(static_cast<std::uint64_t>(i)) + "  "
+                   + padRight(std::string(sim::tick_phase_name(system.phase())), 11) + " "
+                   + padRight(system.id().name(), 10) + " " + system.id().section_id() + " "
+                   + hex64(system.id().salt()) + "\n";
+        }
+        out += "samples\n";
+    }
+
+    void sample(std::int64_t tick) {
+        std::string& out = report_;
+        out += "  t=" + padLeft(dec(tick), 7) + "  moved=" + padLeft(dec(drift_->moves()), 8)
+               + "  blocked=" + padLeft(dec(drift_->blocked()), 8) + "  chatter="
+               + padLeft(dec(drift_->chatter()), 8) + "  ledger[" + ledger_->render()
+               + "]";
+        if (people_ != nullptr) {
+            // PRINTED AS WELL AS HASHED. A report that SHOWS the ward
+            // moving -- somebody going off shift, somebody going home,
+            // somebody eating -- is worth more than an assertion that it is
+            // compared, because a population that silently froze on its
+            // first tick would hash identically twice and pass.
+            out += "  " + people_->reportLine();
+        }
+        if (tavern_ != nullptr) {
+            const sim::DialogueDirector& talk = tavern_->dialogue();
+            const std::int32_t roofs = talk.factions().indexOf("skyrunners");
+            const std::int32_t watch = talk.factions().indexOf("watch");
+            out += "  gull[in=" +
+                   dec(static_cast<std::uint64_t>(tavern_->presentCount())) + " noise=" +
+                   dec(static_cast<std::uint64_t>(tavern_->noise())) + " stock=" +
+                   dec(static_cast<std::uint64_t>(tavern_->drinkStock())) + " clock=" +
+                   dec(static_cast<std::uint64_t>(tavern_->timeOfDay())) + "]";
+            // S5: printed as well as hashed, so the report SHOWS the
+            // faction and crime rows moving instead of asserting that they
+            // are compared.
+            out += "  work[day=" +
+                   dec(static_cast<std::uint64_t>(talk.contracts().day())) + " open=" +
+                   dec(static_cast<std::uint64_t>(talk.contracts().contracts().size())) +
+                   " taken=" +
+                   dec(static_cast<std::uint64_t>(talk.contracts().takenCount())) + "]";
+            // RADIANT BUILD: printed as well as hashed, the standing rule
+            // -- a report that SHOWS errands being posted and taken is
+            // worth more than an assertion that they are compared. Only
+            // in a run that actually wired the district in, so the
+            // tavern-only report keeps its exact historical shape.
+            if (people_ != nullptr) {
+                out += "  errands[day=" +
+                       dec(static_cast<std::uint64_t>(talk.radiant().day())) + " open=" +
+                       dec(static_cast<std::uint64_t>(talk.radiant().objectives().size())) +
+                       " taken=" +
+                       dec(static_cast<std::uint64_t>(talk.radiant().takenCount())) + "]";
+            }
+            out += "  roofs[lifts=" +
+                   dec(static_cast<std::uint64_t>(talk.crimes().tally(sim::Crime::Lift))) +
+                   " heat=" + dec(static_cast<std::uint64_t>(talk.crimes().heat())) +
+                   " sky=" + signed_dec(talk.standings().standing(roofs)) +
+                   " watch=" + signed_dec(talk.standings().standing(watch)) + "]";
+            // S8: and who has been beating the player, printed for the same
+            // reason -- a report that SHOWS the book moving is worth more
+            // than an assertion that it is compared.
+            const sim::Nemesis* worst = tavern_->nemesis().worst();
+            out += "  rival[";
+            if (worst == nullptr) {
+                out += "none";
+            } else {
+                out += worst->who + " x" +
+                       dec(static_cast<std::uint64_t>(worst->wins)) + " rank" +
+                       dec(static_cast<std::uint64_t>(worst->rank)) + " house" +
+                       signed_dec(worst->chapter) + " plot" + signed_dec(worst->plot);
+            }
+            out += "]";
+        }
+        out += "\n";
+    }
+
+    /// Which codec a registered system answers to. Every system the workload
+    /// can register is named here; one that isn't throws rather than being
+    /// skipped, so a new system can't ride the save-load gate unsaved.
+    void encode_system(const sim::SimulationSystem& system, std::vector<std::uint8_t>& out) const {
+        const void* at = &system;
+        if (at == heartbeat_) {
+            heartbeat_->encode(out);
+        } else if (at == drift_) {
+            drift_->encode(out);
+        } else if (at == ledger_) {
+            ledger_->encode(out);
+        } else if (ward_ != nullptr && at == ward_) {
+            ward_->encodeSave(out);
+        } else if (people_ != nullptr && at == people_) {
+            people_->encodeSave(out);
+        } else if (assault_ != nullptr && at == assault_) {
+            assault_->encode(out);
+        } else if (tavern_ != nullptr && at == tavern_) {
+            tavern_->encodeSave(out);
+        } else if (driver_ != nullptr && at == driver_) {
+            driver_->encode(out);
+        } else {
+            throw sim::EngineError("the save-load gate has no codec for " + system.id().name());
+        }
+    }
+
+    [[nodiscard]] bool decode_system(const sim::SimulationSystem& system,
+                                     std::span<const std::uint8_t> in) {
+        const void* at = &system;
+        if (at == heartbeat_) {
+            return heartbeat_->decode(in);
+        }
+        if (at == drift_) {
+            return drift_->decode(in);
+        }
+        if (at == ledger_) {
+            return ledger_->decode(in);
+        }
+        if (ward_ != nullptr && at == ward_) {
+            return ward_->decodeSave(in);
+        }
+        if (people_ != nullptr && at == people_) {
+            return people_->decodeSave(in);
+        }
+        if (assault_ != nullptr && at == assault_) {
+            return assault_->decode(in);
+        }
+        if (tavern_ != nullptr && at == tavern_) {
+            return tavern_->decodeSave(in);
+        }
+        if (driver_ != nullptr && at == driver_) {
+            return driver_->decode(in);
+        }
+        return false;
+    }
+
+    WorkloadConfig config_;
+    std::string world_name_;
+    content::World world_;
     // Declared before the engine so it outlives it: the Tavern borrows this
     // and the engine owns the Tavern. Destruction runs in reverse declaration
     // order, so the engine goes first and the query is still alive while it
     // does.
-    std::unique_ptr<sim::TileQuery> tiles;
-    if (config.with_tavern || config.with_population) {
-        tiles = std::make_unique<sim::TileQuery>(world);
+    std::unique_ptr<sim::TileQuery> tiles_;
+    std::unique_ptr<sim::PhasedEngine> engine_;
+    HeartbeatSystem* heartbeat_ = nullptr;
+    DriftSystem* drift_ = nullptr;
+    LedgerSystem* ledger_ = nullptr;
+    sim::Ward* ward_ = nullptr;
+    sim::WardPopulation* people_ = nullptr;
+    StreetAssaultDriver* assault_ = nullptr;
+    sim::Tavern* tavern_ = nullptr;
+    TavernDriverSystem* driver_ = nullptr;
+    std::string report_;
+};
+
+}  // namespace
+
+RunResult run_workload(const WorkloadConfig& config) {
+    Workload workload(config);
+    workload.run_until(config.ticks);
+    return workload.finish();
+}
+
+SaveLoadRun run_workload_through_save(const WorkloadConfig& config, std::int64_t save_at) {
+    if (save_at < 0 || save_at > config.ticks) {
+        throw sim::EngineError("save_at must be between 0 and ticks");
     }
-
-    auto heartbeat = std::make_unique<HeartbeatSystem>();
-    auto drift = std::make_unique<DriftSystem>(world, config.walkers);
-    auto ledger = std::make_unique<LedgerSystem>();
-    const HeartbeatSystem* heartbeat_view = heartbeat.get();
-    const DriftSystem* drift_view = drift.get();
-    const LedgerSystem* ledger_view = ledger.get();
-
-    sim::PhasedEngine engine(config.seed, world);
-    // Registered out of phase order on purpose: the engine sorts by phase and
-    // must preserve registration order inside a phase, so registering in the
-    // order they run would make a sorting bug invisible.
-    engine.register_system(std::move(ledger));
-    engine.register_system(std::move(drift));
-    engine.register_system(std::move(heartbeat));
-
-    if (config.with_ward) {
-        // THE COMPOUNDS. Registered before the tavern so registration order
-        // inside the Actors phase stays a stated fact rather than an accident
-        // of which flag was typed first.
-        engine.register_system(std::make_unique<sim::Ward>(
-            config.seed, content::contentDir(),
-            sim::NotableRegistry::load(content::contentDir())));
+    SaveLoadRun out;
+    std::string report;
+    {
+        // THE FIRST LIFE: run to T and write it all down. It goes out of
+        // scope before the second is built, so nothing the second does can
+        // lean on memory the first left behind.
+        Workload first(config);
+        first.run_until(save_at);
+        out.save = first.encode();
+        report = first.report();
     }
-
-    // #78. THE PEOPLE, registered after the roll and before the taproom, so
-    // registration order inside the Actors phase stays a stated fact rather
-    // than an accident of which flag was typed first.
-    const sim::WardPopulation* people_view = nullptr;
-    if (config.with_population) {
-        auto people = std::make_unique<sim::WardPopulation>(
-            *tiles, config.population_start_second, config.seed, content::contentDir());
-        people_view = people.get();
-        engine.register_system(std::move(people));
-        // STREET SENSES, the violence leg: the scripted assault, registered
-        // right after the people it frightens. TickBegin, so it lands the fright
-        // before the Actors phase decides that tick -- and it moves the number
-        // the population baseline is taken from, which 9a's panic never did in a
-        // player-less run. See StreetAssaultDriver.
-        engine.register_system(std::make_unique<StreetAssaultDriver>(people_view));
+    // THE SECOND: a fresh engine from the same config, the bytes read in,
+    // and the run carried on. Its report is the first's up to T -- the
+    // header and samples a straight run would have printed -- and its own
+    // from there.
+    Workload second(config);
+    out.problem = second.decode(out.save);
+    if (!out.problem.empty()) {
+        return out;
     }
-
-    const sim::Tavern* tavern_view = nullptr;
-    if (config.with_tavern) {
-        auto tavern = std::make_unique<sim::Tavern>(*tiles, sim::hourOfDay(19), config.seed,
-                                                    content::contentDir());
-        // A player standing at the bar, and never moving. Everything that
-        // happens from here -- fourteen actors keeping their hours, walking
-        // routes out of a breadth-first search, ordering drinks, a bouncer
-        // deciding who to look at -- is state the twin-run gate now compares.
-        tavern->setPlayer(sim::q8_tile_centre(sim::gull::kBartenderX),
-                          sim::q8_tile_centre(sim::gull::kBarY - 1), sim::gull::kGroundBand);
-        // RADIANT BUILD. A gate run carrying BOTH the taproom and the
-        // district's people wires the two together exactly as the client
-        // does, so the radiant board it hashes is a POPULATED one whose rows
-        // the driver above moves. attachPeople(nullptr) is a stated no-op,
-        // so the tavern-only gate keeps its empty board and its frozen shape.
-        tavern->attachPeople(people_view);
-        tavern_view = tavern.get();
-        engine.register_system(std::move(tavern));
-        engine.register_system(std::make_unique<TavernDriverSystem>(tavern_view));
-    }
-    engine.boot();
-
-    std::string out;
-    out += "granadad twin-run workload v1\n";
-    out += "  world        " + world_name + "\n";
-    out += "  seed         " + hex64(config.seed) + "\n";
-    out += "  ticks        " + dec(config.ticks) + "\n";
-    out += "  walkers      " + dec(static_cast<std::uint64_t>(drift_view->count())) + "\n";
-    out += "  chunks       " + dec(static_cast<std::uint64_t>(world.chunkCount())) + "\n";
-    out += "  tiles        " + dec(static_cast<std::uint64_t>(world.tileCount())) + "\n";
-    out += "  lanes        " + dec(static_cast<std::uint64_t>(world.lanes().count())) + "\n";
-    out += "  systems      " + dec(static_cast<std::uint64_t>(engine.system_count())) + "\n";
-    for (std::size_t i = 0; i < engine.system_count(); ++i) {
-        const sim::SimulationSystem& system = engine.system_at(i);
-        out += "  system " + dec(static_cast<std::uint64_t>(i)) + "  "
-               + padRight(std::string(sim::tick_phase_name(system.phase())), 11) + " "
-               + padRight(system.id().name(), 10) + " " + system.id().section_id() + " "
-               + hex64(system.id().salt()) + "\n";
-    }
-
-    out += "samples\n";
-    for (std::int64_t t = 0; t < config.ticks; ++t) {
-        engine.tick();
-        const std::int64_t tick = engine.current_tick();
-        if (tick % config.sample_every == 0 || t + 1 == config.ticks) {
-            out += "  t=" + padLeft(dec(tick), 7) + "  moved=" + padLeft(dec(drift_view->moves()), 8)
-                   + "  blocked=" + padLeft(dec(drift_view->blocked()), 8) + "  chatter="
-                   + padLeft(dec(drift_view->chatter()), 8) + "  ledger[" + ledger_view->render()
-                   + "]";
-            if (people_view != nullptr) {
-                // PRINTED AS WELL AS HASHED. A report that SHOWS the ward
-                // moving -- somebody going off shift, somebody going home,
-                // somebody eating -- is worth more than an assertion that it is
-                // compared, because a population that silently froze on its
-                // first tick would hash identically twice and pass.
-                out += "  " + people_view->reportLine();
-            }
-            if (tavern_view != nullptr) {
-                const sim::DialogueDirector& talk = tavern_view->dialogue();
-                const std::int32_t roofs = talk.factions().indexOf("skyrunners");
-                const std::int32_t watch = talk.factions().indexOf("watch");
-                out += "  gull[in=" +
-                       dec(static_cast<std::uint64_t>(tavern_view->presentCount())) + " noise=" +
-                       dec(static_cast<std::uint64_t>(tavern_view->noise())) + " stock=" +
-                       dec(static_cast<std::uint64_t>(tavern_view->drinkStock())) + " clock=" +
-                       dec(static_cast<std::uint64_t>(tavern_view->timeOfDay())) + "]";
-                // S5: printed as well as hashed, so the report SHOWS the
-                // faction and crime rows moving instead of asserting that they
-                // are compared.
-                out += "  work[day=" +
-                       dec(static_cast<std::uint64_t>(talk.contracts().day())) + " open=" +
-                       dec(static_cast<std::uint64_t>(talk.contracts().contracts().size())) +
-                       " taken=" +
-                       dec(static_cast<std::uint64_t>(talk.contracts().takenCount())) + "]";
-                // RADIANT BUILD: printed as well as hashed, the standing rule
-                // -- a report that SHOWS errands being posted and taken is
-                // worth more than an assertion that they are compared. Only
-                // in a run that actually wired the district in, so the
-                // tavern-only report keeps its exact historical shape.
-                if (people_view != nullptr) {
-                    out += "  errands[day=" +
-                           dec(static_cast<std::uint64_t>(talk.radiant().day())) + " open=" +
-                           dec(static_cast<std::uint64_t>(talk.radiant().objectives().size())) +
-                           " taken=" +
-                           dec(static_cast<std::uint64_t>(talk.radiant().takenCount())) + "]";
-                }
-                out += "  roofs[lifts=" +
-                       dec(static_cast<std::uint64_t>(talk.crimes().tally(sim::Crime::Lift))) +
-                       " heat=" + dec(static_cast<std::uint64_t>(talk.crimes().heat())) +
-                       " sky=" + signed_dec(talk.standings().standing(roofs)) +
-                       " watch=" + signed_dec(talk.standings().standing(watch)) + "]";
-                // S8: and who has been beating the player, printed for the same
-                // reason -- a report that SHOWS the book moving is worth more
-                // than an assertion that it is compared.
-                const sim::Nemesis* worst = tavern_view->nemesis().worst();
-                out += "  rival[";
-                if (worst == nullptr) {
-                    out += "none";
-                } else {
-                    out += worst->who + " x" +
-                           dec(static_cast<std::uint64_t>(worst->wins)) + " rank" +
-                           dec(static_cast<std::uint64_t>(worst->rank)) + " house" +
-                           signed_dec(worst->chapter) + " plot" + signed_dec(worst->plot);
-                }
-                out += "]";
-            }
-            out += "\n";
-        }
-    }
-
-    sim::WorldHasher hasher;
-    engine.hash_into(hasher);
-
-    RunResult result;
-    result.world_hash = hasher.section_hash(sim::WORLD_SECTION_SALT);
-    result.combined_hash = hasher.combined_hash();
-
-    out += "sections\n";
-    out += "  WRLD  " + hex64(result.world_hash) + "\n";
-    for (std::size_t i = 0; i < engine.system_count(); ++i) {
-        const sim::SimulationSystem& system = engine.system_at(i);
-        out += "  " + system.id().section_id() + "  " + hex64(hasher.section_hash(system.id()))
-               + "\n";
-    }
-    out += "  heartbeat ticks " + dec(heartbeat_view->ticks()) + "\n";
-    out += std::string(kCombinedHashTag) + content::hexDigits(result.combined_hash, 16) + "\n";
-
-    result.report = std::move(out);
-    return result;
+    second.adopt_report(report);
+    second.run_until(config.ticks);
+    out.result = second.finish();
+    out.loaded = true;
+    return out;
 }
 
 }  // namespace granadad::gate

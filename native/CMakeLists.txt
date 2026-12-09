@@ -1294,6 +1294,23 @@ if(GRANADAD_BUILD_TESTS)
         # posted at attach and moved by the driver, not to re-prove the crowd.
         add_test(NAME granadad-twin-run-gate-radiant
             COMMAND granadad-twin-gate --tavern --population --population-hour 16 --ticks 900)
+
+        # PHASE 14 -- THE SAVE-LOAD GATE. Run A straight; run B the same run
+        # cut at t=2000, every registered system written into one .granasav
+        # (the Gull, the roll, the people, the synthetic five), a FRESH engine
+        # built, restore_tick, every section read in, carried on to 2400 --
+        # and the two held to each other on the combined hash AND every byte
+        # of the report. Everything on at once (--tavern --ward --population)
+        # so nothing rides through unsaved, at four hours of the day: 01:00
+        # with the ward asleep, 08:00 going to work, 16:00 the baseline's
+        # hour, 22:00 the night trade. The save lands at t=2000, inside the
+        # street assault's window (1800-2160), so a fight mid-swing crosses
+        # the gap too.
+        foreach(granadad_save_hour 1 8 16 22)
+            add_test(NAME granadad-twin-run-gate-save-load-h${granadad_save_hour}
+                COMMAND granadad-twin-gate --tavern --ward --population
+                        --population-hour ${granadad_save_hour} --ticks 2400 --save-at 2000)
+        endforeach()
     endif()
 endif()
 

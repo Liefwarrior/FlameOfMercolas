@@ -27,6 +27,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace granadad::gate {
 
@@ -91,6 +92,11 @@ struct WorkloadConfig {
     /// roster on the street -- rather than one that spent the whole run
     /// standing at the same posts.
     std::int32_t population_start_second = 16 * 3600;
+
+    /// PHASE 14. When non-negative, twin_run's SECOND run is not a straight
+    /// one: it saves at this tick, loads into a fresh engine and carries on
+    /// (run_workload_through_save). run_workload itself never reads it.
+    std::int64_t save_at = -1;
 };
 
 /// What one run produced.
@@ -110,6 +116,33 @@ struct RunResult {
 /// a gate that swallows an exception and reports a verdict is worse than one
 /// that crashes.
 [[nodiscard]] RunResult run_workload(const WorkloadConfig& config);
+
+/// PHASE 14 -- THE SAVE-LOAD RUN. The same workload, stopped at tick
+/// `save_at`, every registered system written into one .granasav (the real
+/// container, savefile.hpp), the engine thrown away, a FRESH one built from
+/// the same config, the clock put back (restore_tick), every section read
+/// in, and the run carried on to `config.ticks`. Its report is the first
+/// life's up to the save and the second's after it, so a straight
+/// run_workload and this agree byte for byte exactly when the save lost
+/// nothing.
+///
+/// Every system the workload registers has a codec: the real ones (the
+/// Gull, the roll, the people) their own, the synthetic ones (heartbeat,
+/// drift, ledger, the two drivers) one each in workload.cpp. None is
+/// skipped; a system with no codec throws rather than riding through
+/// unsaved.
+struct SaveLoadRun {
+    /// False when the fresh engine refused the save; `problem` says which
+    /// part, and `result` is empty.
+    bool loaded = false;
+    std::string problem;
+    RunResult result;
+    /// The bytes that crossed the gap.
+    std::vector<std::uint8_t> save;
+};
+
+[[nodiscard]] SaveLoadRun run_workload_through_save(const WorkloadConfig& config,
+                                                    std::int64_t save_at);
 
 /// The tag the combined hash is printed under, so a report can be grepped for
 /// it the same way the Java soak's is.

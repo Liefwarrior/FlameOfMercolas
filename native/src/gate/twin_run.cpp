@@ -80,6 +80,9 @@ TwinRunOutcome twin_run(const WorkloadConfig& config) {
     outcome.log += "  seed    " + hex64(config.seed) + "\n";
     outcome.log += "  ticks   " + dec(config.ticks) + "\n";
     outcome.log += "  walkers " + dec(config.walkers) + "\n";
+    if (config.save_at >= 0) {
+        outcome.log += "  save at " + dec(config.save_at) + "\n";
+    }
     outcome.log += "\n";
 
     // Two full runs, back to back, in this process. Each builds its own world,
@@ -87,7 +90,29 @@ TwinRunOutcome twin_run(const WorkloadConfig& config) {
     // -- which is exactly the situation in which a leaked static, a reused
     // address or an allocator-dependent ordering shows itself.
     const RunResult a = run_workload(config);
-    const RunResult b = run_workload(config);
+    // PHASE 14: run B is either the same straight run again, or the same
+    // run cut at `save_at`, written to a .granasav, and picked up by a
+    // fresh engine. Everything below compares them the same way.
+    RunResult b;
+    const bool saveLoad = config.save_at >= 0;
+    if (saveLoad) {
+        const SaveLoadRun through = run_workload_through_save(config, config.save_at);
+        outcome.log += "[0/2] save and load\n";
+        outcome.log += "  run A  straight, " + dec(config.ticks) + " ticks\n";
+        outcome.log += "  run B  saved at t=" + dec(config.save_at) + " (" +
+                       dec(static_cast<std::uint64_t>(through.save.size())) +
+                       " bytes), loaded into a fresh engine, carried on\n";
+        if (!through.loaded) {
+            outcome.log += "  LOAD REFUSED: " + through.problem + "\n";
+            outcome.log += "\n=== FAIL ===\n";
+            outcome.log += "  The save the engine wrote is one the engine won't read back.\n";
+            return outcome;
+        }
+        outcome.log += "  LOADED\n\n";
+        b = through.result;
+    } else {
+        b = run_workload(config);
+    }
 
     outcome.hash_a = a.combined_hash;
     outcome.hash_b = b.combined_hash;
@@ -129,7 +154,10 @@ TwinRunOutcome twin_run(const WorkloadConfig& config) {
     outcome.passed = outcome.hashes_agree && outcome.reports_agree;
     if (outcome.passed) {
         outcome.log += "=== PASS ===\n";
-        outcome.log += "  two runs, one process, one seed, identical state and identical text.\n";
+        outcome.log += saveLoad ? "  a straight run and a saved-and-loaded one, identical state and "
+                                  "identical text.\n"
+                                : "  two runs, one process, one seed, identical state and identical "
+                                  "text.\n";
     } else {
         outcome.log += "=== FAIL ===\n";
         outcome.log += "  This is a real finding. The same seed produced two different runs\n";

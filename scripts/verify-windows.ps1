@@ -207,6 +207,16 @@ Write-Host '--- 1c. the twin-run determinism gate, under mingw/Windows'
 & $gateExe --ticks 2000 --walkers 128
 if ($LASTEXITCODE -ne 0) { Fail "the twin-run gate failed on Windows (exit $LASTEXITCODE) -- it passes on Linux/GCC, so the same seed produced two different runs in a Windows process." }
 
+Write-Host ''
+Write-Host '--- 1c2. the save-load gate, under mingw/Windows, at four hours'
+# PHASE 14. Run B saved at t=2000, loaded into a fresh engine and carried on,
+# held to the straight run A on the hash and every byte of the report. Same
+# four hours as the Linux ctest entries, 01:00 among them.
+foreach ($hour in 1, 8, 16, 22) {
+    & $gateExe --tavern --ward --population --population-hour $hour --ticks 2400 --save-at 2000
+    if ($LASTEXITCODE -ne 0) { Fail "the save-load gate failed on Windows at hour $hour (exit $LASTEXITCODE) -- a save the engine wrote did not load back into the same world." }
+}
+
 # --- 1d. the SHIPPED game, with nothing set --------------------------------
 #
 # S1 published a dist\granadad.exe that could not start here. It resolved its

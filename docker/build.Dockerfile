@@ -1323,6 +1323,13 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     echo "=== the twin-run determinism gate ==="; \
     /build-cache/hostcheck/bin/granadad-twin-gate --ticks 2000 --walkers 128; \
     \
+    # PHASE 14: and the save-load gate, the same way -- ctest ran all four
+    # hours; this prints one of them (01:00, the hour the brief named) so the
+    # log shows run B was saved, LOADED into a fresh engine and agreed.
+    echo "=== the save-load gate, 01:00 ==="; \
+    /build-cache/hostcheck/bin/granadad-twin-gate --tavern --ward --population \
+        --population-hour 1 --ticks 2400 --save-at 2000; \
+    \
     # A gate that has never been observed going red has not been shown to work.
     # Its two comparators are unit-tested against synthetic divergence in
     # native/tests/test_twin_gate.cpp; the whole-gate mutation proof is a manual
