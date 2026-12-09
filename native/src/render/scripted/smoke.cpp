@@ -537,6 +537,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             session.choosePause();
             landed = session.keysOpen();
         } else if (config.pauseEnd == "armed") {
+            // PHASE 14: two further -- SAVE and LOAD sit above QUIT now.
             session.movePauseCursor(6);  // ... -> SETTINGS -> SAVE -> LOAD -> QUIT
             session.choosePause();       // arms it; does not fire on one press
             landed = session.pauseOpen() && session.quitArmed();
@@ -1617,6 +1618,85 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         session.moveTopicCursor(config.keysRow - 1);
     }
 
+    // PHASE 14 CAPTURES. See SmokeRunConfig::savePage and ::saveRoundtrip.
+    // Every save these write goes into a folder of the capture's own (a
+    // fresh one under the temp dir unless the line named one) and carries a
+    // fixed real-time stamp, so the frame is the same every run and the
+    // player's own saves/ is never touched.
+    constexpr std::uint64_t kCaptureStamp = 1765283100;  // 2025-12-09 12:25
+    std::filesystem::path captureSaveDir;
+    if (!config.savePage.empty() || config.saveRoundtrip) {
+        captureSaveDir = config.saveDir;
+        if (captureSaveDir.empty()) {
+            captureSaveDir = std::filesystem::temp_directory_path() / "granadad-capture-saves";
+            std::error_code ec;
+            std::filesystem::remove_all(captureSaveDir, ec);
+        }
+    }
+    if (!config.savePage.empty()) {
+        session.setSaveContext(captureSaveDir, [] { return kCaptureStamp; });
+        result.scriptedWanted += 1;
+        // The pause menu, fresh, from the street -- the same press ESC makes.
+        const auto pauseFresh = [&session]() {
+            for (int i = 0; i < 4 && session.pauseOpen(); ++i) {
+                session.closeConversation();
+            }
+            session.togglePause();
+        };
+        bool landed = false;
+        if (config.savePage == "refused") {
+            // pause -> SAVE, over the hearing: refused, and the card says why.
+            pauseFresh();
+            session.movePauseCursor(4);  // RESUME -> ... -> SETTINGS -> SAVE
+            session.choosePause();
+            landed = session.pauseOpen() && !session.saveListOpen() &&
+                     !session.saveRefusal().empty();
+        } else {
+            // One save on disk first, so the lists have a full row to show.
+            const bool seeded = session.saveToSlot(1);
+            if (config.savePage == "load-list") {
+                (void)session.autosave();
+            }
+            if (config.savePage == "title") {
+                session.openTitle();
+                landed = seeded && session.titleOpen();
+            } else {
+                pauseFresh();
+                session.movePauseCursor(config.savePage == "load-list" ? 5 : 4);
+                session.choosePause();
+                landed = seeded && session.saveListOpen();
+            }
+        }
+        result.scriptedLanded += landed ? 1 : 0;
+    }
+    // --save-roundtrip: saved, written, read back, loaded into a fresh
+    // session -- and the fresh one is what gets settled and shot.
+    std::unique_ptr<Session> reloaded;
+    std::string roundtripNote;
+    if (config.saveRoundtrip) {
+        result.scriptedWanted += 1;
+        std::string why;
+        const std::vector<std::uint8_t> bytes = session.encodeSave(kCaptureStamp, &why);
+        const std::filesystem::path file = saveSlotPath(captureSaveDir, 1);
+        if (!bytes.empty() && writeSaveAtomically(file, bytes, &why)) {
+            reloaded = Session::loadSaveFile(started, file, &why);
+        }
+        if (reloaded != nullptr) {
+            if (!config.controlsFile.empty()) {
+                ControlSettings controls = loadControls(config.controlsFile);
+                controls.sanitise();
+                reloaded->setControls(controls);
+            }
+            const bool same = reloaded->simHash() == session.simHash();
+            roundtripNote = same ? " | roundtrip same-hash " : " | roundtrip HASH DIFFERS ";
+            roundtripNote += std::to_string(bytes.size()) + " bytes";
+            result.scriptedLanded += same ? 1 : 0;
+        } else {
+            roundtripNote = " | roundtrip refused: " + why;
+        }
+    }
+    Session& shot = reloaded != nullptr ? *reloaded : session;
+
     // VERIFICATION. See SmokeRunConfig::settle's own header. Zero-input
     // steps, same as `--hold`'s own loop -- nothing walks, nothing turns --
     // run comfortably past EasedToggle's default riseSteps (8) so the panel
@@ -1656,41 +1736,41 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                                   : (config.settle ? kCaptureRestSteps : 0);
         const sim::MoveInput still{};
         for (int i = 0; i < steps; ++i) {
-            session.step(still);
+            shot.step(still);
         }
         result.settleStepsRun = steps;
     }
 
     Framebuffer frame(config.session.width, config.session.height);
-    session.drawFrame(frame);
+    shot.drawFrame(frame);
     // PLANNING SPRINT (item #1). THE NUMBERS BESIDE THE PICTURE -- see
     // SmokeRunResult::characterFocusAtCapture's own header. Read AFTER every
     // step() above has already run, so this is the exact value the frame
     // just drawn was a picture of.
-    result.characterFocusAtCapture = session.characterFocusValue();
-    result.pullLineAtCapture = session.pullLineNow();
-    result.mapFocusAtCapture = session.mapFocusValue();
-    result.lettersFocusAtCapture = session.lettersFocusValue();
-    result.journalFocusAtCapture = session.journalFocusValue();
-    result.lampCount = session.lampCount();
-    result.endTileX = session.body().tileX();
-    result.endTileY = session.body().tileY();
-    result.endBand = session.body().band();
-    result.gullPresent = session.tavern().presentCount();
+    result.characterFocusAtCapture = shot.characterFocusValue();
+    result.pullLineAtCapture = shot.pullLineNow();
+    result.mapFocusAtCapture = shot.mapFocusValue();
+    result.lettersFocusAtCapture = shot.lettersFocusValue();
+    result.journalFocusAtCapture = shot.journalFocusValue();
+    result.lampCount = shot.lampCount();
+    result.endTileX = shot.body().tileX();
+    result.endTileY = shot.body().tileY();
+    result.endBand = shot.body().band();
+    result.gullPresent = shot.tavern().presentCount();
     {
         // How much of the ward is about: the roll, and how many of it stand
         // within twelve tiles of the camera whether or not the camera is
         // pointed at them. How many the frame DREW is the 3D shutter's own
         // line (`bodies`), counted where they are drawn.
-        const sim::WardCensus roll = session.people().census();
+        const sim::WardCensus roll = shot.people().census();
         result.wardRoll = roll.alive;
         result.roofHomed = roll.roofHomed;
         result.onRoofNow = roll.onRoofNow;
         result.prey = roll.prey;
         result.preyUp = roll.preyUp;
-        result.catches = session.people().catches();
-        const Camera view = session.camera();
-        for (const sim::WardActor& actor : session.people().actors()) {
+        result.catches = shot.people().catches();
+        const Camera view = shot.camera();
+        for (const sim::WardActor& actor : shot.people().actors()) {
             if (!actor.visible()) {
                 continue;
             }
@@ -1701,22 +1781,22 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             }
         }
     }
-    result.craftLevel = session.tavern().dialogue().skills().level(sim::kThieverySkill);
-    result.pinsSet = session.picking() ? session.lockpicking().pinsSet() : 0;
+    result.craftLevel = shot.tavern().dialogue().skills().level(sim::kThieverySkill);
+    result.pinsSet = shot.picking() ? shot.lockpicking().pinsSet() : 0;
 
-    const int hour = session.timeOfDay() / 3600;
-    const int minute = (session.timeOfDay() / 60) % 60;
+    const int hour = shot.timeOfDay() / 3600;
+    const int minute = (shot.timeOfDay() / 60) % 60;
     // WEATHER: what sky the frame was shot under, beside the hour it was shot
     // at, so a picture says what it shows. `weather=fog 0.83` is a fog most
     // of the way in; `weather=clear 0.00` is the sky every earlier frame had.
     // Two decimals, by integer arithmetic, so the line needs no <iomanip>.
-    const Weather shotUnder = session.weather();
+    const Weather shotUnder = shot.weather();
     const int hundredths = static_cast<int>(shotUnder.intensity * 100.0F + 0.5F);
     std::ostringstream summary;
     summary << "steps=" << config.steps << " at (" << result.endTileX << ',' << result.endTileY
-            << ",z" << result.endBand << ") facing " << sim::compass_point(session.body().yaw())
+            << ",z" << result.endBand << ") facing " << sim::compass_point(shot.body().yaw())
             << " | " << (hour < 10 ? "0" : "") << hour << ':' << (minute < 10 ? "0" : "") << minute
-            << ' ' << session.placeLabel() << " weather=" << weatherKindName(shotUnder.kind) << ' '
+            << ' ' << shot.placeLabel() << " weather=" << weatherKindName(shotUnder.kind) << ' '
             << hundredths / 100 << '.' << (hundredths % 100 < 10 ? "0" : "") << hundredths % 100
             << " | lamps=" << result.lampCount
             // #79: `gull=`, and it used to say `actors=`. Printed one space from
@@ -1726,7 +1806,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             // and it has no relationship to the frame at all. The HUD has always
             // called it "THE GULL n IN"; so does this now.
             << " gull=" << result.gullPresent
-            << " art=" << (session.atlas().fromAuthoredArt() ? "custom" : "procedural")
+            << " art=" << (shot.atlas().fromAuthoredArt() ? "custom" : "procedural")
             // #78: THE WARD'S OWN ROLL, PRINTED BESIDE THE TAPROOM'S. `ward` is
             // how many bodies the district holds and `near` is how many stand
             // within twelve tiles of the camera. The two differing is the
@@ -1746,7 +1826,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             << " roof=" << result.roofHomed << '/' << result.onRoofNow
             << " mice=" << result.preyUp << '/' << result.prey
             << " ate=" << result.catches
-            << " figures=" << (session.actorSheet().fromAuthoredArt() ? "sheet" : "procedural");
+            << " figures=" << (shot.actorSheet().fromAuthoredArt() ? "sheet" : "procedural");
     if (config.street) {
         // WHO ANSWERED AND OUT OF WHICH TABLE, printed beside the frame. A
         // capture that says only "a conversation is open" cannot tell a
@@ -1769,7 +1849,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << " duke=" << (pet.becameDuke ? "yes" : "no");
     }
     if (!config.tone.empty()) {
-        summary << " | tone=" << sim::toneName(session.tavern().dialogue().tone());
+        summary << " | tone=" << sim::toneName(shot.tavern().dialogue().tone());
     }
     if (config.shop) {
         const ShopLineResult& shop = result.shopResult;
@@ -1880,9 +1960,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << " end=" << config.thresholdEnd;
     }
     if (config.wait) {
-        summary << " | wait open=" << (session.waitOpen() ? "yes" : "no")
-                << " rows=" << session.waitRows().size()
-                << " refusal=\"" << session.waitRefusal() << "\"";
+        summary << " | wait open=" << (shot.waitOpen() ? "yes" : "no")
+                << " rows=" << shot.waitRows().size()
+                << " refusal=\"" << shot.waitRefusal() << "\"";
     }
     if (!config.travelTo.empty()) {
         // TRAVEL lane. The whole claim on one line, byte-comparable across
@@ -1905,25 +1985,25 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << " refusal=\"" << probe.plan.refusal << "\"";
     }
     if (config.trail) {
-        const sim::Casebook& notes = session.casebook();
+        const sim::Casebook& notes = shot.casebook();
         summary << " | trail read=" << result.trailRead << '/' << result.trailWalked
                 << " leads=" << notes.known().size()
                 << " cold=" << notes.coldCount()
                 << " unreached=" << gTrailUnreached
                 << " dread=" << notes.dread()
                 << " closed=" << (notes.closed() ? "yes" : "no")
-                << " flame=" << session.legend().row(sim::LegendTrack::Flame).rung
-                << " called=" << session.legend().title()
-                << " notes=" << (session.casebookOpen() ? "open" : "shut");
+                << " flame=" << shot.legend().row(sim::LegendTrack::Flame).rung
+                << " called=" << shot.legend().title()
+                << " notes=" << (shot.casebookOpen() ? "open" : "shut");
     }
     if (config.burgle) {
         summary << " | burgle beats=" << result.burgleBeats << '/' << kBurgleBeats
                 << " mask=" << gBurgleBeatMask
-                << " lift=" << (session.tavern().dialogue().crimes().tally(sim::Crime::Lift) > 0
+                << " lift=" << (shot.tavern().dialogue().crimes().tally(sim::Crime::Lift) > 0
                                     ? "tried"
                                     : "none")
-                << " light=" << session.tavern().lightOnPlayer()
-                << " noise=" << session.tavern().playerNoise()
+                << " light=" << shot.tavern().lightOnPlayer()
+                << " noise=" << shot.tavern().playerNoise()
                 // WHETHER THE STEALTH BEAT PROVED ANYTHING, printed beside it.
                 // `watchers=` is how many awake, upright bodies were in range
                 // when beat 2 was judged; a `hidden` with `watchers=0` beside it
@@ -1931,35 +2011,35 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 // S9 review had to read the source to work that out. Now it is
                 // one word away from the claim.
                 << " watchers=" << gBurgleWatchers
-                << " " << (session.hidden() ? "hidden" : "seen") << " "
-                << " picking=" << (session.picking() ? "yes" : "no")
-                << " pins=" << (session.picking() ? session.lockpicking().pinsSet() : 0)
+                << " " << (shot.hidden() ? "hidden" : "seen") << " "
+                << " picking=" << (shot.picking() ? "yes" : "no")
+                << " pins=" << (shot.picking() ? shot.lockpicking().pinsSet() : 0)
                 << " nextprobes=" << gLockEndingProbes
-                << " picks=" << session.picks()
-                << " locks open=" << session.tavern().openedLocks()
-                << " jammed=" << session.tavern().jammedLocks()
-                << " forced=" << session.tavern().forcedLocks()
-                << " cracked=" << session.tavern().crackedBoxes()
+                << " picks=" << shot.picks()
+                << " locks open=" << shot.tavern().openedLocks()
+                << " jammed=" << shot.tavern().jammedLocks()
+                << " forced=" << shot.tavern().forcedLocks()
+                << " cracked=" << shot.tavern().crackedBoxes()
                 << " cracksmanship="
-                << session.tavern().dialogue().skills().level(sim::kThieverySkill)
+                << shot.tavern().dialogue().skills().level(sim::kThieverySkill)
                 << " skyrunning="
-                << session.tavern().dialogue().skills().level(sim::kRoofSkill);
+                << shot.tavern().dialogue().skills().level(sim::kRoofSkill);
     }
     if (config.caseRun) {
         // COURIER CASE. The errand's own summary: beats and the mask (which
         // one dropped, not only how many), the live book's read/known, whether
         // the tenant is down and whether he is in hand, and where the case
         // stands -- so a short run says exactly what it proved.
-        const sim::Casebook& book = session.sheetBook();
+        const sim::Casebook& book = shot.sheetBook();
         summary << " | case beats=" << result.caseBeats << '/' << kCaseBeats
                 << " mask=" << gCaseBeatMask
                 << " read=" << book.readCount() << '/' << book.known().size()
                 << " dread=" << book.dread()
-                << " tenant=" << (session.tenantDown() ? "down" : "up")
-                << " carry=" << (session.sheetCarry() ? "yes" : "no")
+                << " tenant=" << (shot.tenantDown() ? "down" : "up")
+                << " carry=" << (shot.sheetCarry() ? "yes" : "no")
                 << " closed=" << (book.closed() ? "yes" : "no")
-                << " live=" << (session.sheetCaseLive() ? "yes" : "no")
-                << " letters=" << session.unlockedLetters().size();
+                << " live=" << (shot.sheetCaseLive() ? "yes" : "no")
+                << " letters=" << shot.unlockedLetters().size();
     }
     if (config.evictionRun) {
         // EVICTION CASE. The errand's own summary, the courier segment's
@@ -1969,31 +2049,31 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // hands. `served=no weapon=fists closed=yes` is the disrupt path
         // proved; `served=yes weapon=armed closed=yes` is the participate
         // path proved.
-        const sim::Casebook& book = session.evictBook();
+        const sim::Casebook& book = shot.evictBook();
         summary << " | evict beats=" << result.evictBeats << '/' << kEvictBeats
                 << " mask=" << gEvictBeatMask
                 << " read=" << book.readCount() << '/' << book.known().size()
                 << " dread=" << book.dread()
-                << " knocked=" << (session.evictEverKnocked() ? "yes" : "no")
-                << " served=" << (session.writServed() ? "yes" : "no")
+                << " knocked=" << (shot.evictEverKnocked() ? "yes" : "no")
+                << " served=" << (shot.writServed() ? "yes" : "no")
                 << " closed=" << (book.closed() ? "yes" : "no")
-                << " live=" << (session.evictCaseLive() ? "yes" : "no")
+                << " live=" << (shot.evictCaseLive() ? "yes" : "no")
                 << " weapon="
-                << (session.tavern().playerWeapon() == sim::Weapon::Fists ? "fists" : "armed")
-                << " letters=" << session.unlockedLetters().size();
+                << (shot.tavern().playerWeapon() == sim::Weapon::Fists ? "fists" : "armed")
+                << " letters=" << shot.unlockedLetters().size();
     }
     if (config.watchHalt) {
         summary << " | watch-halt beats=" << result.watchHaltBeats << '/' << kWatchHaltBeats
                 << " stance="
-                << (session.tavern().watchStance() == sim::Tavern::WatchStance::Closing
+                << (shot.tavern().watchStance() == sim::Tavern::WatchStance::Closing
                         ? "closing"
                         : "idle")
-                << " cause=" << sim::watchCauseName(session.tavern().watchInterest())
+                << " cause=" << sim::watchCauseName(shot.tavern().watchInterest())
                 << " arrest="
-                << (session.tavern().lastArrest().happened
-                        ? sim::watchCauseName(session.tavern().lastArrest().cause)
+                << (shot.tavern().lastArrest().happened
+                        ? sim::watchCauseName(shot.tavern().lastArrest().cause)
                         : "no")
-                << gWatchHaltNote << " row=\"" << session.lastMessage() << '"';
+                << gWatchHaltNote << " row=\"" << shot.lastMessage() << '"';
     }
     if (config.voice) {
         // WHO SPOKE, OUT OF WHICH KEY, AND THE ROW ITSELF, beside the frame:
@@ -2002,12 +2082,12 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // is printed too, for the `moved` ending.
         summary << " | voice end=" << config.voiceEnd << " beats=" << result.voiceBeats << '/'
                 << voiceBeatsFor(config.voiceEnd)
-                << " up=" << (session.voice().up() ? "yes" : "no")
+                << " up=" << (shot.voice().up() ? "yes" : "no")
                 << " channel=" << (result.voiceChannel.empty() ? "-" : result.voiceChannel)
                 << " key=" << (result.voiceKey.empty() ? "-" : result.voiceKey)
                 << " speaker=\"" << result.voiceSpeaker << "\""
                 << " row=\"" << result.voiceRow << "\""
-                << " spoken=" << session.voice().linesSpoken()
+                << " spoken=" << shot.voice().linesSpoken()
                 << " inview=" << (result.voiceSpeakerTenths < 0 ? "-" : (result.voiceSpeakerInView ? "yes" : "no"))
                 << " off=" << (result.voiceSpeakerOffDeg < 0 ? std::string("-")
                                                              : std::to_string(result.voiceSpeakerOffDeg) + "deg")
@@ -2015,28 +2095,28 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                                               : std::to_string(result.voiceSpeakerTenths / 10) + "." +
                                                                     std::to_string(result.voiceSpeakerTenths % 10))
                 << gWatchHaltNote
-                << " alert=\"" << session.alertSpeakerNow() << "\""
-                << " reaction=\"" << session.reactionLine() << "\""
-                << " talking=" << (session.talking() ? "yes" : "no");
+                << " alert=\"" << shot.alertSpeakerNow() << "\""
+                << " reaction=\"" << shot.reactionLine() << "\""
+                << " talking=" << (shot.talking() ? "yes" : "no");
     }
     if (config.kit) {
         summary << " | kit beats=" << result.kitBeats << '/' << kitBeatsFor(config.kitEnd)
-                << gKitNote << " hand=" << gearHandLine(session)
-                << " dr=" << session.tavern().wornDr()
-                << " ground=" << session.tavern().groundItems().size();
+                << gKitNote << " hand=" << gearHandLine(shot)
+                << " dr=" << shot.tavern().wornDr()
+                << " ground=" << shot.tavern().groundItems().size();
     }
     if (config.pack) {
         summary << " | pack beats=" << result.packBeats << '/' << packBeatsFor(config.packEnd)
-                << gPackNote << " load=" << session.tavern().loadDrams() << '/'
-                << session.tavern().loadBudget() << " hp=" << session.tavern().playerHp()
-                << " ground=" << session.tavern().groundItems().size();
+                << gPackNote << " load=" << shot.tavern().loadDrams() << '/'
+                << shot.tavern().loadBudget() << " hp=" << shot.tavern().playerHp()
+                << " ground=" << shot.tavern().groundItems().size();
     }
     if (config.gear) {
         summary << " | gear beats=" << result.gearBeats << '/' << gearBeatsFor(config.gearEnd)
-                << gGearNote << " hand=" << gearHandLine(session)
-                << " dr=" << session.tavern().wornDr() << " load=" << session.tavern().loadDrams()
-                << '/' << session.tavern().loadBudget() << " hour=" << session.timeOfDay() / 3600
-                << " worn=" << gearWornIds(session);
+                << gGearNote << " hand=" << gearHandLine(shot)
+                << " dr=" << shot.tavern().wornDr() << " load=" << shot.tavern().loadDrams()
+                << '/' << shot.tavern().loadBudget() << " hour=" << shot.timeOfDay() / 3600
+                << " worn=" << gearWornIds(shot);
         if (!gGearShort.empty()) {
             // A RUN THAT FELL SHORT SAYS WHICH BEAT, not only how many.
             summary << " short=" << gGearShort;
@@ -2044,31 +2124,31 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         if (config.chargeSteps > 0) {
             // The wind-up AT THE SHUTTER -- the settle holds the button on,
             // so the frame's charge is longer than the flag's own steps.
-            summary << " charge=" << session.tavern().playerChargeSteps()
-                    << (session.tavern().playerChargeHard() ? "/hard" : "/light");
+            summary << " charge=" << shot.tavern().playerChargeSteps()
+                    << (shot.tavern().playerChargeHard() ? "/hard" : "/light");
         }
     }
     if (config.court) {
         summary << " | court beats=" << result.courtBeats << '/' << courtBeatsFor(config.courtEnd)
-                << " page=" << (session.courtOpen() ? "up" : "down")
-                << " plate=" << (session.takenPlateUp() ? "up" : (session.takenBeatUp() ? "beat" : "down"))
-                << " hearing=" << (session.tavern().hearingPending() ? "pending" : "none")
-                << " executed=" << (session.tavern().executed() ? "yes" : "no")
-                << " rows=" << (session.ropeRowsUp() ? "up" : "down")
-                << " armed=" << (session.courtPleaArmed() ? "yes" : (session.ropeRowArmed() >= 0 ? "end-row" : "no"))
+                << " page=" << (shot.courtOpen() ? "up" : "down")
+                << " plate=" << (shot.takenPlateUp() ? "up" : (shot.takenBeatUp() ? "beat" : "down"))
+                << " hearing=" << (shot.tavern().hearingPending() ? "pending" : "none")
+                << " executed=" << (shot.tavern().executed() ? "yes" : "no")
+                << " rows=" << (shot.ropeRowsUp() ? "up" : "down")
+                << " armed=" << (shot.courtPleaArmed() ? "yes" : (shot.ropeRowArmed() >= 0 ? "end-row" : "no"))
                 << gCourtNote << " row=\""
-                << session.lastMessage() << '"';
+                << shot.lastMessage() << '"';
     }
     if (config.nemesis) {
-        const sim::Nemesis* worst = session.tavern().nemesis().worst();
+        const sim::Nemesis* worst = shot.tavern().nemesis().worst();
         summary << " | nemesis beats=" << result.nemesisBeats << '/'
                 << (config.nemesisEnd == "death" ? kNemesisDeathBeats : kNemesisBeats)
                 << " mask=" << gNemesisBeatMask;
         // WHO IS ON THE FRAME, named, so a capture cannot quietly photograph
         // the wrong docker. The first shipped attempt at the `talk` ending did
         // exactly that -- his stool and Wick Hempson's are one tile apart.
-        if (session.talking()) {
-            summary << " talking to " << session.tavern().dialogue().speaker().name;
+        if (shot.talking()) {
+            summary << " talking to " << shot.tavern().dialogue().speaker().name;
         }
         if (worst != nullptr) {
             summary << " " << worst->who << " x" << worst->wins;
@@ -2076,25 +2156,25 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 summary << " " << worst->title;
             }
             const sim::ChapterRaw* house =
-                session.tavern().nemesis().chapters().at(worst->chapter);
+                shot.tavern().nemesis().chapters().at(worst->chapter);
             if (house != nullptr) {
                 summary << " of " << house->displayName << " (" << worst->members.size()
                         << " members, toll "
-                        << session.tavern().nemesis().tollPercent(worst->faction) << "%)";
+                        << shot.tavern().nemesis().tollPercent(worst->faction) << "%)";
             }
             if (worst->holdsGround()) {
                 summary << " holds "
-                        << session.ward()
+                        << shot.ward()
                                .raws()
                                .plots()[static_cast<std::size_t>(
-                                   session.ward().plots()[static_cast<std::size_t>(worst->plot)]
+                                   shot.ward().plots()[static_cast<std::size_t>(worst->plot)]
                                        .raw)]
                                .name;
             }
         }
     }
     if (config.roofs || config.skyrun) {
-        const sim::DialogueDirector& talk = session.tavern().dialogue();
+        const sim::DialogueDirector& talk = shot.tavern().dialogue();
         const std::int32_t roofs = talk.factions().indexOf("skyrunners");
         const std::int32_t watch = talk.factions().indexOf("watch");
         summary << " | roofs stages=" << result.skyrunStages << " rank="
@@ -2119,7 +2199,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << sim::sentenceName(talk.crimes().lastSentence());
     }
     if (config.contract) {
-        const sim::DialogueDirector& talk = session.tavern().dialogue();
+        const sim::DialogueDirector& talk = shot.tavern().dialogue();
         const sim::Stash& sack = talk.crimes().stash();
         summary << " | work beats=" << result.contractBeats << '/' << kContractBeats
                 << " day=" << talk.contracts().day()
@@ -2133,7 +2213,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << " heat=" << talk.crimes().heat();
     }
     if (config.flame) {
-        const sim::DialogueDirector& talk = session.tavern().dialogue();
+        const sim::DialogueDirector& talk = shot.tavern().dialogue();
         const std::int32_t temple = talk.factions().indexOf("temple");
         summary << " | flame stages=" << result.flameStages << '/'
                 << (talk.quests().find("flame-disciple") == nullptr
@@ -2159,7 +2239,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << " head=\"" << rung.head << '"'
                 << " plate=" << (rung.plateUp ? "up" : "down")
                 << " found=" << (rung.found ? "yes" : "no")
-                << " called=" << session.legend().title() << " aim=\"" << rung.aim << '"'
+                << " called=" << shot.legend().title() << " aim=\"" << rung.aim << '"'
                 << " rose=" << (rung.rose ? "yes" : "no");
         if (!rung.reason.empty()) {
             summary << " reason=\"" << rung.reason << '"';
@@ -2181,6 +2261,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         summary << " | WARNING: scripted run landed " << result.scriptedLanded << " of "
                 << result.scriptedWanted << " beats";
     }
+    summary << roundtripNote;
     result.summary = summary.str();
 
     // UI-EA (LANE HUD): THE CORNER STAMP IS GONE, from captures too. The
@@ -2203,7 +2284,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         if (config.shutter) {
             // 3D BUILD: the client's shutter composites this frame through
             // the raylib backend and writes what the window shows.
-            result.ok = config.shutter(session, frame) && result.ok;
+            result.ok = config.shutter(shot, frame) && result.ok;
         } else {
             const Framebuffer output =
                 config.captureScale > 1 ? upscaleNearest(frame, config.captureScale) : frame;
