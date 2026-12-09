@@ -35,7 +35,7 @@ a (person, topic) pair. Lives next to `learnedTopics_` in `DialogueDirector`.
   `learn(...)` call), plus the letter and notes paths 12a already routes through
   `LearnedSource`.
 - `EL v1` little-endian codec with atomic rejection of malformed payloads, same shape as
-  `TD v1`, and a round-trip test (OBLIVION-PLAN 8.1 rule 2).
+  `TD v1`, and a round-trip test (OBLIVION-PLAN 8.1 rule 2). Codec only; nothing saves yet.
 - Conditional `EL13` hash fold: zero bytes when the log is empty, the Phase 8 and 11 pattern.
   The twin workloads never ask a keyword topic, so both baselines stay unmoved. I'll show them
   unchanged, twice each, and move nothing without your yes.
@@ -119,11 +119,13 @@ once, one fix round at most. About 1,100 lines of C++, 500 of tests, no art, no 
 2. **Store the text.** The log keeps the raw answer line, markers and all, so an entry shows
    what they actually said, not what they'd say today. Same precedent as `LearnedTopics`
    keeping the teller's name.
-3. **Search is `/` on the keyboard.** The pad gets the filter tabs (LT RT, D-pad sides) and
-   bumper paging, no typing.
+3. **Search is `/` on the keyboard.** The pad gets the filter tabs (LT RT, D-pad sides),
+   bumper paging and Y to jump to the next letter, no typing. The pad's foot says
+   "/ SEARCH (KEYBOARD)" so nobody wonders where it went.
 4. **Out of reach shows where you met them.** The row reads something like "MASTER VENN WAS
-   AT THE GILDED GULL" and takes you to that place on the ward map. In reach it's TALK TO, and that goes through the
-   real `interact()`, same as pressing E.
+   AT THE GILDED GULL" and takes you to that place on the ward map, with "MASTER VENN --
+   LAST MET: THE GILDED GULL" across the map's header while it's showing that place. In
+   reach it's TALK TO, and that goes through the real `interact()`, same as pressing E.
 5. **Baselines don't move.** The `EL13` fold writes zero bytes while the log is empty, and the
    twin workloads never ask a keyword topic. If the twin gates disagree I stop and ask before
    re-blessing anything.
@@ -143,4 +145,17 @@ once, one fix round at most. About 1,100 lines of C++, 500 of tests, no art, no 
 - **Sort drops a leading THE**, so THE OUTFALL files under O.
 - **No linter rule added.** Every marker and `teaches` target is a topic, and every learned
   topic is an entry, so the extra rule had nothing left to check.
-- **A fourth capture flag**, `--journal-talk=<key>`, for the link-back shots.
+- **Two more capture flags**, `--journal-talk=<key>` and `--journal-away=<key>` (walk out
+  onto the street first), for the link-back shots.
+- **The codec isn't a save yet.** `EL v1` is a codec and its round trip, same as `TD v1`. No
+  save path calls either one; that's phase 14's job.
+- **People are keyed by who they are, not their name**, so two people whose names look the
+  same stay two entries.
+- **The page, after the first critic round:** the list's row is highlighted and the pane
+  above previews it (what it is, who told you and when, the gist). An entry shows every ask
+  behind it, dated, and scrolls with `[` `]` (LB RB) and the same ^ v marks the conversation
+  uses. A person's entry groups TOLD YOU and TURNED YOU DOWN. Links say their kind and come
+  grouped, people first, with the way back (TALK TO or WAS AT) on top. Keys sit on a foot
+  in the casebook's key-cap style, and the commit verb is the row's (TALK, SHOW ON MAP,
+  FOLLOW). The filter and the search line sit on the list's rule. The casebook's own foot
+  gets an INDEX key once somebody's told you something.

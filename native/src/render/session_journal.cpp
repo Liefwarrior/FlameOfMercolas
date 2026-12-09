@@ -48,18 +48,11 @@ constexpr std::size_t kJournalSearchMax = 24;
     return place >= 0 ? place : mapWayUnder(x, y, 4);
 }
 
-/// What somebody said, as one line of the entry's pane: who, then the line,
-/// with the keyword spans moved along by the prefix.
-[[nodiscard]] DialogueHistoryEntry saidLine(const sim::JournalSaid& said, bool namePerson) {
+/// A dated line of the entry's pane, with the keyword spans moved along by
+/// the prefix so they still light up in the accent.
+[[nodiscard]] DialogueHistoryEntry datedLine(const std::string& prefix,
+                                             const sim::JournalSaid& said) {
     DialogueHistoryEntry entry;
-    std::string prefix;
-    if (namePerson) {
-        prefix = upperAscii(said.speakerName);
-        prefix += said.deflected ? " TURNED YOU DOWN: " : ": ";
-    } else {
-        prefix = said.topicTitle;
-        prefix += said.deflected ? ", TURNED DOWN: " : ": ";
-    }
     entry.text = prefix + said.parsed.plainText;
     if (!said.deflected) {
         for (const sim::KeywordSpan& span : said.parsed.spans) {
@@ -68,6 +61,23 @@ constexpr std::size_t kJournalSearchMax = 24;
         }
     }
     return entry;
+}
+
+/// "DAY 2 20:00 -- MASTER VENN TOLD YOU: ..." / "... TURNED YOU DOWN: ...":
+/// one ask on a topic's page.
+[[nodiscard]] DialogueHistoryEntry askLine(const sim::JournalSaid& said) {
+    const std::string prefix = formatCaseDay(said.turn) + " -- " + upperAscii(said.speakerName) +
+                               (said.deflected ? " TURNED YOU DOWN: " : " TOLD YOU: ");
+    return datedLine(prefix, said);
+}
+
+/// "TOLD YOU -- DAY 2 20:00 -- ON THE BLOODLETTER: ..." on a person's page,
+/// grouped told first, turned down after.
+[[nodiscard]] DialogueHistoryEntry personLine(const sim::JournalSaid& said) {
+    const std::string prefix = std::string(said.deflected ? "TURNED YOU DOWN" : "TOLD YOU") +
+                               " -- " + formatCaseDay(said.turn) + " -- ON " + said.topicTitle +
+                               ": ";
+    return datedLine(prefix, said);
 }
 
 [[nodiscard]] std::string learnedLine(const sim::JournalEntry& entry) {
@@ -91,6 +101,176 @@ constexpr std::size_t kJournalSearchMax = 24;
     return "HEARD FROM " + from + ", " + formatCaseDay(entry.learnedTurn) + ".";
 }
 
+/// Where the entry's speaker was last met, worded, or empty.
+[[nodiscard]] std::string lastMetPlace(const sim::JournalEntry& entry) {
+    if (entry.talkSiteX < 0) {
+        return {};
+    }
+    const int place = journalPlaceAt(entry.talkSiteX, entry.talkSiteY);
+    if (place < 0) {
+        return {};
+    }
+    return upperAscii(mapPlaces()[static_cast<std::size_t>(place)].name);
+}
+
+/// A person entry's said lines are theirs; a person TOPIC also collects what
+/// other people said about them, which reads as a topic's line.
+[[nodiscard]] bool saidByThem(const sim::JournalEntry& entry, const sim::JournalSaid& said) {
+    return entry.kind == sim::JournalEntryKind::Person && entry.personActorId >= 0 &&
+           said.actorId == entry.personActorId;
+}
+
+/// The whole entry, line by line: what the detail pane holds.
+[[nodiscard]] std::vector<DialogueHistoryEntry> detailFor(const sim::JournalEntry& entry) {
+    std::vector<DialogueHistoryEntry> out;
+    if (entry.kind == sim::JournalEntryKind::Lead) {
+        out.push_back(DialogueHistoryEntry{entry.leadText, {}});
+        return out;
+    }
+    const std::string heard = learnedLine(entry);
+    if (!heard.empty()) {
+        out.push_back(DialogueHistoryEntry{heard, {}});
+    }
+    if (entry.kind == sim::JournalEntryKind::Person) {
+        const std::string met = lastMetPlace(entry);
+        if (!met.empty()) {
+            out.push_back(DialogueHistoryEntry{"LAST MET: " + met + ".", {}});
+        }
+        for (const bool refusals : {false, true}) {
+            for (const sim::JournalSaid& said : entry.said) {
+                if (saidByThem(entry, said) && said.deflected == refusals) {
+                    out.push_back(personLine(said));
+                }
+            }
+        }
+    }
+    for (const sim::JournalSaid& said : entry.said) {
+        if (!saidByThem(entry, said)) {
+            out.push_back(askLine(said));
+        }
+    }
+    if (out.empty()) {
+        out.push_back(DialogueHistoryEntry{"NOBODY HAS SAID A WORD ON IT YET.", {}});
+    }
+    return out;
+}
+
+/// The index's upper pane for the row under the cursor: what it is, who
+/// told you and when, and the gist.
+[[nodiscard]] std::vector<DialogueHistoryEntry> previewFor(const sim::JournalEntry& entry) {
+    std::vector<DialogueHistoryEntry> out;
+    if (entry.kind == sim::JournalEntryKind::Lead) {
+        out.push_back(DialogueHistoryEntry{entry.leadText, {}});
+        return out;
+    }
+    if (entry.kind == sim::JournalEntryKind::Person) {
+        std::string told;
+        for (const sim::JournalSaid& said : entry.said) {
+            if (saidByThem(entry, said) && !said.deflected &&
+                told.find(said.topicTitle) == std::string::npos) {
+                told += (told.empty() ? "" : ", ") + said.topicTitle;
+            }
+        }
+        std::string line = told.empty() ? std::string("HAS NOT TOLD YOU ANYTHING YET.")
+                                        : "TOLD YOU ABOUT " + told + ".";
+        if (!entry.refused.empty()) {
+            line += " TURNED YOU DOWN ON ";
+            for (std::size_t i = 0; i < entry.refused.size(); ++i) {
+                line += (i == 0 ? "" : ", ") + entry.refused[i];
+            }
+            line += ".";
+        }
+        out.push_back(DialogueHistoryEntry{line, {}});
+        const std::string met = lastMetPlace(entry);
+        if (!met.empty()) {
+            out.push_back(DialogueHistoryEntry{"LAST MET: " + met + ".", {}});
+        }
+        return out;
+    }
+    const std::string heard = learnedLine(entry);
+    // THE GIST: the latest real answer, said by whom.
+    const sim::JournalSaid* gist = nullptr;
+    int refusals = 0;
+    for (const sim::JournalSaid& said : entry.said) {
+        if (said.deflected) {
+            ++refusals;
+        } else {
+            gist = &said;
+        }
+    }
+    std::string first = heard;
+    if (refusals > 0) {
+        first += (first.empty() ? "" : " ") + std::string("TURNED DOWN ") +
+                 std::to_string(refusals) + (refusals == 1 ? " TIME." : " TIMES.");
+    }
+    if (!first.empty()) {
+        out.push_back(DialogueHistoryEntry{first, {}});
+    }
+    if (gist != nullptr) {
+        out.push_back(datedLine(upperAscii(gist->speakerName) + ": ", *gist));
+    } else {
+        out.push_back(DialogueHistoryEntry{"NOBODY HAS TOLD YOU MORE YET.", {}});
+    }
+    return out;
+}
+
+/// The bracketed kind (and refusal) after an index or link row's title.
+[[nodiscard]] std::string rowSuffix(bool withKind, sim::JournalEntryKind kind, int refused) {
+    std::string inside;
+    if (withKind) {
+        inside = std::string(sim::journalKindName(kind));
+    }
+    if (refused > 0) {
+        inside += (inside.empty() ? "" : ", ") + std::string("TURNED DOWN");
+        if (refused > 1) {
+            inside += " " + std::to_string(refused);
+        }
+    }
+    return inside.empty() ? std::string() : " (" + inside + ")";
+}
+
+/// The order an entry's link rows group in: people, topics, places, leads.
+[[nodiscard]] int groupRank(sim::JournalEntryKind kind) noexcept {
+    switch (kind) {
+        case sim::JournalEntryKind::Person:
+            return 0;
+        case sim::JournalEntryKind::Topic:
+            return 1;
+        case sim::JournalEntryKind::Place:
+            return 2;
+        case sim::JournalEntryKind::Lead:
+        default:
+            return 3;
+    }
+}
+
+/// The detail pane's width in cells and its speech rows at this window
+/// size -- drawDialogue's own arithmetic for a top band with no alert and no
+/// key line (the index puts its keys on the foot).
+struct DetailPane {
+    int textCells = 1;
+    int speechRows = 0;
+};
+[[nodiscard]] DetailPane detailPaneFor(int w, int h) {
+    DetailPane pane;
+    const PanelMetric metric = panelMetric(w, h);
+    const CentreRect centre = hudCentreRect(w, h);
+    const int topCells = std::max(4, metric.cellsIn(w - hudTopRightReserve(w, h)));
+    pane.textCells = std::max(1, topCells - 2);
+    const int topContentAvail = metric.rowsIn(centre.y0) - 2;
+    if (topContentAvail < 1) {
+        return pane;
+    }
+    const int ruleRows = topContentAvail >= 4 ? 1 : 0;
+    pane.speechRows = std::max(1, topContentAvail - 1 - ruleRows);
+    return pane;
+}
+
+[[nodiscard]] PanelOption footKey(std::string key, std::string verb) {
+    return PanelOption{std::move(key), std::move(verb), "", panelInk().accent, InkRole::Dim,
+                       false};
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -110,6 +290,7 @@ void Session::resetJournalPage() noexcept {
     journalRowCursor_ = 0;
     journalRowPage_ = 0;
     journalTrail_.clear();
+    journalDetailScroll_ = 0;
 }
 
 sim::JournalIndex Session::journalIndex() const {
@@ -276,6 +457,7 @@ bool Session::openJournalEntry(sim::JournalEntryKind kind, std::string_view key)
     journalEntryKey_ = std::string(key);
     journalRowCursor_ = 0;
     journalRowPage_ = 0;
+    journalDetailScroll_ = 0;
     if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::UiConfirm);
     }
@@ -292,6 +474,7 @@ std::vector<JournalEntryRow> Session::journalEntryRows() const {
     if (entry == nullptr) {
         return rows;
     }
+    // THE WAY BACK FIRST: talk to them, where you met them, or the book.
     if (entry->kind == sim::JournalEntryKind::Lead) {
         rows.push_back(JournalEntryRow{JournalRowKind::Casebook, sim::JournalEntryKind::Lead,
                                        entry->key, "OPEN IT IN THE CASEBOOK", false});
@@ -301,35 +484,53 @@ std::vector<JournalEntryRow> Session::journalEntryRows() const {
             rows.push_back(JournalEntryRow{JournalRowKind::Talk, entry->kind, entry->key,
                                            "TALK TO " + name, false});
         } else {
-            const int place =
-                entry->talkSiteX >= 0 ? journalPlaceAt(entry->talkSiteX, entry->talkSiteY) : -1;
-            if (place >= 0) {
-                const MapPlace& where = mapPlaces()[static_cast<std::size_t>(place)];
+            const std::string met = lastMetPlace(*entry);
+            if (!met.empty()) {
                 rows.push_back(JournalEntryRow{JournalRowKind::Map, entry->kind, entry->key,
-                                               name + " WAS AT " + upperAscii(where.name),
-                                               false});
+                                               name + " WAS AT " + met, false});
             }
         }
     }
-    const auto addLink = [&rows, &index](const sim::JournalLink& link) {
-        for (const JournalEntryRow& row : rows) {
-            if (row.kind == JournalRowKind::Link && row.target == link.kind && row.key == link.key) {
+    // THEN THE LINKS, in and out as one list, grouped by kind -- people,
+    // topics, places, leads -- and alphabetical inside each group.
+    struct Ranked {
+        int rank = 0;
+        std::string sortKey;
+        JournalEntryRow row;
+    };
+    std::vector<Ranked> links;
+    const auto addLink = [&links, &index](const sim::JournalLink& link) {
+        for (Ranked& have : links) {
+            if (have.row.target == link.kind && have.row.key == link.key) {
                 return;
             }
         }
         const sim::JournalEntry* target = index.find(link.kind, link.key);
-        std::string label = link.title;
-        if (link.refused) {
-            label += " (TURNED DOWN)";
-        }
-        rows.push_back(JournalEntryRow{JournalRowKind::Link, link.kind, link.key, label,
-                                       target != nullptr && target->isNew});
+        Ranked ranked;
+        ranked.rank = groupRank(link.kind);
+        ranked.sortKey = sim::journalSortKey(link.title);
+        ranked.row = JournalEntryRow{JournalRowKind::Link, link.kind, link.key,
+                                     link.title + rowSuffix(true, link.kind, link.refused ? 1 : 0),
+                                     target != nullptr && target->isNew};
+        links.push_back(std::move(ranked));
     };
     for (const sim::JournalLink& link : entry->links) {
         addLink(link);
     }
     for (const sim::JournalLink& link : entry->backlinks) {
         addLink(link);
+    }
+    std::stable_sort(links.begin(), links.end(), [](const Ranked& a, const Ranked& b) {
+        if (a.rank != b.rank) {
+            return a.rank < b.rank;
+        }
+        if (a.sortKey != b.sortKey) {
+            return a.sortKey < b.sortKey;
+        }
+        return a.row.key < b.row.key;
+    });
+    for (Ranked& ranked : links) {
+        rows.push_back(std::move(ranked.row));
     }
     return rows;
 }
@@ -371,7 +572,8 @@ void Session::commitJournalRow() {
             const sim::JournalIndex index = journalIndex();
             const sim::JournalEntry* entry = index.find(journalEntryKind_, journalEntryKey_);
             if (entry != nullptr) {
-                (void)journalTalkBack(entry->talkActorId, entry->talkSiteX, entry->talkSiteY);
+                (void)journalTalkBack(entry->talkActorId, entry->talkSiteX, entry->talkSiteY,
+                                      entry->talkName);
             }
             return;
         }
@@ -393,8 +595,10 @@ void Session::journalBack() {
             journalTrail_.pop_back();
             journalRowCursor_ = 0;
             journalRowPage_ = 0;
+            journalDetailScroll_ = 0;
         } else {
             journalEntryOpen_ = false;
+            journalDetailScroll_ = 0;
             settleJournalCursor();
         }
         return;
@@ -428,7 +632,8 @@ bool Session::journalSpeakerInReach(std::int32_t actorId) const {
     return near != nullptr && near->id() == actorId;
 }
 
-bool Session::journalTalkBack(std::int32_t actorId, std::int32_t siteX, std::int32_t siteY) {
+bool Session::journalTalkBack(std::int32_t actorId, std::int32_t siteX, std::int32_t siteY,
+                              std::string_view name) {
     if (journalSpeakerInReach(actorId)) {
         std::int32_t dx = 0;
         std::int32_t dy = 0;
@@ -453,7 +658,109 @@ bool Session::journalTalkBack(std::int32_t actorId, std::int32_t siteX, std::int
         return false;
     }
     resetJournalPage();
-    return showPlaceOnMap(place);
+    if (!showPlaceOnMap(place)) {
+        return false;
+    }
+    // THE BANNER: the map says whose place it is showing you, for as long as
+    // it is still showing that place.
+    if (!name.empty()) {
+        journalMapBanner_ = upperAscii(std::string(name)) + " -- LAST MET: " +
+                            upperAscii(mapPlaces()[static_cast<std::size_t>(place)].name);
+        journalMapBannerPlace_ = place;
+    }
+    return true;
+}
+
+std::string Session::journalMapBanner() const {
+    if (!districtMapOpen_ || journalMapBanner_.empty() ||
+        districtMapSelected_ != journalMapBannerPlace_ || districtMapTab_ != MapTab::Overview) {
+        return {};
+    }
+    return journalMapBanner_;
+}
+
+// ---------------------------------------------------------------------------
+// the detail pane and the pad's letters
+// ---------------------------------------------------------------------------
+
+std::vector<DialogueHistoryEntry> Session::journalDetailLines() const {
+    if (!journalEntryOpen_) {
+        return {};
+    }
+    const sim::JournalIndex index = journalIndex();
+    const sim::JournalEntry* entry = index.find(journalEntryKind_, journalEntryKey_);
+    if (entry == nullptr) {
+        return {DialogueHistoryEntry{"THAT PAGE IS GONE.", {}}};
+    }
+    return detailFor(*entry);
+}
+
+int Session::journalDetailMaxScroll() const {
+    if (!journalEntryOpen_) {
+        return 0;
+    }
+    const DetailPane pane = detailPaneFor(config_.width, config_.height);
+    if (pane.speechRows <= 0) {
+        return 0;
+    }
+    const std::vector<WrappedDialogueLine> lines =
+        wrapDialogueHistory(journalDetailLines(), static_cast<std::size_t>(pane.textCells));
+    return std::max(0, static_cast<int>(lines.size()) - pane.speechRows);
+}
+
+void Session::scrollJournalDetail(int delta) {
+    if (!journalIndexOpen() || !journalEntryOpen_ || delta == 0) {
+        return;
+    }
+    // A PAGE AT A TIME, less a row, so the last line read stays on screen.
+    const DetailPane pane = detailPaneFor(config_.width, config_.height);
+    const int step = std::max(1, pane.speechRows - 1);
+    const int next = std::clamp(journalDetailScroll_ + delta * step, 0, journalDetailMaxScroll());
+    if (next != journalDetailScroll_) {
+        journalDetailScroll_ = next;
+        if (audio_ != nullptr) {
+            audio_->playOneShot(audio::SoundId::UiTick);
+        }
+    }
+}
+
+void Session::jumpJournalLetter() {
+    if (!journalIndexOpen() || journalEntryOpen_ || journalTyping_) {
+        return;
+    }
+    const sim::JournalIndex index = journalIndex();
+    const std::vector<int> shown = index.visible(journalFilter_, journalSearch_);
+    if (shown.size() < 2) {
+        return;
+    }
+    const auto initial = [&](std::size_t at) {
+        const std::string& key =
+            index.entries()[static_cast<std::size_t>(shown[at])].sortKey;
+        return key.empty() ? ' ' : key.front();
+    };
+    const std::size_t from =
+        static_cast<std::size_t>(std::clamp(journalCursor_, 0, static_cast<int>(shown.size()) - 1));
+    const char here = initial(from);
+    std::size_t to = from;
+    for (std::size_t step = 1; step < shown.size(); ++step) {
+        const std::size_t at = (from + step) % shown.size();
+        if (initial(at) != here) {
+            to = at;
+            break;
+        }
+    }
+    if (to == from) {
+        return;
+    }
+    // Land on the FIRST entry under that letter, not wherever the wrap did.
+    while (to > 0 && initial(to - 1) == initial(to)) {
+        --to;
+    }
+    journalCursor_ = static_cast<int>(to);
+    journalPage_ = topicPageOf(journalCursor_);
+    if (audio_ != nullptr) {
+        audio_->playOneShot(audio::SoundId::UiTick);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -470,99 +777,85 @@ DialogueViewState Session::journalIndexView() const {
     view.confirmKey = std::string(promptConfirmKey(dev));
     view.backKey = std::string(promptBackKey(dev));
     view.showDigits = !pad;
+    view.replyAnchorTop = true;
+    view.keywordCursor = -1;
     const std::string confirm(promptConfirmKey(dev));
     const std::string back(promptBackKey(dev));
+    const std::string move(promptMoveKeys(dev));
+    const std::string pages(promptPageKeys(dev));
     const sim::JournalIndex index = journalIndex();
 
     if (!journalEntryOpen_) {
+        // ---- the list, and the row under the cursor in the pane above ----
         const std::vector<int> shown = index.visible(journalFilter_, journalSearch_);
-        view.speaker = "THE INDEX";
-        view.epithet = std::to_string(shown.size()) + " OF " + std::to_string(index.size());
-        // THE FILTER TABS, the tab grammar on the conversation's own ink:
-        // every tab in the accent, the live one in the inverted fill.
-        DialogueHistoryEntry tabs;
-        for (int f = 0; f < sim::kJournalFilterCount; ++f) {
-            const std::string name(sim::journalFilterName(static_cast<sim::JournalFilter>(f)));
-            if (!tabs.text.empty()) {
-                tabs.text += "  ";
-            }
-            tabs.keywords.push_back(DialogueKeywordSpan{tabs.text.size(), name.size(), name});
-            tabs.text += name;
-        }
-        if (journalTyping_ || !journalSearch_.empty()) {
-            tabs.text += "   / " + journalSearch_ + (journalTyping_ ? "_" : "");
-        }
-        if (shown.empty()) {
-            DialogueHistoryEntry none;
-            none.text = index.empty()          ? "NOTHING YET. ASK PEOPLE ABOUT THINGS."
-                        : journalSearch_.empty() ? "NOTHING UNDER THIS TAB YET."
-                                                 : "NOTHING MATCHES " + journalSearch_ + ".";
-            view.replyHistory.push_back(std::move(none));
-        }
-        view.replyHistory.push_back(std::move(tabs));
-        view.keywordCursor = static_cast<int>(journalFilter_);
+        const bool all = journalFilter_ == sim::JournalFilter::All;
         for (const int at : shown) {
             const sim::JournalEntry& entry = index.entries()[static_cast<std::size_t>(at)];
-            std::string label = entry.title;
-            if (journalFilter_ == sim::JournalFilter::All) {
-                label += " (" + std::string(sim::journalKindName(entry.kind)) + ")";
-            }
-            view.topics.push_back(std::move(label));
+            const int refused = entry.kind == sim::JournalEntryKind::Person
+                                    ? static_cast<int>(entry.refused.size())
+                                    : 0;
+            view.topics.push_back(entry.title + rowSuffix(all, entry.kind, refused));
             view.topicIsNew.push_back(entry.isNew);
         }
         view.cursor = journalCursor_;
         view.page = journalPage_;
-        if (journalTyping_) {
-            view.caseRef = "TYPE TO NARROW  " + confirm + " KEEP  " + back + " CLEAR";
-        } else if (pad) {
-            view.caseRef = std::string(promptTabKeys(dev)) + " FILTER  " +
-                           std::string(promptPageKeys(dev)) + " PAGE  " + confirm + " OPEN  " +
-                           back + " BACK";
+        if (shown.empty()) {
+            view.speaker = "THE INDEX";
+            view.replyHistory.push_back(DialogueHistoryEntry{
+                index.empty()            ? "NOTHING YET. ASK PEOPLE ABOUT THINGS."
+                : journalSearch_.empty() ? "NOTHING UNDER THIS TAB YET."
+                                         : "NOTHING MATCHES " + journalSearch_ + ".",
+                {}});
         } else {
-            view.caseRef = std::string(promptTabKeys(dev)) + " FILTER  / SEARCH  " + confirm +
-                           " OPEN  " + back + " BACK";
+            const int at = std::clamp(journalCursor_, 0, static_cast<int>(shown.size()) - 1);
+            const sim::JournalEntry& picked =
+                index.entries()[static_cast<std::size_t>(shown[static_cast<std::size_t>(at)])];
+            view.speaker = picked.title;
+            view.epithet = std::string(sim::journalKindName(picked.kind));
+            view.replyHistory = previewFor(picked);
+        }
+        // THE FILTER AND THE SEARCH, said on the band's own rule.
+        std::string subject = "INDEX: " + std::string(sim::journalFilterName(journalFilter_)) +
+                              " (" + std::to_string(shown.size()) + " OF " +
+                              std::to_string(index.size()) + ")";
+        if (journalTyping_ || !journalSearch_.empty()) {
+            subject += "  SEARCH: " + journalSearch_ + (journalTyping_ ? "_" : "");
+        }
+        view.bandSubject = std::move(subject);
+        const bool paged = topicPageCount(shown.size()) > 1;
+        if (journalTyping_) {
+            view.footKeys = {footKey("A-Z", "TYPE"),
+                             footKey(std::string(promptKeyName(Key::Backspace)), "ERASE"),
+                             footKey(move, "MOVE"), footKey(confirm, "KEEP"),
+                             footKey(back, "CLEAR")};
+        } else if (pad) {
+            view.footKeys = {footKey(move, "MOVE"),
+                             footKey(std::string(promptTabKeys(dev)), "FILTER"),
+                             footKey(std::string(promptKeyName(Key::PadNorth)), "NEXT LETTER"),
+                             footKey(confirm, "OPEN")};
+            if (paged) {
+                view.footKeys.push_back(footKey(pages, "PAGE"));
+            }
+            view.footKeys.push_back(footKey(back, "BACK"));
+            view.footKeys.push_back(footKey("/", "SEARCH (KEYBOARD)"));
+        } else {
+            view.footKeys = {footKey(move, "MOVE"),
+                             footKey(std::string(promptTabKeys(dev)), "FILTER"),
+                             footKey("/", "SEARCH"), footKey(confirm, "OPEN")};
+            if (paged) {
+                view.footKeys.push_back(footKey(pages, "PAGE"));
+            }
+            view.footKeys.push_back(footKey(back, "BACK"));
         }
         return view;
     }
 
+    // ---- an entry: the whole of it above, the ways on below --------------
     const sim::JournalEntry* entry = index.find(journalEntryKind_, journalEntryKey_);
-    if (entry == nullptr) {
-        view.speaker = "THE INDEX";
-        view.line = "THAT PAGE IS GONE.";
-        view.caseRef = back + " BACK";
-        return view;
-    }
-    view.speaker = entry->title;
-    view.epithet = std::string(sim::journalKindName(entry->kind));
-    if (entry->kind == sim::JournalEntryKind::Lead) {
-        view.replyHistory.push_back(DialogueHistoryEntry{entry->leadText, {}});
-    } else {
-        const std::string heard = learnedLine(*entry);
-        if (!heard.empty()) {
-            view.replyHistory.push_back(DialogueHistoryEntry{heard, {}});
-        }
-        const bool personPage = entry->kind == sim::JournalEntryKind::Person;
-        for (const sim::JournalSaid& said : entry->said) {
-            // A person's page shows what THEY said, under the topic's name; a
-            // topic's page shows who said what about it.
-            const bool theirOwn = sim::journalFold(said.speakerName) == entry->title;
-            view.replyHistory.push_back(saidLine(said, !(personPage && theirOwn)));
-        }
-        if (!entry->refused.empty()) {
-            std::string no = "WOULD NOT TALK ABOUT ";
-            for (std::size_t i = 0; i < entry->refused.size(); ++i) {
-                if (i > 0) {
-                    no += i + 1 == entry->refused.size() ? " OR " : ", ";
-                }
-                no += entry->refused[i];
-            }
-            view.replyHistory.push_back(DialogueHistoryEntry{no + ".", {}});
-        }
-        if (view.replyHistory.empty()) {
-            view.replyHistory.push_back(DialogueHistoryEntry{"NOBODY HAS SAID A WORD ON IT YET.", {}});
-        }
-    }
-    view.keywordCursor = -1;
+    view.speaker = entry != nullptr ? entry->title : std::string("THE INDEX");
+    view.epithet = entry != nullptr ? std::string(sim::journalKindName(entry->kind)) : std::string();
+    view.replyHistory = journalDetailLines();
+    view.replyScroll = journalDetailScroll_;
     const std::vector<JournalEntryRow> rows = journalEntryRows();
     for (const JournalEntryRow& row : rows) {
         view.topics.push_back(row.label);
@@ -570,7 +863,33 @@ DialogueViewState Session::journalIndexView() const {
     }
     view.cursor = journalRowCursor_;
     view.page = journalRowPage_;
-    view.caseRef = confirm + " FOLLOW  " + back + " BACK";
+    view.bandSubject = rows.empty() ? std::string("NOTHING LEADS ON FROM HERE")
+                                    : "FROM HERE (" + std::to_string(rows.size()) + ")";
+    // THE VERB IS THE ROW'S: TALK on the talk row, FOLLOW on a link.
+    std::string verb = "FOLLOW";
+    if (journalRowCursor_ >= 0 && static_cast<std::size_t>(journalRowCursor_) < rows.size()) {
+        switch (rows[static_cast<std::size_t>(journalRowCursor_)].kind) {
+            case JournalRowKind::Talk:
+                verb = "TALK";
+                break;
+            case JournalRowKind::Map:
+                verb = "SHOW ON MAP";
+                break;
+            case JournalRowKind::Casebook:
+                verb = "OPEN IN BOOK";
+                break;
+            case JournalRowKind::Link:
+                break;
+        }
+    }
+    view.footKeys = {footKey(move, "MOVE")};
+    if (!rows.empty()) {
+        view.footKeys.push_back(footKey(confirm, verb));
+    }
+    if (journalDetailMaxScroll() > 0) {
+        view.footKeys.push_back(footKey(pages, "SCROLL"));
+    }
+    view.footKeys.push_back(footKey(back, "BACK"));
     return view;
 }
 
@@ -693,7 +1012,19 @@ bool Session::routeJournalKey(Key key) {
         return true;
     }
     if (page != 0 || key == Key::PageUp || key == Key::PageDown) {
-        pageJournal(page != 0 ? page : (key == Key::PageDown ? 1 : -1));
+        const int step = page != 0 ? page : (key == Key::PageDown ? 1 : -1);
+        // On the list the page keys turn its pages; on an entry they scroll
+        // the detail pane, the 12b conversation's own grammar (its rows
+        // still page on 0 and on the cursor walking off the end).
+        if (journalEntryOpen_) {
+            scrollJournalDetail(step);
+        } else {
+            pageJournal(step);
+        }
+        return true;
+    }
+    if (key == Key::PadNorth) {
+        jumpJournalLetter();
         return true;
     }
     const bool up = key == Key::Up || key == Key::PadUp || key == Key::WheelUp ||

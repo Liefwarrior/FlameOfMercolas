@@ -571,6 +571,32 @@ std::vector<TopicRow> topicRowsFor(const std::vector<std::string>& topics, int p
 
 // WHAT THE TOPIC LIST WILL ACTUALLY DRAW, worked out with no framebuffer in
 // sight. See the header on the declaration for why it is public.
+namespace {
+
+/// THE FOOT'S STYLE: the casebook nav band's, key caps in key ink.
+[[nodiscard]] OptionListStyle footStyle() {
+    OptionListStyle style;
+    style.showKeys = true;
+    style.maxColumns = 6;
+    style.gutterCells = 2;
+    style.minRows = 1;
+    return style;
+}
+
+/// How many rows the key-cap foot takes in a band `cells` wide: one, or two
+/// when one will not hold it. Zero when there is no foot.
+[[nodiscard]] int footRowsFor(const DialogueViewState& state, const PanelMetric& metric,
+                              int cells) {
+    if (state.footKeys.empty()) {
+        return 0;
+    }
+    const PanelRect probe{0, 0, metric.widthOf(std::max(1, cells - 2)), metric.heightOf(2)};
+    const OptionListPlan plan = planOptionList(state.footKeys, probe, metric, footStyle());
+    return std::clamp(plan.rows, 1, 2);
+}
+
+}  // namespace
+
 TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int height) {
     TopicLayout layout;
     const PanelMetric metric = panelMetric(width, height);
@@ -579,7 +605,8 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
         return layout;
     }
     const int listCells = geometry.cells - 2;
-    const int listRowsAvail = geometry.rows - 2;
+    const int listRowsAvail =
+        geometry.rows - 2 - footRowsFor(state, metric, geometry.cells);
     OptionListStyle style = topicListStyle();
     const Rgb accent = state.attitude.empty() ? kTopicPicked : attitudeInk(state.attitude);
 
@@ -869,8 +896,13 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             const int total = static_cast<int>(historyLines.size());
             const int maxScroll = std::max(0, total - maxSpeechRows);
             const int scroll = std::clamp(state.replyScroll, 0, maxScroll);
-            histEnd = total - scroll;
-            histStart = std::max(0, histEnd - maxSpeechRows);
+            if (state.replyAnchorTop) {
+                histStart = scroll;
+                histEnd = std::min(total, histStart + maxSpeechRows);
+            } else {
+                histEnd = total - scroll;
+                histStart = std::max(0, histEnd - maxSpeechRows);
+            }
             hasHistoryAbove = histStart > 0;
             hasHistoryBelow = histEnd < total;
             shownSpeechRows = histEnd - histStart;
@@ -1129,6 +1161,7 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             header.readout = "PAGE " + std::to_string(std::clamp(state.page, 0, pages - 1) + 1) +
                              "/" + std::to_string(pages);
         }
+        header.subject = state.bandSubject;
     }
 
     // ---- the list, and the height it asks for ---------------------------
@@ -1204,8 +1237,10 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     // with three things to say does not take the same slice of the frame as
     // Master Venn with twelve.
     int bandRows = bandRowsAvail;
+    const int footRows =
+        (state.haggling || state.forging || state.letter) ? 0 : footRowsFor(state, metric, bandCells);
     if (!state.haggling && !state.forging && !state.letter) {
-        bandRows = std::clamp(plan.rows + 2, 3, bandRowsAvail);
+        bandRows = std::clamp(plan.rows + footRows + 2, 3, bandRowsAvail);
     }
     const int bandHeight = metric.heightOf(bandRows);
     const int bandTop = target.height() - bandHeight;
@@ -1341,6 +1376,11 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     // nav verbs (LEAVE, and the MORE row that turns the page) live in the same
     // list as the content options rather than in a separate controls area.
     drawOptionListPlanned(target, band.band(0, plan.rows), metric, options, selected, plan, fade);
+    if (footRows > 0 && band.rowCount() > plan.rows) {
+        const int shown = std::min(footRows, band.rowCount() - plan.rows);
+        drawOptionList(target, band.band(band.rowCount() - shown, shown), metric, state.footKeys,
+                       -1, footStyle(), 0.96F * fade);
+    }
 }
 
 }  // namespace granadad::render

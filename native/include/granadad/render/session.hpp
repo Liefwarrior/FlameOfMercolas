@@ -2538,7 +2538,9 @@ public:
     /// is true when their conversation is what opened. Out of reach: opens
     /// the ward map on where they were last met, true when the map knows
     /// the place. Either way the journal is put down.
-    bool journalTalkBack(std::int32_t actorId, std::int32_t siteX, std::int32_t siteY);
+    /// `name` words the map's LAST MET banner when they are out of reach.
+    bool journalTalkBack(std::int32_t actorId, std::int32_t siteX, std::int32_t siteY,
+                         std::string_view name = {});
     /// The ward map, opened with its cursor on a named place (mapPlaces()
     /// index) -- showLeadOnMap's own handoff, for anything with a place.
     bool showPlaceOnMap(int place);
@@ -2548,6 +2550,20 @@ public:
     /// false lets the client's page grammar decide. Also opens the index
     /// from the casebook page (I, pad Y, `/`).
     [[nodiscard]] bool routeJournalKey(Key key);
+    /// The entry's detail pane, scrolled DOWN from its first line by this
+    /// many wrapped rows (`[` `]`, PAGE UP/DOWN, pad LB RB).
+    [[nodiscard]] int journalDetailScroll() const noexcept { return journalDetailScroll_; }
+    /// How far the detail pane can scroll at this window size; 0 when the
+    /// whole entry fits.
+    [[nodiscard]] int journalDetailMaxScroll() const;
+    void scrollJournalDetail(int delta);
+    /// Pad Y on the list: the cursor to the first entry under the next
+    /// initial letter, wrapping -- the pad's search, since it has no keys.
+    void jumpJournalLetter();
+    /// The ward map's header banner after an out-of-reach link back --
+    /// "FATHER MAELL -- LAST MET: THE GILDED GULL" -- while the map still
+    /// has that place selected on its overview. Empty otherwise.
+    [[nodiscard]] std::string journalMapBanner() const;
 
 private:
     /// TASK #82. Every letter whose `lead` (sim::Letter::lead, a
@@ -2764,6 +2780,13 @@ private:
     int journalRowPage_ = 0;
     /// Where ESC goes back to, entry by entry.
     std::vector<std::pair<sim::JournalEntryKind, std::string>> journalTrail_;
+    int journalDetailScroll_ = 0;
+    /// The out-of-reach link back's banner and the place it names; cleared
+    /// the step the map is shut (step()).
+    std::string journalMapBanner_;
+    int journalMapBannerPlace_ = -1;
+    /// The entry's detail pane, line by line, as the page draws it.
+    [[nodiscard]] std::vector<DialogueHistoryEntry> journalDetailLines() const;
     void resetJournalPage() noexcept;
     /// The list cursor clamped onto what is visible after a filter or a
     /// search changed it.
@@ -4431,8 +4454,8 @@ struct SmokeRunConfig {
     /// --journal-talk=KEY), VERIFICATION ONLY: builds the journal index from
     /// a scripted conversation (Maell and Venn asked about the Bloodletter,
     /// Venn turning down black ichor) and then drives the index page through
-    /// Session::routeJournalKey. `journalMode` is index, entry, search or
-    /// talk; `journalArg` the entry key / title or the search text.
+    /// Session::routeJournalKey. `journalMode` is index, entry, search, talk
+    /// or away; `journalArg` the entry key / title or the search text.
     bool journal = false;
     std::string journalMode = "index";
     std::string journalArg;
@@ -4706,10 +4729,12 @@ struct JournalLineResult {
     int links = 0;
     int rows = 0;
     std::string firstRow;
-    /// talk mode: "talking" (their page opened), "map" (the ward map opened
+    /// talk / away mode: "talking" (their page opened), "map" (the ward map opened
     /// on where they were met) or "none".
     std::string talk;
     std::string speaker;
+    /// talk / away mode, when the map opened: its LAST MET banner.
+    std::string banner;
 };
 
 /// TIME-AND-TENURE BUILD. What a `--petition` run actually did, so a case can

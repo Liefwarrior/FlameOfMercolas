@@ -1827,8 +1827,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                     << " refused=" << jr.refused << " rows=" << jr.rows << " first=\""
                     << jr.firstRow << "\"";
         }
-        if (jr.mode == "talk") {
-            summary << " talk=" << jr.talk << " speaker=\"" << jr.speaker << "\"";
+        if (jr.mode == "talk" || jr.mode == "away") {
+            summary << " talk=" << jr.talk << " speaker=\"" << jr.speaker << "\""
+                    << " banner=\"" << jr.banner << "\"";
         }
         if (!jr.note.empty()) {
             summary << " short=" << jr.note;

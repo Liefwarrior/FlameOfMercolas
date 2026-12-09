@@ -977,6 +977,8 @@ void print_usage() {
         "  --journal-talk=KEY   ...open KEY and press its way back: their page\n"
         "                       in reach, the ward map on where you met them\n"
         "                       out of it\n"
+        "  --journal-away=KEY   ...walk out onto the street first, then the\n"
+        "                       same: the ward map and its LAST MET banner\n"
         "  --quickbar           VERIFICATION ONLY: bind the first crafting to\n"
         "                       slot 3 through the Grimoire page, close it and\n"
         "                       press the number, so the bottom-centre strip\n"
@@ -1553,11 +1555,13 @@ void print_usage() {
             options.wantsSmoke = true;
         } else if (starts_with(arg, "--journal-entry=", &value) ||
                    starts_with(arg, "--journal-search=", &value) ||
-                   starts_with(arg, "--journal-talk=", &value)) {
+                   starts_with(arg, "--journal-talk=", &value) ||
+                   starts_with(arg, "--journal-away=", &value)) {
             const std::string_view flag(arg);
             const char* mode = flag.rfind("--journal-entry=", 0) == 0    ? "entry"
                                : flag.rfind("--journal-search=", 0) == 0 ? "search"
-                                                                          : "talk";
+                               : flag.rfind("--journal-talk=", 0) == 0   ? "talk"
+                                                                          : "away";
             bool clean = value != nullptr && value[0] != '\0';
             for (const char* c = value; clean && *c != '\0'; ++c) {
                 const bool letter = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z');

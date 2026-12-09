@@ -812,10 +812,12 @@ TEST_CASE("phase 13: the journal index, an entry and a search keep the centre cl
     for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
         session.noteInputDevice(dev);
         views.emplace_back("index", session.journalIndexView());
-        REQUIRE(session.openJournalEntry(sim::JournalEntryKind::Person, "@FATHER MAELL"));
+        REQUIRE(session.openJournalEntry(sim::JournalEntryKind::Person, "@10"));
         views.emplace_back("person", session.journalIndexView());
         REQUIRE(session.openJournalEntry(sim::JournalEntryKind::Topic, "the-bloodletter"));
         views.emplace_back("topic", session.journalIndexView());
+        (void)session.routeJournalKey(Key::RightBracket);  // the detail pane, scrolled
+        views.emplace_back("topic-scrolled", session.journalIndexView());
         REQUIRE(session.routeJournalKey(Key::Escape));
         REQUIRE(session.routeJournalKey(Key::Escape));
         REQUIRE_FALSE(session.journalEntryOpen());

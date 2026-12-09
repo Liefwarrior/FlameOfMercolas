@@ -309,6 +309,11 @@ struct CasebookPageState {
     /// What the nav band prints for "put the book down": the real bound key for
     /// Action::Menu, so the page never invents one.
     std::string closeKey = "J";
+    /// PHASE 13: the journal index's way in -- "I", or "Y" with a pad in
+    /// hand. EMPTY DRAWS NO INDEX SLOT, which is the band every page drew
+    /// before the index existed; Session fills it once somebody has told
+    /// the player something worth indexing.
+    std::string indexKey;
     /// NINE AND THE STICKS: the page keys -- "LB RB" with a pad in hand, the
     /// pad's only way on to the ward map and the grimoire from here (this
     /// page is the Journal tile of NOTES, a page of the ring). EMPTY DRAWS

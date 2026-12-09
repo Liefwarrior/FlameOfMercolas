@@ -304,6 +304,24 @@ struct DialogueViewState {
     /// Parallel to `topics`: true when the topic is newly learned and has not
     /// been seen yet (renders a dim "NEW" mark after the topic label).
     std::vector<bool> topicIsNew;
+
+    // --- Phase 13: the journal index page ------------------------------------
+    //
+    // ALL THREE DEFAULT TO "NOT THERE", so every page that never heard of
+    // them draws byte-identical frames.
+
+    /// When true `replyScroll` counts rows DOWN FROM THE TOP of the history
+    /// instead of up from the bottom: a journal entry is read from its first
+    /// line, not from its newest. The ^ v marks are the same ones.
+    bool replyAnchorTop = false;
+    /// The bottom band's subject line (the text set into its top rule) when
+    /// the page has something to say there -- the index's filter, its count
+    /// and its search line. Empty keeps the band's own header.
+    std::string bandSubject;
+    /// A key-cap foot row under the list, the casebook nav band's own style:
+    /// the key in key ink, the verb beside it. Empty draws no foot and the
+    /// list keeps every row it had.
+    std::vector<PanelOption> footKeys;
 };
 
 /// The topic grid, AS IT WAS AUTHORED AND AS IT IS NO LONGER DRAWN.

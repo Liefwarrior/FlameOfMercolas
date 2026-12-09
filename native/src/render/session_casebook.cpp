@@ -1139,6 +1139,13 @@ CasebookPageState Session::casebookPageState() const {
     // already says so under LEAD.
     page.navPageKeys = std::string(promptPageKeys(promptDevice_));
     page.navTabKeys = std::string(promptTabKeys(promptDevice_));
+    // PHASE 13: the index's way in, said on the foot once somebody has told
+    // the player something (an empty log draws the band it always drew).
+    if (!tavern_->dialogue().journalLog().empty()) {
+        page.indexKey = promptDevice_ == InputDevice::Pad
+                            ? std::string(promptKeyName(Key::PadNorth))
+                            : std::string("I");
+    }
     page.lookKey = std::string(promptLabel(controls_, Action::Interact, promptDevice_));
     // The page grammar's confirm, in the live hand's vocabulary -- "ENTER" /
     // "A" -- for the commit verb and the nav band's GO TO IT. The last two

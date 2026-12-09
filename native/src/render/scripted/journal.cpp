@@ -1,5 +1,6 @@
 // Scripted capture driver: Phase 13 journal index (--journal-index,
-// --journal-entry=KEY, --journal-search=TEXT, --journal-talk=KEY).
+// --journal-entry=KEY, --journal-search=TEXT, --journal-talk=KEY,
+// --journal-away=KEY).
 //
 // The index is built from a scripted conversation, played through the real
 // verbs: Father Maell and Master Venn are each walked up to and asked about
@@ -15,6 +16,10 @@
 //   talk   -- the entry, then Enter on its TALK / WAS AT row: in reach it
 //             opens the speaker's page through interact(); out of reach it
 //             opens the ward map on where they were met.
+//   away   -- walk out of the Gull onto the street first (real steps, the
+//             capture router's own walk), then as talk: nobody is in reach,
+//             so the row is WAS AT and the map opens on the Gull with the
+//             LAST MET banner over it.
 #include "scripted.hpp"
 
 #include <cctype>
@@ -156,7 +161,7 @@ JournalLineResult runJournalLine(Session& session, const std::string& mode,
     out.mode = mode.empty() ? "index" : mode;
     out.arg = arg;
     if (out.mode != "index" && out.mode != "entry" && out.mode != "search" &&
-        out.mode != "talk") {
+        out.mode != "talk" && out.mode != "away") {
         out.modeValid = false;
         return out;
     }
@@ -166,6 +171,11 @@ JournalLineResult runJournalLine(Session& session, const std::string& mode,
     // Maell, wherever the walk to Venn left him, most likely is not. Those
     // are the two halves of the link back (--journal-talk=master-venn and
     // --journal-talk=father-maell), and the summary line says which one ran.
+
+    if (out.mode == "away") {
+        scripted::walkToTile(session, sim::docks::kSpawnTileX, sim::docks::kSpawnTileY);
+        session.stepMany(sim::MoveInput{}, 10);
+    }
 
     // J, then I: the book, then the index over it.
     session.toggleCasebook();
@@ -215,7 +225,7 @@ JournalLineResult runJournalLine(Session& session, const std::string& mode,
         return out;
     }
 
-    // talk: the first row is the way back, when there is one.
+    // talk / away: the first row is the way back, when there is one.
     fillResult(session, out);
     (void)session.routeJournalKey(Key::Enter);
     session.stepMany(sim::MoveInput{}, 30);
@@ -224,10 +234,12 @@ JournalLineResult runJournalLine(Session& session, const std::string& mode,
         out.speaker = session.tavern().dialogue().speaker().name;
     } else if (session.districtMapOpen()) {
         out.talk = "map";
+        out.banner = session.journalMapBanner();
     } else {
         out.talk = "none";
     }
-    out.ok = talked && out.talk != "none";
+    out.ok = talked && (out.mode == "away" ? out.talk == "map" && !out.banner.empty()
+                                           : out.talk != "none");
     return out;
 }
 

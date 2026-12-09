@@ -114,7 +114,7 @@ TEST_CASE("phase 13: link back -- in reach opens their page, out of reach shows 
     CHECK(log.rows()[0].actorId == speakerId);
     CHECK(log.rows()[0].siteX >= 0);
     CHECK(log.rows()[0].siteY >= 0);
-    const std::string personKey = "@" + journalFold(speakerName);
+    const std::string personKey = "@" + std::to_string(speakerId);
 
     // IN REACH: J, I, their entry, and the first row is TALK TO them.
     session.toggleCasebook();
@@ -127,6 +127,11 @@ TEST_CASE("phase 13: link back -- in reach opens their page, out of reach shows 
     REQUIRE_FALSE(near.empty());
     CHECK(near.front().kind == JournalRowKind::Talk);
     CHECK(near.front().label.find("TALK TO ") == 0U);
+    bool talkVerb = false;
+    for (const PanelOption& key : session.journalIndexView().footKeys) {
+        talkVerb = talkVerb || key.label == "TALK";
+    }
+    CHECK(talkVerb);  // the verb is the row's
     REQUIRE(session.routeJournalKey(Key::Enter));
     CHECK(session.talking());
     CHECK(session.tavern().dialogue().speaker().actorId == speakerId);
@@ -147,11 +152,26 @@ TEST_CASE("phase 13: link back -- in reach opens their page, out of reach shows 
     REQUIRE_FALSE(far.empty());
     CHECK(far.front().kind == JournalRowKind::Map);
     CHECK(far.front().label.find(" WAS AT ") != std::string::npos);
+    CHECK(away.journalIndexView().footKeys.size() >= 2U);
+    bool showVerb = false;
+    for (const PanelOption& key : away.journalIndexView().footKeys) {
+        showVerb = showVerb || key.label == "SHOW ON MAP";
+    }
+    CHECK(showVerb);  // the verb is the row's
     REQUIRE(away.routeJournalKey(Key::Enter));
     CHECK_FALSE(away.talking());
     CHECK(away.districtMapOpen());
     CHECK(away.districtMapSelected() >= 0);
     CHECK_FALSE(away.journalIndexOpen());
+    // THE BANNER: whose place this is, while the map still shows it.
+    const std::string banner = away.journalMapBanner();
+    CHECK(banner.find(" -- LAST MET: ") != std::string::npos);
+    CHECK(banner.find(granadad::sim::journalFold(speakerName)) == 0U);
+    CHECK(away.districtMapState().alert == banner);
+    away.toggleDistrictMap();
+    REQUIRE_FALSE(away.districtMapOpen());
+    away.stepMany(MoveInput{}, 1);
+    CHECK(away.journalMapBanner().empty());
 }
 
 TEST_CASE("phase 13: the index answers the keyboard") {
@@ -214,7 +234,7 @@ TEST_CASE("phase 13: the index answers the keyboard") {
     }
 
     // A link row follows the link; Escape walks back along the trail.
-    REQUIRE(session.openJournalEntry(JournalEntryKind::Person, "@FATHER MAELL"));
+    REQUIRE(session.openJournalEntry(JournalEntryKind::Person, "@10"));
     const std::vector<JournalEntryRow> maellRows = session.journalEntryRows();
     int linkAt = -1;
     for (std::size_t i = 0; i < maellRows.size(); ++i) {
@@ -229,7 +249,7 @@ TEST_CASE("phase 13: the index answers the keyboard") {
     CHECK(session.routeJournalKey(Key::Enter));
     CHECK(session.journalEntryKey() == "the-bloodletter");
     CHECK(session.routeJournalKey(Key::Escape));
-    CHECK(session.journalEntryKey() == "@FATHER MAELL");
+    CHECK(session.journalEntryKey() == "@10");
     CHECK(session.routeJournalKey(Key::Escape));
     CHECK_FALSE(session.journalEntryOpen());
 
@@ -267,7 +287,11 @@ TEST_CASE("phase 13: the index answers the keyboard") {
 
     // The key line names the keyboard's keys.
     const DialogueViewState view = session.journalIndexView();
-    CHECK(view.caseRef.find("ESC") != std::string::npos);
+    bool escShown = false;
+    for (const PanelOption& key : view.footKeys) {
+        escShown = escShown || key.key == "ESC";
+    }
+    CHECK(escShown);
 
     // Closing the book puts the index down with it.
     session.toggleCasebook();
@@ -319,9 +343,16 @@ TEST_CASE("phase 13: the index answers the pad, no typing") {
     // The pad's key line has no digits and no `/`, and names its own keys.
     const DialogueViewState view = session.journalIndexView();
     CHECK_FALSE(view.showDigits);
-    CHECK(view.caseRef.find('/') == std::string::npos);
-    CHECK(view.caseRef.find("FILTER") != std::string::npos);
-    CHECK(view.caseRef.find("PAGE") != std::string::npos);
+    // The foot names the pad's own keys, says search is the keyboard's, and
+    // offers Y's letter jump in its place.
+    std::string verbs;
+    for (const PanelOption& key : view.footKeys) {
+        CHECK_FALSE(key.key.empty());
+        verbs += key.label + "|";
+    }
+    CHECK(verbs.find("FILTER") != std::string::npos);
+    CHECK(verbs.find("NEXT LETTER") != std::string::npos);
+    CHECK(verbs.find("SEARCH (KEYBOARD)") != std::string::npos);
 
     CHECK(session.routeJournalKey(Key::Escape));
     CHECK_FALSE(session.journalIndexOpen());
@@ -356,4 +387,156 @@ TEST_CASE("phase 13: the bumpers page a long index and every row on every page i
     }
     CHECK(session.routeJournalKey(Key::PadDown));
     CHECK(session.journalCursor() == 0);
+}
+
+TEST_CASE("phase 13: the casebook says how to get in, once there is something to index") {
+    Session quiet(gullConfig());
+    quiet.toggleCasebook();
+    REQUIRE(quiet.casebookPageOpen());
+    CHECK(quiet.casebookPageState().indexKey.empty());
+
+    Session session(gullConfig());
+    fillTheIndex(session);
+    session.noteInputDevice(InputDevice::KeyboardMouse);
+    session.toggleCasebook();
+    REQUIRE(session.casebookPageOpen());
+    CHECK(session.casebookPageState().indexKey == "I");
+    session.noteInputDevice(InputDevice::Pad);
+    CHECK(session.casebookPageState().indexKey == "Y");
+}
+
+TEST_CASE("phase 13: master and detail -- the pane above shows the row under the cursor") {
+    Session session(gullConfig());
+    fillTheIndex(session);
+    session.noteInputDevice(InputDevice::KeyboardMouse);
+
+    session.toggleCasebook();
+    REQUIRE(session.routeJournalKey(Key::I));
+    const JournalIndex index = session.journalIndex();
+
+    SUBCASE("a highlighted row and its preview") {
+        const DialogueViewState view = session.journalIndexView();
+        CHECK(view.keywordCursor == -1);  // the list owns the highlight
+        CHECK(view.cursor == 0);
+        const std::vector<int> shown = session.journalVisible();
+        REQUIRE_FALSE(shown.empty());
+        CHECK(view.speaker == index.entries()[static_cast<std::size_t>(shown[0])].title);
+        CHECK_FALSE(view.replyHistory.empty());
+        CHECK(view.replyAnchorTop);
+        CHECK(view.bandSubject.find("INDEX: ALL") == 0U);
+        for (const PanelOption& key : view.footKeys) {
+            CHECK_FALSE(key.key.empty());
+            CHECK_FALSE(key.label.empty());
+        }
+        REQUIRE(session.routeJournalKey(Key::Down));
+        CHECK(session.journalIndexView().speaker ==
+              index.entries()[static_cast<std::size_t>(shown[1])].title);
+    }
+    SUBCASE("the filter and the search are on screen") {
+        REQUIRE(session.routeJournalKey(Key::Tab));
+        REQUIRE(session.routeJournalKey(Key::Tab));
+        CHECK(session.journalIndexView().bandSubject.find("INDEX: PEOPLE") == 0U);
+        REQUIRE(session.routeJournalKey(Key::Slash));
+        REQUIRE(session.routeJournalKey(Key::V));
+        CHECK(session.journalIndexView().bandSubject.find("SEARCH: V_") != std::string::npos);
+    }
+    SUBCASE("a person who turned you down says so on their row") {
+        REQUIRE(session.routeJournalKey(Key::Tab));
+        REQUIRE(session.routeJournalKey(Key::Tab));  // PEOPLE
+        const DialogueViewState view = session.journalIndexView();
+        bool vennMarked = false;
+        bool maellMarked = false;
+        for (const std::string& row : view.topics) {
+            if (row.find("MASTER VENN") == 0U) {
+                vennMarked = row.find("TURNED DOWN") != std::string::npos;
+            }
+            if (row.find("FATHER MAELL") == 0U) {
+                maellMarked = row.find("TURNED DOWN") != std::string::npos;
+            }
+        }
+        CHECK(vennMarked);
+        CHECK_FALSE(maellMarked);
+    }
+    SUBCASE("a person's entry: told you, then turned you down, every ask dated") {
+        REQUIRE(session.openJournalEntry(JournalEntryKind::Person, "@11"));
+        const DialogueViewState view = session.journalIndexView();
+        int told = -1;
+        int refused = -1;
+        for (std::size_t i = 0; i < view.replyHistory.size(); ++i) {
+            const std::string& line = view.replyHistory[i].text;
+            if (line.find("TOLD YOU -- DAY ") == 0U) {
+                told = static_cast<int>(i);
+            }
+            if (line.find("TURNED YOU DOWN -- DAY ") == 0U) {
+                refused = static_cast<int>(i);
+            }
+        }
+        CHECK(told >= 0);
+        CHECK(refused > told);
+        // Links carry their kind, refusals marked, grouped by kind.
+        const std::vector<JournalEntryRow> rows = session.journalEntryRows();
+        bool ichorRefused = false;
+        int lastRank = -1;
+        for (const JournalEntryRow& row : rows) {
+            if (row.kind != JournalRowKind::Link) {
+                continue;
+            }
+            CHECK(row.label.find(" (") != std::string::npos);
+            if (row.key == "black-ichor") {
+                ichorRefused = row.label.find("(TOPIC, TURNED DOWN)") != std::string::npos;
+            }
+            const int rank = row.target == JournalEntryKind::Person  ? 0
+                             : row.target == JournalEntryKind::Topic ? 1
+                             : row.target == JournalEntryKind::Place ? 2
+                                                                     : 3;
+            CHECK(rank >= lastRank);
+            lastRank = rank;
+        }
+        CHECK(ichorRefused);
+    }
+    SUBCASE("a topic's entry keeps every ask, and the pane scrolls") {
+        REQUIRE(session.openJournalEntry(JournalEntryKind::Topic, "the-bloodletter"));
+        const DialogueViewState view = session.journalIndexView();
+        std::string all;
+        for (const DialogueHistoryEntry& line : view.replyHistory) {
+            all += line.text + "\n";
+        }
+        CHECK(all.find("HEARD FROM ") != std::string::npos);
+        CHECK(all.find(" -- FATHER MAELL TOLD YOU: ") != std::string::npos);
+        CHECK(all.find(" -- MASTER VENN TOLD YOU: ") != std::string::npos);
+        const int most = session.journalDetailMaxScroll();
+        REQUIRE(most > 0);  // three asks do not fit three rows at 1280x720
+        bool scrollKey = false;
+        for (const PanelOption& key : view.footKeys) {
+            scrollKey = scrollKey || key.label == "SCROLL";
+        }
+        CHECK(scrollKey);
+        CHECK(session.journalDetailScroll() == 0);
+        REQUIRE(session.routeJournalKey(Key::RightBracket));
+        CHECK(session.journalDetailScroll() > 0);
+        CHECK(session.journalIndexView().replyScroll == session.journalDetailScroll());
+        for (int i = 0; i < 20; ++i) {
+            (void)session.routeJournalKey(Key::PageDown);
+        }
+        CHECK(session.journalDetailScroll() == most);
+        for (int i = 0; i < 20; ++i) {
+            (void)session.routeJournalKey(Key::LeftBracket);
+        }
+        CHECK(session.journalDetailScroll() == 0);
+    }
+    SUBCASE("the pad's Y jumps to the next letter") {
+        session.noteInputDevice(InputDevice::Pad);
+        const std::vector<int> shown = session.journalVisible();
+        REQUIRE(shown.size() >= 3U);
+        const auto initial = [&](int at) {
+            return index.entries()[static_cast<std::size_t>(shown[static_cast<std::size_t>(at)])]
+                .sortKey.front();
+        };
+        const char before = initial(0);
+        REQUIRE(session.routeJournalKey(Key::PadNorth));
+        const int now = session.journalCursor();
+        CHECK(now > 0);
+        CHECK(initial(now) != before);
+        CHECK(initial(now - 1) != initial(now));  // the FIRST under its letter
+    }
 }
