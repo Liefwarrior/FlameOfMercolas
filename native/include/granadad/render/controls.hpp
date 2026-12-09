@@ -252,6 +252,9 @@ enum class Key : std::int32_t {
     PadStart, PadBack,
     PadUp, PadDown, PadLeft, PadRight,
 
+    /// Phase 12b: reply-history scroll keys (appended before Count).
+    PageUp, PageDown,
+
     Count
 };
 

@@ -241,6 +241,254 @@ std::vector<std::string> wrapText(const std::string& text, std::size_t columns) 
     return lines;
 }
 
+namespace {
+
+struct WrapToken {
+    std::string text;
+    int words = 0;
+    std::vector<WrappedKeywordRun> spans;
+};
+
+[[nodiscard]] int countWordsIn(std::string_view text) noexcept {
+    int count = 0;
+    bool inWord = false;
+    for (char c : text) {
+        if (c == ' ') {
+            inWord = false;
+        } else if (!inWord) {
+            inWord = true;
+            ++count;
+        }
+    }
+    return count;
+}
+
+[[nodiscard]] std::size_t lineTextWidth(const std::vector<WrapToken>& tokens) noexcept {
+    std::size_t width = 0;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (i > 0) {
+            ++width;
+        }
+        width += tokens[i].text.size();
+    }
+    return width;
+}
+
+[[nodiscard]] int lineWordCount(const std::vector<WrapToken>& tokens) noexcept {
+    int count = 0;
+    for (const WrapToken& tok : tokens) {
+        count += tok.words;
+    }
+    return count;
+}
+
+[[nodiscard]] WrappedDialogueLine materializeLine(const std::vector<WrapToken>& tokens,
+                                                  int entryIndex) {
+    WrappedDialogueLine out;
+    out.entryIndex = entryIndex;
+    out.blank = false;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (i > 0) {
+            out.text.push_back(' ');
+        }
+        const std::size_t offset = out.text.size();
+        out.text += tokens[i].text;
+        for (const WrappedKeywordRun& span : tokens[i].spans) {
+            WrappedKeywordRun shifted = span;
+            shifted.colStart += offset;
+            out.keywords.push_back(std::move(shifted));
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+std::vector<WrappedDialogueLine> wrapDialogueParagraph(
+    const std::string& text,
+    const std::vector<DialogueKeywordSpan>& keywords,
+    std::size_t columns,
+    int entryIndex) {
+    std::vector<WrappedDialogueLine> result;
+    if (columns == 0 || text.empty()) {
+        return result;
+    }
+
+    // Clamp keyword spans to valid byte bounds inside `text`.
+    struct ClampedSpan {
+        std::size_t start = 0;
+        std::size_t end = 0;
+        int index = -1;
+        std::string topicId;
+    };
+    std::vector<ClampedSpan> validSpans;
+    validSpans.reserve(keywords.size());
+    for (std::size_t k = 0; k < keywords.size(); ++k) {
+        const DialogueKeywordSpan& kw = keywords[k];
+        if (kw.length == 0 || kw.start >= text.size()) {
+            continue;
+        }
+        const std::size_t end = std::min(text.size(), kw.start + kw.length);
+        if (end > kw.start) {
+            validSpans.push_back(
+                ClampedSpan{kw.start, end, static_cast<int>(k), kw.topicId});
+        }
+    }
+
+    // Tokenize into atomic units: normal whitespace-delimited words, and
+    // unbroken keyword spans (including any immediately attached punctuation
+    // without intervening spaces so punctuation is never orphaned).
+    std::vector<WrapToken> tokens;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        while (pos < text.size() && text[pos] == ' ') {
+            ++pos;
+        }
+        if (pos >= text.size()) {
+            break;
+        }
+        const std::size_t segStart = pos;
+        std::size_t segEnd = segStart;
+        while (segEnd < text.size()) {
+            bool jumped = false;
+            for (const ClampedSpan& sp : validSpans) {
+                if (segEnd >= sp.start && segEnd < sp.end) {
+                    segEnd = sp.end;
+                    jumped = true;
+                    break;
+                }
+            }
+            if (jumped) {
+                continue;
+            }
+            if (text[segEnd] == ' ') {
+                break;
+            }
+            ++segEnd;
+        }
+        WrapToken tok;
+        tok.text = text.substr(segStart, segEnd - segStart);
+        tok.words = std::max(1, countWordsIn(tok.text));
+        for (const ClampedSpan& sp : validSpans) {
+            if (sp.end <= segStart || sp.start >= segEnd) {
+                continue;
+            }
+            const std::size_t s = std::max(segStart, sp.start);
+            const std::size_t e = std::min(segEnd, sp.end);
+            if (e > s) {
+                tok.spans.push_back(
+                    WrappedKeywordRun{s - segStart, e - s, sp.index, sp.topicId});
+            }
+        }
+        tokens.push_back(std::move(tok));
+        pos = segEnd;
+    }
+
+    if (tokens.empty()) {
+        return result;
+    }
+
+    // Greedy pack tokens into lines. Only split a token if the token alone
+    // exceeds `columns`.
+    std::vector<std::vector<WrapToken>> lines;
+    std::vector<WrapToken> current;
+    std::size_t currentWidth = 0;
+
+    auto flushCurrent = [&]() {
+        if (!current.empty()) {
+            lines.push_back(std::move(current));
+            current.clear();
+            currentWidth = 0;
+        }
+    };
+
+    for (WrapToken& tok : tokens) {
+        if (tok.text.size() > columns) {
+            flushCurrent();
+            std::size_t off = 0;
+            while (off < tok.text.size()) {
+                const std::size_t chunkLen = std::min(columns, tok.text.size() - off);
+                WrapToken chunk;
+                chunk.text = tok.text.substr(off, chunkLen);
+                chunk.words = std::max(1, countWordsIn(chunk.text));
+                for (const WrappedKeywordRun& sp : tok.spans) {
+                    const std::size_t spEnd = sp.colStart + sp.colLength;
+                    const std::size_t cStart = std::max(off, sp.colStart);
+                    const std::size_t cEnd = std::min(off + chunkLen, spEnd);
+                    if (cEnd > cStart) {
+                        chunk.spans.push_back(WrappedKeywordRun{
+                            cStart - off, cEnd - cStart, sp.keywordIndex, sp.topicId});
+                    }
+                }
+                lines.push_back({std::move(chunk)});
+                off += chunkLen;
+            }
+            continue;
+        }
+        if (current.empty()) {
+            currentWidth = tok.text.size();
+            current.push_back(std::move(tok));
+        } else if (currentWidth + 1 + tok.text.size() <= columns) {
+            currentWidth += 1 + tok.text.size();
+            current.push_back(std::move(tok));
+        } else {
+            flushCurrent();
+            currentWidth = tok.text.size();
+            current.push_back(std::move(tok));
+        }
+    }
+    flushCurrent();
+
+    // Widow elimination: the last wrapped line of a multi-line paragraph holds
+    // at least two words, pulling one token down from the previous line when
+    // it fits without emptying the previous line.
+    if (lines.size() >= 2 && lineWordCount(lines.back()) == 1) {
+        std::vector<WrapToken>& prev = lines[lines.size() - 2];
+        std::vector<WrapToken>& last = lines.back();
+        if (prev.size() >= 2) {
+            const std::size_t pulledWidth = prev.back().text.size() + 1 + lineTextWidth(last);
+            if (pulledWidth <= columns) {
+                last.insert(last.begin(), std::move(prev.back()));
+                prev.pop_back();
+            }
+        }
+    }
+
+    result.reserve(lines.size());
+    for (const std::vector<WrapToken>& line : lines) {
+        result.push_back(materializeLine(line, entryIndex));
+    }
+    return result;
+}
+
+std::vector<WrappedDialogueLine> wrapDialogueHistory(
+    const std::vector<DialogueHistoryEntry>& history,
+    std::size_t columns) {
+    std::vector<WrappedDialogueLine> out;
+    if (columns == 0) {
+        return out;
+    }
+    bool hasAny = false;
+    for (std::size_t i = 0; i < history.size(); ++i) {
+        std::vector<WrappedDialogueLine> para = wrapDialogueParagraph(
+            history[i].text, history[i].keywords, columns, static_cast<int>(i));
+        if (para.empty()) {
+            continue;
+        }
+        if (hasAny) {
+            WrappedDialogueLine gap;
+            gap.entryIndex = static_cast<int>(i);
+            gap.blank = true;
+            out.push_back(std::move(gap));
+        }
+        for (WrappedDialogueLine& line : para) {
+            out.push_back(std::move(line));
+        }
+        hasAny = true;
+    }
+    return out;
+}
+
 std::string clipLabel(const std::string& label, std::size_t room) {
     if (room == 0) {
         return {};
@@ -332,7 +580,7 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     }
     const int listCells = geometry.cells - 2;
     const int listRowsAvail = geometry.rows - 2;
-    const OptionListStyle style = topicListStyle();
+    OptionListStyle style = topicListStyle();
     const Rgb accent = state.attitude.empty() ? kTopicPicked : attitudeInk(state.attitude);
 
     // PLANNED AGAINST THE WHOLE PAGE FIRST, then drawn against that one plan,
@@ -340,11 +588,33 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     // makes the column count and the value column jump every time a row
     // appears or goes, and "nothing jumps as the cursor moves" is the rule
     // this vocabulary exists to keep.
+    const int pages = topicPageCount(state.topics.size());
+    const int shown = std::clamp(state.page, 0, pages - 1);
+    const int firstTopic = shown * kTopicPageSize;
+    const int realRows =
+        std::min(static_cast<int>(state.topics.size()), firstTopic + kTopicPageSize) - firstTopic;
+
+    bool hasNewOnPage = false;
+    const auto makeOption = [&](std::size_t rowIdx, const TopicRow& topicRow) {
+        PanelOption opt = topicOption(topicRow.label, accent);
+        if (static_cast<int>(rowIdx) < realRows) {
+            const std::size_t topicIdx =
+                static_cast<std::size_t>(firstTopic + static_cast<int>(rowIdx));
+            if (topicIdx < state.topicIsNew.size() && state.topicIsNew[topicIdx]) {
+                opt.value = "NEW";
+                opt.valueInk = InkRole::Dim;
+                hasNewOnPage = true;
+            }
+        }
+        return opt;
+    };
+
     std::vector<TopicRow> printed =
         topicRowsFor(state.topics, state.page, state.cursor, kTopicPageSize + 1, state.showDigits);
-    for (const TopicRow& topicRow : printed) {
-        layout.options.push_back(topicOption(topicRow.label, accent));
+    for (std::size_t i = 0; i < printed.size(); ++i) {
+        layout.options.push_back(makeOption(i, printed[i]));
     }
+    style.alignValues = hasNewOnPage;
     const PanelRect probe{0, 0, metric.widthOf(listCells), metric.heightOf(listRowsAvail)};
     layout.plan = planOptionList(layout.options, probe, metric, style);
     // ---- the narrow-window fallback, and the order of its two losses ---
@@ -387,18 +657,20 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     if (capacity >= 1 && capacity < static_cast<int>(printed.size())) {
         printed = topicRowsFor(state.topics, state.page, state.cursor, capacity, state.showDigits);
         layout.options.clear();
-        for (const TopicRow& topicRow : printed) {
-            PanelOption option = topicOption(topicRow.label, accent);
+        for (std::size_t i = 0; i < printed.size(); ++i) {
+            PanelOption option = makeOption(i, printed[i]);
             if (layout.plan.labelCells > 0 && cellsOf(option.label) > layout.plan.labelCells) {
                 option.label =
                     clipLabel(option.label, static_cast<std::size_t>(layout.plan.labelCells));
             }
-            layout.options.push_back(option);
+            layout.options.push_back(std::move(option));
         }
     }
-    for (std::size_t i = 0; i < printed.size(); ++i) {
-        if (printed[i].picked) {
-            layout.selected = static_cast<int>(i);
+    if (state.keywordCursor < 0) {
+        for (std::size_t i = 0; i < printed.size(); ++i) {
+            if (printed[i].picked) {
+                layout.selected = static_cast<int>(i);
+            }
         }
     }
     // THE ONE CASE THE RESTATEMENT IS STILL FOR. Whenever the row on screen
@@ -551,6 +823,13 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     const PanelMetric metric = panelMetric(target.width(), target.height());
     const CentreRect centre = hudCentreRect(target.width(), target.height());
     const Rgb accent = state.attitude.empty() ? kTopicPicked : attitudeInk(state.attitude);
+    // Inline keywords use the speaker's attitude accent when coloured
+    // (HOSTILE/COLD/WARM/FRIEND/KIN), and fall back to the page's warm gold
+    // accent (kTopicPicked) when attitude is empty or NEUTRAL, because
+    // neutral grey sits too close to kSpeechInk for unhighlighted keywords to
+    // read clearly against prose.
+    const Rgb keywordAccent =
+        (state.attitude.empty() || state.attitude == "NEUTRAL") ? kTopicPicked : accent;
 
     // =====================================================================
     // the top band -- who, what they think of you, and what they just said
@@ -573,21 +852,40 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
         // content rows and the header plus two lines of speech is the better
         // use of them.
         int ruleRows = topContentAvail >= 4 ? 1 : 0;
-        std::vector<std::string> speech =
-            wrapText(state.line, static_cast<std::size_t>(topTextCells));
-        // The alert takes a row of the top band when there is one, so the
-        // speech gives one up rather than the alert being silently dropped: a
-        // warning outranks the fourth line of a greeting.
         const int maxSpeechRows =
             std::max(0, topContentAvail - 1 - ruleRows - alertRows - caseRefRows);
-        if (static_cast<int>(speech.size()) > maxSpeechRows) {
-            speech.resize(static_cast<std::size_t>(maxSpeechRows));
+        const bool useHistory = !state.replyHistory.empty();
+        std::vector<std::string> speech;
+        std::vector<WrappedDialogueLine> historyLines;
+        int histStart = 0;
+        int histEnd = 0;
+        bool hasHistoryAbove = false;
+        bool hasHistoryBelow = false;
+        int shownSpeechRows = 0;
+
+        if (useHistory) {
+            historyLines =
+                wrapDialogueHistory(state.replyHistory, static_cast<std::size_t>(topTextCells));
+            const int total = static_cast<int>(historyLines.size());
+            const int maxScroll = std::max(0, total - maxSpeechRows);
+            const int scroll = std::clamp(state.replyScroll, 0, maxScroll);
+            histEnd = total - scroll;
+            histStart = std::max(0, histEnd - maxSpeechRows);
+            hasHistoryAbove = histStart > 0;
+            hasHistoryBelow = histEnd < total;
+            shownSpeechRows = histEnd - histStart;
+        } else {
+            speech = wrapText(state.line, static_cast<std::size_t>(topTextCells));
+            if (static_cast<int>(speech.size()) > maxSpeechRows) {
+                speech.resize(static_cast<std::size_t>(maxSpeechRows));
+            }
+            shownSpeechRows = static_cast<int>(speech.size());
         }
-        if (speech.empty() && alertRows == 0 && caseRefRows == 0) {
+        if (shownSpeechRows == 0 && alertRows == 0 && caseRefRows == 0) {
             ruleRows = 0;
         }
         const int contentRows =
-            1 + ruleRows + static_cast<int>(speech.size()) + alertRows + caseRefRows;
+            1 + ruleRows + shownSpeechRows + alertRows + caseRefRows;
         const int topHeight = metric.heightOf(contentRows + 2);
         // The band hugs the top edge, so it slides in from off the top as
         // `fade` rises. At fade == 1 this is exactly 0 -- the settled layout.
@@ -640,6 +938,33 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             }
         }
 
+        // ---- scroll indicator on the pane's top-right --------------------
+        if (useHistory && (hasHistoryAbove || hasHistoryBelow)) {
+            std::string mark;
+            if (hasHistoryAbove) {
+                mark.push_back('\x02');  // arrowhead up
+            }
+            if (hasHistoryBelow) {
+                if (!mark.empty()) {
+                    mark.push_back(' ');
+                }
+                mark.push_back('\x03');  // arrowhead down
+            }
+            const int markCells = cellsOf(mark);
+            if (ruleRows > 0 && markCells + 2 <= topTextCells) {
+                const int boxCells = markCells + 2;
+                const int boxX = body.x + metric.widthOf(topTextCells - boxCells);
+                const int boxY = body.y + metric.heightOf(1);
+                target.fillRect(boxX, boxY, metric.widthOf(boxCells), metric.cellH(), kPanel,
+                                0.95F * fade);
+                drawCellTextRight(target, body, metric, 1, 1, mark, panelInk().dim,
+                                  0.92F * fade);
+            } else if (shownSpeechRows > 0 && markCells <= topTextCells) {
+                drawCellTextRight(target, body, metric, 0, 1 + ruleRows, mark, panelInk().dim,
+                                  0.92F * fade);
+            }
+        }
+
         // ---- what they said ----------------------------------------------
         //
         // speechRevealChars < 0 means "draw all of it", which is what every
@@ -648,26 +973,95 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
         // caught mid-reveal must read as "still arriving" and not as the
         // truncation bug this codebase has shipped and fixed more than once.
         const int firstSpeechRow = 1 + ruleRows;
-        std::size_t speechBudget = state.speechRevealChars < 0
-                                       ? std::numeric_limits<std::size_t>::max()
-                                       : static_cast<std::size_t>(state.speechRevealChars);
-        for (std::size_t i = 0; i < speech.size() && speechBudget > 0; ++i) {
-            const std::string& fullLine = speech[i];
-            const int row = firstSpeechRow + static_cast<int>(i);
-            if (fullLine.size() <= speechBudget) {
-                drawCellText(target, body, metric, 0, row, fullLine, kSpeechInk, 0.96F * fade);
-                speechBudget -= fullLine.size();
-            } else {
-                const std::size_t cut = speechBudget;
-                const std::size_t space = fullLine.rfind(' ', cut - 1);
-                const std::string shown = (space != std::string::npos && space > 0)
-                                              ? fullLine.substr(0, space)
-                                              : fullLine.substr(0, cut);
-                drawCellText(target, body, metric, 0, row, shown + "...", kSpeechInk, 0.96F * fade);
-                speechBudget = 0;
+        if (useHistory) {
+            const int newestEntry = static_cast<int>(state.replyHistory.size()) - 1;
+            std::size_t newestBudget = state.speechRevealChars < 0
+                                           ? std::numeric_limits<std::size_t>::max()
+                                           : static_cast<std::size_t>(state.speechRevealChars);
+            // Account for any lines of the newest entry that scrolled above
+            // histStart so the typewriter budget matches character offsets.
+            for (int i = 0; i < histStart; ++i) {
+                if (!historyLines[static_cast<std::size_t>(i)].blank &&
+                    historyLines[static_cast<std::size_t>(i)].entryIndex == newestEntry) {
+                    const std::size_t len = historyLines[static_cast<std::size_t>(i)].text.size();
+                    newestBudget = newestBudget > len ? newestBudget - len : 0;
+                }
+            }
+            for (int i = histStart; i < histEnd; ++i) {
+                const WrappedDialogueLine& line = historyLines[static_cast<std::size_t>(i)];
+                const int row = firstSpeechRow + (i - histStart);
+                if (line.blank) {
+                    continue;
+                }
+                const bool isNewest = line.entryIndex == newestEntry;
+                std::size_t revealedLen = line.text.size();
+                if (isNewest && state.speechRevealChars >= 0) {
+                    if (newestBudget == 0) {
+                        continue;
+                    }
+                    if (line.text.size() <= newestBudget) {
+                        newestBudget -= line.text.size();
+                    } else {
+                        const std::size_t cut = newestBudget;
+                        const std::size_t space = line.text.rfind(' ', cut - 1);
+                        const std::string shown = (space != std::string::npos && space > 0)
+                                                      ? line.text.substr(0, space)
+                                                      : line.text.substr(0, cut);
+                        revealedLen = shown.size();
+                        drawCellText(target, body, metric, 0, row, shown + "...", kSpeechInk,
+                                     0.96F * fade);
+                        newestBudget = 0;
+                        goto draw_keywords_for_row;
+                    }
+                }
+                drawCellText(target, body, metric, 0, row, line.text, kSpeechInk, 0.96F * fade);
+            draw_keywords_for_row:
+                for (const WrappedKeywordRun& run : line.keywords) {
+                    if (run.colStart >= revealedLen) {
+                        continue;
+                    }
+                    const std::size_t drawLen =
+                        std::min(run.colLength, revealedLen - run.colStart);
+                    if (drawLen == 0) {
+                        continue;
+                    }
+                    const std::string spanText = line.text.substr(run.colStart, drawLen);
+                    const bool focused = isNewest && state.keywordCursor >= 0 &&
+                                         run.keywordIndex == state.keywordCursor;
+                    if (focused) {
+                        drawInvertedFill(target, body, metric, static_cast<int>(run.colStart), row,
+                                         static_cast<int>(drawLen), keywordAccent, 0.95F * fade);
+                        drawCellTextKnockout(target, body, metric, static_cast<int>(run.colStart),
+                                             row, spanText, panelInk().knockout, fade);
+                    } else {
+                        drawCellText(target, body, metric, static_cast<int>(run.colStart), row,
+                                     spanText, keywordAccent, 0.98F * fade);
+                    }
+                }
+            }
+        } else {
+            std::size_t speechBudget = state.speechRevealChars < 0
+                                           ? std::numeric_limits<std::size_t>::max()
+                                           : static_cast<std::size_t>(state.speechRevealChars);
+            for (std::size_t i = 0; i < speech.size() && speechBudget > 0; ++i) {
+                const std::string& fullLine = speech[i];
+                const int row = firstSpeechRow + static_cast<int>(i);
+                if (fullLine.size() <= speechBudget) {
+                    drawCellText(target, body, metric, 0, row, fullLine, kSpeechInk, 0.96F * fade);
+                    speechBudget -= fullLine.size();
+                } else {
+                    const std::size_t cut = speechBudget;
+                    const std::size_t space = fullLine.rfind(' ', cut - 1);
+                    const std::string shown = (space != std::string::npos && space > 0)
+                                                  ? fullLine.substr(0, space)
+                                                  : fullLine.substr(0, cut);
+                    drawCellText(target, body, metric, 0, row, shown + "...", kSpeechInk,
+                                 0.96F * fade);
+                    speechBudget = 0;
+                }
             }
         }
-        int row = firstSpeechRow + static_cast<int>(speech.size());
+        int row = firstSpeechRow + shownSpeechRows;
         if (alertRows > 0) {
             // The bouncer's own colour, so it reads as somebody shouting
             // across the room rather than as another thing the person in front

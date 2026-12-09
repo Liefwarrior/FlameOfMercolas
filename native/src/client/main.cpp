@@ -1516,6 +1516,27 @@ void print_usage() {
             options.smoke.shop = true;
             options.smoke.shopEnd = value;
             options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--dialogue-page") == 0) {
+            options.smoke.dialoguePage = true;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--dialogue-page=", &value)) {
+            const std::string_view mode(value);
+            if (mode != "keywords" && mode != "person-a" && mode != "person-b" &&
+                mode != "deflection" && mode != "scrolled" && mode != "drive-kb" &&
+                mode != "drive-pad") {
+                std::printf(
+                    "granadad: --dialogue-page: unknown mode '%s' "
+                    "(expected keywords, person-a, person-b, deflection, scrolled, drive-kb, or "
+                    "drive-pad)\n",
+                    value);
+                print_usage();
+                stop = true;
+                exitCode = 2;
+                return options;
+            }
+            options.smoke.dialoguePage = true;
+            options.smoke.dialoguePageMode = std::string(mode);
+            options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--spell") == 0) {
             options.smoke.spell = true;
             options.wantsSmoke = true;
@@ -2327,14 +2348,6 @@ void print_usage() {
             }
             return true;
         }
-        // NINE AND THE STICKS: a conversation has no pages and no sub-tabs;
-        // the bumpers and triggers are swallowed here rather than reaching
-        // CAST, SWING and GUARD through pressed() and putting the counter
-        // down with a spell or a punch. The forge and the haggle below take
-        // their own keys first and inherit this for the rest.
-        if (tab != 0 || page != 0) {
-            return true;
-        }
         if (session.forging()) {
             // The workbench takes the keyboard the way the counter does. Up and
             // down walk the five fields, left and right change the one under the
@@ -2366,6 +2379,9 @@ void print_usage() {
             return true;  // nothing else reaches the world through a workbench
         }
         if (session.haggling()) {
+            if (tab != 0 || page != 0) {
+                return true;
+            }
             const int stride = g_video_shift_held ? 5 : 1;
             if (leftward || downward) {
                 session.adjustOffer(-stride);
@@ -2396,27 +2412,7 @@ void print_usage() {
             }
             return declined();
         }
-        if (up) {
-            session.moveTopicCursor(-1);
-            return true;
-        }
-        if (downward) {
-            session.moveTopicCursor(1);
-            return true;
-        }
-        if (numbered) {
-            // The number printed BESIDE the topic, which is a slot on the
-            // visible page and not an index into the whole list. On page two, 1
-            // is the tenth topic.
-            session.chooseVisibleTopic(slot);
-            return true;
-        }
-        if (pageKey) {
-            session.nextTopicPage();
-            return true;
-        }
-        if (confirm) {
-            session.interact();
+        if (session.routeTalkingKey(key)) {
             return true;
         }
         return declined();
@@ -3098,6 +3094,8 @@ constexpr ScanRow kScanTable[] = {
     {render::Key::RightBracket, SDL_SCANCODE_RIGHTBRACKET},
     {render::Key::Backslash, SDL_SCANCODE_BACKSLASH},
     {render::Key::Grave, SDL_SCANCODE_GRAVE},
+    {render::Key::PageUp, SDL_SCANCODE_PAGEUP},
+    {render::Key::PageDown, SDL_SCANCODE_PAGEDOWN},
 };
 
 struct PadRow {

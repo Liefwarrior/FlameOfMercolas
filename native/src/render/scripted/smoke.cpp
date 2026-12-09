@@ -318,6 +318,9 @@ int scriptedStartHour(const SmokeRunConfig& config) noexcept {
         }
         return 19;
     }
+    if (config.dialoguePage) {
+        return 20;
+    }
     // THE RUNG PLATE. Each track's shortest path is one of the smoke's own
     // lines' beats, so each borrows that line's hour -- see runRungLine.
     if (!config.rung.empty()) {
@@ -469,6 +472,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     if (config.spell) {
         // Hold passer-by street barks off --spell frames so they never stack
         // over the spell alert bar (same showcase polish as --gear).
+        started.holdVoiceBand = true;
+    }
+    if (config.dialoguePage) {
         started.holdVoiceBand = true;
     }
     Session session(started);
@@ -894,6 +900,14 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                            (shop.sold ? 1 : 0)))));
         result.scriptedWanted += wanted;
         result.scriptedLanded += std::min(wanted, landed);
+    }
+
+    if (config.dialoguePage) {
+        result.dialoguePageResult = runDialoguePageLine(session, config.dialoguePageMode);
+        result.talking = session.talking();
+        const DialoguePageResult& dp = result.dialoguePageResult;
+        result.scriptedWanted += 1;
+        result.scriptedLanded += (dp.modeValid && dp.ok) ? 1 : 0;
     }
 
     if (config.spell) {
@@ -1627,7 +1641,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // --no-settle still means the opening bump).
         // PHASE 9 ROUND 3: a gear frame that ends on a blow is shot on it
         // (gGearShutterNow), not four seconds of the fight later.
-        const bool onTheBlow = (config.gear && gGearShutterNow) || config.spell;
+        const bool onTheBlow = (config.gear && gGearShutterNow) || config.spell ||
+                               config.dialoguePage;
         const int steps = config.settleSteps >= 0 ? config.settleSteps
                           : onTheBlow             ? 0
                                                   : (config.settle ? kCaptureRestSteps : 0);
@@ -1773,6 +1788,25 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << " hit=" << (sp.boltHit ? "yes" : "no")
                 << " calm=" << (sp.calmCleared ? "yes" : "no")
                 << " frenzy=" << (sp.frenzyBrawled ? "yes" : "no");
+    }
+    if (config.dialoguePage) {
+        const DialoguePageResult& dp = result.dialoguePageResult;
+        summary << " | dialogue_page mode=" << dp.mode
+                << " ok=" << (dp.ok ? "yes" : "no")
+                << " speaker=\"" << dp.speaker << "\""
+                << " history=" << dp.historyCount
+                << " keywords=" << dp.keywordCount
+                << " kw_cursor=" << dp.keywordCursor
+                << " scroll=" << dp.scrollOffset;
+        if (dp.mode == "drive-kb" || dp.mode == "drive-pad") {
+            summary << " all_kw=" << (dp.allKeywordsReached ? "yes" : "no")
+                    << " enter_kw=" << (dp.enterAskedCursor ? "yes" : "no")
+                    << " digits=" << (dp.digitsWork ? "yes" : "no")
+                    << " new_shown=" << (dp.newMarkShown ? "yes" : "no")
+                    << " new_cleared=" << (dp.newMarkCleared ? "yes" : "no")
+                    << " scroll_both=" << (dp.scrollUpAndDown ? "yes" : "no");
+        }
+        summary << " reply=\"" << dp.replyLine << "\"";
     }
     if (config.radiant) {
         // RADIANT BUILD: which errand, whose word it is, and whether the
@@ -2188,6 +2222,9 @@ CaseWatchDrive recordCaseDrive(const SmokeRunConfig& config) {
     if (config.spell) {
         // Hold passer-by street barks off --spell frames so they never stack
         // over the spell alert bar (same showcase polish as --gear).
+        started.holdVoiceBand = true;
+    }
+    if (config.dialoguePage) {
         started.holdVoiceBand = true;
     }
     Session session(started);

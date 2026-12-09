@@ -2242,6 +2242,27 @@ public:
     void chooseVisibleTopic(int slot);
     /// Picks a topic by index into the whole list. Out of range does nothing.
     void chooseTopic(std::size_t index);
+    /// Phase 12b: inline keyword cursor (-1 = topic list focused, >= 0 = index
+    /// into the newest reply's keyword spans).
+    [[nodiscard]] int keywordCursor() const noexcept { return keywordCursor_; }
+    [[nodiscard]] int replyScroll() const noexcept { return replyScroll_; }
+    [[nodiscard]] const std::vector<DialogueHistoryEntry>& replyHistory() const noexcept {
+        return replyHistory_;
+    }
+    /// Steps the inline keyword cursor forward (+1) or backward (-1) with
+    /// wrap-around across the current reply's keywords.
+    void moveKeywordCursor(int delta);
+    /// Asks the currently focused inline keyword through chooseTopic (or
+    /// directly via DialogueDirector::askTopic if on a sub-menu level).
+    void askFocusedKeyword();
+    /// Scrolls the reply history up (+delta) or down (-delta) in visual rows,
+    /// clamped to [0, maxScroll] for the current viewport size.
+    void scrollReplyHistory(int delta);
+    /// Routes a keyboard or gamepad key while a normal conversation is open
+    /// (Tab/LT/RT/Left/Right for keywords, PageUp/PageDown/LB/RB for reply
+    /// history scroll, Up/Down/1-9/0 for topics, Enter/E/PadA to ask). Returns
+    /// true when consumed; false lets the client decline or handle Escape.
+    [[nodiscard]] bool routeTalkingKey(Key key);
     void closeConversation();
     /// Who in the WARD is being spoken to, or -1. The Gilded Gull's own
     /// fourteen are Tavern::talkingTo()'s business and never appear here.
@@ -2608,6 +2629,16 @@ private:
     /// Which page of a long topic list is showing. Pure UI state: the list
     /// itself is the simulation's and paging never reorders it.
     int topicPage_ = 0;
+    /// Phase 12b: render-only conversation page state (reply history, inline
+    /// keyword cursor, and scroll offset). All sim state lives in
+    /// sim::DialogueDirector.
+    std::vector<DialogueHistoryEntry> replyHistory_;
+    int replyScroll_ = 0;
+    int keywordCursor_ = -1;
+    void recordDialogueReply(const std::string& text,
+                             const std::vector<sim::KeywordSpan>& keywords);
+    void clearDialoguePageState() noexcept;
+    [[nodiscard]] int maxReplyScrollRows() const;
     int haggleOffer_ = 0;
     /// Which body in the WARD the open conversation is with, or -1 for none --
     /// which includes every conversation held inside the Gilded Gull, because
@@ -4262,6 +4293,12 @@ struct SmokeRunConfig {
     bool spell = false;
     std::string spellMode = "all";
 
+    /// PHASE 12b (--dialogue-page[=MODE]), VERIFICATION ONLY: drives a real
+    /// conversation through real verbs (`keywords`, `person-a`, `person-b`,
+    /// `deflection`, `scrolled`, `drive-kb`, `drive-pad`).
+    bool dialoguePage = false;
+    std::string dialoguePageMode = "keywords";
+
     /// THE TONE DIAL (2026-10-09), VERIFICATION ONLY: once a conversation is
     /// open (--street, --talk), press its TONE row until the register reads
     /// this ("polite", "normal", "blunt"), the way a player would. One beat.
@@ -4494,6 +4531,25 @@ struct SpellLineResult {
     bool frenzyBrawled = false;
 };
 
+/// PHASE 12b: what a --dialogue-page run did (printed in the summary line).
+struct DialoguePageResult {
+    std::string mode;
+    bool modeValid = true;
+    bool ok = false;
+    std::string speaker;
+    std::string replyLine;
+    int historyCount = 0;
+    int keywordCount = 0;
+    int keywordCursor = -1;
+    int scrollOffset = 0;
+    bool allKeywordsReached = false;
+    bool enterAskedCursor = false;
+    bool digitsWork = false;
+    bool newMarkShown = false;
+    bool newMarkCleared = false;
+    bool scrollUpAndDown = false;
+};
+
 /// TIME-AND-TENURE BUILD. What a `--petition` run actually did, so a case can
 /// assert the arc -- found somebody on the ground, opened, read, petitioned,
 /// and what the roll now says -- rather than reading pixels.
@@ -4676,6 +4732,8 @@ struct SmokeRunResult {
     ShopLineResult shopResult;
     /// PHASE 11: what a --spell run did.
     SpellLineResult spellResult;
+    /// PHASE 12b: what a --dialogue-page run did.
+    DialoguePageResult dialoguePageResult;
     /// DISTRICT PHASE D: what a --threshold run walked and whether the plate
     /// actually fired, printed in the summary for the identical reason. A
     /// screenshot of a plate that is not there looks exactly like a screenshot
@@ -4815,6 +4873,10 @@ StreetLineResult runStreetAssault(Session& session, const std::string& where);
 ShopLineResult runShopLine(Session& session, const std::string& end);
 /// PHASE 11. Plays the simple-spell line -- see SmokeRunConfig::spell.
 SpellLineResult runSpellLine(Session& session, const std::string& mode);
+
+/// PHASE 12b. Plays the conversation page capture/drive line -- see
+/// SmokeRunConfig::dialoguePage.
+DialoguePageResult runDialoguePageLine(Session& session, const std::string& mode);
 
 /// TIME-AND-TENURE BUILD. Plays the leasehold petition end to end -- see
 /// SmokeRunConfig::petition. Exposed for exactly runStreetLine's reason: the

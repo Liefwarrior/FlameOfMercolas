@@ -374,6 +374,7 @@ add_library(granadad-render STATIC
     src/render/scripted/rung.cpp
     src/render/scripted/shop.cpp
     src/render/scripted/spell.cpp
+    src/render/scripted/dialogue_page.cpp
     src/render/scripted/smoke.cpp
     src/render/scripted/street.cpp
     src/render/scripted/threshold_petition.cpp
@@ -857,6 +858,10 @@ if(GRANADAD_BUILD_TESTS)
         # {id|surface} markers, 5-tier precedence, LearnedTopics + TD v1 codec,
         # conditional LT12 hash fold, and content linter.
         tests/test_dialogue_topics.cpp
+        # PHASE 12b (OBLIVION-PLAN section 8.6 Layout): conversation page,
+        # widow-free keyword-safe wrap across every authored reply, inline
+        # keyword cursor, NEW mark lifecycle, and history scrolling.
+        tests/test_dialogue_page.cpp
         # #82 -- THE DISTRICT MAP. Daggerfall's own travel map, scaled to one
         # district: known ground, open leads (each with a bearing and a range
         # from where the player is standing) and who among the named will
