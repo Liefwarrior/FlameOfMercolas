@@ -864,7 +864,8 @@ void print_usage() {
         "                       a row other than its first one showing\n"
         "  --again              close the conversation and open it again\n"
         "  --save-dir=PATH      where the save slots live (default saves/ beside\n"
-        "                       the exe: autosave.granasav, slot1..slot3)\n"
+        "                       the exe: autosave.granasav, slot1..slot3,\n"
+        "                       autosave-older.granasav)\n"
         "  --no-title           a windowed start skips the title and opens on the\n"
         "                       character screen\n"
         "  --title              capture the title page (one save on disk, so\n"
@@ -2873,22 +2874,21 @@ bool session_pointer(render::Session& session, int frameWidth, int frameHeight, 
         // nothing rather than on the casebook page drawn under it.
         return true;
     }
-    if (session.savePageOpen()) {
-        // PHASE 14: the title and the SAVE / LOAD lists draw their rows
-        // through the conversation's bottom band, so its hit test is their
-        // mouse. Hover puts the cursor on a live row; a click on the row
-        // under the cursor is that row's ENTER (and on an armed slot, the
-        // second press the question asks for).
-        const render::DialogueViewState view = session.savePageView();
-        const render::DialogueTopicHit hit =
-            render::dialogueTopicAtPixel(view, frameWidth, frameHeight, px, py);
-        if (hit.index < 0) {
+    if (session.frontPageOpen()) {
+        // PHASE 14: the pause menu, the title and the SAVE / LOAD lists are
+        // front pages, and frontPageRowAt is the same layout the frame drew.
+        // Hover puts the cursor on a live row; a click on the row under the
+        // cursor is that row's ENTER (and on an armed row, the second press
+        // the question asks for).
+        const render::FrontPageState view = session.frontPageView();
+        const int row = render::frontPageRowAt(view, frameWidth, frameHeight, px, py);
+        if (row < 0) {
             return true;
         }
-        session.pointSavePageCursor(hit.index);
-        if (click && session.savePageView().cursor == hit.index) {
+        session.pointSavePageCursor(row);
+        if (click && session.frontPageView().cursor == row) {
             session.armCommitPulse();
-            session.chooseVisibleTopic(hit.slot);
+            session.chooseVisibleTopic(row);
         }
         return true;
     }
@@ -4914,10 +4914,15 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // PHASE 14: THE SAVE FOLDER AND THE WALL CLOCK, a plain interactive
     // run's only -- the demo, the case watch and a scripted pad drive never
     // write a save. Then the title, if this window is it.
+    // THE FOLDER IS BESIDE THE EXE, worked out off the exe's own path (the
+    // same lookup the content directory uses), never the working directory
+    // -- a shortcut that starts the game from somewhere else still finds the
+    // saves. --save-dir= overrides it.
     if (savesAllowed) {
-        session.setSaveContext(
-            options.saveDir.empty() ? render::defaultSaveDir() : options.saveDir,
-            [] { return wallClockSeconds(); });
+        session.setSaveContext(options.saveDir.empty()
+                                   ? render::defaultSaveDir(granadad::content::executableDir())
+                                   : options.saveDir,
+                               [] { return wallClockSeconds(); });
     }
     if (titleRun) {
         session.openTitle(handoff.titleNote);
