@@ -1252,3 +1252,12 @@ COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED, 23,419 bytes)
 - Checked on Linux/GCC 15 against main's own `granadad-twin-gate` built from `0e6421d3` on the
   same machine: population `0x499B2D62A49840B5` / 23,419 bytes on both; tavern and radiant
   byte-identical to main's binary on both. The two-toolchain gate stamp is the orchestrator's.
+- Two more save-load runs in ctest, both baselines' own workloads: `--population
+  --population-hour 16 --ticks 7200 --save-at 3600` (reads `0x499B2D62A49840B5` through the
+  save, same as straight) and `--tavern --ward --ticks 18600 --save-at 17940` (a 23:59 save, the
+  day rolling after the load).
+- The fingerprint (`world_hash_report`) is version 2: it gains a save-load block -- `--tavern
+  --ward --population --population-hour 1 --ticks 2400 --save-at 2000`, the save's byte count and
+  CRC32C, whether it loaded, and the loaded run's world and combined hashes. Its earlier lines
+  are unchanged; only the version line and the new block differ, so a v1 fingerprint diffed
+  against a v2 one shows exactly that.
