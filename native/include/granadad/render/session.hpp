@@ -27,6 +27,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "granadad/content/world.hpp"
@@ -261,6 +263,29 @@ struct WatchOp {
 /// waits on either.
 inline constexpr std::int32_t kTakenOfficerSteps = 150;
 inline constexpr std::int32_t kTakenPlateSteps = 105;
+
+/// PHASE 13: what a row in a journal entry's bottom list does when picked.
+/// Append-only.
+enum class JournalRowKind : std::uint8_t {
+    /// The speaker is in talk reach: opens their conversation through the
+    /// same interact() the E key presses.
+    Talk = 0,
+    /// They are not: the row names where they were last met and picking it
+    /// opens the ward map on that place.
+    Map = 1,
+    /// A lead entry's way into the casebook page, the lead under the cursor.
+    Casebook = 2,
+    /// Another entry, by kind and key.
+    Link = 3,
+};
+
+struct JournalEntryRow {
+    JournalRowKind kind = JournalRowKind::Link;
+    sim::JournalEntryKind target = sim::JournalEntryKind::Topic;
+    std::string key;
+    std::string label;
+    bool isNew = false;
+};
 
 /// A loaded, standing, drawable session.
 class Session {
@@ -2440,6 +2465,114 @@ public:
     [[nodiscard]] DialogueViewState lettersPanelView() const;
     [[nodiscard]] DialogueViewState journalPanelView() const;
 
+    // --- PHASE 13: THE JOURNAL INDEX -----------------------------------------
+    //
+    // A page over the casebook page (the Journal tile), reached from it with
+    // I (pad Y), or straight into a search with `/`. ESC (pad B) steps back:
+    // entry to entry, entry to the list, list to the casebook. Drawn on the
+    // conversation surface (drawDialogue), so the middle of the frame stays
+    // empty by construction. ALL OF IT IS PURE RENDER STATE: the index is
+    // rebuilt from the sim's own LearnedTopics, JournalLog, TopicCatalog and
+    // casebook on every read, and nothing here writes the simulation except
+    // the TALK row, which presses the same interact() the E key does.
+
+    /// The index, built fresh from the sim's state.
+    [[nodiscard]] sim::JournalIndex journalIndex() const;
+    /// True while the index page (list or entry) is what the Menu draws.
+    [[nodiscard]] bool journalIndexOpen() const noexcept {
+        return journalOpen_ && casebookPageOpen();
+    }
+    /// True while an entry, rather than the list, is open.
+    [[nodiscard]] bool journalEntryOpen() const noexcept {
+        return journalIndexOpen() && journalEntryOpen_;
+    }
+    /// Opens the index over the casebook page (opening the Menu on the
+    /// Journal first if it was closed). Resets filter, search and cursor.
+    void openJournalIndex();
+    /// Back to the casebook page.
+    void closeJournalIndex();
+    [[nodiscard]] sim::JournalFilter journalFilter() const noexcept { return journalFilter_; }
+    /// TAB / LT RT / arrows: the next or previous filter tab. Wraps.
+    void cycleJournalFilter(int delta);
+    /// The search text, folded upper-case.
+    [[nodiscard]] const std::string& journalSearch() const noexcept { return journalSearch_; }
+    /// True while typed letters go into the search line.
+    [[nodiscard]] bool journalTyping() const noexcept { return journalTyping_; }
+    /// `/`: opens the search line (keeps what was typed).
+    void beginJournalSearch();
+    /// A typed glyph. Letters, digits, space, hyphen and apostrophe only.
+    void typeJournalSearch(char c);
+    void eraseJournalSearch();
+    /// ENTER keeps the filter and stops typing; ESC clears it as well.
+    void endJournalSearch(bool keep);
+    /// The list rows on screen: indices into journalIndex().entries().
+    [[nodiscard]] std::vector<int> journalVisible() const;
+    [[nodiscard]] int journalCursor() const noexcept { return journalCursor_; }
+    [[nodiscard]] int journalPage() const noexcept { return journalPage_; }
+    /// UP/DOWN on whichever list is showing. Wraps, and the page follows.
+    void moveJournalCursor(int delta);
+    /// LB RB / [ ] / 0: the next or previous page of nine.
+    void pageJournal(int delta);
+    /// A printed digit: the row on the current page. Picks it (ENTER).
+    void chooseVisibleJournalRow(int slot);
+    /// Opens an entry by kind and key, remembering where it came from so
+    /// ESC can step back. False when the index has no such entry.
+    bool openJournalEntry(sim::JournalEntryKind kind, std::string_view key);
+    [[nodiscard]] sim::JournalEntryKind journalEntryKind() const noexcept {
+        return journalEntryKind_;
+    }
+    [[nodiscard]] const std::string& journalEntryKey() const noexcept { return journalEntryKey_; }
+    /// The open entry's bottom list: the TALK / MAP / CASEBOOK row first
+    /// when there is one, then every link and backlink.
+    [[nodiscard]] std::vector<JournalEntryRow> journalEntryRows() const;
+    /// ENTER on the list opens the entry; ENTER on an entry does the row.
+    void commitJournalRow();
+    /// ESC: entry to the one before it, the first entry to the list, the
+    /// list to the casebook page.
+    void journalBack();
+    /// Whether the open conversation path would reach this speaker id from
+    /// where the body stands right now -- the Gull's nearest-in-reach rule,
+    /// or the street's two tiles on the same floor.
+    [[nodiscard]] bool journalSpeakerInReach(std::int32_t actorId) const;
+    /// THE LINK BACK. In reach: turns to them and presses interact(), and
+    /// is true when their conversation is what opened. Out of reach: opens
+    /// the ward map on where they were last met, true when the map knows
+    /// the place. Either way the journal is put down.
+    /// `name` words the map's LAST MET banner when they are out of reach.
+    bool journalTalkBack(std::int32_t actorId, std::int32_t siteX, std::int32_t siteY,
+                         std::string_view name = {});
+    /// The ward map, opened with its cursor on a named place (mapPlaces()
+    /// index) -- showLeadOnMap's own handoff, for anything with a place.
+    bool showPlaceOnMap(int place);
+    /// What the page draws: drawDialogue's state, top band and bottom list.
+    [[nodiscard]] DialogueViewState journalIndexView() const;
+    /// Every key the index page takes, keyboard and pad. True when used;
+    /// false lets the client's page grammar decide. Also opens the index
+    /// from the casebook page (I, pad Y, `/`).
+    [[nodiscard]] bool routeJournalKey(Key key);
+    /// The entry's detail pane, scrolled DOWN from its first line by this
+    /// many wrapped rows (`[` `]`, PAGE UP/DOWN, pad LB RB).
+    [[nodiscard]] int journalDetailScroll() const noexcept { return journalDetailScroll_; }
+    /// How far an open entry can turn at this window size: the last page of
+    /// the side column (or, too narrow for one, the last row of the top
+    /// band); 0 when the whole entry fits.
+    [[nodiscard]] int journalDetailMaxScroll() const;
+    void scrollJournalDetail(int delta);
+    /// Pad Y on the list: the cursor to the first entry under the next
+    /// initial letter, wrapping -- the pad's search, since it has no keys.
+    void jumpJournalLetter();
+    /// The letter pad Y would jump the list to right now ('M'), or 0 when
+    /// there's nowhere to go -- what the pad's foot names on its Y key.
+    [[nodiscard]] char journalNextLetter() const;
+    /// The ward map's header banner after an out-of-reach link back --
+    /// "FATHER MAELL -- LAST MET: THE GILDED GULL" -- while the map still
+    /// has that place selected on its overview. Empty otherwise.
+    [[nodiscard]] std::string journalMapBanner() const;
+    /// The case clock (start hour plus everything since, caseNowSeconds) as
+    /// the talk paths stamp it: every ask in the journal log and every
+    /// learnedTurn in LearnedTopics. So "DAY 1 20:00" means 20:00.
+    [[nodiscard]] std::int32_t talkTurn() const noexcept;
+
 private:
     /// TASK #82. Every letter whose `lead` (sim::Letter::lead, a
     /// casebook.json lead id) has actually been investigated -- Cold or
@@ -2640,6 +2773,32 @@ private:
     void clearDialoguePageState() noexcept;
     [[nodiscard]] int maxReplyScrollRows() const;
     int haggleOffer_ = 0;
+    /// PHASE 13: the journal index page. Render state only; see
+    /// journalIndexOpen().
+    bool journalOpen_ = false;
+    bool journalEntryOpen_ = false;
+    bool journalTyping_ = false;
+    sim::JournalFilter journalFilter_ = sim::JournalFilter::All;
+    std::string journalSearch_;
+    int journalCursor_ = 0;
+    int journalPage_ = 0;
+    sim::JournalEntryKind journalEntryKind_ = sim::JournalEntryKind::Topic;
+    std::string journalEntryKey_;
+    int journalRowCursor_ = 0;
+    int journalRowPage_ = 0;
+    /// Where ESC goes back to, entry by entry.
+    std::vector<std::pair<sim::JournalEntryKind, std::string>> journalTrail_;
+    int journalDetailScroll_ = 0;
+    /// The out-of-reach link back's banner and the place it names; cleared
+    /// the step the map is shut (step()).
+    std::string journalMapBanner_;
+    int journalMapBannerPlace_ = -1;
+    /// The entry's detail pane, line by line, as the page draws it.
+    [[nodiscard]] std::vector<DialogueHistoryEntry> journalDetailLines() const;
+    void resetJournalPage() noexcept;
+    /// The list cursor clamped onto what is visible after a filter or a
+    /// search changed it.
+    void settleJournalCursor();
     /// Which body in the WARD the open conversation is with, or -1 for none --
     /// which includes every conversation held inside the Gilded Gull, because
     /// the taproom keeps its own. NOT simulation state and deliberately not
@@ -4299,6 +4458,16 @@ struct SmokeRunConfig {
     bool dialoguePage = false;
     std::string dialoguePageMode = "keywords";
 
+    /// PHASE 13 (--journal-index, --journal-entry=KEY, --journal-search=TEXT,
+    /// --journal-talk=KEY), VERIFICATION ONLY: builds the journal index from
+    /// a scripted conversation (Maell and Venn asked about the Bloodletter,
+    /// Venn turning down black ichor) and then drives the index page through
+    /// Session::routeJournalKey. `journalMode` is index, entry, search, talk
+    /// or away; `journalArg` the entry key / title or the search text.
+    bool journal = false;
+    std::string journalMode = "index";
+    std::string journalArg;
+
     /// THE TONE DIAL (2026-10-09), VERIFICATION ONLY: once a conversation is
     /// open (--street, --talk), press its TONE row until the register reads
     /// this ("polite", "normal", "blunt"), the way a player would. One beat.
@@ -4550,6 +4719,34 @@ struct DialoguePageResult {
     bool scrollUpAndDown = false;
 };
 
+/// PHASE 13: what a --journal-* run did (printed in the summary line).
+struct JournalLineResult {
+    std::string mode;
+    std::string arg;
+    bool modeValid = true;
+    bool ok = false;
+    /// Which beats fell short, space-separated ("venn-refusal", "no-entry").
+    std::string note;
+    int asks = 0;
+    int entries = 0;
+    int visible = 0;
+    std::string filter;
+    std::string search;
+    std::string entryTitle;
+    int refused = 0;
+    int links = 0;
+    int rows = 0;
+    std::string firstRow;
+    /// talk / away mode: "talking" (their page opened), "map" (the ward map opened
+    /// on where they were met) or "none".
+    std::string talk;
+    std::string speaker;
+    /// talk / away mode, when the map opened: its LAST MET banner.
+    std::string banner;
+    /// book mode: the key the casebook's foot offers for the INDEX ("I").
+    std::string indexKey;
+};
+
 /// TIME-AND-TENURE BUILD. What a `--petition` run actually did, so a case can
 /// assert the arc -- found somebody on the ground, opened, read, petitioned,
 /// and what the roll now says -- rather than reading pixels.
@@ -4734,6 +4931,8 @@ struct SmokeRunResult {
     SpellLineResult spellResult;
     /// PHASE 12b: what a --dialogue-page run did.
     DialoguePageResult dialoguePageResult;
+    /// PHASE 13: what a --journal-* run did.
+    JournalLineResult journalResult;
     /// DISTRICT PHASE D: what a --threshold run walked and whether the plate
     /// actually fired, printed in the summary for the identical reason. A
     /// screenshot of a plate that is not there looks exactly like a screenshot
@@ -4877,6 +5076,11 @@ SpellLineResult runSpellLine(Session& session, const std::string& mode);
 /// PHASE 12b. Plays the conversation page capture/drive line -- see
 /// SmokeRunConfig::dialoguePage.
 DialoguePageResult runDialoguePageLine(Session& session, const std::string& mode);
+
+/// PHASE 13. Plays the journal index capture line -- see
+/// SmokeRunConfig::journal.
+JournalLineResult runJournalLine(Session& session, const std::string& mode,
+                                 const std::string& arg);
 
 /// TIME-AND-TENURE BUILD. Plays the leasehold petition end to end -- see
 /// SmokeRunConfig::petition. Exposed for exactly runStreetLine's reason: the

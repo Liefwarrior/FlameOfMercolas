@@ -33,6 +33,10 @@ std::int64_t Session::caseNowSeconds() const noexcept {
     return static_cast<std::int64_t>(config_.timeOfDay) + elapsedSeconds_;
 }
 
+std::int32_t Session::talkTurn() const noexcept {
+    return static_cast<std::int32_t>(caseNowSeconds());
+}
+
 int Session::leadInLookReach() const {
     // THE SAME WALK examine() MAKES, WITH THE HANDS KEPT STILL. See this
     // method's own header in session.hpp on why it cannot simply call look().
@@ -1139,6 +1143,13 @@ CasebookPageState Session::casebookPageState() const {
     // already says so under LEAD.
     page.navPageKeys = std::string(promptPageKeys(promptDevice_));
     page.navTabKeys = std::string(promptTabKeys(promptDevice_));
+    // PHASE 13: the index's way in, said on the foot once somebody has told
+    // the player something (an empty log draws the band it always drew).
+    if (!tavern_->dialogue().journalLog().empty()) {
+        page.indexKey = promptDevice_ == InputDevice::Pad
+                            ? std::string(promptKeyName(Key::PadNorth))
+                            : std::string("I");
+    }
     page.lookKey = std::string(promptLabel(controls_, Action::Interact, promptDevice_));
     // The page grammar's confirm, in the live hand's vocabulary -- "ENTER" /
     // "A" -- for the commit verb and the nav band's GO TO IT. The last two

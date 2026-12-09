@@ -304,6 +304,32 @@ struct DialogueViewState {
     /// Parallel to `topics`: true when the topic is newly learned and has not
     /// been seen yet (renders a dim "NEW" mark after the topic label).
     std::vector<bool> topicIsNew;
+
+    // --- Phase 13: the journal index page ------------------------------------
+    //
+    // ALL THREE DEFAULT TO "NOT THERE", so every page that never heard of
+    // them draws byte-identical frames.
+
+    /// When true `replyScroll` counts rows DOWN FROM THE TOP of the history
+    /// instead of up from the bottom: a journal entry is read from its first
+    /// line, not from its newest. The ^ v marks are the same ones.
+    bool replyAnchorTop = false;
+    /// The bottom band's subject line (the text set into its top rule) when
+    /// the page has something to say there -- the index's filter, its count
+    /// and its search line. Empty keeps the band's own header.
+    std::string bandSubject;
+    /// A key-cap foot row under the list, the casebook nav band's own style:
+    /// the key in key ink, the verb beside it. Empty draws no foot and the
+    /// list keeps every row it had.
+    std::vector<PanelOption> footKeys;
+    /// A reading column down the left edge, beside the centre and clear of
+    /// it, for a page the top band is too short to hold: an open journal
+    /// entry, every ask behind it. Read from the top, a page at a time;
+    /// `sidePage` is the page shown, and the column's last row reads "1/3"
+    /// with the same ^ v marks the history uses when there's more than one.
+    /// Empty draws no column.
+    std::vector<DialogueHistoryEntry> sideColumn;
+    int sidePage = 0;
 };
 
 /// The topic grid, AS IT WAS AUTHORED AND AS IT IS NO LONGER DRAWN.
@@ -367,6 +393,31 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state);
 [[nodiscard]] std::vector<WrappedDialogueLine> wrapDialogueHistory(
     const std::vector<DialogueHistoryEntry>& history,
     std::size_t columns);
+
+/// The left reading column's place at this window size: the gutter left of
+/// hudCentreRect, between its top and bottom edges, so it can't touch the
+/// centre or either band. `usable` is false where it would be too narrow
+/// to read (the caller puts the page back in the top band then).
+struct SideColumnGeometry {
+    PanelRect bounds{};
+    int textCells = 0;
+    /// Text rows on a page, the marker row under them not counted.
+    int textRows = 0;
+    bool usable = false;
+};
+[[nodiscard]] SideColumnGeometry dialogueSideColumn(int width, int height) noexcept;
+
+/// Where each page of `lines` starts in a column `rows` tall. A page never
+/// opens on a blank spacing row and never ends on a paragraph's first line
+/// left alone (that line goes over with the rest of its paragraph), so a
+/// page turn always lands on whole thoughts.
+[[nodiscard]] std::vector<int> sideColumnPageStarts(const std::vector<WrappedDialogueLine>& lines,
+                                                    int rows);
+
+/// How many pages `column` takes in the side column at this window size;
+/// 0 when the column isn't usable there.
+[[nodiscard]] int dialogueSideColumnPages(const std::vector<DialogueHistoryEntry>& column,
+                                          int width, int height);
 
 /// Breaks a line at spaces to fit `columns` characters. Never splits a word
 /// unless the word alone is longer than the column.

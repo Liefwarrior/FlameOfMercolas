@@ -22,6 +22,8 @@
 #include <cctype>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/framebuffer.hpp"
@@ -766,6 +768,106 @@ TEST_CASE("phase 12b: dialogue page with keywords, cursor, NEW marks, and scroll
                 CAPTURE(kwCursor);
                 CAPTURE(scroll);
                 CHECK(centreDirty == 0);
+            }
+        }
+    }
+}
+
+TEST_CASE("phase 13: the journal index, an entry and a search keep the centre clear") {
+    // The index is drawn on the conversation surface, so it has to keep the
+    // conversation's rule: two bands, the middle of the frame the street's.
+    // The views are the Session's own, built from a scripted conversation.
+    SessionConfig cfg;
+    cfg.contentDir = granadad::content::contentDir();
+    cfg.timeOfDay = 20 * 3600;
+    Session session(cfg);
+    sim::DialogueDirector& talk = session.tavern().dialogue();
+    (void)talk.learnFromLead("mission-backroom", 1);
+    (void)talk.learnFromLead("mission-flagstones", 1);
+    sim::Speaker maell;
+    maell.actorId = 10;
+    maell.name = "Father Maell";
+    maell.notableId = "maell";
+    maell.family = sim::JobFamily::Clergy;
+    maell.factionId = "temple";
+    REQUIRE(talk.open(maell, 20 * 3600));
+    (void)talk.askTopic("the-bloodletter", 5);
+    (void)talk.askTopic("black-ichor", 6);
+    talk.close();
+    sim::Speaker venn;
+    venn.actorId = 11;
+    venn.name = "Master Venn";
+    venn.family = sim::JobFamily::Trade;
+    venn.factionId = "merchants";
+    REQUIRE(talk.open(venn, 20 * 3600));
+    (void)talk.askTopic("the-bloodletter", 7);
+    (void)talk.askTopic("black-ichor", 8);
+    talk.close();
+
+    session.toggleCasebook();
+    REQUIRE(session.routeJournalKey(Key::I));
+    REQUIRE(session.journalIndexOpen());
+
+    std::vector<std::pair<std::string, DialogueViewState>> views;
+    for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
+        session.noteInputDevice(dev);
+        views.emplace_back("index", session.journalIndexView());
+        REQUIRE(session.openJournalEntry(sim::JournalEntryKind::Person, "@10"));
+        views.emplace_back("person", session.journalIndexView());
+        REQUIRE(session.openJournalEntry(sim::JournalEntryKind::Topic, "the-bloodletter"));
+        views.emplace_back("topic", session.journalIndexView());
+        (void)session.routeJournalKey(Key::RightBracket);  // the detail pane, scrolled
+        views.emplace_back("topic-scrolled", session.journalIndexView());
+        REQUIRE(session.routeJournalKey(Key::Escape));
+        REQUIRE(session.routeJournalKey(Key::Escape));
+        REQUIRE_FALSE(session.journalEntryOpen());
+    }
+    session.noteInputDevice(InputDevice::KeyboardMouse);
+    REQUIRE(session.routeJournalKey(Key::Slash));
+    for (const Key k : {Key::T, Key::H, Key::E}) {
+        REQUIRE(session.routeJournalKey(k));
+    }
+    views.emplace_back("search", session.journalIndexView());
+    REQUIRE(session.routeJournalKey(Key::Z));
+    views.emplace_back("search-empty", session.journalIndexView());
+
+    for (const auto& [w, h] : {std::pair{640, 360}, std::pair{1280, 720}, std::pair{1920, 1080}}) {
+        const CentreRect centre = hudCentreRect(w, h);
+        const Rgb ground{0.16F, 0.14F, 0.12F};
+        for (const auto& [name, view] : views) {
+            Framebuffer clean(w, h);
+            clean.clear(ground);
+            Framebuffer drawn(w, h);
+            drawn.clear(ground);
+            DialogueViewState settled = view;
+            settled.openAmount = 1.0F;
+            drawDialogue(drawn, settled);
+            int centreDirty = 0;
+            for (int y = centre.y0; y < centre.y1; ++y) {
+                for (int x = centre.x0; x < centre.x1; ++x) {
+                    const std::size_t off = drawn.index(x, y);
+                    if (drawn.pixels()[off] != clean.pixels()[off]) {
+                        ++centreDirty;
+                    }
+                }
+            }
+            CAPTURE(w);
+            CAPTURE(h);
+            CAPTURE(name);
+            CHECK(centreDirty == 0);
+            // An open entry's asks are drawn: down the left gutter, beside
+            // the centre, where the frame had nothing.
+            if (!view.sideColumn.empty()) {
+                int gutterDrawn = 0;
+                for (int y = centre.y0; y < centre.y1; ++y) {
+                    for (int x = 0; x < centre.x0; ++x) {
+                        const std::size_t off = drawn.index(x, y);
+                        if (drawn.pixels()[off] != clean.pixels()[off]) {
+                            ++gutterDrawn;
+                        }
+                    }
+                }
+                CHECK(gutterDrawn > 0);
             }
         }
     }

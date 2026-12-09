@@ -2927,7 +2927,7 @@ bool Tavern::talkTo() {
         return false;
     }
     dialogue_.setPlayerCoin(playerCoin_);
-    dialogue_.setElapsedSeconds(static_cast<std::int32_t>(elapsed_));
+    dialogue_.setElapsedSeconds(static_cast<std::int32_t>(talkClock_ >= 0 ? talkClock_ : elapsed_));
     if (!dialogue_.open(speakerFor(*actor), timeOfDay_)) {
         talkingToId_ = -1;
         return false;
@@ -4676,7 +4676,7 @@ Tavern::StealResult Tavern::handleBale() {
 
 Reply Tavern::chooseTopic(std::size_t index) {
     dialogue_.setPlayerCoin(playerCoin_);
-    dialogue_.setElapsedSeconds(static_cast<std::int32_t>(elapsed_));
+    dialogue_.setElapsedSeconds(static_cast<std::int32_t>(talkClock_ >= 0 ? talkClock_ : elapsed_));
     Reply reply = dialogue_.choose(index);
     applyReply(reply);
     return reply;
@@ -5952,6 +5952,14 @@ std::vector<std::uint8_t> Tavern::encodeDialogueTopics() const {
 bool Tavern::decodeDialogueTopics(const std::uint8_t* data, std::size_t size) {
     return LearnedTopics::decode(data, size, dialogue_.learnedTopics(),
                                  &dialogue_.topicCatalog());
+}
+
+std::vector<std::uint8_t> Tavern::encodeJournalLog() const {
+    return dialogue_.journalLog().encode();
+}
+
+bool Tavern::decodeJournalLog(const std::uint8_t* data, std::size_t size) {
+    return JournalLog::decode(data, size, dialogue_.journalLog(), &dialogue_.topicCatalog());
 }
 
 // ---------------------------------------------------------------------------

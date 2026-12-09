@@ -412,6 +412,10 @@ DistrictMapState Session::districtMapState() const {
     plan.band = body_->band();
     plan.yawBam = body_->yaw();
     plan.title = placeLabel();
+    // PHASE 13: an out-of-reach link back says whose place this is, in the
+    // header row the page already gives a warning, while that place is
+    // still the one selected on the overview.
+    plan.alert = journalMapBanner();
     plan.openAmount = districtMapAnim_.value();
     plan.selected = districtMapSelected_;
     plan.zoom = districtMapZoom_;

@@ -475,6 +475,12 @@ void Session::step(const sim::MoveInput& input) {
     // signals (a device change, a press the page did not recognize), they
     // hold kTutorHoldSteps and ease back down to bare keycaps. Advanced
     // here, once a step, the family's own rule.
+    // PHASE 13: the LAST MET banner lives exactly as long as the map it
+    // was raised on.
+    if (!districtMapOpen_ && !journalMapBanner_.empty()) {
+        journalMapBanner_.clear();
+        journalMapBannerPlace_ = -1;
+    }
     {
         const bool mapUp = districtMapOpen_;
         const bool bookUp = casebookPageOpen();

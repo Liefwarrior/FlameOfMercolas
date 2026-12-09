@@ -221,6 +221,10 @@ inline constexpr int kLeadPageRows = 8;
     if (!state.navPageKeys.empty()) {
         out.push_back(PanelOption{state.navPageKeys, "NOTES", "", accent, InkRole::Dim, false});
     }
+    // PHASE 13: the index over this page, when there is one to open.
+    if (!state.indexKey.empty()) {
+        out.push_back(PanelOption{state.indexKey, "INDEX", "", accent, InkRole::Dim, false});
+    }
     out.push_back(PanelOption{state.closeKey.empty() ? std::string("J") : state.closeKey, "CLOSE",
                               "", accent, InkRole::Dim, false});
     return out;

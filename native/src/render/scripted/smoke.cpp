@@ -318,7 +318,7 @@ int scriptedStartHour(const SmokeRunConfig& config) noexcept {
         }
         return 19;
     }
-    if (config.dialoguePage) {
+    if (config.dialoguePage || config.journal) {
         return 20;
     }
     // THE RUNG PLATE. Each track's shortest path is one of the smoke's own
@@ -474,7 +474,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // over the spell alert bar (same showcase polish as --gear).
         started.holdVoiceBand = true;
     }
-    if (config.dialoguePage) {
+    if (config.dialoguePage || config.journal) {
         started.holdVoiceBand = true;
     }
     Session session(started);
@@ -908,6 +908,14 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         const DialoguePageResult& dp = result.dialoguePageResult;
         result.scriptedWanted += 1;
         result.scriptedLanded += (dp.modeValid && dp.ok) ? 1 : 0;
+    }
+
+    if (config.journal) {
+        result.journalResult = runJournalLine(session, config.journalMode, config.journalArg);
+        result.talking = session.talking();
+        const JournalLineResult& jr = result.journalResult;
+        result.scriptedWanted += 1;
+        result.scriptedLanded += (jr.modeValid && jr.ok) ? 1 : 0;
     }
 
     if (config.spell) {
@@ -1642,7 +1650,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // PHASE 9 ROUND 3: a gear frame that ends on a blow is shot on it
         // (gGearShutterNow), not four seconds of the fight later.
         const bool onTheBlow = (config.gear && gGearShutterNow) || config.spell ||
-                               config.dialoguePage;
+                               config.dialoguePage || config.journal;
         const int steps = config.settleSteps >= 0 ? config.settleSteps
                           : onTheBlow             ? 0
                                                   : (config.settle ? kCaptureRestSteps : 0);
@@ -1807,6 +1815,28 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                     << " scroll_both=" << (dp.scrollUpAndDown ? "yes" : "no");
         }
         summary << " reply=\"" << dp.replyLine << "\"";
+    }
+    if (config.journal) {
+        const JournalLineResult& jr = result.journalResult;
+        summary << " | journal mode=" << jr.mode << " arg=\"" << jr.arg << "\""
+                << " ok=" << (jr.ok ? "yes" : "no") << " asks=" << jr.asks
+                << " entries=" << jr.entries << " visible=" << jr.visible
+                << " filter=" << jr.filter << " search=\"" << jr.search << "\"";
+        if (!jr.entryTitle.empty()) {
+            summary << " entry=\"" << jr.entryTitle << "\" links=" << jr.links
+                    << " refused=" << jr.refused << " rows=" << jr.rows << " first=\""
+                    << jr.firstRow << "\"";
+        }
+        if (jr.mode == "talk" || jr.mode == "away") {
+            summary << " talk=" << jr.talk << " speaker=\"" << jr.speaker << "\""
+                    << " banner=\"" << jr.banner << "\"";
+        }
+        if (jr.mode == "book") {
+            summary << " index_key=\"" << jr.indexKey << "\"";
+        }
+        if (!jr.note.empty()) {
+            summary << " short=" << jr.note;
+        }
     }
     if (config.radiant) {
         // RADIANT BUILD: which errand, whose word it is, and whether the
@@ -2224,7 +2254,7 @@ CaseWatchDrive recordCaseDrive(const SmokeRunConfig& config) {
         // over the spell alert bar (same showcase polish as --gear).
         started.holdVoiceBand = true;
     }
-    if (config.dialoguePage) {
+    if (config.dialoguePage || config.journal) {
         started.holdVoiceBand = true;
     }
     Session session(started);

@@ -1428,6 +1428,35 @@ void Session::drawFrame(Framebuffer& target) const {
     // the page -- it is routed into the page's own header band, which the
     // composition holds open regardless, so nothing under it moves when a
     // bouncer starts talking.
+    // PHASE 13: THE JOURNAL INDEX, over the casebook page. Drawn on the
+    // conversation surface, two bands and nothing between them, so the
+    // middle of the frame is the street's whatever the index holds. The HUD
+    // stands down the way it does under the book.
+    if (journalIndexOpen()) {
+        DialogueViewState view = journalIndexView();
+        if (warned) {
+            view.alert = tavern_->lastWarning();
+        }
+        hud.timeOfDaySeconds = -1;
+        hud.coin = -1;
+        hud.showCompass = false;
+        hud.placePlateFade = 0.0F;
+        hud.casePlateFade = 0.0F;
+        hud.showHealth = false;
+        hud.showAlert = false;
+        hud.voiceFade = 0.0F;
+        if (furniture) {
+            drawDialogue(target, view);
+            drawHud(target, hud);
+            dipTravelSeam(target, travelFadeAnim_.value());
+            composeDeathCeremony(target);
+            composeRopeCeremony(target);
+            composeTakenPlate(target);
+        }
+        panelTailTiles_ = false;
+        panelTailCourt_ = false;
+        return;
+    }
     if (casebookPageOpen()) {
         CasebookPageState page = casebookPageState();
         page.commitPulse = commitPulse_.value();  // contract (b), see the map pass

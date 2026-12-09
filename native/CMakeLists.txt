@@ -116,6 +116,7 @@ add_library(granadad-sim STATIC
     src/sim/barter.cpp
     src/sim/dialogue.cpp
     src/sim/dialogue_topics.cpp
+    src/sim/journal_index.cpp
     # Attribute/skill allocation mechanics -- attributes.cpp gives
     # content/raws/skills/skills.json's governingAttribute/aptitudeTier
     # columns (parsed by social.cpp's SkillTrack::load) an actual value a
@@ -352,6 +353,7 @@ add_library(granadad-render STATIC
     src/render/session_dialogue.cpp
     src/render/session_hud.cpp
     src/render/session_interact.cpp
+    src/render/session_journal.cpp
     src/render/session_map.cpp
     src/render/session_menus.cpp
     src/render/session_movement.cpp
@@ -375,6 +377,7 @@ add_library(granadad-render STATIC
     src/render/scripted/shop.cpp
     src/render/scripted/spell.cpp
     src/render/scripted/dialogue_page.cpp
+    src/render/scripted/journal.cpp
     src/render/scripted/smoke.cpp
     src/render/scripted/street.cpp
     src/render/scripted/threshold_petition.cpp
@@ -862,6 +865,15 @@ if(GRANADAD_BUILD_TESTS)
         # widow-free keyword-safe wrap across every authored reply, inline
         # keyword cursor, NEW mark lifecycle, and history scrolling.
         tests/test_dialogue_page.cpp
+        # PHASE 13 (OBLIVION-PLAN section 8.6): the journal log (answers kept
+        # word for word, refusals too, EL v1 codec, conditional EL13 fold)
+        # and the topic index built from a scripted conversation.
+        tests/test_journal_index.cpp
+        # PHASE 13: the journal index page over the casebook -- the link back
+        # (in reach: their page through interact(); out of reach: the ward
+        # map on where they were met), keyboard and pad routing, every row
+        # keyed on both.
+        tests/test_journal_page.cpp
         # #82 -- THE DISTRICT MAP. Daggerfall's own travel map, scaled to one
         # district: known ground, open leads (each with a bearing and a range
         # from where the player is standing) and who among the named will

@@ -489,6 +489,64 @@ std::vector<WrappedDialogueLine> wrapDialogueHistory(
     return out;
 }
 
+SideColumnGeometry dialogueSideColumn(int width, int height) noexcept {
+    SideColumnGeometry out;
+    const PanelMetric metric = panelMetric(width, height);
+    const CentreRect centre = hudCentreRect(width, height);
+    // A pixel of the metric shy of the centre, the bottom band's own margin.
+    const int cells = metric.cellsIn(centre.x0 - metric.scale);
+    const int rows = metric.rowsIn(centre.y1 - centre.y0);
+    out.bounds = PanelRect{0, centre.y0, metric.widthOf(cells), metric.heightOf(rows)};
+    out.textCells = cells - 2;
+    out.textRows = rows - 3;  // two edges and the marker row
+    // Twelve cells is about two words a line; under that a column is a list
+    // of syllables, not a page.
+    out.usable = out.textCells >= 12 && out.textRows >= 3;
+    return out;
+}
+
+std::vector<int> sideColumnPageStarts(const std::vector<WrappedDialogueLine>& lines, int rows) {
+    std::vector<int> starts;
+    const int total = static_cast<int>(lines.size());
+    const int perPage = std::max(1, rows);
+    const auto at = [&lines](int i) -> const WrappedDialogueLine& {
+        return lines[static_cast<std::size_t>(i)];
+    };
+    int from = 0;
+    while (from < total) {
+        while (from < total && at(from).blank) {
+            ++from;
+        }
+        if (from >= total) {
+            break;
+        }
+        starts.push_back(from);
+        int end = std::min(total, from + perPage);
+        // A paragraph's first line alone at the foot goes over with the rest.
+        if (end < total && end - 1 > from && !at(end - 1).blank && !at(end).blank &&
+            at(end).entryIndex == at(end - 1).entryIndex &&
+            (at(end - 2).blank || at(end - 2).entryIndex != at(end - 1).entryIndex)) {
+            --end;
+        }
+        from = end;
+    }
+    if (starts.empty()) {
+        starts.push_back(0);
+    }
+    return starts;
+}
+
+int dialogueSideColumnPages(const std::vector<DialogueHistoryEntry>& column, int width,
+                            int height) {
+    const SideColumnGeometry side = dialogueSideColumn(width, height);
+    if (!side.usable || column.empty()) {
+        return 0;
+    }
+    const std::vector<WrappedDialogueLine> lines =
+        wrapDialogueHistory(column, static_cast<std::size_t>(side.textCells));
+    return static_cast<int>(sideColumnPageStarts(lines, side.textRows).size());
+}
+
 std::string clipLabel(const std::string& label, std::size_t room) {
     if (room == 0) {
         return {};
@@ -571,6 +629,46 @@ std::vector<TopicRow> topicRowsFor(const std::vector<std::string>& topics, int p
 
 // WHAT THE TOPIC LIST WILL ACTUALLY DRAW, worked out with no framebuffer in
 // sight. See the header on the declaration for why it is public.
+namespace {
+
+/// Air between one KEY VERB pair and the next on the foot.
+constexpr int kFootGapCells = 4;
+
+/// THE FOOT, laid out the way the casebook's nav strip reads: the key in
+/// key ink, the verb beside it, air, the next pair. A grid put every key in
+/// a column as wide as the widest one (BACKSPACE), which left A-Z ten cells
+/// from TYPE and read as two separate words; pairs keep their own width.
+/// Rows break between pairs, never inside one. Indexes into `keys`, by row.
+[[nodiscard]] std::vector<std::vector<std::size_t>> footLinesFor(
+    const std::vector<PanelOption>& keys, int cells) {
+    std::vector<std::vector<std::size_t>> rows;
+    int used = 0;
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        const int wide = cellsOf(keys[i].key) + 1 + cellsOf(keys[i].label);
+        if (rows.empty() || (used > 0 && used + kFootGapCells + wide > cells)) {
+            rows.emplace_back();
+            used = 0;
+        }
+        used += (used > 0 ? kFootGapCells : 0) + wide;
+        rows.back().push_back(i);
+    }
+    return rows;
+}
+
+/// How many rows the key-cap foot takes in a band `cells` wide: one, or two
+/// when one will not hold it. Zero when there is no foot.
+[[nodiscard]] int footRowsFor(const DialogueViewState& state, const PanelMetric& metric,
+                              int cells) {
+    (void)metric;
+    if (state.footKeys.empty()) {
+        return 0;
+    }
+    const int rows = static_cast<int>(footLinesFor(state.footKeys, std::max(1, cells - 2)).size());
+    return std::clamp(rows, 1, 2);
+}
+
+}  // namespace
+
 TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int height) {
     TopicLayout layout;
     const PanelMetric metric = panelMetric(width, height);
@@ -579,7 +677,8 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
         return layout;
     }
     const int listCells = geometry.cells - 2;
-    const int listRowsAvail = geometry.rows - 2;
+    const int listRowsAvail =
+        geometry.rows - 2 - footRowsFor(state, metric, geometry.cells);
     OptionListStyle style = topicListStyle();
     const Rgb accent = state.attitude.empty() ? kTopicPicked : attitudeInk(state.attitude);
 
@@ -869,8 +968,13 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             const int total = static_cast<int>(historyLines.size());
             const int maxScroll = std::max(0, total - maxSpeechRows);
             const int scroll = std::clamp(state.replyScroll, 0, maxScroll);
-            histEnd = total - scroll;
-            histStart = std::max(0, histEnd - maxSpeechRows);
+            if (state.replyAnchorTop) {
+                histStart = scroll;
+                histEnd = std::min(total, histStart + maxSpeechRows);
+            } else {
+                histEnd = total - scroll;
+                histStart = std::max(0, histEnd - maxSpeechRows);
+            }
             hasHistoryAbove = histStart > 0;
             hasHistoryBelow = histEnd < total;
             shownSpeechRows = histEnd - histStart;
@@ -1078,6 +1182,66 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     }
 
     // =====================================================================
+    // the side column -- a page too long for the top band
+    // =====================================================================
+    //
+    // DOWN THE LEFT GUTTER, beside the centre and never in it: an open
+    // journal entry is a page you read, five or six asks deep, and two rows
+    // of the top band cut a corpse off mid-sentence. The column slides in
+    // from the left edge the way the bands slide in from theirs.
+    if (!state.sideColumn.empty()) {
+        const SideColumnGeometry side = dialogueSideColumn(target.width(), target.height());
+        if (side.usable) {
+            const std::vector<WrappedDialogueLine> lines =
+                wrapDialogueHistory(state.sideColumn, static_cast<std::size_t>(side.textCells));
+            const std::vector<int> starts = sideColumnPageStarts(lines, side.textRows);
+            const int pages = static_cast<int>(starts.size());
+            const int page = std::clamp(state.sidePage, 0, pages - 1);
+            const int first = starts[static_cast<std::size_t>(page)];
+            const int last = page + 1 < pages ? starts[static_cast<std::size_t>(page + 1)]
+                                              : static_cast<int>(lines.size());
+            const int leftOffset =
+                -static_cast<int>(static_cast<float>(side.bounds.w) * (1.0F - fade));
+            const PanelRect bounds{side.bounds.x + leftOffset, side.bounds.y, side.bounds.w,
+                                   side.bounds.h};
+            PanelFrame column(target, bounds, metric, bandStyle(fade, false));
+            column.draw();
+            const PanelRect body = column.interior();
+            for (int i = first; i < last && i - first < side.textRows; ++i) {
+                const WrappedDialogueLine& line = lines[static_cast<std::size_t>(i)];
+                if (line.blank) {
+                    continue;
+                }
+                const int row = i - first;
+                drawCellText(target, body, metric, 0, row, line.text, kSpeechInk, 0.96F * fade);
+                for (const WrappedKeywordRun& run : line.keywords) {
+                    if (run.colStart >= line.text.size()) {
+                        continue;
+                    }
+                    const std::size_t len = std::min(run.colLength, line.text.size() - run.colStart);
+                    drawCellText(target, body, metric, static_cast<int>(run.colStart), row,
+                                 line.text.substr(run.colStart, len), keywordAccent,
+                                 0.98F * fade);
+                }
+            }
+            if (pages > 1) {
+                std::string mark;
+                if (page > 0) {
+                    mark.push_back('\x02');  // arrowhead up
+                    mark.push_back(' ');
+                }
+                mark += std::to_string(page + 1) + "/" + std::to_string(pages);
+                if (page + 1 < pages) {
+                    mark.push_back(' ');
+                    mark.push_back('\x03');  // arrowhead down
+                }
+                drawCellTextRight(target, body, metric, 0, side.textRows, mark, panelInk().dim,
+                                  0.92F * fade);
+            }
+        }
+    }
+
+    // =====================================================================
     // the bottom band -- what you can say
     // =====================================================================
     //
@@ -1129,6 +1293,7 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             header.readout = "PAGE " + std::to_string(std::clamp(state.page, 0, pages - 1) + 1) +
                              "/" + std::to_string(pages);
         }
+        header.subject = state.bandSubject;
     }
 
     // ---- the list, and the height it asks for ---------------------------
@@ -1204,8 +1369,14 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     // with three things to say does not take the same slice of the frame as
     // Master Venn with twelve.
     int bandRows = bandRowsAvail;
+    const int footRows =
+        (state.haggling || state.forging || state.letter) ? 0 : footRowsFor(state, metric, bandCells);
+    // A ROW OF AIR between the list and its foot, where there's a row to
+    // spare: a lone search result sat straight on the key strip and read as
+    // one crowded line.
+    const int footGap = footRows > 0 && plan.rows + footRows + 3 <= bandRowsAvail ? 1 : 0;
     if (!state.haggling && !state.forging && !state.letter) {
-        bandRows = std::clamp(plan.rows + 2, 3, bandRowsAvail);
+        bandRows = std::clamp(plan.rows + footGap + footRows + 2, 3, bandRowsAvail);
     }
     const int bandHeight = metric.heightOf(bandRows);
     const int bandTop = target.height() - bandHeight;
@@ -1341,6 +1512,26 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     // nav verbs (LEAVE, and the MORE row that turns the page) live in the same
     // list as the content options rather than in a separate controls area.
     drawOptionListPlanned(target, band.band(0, plan.rows), metric, options, selected, plan, fade);
+    if (footRows > 0 && band.rowCount() > plan.rows) {
+        const int shown = std::min(footRows, band.rowCount() - plan.rows);
+        const std::vector<std::vector<std::size_t>> lines =
+            footLinesFor(state.footKeys, metric.cellsIn(body.w));
+        for (int r = 0; r < shown && r < static_cast<int>(lines.size()); ++r) {
+            const int row = band.rowCount() - shown + r;
+            int cell = 0;
+            for (const std::size_t at : lines[static_cast<std::size_t>(r)]) {
+                const PanelOption& key = state.footKeys[at];
+                if (cell > 0) {
+                    cell += kFootGapCells;
+                }
+                cell += drawCellText(target, body, metric, cell, row, key.key, panelInk().key,
+                                     0.96F * fade);
+                cell += 1;
+                cell += drawCellText(target, body, metric, cell, row, key.label, panelInk().dim,
+                                     0.92F * fade);
+            }
+        }
+    }
 }
 
 }  // namespace granadad::render

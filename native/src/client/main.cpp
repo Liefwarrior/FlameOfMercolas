@@ -968,6 +968,19 @@ void print_usage() {
         "                       it in the Kit), pawn or sold (the default)\n"
         "  --spell[=MODE]       VERIFICATION ONLY: Phase 11 simple-spell showcase.\n"
         "                       MODE is light, light-before, heal, bolt, calm, frenzy or all\n"
+        "  --journal-index      VERIFICATION ONLY: Phase 13. Ask Maell and Venn\n"
+        "                       about the Bloodletter (Venn turns down black\n"
+        "                       ichor), then J and I: the journal index\n"
+        "  --journal-entry=KEY  ...then walk the list to KEY (a topic id or a\n"
+        "                       name, master-venn) and open it\n"
+        "  --journal-search=TEXT ...then / and type TEXT, the line left open\n"
+        "  --journal-talk=KEY   ...open KEY and press its way back: their page\n"
+        "                       in reach, the ward map on where you met them\n"
+        "                       out of it\n"
+        "  --journal-away=KEY   ...walk out onto the street first, then the\n"
+        "                       same: the ward map and its LAST MET banner\n"
+        "  --journal-book       ...stop on the casebook page, its foot showing\n"
+        "                       the INDEX key (the way in)\n"
         "  --quickbar           VERIFICATION ONLY: bind the first crafting to\n"
         "                       slot 3 through the Grimoire page, close it and\n"
         "                       press the number, so the bottom-centre strip\n"
@@ -1536,6 +1549,38 @@ void print_usage() {
             }
             options.smoke.dialoguePage = true;
             options.smoke.dialoguePageMode = std::string(mode);
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--journal-index") == 0 ||
+                   std::strcmp(arg, "--journal-book") == 0) {
+            // PHASE 13. VERIFICATION ONLY. See SmokeRunConfig::journal.
+            options.smoke.journal = true;
+            options.smoke.journalMode = std::strcmp(arg, "--journal-book") == 0 ? "book" : "index";
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--journal-entry=", &value) ||
+                   starts_with(arg, "--journal-search=", &value) ||
+                   starts_with(arg, "--journal-talk=", &value) ||
+                   starts_with(arg, "--journal-away=", &value)) {
+            const std::string_view flag(arg);
+            const char* mode = flag.rfind("--journal-entry=", 0) == 0    ? "entry"
+                               : flag.rfind("--journal-search=", 0) == 0 ? "search"
+                               : flag.rfind("--journal-talk=", 0) == 0   ? "talk"
+                                                                          : "away";
+            bool clean = value != nullptr && value[0] != '\0';
+            for (const char* c = value; clean && *c != '\0'; ++c) {
+                const bool letter = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z');
+                const bool digit = *c >= '0' && *c <= '9';
+                clean = letter || digit || *c == '-' || *c == ' ' || *c == '\'' || *c == '@';
+            }
+            if (!clean) {
+                std::printf("granadad: %s wants letters, digits, '-' or spaces\n", arg);
+                print_usage();
+                stop = true;
+                exitCode = 2;
+                return options;
+            }
+            options.smoke.journal = true;
+            options.smoke.journalMode = mode;
+            options.smoke.journalArg = value;
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--spell") == 0) {
             options.smoke.spell = true;
@@ -2418,6 +2463,16 @@ void print_usage() {
         return declined();
     }
 
+    // PHASE 13: THE JOURNAL INDEX, over the casebook page. Session owns its
+    // whole key map (routeJournalKey, the 12b routeTalkingKey shape) so a
+    // case drives the same router the window does. It also takes the doors
+    // in from the casebook page itself: I, the pad's Y, and `/`.
+    if (session.routeJournalKey(key)) {
+        return true;
+    }
+    if (session.journalIndexOpen()) {
+        return declined();
+    }
     if (session.casebookPageOpen()) {
         // THE CASEBOOK PASS. The book is a composed master/detail page now and
         // every one of its verbs has to reach it -- the cursor, the two views,
@@ -2757,6 +2812,11 @@ bool session_pointer(render::Session& session, int frameWidth, int frameHeight, 
             // the list (wrapCursorAndPage), and |delta| < count here.
             session.moveTopicCursor(at - page.cursor);
         }
+        return true;
+    }
+    if (session.journalIndexOpen()) {
+        // PHASE 13: the index is keys and pad. A click on it lands on
+        // nothing rather than on the casebook page drawn under it.
         return true;
     }
     if (session.casebookPageOpen()) {
