@@ -1623,7 +1623,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     // fresh one under the temp dir unless the line named one) and carries a
     // fixed real-time stamp, so the frame is the same every run and the
     // player's own saves/ is never touched.
-    constexpr std::uint64_t kCaptureStamp = 1765283100;  // 2025-12-09 12:25
+    // 2026-01-01 12:00 UTC: a round, plausible date that reads as pinned, not
+    // as whenever the shot happened to be taken.
+    constexpr std::uint64_t kCaptureStamp = 1767268800;
     std::filesystem::path captureSaveDir;
     if (!config.savePage.empty() || config.saveRoundtrip) {
         captureSaveDir = config.saveDir;
