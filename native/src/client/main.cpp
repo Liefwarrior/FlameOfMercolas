@@ -445,6 +445,13 @@ struct Options {
     /// claim about CONSECUTIVE frames, and the 40 ms cadence of a pad script's
     /// shot: beats can step right over a one-frame defect.
     std::filesystem::path frameDumpDir;
+    /// PHASE 14. Where the save slots live -- `saves/` beside the exe unless
+    /// `--save-dir=` moves it (the controls file's own rule).
+    std::filesystem::path saveDir;
+    /// PHASE 14. `--no-title` starts on the character screen the way every
+    /// build before this one did. The title is a plain interactive start's
+    /// only -- see titleAllowed().
+    bool noTitle = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -856,6 +863,19 @@ void print_usage() {
         "                       master/detail layout can be photographed with\n"
         "                       a row other than its first one showing\n"
         "  --again              close the conversation and open it again\n"
+        "  --save-dir=PATH      where the save slots live (default saves/ beside\n"
+        "                       the exe: autosave.granasav, slot1..slot3)\n"
+        "  --no-title           a windowed start skips the title and opens on the\n"
+        "                       character screen\n"
+        "  --title              capture the title page (one save on disk, so\n"
+        "                       CONTINUE is live)\n"
+        "  --save-list          capture pause -> SAVE, slot 1 full\n"
+        "  --load-list          capture pause -> LOAD, slot 1 and the autosave full\n"
+        "  --save-refused       capture pause -> SAVE refused over the hearing page\n"
+        "  --save-roundtrip     save after the scripted line, load into a fresh\n"
+        "                       session and shoot THAT one; the summary says if\n"
+        "                       the hashes matched. Captures save into a temp\n"
+        "                       folder (or --save-dir) with a fixed date stamp\n"
         "  --pause[=WHERE]      open the pause menu before the shutter goes.\n"
         "                       WHERE is menu (freshly opened), controls\n"
         "                       (CONTROLS chosen, so the keys page is what\n"
@@ -1400,6 +1420,32 @@ void print_usage() {
         } else if (std::strcmp(arg, "--again") == 0) {
             options.smoke.talk = true;
             options.smoke.again = true;
+        } else if (starts_with(arg, "--save-dir=", &value)) {
+            // PHASE 14. The save folder, moved. Also where a capture's own
+            // saves go when it names one (it uses a temp folder otherwise).
+            options.saveDir = value;
+            options.smoke.saveDir = value;
+        } else if (std::strcmp(arg, "--no-title") == 0) {
+            options.noTitle = true;
+        } else if (std::strcmp(arg, "--title") == 0) {
+            // PHASE 14 captures. See SmokeRunConfig::savePage.
+            options.smoke.savePage = "title";
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--save-list") == 0) {
+            options.smoke.savePage = "save-list";
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--load-list") == 0) {
+            options.smoke.savePage = "load-list";
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--save-refused") == 0) {
+            // The hearing page is what refuses it: the capture asks for the
+            // page unless the line already named one.
+            options.smoke.savePage = "refused";
+            options.smoke.court = true;
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--save-roundtrip") == 0) {
+            options.smoke.saveRoundtrip = true;
+            options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.smoke.pause = true;
             options.wantsSmoke = true;
@@ -2064,6 +2110,14 @@ void print_usage() {
         // put the page down and cast the readied crafting at whoever is in
         // front of you. Every page that is not in the NOTES ring swallows it.
         if (tab != 0 || page != 0) {
+            return true;
+        }
+        // PHASE 14: THE TITLE LETS NOTHING THROUGH but ESC (which only takes
+        // back a half-pressed QUIT there) and the screenshot. The Menu, Map
+        // and Wait keys would put the title down over a world that isn't a
+        // game yet.
+        if (session.titleOpen() && action != render::Action::Pause &&
+            action != render::Action::Screenshot) {
             return true;
         }
         // ESCAPE FALLS THROUGH ON PURPOSE, same as the options page below: the
@@ -2817,6 +2871,25 @@ bool session_pointer(render::Session& session, int frameWidth, int frameHeight, 
     if (session.journalIndexOpen()) {
         // PHASE 13: the index is keys and pad. A click on it lands on
         // nothing rather than on the casebook page drawn under it.
+        return true;
+    }
+    if (session.savePageOpen()) {
+        // PHASE 14: the title and the SAVE / LOAD lists draw their rows
+        // through the conversation's bottom band, so its hit test is their
+        // mouse. Hover puts the cursor on a live row; a click on the row
+        // under the cursor is that row's ENTER (and on an armed slot, the
+        // second press the question asks for).
+        const render::DialogueViewState view = session.savePageView();
+        const render::DialogueTopicHit hit =
+            render::dialogueTopicAtPixel(view, frameWidth, frameHeight, px, py);
+        if (hit.index < 0) {
+            return true;
+        }
+        session.pointSavePageCursor(hit.index);
+        if (click && session.savePageView().cursor == hit.index) {
+            session.armCommitPulse();
+            session.chooseVisibleTopic(hit.slot);
+        }
         return true;
     }
     if (session.casebookPageOpen()) {
@@ -4243,6 +4316,44 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
 /// to the creation window rather than exiting. Distinct from 0 (closed) and
 /// 1 (a failure), and never returned to the shell -- main() consumes it.
 constexpr int kRunClientNewMan = 3;
+/// PHASE 14. NEW GAME chosen on the title: main() goes to the character
+/// screen. And a save chosen (CONTINUE, LOAD, the pause menu's LOAD) and
+/// already LOADED -- run_client hands the built session back through
+/// ClientHandoff and main() runs the next window on it. Never returned to
+/// the shell.
+constexpr int kRunClientNewGame = 4;
+constexpr int kRunClientLoad = 5;
+
+/// PHASE 14. What one run_client hands the next: the session a LOAD already
+/// built (load first, tear down second -- a save that refuses never costs
+/// the player the game they're in), and whether this window is the title.
+struct ClientHandoff {
+    std::unique_ptr<render::Session> loaded;
+    bool title = false;
+    std::string titleNote;
+};
+
+/// PHASE 14. The title shows on a PLAIN interactive start and nowhere else:
+/// not the demo, not the case watch, not a pad-scripted run, not a frame
+/// dump -- every one of those has committed frames or a script that expects
+/// the character screen first -- and never on --smoke/--threshold/
+/// --screenshot, which never reach the window at all.
+[[nodiscard]] bool plainInteractive(const Options& options) {
+    return !options.demo && !options.caseWatch && options.padScript.empty() &&
+           options.padCreation.empty() && options.frameDumpDir.empty();
+}
+
+[[nodiscard]] bool titleAllowed(const Options& options) {
+    return plainInteractive(options) && !options.noTitle;
+}
+
+/// The wall clock, read by the client and handed to the session -- the sim
+/// never asks the machine what time it is.
+[[nodiscard]] std::uint64_t wallClockSeconds() {
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto secs = std::chrono::duration_cast<std::chrono::seconds>(now).count();
+    return secs > 0 ? static_cast<std::uint64_t>(secs) : 0U;
+}
 
 render::CreationResult run_creation_window(const Options& options, render3d::Backend& video) {
     render::CreationFlow flow(granadad::content::contentDir());
@@ -4534,8 +4645,10 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
 // the window
 // ---------------------------------------------------------------------------
 
-int run_client(const Options& options, const render::CreationResult& chosen,
-               render3d::Backend& video) {
+/// The config every windowed session is built from -- a new game's, the
+/// title's backdrop (with the boot pages taken off it) and a LOAD's base (the
+/// save puts its own world, seed, starting hour and courier switch over it).
+[[nodiscard]] render::SessionConfig client_session_config(const Options& options) {
     // A NEW GAME OPENS ON THE CASE, AND AT DAWN.
     //
     // The window path -- and only the window path. A scripted capture and two
@@ -4585,7 +4698,31 @@ int run_client(const Options& options, const render::CreationResult& chosen,
             start.timeOfDay = 8 * 3600;
         }
     }
-    render::Session session(start);
+    return start;
+}
+
+int run_client(const Options& options, const render::CreationResult& chosen,
+               render3d::Backend& video, ClientHandoff& handoff) {
+    render::SessionConfig start = client_session_config(options);
+    // PHASE 14: THREE WAYS IN. A session a LOAD already built (handed over,
+    // never rebuilt); the TITLE, over a backdrop session nobody plays; or a
+    // new game off the character screen, as every build before this one.
+    const bool loadedRun = handoff.loaded != nullptr;
+    const bool titleRun = !loadedRun && handoff.title;
+    const bool savesAllowed = plainInteractive(options);
+    std::unique_ptr<render::Session> owned;
+    if (loadedRun) {
+        owned = std::move(handoff.loaded);
+    } else if (titleRun) {
+        render::SessionConfig backdrop = start;
+        backdrop.openingPage = false;
+        backdrop.courier = false;
+        backdrop.grantStarterSpells = false;
+        owned = std::make_unique<render::Session>(backdrop);
+    } else {
+        owned = std::make_unique<render::Session>(start);
+    }
+    render::Session& session = *owned;
     if (!session.body().spawnedLegally()) {
         std::printf("granadad: spawn tile is not standable -- check --spawn\n");
         return 1;
@@ -4634,7 +4771,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // CASE WATCH SKIPS THE WHOLE SHEET: the harness applies no chargen, so the
     // watch must not either -- a Wielder who punches harder than the drive's
     // default sheet would put Finch down on a different blow.
-    if (!options.caseWatch) {
+    if (!options.caseWatch && !loadedRun && !titleRun) {
         sim::SkillTrack& playerSkills = session.tavern().dialogue().skills();
         sim::AttributeBlock sheet;
         if (chosen.companion.loaded()) {
@@ -4682,7 +4819,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // (Skipped under --case-watch with the sheet above, and for the same
     // reason -- though a default-constructed ChargenEffects is a no-op in
     // every branch anyway, per its own header.)
-    if (!options.caseWatch) {
+    if (!options.caseWatch && !loadedRun && !titleRun) {
         const sim::ChargenEffects& fx = chosen.effects;
         sim::DialogueDirector& talk = session.tavern().dialogue();
         sim::SkillTrack& playerSkills = talk.skills();
@@ -4774,6 +4911,21 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     }
     controls.sanitise();
     session.setControls(controls);
+    // PHASE 14: THE SAVE FOLDER AND THE WALL CLOCK, a plain interactive
+    // run's only -- the demo, the case watch and a scripted pad drive never
+    // write a save. Then the title, if this window is it.
+    if (savesAllowed) {
+        session.setSaveContext(
+            options.saveDir.empty() ? render::defaultSaveDir() : options.saveDir,
+            [] { return wallClockSeconds(); });
+    }
+    if (titleRun) {
+        session.openTitle(handoff.titleNote);
+        handoff.titleNote.clear();
+    }
+    if (loadedRun) {
+        std::printf("granadad: loaded -- %s\n", session.savePlaceLabel().c_str());
+    }
     // SHIP NOTE SEAM #2, CLOSED: THE FEET READ THE HAND FROM THE DOOR. The
     // creation window already knew which device drove it (CreationFlow's own
     // promptDevice), and that fact used to die with the flow -- so a pad
@@ -5037,6 +5189,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     bool running = true;
     /// JUSTICE BUILD: the end rows' A NEW MAN, read beside quitRequested.
     bool newMan = false;
+    /// PHASE 14: NEW GAME on the title, and a LOAD already built.
+    bool newGame = false;
+    bool loadNext = false;
     std::int64_t frames = 0;
     /// The demo's next frame deadline. See the throttle at the foot of the loop.
     Uint64 demoDeadlineNs = 0;
@@ -5713,6 +5868,28 @@ int run_client(const Options& options, const render::CreationResult& chosen,
         if (session.quitRequested()) {
             running = false;
         }
+        // PHASE 14: NEW GAME off the title, and a LOAD from anywhere. The load
+        // is BUILT HERE, before anything comes down: a save that refuses
+        // leaves the player exactly where they were, with the reason said
+        // (on the title, on its own note row).
+        if (savesAllowed && session.takeNewGameRequest()) {
+            newGame = true;
+            running = false;
+        }
+        if (savesAllowed) {
+            if (const std::optional<std::filesystem::path> file = session.takeLoadRequest()) {
+                std::string problem;
+                std::unique_ptr<render::Session> next =
+                    render::Session::loadSaveFile(client_session_config(options), *file, &problem);
+                if (next != nullptr) {
+                    handoff.loaded = std::move(next);
+                    loadNext = true;
+                    running = false;
+                } else {
+                    session.noteLoadRefused(problem);
+                }
+            }
+        }
         // JUSTICE BUILD (HEARING PAGE LANE). THE ROPE'S OTHER ROW. A NEW MAN
         // ends this window's loop the same way QUIT does -- one frame after
         // the confirming press, so the plate's own last frame still draws --
@@ -5889,6 +6066,17 @@ int run_client(const Options& options, const render::CreationResult& chosen,
         }
     }
 
+    // PHASE 14: THE AUTOSAVE ON THE WAY OUT -- QUIT confirmed or the window
+    // closed. Not off the title (nothing is being played), not on the way
+    // to a load or a new game (the player chose to leave this one), not
+    // after the rope, and silently not at all where a save is refused
+    // (talking, custody): an autosave nobody asked for never says no.
+    if (savesAllowed && !titleRun && !newGame && !loadNext && !newMan && !session.runEnded()) {
+        if (session.autosave()) {
+            std::printf("granadad: autosaved\n");
+        }
+    }
+
     // THE BORROW ENDS BEFORE THE LENDER DOES. `audio` (declared after
     // `session`) destructs first on the way out of this function, so the
     // session's borrowed pointer is detached here, while both are still
@@ -5959,6 +6147,12 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     if (newMan && watchExit == 0) {
         return kRunClientNewMan;
     }
+    if (newGame) {
+        return kRunClientNewGame;
+    }
+    if (loadNext) {
+        return kRunClientLoad;
+    }
     return watchExit;
 }
 
@@ -6009,7 +6203,8 @@ int main(int argc, char** argv) {
             if (video == nullptr) {
                 return 1;
             }
-            return run_client(options, render::CreationResult{}, *video);
+            ClientHandoff watchHandoff;
+            return run_client(options, render::CreationResult{}, *video, watchHandoff);
         }
         if (options.wantsSmoke) {
             render::SmokeRunConfig smoke = options.smoke;
@@ -6090,22 +6285,42 @@ int main(int argc, char** argv) {
         // kRunClientNewMan, the creation window opens again over the same
         // window, and a new sheet starts a new run with a clean ledger. Every
         // other answer is the shell's.
+        // PHASE 14: a plain interactive start opens on the TITLE; NEW GAME
+        // from there (or A NEW MAN off the rope) goes to the character
+        // screen, CONTINUE / LOAD (or the pause menu's LOAD) hands the next
+        // window a session the save already built.
+        ClientHandoff handoff;
+        handoff.title = titleAllowed(options);
+        bool needCharacter = !handoff.title;
         for (;;) {
-            const render::CreationResult chosen = run_creation_window(options, *video);
-            if (!chosen.confirmed) {
-                std::printf("granadad: no character was made -- closing.\n");
-                return 0;
+            render::CreationResult chosen;
+            if (needCharacter) {
+                chosen = run_creation_window(options, *video);
+                if (!chosen.confirmed) {
+                    std::printf("granadad: no character was made -- closing.\n");
+                    return 0;
+                }
+                std::printf("granadad: playing as %s (%s)\n", chosen.name.c_str(),
+                            chosen.originId.c_str());
             }
-            std::printf("granadad: playing as %s (%s)\n", chosen.name.c_str(),
-                        chosen.originId.c_str());
             // #84 CLOSED THE SEAM #80 LEFT HERE. `chosen` used to stop being
             // read the moment this function returned -- see run_client()'s own
             // header for where the sheet is actually applied now, and why the
             // attribute bonus pool still is not.
-            const int code = run_client(options, chosen, *video);
+            const int code = run_client(options, chosen, *video, handoff);
+            handoff.title = false;
+            if (code == kRunClientLoad) {
+                needCharacter = false;
+                continue;
+            }
+            if (code == kRunClientNewGame) {
+                needCharacter = true;
+                continue;
+            }
             if (code != kRunClientNewMan) {
                 return code;
             }
+            needCharacter = true;
             std::printf("granadad: hanged -- a new man.\n");
         }
     } catch (const std::exception& error) {
