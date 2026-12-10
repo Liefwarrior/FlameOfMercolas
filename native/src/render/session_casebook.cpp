@@ -168,6 +168,40 @@ void Session::armCasePlate(std::string news) {
 
 namespace {
 
+/// PHASE 15 (F3): WHERE NEXT, UNDER THE WARD. The surface's leads mean
+/// nothing down the Outfall -- the ribbon read MISSION OF THE FLAME from the
+/// Grate Arm. Below, it points at the first room on the run (in the rooms'
+/// own order, which is the way through) the body hasn't stood in yet, and
+/// once every room is seen, at Merle's lift floor: the way out.
+[[nodiscard]] bool outfallNextRoom(const sim::OutfallDungeon& dungeon, const sim::OutfallDungeonRaws& raws,
+                                   sim::LeadSite& site, std::string& name) {
+    const sim::DungeonRoomDef* next = nullptr;
+    for (const sim::DungeonRoomDef& room : raws.rooms()) {
+        if (room.id < 1 || room.id > 32) {
+            continue;
+        }
+        const std::uint32_t bit = 1U << static_cast<std::uint32_t>(room.id - 1);
+        if ((dungeon.roomsSeenMask() & bit) == 0U && (next == nullptr || room.id < next->id)) {
+            next = &room;
+        }
+    }
+    if (next != nullptr) {
+        site = sim::LeadSite{(next->x0 + next->x1) / 2, (next->y0 + next->y1) / 2, next->band};
+        name = next->name;
+        return true;
+    }
+    if (!raws.loaded()) {
+        return false;
+    }
+    site = sim::LeadSite{sim::outfall::kExitTileX, sim::outfall::kExitTileY, sim::outfall::kLevel2Band};
+    name = "MERLE'S LIFT FLOOR";
+    return true;
+}
+
+}  // namespace
+
+namespace {
+
 // ---------------------------------------------------------------------------
 // THE CASEBOOK PASS: the book as a composed master/detail page, and the route
 // out of it to where a lead actually is
@@ -356,7 +390,15 @@ void Session::followCasebookSelection() {
 
 std::string Session::pullLineNow() const {
     if (inOutfallDungeon()) {
-        return {};
+        sim::LeadSite site;
+        std::string name;
+        if (!outfallNextRoom(dungeon_, dungeonRaws_, site, name)) {
+            return {};
+        }
+        const bool here = std::abs(site.x - body_->tileX()) <= 1 && std::abs(site.y - body_->tileY()) <= 1 &&
+                          site.band == body_->band();
+        return pullLine(pullBearing(body_->tileX(), body_->tileY(), body_->band(), site, here, BandWord::Relative),
+                        name);
     }
     const PullTarget target = pullTarget();
     if (!target.set) {
@@ -651,6 +693,20 @@ void Session::composePullHud(HudState& hud) const {
     const std::int32_t py = body_->tileY();
     // THE FOLLOWED LEAD: the line, and its amber tick.
     hud.pullLabel = std::string_view{pullLineCache_};
+    if (inOutfallDungeon()) {
+        // Under the ward: the next room's tick, and no notch for a street
+        // place up there (outfallNextRoom).
+        sim::LeadSite site;
+        std::string name;
+        if (outfallNextRoom(dungeon_, dungeonRaws_, site, name) && (site.x != px || site.y != py)) {
+            hud.pullTickBam = pullTickBam(px, py, site.x, site.y);
+        }
+        hud.skillToast = std::string_view{skillToastText_};
+        hud.skillToastFade = rungPlateWanted() ? 0.0F : skillToastAnim_.value();
+        hud.skillToastDrift = skillToastAnim_.target() ? -(1.0F - skillToastAnim_.value())
+                                                       : (1.0F - skillToastAnim_.value());
+        return;
+    }
     const PullTarget target = pullTarget();
     // The place the amber notch already points at draws no bone notch of
     // its own: the two sat a few degrees apart (the site against the door)
