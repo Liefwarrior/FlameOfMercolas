@@ -1722,10 +1722,13 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         bool landed = false;
         if (session.inOutfallDungeon()) {
             if (config.dungeonCapture == "entry") {
+                session.placeBodyAt(45, 42, sim::outfall::kLevel1Band);
+                session.body().setYaw(sim::bearingTo(45, 42, 47, 46));
                 landed = session.dungeon().entered() && !session.lastMessage().empty();
             } else if (config.dungeonCapture == "parlour") {
-                session.placeBodyAt(64, 58, sim::outfall::kLevel2Band);
-                session.body().setYaw(sim::kFacingWest);
+                session.placeBodyAt(62, 57, sim::outfall::kLevel2Band);
+                session.body().setYaw(sim::bearingTo(62, 57, sim::outfall::kThinFellowX,
+                                                     sim::outfall::kThinFellowY));
                 session.stepMany(sim::MoveInput{}, 4);
                 session.interact();
                 landed = session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting &&

@@ -180,14 +180,17 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         (void)dungeon.tavern().grantItem("cutlass", 1);
         (void)dungeon.tavern().wearItem(cutlassIdx);
     }
+    dungeon.placeBodyAt(45, 42, sim::outfall::kLevel1Band);
+    dungeon.body().setYaw(sim::bearingTo(45, 42, 47, 46));
     settleForShot(dungeon, 16);
     record("06-dungeon-entry",
            seamOpened && dungeon.inOutfallDungeon() && dungeon.dungeon().entered(),
            "outfall seam opened, entered The Grate Arm", &dungeon);
 
     // Confront the Thin Fellow in The Parlour.
-    dungeon.placeBodyAt(64, 58, sim::outfall::kLevel2Band);
-    dungeon.body().setYaw(sim::kFacingWest);
+    dungeon.placeBodyAt(62, 57, sim::outfall::kLevel2Band);
+    dungeon.body().setYaw(
+        sim::bearingTo(62, 57, sim::outfall::kThinFellowX, sim::outfall::kThinFellowY));
     settleForShot(dungeon, 8);
     dungeon.interact();
     const bool parlourStarted =
@@ -226,8 +229,10 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     }
 
     // Step up to Merle's lift exit -> Epilogue -> Credits -> Continue.
+    dungeon.tavern().lowerPlayerHands();
     dungeon.placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
                         sim::outfall::kLevel2Band);
+    dungeon.body().setYaw(sim::kFacingSouth);
     dungeon.interact();
     const bool epilogueUp = dungeon.epilogueOpen() && woreRingAndGuise;
     settleForShot(dungeon, 16);

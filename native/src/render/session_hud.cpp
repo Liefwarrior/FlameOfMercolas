@@ -1253,7 +1253,9 @@ void Session::drawFrame(Framebuffer& target) const {
     hud.casePlateDrift = casePlateAnim_.target() ? -(1.0F - casePlateAnim_.value())
                                                  : (1.0F - casePlateAnim_.value());
     hud.placePlateFade = conversing ? 0.0F : placePlateFadeNow();
-    composePullHud(hud);  // THE PULL PACK: the one draw hook (render/pull.hpp).
+    if (!inOutfallDungeon()) {
+        composePullHud(hud);  // THE PULL PACK: the one draw hook (render/pull.hpp).
+    }
     // THE SIGN COMES OFF THE TOGGLE'S OWN TARGET, so the plate rises THROUGH
     // its settled row rather than sliding back down the way it came -- see
     // HudState::placePlateDrift. Rising (target true): still below, closing on
