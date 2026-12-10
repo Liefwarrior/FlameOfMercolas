@@ -1595,6 +1595,10 @@ public:
     }
     [[nodiscard]] bool epilogueSeen() const noexcept { return epilogueSeen_; }
     [[nodiscard]] int epilogueCard() const noexcept { return epilogueCard_; }
+    /// PHASE 15 (F3): the credits are cards too, turned on the page keys
+    /// (`[` `]`, LB RB) and wrapping; the rows stay CONTINUE and NEW GAME.
+    void pageCredits(int delta);
+    [[nodiscard]] int creditsPage() const noexcept { return creditsPage_; }
 
     // --- PHASE 15 (Lane R): Ring of Illusion guise picker ---
     void openGuiseMenu();
@@ -3476,6 +3480,7 @@ private:
     // --- PHASE 15 (Lane A): ending internals (session_save.cpp) ---
     bool epilogueSeen_ = false;
     int epilogueCard_ = 0;
+    int creditsPage_ = 0;
     std::vector<std::string> epilogueLines_;
     [[nodiscard]] std::vector<std::string> epilogueRows() const;
     [[nodiscard]] std::vector<std::string> creditsRows() const;

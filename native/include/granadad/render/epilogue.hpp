@@ -7,6 +7,9 @@
 // is only the words, so a case can read them without a window.
 //
 // THE CANON IT HAS TO SAY (owner's rulings 2026-12-10, DUNGEON-DRAFT.md 9):
+//   - the dead man was crew who refused the burn, on his way to the Mission;
+//     the Thin Fellow fed on him and the crew put him in the drain for the ebb
+//   - the second crate went up Saltgate Rise (the big case)
 //   - the agent got away -- "the Thin Fellow", always, marked by the Flame
 //   - the skin it shed in the Parlour was Tam Sedge's, the clerk
 //   - Merle was crew, burn and all
@@ -63,11 +66,22 @@ namespace granadad::render {
     return called + ".";
 }
 
-/// The epilogue, in reading order: the one that got away, the skin, the
-/// floor, the priest, and you.
+/// The case closed: who the dead man in the grate was and why he died.
+inline constexpr std::string_view kEpilogueCaseLine =
+    "HE WAS CREW. HE REFUSED THE BURN AND WAS GOING TO THE MISSION, SO THE THIN FELLOW FED ON "
+    "HIM AND THE CREW TIPPED HIM IN THE DRAIN FOR THE EBB.";
+
+/// The big case: the crate that didn't stay on the quay.
+inline constexpr std::string_view kEpilogueBigCaseLine =
+    "THE SECOND CRATE WENT UP SALTGATE RISE THAT NIGHT. THE GATE NEVER ASKED, AND WHOEVER SIGNED "
+    "FOR IT DOESN'T DRINK ON THE QUAY.";
+
+/// The epilogue, in reading order: the dead man, the one that got away, the
+/// skin, the floor, the crate that went up the Rise, the priest, and you.
 [[nodiscard]] inline std::vector<std::string> epilogueLines(const sim::Casebook& book,
                                                             const sim::Legend& legend) {
     std::vector<std::string> out;
+    out.emplace_back(kEpilogueCaseLine);
     out.emplace_back(
         epilogueLeadRead(book, "tarry-jek")
             ? "TARRY JEK SLEEPS UNDER A ROOF AGAIN. HE SAYS THE THIN FELLOW WENT OVER THE "
@@ -83,6 +97,7 @@ namespace granadad::render {
     out.emplace_back(
         "MERLE'S LIFT FLOOR IS NAILED DOWN. HE WAS CREW, BURN AND ALL. NOBODY ON THE QUAY WILL "
         "SAY HIS NAME.");
+    out.emplace_back(kEpilogueBigCaseLine);
     out.emplace_back(
         epilogueLeadRead(book, "mission-flagstones")
             ? "FATHER MAELL WRITES A FOURTH LETTER TO THE MONASTERY. THIS TIME HE USES THE WORD."
@@ -91,12 +106,20 @@ namespace granadad::render {
     return out;
 }
 
-/// The credits card. Two lines, the title face's room.
-[[nodiscard]] inline std::vector<std::string> creditLines() {
+/// The credits, a card a page, two lines each (the title face's room),
+/// paged on the page keys. Who made it first, and thanks last.
+[[nodiscard]] inline std::vector<std::vector<std::string>> creditPages() {
     return {
-        "MADE BY LIEFWARRIOR, AFTER THE NOVEL LORD OF TROJIA.",
-        "SOUND AND ART IN PART BY KENNEY. THANKS FOR WALKING THE DOCKS.",
+        {"MADE BY LIEFWARRIOR, AFTER THE NOVEL LORD OF TROJIA.",
+         "THE WARD, THE CASE AND EVERY WORD SAID ON THE QUAY."},
+        {"THE WARD BUILT FROM SYNTY STUDIOS' POLYGON PACKS.", "THE BODIES MOVE ON MALBERS ANIMATIONS."},
+        {"SOUND, ART AND KEY PROMPTS IN PART BY KENNEY.",
+         "ICONS BY ARTSYSTACK. THE FLAME'S FIRE BY PILOTO STUDIO."},
+        {"THE OUTFALL CASE IS SHUT. SALTGATE RISE ISN'T.", "THANKS FOR WALKING THE DOCKS."},
     };
 }
+
+/// The first credits card.
+[[nodiscard]] inline std::vector<std::string> creditLines() { return creditPages().front(); }
 
 }  // namespace granadad::render

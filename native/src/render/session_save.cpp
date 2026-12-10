@@ -1207,10 +1207,8 @@ FrontPageState Session::frontPageView() const {
         if (!epilogueLines_.empty()) {
             view.detail.push_back(epilogueLines_[static_cast<std::size_t>(at)]);
         }
-        view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "PICK"}};
-        if (at > 0) {
-            view.keys.push_back(FrontPageKey{back, "BACK"});
-        }
+        // PHASE 15 (F3): no key row here. NEXT and SKIP TO CREDITS are the
+        // page's own rows; MOVE and PICK under them only said it twice.
         return view;
     }
 
@@ -1218,9 +1216,11 @@ FrontPageState Session::frontPageView() const {
         view.title = true;
         view.wrapDetail = true;
         view.heading = "GRANADAD";
-        view.subheading = "THE DARKSTREETS";
-        view.detail = creditLines();
-        view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "PICK"},
+        const std::vector<std::vector<std::string>> pages = creditPages();
+        const int page = std::clamp(creditsPage_, 0, static_cast<int>(pages.size()) - 1);
+        view.subheading = "THE DARKSTREETS  " + std::to_string(page + 1) + "/" + std::to_string(pages.size());
+        view.detail = pages[static_cast<std::size_t>(page)];
+        view.keys = {FrontPageKey{std::string(promptPageKeys(dev)), "MORE"}, FrontPageKey{confirm, "PICK"},
                      FrontPageKey{back, "CONTINUE"}};
         return view;
     }
@@ -1313,6 +1313,7 @@ void Session::openEpilogue() {
 
 void Session::openCredits() {
     dismissOverlays();
+    creditsPage_ = 0;
     pauseOpen_ = true;
     pauseMode_ = PauseMode::Credits;
     listOpener_ = PauseMode::Credits;
@@ -1508,6 +1509,14 @@ void Session::chooseEpilogue() {
         return;
     }
     openCredits();
+}
+
+void Session::pageCredits(int delta) {
+    if (!creditsOpen() || delta == 0) {
+        return;
+    }
+    const int count = static_cast<int>(creditPages().size());
+    creditsPage_ = ((creditsPage_ + delta) % count + count) % count;
 }
 
 void Session::chooseCredits() {

@@ -2148,6 +2148,12 @@ void print_usage() {
         // a bumper that reached pressed() from a page that has no pages would
         // put the page down and cast the readied crafting at whoever is in
         // front of you. Every page that is not in the NOTES ring swallows it.
+        // PHASE 15 (F3): THE CREDITS TURN, on the page keys and the arrows
+        // alike -- the rows below them stay CONTINUE and NEW GAME.
+        if (session.creditsOpen() && (page != 0 || leftward || rightward)) {
+            session.pageCredits(page != 0 ? page : (leftward ? -1 : 1));
+            return true;
+        }
         if (tab != 0 || page != 0) {
             return true;
         }

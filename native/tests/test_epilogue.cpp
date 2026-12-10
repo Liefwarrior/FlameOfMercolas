@@ -113,7 +113,7 @@ TEST_CASE("epilogue variants obey canon rules and wrap cleanly to two rows at 12
 
     const auto checkBook = [&](const Casebook& book, const Legend& legend) {
         const std::vector<std::string> lines = epilogueLines(book, legend);
-        REQUIRE(lines.size() == 5U);
+        REQUIRE(lines.size() == 7U);
         for (const std::string& line : lines) {
             const std::string u = upper(line);
             // Canon rule: "Bloodletter" only ever comes out of a priest's mouth.
@@ -125,10 +125,9 @@ TEST_CASE("epilogue variants obey canon rules and wrap cleanly to two rows at 12
             view.title = true;
             view.wrapDetail = true;
             view.heading = "THE DOCKS";
-            view.subheading = "AFTER THE OUTFALL  1/5";
+            view.subheading = "AFTER THE OUTFALL  1/7";
             view.detail = {line};
             view.rows = {"NEXT", "SKIP TO CREDITS"};
-            view.keys = {FrontPageKey{"UP/DOWN", "MOVE"}, FrontPageKey{"ENTER", "PICK"}};
             const FrontPageLayout layout = frontPageLayout(view, 1280, 720);
             int detailLines = 0;
             for (const FrontPageLine& drawn : layout.lines) {
@@ -142,9 +141,19 @@ TEST_CASE("epilogue variants obey canon rules and wrap cleanly to two rows at 12
             CHECK(layout.topHeight <= hudCentreRect(1280, 720).y0);
             CHECK(layout.bottomY >= hudCentreRect(1280, 720).y1);
         }
-        CHECK(upper(lines[0]).find("THIN FELLOW") != std::string::npos);
-        CHECK(upper(lines[1]).find("TAM SEDGE") != std::string::npos);
-        CHECK(upper(lines[2]).find("MERLE") != std::string::npos);
+        // PHASE 15 (F3): the case closes first -- crew, the burn refused,
+        // the Mission, the Thin Fellow, the drain -- and the big case (the
+        // crate up Saltgate Rise) comes after Merle.
+        const std::string close = upper(lines[0]);
+        CHECK(close.find("CREW") != std::string::npos);
+        CHECK(close.find("BURN") != std::string::npos);
+        CHECK(close.find("MISSION") != std::string::npos);
+        CHECK(close.find("THIN FELLOW") != std::string::npos);
+        CHECK(close.find("DRAIN") != std::string::npos);
+        CHECK(upper(lines[1]).find("THIN FELLOW") != std::string::npos);
+        CHECK(upper(lines[2]).find("TAM SEDGE") != std::string::npos);
+        CHECK(upper(lines[3]).find("MERLE") != std::string::npos);
+        CHECK(upper(lines[4]).find("SALTGATE RISE") != std::string::npos);
     };
 
     // Unread variant + empty legend.
@@ -202,7 +211,7 @@ TEST_CASE("epilogue variants obey canon rules and wrap cleanly to two rows at 12
                 view.title = true;
                 view.wrapDetail = true;
                 view.heading = "THE DOCKS";
-                view.subheading = "AFTER THE OUTFALL  5/5";
+                view.subheading = "AFTER THE OUTFALL  7/7";
                 view.detail = {line};
                 view.rows = {"CREDITS"};
                 const FrontPageLayout layout = frontPageLayout(view, 1280, 720);
@@ -219,18 +228,35 @@ TEST_CASE("epilogue variants obey canon rules and wrap cleanly to two rows at 12
         }
     }
 
-    // Credits card also fits cleanly above the centre rect.
-    FrontPageState credits;
-    credits.open = true;
-    credits.title = true;
-    credits.wrapDetail = true;
-    credits.heading = "GRANADAD";
-    credits.subheading = "THE DARKSTREETS";
-    credits.detail = creditLines();
-    credits.rows = {"CONTINUE IN THE DISTRICT", "NEW GAME"};
-    const FrontPageLayout creditsLayout = frontPageLayout(credits, 1280, 720);
-    CHECK(creditsLayout.topHeight <= hudCentreRect(1280, 720).y0);
-    CHECK(creditsLayout.bottomY >= hudCentreRect(1280, 720).y1);
+    // Every credits card also fits cleanly above the centre rect, two rows.
+    const std::vector<std::vector<std::string>> pages = creditPages();
+    REQUIRE(pages.size() >= 3U);
+    CHECK(creditLines() == pages.front());
+    for (const std::vector<std::string>& page : pages) {
+        FrontPageState credits;
+        credits.open = true;
+        credits.title = true;
+        credits.wrapDetail = true;
+        credits.heading = "GRANADAD";
+        credits.subheading = "THE DARKSTREETS  1/4";
+        credits.detail = page;
+        credits.rows = {"CONTINUE IN THE DISTRICT", "NEW GAME"};
+        credits.keys = {FrontPageKey{"< >", "MORE"}, FrontPageKey{"ENTER", "PICK"}, FrontPageKey{"ESC", "CONTINUE"}};
+        const FrontPageLayout creditsLayout = frontPageLayout(credits, 1280, 720);
+        int detailLines = 0;
+        for (const FrontPageLine& drawn : creditsLayout.lines) {
+            if (drawn.kind == FrontPageLine::Kind::Detail) {
+                ++detailLines;
+            }
+        }
+        CAPTURE(page.front());
+        CHECK(detailLines <= 2);
+        CHECK(creditsLayout.topHeight <= hudCentreRect(1280, 720).y0);
+        CHECK(creditsLayout.bottomY >= hudCentreRect(1280, 720).y1);
+        for (const std::string& line : page) {
+            CHECK(upper(line).find("BLOODLETTER") == std::string::npos);
+        }
+    }
 }
 
 TEST_CASE("ending flow: epilogue -> credits -> continue or new game, and SESS v1 saves both ways") {
@@ -244,21 +270,30 @@ TEST_CASE("ending flow: epilogue -> credits -> continue or new game, and SESS v1
     CHECK(session.epilogueCard() == 0);
     CHECK(session.saveRefusal() == "FINISH THE ENDING FIRST.");
 
-    // Step forward through all 5 cards to Credits.
-    for (int i = 0; i < 4; ++i) {
+    // Step forward through all 7 cards to Credits.
+    for (int i = 0; i < 6; ++i) {
         CHECK(session.epilogueCard() == i);
         session.choosePause();
     }
-    CHECK(session.epilogueCard() == 4);
+    CHECK(session.epilogueCard() == 6);
     // ESC backs up one card on Epilogue.
     session.closeConversation();
-    CHECK(session.epilogueCard() == 3);
+    CHECK(session.epilogueCard() == 5);
     // Digit 2 (slot 1) is SKIP TO CREDITS.
     session.chooseVisibleTopic(1);
     REQUIRE(session.creditsOpen());
     CHECK(session.pauseRows().size() == 2U);
     CHECK(session.pauseRows()[0] == "CONTINUE IN THE DISTRICT");
     CHECK(session.pauseRows()[1] == "NEW GAME");
+    // The credits turn on the page keys, wrapping, and the rows stay put.
+    CHECK(session.creditsPage() == 0);
+    session.pageCredits(-1);
+    CHECK(session.creditsPage() == static_cast<int>(creditPages().size()) - 1);
+    session.pageCredits(1);
+    session.pageCredits(1);
+    CHECK(session.creditsPage() == 1);
+    CHECK(session.frontPageView().detail == creditPages()[1]);
+    CHECK(session.pauseRows().size() == 2U);
 
     // Pick CONTINUE IN THE DISTRICT: returns to district, epilogueSeen == true.
     session.choosePause();

@@ -1641,6 +1641,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     // config.pause) so every pause/save capture uses the same temp folder and
     // pinned 2026-01-01 12:00 UTC date stamp.
     if (!config.savePage.empty()) {
+        constexpr int kEndingVistaYaw = 295;
         result.scriptedWanted += 1;
         // The pause menu, fresh, from the street -- the same press ESC makes.
         const auto pauseFresh = [&session]() {
@@ -1663,14 +1664,16 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             session.placeBodyAt(sim::outfall::kSurfaceMerleExitX,
                                 sim::outfall::kSurfaceMerleExitY,
                                 sim::outfall::kSurfaceMerleExitBand);
-            session.body().setYaw(sim::angle_from_degrees(280));
+            // PHASE 15 (F3): 295, not 280 -- the shed wall stood in the
+            // left of the frame at 280; this is the quay and the cranes.
+            session.body().setYaw(sim::angle_from_degrees(kEndingVistaYaw));
             session.openEpilogue();
             landed = session.epilogueOpen();
         } else if (config.savePage == "credits") {
             session.placeBodyAt(sim::outfall::kSurfaceMerleExitX,
                                 sim::outfall::kSurfaceMerleExitY,
                                 sim::outfall::kSurfaceMerleExitBand);
-            session.body().setYaw(sim::angle_from_degrees(280));
+            session.body().setYaw(sim::angle_from_degrees(kEndingVistaYaw));
             session.openCredits();
             landed = session.creditsOpen();
         } else if (config.savePage == "refused") {
@@ -1724,7 +1727,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
         result.scriptedLanded += landed ? 1 : 0;
     }
-    // PHASE 15 (Lane D): --dungeon=<entry|parlour|merle>.
+    // PHASE 15 (Lane D): --dungeon=<entry|parlour|escape|merle>.
     if (!config.dungeonCapture.empty()) {
         result.scriptedWanted += 1;
         bool landed = false;
@@ -1740,6 +1743,23 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 session.interact();
                 landed = session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting &&
                          !session.lastMessage().empty();
+            } else if (config.dungeonCapture == "escape") {
+                // PHASE 15 (F3): the escape staged -- the parlour's fight
+                // started, Gabri's ember opened in his face, then the eye
+                // turned south on the gap he went through and the skin he
+                // left by it.
+                session.placeBodyAt(62, 58, sim::outfall::kLevel2Band);
+                session.body().setYaw(sim::kFacingWest);
+                session.stepMany(sim::MoveInput{}, 4);
+                session.interact();
+                const sim::DungeonFoe thin = session.dungeon().foes()[sim::outfall::kThinFellowFoe];
+                session.placeBodyAt(thin.x + 1, thin.y, thin.band);
+                session.body().setYaw(sim::bearingTo(thin.x + 1, thin.y, thin.x, thin.y));
+                session.interact();  // the use key, facing him: the shutter opens
+                session.placeBodyAt(62, 62, sim::outfall::kLevel2Band);
+                session.body().setYaw(sim::kFacingSouth);
+                session.body().setPitch(-1400);
+                landed = session.dungeon().emberSpent();
             } else if (config.dungeonCapture == "merle") {
                 // Step one tile east of x=46 so the hanging lantern at (46,46)
                 // frames off Merle's left shoulder rather than tangent to his head.
