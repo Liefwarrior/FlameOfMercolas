@@ -375,6 +375,11 @@ struct ViewmodelInstance {
     /// shield id range; hashed ONLY when non-zero, so bare hands hash as
     /// they did.
     std::uint8_t shield = 0;
+    /// PHASE 15 (F3): the face worn through the ring (sim::Guise as a byte,
+    /// 0 none). Its sleeve is on the arms -- the placeholder arms, which
+    /// wear a sleeve, draw instead of the licensed bare ones. Hashed ONLY
+    /// when non-zero.
+    std::uint8_t guise = 0;
     std::vector<ViewmodelPart> parts;
 };
 

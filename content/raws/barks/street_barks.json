@@ -1,6 +1,6 @@
 {
   "id": "street_barks",
-  "notes": "STREET SENSES (lane/street), legs (b) and (c). Four keys the street needed and the Gull's own files could not honestly lend it, in the salted city-folk register and never a borrowed line from anybody else's game. NOTHING in the code writes a spoken line: Session::step says these off the ward's own events and falls through to the Gull's watch.* rows until each key is on the sheet. street.halt is what a watchman on the beats says the second he SEES a blow land or a body drop on the open street (he is Closing; the arrest follows at reach, through the same hearing Cull's does). street.sheathe is the demand a raised blade gets first, with its six seconds of grace (D5). street.offence is what he says when the six run out with the blade still up (heat, no arrest by itself). street.routed is a struck docker who has just decided to run. Common folk, common words: nobody here names the thing by its learned name.",
+  "notes": "STREET SENSES (lane/street), legs (b) and (c). Four keys the street needed and the Gull's own files could not honestly lend it, in the salted city-folk register and never a borrowed line from anybody else's game. NOTHING in the code writes a spoken line: Session::step says these off the ward's own events and falls through to the Gull's watch.* rows until each key is on the sheet. street.halt is what a watchman on the beats says the second he SEES a blow land or a body drop on the open street (he is Closing; the arrest follows at reach, through the same hearing Cull's does). street.sheathe is the demand a raised blade gets first, with its six seconds of grace (D5). street.offence is what he says when the six run out with the blade still up (heat, no arrest by itself). street.routed is a struck docker who has just decided to run. Common folk, common words: nobody here names the thing by its learned name. street.defer.watchman and street.defer.priest are what a common body says stepping out of the way of a Watch coat or a priest's white (the ring's face, Part and Revere); street.defer is the fallback.",
   "tables": [
     {
       "key": "street.halt",
@@ -40,6 +40,34 @@
         "Get off me. Get off me.",
         "I am done. Let me be.",
         "Flame keep me. Run."
+      ]
+    },
+    {
+      "key": "street.defer.watchman",
+      "rows": [
+        "Morning, sergeant. I'm going, I'm going.",
+        "Nothing here, sir. Just my cart.",
+        "Mind the step, officer. After you.",
+        "I've paid my stall. Ask the Weighhouse.",
+        "Make way, the Watch is through."
+      ]
+    },
+    {
+      "key": "street.defer.priest",
+      "rows": [
+        "Father. The Flame keep you.",
+        "Bless the house, Father. Mind the gutter.",
+        "Pardon, Father. Go first.",
+        "Light on your road, Father.",
+        "Hats off, lads. A priest."
+      ]
+    },
+    {
+      "key": "street.defer",
+      "rows": [
+        "After you.",
+        "Mind yourself, friend.",
+        "Go on, then."
       ]
     }
   ]

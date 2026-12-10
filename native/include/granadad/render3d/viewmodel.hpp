@@ -158,12 +158,18 @@ struct ViewmodelDress {
 
 /// PHASE 9: what the other hand carries. The byte ViewmodelInstance::shield
 /// carries. Append-only.
-enum class ViewmodelShield : std::uint8_t { None = 0, Buckler = 1, RoundShield = 2 };
-inline constexpr std::size_t kViewmodelShieldCount = 2;  // past None
+///
+/// PHASE 15 (F3): Lantern is Gabri's ember -- the shuttered lantern lit off
+/// the Flame, carried in the left hand from the grate to the Parlour
+/// (sim::OutfallDungeon::emberHeld) and gone once it's opened on the Thin
+/// Fellow. It rides the shield's seat because it IS the off hand's whole job
+/// down there: the fist closed on its bail, raised to the face on a block.
+enum class ViewmodelShield : std::uint8_t { None = 0, Buckler = 1, RoundShield = 2, Lantern = 3 };
+inline constexpr std::size_t kViewmodelShieldCount = 3;  // past None
 /// The shield for the row worn in the other hand (nullptr: none): its
 /// render key through the table, any other other-hand row the round one.
 [[nodiscard]] ViewmodelShield viewmodelShieldForItem(const sim::ItemDef* item) noexcept;
-/// Mesh ids: kViewmodelShieldMeshIdBase + shield (200257, 200258).
+/// Mesh ids: kViewmodelShieldMeshIdBase + shield (200257, 200258, 200259).
 [[nodiscard]] constexpr std::uint32_t viewmodelShieldMeshId(ViewmodelShield shield) noexcept {
     return kViewmodelShieldMeshIdBase + static_cast<std::uint32_t>(shield);
 }
@@ -172,7 +178,8 @@ inline constexpr std::size_t kViewmodelShieldCount = 2;  // past None
 /// the dark hollow behind the boss and the grip bar across it, at
 /// kViewmodelShieldGrip -- and whose painted face (or steel) and boss face
 /// -Z. The round shield is the figures' 0.27 across the radius, the buckler
-/// 0.15. Version 1, vertex colours. Empty for None.
+/// 0.15. Version 1, vertex colours. Empty for None. The Lantern hangs from
+/// its bail at the grip: an iron cage round amber panes, cap and ring on top.
 [[nodiscard]] MeshData buildViewmodelShield(ViewmodelShield shield);
 /// Where the left hand closes on a shield, in the shield's own frame: the
 /// middle of the grip bar, behind the boss.

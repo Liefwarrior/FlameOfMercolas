@@ -3867,6 +3867,10 @@ private:
     /// same comparison-not-flag shape as the two latches above. Unhashed.
     std::string lastDemandSpoken_;
     std::string lastJoinSpoken_;
+    /// PHASE 15 (F3): the step a common body next said its deference to the
+    /// ring's face (street.defer.*) -- one line a quarter minute at most, so a
+    /// crowd parting doesn't chatter. Transient, not saved.
+    std::int64_t deferBarkAt_ = 0;
     std::string lastFleeSpoken_;
     /// VOICE LANE. THE ONE VOICE CHANNEL -- see street_voice.hpp. Stepped
     /// once per movement step after the room and the ward have moved, from

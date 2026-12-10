@@ -459,7 +459,7 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     putViewmodelMeshes(scene);
     const std::size_t meshCount = scene.meshes.size();
     // Four arm parts and two glove cuffs per kind, a weapon for all but
-    // fists -- and, phase 9, the two shields.
+    // fists -- and, phase 9, the two shields (phase 15: and Gabri's ember).
     CHECK(meshCount == kViewmodelKindCount * 6U + (kViewmodelKindCount - 1U) + kViewmodelShieldCount);
     std::set<std::uint32_t> ids;
     for (const MeshData& mesh : scene.meshes) {
@@ -1481,4 +1481,32 @@ TEST_CASE("first-person arms rig trims clavicle, shoulder, and elbow-attachment 
     CHECK_FALSE(viewmodelBoneClippedNearEye("Finger_01"));
     CHECK_FALSE(viewmodelBoneClippedNearEye("Thumb_01"));
     CHECK_FALSE(viewmodelBoneClippedNearEye("IndexFinger_01"));
+}
+
+TEST_CASE("Gabri's ember rides the left hand: a lantern under the fist, raised on a block") {
+    // PHASE 15 (F3). The ember is the off hand's seat, not a new hand: one
+    // mesh in the shield range, the left fist closed on its bail, and a block
+    // brings it up toward the face -- shown to him.
+    const MeshData lantern = buildViewmodelShield(ViewmodelShield::Lantern);
+    CHECK(lantern.id == kViewmodelShieldMeshIdBase + 3U);
+    CHECK(isViewmodelShieldMeshId(lantern.id));
+    CHECK_FALSE(lantern.positions.empty());
+
+    ViewmodelPose carry;
+    ViewmodelInstance held;
+    poseViewmodel(held, ViewmodelKind::Fists, carry, Rgba8{40, 40, 40, 255}, ViewmodelShield::Lantern);
+    const ViewmodelPart* lamp = shieldOf(held);
+    REQUIRE(lamp != nullptr);
+    CHECK(lamp->meshId == lantern.id);
+    CHECK(lamp->position.x < 0.0F);
+    // It lights itself: not the dark standing tint the arms wear.
+    CHECK(lamp->tint.r > 200U);
+
+    ViewmodelPose block;
+    block.state = ViewmodelState::Block;
+    block.stateSteps = 30;
+    ViewmodelInstance raised;
+    poseViewmodel(raised, ViewmodelKind::Fists, block, Rgba8{40, 40, 40, 255}, ViewmodelShield::Lantern);
+    REQUIRE(shieldOf(raised) != nullptr);
+    CHECK(shieldOf(raised)->position.y > lamp->position.y);
 }

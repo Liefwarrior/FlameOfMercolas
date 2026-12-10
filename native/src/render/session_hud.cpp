@@ -879,6 +879,23 @@ std::string Session::objectiveLine() const {
     return {};
 }
 
+namespace {
+
+[[nodiscard]] Rgb guiseInk(sim::Guise guise) noexcept {
+    // PHASE 15 (F3): the same colours the sleeve wears (viewmodel.cpp's
+    // guiseSleeve), lifted to read on the sky.
+    switch (guise) {
+        case sim::Guise::Watchman: return Rgb{0.46F, 0.62F, 0.98F};
+        case sim::Guise::Priest: return Rgb{0.96F, 0.94F, 0.88F};
+        case sim::Guise::Dockhand: return Rgb{0.78F, 0.6F, 0.4F};
+        case sim::Guise::Shopkeeper: return Rgb{0.6F, 0.84F, 0.54F};
+        case sim::Guise::None: break;
+    }
+    return Rgb{0.62F, 0.66F, 0.72F};
+}
+
+}  // namespace
+
 std::string Session::standingLine() const {
     // PHASE 15 (Lane R): when wearing another face through the Ring of Illusion,
     // the top-right slot names who the street sees you as.
@@ -1113,6 +1130,7 @@ void Session::drawFrame(Framebuffer& target) const {
     // already got this treatment; these three did not.
     hud.standingLabel = std::string_view{standingCache_};
     hud.standingFade = standingAnim_.value();
+    hud.standingInk = guiseInk(tavern_->presentedGuise());
     // What the Watch has heard, what is in your coat, and whether you are
     // carrying somebody's bale. Top right under the purse, hugging the edge --
     // the centre of the frame stays empty, which is the rule.

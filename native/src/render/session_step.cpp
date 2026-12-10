@@ -1014,6 +1014,40 @@ void Session::step(const sim::MoveInput& input) {
                     break;
             }
         }
+        // PHASE 15 (F3): THE STREET MAKES WAY, OUT LOUD. Under a face whose
+        // posture parts the crowd (the Watch's coat) or turns it round (a
+        // priest's white), the nearest common body within two tiles says so
+        // -- the ward's deference heard, not just walked. One line every 15
+        // seconds at most; nothing at all without a posture, so a run that
+        // never wears a face touches nothing here.
+        const sim::StreetPosture posture = tavern_->presentedPosture();
+        if (posture != sim::StreetPosture::None && elapsedSeconds_ >= deferBarkAt_) {
+            const sim::WardActor* nearest = nullptr;
+            std::int32_t best = 3;
+            for (const sim::WardActor& actor : people_->actors()) {
+                if (!actor.visible() || actor.band != body_->band() || !sim::isPerson(actor.type) ||
+                    actor.type == sim::WardType::MilitiaWatch || actor.type == sim::WardType::PriestOfTheFlame) {
+                    continue;
+                }
+                const std::int32_t d = std::max(std::abs(actor.x - body_->tileX()), std::abs(actor.y - body_->tileY()));
+                if (d < best) {
+                    best = d;
+                    nearest = &actor;
+                }
+            }
+            if (nearest != nullptr) {
+                const sim::BarkTables& barks = tavern_->dialogue().barks();
+                const sim::Guise guise = tavern_->presentedGuise();
+                const std::string key = guise == sim::Guise::Priest     ? "street.defer.priest"
+                                        : guise == sim::Guise::Watchman ? "street.defer.watchman"
+                                                                        : "street.defer";
+                sayAs(people_->identity(nearest->id).name,
+                      std::string(barks.line(barks.resolve({key, std::string("street.defer")}),
+                                             static_cast<std::int32_t>(elapsedSeconds_ % 1024) + nearest->id)),
+                      false);
+                deferBarkAt_ = elapsedSeconds_ + 15;
+            }
+        }
     }
     // BARKS LANE (feel/build). WHAT THE ROOM SAID THIS STEP, on the alert
     // row: the watchman's halt (or his contraband demand -- lastDemand was

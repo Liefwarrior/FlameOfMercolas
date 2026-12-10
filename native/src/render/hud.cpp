@@ -1114,8 +1114,7 @@ int drawTopRight(Framebuffer& target, const HudState& state) {
     // last, and a hold with a live clock outranks both the sack and the
     // opinion: it is the row a caster reads every second it counts down.
     const std::string standing = clipToWidth(state.standingLabel, rowBudget, minor);
-    add(standing, Rgb{0.62F, 0.66F, 0.72F}, 0.82F * std::clamp(state.standingFade, 0.0F, 1.0F),
-        10);
+    add(standing, state.standingInk, 0.82F * std::clamp(state.standingFade, 0.0F, 1.0F), 10);
     // Red for anything the ward has decided about you -- a warrant, a hand
     // taken, a rope waiting -- and ash for the rest. Checked against the
     // UNCLIPPED label: the keyword is always at the front and clipping only

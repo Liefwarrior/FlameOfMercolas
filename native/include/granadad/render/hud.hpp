@@ -221,6 +221,11 @@ struct HudState {
     /// What the ward as a whole thinks of the player, top-right under the
     /// purse. Reputation READABLE rather than hidden. Empty draws nothing.
     std::string_view standingLabel;
+    /// PHASE 15 (F3): the standing row's ink. Ash for the ward's opinion;
+    /// under the ring, the face's own colour -- Watch blue, priest's white,
+    /// dock tar, a shopkeeper's ledger green -- so "AS WATCHMAN" reads as a
+    /// uniform at a glance (Session::guiseInk).
+    Rgb standingInk{0.62F, 0.66F, 0.72F};
     /// S5: what the Watch has heard, what is in your coat, and whether you are
     /// carrying somebody else's bale. Top-right under the standing, still
     /// hugging the edge. Empty draws nothing, which is the usual case.

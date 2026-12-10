@@ -546,6 +546,12 @@ constexpr ShieldAim kRoundCarry{Vec3{-0.49F, -0.31F, -0.88F}, Vec3{0.84F, 0.24F,
 constexpr ShieldAim kRoundBlock{Vec3{-0.36F, -0.08F, -0.70F}, Vec3{0.14F, 0.06F, 0.99F}, Vec3{-0.30F, -0.66F, -0.24F}};
 constexpr ShieldAim kBucklerCarry{Vec3{-0.36F, -0.25F, -0.74F}, Vec3{0.82F, 0.24F, 0.52F}, Vec3{-0.12F, -0.66F, -0.42F}};
 constexpr ShieldAim kBucklerBlock{Vec3{-0.24F, -0.07F, -0.60F}, Vec3{0.16F, 0.08F, 0.98F}, Vec3{-0.32F, -0.64F, -0.24F}};
+// PHASE 15 (F3): the ember held low at the left, hanging clear of the frame's
+// bottom; raised (a block, a cast) it comes up to the middle -- shown to him.
+// The elbow is out to the left so the forearm comes in from the side and
+// the lantern hangs clear of it, not behind it.
+constexpr ShieldAim kLanternCarry{Vec3{-0.24F, -0.05F, -0.64F}, Vec3{0.50F, 0.0F, 0.87F}, Vec3{-0.80F, -0.24F, -0.50F}};
+constexpr ShieldAim kLanternRaise{Vec3{-0.12F, 0.07F, -0.56F}, Vec3{0.30F, 0.0F, 0.95F}, Vec3{-0.66F, -0.16F, -0.40F}};
 
 [[nodiscard]] Frame shieldFrame(const ShieldAim& aim) noexcept {
     // The inner face is the shield's +Z; its +Y stays as near up as it can.
@@ -677,6 +683,41 @@ MeshData buildViewmodelShield(ViewmodelShield shield) {
     mesh.version = 1;
     Builder builder;
     builder.mesh = &mesh;
+    if (shield == ViewmodelShield::Lantern) {
+        // PHASE 15 (F3): GABRI'S EMBER. Authored about the grip, hanging
+        // down -Y: the bail the fist closes on, the cap, an iron cage of four
+        // posts round amber panes lit from inside, the base. The iron is near
+        // black so the part's warm tint (viewmodelInstance) leaves it iron
+        // and only the panes glow.
+        const Rgba8 iron{46, 44, 42, 255};
+        const Rgba8 pane{214, 122, 44, 255};
+        const Rgba8 core{255, 226, 150, 255};
+        const float z = kViewmodelShieldGrip.z;
+        // The cage hangs a bail's length under the fist, so the fist closes
+        // on iron and the panes show below it.
+        constexpr float kDrop = 0.075F;
+        shapes::block(builder, Vec3{0.0F, -kDrop * 0.5F, z}, Vec3{0.004F, kDrop * 0.5F + 0.02F, 0.004F}, iron);
+        const auto box = [&builder](float x, float y, float zc, float hx, float hy, float hz, const Rgba8& c) {
+            constexpr float k = 0.72F;  // a hand lantern, not a street lamp
+            shapes::block(builder, Vec3{x * k, y * k - kDrop, zc}, Vec3{hx * k, hy * k, hz * k}, c);
+        };
+        box(0.0F, -0.012F, z, 0.020F, 0.004F, 0.004F, iron);   // the bail's bar
+        box(0.0F, -0.032F, z, 0.034F, 0.010F, 0.034F, iron);   // cap
+        box(0.0F, -0.046F, z, 0.044F, 0.005F, 0.044F, iron);   // brim
+        box(0.0F, -0.118F, z, 0.036F, 0.066F, 0.036F, pane);   // panes
+        box(0.0F, -0.108F, z, 0.016F, 0.026F, 0.037F, core);   // flame, front
+        box(0.0F, -0.108F, z, 0.037F, 0.026F, 0.016F, core);   // and side
+        for (const float sx : {-0.040F, 0.040F}) {
+            for (const float sz : {-0.040F, 0.040F}) {
+                box(sx, -0.118F, z + sz * 0.72F, 0.006F, 0.070F, 0.006F, iron);
+            }
+        }
+        for (const float y : {-0.084F, -0.152F}) {
+            box(0.0F, y, z, 0.041F, 0.004F, 0.041F, iron);  // the cage's bands
+        }
+        box(0.0F, -0.190F, z, 0.046F, 0.008F, 0.046F, iron);   // base
+        return mesh;
+    }
     pushGearShield(builder, shield == ViewmodelShield::Buckler ? GearShield::Buckler
                              : shield == ViewmodelShield::RoundShield ? GearShield::RoundShield
                                                                      : GearShield::None);
@@ -1197,8 +1238,9 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
     Frame shieldAt;
     if (carrying) {
         const bool round = shield == ViewmodelShield::RoundShield;
-        const ShieldAim& carry = round ? kRoundCarry : kBucklerCarry;
-        const ShieldAim& raised = round ? kRoundBlock : kBucklerBlock;
+        const bool lantern = shield == ViewmodelShield::Lantern;
+        const ShieldAim& carry = lantern ? kLanternCarry : round ? kRoundCarry : kBucklerCarry;
+        const ShieldAim& raised = lantern ? kLanternRaise : round ? kRoundBlock : kBucklerBlock;
         ShieldAim at = carry;
         switch (pose.state) {
             case ViewmodelState::Idle:
@@ -1218,6 +1260,9 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
                 at = lerp(carry, raised, blockEase);
                 break;
             case ViewmodelState::Cast:
+                if (lantern) {
+                    at = lerp(carry, raised, 1.0F - std::fabs(2.0F * phase - 1.0F));
+                }
                 break;
             case ViewmodelState::Hit:
                 at.at = add(at.at, Vec3{0.0F, -0.12F * hitBack, 0.08F * hitBack});
@@ -1255,8 +1300,9 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
         put(viewmodelMeshId(kind, handOf[i]), hand[i], handTint[i]);
         if (i == 0 && carrying) {
             // The shield is lit by the standing light (a cast's glow is the
-            // hand's, not the shield's).
-            put(viewmodelShieldMeshId(shield), shieldAt, tint);
+            // hand's, not the shield's). The ember lights itself.
+            put(viewmodelShieldMeshId(shield), shieldAt,
+                shield == ViewmodelShield::Lantern ? Rgba8{255, 240, 220, 255} : tint);
         }
     }
     if (armed) {
@@ -1282,8 +1328,25 @@ ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKin
             ? static_cast<ViewmodelKind>(forceKind)
             : (held != nullptr ? viewmodelKindForItem(held) : viewmodelKindOf(room.playerHeldWeapon()));
     const GearLook worn = gearLookOf(room.kit(), room.items());
-    poseViewmodel(out, kind, session.viewmodel(), standingTint(sky, baked, live), viewmodelShieldForItem(other),
-                  room.playerHardHoldSteps(), viewmodelDressOf(worn.body, worn.hands));
+    ViewmodelDress dress = viewmodelDressOf(worn.body, worn.hands);
+    // PHASE 15 (F3): A FACE WORN THROUGH THE RING IS WORN ON THE ARMS TOO.
+    // The street reads the uniform; so does the player, every time the
+    // hands come up: the Watch's blue, a priest's white, tarred dock canvas,
+    // a shopkeeper's ledger green (the HUD's AS row wears the same).
+    const sim::Guise guise = room.presentedGuise();
+    switch (guise) {
+        case sim::Guise::Watchman: dress.sleeve = Rgba8{40, 60, 130, 255}; break;
+        case sim::Guise::Priest: dress.sleeve = Rgba8{228, 224, 212, 255}; break;
+        case sim::Guise::Dockhand: dress.sleeve = Rgba8{96, 74, 52, 255}; break;
+        case sim::Guise::Shopkeeper: dress.sleeve = Rgba8{70, 104, 64, 255}; break;
+        case sim::Guise::None: break;
+    }
+    // PHASE 15 (F3): under the ward with Gabri's ember unspent, the left hand
+    // carries it, whatever else the off hand had.
+    const bool ember = session.inOutfallDungeon() && session.dungeon().emberHeld() && !session.dungeon().emberSpent();
+    poseViewmodel(out, kind, session.viewmodel(), standingTint(sky, baked, live),
+                  ember ? ViewmodelShield::Lantern : viewmodelShieldForItem(other), room.playerHardHoldSteps(), dress);
+    out.guise = static_cast<std::uint8_t>(guise);
     out.visible = true;
     return out;
 }

@@ -449,6 +449,10 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
         h.mixU32(0x53484C44U);  // "SHLD"
         h.mixU8(hands.shield);
     }
+    if (hands.guise != 0U) {
+        h.mixU32(0x47554953U);  // "GUIS"
+        h.mixU8(hands.guise);
+    }
     h.mixU64(static_cast<std::uint64_t>(hands.parts.size()));
     for (const ViewmodelPart& part : hands.parts) {
         h.mixU32(part.meshId);

@@ -90,7 +90,8 @@ void Backend::Impl::drawViewmodel(const ViewmodelInstance& hands, SceneStats& st
     // placeholder arms draw instead, the left hand on the shield's grip.
     // (ROUND 3: a kind with anything in the hand has no arms file at all --
     // viewmodelRigFile -- so only bare fists reach the licensed arms.)
-    RigModel* rig = hands.shield != 0U ? nullptr : handRigFor(hands.kind);
+    // PHASE 15 (F3): and under a guise, so the sleeve shows the uniform.
+    RigModel* rig = (hands.shield != 0U || hands.guise != 0U) ? nullptr : handRigFor(hands.kind);
     if (rig != nullptr && rig->loaded) {
         // THE CLIP AND THE FRAME are the description's (viewmodel.cpp's
         // policy: a guard held on the block clip's guard frame, a swing
