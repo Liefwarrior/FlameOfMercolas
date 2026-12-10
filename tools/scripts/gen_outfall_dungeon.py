@@ -4,7 +4,7 @@
 Deterministic (byte-identical on every run; no timestamps, no randomness).
 Design: docs/design/DUNGEON-DRAFT.md (owner-approved 2026-12-10, section 9).
 Two dry, lit levels (z:+1 Level 1 outfall & smuggler cellars, rooms 1-5;
-z:+0 Level 2 drowned crypt edge, rooms 6-9; z:+2 enclosed stone roof).
+z:+0 Level 2 drowned crypt edge, rooms 6-9; z:+2 solid rock over the lot).
 Baked through the Java TiledWorldImporter (`gradlew :tools:run --args="import-map ..."`).
 """
 
@@ -56,12 +56,15 @@ def mk(z, cls, name, tx, ty, **props):
 
 
 # Solid masonry substrate on z:+0 (ashlar crypt) and z:+1 (brick cellars),
-# plus a stone roof on z:+2 over the full footprint.
+# and SOLID ROCK on z:+2 over the full footprint. It used to be a walkable
+# granite floor up there, which made every level-1 wall a ledge you could haul
+# yourself onto (out into open sky, with no way back down) and made the stair
+# down climb UP onto that roof instead, since the climb is tried first. Rock
+# above level 1 means no headroom to climb into anywhere, so the only way
+# between the two levels is the stair, and the stair goes down.
 fill_solid(0, REMAN_WALL)
 fill_solid(1, BRICK_WALL)
-for y in range(H):
-    for x in range(W):
-        F[2][y][x] = GRANITE_FLOOR
+fill_solid(2, GRANITE_WALL)
 
 # ======================================================================
 # LEVEL 1 (z:+1) -- The Outfall and Smuggler Cellars (Rooms 1-5)
