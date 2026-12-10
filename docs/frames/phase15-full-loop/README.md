@@ -7,7 +7,7 @@ front pages, and the ten-beat scripted `--playthrough` strip from start to finis
 reload.
 
 - **Base ("before"):** `383b1018` (`origin/main`, Phase 14 merged)
-- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` (`9de83ac2`)
+- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` (`e95bbf94`)
 
 Every shot ran at 1280x720 (`--width=1280 --height=720 --scale=1`) on the hidden desktop with
 `GRANADAD_CONTENT_DIR` pointing at that tree's `content`.
@@ -26,19 +26,21 @@ Every shot ran at 1280x720 (`--width=1280 --height=720 --scale=1`) on the hidden
   street deference, Flame pierce, or out-of-character break events (covered in `test_persona.cpp`).
 - `p15-dungeon-entry.png` -- `--smoke=0 --hold --time=20 --dungeon=entry`. Shows The Grate Arm
   inside `outfall_dungeon` with the sawn grate bars, full hanging lantern framed inside the room,
-  zero tavern furniture, suppressed surface compass pull, and the ruled entry line (`THE BARS ARE
-  SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.`).
+  zero tavern furniture, suppressed surface compass pull, the contextual `THE SAWN BARS / E -
+  EXAMINE` clue reticle, and the ruled entry line (`THE BARS ARE SAWN THROUGH AND SET BACK IN
+  RUST-PASTE. NOT A GRATE. A DOOR.`).
 - `p15-dungeon-parlour.png` -- `--smoke=0 --hold --time=20 --dungeon=parlour`. Shows the Parlour
   with smuggler stores along the walls, clean combat viewport (reticle silent during boss fights),
-  and the Thin Fellow centred with raised dagger.
+  and the Thin Fellow centred in raised-dagger guard stance.
 - `p15-dungeon-merle.png` -- `--smoke=0 --hold --time=20 --dungeon=merle`. Shows Merle's lift
   chamber with the four-post timber lift frame, hanging lantern offset cleanly off Merle's shoulder,
   flanking barrels, and Merle ready to fight.
 - `p15-epilogue.png` -- `--smoke=0 --hold --time=20 --epilogue`. Shows the `AFTER THE OUTFALL`
-  epilogue card band over the live twilight Docks street with clear centre and zero weapon viewmodel
-  bleed.
+  epilogue card band over the dusk sunset harbour waterfront (`(152, 59, 19)` WNW across piers,
+  docks crane, and setting sun) with clear centre and zero weapon viewmodel bleed.
 - `p15-credits.png` -- `--smoke=0 --hold --time=20 --credits`. Shows the Credits front page with
-  `CONTINUE IN THE DISTRICT` and `NEW GAME` over the live Docks street and zero viewmodel bleed.
+  `CONTINUE IN THE DISTRICT` and `NEW GAME` over the same dusk sunset harbour waterfront and zero
+  viewmodel bleed.
 
 ## Ten-beat scripted playthrough (`playthrough/`)
 
@@ -74,7 +76,7 @@ and the band-19-to-band-18 walk to `branns-grayledger` and `tarry-jek` are prove
 
 ## Standard before / after pairs (`before/` vs `after/`)
 
-Same flags on base (`383b1018`) and branch (`9de83ac2`). All seven are byte-identical (SHA256
+Same flags on base (`383b1018`) and branch (`e95bbf94`). All seven are byte-identical (SHA256
 verified, `STANDARD_DIFFS=0`) -- nothing in the existing Docks world or HUD moved.
 
 - `before/std-01-time8.png` / `after/std-01-time8.png` -- `--smoke=0 --hold --time=8`
