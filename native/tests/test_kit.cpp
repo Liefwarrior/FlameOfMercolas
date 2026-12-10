@@ -1028,8 +1028,8 @@ TEST_CASE("the consumables file loads after items.json: appended rows, a use on 
     CHECK(items.warnings().empty());
     // items.json's own rows are the base; the consumables come after every one.
     CHECK(items.baseRows() == 23);
-    // 23 + the three consumables + the eleven phase 9 gear rows + the four phase 10 apothecary rows + the phase 15 Ring of Illusion.
-    CHECK(items.size() == 42);
+    // 23 + the three consumables + the eleven phase 9 gear rows + the four phase 10 apothecary rows + the two phase 15 artifact/dungeon rows.
+    CHECK(items.size() == 43);
     for (const char* id : {"bread", "ale", "bandage"}) {
         INFO("consumable: ", id);
         const ItemDef* row = items.find(id);

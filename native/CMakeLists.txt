@@ -242,6 +242,8 @@ add_library(granadad-sim STATIC
     src/sim/tavern_save.cpp
     # PHASE 15 (Lane R) -- the Ring of Illusion and core act-as Persona.
     src/sim/persona.cpp
+    # PHASE 15 (Lane D) -- the nine-room Outfall Dungeon.
+    src/sim/dungeon.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -1146,6 +1148,10 @@ if(GRANADAD_BUILD_TESTS)
         # judgeAct truth table, Persona hash/save isolation, Watch frisk/warrant/
         # watchKin, Flame pierce & out-of-character breaks, street parting/reverence.
         tests/test_persona.cpp
+        # PHASE 15 (Lane D) -- THE OUTFALL DUNGEON. Baked nine-room world, BFS
+        # reachability across both dry lit levels, Thin Fellow + Tam Sedge's skin +
+        # sleeve_knife, Merle + ring_of_illusion + ending close, save/load, canon.
+        tests/test_dungeon.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

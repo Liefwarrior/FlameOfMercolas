@@ -883,6 +883,7 @@ void print_usage() {
         "  --credits            capture the ending credits card\n"
         // PHASE 15 (Lane R): Ring of Illusion guise capture.
         "  --guise=NAME         capture the Ring of Illusion (menu, dockhand, watchman, priest, shopkeeper)\n"
+        "  --dungeon=BEAT       capture the Outfall Dungeon (entry, parlour, merle)\n"
         "  --pause[=WHERE]      open the pause menu before the shutter goes.\n"
         "                       WHERE is menu (freshly opened), controls\n"
         "                       (CONTROLS chosen, so the keys page is what\n"
@@ -1466,6 +1467,11 @@ void print_usage() {
         // PHASE 15 (Lane R): Ring of Illusion guise capture.
         } else if (starts_with(arg, "--guise=", &value)) {
             options.smoke.guiseCapture = value;
+            options.wantsSmoke = true;
+        // PHASE 15 (Lane D): Outfall Dungeon capture.
+        } else if (starts_with(arg, "--dungeon=", &value)) {
+            options.smoke.session.world = "outfall_dungeon";
+            options.smoke.dungeonCapture = value;
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.smoke.pause = true;

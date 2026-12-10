@@ -1,8 +1,9 @@
 {
   "schemaVersion": 1,
   "notes": [
-    "PHASE 15 (Lane R, REMAN-ARTIFACTS.md section 9): the first Reman artifact, appended after items_apothecary.json so zero existing item indices move and zero Tarwalk ground stands are added.",
-    "Carrier: Merle, at the exit of the outfall dungeon (DUNGEON-DRAFT.md section 9). Unique, never stocked at a counter."
+    "PHASE 15 (Lanes R & D): the first Reman artifact and the dungeon's carried blade, appended after items_apothecary.json so zero existing item indices move and zero Tarwalk ground stands are added.",
+    "ring_of_illusion carrier: Merle, at the exit of the outfall dungeon (DUNGEON-DRAFT.md section 9). Unique, never stocked at a counter.",
+    "sleeve_knife carrier: the Thin Fellow, dropped in the Parlour when the Flame marks it and it escapes (DUNGEON-DRAFT.md section 2)."
   ],
   "items": [
     {
@@ -14,6 +15,18 @@
       "class": "fists",
       "dr": 0,
       "desc": "A REMAN CHROMATIS BAND, WARM AGAINST THE KNUCKLE. PRESS THE STUD AND STEP OUT WITH ANOTHER FACE."
+    },
+    {
+      "id": "sleeve_knife",
+      "name": "SLEEVE-KNIFE",
+      "drams": 14,
+      "royals": 0,
+      "slot": "hand",
+      "class": "edged",
+      "drawnCm": [0, 4],
+      "grip": "one",
+      "damage": [10, 15],
+      "desc": "A LONG THIN BLADE CUT TO RIDE INSIDE A COAT CUFF. BLACK ICHOR STIFF IN THE FULLER."
     }
   ]
 }

@@ -198,6 +198,42 @@ void Session::attackUp() {
         return;
     }
     const WatchDepthGuard watchGuard(watchDepth_);
+    if (inOutfallDungeon()) {
+        const sim::Tavern::PlayerSwingResult swing = tavern_->playerAttackUp();
+        if (swing.refused) {
+            say("TOO WINDED TO SWING HARD.");
+            return;
+        }
+        if (!swing.swung) {
+            return;
+        }
+        if (swing.hard) {
+            hardSwingDipPulse_.trigger();
+        }
+        viewmodelSwingPending_ = static_cast<std::uint8_t>(swing.hard ? 2 : 1);
+        const std::int32_t baseDamage =
+            tavern_->playerWeapon() == sim::Weapon::Fists ? 8 : 14;
+        const std::int32_t damage = baseDamage + (swing.hard ? 4 : 0);
+        const sim::DungeonActionResult hit =
+            dungeon_.strikeAt(body_->tileX(), body_->tileY(), body_->band(), damage);
+        if (hit.handled) {
+            if (!hit.grantItemId.empty()) {
+                (void)tavern_->grantItem(hit.grantItemId, 1);
+            }
+            if (hit.closedCase) {
+                casebook_.markClosed();
+            }
+            if (!hit.line.empty()) {
+                say(hit.line);
+            }
+            if (audio_ != nullptr) {
+                audio_->playOneShot(audio::SoundId::PunchHeavy);
+            }
+            return;
+        }
+        say("NOBODY IN REACH.");
+        return;
+    }
     // STREET SENSES leg (b) -- THE STREET PICK, the one client hook in the
     // attack path. ONE RULE, TWO ROSTERS: the street's ray is cast with the
     // identical integer projection the Gull's is (WardPopulation::
@@ -395,6 +431,23 @@ void Session::castEquipped() {
     // See sim::Tavern::playerCastEquipped()'s own header.
     const std::int64_t coolingBefore = tavern_->castCooldownLeft();
     const sim::Tavern::CastResult result = tavern_->playerCastEquipped();
+    if (inOutfallDungeon() && result.cast) {
+        const sim::DungeonActionResult hit =
+            dungeon_.strikeAt(body_->tileX(), body_->tileY(), body_->band(), 12);
+        if (hit.handled) {
+            if (!hit.grantItemId.empty()) {
+                (void)tavern_->grantItem(hit.grantItemId, 1);
+            }
+            if (hit.closedCase) {
+                casebook_.markClosed();
+            }
+            if (!hit.line.empty()) {
+                say(hit.line);
+            }
+            viewmodelCastPending_ = true;
+            return;
+        }
+    }
     say(result.line);
     // 3D BUILD, V LANE. The hand reaches out when the room let it TRY: a
     // link that opened, or one that slipped (a fizzle still starts the

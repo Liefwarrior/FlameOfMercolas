@@ -226,6 +226,9 @@ void Session::step(const sim::MoveInput& input) {
     }
     body_->step(moved);
     syncTavernToBody();
+    if (inOutfallDungeon()) {
+        (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
+    }
 
     // AUDIO WIRING: FOOTSTEPS, exactly per audio_engine.hpp's plan -- the
     // material of the tile UNDER the feet, whether the body is at a run, and

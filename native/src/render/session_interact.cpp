@@ -123,6 +123,13 @@ void Session::examine() {
     const std::int32_t tileX = body_->tileX();
     const std::int32_t tileY = body_->tileY();
     const std::int32_t band = body_->band();
+    if (inOutfallDungeon()) {
+        const sim::DungeonActionResult seen = dungeon_.examineAt(tileX, tileY, band);
+        if (seen.handled) {
+            say(seen.line);
+            return;
+        }
+    }
     const std::int64_t now = caseNowSeconds();
     const auto lookIn = [&](sim::Casebook& book) {
         sim::LookResult got = book.look(tileX, tileY, band, now);
@@ -256,6 +263,19 @@ void Session::interact() {
         return;
     }
     syncTavernToBody();
+    if (inOutfallDungeon()) {
+        const sim::DungeonActionResult act =
+            dungeon_.interactAt(body_->tileX(), body_->tileY(), body_->band());
+        if (act.handled) {
+            if (!act.line.empty()) {
+                say(act.line);
+            }
+            if (act.exitedDungeon) {
+                finishOutfallCase();
+            }
+            return;
+        }
+    }
     const bool sneaking = stance() == sim::Stance::Crouched;
 
     // #85. THE WHOLE RESOLUTION RULE. See this method's own header in

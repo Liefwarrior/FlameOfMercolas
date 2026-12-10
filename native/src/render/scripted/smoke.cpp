@@ -1716,6 +1716,31 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
         result.scriptedLanded += landed ? 1 : 0;
     }
+    // PHASE 15 (Lane D): --dungeon=<entry|parlour|merle>.
+    if (!config.dungeonCapture.empty()) {
+        result.scriptedWanted += 1;
+        bool landed = false;
+        if (session.inOutfallDungeon()) {
+            if (config.dungeonCapture == "entry") {
+                landed = session.dungeon().entered() && !session.lastMessage().empty();
+            } else if (config.dungeonCapture == "parlour") {
+                session.placeBodyAt(64, 58, sim::outfall::kLevel2Band);
+                session.body().setYaw(sim::kFacingWest);
+                session.stepMany(sim::MoveInput{}, 4);
+                session.interact();
+                landed = session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting &&
+                         !session.lastMessage().empty();
+            } else if (config.dungeonCapture == "merle") {
+                session.placeBodyAt(46, 51, sim::outfall::kLevel2Band);
+                session.body().setYaw(sim::kFacingNorth);
+                session.stepMany(sim::MoveInput{}, 4);
+                session.interact();
+                landed = session.dungeon().merleState() == sim::DungeonBossState::Fighting &&
+                         !session.lastMessage().empty();
+            }
+        }
+        result.scriptedLanded += landed ? 1 : 0;
+    }
     // --save-roundtrip: saved, written, read back, loaded into a fresh
     // session -- and the fresh one is what gets settled and shot.
     std::unique_ptr<Session> reloaded;

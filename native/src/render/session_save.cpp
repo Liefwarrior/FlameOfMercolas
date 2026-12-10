@@ -29,6 +29,7 @@ constexpr const char* kPeopleTag = "PEOP";
 constexpr const char* kBodyTag = "BODY";
 constexpr const char* kBooksTag = "CASE";
 constexpr const char* kSessionTag = "SESS";
+constexpr const char* kDungeonTag = "DUNG";
 
 /// Every section is version 1 in this build. A section's own layout moving
 /// bumps its byte, never the container's.
@@ -167,6 +168,9 @@ std::string Session::saveRefusal() const {
 }
 
 std::string Session::savePlaceLabel() const {
+    if (inOutfallDungeon()) {
+        return placeLabel();
+    }
     return std::string(sim::docks::placeLabelAt(body_->tileX(), body_->tileY(), body_->band()));
 }
 
@@ -286,6 +290,11 @@ std::vector<std::uint8_t> Session::encodeSave(std::uint64_t realTimeSeconds,
         std::vector<std::uint8_t> bytes;
         encodeSessionSection(bytes);
         sections.push_back(section(kSessionTag, std::move(bytes)));
+    }
+    if (dungeon_.active()) {
+        std::vector<std::uint8_t> bytes;
+        dungeon_.encodeSave(bytes);
+        sections.push_back(section(kDungeonTag, std::move(bytes)));
     }
     return sim::encodeSaveFile(header, sections);
 }
@@ -497,6 +506,14 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
     }
     if (!out->decodeSessionSection(sess->bytes)) {
         return refuse("SAVE IS MALFORMED");
+    }
+    if (const sim::SaveSection* dung = file.find(kDungeonTag); dung != nullptr) {
+        if (dung->version > kSectionVersion) {
+            return refuse("SAVED BY A NEWER BUILD");
+        }
+        if (!out->dungeon_.decodeSave(dung->bytes)) {
+            return refuse("SAVE IS MALFORMED");
+        }
     }
     out->timeOfDay_ = timeOfDay;
     out->elapsedSeconds_ = elapsed;

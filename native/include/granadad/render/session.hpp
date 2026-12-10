@@ -59,6 +59,7 @@
 #include "granadad/render/viewmodel_machine.hpp"
 #include "granadad/sim/casebook.hpp"
 #include "granadad/sim/compound.hpp"
+#include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/engine.hpp"
 #include "granadad/sim/legend.hpp"
 #include "granadad/sim/letters.hpp"
@@ -1601,6 +1602,16 @@ public:
         return pauseOpen_ && pauseMode_ == PauseMode::Guise;
     }
 
+    // --- PHASE 15 (Lane D): the nine-room Outfall Dungeon ---
+    [[nodiscard]] bool inOutfallDungeon() const noexcept {
+        return config_.world == "outfall_dungeon";
+    }
+    [[nodiscard]] sim::OutfallDungeon& dungeon() noexcept { return dungeon_; }
+    [[nodiscard]] const sim::OutfallDungeon& dungeon() const noexcept { return dungeon_; }
+    [[nodiscard]] bool canEnterOutfall() const noexcept {
+        return casebook_.seamOpen("dungeon_seam_outfall");
+    }
+
     // --- the character sheet ---------------------------------------------------
     //
     // WHO YOU HAVE BECOME, ON THE FIVE TRACKS legend.hpp ALREADY ADDS UP, PLUS
@@ -3018,6 +3029,9 @@ private:
     /// The raws are held because Casebook borrows them for its whole life.
     sim::CasebookRaws caseRaws_;
     sim::Casebook casebook_;
+    /// PHASE 15 (Lane D): nine-room Outfall Dungeon raws and state.
+    sim::OutfallDungeonRaws dungeonRaws_;
+    sim::OutfallDungeon dungeon_;
     /// MORROWIND ROUND. THE ONE FLAG THAT OPENS AND CLOSES THE TILED MENU.
     /// casebookOpen()/characterOpen()/mapOpen()/lettersOpen() all read this
     /// SAME bool now -- the four tiles are drawn simultaneously (see "ONE
@@ -4167,6 +4181,8 @@ struct SmokeRunConfig {
     std::string savePage;
     // PHASE 15 (Lane R): `--guise=<menu|dockhand|watchman|priest|shopkeeper>`.
     std::string guiseCapture;
+    // PHASE 15 (Lane D): `--dungeon=<entry|parlour|merle>`.
+    std::string dungeonCapture;
     /// `--save-roundtrip`: the line's session saved after every scripted
     /// beat, loaded into a FRESH session, and the LOADED one settled and
     /// shot. The summary says whether the two hashed the same.

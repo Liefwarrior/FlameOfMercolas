@@ -751,8 +751,80 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         out.push_back(body);
     }
 
-    // --- the Gilded Gull -----------------------------------------------------
+    // --- the Gilded Gull (surface only) or Outfall Dungeon cast --------------
     const std::vector<render::Lamp> live = session.tavernLights();
+    if (session.inOutfallDungeon()) {
+        const auto emitDungeonActor = [&](std::int32_t tileX, std::int32_t tileY,
+                                          std::int32_t band, sim::Angle facing,
+                                          sim::WardType type, std::int32_t id,
+                                          std::string_view name, ActorClip clip,
+                                          sim::Weapon weapon) {
+            const float px = static_cast<float>(tileX) + 0.5F;
+            const float py = static_cast<float>(tileY) + 0.5F;
+            const float distance = planarDistance(view, px, py);
+            if (distance > params.maxDistance) {
+                return;
+            }
+            ActorInstance body;
+            body.rig = actorRigFor(type, id, name);
+            body.instance.meshId = actorRigMeshId(actorRigOf(type));
+            body.instance.textureId = 0;
+            body.instance.position = toScene(px, py, render::bandSurface(band));
+            body.instance.yaw = yawOf(facing);
+            body.instance.scale = actorInstanceScale(type);
+            dressBody(body, type, id, name);
+            const float surfaceY = render::bandSurface(band);
+            const float height = kPersonHeightTiles * body.instance.scale;
+            if (actorOverlapsCameraEye(view, px, py, surfaceY, height)) {
+                return;
+            }
+            body.instance.tint =
+                params.perPixel
+                    ? Rgba8{255, 255, 255, 255}
+                    : bodyTint(sky, params.pool, params.spill, glow, live, tileX, tileY, band);
+            body.clip = clip;
+            body.clipFrame = actorClipFrame(stepCount, id);
+            body.skinned = distance <= params.skinDistance;
+            if (!body.skinned && isFigureMeshId(body.instance.meshId)) {
+                body.instance.meshId = figureFarMeshId(ActorLook::fromKey(body.lookKey));
+            }
+            if (isFigureMeshId(body.instance.meshId) && weapon != sim::Weapon::Fists) {
+                GearLook held;
+                held.prop = gearPropOfWeapon(weapon);
+                if (held.key() != 0U) {
+                    body.gearKey = held.key();
+                    body.clipFrame = figureStanceFrame(body.clipFrame, figureStanceOf(held));
+                }
+            }
+            out.push_back(body);
+        };
+        const sim::OutfallDungeon& dung = session.dungeon();
+        emitDungeonActor(sim::outfall::kSmugglersX, sim::outfall::kSmugglersY,
+                         sim::outfall::kLevel1Band, sim::kFacingWest, sim::WardType::Sailor,
+                         9101, "SMUGGLER", ActorClip::Idle, sim::Weapon::Fists);
+        emitDungeonActor(sim::outfall::kHoldoutX, sim::outfall::kHoldoutY,
+                         sim::outfall::kLevel1Band, sim::kFacingWest, sim::WardType::Serf,
+                         9102, "HOLDOUT", ActorClip::Idle, sim::Weapon::Fists);
+        if (dung.thinFellowState() != sim::DungeonBossState::Settled) {
+            emitDungeonActor(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY,
+                             sim::outfall::kLevel2Band, sim::kFacingEast, sim::WardType::Thief,
+                             9103, "THE THIN FELLOW",
+                             dung.thinFellowState() == sim::DungeonBossState::Fighting
+                                 ? ActorClip::PunchRight
+                                 : ActorClip::Idle,
+                             sim::Weapon::Edged);
+        }
+        emitDungeonActor(sim::outfall::kMerleX, sim::outfall::kMerleY,
+                         sim::outfall::kLevel2Band, sim::kFacingSouth, sim::WardType::Sailor,
+                         9104, "MERLE",
+                         dung.merleState() == sim::DungeonBossState::Settled
+                             ? ActorClip::Death
+                             : (dung.merleState() == sim::DungeonBossState::Fighting
+                                    ? ActorClip::PunchRight
+                                    : ActorClip::Idle),
+                         sim::Weapon::Blunt);
+        return out;
+    }
     for (const sim::Actor& actor : session.tavern().actors()) {
         if (!actor.present()) {
             continue;

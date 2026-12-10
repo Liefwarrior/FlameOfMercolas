@@ -1,0 +1,283 @@
+// PHASE 15 (Lane D) -- THE OUTFALL DUNGEON.
+//
+// Proves the baked nine-room world (`outfall_dungeon.trojsav`) and its lamp
+// sidecar (`outfall_dungeon.lamps.json`), BFS reachability across both dry lit
+// levels via the stair, the Thin Fellow + Tam Sedge's skin + sleeve_knife,
+// Merle + ring_of_illusion + ending epilogue close, save/load round-trip,
+// canon text discipline, and the `--dungeon=` scripted capture beats.
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <fstream>
+#include <queue>
+#include <set>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <vector>
+
+#include "granadad/content/content_dir.hpp"
+#include "granadad/content/world_reader.hpp"
+#include "granadad/render/lamps.hpp"
+#include "granadad/render/session.hpp"
+#include "granadad/sim/angle.hpp"
+#include "granadad/sim/dungeon.hpp"
+#include "granadad/sim/savefile.hpp"
+#include "granadad/sim/tile_query.hpp"
+
+namespace {
+
+using namespace granadad;
+
+[[nodiscard]] std::string lowerAscii(std::string_view s) {
+    std::string out(s);
+    for (char& ch : out) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return out;
+}
+
+[[nodiscard]] std::string readFileText(const std::filesystem::path& path) {
+    std::ifstream in(path);
+    std::ostringstream buf;
+    buf << in.rdbuf();
+    return buf.str();
+}
+
+}  // namespace
+
+TEST_CASE("OutfallDungeon baked world is dry, lit, and all nine rooms connect on foot") {
+    const std::filesystem::path contentDir = content::contentDir();
+    const content::World world = content::loadWorldFile(content::bakedMap("outfall_dungeon"));
+    const sim::TileQuery tiles(world);
+
+    // Zero water on both playable levels (bands 8 and 9).
+    std::int32_t waterCells = 0;
+    for (std::int32_t band : {sim::outfall::kLevel2Band, sim::outfall::kLevel1Band}) {
+        for (std::int32_t y = 32; y < 96; ++y) {
+            for (std::int32_t x = 32; x < 128; ++x) {
+                if (tiles.inBounds(x, y, band) && tiles.fluidDepth(x, y, band) > 0) {
+                    ++waterCells;
+                }
+            }
+        }
+    }
+    CHECK(waterCells == 0);
+
+    // 13 baked lantern lights across the nine rooms.
+    const std::vector<render::Lamp> lamps = render::loadLamps(contentDir, "outfall_dungeon");
+    CHECK(lamps.size() == 13);
+
+    // 3D BFS from the entry tile across horizontal neighbors and the stair at (104, 60).
+    const sim::OutfallDungeonRaws raws = sim::OutfallDungeonRaws::load(contentDir);
+    REQUIRE(raws.loaded());
+    CHECK(raws.rooms().size() == 9);
+    CHECK(raws.clues().size() == 6);
+
+    using Pos = std::tuple<std::int32_t, std::int32_t, std::int32_t>;
+    const Pos start{sim::outfall::kEntryTileX, sim::outfall::kEntryTileY, sim::outfall::kLevel1Band};
+    REQUIRE(tiles.standable(std::get<0>(start), std::get<1>(start), std::get<2>(start)));
+
+    std::set<Pos> visited;
+    std::queue<Pos> frontier;
+    visited.insert(start);
+    frontier.push(start);
+
+    const std::int32_t dx[4] = {1, -1, 0, 0};
+    const std::int32_t dy[4] = {0, 0, 1, -1};
+    while (!frontier.empty()) {
+        const auto [x, y, b] = frontier.front();
+        frontier.pop();
+
+        for (int i = 0; i < 4; ++i) {
+            const std::int32_t nx = x + dx[i];
+            const std::int32_t ny = y + dy[i];
+            if (tiles.standable(nx, ny, b)) {
+                const Pos next{nx, ny, b};
+                if (visited.insert(next).second) {
+                    frontier.push(next);
+                }
+            }
+        }
+        // Real stair tile connects Level 1 (band 9) and Level 2 (band 8).
+        if (x == sim::outfall::kStairTileX && y == sim::outfall::kStairTileY) {
+            const std::int32_t otherBand =
+                (b == sim::outfall::kLevel1Band) ? sim::outfall::kLevel2Band : sim::outfall::kLevel1Band;
+            if (tiles.standable(x, y, otherBand)) {
+                const Pos next{x, y, otherBand};
+                if (visited.insert(next).second) {
+                    frontier.push(next);
+                }
+            }
+        }
+    }
+
+    // Every one of the nine rooms is reached.
+    for (const sim::DungeonRoomDef& room : raws.rooms()) {
+        const std::int32_t cx = (room.x0 + room.x1) / 2;
+        const std::int32_t cy = (room.y0 + room.y1) / 2;
+        CAPTURE(room.name);
+        CAPTURE(cx);
+        CAPTURE(cy);
+        CAPTURE(room.band);
+        CHECK(visited.count(Pos{cx, cy, room.band}) == 1);
+    }
+    // Every key encounter/exit anchor is reached.
+    CHECK(visited.count(Pos{sim::outfall::kSmugglersX, sim::outfall::kSmugglersY,
+                            sim::outfall::kLevel1Band}) == 1);
+    CHECK(visited.count(Pos{sim::outfall::kHoldoutX, sim::outfall::kHoldoutY,
+                            sim::outfall::kLevel1Band}) == 1);
+    CHECK(visited.count(Pos{sim::outfall::kThinFellowX, sim::outfall::kThinFellowY,
+                            sim::outfall::kLevel2Band}) == 1);
+    CHECK(visited.count(Pos{sim::outfall::kMerleX, sim::outfall::kMerleY,
+                            sim::outfall::kLevel2Band}) == 1);
+    CHECK(visited.count(Pos{sim::outfall::kExitTileX, sim::outfall::kExitTileY,
+                            sim::outfall::kLevel2Band}) == 1);
+}
+
+TEST_CASE("OutfallDungeon canon wording and raws constraints") {
+    const std::filesystem::path contentDir = content::contentDir();
+    const sim::OutfallDungeonRaws raws = sim::OutfallDungeonRaws::load(contentDir);
+    REQUIRE(raws.loaded());
+
+    CHECK(raws.entryLine() ==
+          "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.");
+    CHECK(raws.thinFellowOpen().find("THIN FELLOW") != std::string::npos);
+    CHECK(raws.thinFellowEscape().find("MARKED") != std::string::npos);
+    CHECK(raws.tamSkinLine().find("TAM SEDGE") != std::string::npos);
+    CHECK(raws.merleOpen().find("MERLE") != std::string::npos);
+    CHECK(raws.merleDefeated().find("CHROMATIS RING") != std::string::npos);
+
+    const std::string rawText = lowerAscii(readFileText(sim::outfallDungeonRawsPath(contentDir)));
+    CHECK(rawText.find("bloodletter") == std::string::npos);
+    CHECK(rawText.find("the trail goes down") == std::string::npos);
+}
+
+TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, ending, save/load") {
+    render::SessionConfig cfg;
+    cfg.contentDir = content::contentDir();
+    cfg.world = "outfall_dungeon";
+    render::Session session(cfg);
+
+    REQUIRE(session.inOutfallDungeon());
+    CHECK(session.dungeon().entered());
+    CHECK(session.placeLabel() == "THE GRATE ARM");
+    CHECK(session.lastMessage() ==
+          "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.");
+
+    // Examine first clue d1 in Outfall Entry.
+    session.placeBodyAt(47, 45, sim::outfall::kLevel1Band);
+    session.examine();
+    CHECK((session.dungeon().cluesReadMask() & 1u) != 0u);
+
+    // Speak to smugglers (Room 3) and holdout (Room 5).
+    session.placeBodyAt(sim::outfall::kSmugglersX - 1, sim::outfall::kSmugglersY,
+                        sim::outfall::kLevel1Band);
+    session.interact();
+    CHECK(session.lastMessage().find("SMUGGLER") != std::string::npos);
+
+    session.placeBodyAt(sim::outfall::kHoldoutX - 1, sim::outfall::kHoldoutY,
+                        sim::outfall::kLevel1Band);
+    session.interact();
+    CHECK(session.lastMessage().find("HOLDOUT") != std::string::npos);
+
+    // Move down to the Parlour (Room 7, Level 2) and fight the Thin Fellow.
+    session.placeBodyAt(sim::outfall::kThinFellowX + 2, sim::outfall::kThinFellowY,
+                        sim::outfall::kLevel2Band);
+    session.body().setYaw(sim::kFacingWest);
+    session.stepMany(sim::MoveInput{}, 4);
+    CHECK(session.placeLabel() == "THE PARLOUR");
+
+    session.interact();
+    CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
+
+    const auto swingUntil = [&](auto donePred) {
+        for (int i = 0; i < 12 && !donePred(); ++i) {
+            session.attackDown();
+            session.stepMany(sim::MoveInput{}, 2);
+            session.attackUp();
+            session.stepMany(sim::MoveInput{}, 35);
+        }
+    };
+
+    swingUntil([&] {
+        return session.dungeon().thinFellowState() == sim::DungeonBossState::Settled;
+    });
+    REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Settled);
+    CHECK(session.dungeon().sleeveKnifeDropped());
+    CHECK(session.casebook().closed());
+    const std::int32_t knifeIdx = session.tavern().items().indexOf("sleeve_knife");
+    REQUIRE(knifeIdx >= 0);
+    CHECK(session.tavern().kit().count(knifeIdx) >= 1);
+
+    // Examine Tam Sedge's shed skin left behind in the Parlour.
+    session.examine();
+    CHECK(session.lastMessage().find("TAM SEDGE") != std::string::npos);
+
+    // Save/load mid-dungeon preserves simHash and dungeon progress.
+    std::string why;
+    const std::vector<std::uint8_t> bytes = session.encodeSave(1767268800, &why);
+    REQUIRE(!bytes.empty());
+    const sim::SaveDecodeResult decoded = sim::decodeSaveFile(bytes);
+    REQUIRE(decoded.ok());
+    CHECK(decoded.find("DUNG") != nullptr);
+
+    auto reloaded = render::Session::loadSave(cfg, bytes, &why);
+    REQUIRE(reloaded != nullptr);
+    CHECK(reloaded->simHash() == session.simHash());
+    CHECK(reloaded->dungeon().thinFellowState() == sim::DungeonBossState::Settled);
+    CHECK(reloaded->dungeon().sleeveKnifeDropped());
+
+    // Exit is refused while Merle still holds the lift floor.
+    reloaded->placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
+                          sim::outfall::kLevel2Band);
+    reloaded->interact();
+    CHECK(!reloaded->dungeon().exitedThroughMerle());
+    CHECK(!reloaded->epilogueOpen());
+
+    // Confront and defeat Merle at his lift floor -> drops ring_of_illusion.
+    reloaded->placeBodyAt(sim::outfall::kMerleX, sim::outfall::kMerleY + 2,
+                          sim::outfall::kLevel2Band);
+    reloaded->body().setYaw(sim::kFacingNorth);
+    reloaded->stepMany(sim::MoveInput{}, 4);
+    reloaded->interact();
+    CHECK(reloaded->dungeon().merleState() == sim::DungeonBossState::Fighting);
+
+    for (int i = 0; i < 12 &&
+                    reloaded->dungeon().merleState() != sim::DungeonBossState::Settled;
+         ++i) {
+        reloaded->attackDown();
+        reloaded->stepMany(sim::MoveInput{}, 2);
+        reloaded->attackUp();
+        reloaded->stepMany(sim::MoveInput{}, 35);
+    }
+    REQUIRE(reloaded->dungeon().merleState() == sim::DungeonBossState::Settled);
+    CHECK(reloaded->dungeon().ringDropped());
+    const std::int32_t ringIdx = reloaded->tavern().items().indexOf("ring_of_illusion");
+    REQUIRE(ringIdx >= 0);
+    CHECK(reloaded->tavern().kit().count(ringIdx) >= 1);
+
+    // Step up to the lift exit -> completes the dungeon and opens the ending epilogue!
+    reloaded->placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
+                          sim::outfall::kLevel2Band);
+    reloaded->interact();
+    CHECK(reloaded->dungeon().exitedThroughMerle());
+    CHECK(reloaded->epilogueOpen());
+}
+
+TEST_CASE("OutfallDungeon scripted capture beats land cleanly") {
+    for (const char* beat : {"entry", "parlour", "merle"}) {
+        CAPTURE(beat);
+        render::SmokeRunConfig cfg;
+        cfg.session.contentDir = content::contentDir();
+        cfg.session.world = "outfall_dungeon";
+        cfg.dungeonCapture = beat;
+        const render::SmokeRunResult res = render::runSmoke(cfg);
+        CHECK(res.ok);
+        CHECK(res.scriptedWanted == 1);
+        CHECK(res.scriptedLanded == 1);
+    }
+}

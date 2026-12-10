@@ -82,6 +82,10 @@ std::string Session::placeLabel() const {
     const std::int32_t x = body_->tileX();
     const std::int32_t y = body_->tileY();
     const std::int32_t band = body_->band();
+    if (inOutfallDungeon()) {
+        const std::string_view room = dungeon_.roomNameAt(x, y, band);
+        return room.empty() ? std::string("UNDER THE OUTFALL") : std::string(room);
+    }
     for (std::size_t i = 0; i < sim::docks::kPlaceCount; ++i) {
         const sim::docks::Place& place = sim::docks::kPlaces[i];
         if (band == place.band && x >= place.x0 && x <= place.x1 && y >= place.y0 &&

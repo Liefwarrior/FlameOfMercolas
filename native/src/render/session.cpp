@@ -17,11 +17,20 @@ namespace {
         out.contentDir = content::contentDir();
     }
     if (out.spawnX < 0 || out.spawnY < 0 || out.spawnBand < 0) {
-        out.spawnX = sim::docks::kSpawnTileX;
-        out.spawnY = sim::docks::kSpawnTileY;
-        out.spawnBand = sim::docks::kSpawnBand;
-        if (!out.spawnYawGiven) {
-            out.spawnYaw = sim::docks::kSpawnYaw;
+        if (out.world == "outfall_dungeon") {
+            out.spawnX = sim::outfall::kEntryTileX;
+            out.spawnY = sim::outfall::kEntryTileY;
+            out.spawnBand = sim::outfall::kLevel1Band;
+            if (!out.spawnYawGiven) {
+                out.spawnYaw = sim::kFacingSouth;
+            }
+        } else {
+            out.spawnX = sim::docks::kSpawnTileX;
+            out.spawnY = sim::docks::kSpawnTileY;
+            out.spawnBand = sim::docks::kSpawnBand;
+            if (!out.spawnYawGiven) {
+                out.spawnYaw = sim::docks::kSpawnYaw;
+            }
         }
     }
     out.clockScale = std::max(1, out.clockScale);
@@ -46,7 +55,8 @@ Session::Session(const SessionConfig& config)
     // S5. The district declares its own floor: everything under the harbour
     // surface is unbuilt dungeon, and a body that fell into it could not climb
     // back out. See PlayerBody::setLandingFloor for the shaft this closes.
-    body_->setLandingFloor(sim::docks::kLandingFloor);
+    body_->setLandingFloor(inOutfallDungeon() ? sim::outfall::kLevel2Band
+                                              : sim::docks::kLandingFloor);
     timeOfDay_ = ((config_.timeOfDay % sim::kSecondsPerDay) + sim::kSecondsPerDay) %
                  sim::kSecondsPerDay;
 
@@ -132,6 +142,17 @@ Session::Session(const SessionConfig& config)
     evictBook_.begin(evictRaws_, caseNowSeconds());
     evictLetterRaws_ =
         sim::LetterRaws::loadFile(sim::evictionLetterRawsPath(config_.contentDir));
+    // PHASE 15 (Lane D): the nine-room Outfall Dungeon raws and initial entry.
+    dungeonRaws_ = sim::OutfallDungeonRaws::load(config_.contentDir);
+    dungeon_.bind(dungeonRaws_);
+    if (inOutfallDungeon()) {
+        const std::string entry = dungeon_.enter();
+        (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
+        if (!entry.empty()) {
+            message_ = entry;
+            messageSteps_ = 60 * 6;
+        }
+    }
     // THE FIRST RUN OPENS ON THE HOOK.
     //
     // Every sprint before this one dropped the player onto the Tarwalk facing a
@@ -348,6 +369,7 @@ std::uint64_t Session::simHash() const {
     casebook_.hashInto(books);
     sheetBook_.hashInto(books);
     evictBook_.hashInto(books);
+    dungeon_.hashInto(books);
     books.put_int(static_cast<std::uint32_t>(body_->tileX()));
     books.put_int(static_cast<std::uint32_t>(body_->tileY()));
     books.put_int(static_cast<std::uint32_t>(body_->band()));
