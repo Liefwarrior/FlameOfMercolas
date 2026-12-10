@@ -4,6 +4,37 @@ This is the live state of Phase 15 (Uncbox#35, OBLIVION-PLAN 8.8), so anyone can
 cold and keep going. It gets updated at every milestone. If what's here disagrees with
 `git log`, trust the log and fix this file.
 
+## The baton -- who's working right now (READ THIS FIRST)
+
+Two agents trade this phase overnight: Claude Code and Gemini (Antigravity). They're never
+both working the tree at once. Who's working lives in `C:\repositories\fom-baton.json`
+(outside git), and `scripts\baton.ps1` reads and writes it.
+
+1. **Every 20 minutes, each side checks:**
+   `pwsh -NoProfile -File C:\repositories\fom-p15\scripts\baton.ps1 status -Who <claude|gemini>`
+   - `VERDICT: WAIT` -- the other side is working. Do nothing and touch nothing.
+   - `VERDICT: TAKE` -- nobody's working: the holder released it, or went quiet, meaning its
+     lease ran out AND no file in the tree changed for 45 min. Run `take -Who <you>`, then
+     work from this file.
+   - `VERDICT: DONE` -- the phase is finished. Stop checking.
+2. **While you hold it**, run `beat -Who <you>` at every step. That gives a 45 min lease.
+   - Before a long step, beat with a longer lease: the gate is `-Minutes 30`, verify-windows
+     is `-Minutes 90`.
+   - Builders editing files count as alive on their own.
+3. **When you stop**, whether at a clean milestone or near your usage limit:
+   - commit and push what's finished
+   - put the rest in this file's Log ("left uncommitted: ...")
+   - run `release -Who <you> -Note "where I stopped"`
+   - If you just run out mid-step, the lease runs out and the other side takes over on its
+     own within about an hour.
+4. **When you take over:**
+   - `git fetch` first.
+   - Read the baton's note, this file's Log, and `git status` to see the uncommitted work the
+     last holder left. Finish it rather than redoing it.
+   - Uncommitted edits in the tree are the last holder's work, not junk. Never reset or
+     clean them.
+5. **When the PR is open**, run `done -Who <you> -Note "<PR url>"`.
+
 ## Where it lives
 
 - **Branch:** `phase/15-full-loop`, off `origin/main` at `383b1018` (Phase 14 merged).
@@ -160,5 +191,7 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-09 23:15 local: the baton went up (`scripts/baton.ps1`). Claude holds it. Lane B is
+  still building in the tree, uncommitted.
 - 2026-12-10: Branch made; Uncbox#35 claimed. Base gated green. Before set shot. Scout map done.
   Dungeon brief and draft written and approved. Lane B started. REMAN-ARTIFACTS.md drafted (10 artifacts; the proposed first slice is the Hiring Pin, carried by the Crimp), waiting on the owner's picks.
