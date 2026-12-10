@@ -382,3 +382,33 @@ the day clock (S). The baselines don't move outside the dungeon workload.
    bloodletter can enter it (L2422)?
 5. **Words:** can priests and Runemasters say "travonian" and "agrophia" in topics, while commoners
    only ever describe what the things do?
+
+---
+
+## 9. The owner's rulings (2026-12-10)
+
+- **The first artifact isn't on the list above. It's a RING OF ILLUSION.** It wraps the
+  wearer in an illusion of a generic NPC type, through the "act as" system. It's built on
+  the Persona ruling (DECISIONS 2026-07-12):
+  - Actors carry a true identity and a presented identity.
+  - Every social system reads the presented one.
+  - The Flame can pierce presented to true.
+  - In Eli's words, it "should really open the game up".
+- **Guises:** dockhand/serf, watchman, priest of the Flame, and shopkeeper/merchant.
+- **What breaks it:**
+  - **the Flame's pierce** -- priests and the Wielder see the true identity under the guise
+  - **acting out of character** -- a dockhand who picks locks, or a watchman who steals,
+    breaks the illusion in front of whoever saw it
+  - People who know the MC do NOT see through it.
+- **Carrier: Merle.** He's crew, and the ring is how he ran smuggling in plain sight as a
+  boatman. The MC takes it off him in the fight at Merle's floor, the dungeon's way out.
+- **Phase 15 scope: the ring plus core act-as.**
+  - The presented identity drives the Watch, witnesses, crime and street deference, along
+    with the two breaks above.
+  - Dialogue and factions reading the presented identity come later, in the artifact phase.
+- **The Hiring Pin stays designed but waits for the artifact phase.** When it lands, the MC
+  CAN keep a pinned man, at a Temple cost: standing with the Temple and Gabri, plus daily keep.
+- **R1 stands:** Reman artifacts are Rema's cases for the other Stewards' gifts.
+- **No dark cost.** Artifacts cost nothing beyond their rarity, so rule R3's cold-room refill
+  is dropped.
+- Still open: questions 4 (the Crossing Case) and 5 (who may say "travonian" and "agrophia").

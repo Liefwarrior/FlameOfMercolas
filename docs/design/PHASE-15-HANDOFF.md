@@ -70,6 +70,14 @@ These are binding. Read the files for the detail.
    - The design draft is `docs/design/REMAN-ARTIFACTS.md`, waiting on the owner's picks.
    - **Scope:** ONE artifact and its carrier land in the outfall dungeon in Phase 15. The rest
      get their own phase later.
+   - **Picked: the RING OF ILLUSION, carried by Merle** (REMAN-ARTIFACTS.md section 9).
+     - It drives the act-as/Persona system (DECISIONS 2026-07-12) with four guises:
+       dockhand/serf, watchman, priest, shopkeeper.
+     - It's broken by the Flame's pierce, or by acting out of character.
+     - Phase 15 builds the ring plus CORE act-as: the Watch, witnesses, crime and street
+       deference read the presented identity. Dialogue and factions come later.
+     - The Persona seam is mostly NOT in the code yet: only a few `presentedWielder` bools
+       exist, see tavern.hpp:1638. That makes this an L build.
 5. **No difficulty setting and no second inn yet.** Nobody has given a design for either. The
    settings builder writes up what each would take, for the owner to rule on.
 
