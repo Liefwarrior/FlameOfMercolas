@@ -113,10 +113,14 @@ bool Backend::Impl::drawInstance(const Instance& instance, SceneStats& stats) {
     // Scale, then yaw, then place. Yaw is clockwise-from-above in the
     // description and raylib's Y rotation is counter-clockwise, hence
     // the sign -- see scene.hpp on the frame.
-    const Matrix transform = MatrixMultiply(
-        MatrixMultiply(MatrixScale(instance.scale, instance.scale, instance.scale),
-                       MatrixRotateY(-instance.yaw)),
-        MatrixTranslate(instance.position.x, instance.position.y, instance.position.z));
+    Matrix scaled = MatrixScale(instance.scale, instance.scale, instance.scale);
+    if (instance.roll != 0.0F) {
+        // PHASE 15 (F3): a hung body turns about its own forward axis first.
+        scaled = MatrixMultiply(scaled, MatrixRotateZ(instance.roll));
+    }
+    const Matrix transform = MatrixMultiply(MatrixMultiply(scaled, MatrixRotateY(-instance.yaw)),
+                                            MatrixTranslate(instance.position.x, instance.position.y,
+                                                            instance.position.z));
     return drawMeshWith(instance.meshId, instance.textureId, instance.tint, transform, stats,
                         instance.surface);
 }

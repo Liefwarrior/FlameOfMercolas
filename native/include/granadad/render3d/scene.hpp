@@ -206,6 +206,10 @@ struct Instance {
     /// off the description and not off its vertices) or kSurfaceFar (lit by
     /// nothing and fogged by nothing: the skyline ring's own colours).
     std::uint8_t surface = 0;
+    /// PHASE 15 (F3): radians about the instance's own forward axis, applied
+    /// after the scale and before the yaw -- a half turn hangs a body by its
+    /// feet (the Outfall's Hanging Hall). Hashed only when non-zero.
+    float roll = 0.0F;
 };
 
 inline constexpr std::uint8_t kSurfaceLit = 0;

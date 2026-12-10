@@ -401,6 +401,10 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
         if (instance.surface != kSurfaceLit) {
             h.mixU8(instance.surface);
         }
+        if (instance.roll != 0.0F) {
+            h.mixU32(0x524F4C4CU);  // "ROLL"
+            h.mixF32(instance.roll);
+        }
     };
     h.mixU64(static_cast<std::uint64_t>(scene.instances.size()));
     for (const Instance& instance : scene.instances) {

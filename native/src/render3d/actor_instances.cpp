@@ -7,6 +7,7 @@
 #include "granadad/render3d/chunk_mesher.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render/vertical.hpp"
+#include "granadad/render/voxel_classify.hpp"
 #include "granadad/render/scene_types.hpp"
 #include "granadad/sim/human_scale.hpp"
 
@@ -154,6 +155,48 @@ void pushBox(MeshData& mesh, float x0, float y0, float z0, float x1, float y1, f
                    live.empty() ? render::Rgb{} : render::pooledGlow(render::dynamicGlowAt(live, x, y, z)));
 }
 
+/// PHASE 15 (F3): the Outfall's people are pinned, not drawn from the ward's
+/// hash or a shared licensed rig -- each is who the case says he is. The ids
+/// are the dungeon cast's (9101..9104) and the hung (9111..9113). Returns
+/// false for anybody else.
+[[nodiscard]] bool outfallLookOf(std::int32_t id, ActorLook& look) noexcept {
+    const auto pin = [&look](sim::WardType type, std::uint8_t build, std::uint8_t skin, std::uint8_t hairStyle,
+                             std::uint8_t hairColour, std::uint8_t coat, std::uint8_t legs, HeadGear head,
+                             CoatStyle style, std::uint8_t apron) {
+        look = ActorLook{};
+        look.type = static_cast<std::uint8_t>(type);
+        look.build = build;
+        look.skin = skin;
+        look.hairStyle = hairStyle;
+        look.hairColour = hairColour;
+        look.coatColour = coat;
+        look.legColour = legs;
+        look.headGear = static_cast<std::uint8_t>(head);
+        look.coatStyle = static_cast<std::uint8_t>(style);
+        look.apron = apron;
+    };
+    switch (id) {
+        // A smuggler of the Cut: shirt sleeves, a knit cap, sea-grey.
+        case 9101: pin(sim::WardType::Sailor, 2, 3, 1, 2, 4, 2, HeadGear::KnitCap, CoatStyle::Shirt, 0); return true;
+        // The holdout: thin, bareheaded, grey hair gone wild, a coat he's
+        // slept in for a month.
+        case 9102: pin(sim::WardType::Wastrel, 0, 1, 3, 7, 7, 2, HeadGear::None, CoatStyle::Coat, 0); return true;
+        // The Thin Fellow in Tam Sedge's skin: a Weighhouse clerk's long
+        // grey coat, pale, slight, hair kept.
+        case 9103: pin(sim::WardType::Thief, 0, 0, 1, 1, 0, 2, HeadGear::None, CoatStyle::Coat, 0); return true;
+        // Merle: a heavy boatman, flat cap, leather apron. No Watch kettle.
+        case 9104: pin(sim::WardType::Sailor, 3, 4, 0, 6, 0, 3, HeadGear::FlatCap, CoatStyle::Tunic, 1); return true;
+        // The hung: a dockhand, a woman of the ward, Dray's night-watchman.
+        case 9111: pin(sim::WardType::Fisher, 1, 2, 1, 2, 2, 0, HeadGear::None, CoatStyle::Shirt, 0); return true;
+        case 9112:
+            pin(sim::WardType::Serf, 0, 3, 2, 1, 5, 1, HeadGear::None, CoatStyle::Robe, 0);
+            look.sex = 1;
+            return true;
+        case 9113: pin(sim::WardType::Serf, 1, 1, 1, 5, 6, 2, HeadGear::None, CoatStyle::Coat, 0); return true;
+        default: return false;
+    }
+}
+
 /// PHASE 6: a person is drawn as the procedural figure of their look -- the
 /// rest mesh for the look's key, at the kind's height and the id's own jitter.
 /// A beast keeps its box.
@@ -177,6 +220,60 @@ void dressBody(ActorInstance& body, sim::WardType type, std::int32_t id, std::st
     const float dx = px - view.x;
     const float dy = py - view.y;
     return std::sqrt(dx * dx + dy * dy);
+}
+
+/// PHASE 15 (F3): NO TWINS UP CLOSE. A licensed rig is one model in one coat,
+/// so two townswomen of the same file in the near view read as one woman
+/// stamped twice -- three in a row at the Tarwalk corner, Brann and his
+/// double in the shop. Up close, where a face and a coat resolve (in the
+/// eye's horizontal view and within kTwinNearEye), each file is worn ONCE:
+/// the first body in emission order (the sim's own) keeps it, and every
+/// later one goes back to the procedural figure of its own look, which
+/// dressBody already gave it. Past that range, out of view, on the frame's
+/// edge, on another floor or behind a wall (the sim's own lineOfSight),
+/// nothing is touched -- a twin you can't see both halves of isn't a twin.
+[[nodiscard]] bool inEyeView(const sim::TileQuery& tiles, const render::Camera& eye, std::int32_t band,
+                             const Vec3& at) noexcept {
+    if (std::fabs(at.y - render::bandSurface(band)) > 0.5F ||
+        !tiles.lineOfSight(static_cast<std::int32_t>(std::floor(eye.x)), static_cast<std::int32_t>(std::floor(eye.y)),
+                           static_cast<std::int32_t>(std::floor(at.x)), static_cast<std::int32_t>(std::floor(at.z)),
+                           band)) {
+        return false;
+    }
+    const float ex = at.x - eye.x;
+    const float ey = at.z - eye.y;
+    constexpr float kTwinNearEye = 10.0F;
+    const float along = ex * std::sin(eye.yaw) - ey * std::cos(eye.yaw);
+    const float across = ex * std::cos(eye.yaw) + ey * std::sin(eye.yaw);
+    // Well inside the frame, not on its edge: a shoulder cut by the border
+    // isn't a face anybody compares.
+    constexpr float kTwinFrame = 0.8F;
+    return along > 0.0F && along < kTwinNearEye && std::fabs(across) <= along * eye.hfovTan * kTwinFrame;
+}
+
+void uncloneNeighbours(const sim::TileQuery& tiles, const render::Camera& eye, std::int32_t band,
+                       std::vector<ActorInstance>& out) {
+    for (std::size_t i = 1; i < out.size(); ++i) {
+        ActorInstance& later = out[i];
+        if (later.rig >= kActorRigCount || !later.skinned || later.lookKey == 0U ||
+            !inEyeView(tiles, eye, band, later.instance.position)) {
+            continue;
+        }
+        for (std::size_t j = 0; j < i; ++j) {
+            const ActorInstance& earlier = out[j];
+            // By FILE, not rig index: a sailor, a fisher and a carter all
+            // wear dockhand.glb.
+            if (earlier.rig >= kActorRigCount || !earlier.skinned ||
+                actorRigFile(earlier.rig) != actorRigFile(later.rig)) {
+                continue;
+            }
+            if (std::fabs(earlier.instance.position.y - later.instance.position.y) < 1.0F &&
+                inEyeView(tiles, eye, band, earlier.instance.position)) {
+                later.rig = kActorRigProcedural;
+                break;
+            }
+        }
+    }
 }
 
 }  // namespace
@@ -773,6 +870,14 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
             body.instance.yaw = yawOf(facing);
             body.instance.scale = actorInstanceScale(type);
             dressBody(body, type, id, name);
+            // PHASE 15 (F3): his own look on the procedural figure, never a
+            // shared rig (the smuggler in the dockhand's bear hood).
+            ActorLook pinned;
+            if (outfallLookOf(id, pinned)) {
+                body.rig = kActorRigProcedural;
+                body.lookKey = pinned.key();
+                body.instance.meshId = figureMeshId(pinned);
+            }
             const float surfaceY = render::bandSurface(band);
             const float height = kPersonHeightTiles * body.instance.scale;
             if (actorOverlapsCameraEye(view, px, py, surfaceY, height)) {
@@ -837,6 +942,44 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                              foe.down ? ActorClip::Death
                                       : (foe.awake ? ActorClip::PunchRight : ActorClip::Idle),
                              foe.weapon);
+        }
+        // PHASE 15 (F3): what the Thin Fellow leaves when he goes through
+        // the Parlour's gap -- Tam Sedge's skin, empty, on the floor by it.
+        // Read off Gabri's ember spent (F2's one escape flag): the Flame
+        // caught him, and nothing else sends him through.
+        if (dung.emberSpent()) {
+            const std::size_t before = out.size();
+            emitDungeonActor(62, 65, sim::outfall::kLevel2Band, sim::kFacingSouth, sim::WardType::Thief, 9103,
+                             "TAM SEDGE", ActorClip::Death, sim::Weapon::Fists);
+            if (out.size() > before) {
+                ActorInstance& skin = out.back();
+                skin.clipFrame = 1000U;
+                skin.instance.tint = Rgba8{static_cast<std::uint8_t>(skin.instance.tint.r * 3U / 4U),
+                                           static_cast<std::uint8_t>(skin.instance.tint.g * 3U / 4U),
+                                           static_cast<std::uint8_t>(skin.instance.tint.b * 5U / 7U), 255};
+            }
+        }
+        // The Hanging Hall: the ward's unreported missing, hung by the feet
+        // from the vault on the ropes static_pieces lays (dungeonProps).
+        struct Hung {
+            std::int32_t x, y;
+            sim::Angle facing;
+            std::int32_t id;
+        };
+        constexpr Hung kHung[3] = {{82, 56, sim::kFacingWest, 9111},
+                                   {80, 62, sim::kFacingNorth, 9112},
+                                   {79, 58, sim::kFacingEast, 9113}};
+        const float vault = render::bandSurface(sim::outfall::kLevel2Band + 1) - render::kFloorSlab;
+        for (const Hung& hung : kHung) {
+            const std::size_t before = out.size();
+            emitDungeonActor(hung.x, hung.y, sim::outfall::kLevel2Band, hung.facing, sim::WardType::Serf, hung.id,
+                             "THE HUNG", ActorClip::Idle, sim::Weapon::Fists);
+            if (out.size() > before) {
+                ActorInstance& body = out.back();
+                body.instance.position.y = vault - 0.42F;
+                body.instance.roll = kPi;
+                body.clipFrame = 0U;
+            }
         }
         return out;
     }
@@ -933,6 +1076,7 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         }
         out.push_back(body);
     }
+    uncloneNeighbours(session.tiles(), view, session.body().band(), out);
     return out;
 }
 
