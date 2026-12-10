@@ -69,10 +69,15 @@ Captured in one run via `--playthrough=playthrough --width=1280 --height=720 --s
 - `playthrough/10-credits.png` -- Credits open over the twilight harbour quay with `CONTINUE IN THE
   DISTRICT` and `NEW GAME` (verified continuing back into live play at the end of the run).
 
-Note: `--playthrough` drives the real verbs across all ten beats, while moving between dungeon
-chambers via room anchor placement; continuous on-foot 3D connectivity across all nine dungeon rooms
-and the band-19-to-band-18 walk to `branns-grayledger` and `tarry-jek` are proven in
-`test_dungeon.cpp` and `test_playthrough.cpp`.
+Note (F1 fix round): these frames were taken before the fix round, and back then `--playthrough`
+placed the body room to room under the ward and set the trail's last leads straight on the book.
+It doesn't now. The trail's walked lead to lead (the `--trail` walk), the quay's walked to the
+sawn grate, and under the ward every move from the Grate Arm to Merle's lift is the body's own legs,
+down the stair with the use key -- `test_outfall_walk.cpp` checks every step lands next to the last.
+One thing's still set, and it says so: Devin's sheet is topped up before each leg, since the
+fight is F2's to prove. The Thin Fellow goes to Gabri's ember, opened in his face with the use key. The way
+out now comes up at Merle's floor in his boathouse (`119, 53, 19`), not on the Tarwalk quay;
+09/10 need retaking.
 
 ## Standard before / after pairs (`before/` vs `after/`)
 

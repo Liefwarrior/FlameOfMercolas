@@ -1161,6 +1161,11 @@ if(GRANADAD_BUILD_TESTS)
         # save, and a watchman lifting a purse in front of the street breaks
         # the ring (a priest still sees through it).
         tests/test_dungeon_fight.cpp
+        # PHASE 15 (F1) -- REACHABLE, ORDERED, PERSISTENT. The real body walks
+        # the grate to the Parlour to Merle and out with no placement anywhere,
+        # level 1's roof, the lift lock, the close in the Parlour, the ward kept
+        # across the round trip, SESS v1 + optional sections, a real P14 save.
+        tests/test_outfall_walk.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
