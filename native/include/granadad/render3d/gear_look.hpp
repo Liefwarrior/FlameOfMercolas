@@ -65,8 +65,9 @@ enum class GearProp : std::uint8_t {
     Mace,
     Maul,
     BoardingAxe,
+    SleeveKnife,
 };
-inline constexpr std::size_t kGearPropCount = 12;
+inline constexpr std::size_t kGearPropCount = 13;
 /// On the left arm.
 enum class GearShield : std::uint8_t { None = 0, Buckler, RoundShield };
 /// On the hands.

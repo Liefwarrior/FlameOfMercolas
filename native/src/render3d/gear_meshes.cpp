@@ -448,6 +448,7 @@ GearWeapon gearWeaponOfProp(GearProp prop) noexcept {
             return GearWeapon::Club;
         case GearProp::Knife:
         case GearProp::Dagger:
+        case GearProp::SleeveKnife:
             return GearWeapon::Dagger;
         case GearProp::Cutlass:
             return GearWeapon::Cutlass;
