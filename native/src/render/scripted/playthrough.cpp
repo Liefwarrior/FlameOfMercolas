@@ -1,0 +1,263 @@
+// PHASE 15 (Lane C) -- scripted end-to-end playthrough (`--playthrough[=DIR]`).
+#include "granadad/render/playthrough.hpp"
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "granadad/content/content_dir.hpp"
+#include "granadad/render/save_slots.hpp"
+#include "granadad/sim/angle.hpp"
+#include "granadad/sim/companions.hpp"
+#include "granadad/sim/docks.hpp"
+#include "granadad/sim/dungeon.hpp"
+#include "granadad/sim/persona.hpp"
+
+namespace granadad::render {
+
+namespace {
+
+void settleForShot(Session& session, int steps = 16) {
+    session.stepMany(sim::MoveInput{}, steps);
+}
+
+void swingUntilSettled(Session& session, auto pred) {
+    for (int i = 0; i < 14 && !pred(); ++i) {
+        session.attackDown();
+        session.stepMany(sim::MoveInput{}, 2);
+        session.attackUp();
+        session.stepMany(sim::MoveInput{}, 35);
+    }
+}
+
+}  // namespace
+
+PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
+                                     const PlaythroughShutter& onBeat) {
+    PlaythroughResult out;
+    constexpr std::uint64_t kFixedStamp = 1767268800;
+
+    auto record = [&](std::string name, bool ok, std::string detail, const Session* snap) {
+        bool shotOk = true;
+        if (ok && snap != nullptr && onBeat) {
+            shotOk = onBeat(*snap, name);
+        }
+        out.beats.push_back(PlaythroughBeat{std::move(name), ok && shotOk, std::move(detail)});
+    };
+
+    // --- 1. CREATION + OPENING ON THE CASE ----------------------------------
+    SessionConfig surfaceCfg = baseConfig;
+    if (surfaceCfg.contentDir.empty()) {
+        surfaceCfg.contentDir = content::contentDir();
+    }
+    surfaceCfg.world = "docks_surface";
+    surfaceCfg.timeOfDay = 8 * 3600;
+    surfaceCfg.timeOfDayGiven = true;
+    surfaceCfg.openingPage = true;
+    surfaceCfg.grantStarterSpells = true;
+
+    const sim::CompanionTemplate devin =
+        sim::CompanionTemplate::load(surfaceCfg.contentDir, "devin");
+    Session session(surfaceCfg);
+    bool created = devin.loaded();
+    if (created) {
+        devin.applyStartingSkills(session.tavern().dialogue().skills());
+    }
+    settleForShot(session, 12);
+    record("01-creation", created && session.casebookOpen(),
+           created ? "Devin sheet applied, casebook open" : "devin template missing", &session);
+
+    // --- 2. EXPLORING + TALKING ---------------------------------------------
+    // First step closes the opening page, then talk to a street actor & ask a topic.
+    sim::MoveInput stepForward;
+    stepForward.forward = 1;
+    session.stepMany(stepForward, 12);
+    const bool closedOnWalk = !session.casebookOpen();
+    const StreetLineResult spoke = runStreetLine(session, "hand", 0);
+    settleForShot(session, 16);
+    record("02-talk", closedOnWalk && spoke.opened && session.talking(),
+           spoke.opened ? ("spoke to " + spoke.name) : "no street speaker found", &session);
+    session.closeConversation();
+
+    // --- 3. TRADING + EQUIPPING ---------------------------------------------
+    const ShopLineResult shop = runShopLine(session, "wares");
+    const std::int32_t cutlassIdx = session.tavern().items().indexOf("cutlass");
+    bool equipped = false;
+    if (cutlassIdx >= 0) {
+        (void)session.tavern().grantItem("cutlass", 1);
+        equipped = session.tavern().wearItem(cutlassIdx).result == sim::ServiceResult::Served;
+    }
+    settleForShot(session, 16);
+    record("03-trade-equip", shop.chandler && shop.wares && equipped,
+           equipped ? "Brann's shelf open, cutlass worn" : "shop/equip failed", &session);
+    session.closeConversation();
+
+    // --- 4. FIGHTING + CASTING + RESTING ------------------------------------
+    session.attackDown();
+    session.stepMany(sim::MoveInput{}, 2);
+    session.attackUp();
+    session.stepMany(sim::MoveInput{}, 10);
+    session.castEquipped();
+    session.stepMany(sim::MoveInput{}, 10);
+    const int hourBefore = session.timeOfDay();
+    session.openWait(false);
+    session.chooseWaitRow(1);  // +2 hours
+    const bool waited = session.timeOfDay() != hourBefore;
+    settleForShot(session, 16);
+    record("04-fight-cast-rest", waited,
+           waited ? "swung, cast, waited +2h" : "wait did not advance clock", &session);
+
+    // --- 5. MID-RUN SAVE + RELOAD INTO FRESH SESSION ------------------------
+    const std::filesystem::path saveDir =
+        std::filesystem::temp_directory_path() / "granadad-playthrough-saves";
+    std::error_code ec;
+    std::filesystem::remove_all(saveDir, ec);
+    std::filesystem::create_directories(saveDir, ec);
+    session.setSaveContext(saveDir, [] { return kFixedStamp; });
+
+    out.hashBeforeReload = session.simHash();
+    std::string why;
+    const std::vector<std::uint8_t> saveBytes = session.encodeSave(kFixedStamp, &why);
+    out.saveBytes = saveBytes.size();
+    const std::filesystem::path slotFile = saveSlotPath(saveDir, 1);
+    std::unique_ptr<Session> reloaded;
+    if (!saveBytes.empty() && writeSaveAtomically(slotFile, saveBytes, &why)) {
+        reloaded = Session::loadSaveFile(surfaceCfg, slotFile, &why);
+    }
+    if (reloaded != nullptr) {
+        out.hashAfterReload = reloaded->simHash();
+    }
+    const bool reloadOk = reloaded != nullptr && out.hashAfterReload == out.hashBeforeReload;
+    if (reloadOk) {
+        settleForShot(*reloaded, 12);
+    }
+    record("05-save-reload", reloadOk,
+           reloadOk ? ("same-hash reload (" + std::to_string(out.saveBytes) + " B)")
+                    : ("reload failed: " + why),
+           reloaded.get());
+
+    // Continue on the RELOADED session (or abort cleanly if reload failed).
+    if (!reloadOk) {
+        out.ok = false;
+        out.summary = "playthrough failed at 05-save-reload";
+        return out;
+    }
+
+    // Reopen `the-outfall` through `drowned-hold` on the reloaded session.
+    bool seamOpened = false;
+    if (const sim::CasebookRaws* raws = reloaded->casebook().raws(); raws != nullptr) {
+        const std::int32_t holdIdx = raws->indexOf("drowned-hold");
+        const std::int32_t outIdx = raws->indexOf("the-outfall");
+        if (holdIdx >= 0 && outIdx >= 0) {
+            (void)reloaded->casebook().hear(outIdx, reloaded->elapsedSeconds());
+            const sim::Lead& outLead = raws->leads()[static_cast<std::size_t>(outIdx)];
+            (void)reloaded->casebook().look(outLead.site.x, outLead.site.y, outLead.site.band,
+                                            reloaded->elapsedSeconds());
+            (void)reloaded->casebook().hear(holdIdx, reloaded->elapsedSeconds());
+            const sim::Lead& holdLead = raws->leads()[static_cast<std::size_t>(holdIdx)];
+            (void)reloaded->casebook().look(holdLead.site.x, holdLead.site.y, holdLead.site.band,
+                                            reloaded->elapsedSeconds());
+            (void)reloaded->casebook().look(outLead.site.x, outLead.site.y, outLead.site.band,
+                                            reloaded->elapsedSeconds());
+            seamOpened = reloaded->canEnterOutfall();
+        }
+    }
+
+    // --- 6. OUTFALL DUNGEON: ENTRY, PARLOUR (THIN FELLOW), MERLE + RING -----
+    SessionConfig dungeonCfg = baseConfig;
+    if (dungeonCfg.contentDir.empty()) {
+        dungeonCfg.contentDir = content::contentDir();
+    }
+    dungeonCfg.world = "outfall_dungeon";
+    dungeonCfg.timeOfDay = reloaded->timeOfDay();
+    dungeonCfg.timeOfDayGiven = true;
+    dungeonCfg.openingPage = false;
+    dungeonCfg.grantStarterSpells = true;
+
+    Session dungeon(dungeonCfg);
+    if (cutlassIdx >= 0) {
+        (void)dungeon.tavern().grantItem("cutlass", 1);
+        (void)dungeon.tavern().wearItem(cutlassIdx);
+    }
+    settleForShot(dungeon, 16);
+    record("06-dungeon-entry",
+           seamOpened && dungeon.inOutfallDungeon() && dungeon.dungeon().entered(),
+           "outfall seam opened, entered The Grate Arm", &dungeon);
+
+    // Confront the Thin Fellow in The Parlour.
+    dungeon.placeBodyAt(64, 58, sim::outfall::kLevel2Band);
+    dungeon.body().setYaw(sim::kFacingWest);
+    settleForShot(dungeon, 8);
+    dungeon.interact();
+    const bool parlourStarted =
+        dungeon.dungeon().thinFellowState() == sim::DungeonBossState::Fighting;
+    settleForShot(dungeon, 16);
+    record("07-dungeon-parlour", parlourStarted,
+           "The Thin Fellow confronted in The Parlour", &dungeon);
+
+    swingUntilSettled(dungeon, [&] {
+        return dungeon.dungeon().thinFellowState() == sim::DungeonBossState::Settled;
+    });
+    dungeon.examine();  // Tam Sedge's skin.
+    const bool thinSettled =
+        dungeon.dungeon().thinFellowState() == sim::DungeonBossState::Settled &&
+        dungeon.dungeon().sleeveKnifeDropped() && dungeon.casebook().closed();
+
+    // Confront Merle at his lift floor.
+    dungeon.placeBodyAt(46, 51, sim::outfall::kLevel2Band);
+    dungeon.body().setYaw(sim::kFacingNorth);
+    settleForShot(dungeon, 8);
+    dungeon.interact();
+    const bool merleStarted = dungeon.dungeon().merleState() == sim::DungeonBossState::Fighting;
+    settleForShot(dungeon, 16);
+    record("08-dungeon-merle", thinSettled && merleStarted,
+           "Thin Fellow marked + sleeve_knife; Merle confronted at lift floor", &dungeon);
+
+    swingUntilSettled(dungeon, [&] {
+        return dungeon.dungeon().merleState() == sim::DungeonBossState::Settled;
+    });
+    const std::int32_t ringIdx = dungeon.tavern().items().indexOf("ring_of_illusion");
+    bool woreRingAndGuise = false;
+    if (ringIdx >= 0 && dungeon.tavern().kit().count(ringIdx) >= 1) {
+        (void)dungeon.tavern().wearItem(ringIdx);
+        std::string guiseLine;
+        woreRingAndGuise = dungeon.tavern().setGuise(sim::Guise::Watchman, &guiseLine);
+    }
+
+    // Step up to Merle's lift exit -> Epilogue -> Credits -> Continue.
+    dungeon.placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
+                        sim::outfall::kLevel2Band);
+    dungeon.interact();
+    const bool epilogueUp = dungeon.epilogueOpen() && woreRingAndGuise;
+    settleForShot(dungeon, 16);
+    record("09-epilogue", epilogueUp,
+           "Merle defeated, Ring of Illusion worn as Watchman, Epilogue open", &dungeon);
+
+    for (int i = 0; i < 16 && dungeon.epilogueOpen(); ++i) {
+        dungeon.choosePause();
+    }
+    const bool creditsUp = dungeon.creditsOpen();
+    settleForShot(dungeon, 16);
+    record("10-credits", creditsUp, "Credits open with Continue / New Game", &dungeon);
+
+    // Choose CONTINUE IN THE DISTRICT.
+    dungeon.choosePause();
+    const bool continued = !dungeon.pauseOpen() && dungeon.epilogueSeen();
+
+    int landed = 0;
+    for (const PlaythroughBeat& beat : out.beats) {
+        if (beat.ok) {
+            ++landed;
+        }
+    }
+    out.ok = continued && landed == static_cast<int>(out.beats.size());
+    out.summary = "playthrough " + std::to_string(landed) + "/" +
+                  std::to_string(out.beats.size()) + " beats, save=" +
+                  std::to_string(out.saveBytes) + "B, sameHash=" +
+                  (reloadOk ? "yes" : "NO") + ", continued=" + (continued ? "yes" : "NO");
+    std::filesystem::remove_all(saveDir, ec);
+    return out;
+}
+
+}  // namespace granadad::render

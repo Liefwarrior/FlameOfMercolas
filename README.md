@@ -38,7 +38,10 @@ from it, so `dist\GATE-STAMP.txt` and `granadad.exe --version` name the tree tha
 Type the compose command by hand and it builds exactly the same; the stamp just says `unknown`.
 
 `granadad.exe --help` lists every scripted line the build plays back with no window:
-`--trail`, `--flame`, `--skyrun`, `--contract`, `--roofs`, `--nemesis`, `--burgle`.
+`--trail`, `--flame`, `--skyrun`, `--contract`, `--roofs`, `--nemesis`, `--burgle`,
+`--dungeon=<entry|parlour|merle>`, `--guise=<menu|dockhand|watchman|priest|shopkeeper>`,
+`--epilogue`, `--credits`, `--pause=settings`, and `--playthrough[=DIR]` (creation to ending
+with a mid-run save and reload).
 
 **Start here: [`PLAY.md`](PLAY.md)** -- how to launch it, what to try in the first ten
 minutes, and an honest account of what is and is not fun yet.
@@ -49,10 +52,14 @@ open on the right. It is eight in the morning and the street has people on it: b
 eighteen and thirty of the ward's six hundred and sixty-one are drawn in that first frame,
 depending on the hour. You have a case open and one lead in it: a body came up against the
 outfall grate at low tide. `E` talks to anybody standing in front of you, in the street or in
-the taproom. `MOUSE1` swings at whoever is in front of you, `J` opens your notes, `M` the ward
-map, and PAUSE lists every key and rebinds them. The trail is twelve leads long, two of them dead ends that
-are the point, and it runs from the Mission's back room to the doors of a warehouse that has
-been condemned for nine years.
+the taproom (use `TAB` or the arrows to step across inline keywords in a reply, `ENTER` to ask,
+`PgUp`/`PgDn` to scroll reply history). `MOUSE1` swings at whoever is in front of you, `J`
+opens your notes (`I` for the journal index), `M` the ward map, `T` waits, and `ESC` pauses
+(with SAVE, LOAD, CONTROLS, and SETTINGS for volume, effects, music, and day length). The
+surface trail runs from the Mission's back room to the Drowned Hold, which reopens the sawn
+outfall grate into a nine-room dungeon under the Docks -- ending in a confrontation with the
+Thin Fellow, a fight with Merle at his lift floor for the Ring of Illusion, and an epilogue
+that lets you keep playing in the ward.
 
 **It moves like a game made this decade.** WASD and the mouse, shift to sprint and ctrl to
 crouch (both work as a hold *or* a tap), space to jump, a gamepad if one is plugged in, and

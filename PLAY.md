@@ -216,9 +216,10 @@ Nine verbs are the rest of the game, and the pad has the same nine (`docs/design
 | **`LCTRL`** | **sneak.** Tap or hold. `B` on a pad, and `B` backs out of every page. |
 | **`SPACE`** | **jump.** `Y` on a pad. |
 | **`LSHIFT`** | **run.** The stick does it on a pad. |
-| **`J`** | **your notes.** The sheet, the chart (the *investigation's* map, with bearings from where you stand), the letters, the casebook. `[` and `]` page on past them to the ward map and the grimoire. `D-pad up` on a pad, `LB` `RB` to page. |
-| **`ESC`** | **pause.** Resume, wait, controls, settings, quit. `START` on a pad. |
+| **`J`** | **your notes.** The sheet, the pack (wear or use items, including the Ring of Illusion guise picker), the chart, the letters, and the casebook (`I` jumps to the journal index). `[` and `]` page on past them to the ward map and the grimoire. `D-pad up` on a pad, `LB` `RB` to page. |
+| **`ESC`** | **pause.** Resume, wait, controls, settings (volume, effects, music, day length, mouse/key bindings), save, load, quit. `START` on a pad. |
 | **`M`** | **the ward map.** A full-screen top-down plan of the whole district. Your own position and facing are the light wedge. `M` or `ESC` closes it. On a pad it is a page of your notes, one `RB` past the casebook. |
+| **`TAB` / `PgUp` / `PgDn`** | **in conversation:** `TAB` or `LEFT`/`RIGHT` moves the keyword cursor across highlighted words in a reply, `ENTER` asks the focused word, `1`-`9` still pick topic rows, and `PgUp`/`PgDn` (`LB`/`RB` on a pad) scrolls the reply history. |
 
 The controls page (PAUSE, then CONTROLS) lists every key, and SETTINGS rebinds any of them, saved to `granadad-controls.cfg` beside the exe. `T` or `SELECT` opens the wait page straight off; the digits ready a quick slot; the wheel or `D-pad` left and right step the bar.
 
@@ -518,70 +519,60 @@ Reproduce any of it:
 
 ### Try first
 
-1. **Build a character.** Pick Devin, back out, pick Gabri, compare the two
-   sheets — that's the fastest way to see the writing behind both templates.
-   Then pick Custom and spend the points yourself.
-2. **`E` a stranger on the street, then press `1` for TELL ME ABOUT.** Ask
-   the same person about a place at eight in the morning, then find them
-   again after dark and ask again. The line changes.
-3. **Walk the trail** (§3) — it is still the best fifteen minutes in the
-   build.
-4. **Talk to Cull, then Finch, then Maell** — the contract board's
-   faction-work loop (§5) -- **and then ask a stranger WHO NEEDS A HAND?**,
-   the ward's own errands, finishable end to end since 2026-10-09.
-5. **Press `M`.** The whole district, top-down, with every signed door and
-   way named on the ground — find the Mission of the Flame by reading the
-   map, then walk there. (The *investigation's* map — bearings and ranges to
-   open leads — is the Chart tile in your casebook, `J`.)
+1. **Build a character and start the case.** Pick Devin, Gabri, a calling, or roll your own sheet
+   through the ward quiz and biography. Walk forward on the Tarwalk to tuck the notes away.
+2. **Talk to people and follow the highlighted keywords.** Press `E` on a stranger or someone in
+   the Gilded Gull, use `TAB` / arrows to hop across highlighted keywords in their answer, and
+   hit `ENTER` to press them on it. Open `J` -> `I` to browse what everyone told you (and what
+   they refused to say) in the journal index.
+3. **Save, quit, and come back.** Pause (`ESC`), pick SAVE, and write a slot (or sleep at the
+   Gull to trigger an autosave). Reload from the title or pause menu -- the whole ward, clock,
+   your kit, and your casebook come back bit for bit.
+4. **Walk the surface trail, then go under the Outfall.** Follow the leads from the Mission's
+   back room to the Drowned Hold (`IT WAS CUT.`), which reopens the sawn grate into the nine-room
+   Outfall Dungeon. Push down to the Parlour to confront the Thin Fellow (he escapes marked and
+   drops his sleeve-knife, leaving Tam Sedge's shed skin behind), then fight Merle at his lift
+   floor to take the **Ring of Illusion** and climb out into the epilogue and credits.
+5. **Put on a guise.** Wear the Ring of Illusion from your pack (`J` -> pack -> `ENTER`) and
+   pick Dockhand, Watchman, Priest of the Flame, or Shopkeeper. Walk past a watchman or a crowd
+   to feel the Watch, witnesses, crime routing, and street deference react -- and stay in
+   character, because priests and the Wielder pierce it and acting out of character breaks it.
 
-### What works
+### What works now
 
-**Character creation is a real screen, not a stub.** Two fixed, well-cited
-origin templates and a working point-buy path, all three drawn through the
-same list widget the casebook and the map already use, so nothing about it
-feels bolted on.
+- **The full loop finishes.** Creation -> exploring -> talking -> trading and equipping ->
+  fighting, casting, and resting -> saving and reloading -> the nine-room Outfall Dungeon ->
+  epilogue, credits, and continuing in the district all run end to end without a dead end.
+  `.\dist\granadad.exe --playthrough=shots` drives the whole thing and shoots every beat.
+- **Save and load is real.** Three manual slots plus a rotating autosave carry the entire
+  simulation state across runs, verified to the exact hash on both toolchains.
+- **Conversation and journal memory feel like an RPG.** Inline keywords, `NEW` topic marks,
+  scrolling reply history, attitude-sensitive deflections, and a searchable journal index that
+  remembers who said what and where you met them.
+- **The Ring of Illusion gives you a real social verb.** Not a "+5 damage" trinket -- wearing a
+  guise changes who the Watch frisks, who parts on the street, and whose name a witnessed crime
+  lands on, with honest rules for breaking it.
+- **Settings and feel polish.** Volume, effects, music, and day length live on the pause settings
+  page (saved per machine in `granadad-controls.cfg`), the Gull's door plays open/close sounds,
+  and both band-18 leads (`branns-grayledger` and `tarry-jek`) are reachable on foot.
 
-**The topic tree is the best new thing here.** Five branches, real
-attitude/hour-sensitive answers, and it reuses the district's existing
-authored voice rather than inventing a second one — a promise this build has
-kept since S3 and keeps again.
+### What is still thin or owed
 
-**The trail, the Outfall dead end, the Gilded Gull, and the district's six
-hundred and fifty-odd walking, working people** are everything the last
-version of this file said they were. Nothing about them regressed.
-
-**The contract board still works end to end** and is still the one place in
-this build where "ask for work, do the work, get paid" is a complete loop.
-
-### What is thin or missing
-
-**~~The tone selector is vapor~~ -- no longer (2026-10-09).** It is the TONE
-row on every root list; see section 4.
-
-**~~The radiant board is the same story~~ -- no longer (2026-10-09).** The
-second quest generator is reachable and finishable now: ask anybody WHO
-NEEDS A HAND?, take the errand, read it on the CASES shelf, settle it -- see
-section 5. Fetch errands are still PARTIAL (the goods come from the ward's
-sources, not the target's pocket).
-
-**~~Topic labels truncate mid-word~~** -- fixed on the conversation surface
-(section 4).
-
-**Still thin (2026-10-09):** there is **no save or load** -- a night's play ends
-with the window; the long game is still more scoreboard than world; there is
-no starter dungeon. (Combat is no longer a missing screen: it is real-time,
-in the world, since 2026-09-10.)
+- **Dialogue and faction reactions to your guise wait for the next artifact pass.** Right now
+  the Watch, witnesses, crime, and street deference read your presented guise; NPC topic answers
+  and faction standings still read who you really are.
+- **One Reman artifact is in (the Ring of Illusion).** The rest of the artifact roster (like the
+  Hiring Pin) waits for the artifact phase.
+- **No difficulty setting and no second inn yet.** Difficulty needs a call on what it scales
+  (combat damage, Watch detection, or both), and a second inn needs a picked building and keeper.
+- **Generated audio is not checked into git yet.** A fresh checkout without the licensed audio
+  packs runs silent until the audio generation pass lands.
 
 ### The honest verdict
 
-The best new thing this morning is the topic tree — it is the first system
-in a while that changes what NPCs say based on something other than "have
-you done the quest yet," and it reuses everything this build already earned
-rather than reinventing a UI for itself. Character creation is a genuine,
-well-written front door.
-
-The thing to be careful of is the gap between "built" and "playable." The two
-systems this paragraph used to name -- tone, and the whole radiant board --
-were wired and made finishable on 2026-10-09, and the Kit got a market the
-same day. The gap that is left is the biggest one: nothing a night of play
-does survives the window closing. Save and load is the next job.
+For the first time, this is a game you can sit down with for an hour, save, come back to, and
+finish. The surface investigation pays off in a real nine-room dungeon instead of stopping at a
+condemned warehouse door, the Ring of Illusion points at the kind of weird, social-first magic
+this setting is actually about, and the ending hands you back the district when the credits roll.
+What is left is depth -- more artifacts, deeper faction/dialogue reactions to who you pretend to
+be, and the next district past the Docks.

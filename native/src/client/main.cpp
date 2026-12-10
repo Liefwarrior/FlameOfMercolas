@@ -56,6 +56,7 @@
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/map_view.hpp"
 #include "granadad/render/menu_view.hpp"
+#include "granadad/render/playthrough.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render/step_pump.hpp"
 #include "granadad/render/scene_types.hpp"
@@ -452,6 +453,10 @@ struct Options {
     /// build before this one did. The title is a plain interactive start's
     /// only -- see titleAllowed().
     bool noTitle = false;
+    /// PHASE 15 (Lane C): `--playthrough[=DIR]` plays creation -> ending with a
+    /// mid-run reload, writing one PNG per beat when DIR is non-empty.
+    bool playthrough = false;
+    std::filesystem::path playthroughDir;
 };
 
 // ---------------------------------------------------------------------------
@@ -884,6 +889,7 @@ void print_usage() {
         // PHASE 15 (Lane R): Ring of Illusion guise capture.
         "  --guise=NAME         capture the Ring of Illusion (menu, dockhand, watchman, priest, shopkeeper)\n"
         "  --dungeon=BEAT       capture the Outfall Dungeon (entry, parlour, merle)\n"
+        "  --playthrough[=DIR]  play creation -> reload -> dungeon -> ending (PNG per beat in DIR)\n"
         "  --pause[=WHERE]      open the pause menu before the shutter goes.\n"
         "                       WHERE is menu (freshly opened), controls\n"
         "                       (CONTROLS chosen, so the keys page is what\n"
@@ -1473,6 +1479,12 @@ void print_usage() {
             options.smoke.session.world = "outfall_dungeon";
             options.smoke.dungeonCapture = value;
             options.wantsSmoke = true;
+        // PHASE 15 (Lane C): Full end-to-end playthrough with optional beat PNG dir.
+        } else if (std::strcmp(arg, "--playthrough") == 0) {
+            options.playthrough = true;
+        } else if (starts_with(arg, "--playthrough=", &value)) {
+            options.playthrough = true;
+            options.playthroughDir = value;
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.smoke.pause = true;
             options.wantsSmoke = true;
@@ -6248,6 +6260,36 @@ int main(int argc, char** argv) {
             }
             ClientHandoff watchHandoff;
             return run_client(options, render::CreationResult{}, *video, watchHandoff);
+        }
+        if (options.playthrough) {
+            if (!options.playthroughDir.empty()) {
+                std::error_code ec;
+                std::filesystem::create_directories(options.playthroughDir, ec);
+            }
+            render::PlaythroughShutter shutter;
+            if (!options.playthroughDir.empty()) {
+                shutter = [&options](const render::Session& sess, std::string_view beat) {
+                    Options beatOpts = options;
+                    beatOpts.smoke.screenshot =
+                        options.playthroughDir / (std::string(beat) + ".png");
+                    render::Framebuffer software(sess.config().width, sess.config().height);
+                    sess.drawFrame(software);
+                    const bool ok = shutter_through_backend(beatOpts, sess, software);
+                    if (ok) {
+                        std::printf("granadad: wrote %s\n",
+                                    beatOpts.smoke.screenshot.string().c_str());
+                    }
+                    return ok;
+                };
+            }
+            const render::PlaythroughResult res =
+                render::runPlaythroughLine(options.smoke.session, shutter);
+            for (const render::PlaythroughBeat& b : res.beats) {
+                std::printf("granadad: playthrough [%s] %s -- %s\n", b.ok ? "OK" : "FAIL",
+                            b.name.c_str(), b.detail.c_str());
+            }
+            std::printf("granadad: %s\n", res.summary.c_str());
+            return res.ok ? 0 : 1;
         }
         if (options.wantsSmoke) {
             render::SmokeRunConfig smoke = options.smoke;

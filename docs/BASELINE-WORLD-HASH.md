@@ -1261,3 +1261,22 @@ COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED, 23,419 bytes)
   64-bit HashSink digest (`save.hash`), whether it loaded, and the loaded run's world and combined
   hashes. Its earlier lines are unchanged; only the version line and the new block differ, so a v1
   fingerprint diffed against a v2 one shows exactly that.
+
+---
+
+## Phase 15 (full loop, outfall dungeon, Ring of Illusion, settings) -- BOTH baselines UNMOVED (2026-12-10)
+
+```
+granadad-twin-gate --tavern --ticks 900
+COMBINED WORLD HASH: 0x8C76EB3C5DA2BEB8  (UNMOVED, 3,153 bytes)
+
+granadad-twin-gate --population --population-hour 16 --ticks 7200
+COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED, 23,419 bytes)
+```
+
+### Why neither baseline moved
+
+- **Settings & doors (Lane B):** `VOLUME`, `EFFECTS`, `MUSIC`, and `DAY` length live per machine in `granadad-controls.cfg` (`day_minutes`). At the default real-time clock scale, zero sim bytes change; door sounds are strictly one-way audio hooks.
+- **Ending & casebook (Lane A):** `PauseMode::Epilogue`/`Credits` and `SESS` v2 (`epilogueSeen_`) are Session-side; `drowned-hold`/`the-outfall` live in `Casebook`, outside the tavern and population twin-gate workloads.
+- **Ring of Illusion & Persona (Lane R):** `Tavern` (`"PRSN"`) and `WardPopulation` (`"WPRS"`) only fold Persona bytes into `hash_into` and save codecs when `active()` is true (guise non-None or broken state set). Default runs with no Ring worn write zero bytes. `items_artifacts.json` appends `ring_of_illusion` and `sleeve_knife` via `kExtraItemFiles` beyond `kLegacyItemRows`, which `Kit::hashInto` already skips when zero units are held.
+- **Outfall Dungeon (Lane D):** Baked as a fourth world (`content/maps/baked/outfall_dungeon.trojsav` + `.lamps.json`) via the Java `TiledWorldImporter`, leaving `docks_surface.trojsav` untouched. `OutfallDungeon::hashInto` (`"OD15"`) and the optional `"DUNG"` save section write zero bytes when `!active()`. `outfall_dungeon.trojsav` automatically joins `world_hash_report` on both Linux/GCC and Windows/MinGW so both toolchains are held to decoding and hashing all four worlds identically.

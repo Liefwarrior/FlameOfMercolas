@@ -394,6 +394,7 @@ add_library(granadad-render STATIC
     src/render/scripted/dialogue_page.cpp
     src/render/scripted/journal.cpp
     src/render/scripted/smoke.cpp
+    src/render/scripted/playthrough.cpp
     src/render/scripted/street.cpp
     src/render/scripted/threshold_petition.cpp
     src/render/scripted/trail.cpp
@@ -1152,6 +1153,8 @@ if(GRANADAD_BUILD_TESTS)
         # reachability across both dry lit levels, Thin Fellow + Tam Sedge's skin +
         # sleeve_knife, Merle + ring_of_illusion + ending close, save/load, canon.
         tests/test_dungeon.cpp
+        # PHASE 15 (Lane C) -- SCRIPTED PLAYTHROUGH AND BAND-18 Z-AWARE WALK.
+        tests/test_playthrough.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
