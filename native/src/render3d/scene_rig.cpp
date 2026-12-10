@@ -536,10 +536,10 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     putViewmodelMeshes(scene);
     scene.viewmodel = viewmodelInstance(session, handsKind);
     if (sheet == 3 || session.epilogueOpen() || session.creditsOpen() ||
-        session.guiseMenuOpen() || session.titleOpen()) {
-        // --sheet=gear and full-screen front pages (title, guise picker,
-        // epilogue, credits) hide the player's own held weapon/hands so
-        // nothing bleeds across the framed viewport or letterbox bars.
+        session.guiseMenuOpen() || session.titleOpen() || session.tradeOpen()) {
+        // --sheet=gear, full-screen front pages (title, guise picker, epilogue,
+        // credits), and the trade modal hide the player's held weapon/hands so
+        // nothing bleeds across framed overlays or panes.
         scene.viewmodel.visible = false;
     }
     if (perPixel) {

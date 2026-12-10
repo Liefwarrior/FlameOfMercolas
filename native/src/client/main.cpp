@@ -4285,7 +4285,8 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                 session.viewmodel().handsUp ? "up" : "down", stats.viewmodelPartsDrawn,
                 stats.viewmodelSkinned ? " (skinned glb)" : "",
                 static_cast<unsigned long long>(render3d::sceneHash(rig.scene)),
-                " (the Docks in 3D under the HUD)");
+                session.inOutfallDungeon() ? " (the Outfall in 3D under the HUD)"
+                                           : " (the Docks in 3D under the HUD)");
     // THE BODIES IN FRAME, by rig: the nearest of each look to the eye and
     // its tile, so a frame of a townswoman, a wastrel or an urchin can be
     // composed from the shutter's own report rather than by walking the

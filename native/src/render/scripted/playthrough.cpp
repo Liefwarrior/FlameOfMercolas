@@ -63,13 +63,18 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     bool created = devin.loaded();
     if (created) {
         devin.applyStartingSkills(session.tavern().dialogue().skills());
+        // Focus the Character tile so 01-creation.png shows Devin's sheet
+        // (attributes, skills, and starting pack) while keeping the tiled Menu open.
+        session.toggleCharacter();
     }
     settleForShot(session, 12);
-    record("01-creation", created && session.casebookOpen(),
-           created ? "Devin sheet applied, casebook open" : "devin template missing", &session);
+    record("01-creation", created && session.characterOpen(),
+           created ? "Devin sheet applied, character tile open" : "devin template missing",
+           &session);
 
     // --- 2. EXPLORING + TALKING ---------------------------------------------
-    // First step closes the opening page, then talk to a street actor & ask a topic.
+    // Put the Character tile down, take a step forward, then talk to a street actor.
+    session.toggleCharacter();
     sim::MoveInput stepForward;
     stepForward.forward = 1;
     session.stepMany(stepForward, 12);
@@ -179,8 +184,8 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     const bool carriedCutlass =
         cutlassIdx >= 0 && dungeon.tavern().kit().count(cutlassIdx) >= 1 &&
         dungeon.tavern().kit().worn(sim::ItemSlot::Hand) == cutlassIdx;
-    dungeon.placeBodyAt(46, 44, sim::outfall::kLevel1Band);
-    dungeon.body().setYaw(sim::bearingTo(46, 44, 47, 40));
+    dungeon.placeBodyAt(46, 45, sim::outfall::kLevel1Band);
+    dungeon.body().setYaw(sim::bearingTo(46, 45, 47, 40));
     dungeon.tavern().lowerPlayerHands();
     settleForShot(dungeon, 16);
     record("06-dungeon-entry",

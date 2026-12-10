@@ -252,20 +252,33 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     CHECK(reloaded->dungeon().thinFellowState() == sim::DungeonBossState::Settled);
     CHECK(reloaded->dungeon().sleeveKnifeDropped());
 
-    // Exit is refused while Merle still holds the lift floor.
+    // Before Merle is provoked, facing him names CONFRONT MERLE, and the lift
+    // floor names CHECK MERLE'S LIFT FLOOR (refused while Merle holds it).
+    reloaded->placeBodyAt(sim::outfall::kMerleX, sim::outfall::kMerleY + 3,
+                          sim::outfall::kLevel2Band);
+    reloaded->body().setYaw(sim::kFacingNorth);
+    reloaded->stepMany(sim::MoveInput{}, 4);
+    const auto merlePrompt = reloaded->interactTarget();
+    CHECK(merlePrompt.verb == "CONFRONT");
+    CHECK(merlePrompt.subject == "MERLE");
+
     reloaded->placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
                           sim::outfall::kLevel2Band);
+    const auto lockedLiftPrompt = reloaded->interactTarget();
+    CHECK(lockedLiftPrompt.verb == "CHECK");
+    CHECK(lockedLiftPrompt.subject == "MERLE'S LIFT FLOOR");
     reloaded->interact();
     CHECK(!reloaded->dungeon().exitedThroughMerle());
     CHECK(!reloaded->epilogueOpen());
 
     // Confront and defeat Merle at his lift floor -> drops ring_of_illusion.
-    reloaded->placeBodyAt(sim::outfall::kMerleX, sim::outfall::kMerleY + 2,
+    reloaded->placeBodyAt(sim::outfall::kMerleX, sim::outfall::kMerleY + 3,
                           sim::outfall::kLevel2Band);
     reloaded->body().setYaw(sim::kFacingNorth);
     reloaded->stepMany(sim::MoveInput{}, 4);
     reloaded->interact();
     CHECK(reloaded->dungeon().merleState() == sim::DungeonBossState::Fighting);
+    CHECK(reloaded->interactTarget().verb.empty());
 
     for (int i = 0; i < 12 &&
                     reloaded->dungeon().merleState() != sim::DungeonBossState::Settled;
@@ -281,24 +294,49 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     REQUIRE(ringIdx >= 0);
     CHECK(reloaded->tavern().kit().count(ringIdx) >= 1);
 
+    // Seed surface ledgers (crime heat, learned topic, faction deed, and
+    // per-guise persona heat) before climbing out to prove executeWorldTransition
+    // carries full surface ledgers and persona history intact.
+    (void)reloaded->tavern().wearItem(ringIdx);
+    std::string guiseLine;
+    REQUIRE(reloaded->tavern().setGuise(sim::Guise::Watchman, &guiseLine));
+    reloaded->tavern().persona().addHeat(sim::Guise::Watchman, 17);
+    reloaded->tavern().dialogue().noteCrime(sim::Crime::Lift, true);
+    const std::int32_t heatBeforeExit = reloaded->tavern().dialogue().crimes().heat();
+    CHECK(heatBeforeExit > 0);
+    (void)reloaded->tavern().dialogue().learnedTopics().learn(
+        "black-ichor", 42, 0, "Merle", sim::LearnedSource::Notes);
+    CHECK(reloaded->tavern().dialogue().learnedTopics().knows("black-ichor"));
+
     // Step up to the lift exit -> completes the dungeon, opens epilogue, and
     // arms the live world transition back onto docks_surface by the Weighhouse!
     reloaded->placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
                           sim::outfall::kLevel2Band);
+    const auto liftPrompt = reloaded->interactTarget();
+    CHECK(liftPrompt.verb == "CLIMB");
+    CHECK(liftPrompt.subject == "MERLE'S LIFT FLOOR");
     reloaded->interact();
     CHECK(reloaded->dungeon().exitedThroughMerle());
     CHECK(reloaded->epilogueOpen());
     REQUIRE(reloaded->hasWorldTransition());
 
-    // Live world transition returns the player to docks_surface carrying both
-    // sleeve_knife and ring_of_illusion, with the Epilogue up over the Docks.
+    // Live world transition returns the player to open Tarwalk outside the
+    // Weighhouse carrying sleeve_knife, ring_of_illusion, full dialogue/crime/
+    // topic ledgers, and full per-guise persona heat, with Epilogue up.
     auto backOnDocks = reloaded->executeWorldTransition(cfg);
     REQUIRE(backOnDocks != nullptr);
     CHECK(!backOnDocks->inOutfallDungeon());
+    CHECK(backOnDocks->tiles().standable(sim::outfall::kSurfaceMerleExitX,
+                                         sim::outfall::kSurfaceMerleExitY,
+                                         sim::outfall::kSurfaceMerleExitBand));
     CHECK(backOnDocks->epilogueOpen());
     CHECK(backOnDocks->casebook().closed());
     CHECK(backOnDocks->tavern().kit().count(knifeIdx) >= 1);
     CHECK(backOnDocks->tavern().kit().count(ringIdx) >= 1);
+    CHECK(backOnDocks->tavern().presentedGuise() == sim::Guise::Watchman);
+    CHECK(backOnDocks->tavern().persona().heat(sim::Guise::Watchman) == 17);
+    CHECK(backOnDocks->tavern().dialogue().crimes().heat() == heatBeforeExit);
+    CHECK(backOnDocks->tavern().dialogue().learnedTopics().knows("black-ichor"));
 }
 
 TEST_CASE("OutfallDungeon scripted capture beats land cleanly") {

@@ -1313,8 +1313,10 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
         next->setSaveContext(saveDir_, wallClock_);
     }
 
-    // Carry casebooks, skills, grimoire, attributes, purse, kit + worn gear,
-    // presented guise, and epilogue state into the destination world.
+    // Carry casebooks, full dialogue ledgers (factions, crimes/stash, skills,
+    // social memory, contracts, learned topics, journal), grimoire, attributes,
+    // purse, kit + worn gear, full persona (guise + per-guise heat/warrants/
+    // breaks), and epilogue state into the destination world.
     {
         std::vector<std::uint8_t> buf;
         casebook_.encodeSave(buf);
@@ -1326,8 +1328,8 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
         evictBook_.encodeSave(buf);
         (void)next->evictBook_.decodeSave(buf);
         buf.clear();
-        tavern_->dialogue().skills().encodeSave(buf);
-        (void)next->tavern_->dialogue().skills().decodeSave(buf);
+        tavern_->dialogue().encodeSave(buf);
+        (void)next->tavern_->dialogue().decodeSave(buf);
         const std::vector<std::uint8_t> sp = tavern_->encodeSpellState();
         (void)next->tavern_->decodeSpellState(sp.data(), sp.size());
     }
@@ -1352,9 +1354,15 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
             (void)next->tavern_->wearItem(wornIdx);
         }
     }
-    if (const sim::Guise guise = tavern_->presentedGuise(); guise != sim::Guise::None) {
-        std::string ignored;
-        (void)next->tavern_->setGuise(guise, &ignored);
+    if (tavern_->persona().active()) {
+        std::vector<std::uint8_t> pbuf;
+        tavern_->persona().encodeSave(pbuf);
+        (void)next->tavern_->persona().decodeSave(pbuf);
+        if (next->people_ != nullptr) {
+            next->people_->setPlayerGuise(next->tavern_->presentedGuise(),
+                                          next->tavern_->presentedWatchKin(),
+                                          next->tavern_->presentedPosture());
+        }
     }
     next->tavern_->lowerPlayerHands();
     next->epilogueSeen_ = epilogueSeen_;

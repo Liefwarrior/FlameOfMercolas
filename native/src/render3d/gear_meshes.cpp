@@ -251,7 +251,13 @@ void authorCutlass(Builder& b) {
         under[i] = Vec3{spine, -thick, z};
     }
     for (int i = 0; i + 1 < kStations; ++i) {
-        const Vec3 inside{(edge[i].x + top[i].x) * 0.5F + 0.002F, 0.0F, (edge[i].z + edge[i + 1].z) * 0.5F};
+        // Use the prism segment's true 3D centroid across both stations so the
+        // inward reference never falls outside the curved, tapering tip.
+        const Vec3 inside{
+            (edge[i].x + edge[i + 1].x + top[i].x + top[i + 1].x) * 0.25F,
+            0.0F,
+            (edge[i].z + edge[i + 1].z) * 0.5F,
+        };
         faceAway(b, edge[i], edge[i + 1], top[i + 1], top[i], inside, shade(kSteel, 1.06F));
         faceAway(b, under[i], under[i + 1], edge[i + 1], edge[i], inside, shade(kSteel, 0.96F));
         faceAway(b, top[i], top[i + 1], under[i + 1], under[i], inside, shade(kSteel, 0.78F));

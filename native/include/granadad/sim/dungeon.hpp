@@ -50,8 +50,9 @@ inline constexpr std::int32_t kExitTileY = 44;
 // Surface coordinates in docks_surface.trojsav (global = local + 32, 32, 8).
 inline constexpr std::int32_t kSurfaceOutfallX = 203;
 inline constexpr std::int32_t kSurfaceOutfallY = 59;
-inline constexpr std::int32_t kSurfaceMerleExitX = 119;
-inline constexpr std::int32_t kSurfaceMerleExitY = 53;
+// Open cobblestone Tarwalk right outside the Weighhouse (100, 69) & Saltgate Rise.
+inline constexpr std::int32_t kSurfaceMerleExitX = 106;
+inline constexpr std::int32_t kSurfaceMerleExitY = 63;
 inline constexpr std::int32_t kSurfaceMerleExitBand = 19;
 
 inline constexpr std::int32_t kThinFellowMaxHp = 36;

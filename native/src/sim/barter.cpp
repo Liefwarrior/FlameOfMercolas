@@ -92,7 +92,8 @@ std::int32_t reservePrice(const HaggleTerms& terms) noexcept {
     const std::int32_t concession = std::clamp(20 + terms.playerSkill / 5, 20, 45);
     const std::int32_t pushed = (asking * (100 - concession)) / 100;
     const std::int32_t floor = std::max(1, (base * kReserveFloorPercent) / 100);
-    return std::clamp(std::max(1, pushed), floor, asking);
+    const std::int32_t boundedFloor = std::min(floor, asking);
+    return std::clamp(std::max(1, pushed), boundedFloor, asking);
 }
 
 void Haggle::reset() noexcept {

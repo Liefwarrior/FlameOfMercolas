@@ -1722,8 +1722,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         bool landed = false;
         if (session.inOutfallDungeon()) {
             if (config.dungeonCapture == "entry") {
-                session.placeBodyAt(46, 44, sim::outfall::kLevel1Band);
-                session.body().setYaw(sim::bearingTo(46, 44, 47, 40));
+                session.placeBodyAt(46, 45, sim::outfall::kLevel1Band);
+                session.body().setYaw(sim::bearingTo(46, 45, 47, 40));
                 landed = session.dungeon().entered() && !session.lastMessage().empty();
             } else if (config.dungeonCapture == "parlour") {
                 session.placeBodyAt(62, 58, sim::outfall::kLevel2Band);

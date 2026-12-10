@@ -277,7 +277,7 @@ void Session::interact() {
                     sim::outfall::kSurfaceMerleExitX,
                     sim::outfall::kSurfaceMerleExitY,
                     sim::outfall::kSurfaceMerleExitBand,
-                    sim::kFacingSouth,
+                    sim::kFacingWest,
                     true,
                 };
             }
@@ -680,6 +680,78 @@ Session::InteractTarget Session::resolveInteract() const {
         return out;
     }
     const bool sneaking = stance() == sim::Stance::Crouched;
+
+    // PHASE 15 (Lane D): Outfall Dungeon & sawn grate contextual reticles,
+    // mirroring interact() in exact order so the crosshair names bosses, crew,
+    // and lift transitions rather than falling through to a bare LOOK.
+    const auto manhattanTo = [&](std::int32_t tx, std::int32_t ty) {
+        const std::int32_t dx = body_->tileX() - tx;
+        const std::int32_t dy = body_->tileY() - ty;
+        return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+    };
+    if (inOutfallDungeon()) {
+        const std::int32_t b = body_->band();
+        if (b == sim::outfall::kLevel2Band) {
+            if (manhattanTo(sim::outfall::kExitTileX, sim::outfall::kExitTileY) <= 2) {
+                const bool clear =
+                    dungeon_.merleState() == sim::DungeonBossState::Settled;
+                out.verb = clear ? "CLIMB" : "CHECK";
+                out.subject = "MERLE'S LIFT FLOOR";
+                out.note = clear ? "UP TO THE WEIGHHOUSE" : "MERLE HOLDS IT";
+                out.kind = AimKind::Place;
+                return out;
+            }
+            if (manhattanTo(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY) <=
+                sim::outfall::kReachTiles) {
+                if (dungeon_.thinFellowState() == sim::DungeonBossState::Waiting) {
+                    out.verb = "CONFRONT";
+                    out.subject = "THE THIN FELLOW";
+                    out.note = "THE PARLOUR";
+                    out.kind = AimKind::Person;
+                    return out;
+                }
+                if (dungeon_.thinFellowState() == sim::DungeonBossState::Fighting) {
+                    return out;
+                }
+            }
+            if (manhattanTo(sim::outfall::kMerleX, sim::outfall::kMerleY) <=
+                sim::outfall::kReachTiles) {
+                if (dungeon_.merleState() == sim::DungeonBossState::Waiting) {
+                    out.verb = "CONFRONT";
+                    out.subject = "MERLE";
+                    out.note = "THE LIFT FLOOR";
+                    out.kind = AimKind::Person;
+                    return out;
+                }
+                if (dungeon_.merleState() == sim::DungeonBossState::Fighting) {
+                    return out;
+                }
+            }
+        } else if (b == sim::outfall::kLevel1Band) {
+            if (manhattanTo(sim::outfall::kSmugglersX, sim::outfall::kSmugglersY) <=
+                sim::outfall::kReachTiles) {
+                out.verb = "TALK";
+                out.subject = "SMUGGLER";
+                out.kind = AimKind::Person;
+                return out;
+            }
+            if (manhattanTo(sim::outfall::kHoldoutX, sim::outfall::kHoldoutY) <=
+                sim::outfall::kReachTiles) {
+                out.verb = "TALK";
+                out.subject = "HOLDOUT";
+                out.kind = AimKind::Person;
+                return out;
+            }
+        }
+    } else if (canEnterOutfall() &&
+               manhattanTo(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY) <=
+                   sim::outfall::kReachTiles) {
+        out.verb = "ENTER";
+        out.subject = "THE OUTFALL GRATE";
+        out.note = "SAWN BARS";
+        out.kind = AimKind::Place;
+        return out;
+    }
 
     // 1. REST. Tile-exact rather than sleep()'s own Q8 Chebyshev distance --
     // close enough for a label, and body_ has no reason to expose Q8 here
