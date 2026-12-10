@@ -3050,6 +3050,24 @@ private:
     sim::OutfallDungeonRaws dungeonRaws_;
     sim::OutfallDungeon dungeon_;
     std::optional<PendingWorldTransition> pendingWorldTransition_;
+    // --- PHASE 15 F2: the fight under the ward --------------------------------
+    /// A blow or a link landed on a dungeon foe: the drop, the case, the line.
+    void settleDungeonHit(const sim::DungeonActionResult& hit);
+    /// One step of everybody awake down there; their swings land on the MC
+    /// through the room's own player-side rules (Tavern::takeStreetBlow).
+    void stepDungeonFoes();
+    // --- PHASE 15 F1: the round trip under the ward ---------------------------
+    /// The surface's own save, taken at the grate and handed back at Merle's
+    /// floor, so the ward, the Gull, the rented room and the dead stay as they
+    /// were. Saved in the dungeon as the optional "SURF" section.
+    std::vector<std::uint8_t> surfaceStash_;
+    /// Underground the only way between the levels is the stair; no climbing,
+    /// no leaping. Takes the flight you're standing on, down or up.
+    sim::RoofResult dungeonStairMove(bool up);
+    /// The run's own flags, the clock and the dungeon, onto the next world's session.
+    void carryRunTo(Session& next) const;
+    /// encodeSave without the refusal check (the grate's stash has to be taken).
+    [[nodiscard]] std::vector<std::uint8_t> encodeSaveBytes(std::uint64_t realTimeSeconds) const;
     /// MORROWIND ROUND. THE ONE FLAG THAT OPENS AND CLOSES THE TILED MENU.
     /// casebookOpen()/characterOpen()/mapOpen()/lettersOpen() all read this
     /// SAME bool now -- the four tiles are drawn simultaneously (see "ONE

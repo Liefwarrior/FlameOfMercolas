@@ -45,7 +45,15 @@ void Session::settleDefeat() {
     tavern_->reviveAfterDefeat();
     // Through placeBodyAt: waking on the quay apron is a relocation like any
     // other, and the room you were beaten in must not ghost over the street.
-    placeBodyAt(sim::gull::kStreetX, sim::gull::kStreetY, sim::gull::kGroundBand);
+    // PHASE 15 F2: put down under the ward, you come to where you came in,
+    // by the sawn bars, and whoever did it has gone back to their post.
+    if (inOutfallDungeon()) {
+        dungeon_.foesStandDown();
+        placeBodyAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
+                    sim::outfall::kLevel1Band);
+    } else {
+        placeBodyAt(sim::gull::kStreetX, sim::gull::kStreetY, sim::gull::kGroundBand);
+    }
     awaitingLanding_ = false;
     syncTavernToBody();
     timeOfDay_ = tavern_->timeOfDay();
@@ -199,7 +207,24 @@ void Session::attackUp() {
     }
     const WatchDepthGuard watchGuard(watchDepth_);
     if (inOutfallDungeon()) {
-        const sim::Tavern::PlayerSwingResult swing = tavern_->playerAttackUp();
+        // PHASE 15 F2. THE SWING, UNDER THE WARD. The foe on the look-ray at
+        // the held grip's reach takes the player's real blow (the head, the
+        // one roll, MGT, the wind, the tier -- Tavern::playerAttackUpAt), and
+        // the dungeon's rules decide what it means (OutfallDungeon::landOnFoe:
+        // steel can't finish the Thin Fellow, Merle down frees the lift).
+        // Facing a wall with nobody on the line is a swing at air.
+        std::int64_t along = -1;
+        const std::int32_t foe = dungeon_.foeOnLine(body_->x(), body_->y(), body_->band(),
+                                                    body_->yaw(), tavern_->playerReachQ8(), &along);
+        sim::Tavern::PlayerSwingResult swing;
+        sim::Fighter sheet;
+        if (foe >= 0) {
+            const auto idx = static_cast<std::size_t>(foe);
+            sheet = dungeon_.foeSheet(idx);
+            swing = tavern_->playerAttackUpAt(sheet, dungeon_.foes()[idx].name);
+        } else {
+            swing = tavern_->playerAttackUp();
+        }
         if (swing.refused) {
             say("TOO WINDED TO SWING HARD.");
             return;
@@ -211,27 +236,36 @@ void Session::attackUp() {
             hardSwingDipPulse_.trigger();
         }
         viewmodelSwingPending_ = static_cast<std::uint8_t>(swing.hard ? 2 : 1);
-        const std::int32_t baseDamage =
-            tavern_->playerWeapon() == sim::Weapon::Fists ? 8 : 14;
-        const std::int32_t damage = baseDamage + (swing.hard ? 4 : 0);
-        const sim::DungeonActionResult hit =
-            dungeon_.strikeAt(body_->tileX(), body_->tileY(), body_->band(), damage);
-        if (hit.handled) {
-            if (!hit.grantItemId.empty()) {
-                (void)tavern_->grantItem(hit.grantItemId, 1);
-            }
-            if (hit.closedCase) {
-                casebook_.markClosed();
-            }
-            if (!hit.line.empty()) {
-                say(hit.line);
-            }
-            if (audio_ != nullptr) {
-                audio_->playOneShot(audio::SoundId::PunchHeavy);
+        if (audio_ != nullptr && swing.hard) {
+            audio_->playOneShot(audio::SoundId::WhooshHard);
+        }
+        if (foe < 0) {
+            say("NOBODY IN REACH.");
+            if (audio_ != nullptr && !swing.hard) {
+                audio_->playOneShot(audio::SoundId::Whoosh);
             }
             return;
         }
-        say("NOBODY IN REACH.");
+        const sim::DungeonActionResult hit =
+            dungeon_.landOnFoe(static_cast<std::size_t>(foe), sheet.hp, sim::DungeonHit::Hand);
+        settleDungeonHit(hit);
+        if (audio_ != nullptr) {
+            if (swing.blow.downed || sheet.hp <= 0) {
+                audio_->playOneShot(audio::SoundId::PunchHeavy);
+            } else if (swing.blow.blocked) {
+                audio_->playOneShot(audio::SoundId::SwordClash);
+            } else if (swing.blow.landed) {
+                audio_->playOneShot(swing.blow.damage <= kGrazeDamageBand
+                                        ? audio::SoundId::GrazeLight
+                                        : audio::SoundId::PunchMedium);
+            } else {
+                audio_->playOneShot(audio::SoundId::GrazeLight, kFoundBodyWhiffGain);
+            }
+            audio_->music().noteCombat();
+        }
+        if (swing.blow.landed) {
+            punchLandedPulse_.trigger();
+        }
         return;
     }
     // STREET SENSES leg (b) -- THE STREET PICK, the one client hook in the
@@ -430,23 +464,43 @@ void Session::castEquipped() {
     // always answers with a line, so the key can never silently do nothing.
     // See sim::Tavern::playerCastEquipped()'s own header.
     const std::int64_t coolingBefore = tavern_->castCooldownLeft();
-    const sim::Tavern::CastResult result = tavern_->playerCastEquipped();
-    if (inOutfallDungeon() && result.cast) {
-        const sim::DungeonActionResult hit =
-            dungeon_.strikeAt(body_->tileX(), body_->tileY(), body_->band(), 12);
-        if (hit.handled) {
-            if (!hit.grantItemId.empty()) {
-                (void)tavern_->grantItem(hit.grantItemId, 1);
-            }
-            if (hit.closedCase) {
-                casebook_.markClosed();
-            }
-            if (!hit.line.empty()) {
-                say(hit.line);
-            }
+    // PHASE 15 F2. THE LINK, UNDER THE WARD. A touch crafting with a foe on
+    // the look-ray at arm's reach bridges onto him (Tavern::playerCastEquipped
+    // At: every refusal, the wind, the one draw, the cooldown), and a link that
+    // OPENS and HARMS is what the dungeon counts as the Flame catching him
+    // (DungeonHit::Flame) -- the one thing that makes the Thin Fellow shed the
+    // skin. OWNER QUESTION, OPEN: MAGIC-CANON 5.5 gives the MC no Flame on the
+    // spell bar, so this stands the Source's sting and scald in for it until
+    // the owner rules what "the Flame catches him" is in play. A self crafting,
+    // or nobody on the line, casts exactly as it does on the surface.
+    sim::Tavern::CastResult result;
+    const sim::Spell* held = tavern_->equippedSpell();
+    const std::int32_t foe =
+        inOutfallDungeon() && held != nullptr &&
+                sim::targetShapeOf(held->target) == sim::TargetShape::Touch
+            ? dungeon_.foeOnLine(body_->x(), body_->y(), body_->band(), body_->yaw(),
+                                 sim::kMeleeReach)
+            : -1;
+    if (foe >= 0) {
+        const auto idx = static_cast<std::size_t>(foe);
+        result = tavern_->playerCastEquippedAt(dungeon_.foes()[idx].name);
+        if (result.cast && result.bodyDose < 0) {
+            const std::int32_t hpAfter = dungeon_.foes()[idx].hp + result.bodyDose;
+            const sim::DungeonActionResult hit =
+                dungeon_.landOnFoe(idx, hpAfter, sim::DungeonHit::Flame);
             viewmodelCastPending_ = true;
+            if (audio_ != nullptr) {
+                audio_->playOneShot(audio::SoundId::Whoosh);
+                audio_->music().noteCombat();
+            }
+            if (hit.line.empty()) {
+                say(result.line);
+            }
+            settleDungeonHit(hit);
             return;
         }
+    } else {
+        result = tavern_->playerCastEquipped();
     }
     say(result.line);
     // 3D BUILD, V LANE. The hand reaches out when the room let it TRY: a
@@ -466,6 +520,33 @@ void Session::castEquipped() {
     // third -- a landed harmful cast already reads on the target and the
     // alert row, and the punch-taken/blocked pair stays the whole of the
     // wash vocabulary.
+}
+
+void Session::settleDungeonHit(const sim::DungeonActionResult& hit) {
+    if (!hit.handled) {
+        return;
+    }
+    if (!hit.grantItemId.empty()) {
+        (void)tavern_->grantItem(hit.grantItemId, 1);
+    }
+    if (hit.closedCase && !casebook_.closed()) {
+        casebook_.markClosed();
+    }
+    if (!hit.line.empty()) {
+        say(hit.line);
+    }
+}
+
+void Session::stepDungeonFoes() {
+    if (!inOutfallDungeon() || deathCeremonySteps_ > 0) {
+        return;
+    }
+    for (const sim::DungeonFoeSwing& thrown :
+         dungeon_.stepFoes(*tiles_, body_->x(), body_->y(), body_->band())) {
+        // The roll is spent either way; a player who stepped back since is
+        // swung at and missed (stepFoes only throws in reach, this step).
+        (void)tavern_->takeStreetBlow(dungeon_.foeSheet(thrown.foe), thrown.roll);
+    }
 }
 
 void Session::setBlocking(bool held) {

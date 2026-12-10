@@ -228,6 +228,8 @@ void Session::step(const sim::MoveInput& input) {
     syncTavernToBody();
     if (inOutfallDungeon()) {
         (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
+        // PHASE 15 F2: and whoever down there is awake closes, faces you, swings.
+        stepDungeonFoes();
     }
 
     // AUDIO WIRING: FOOTSTEPS, exactly per audio_engine.hpp's plan -- the
