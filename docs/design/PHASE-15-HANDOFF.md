@@ -74,6 +74,14 @@ below is what fix round 1 is about.
 1. **The bosses are HP counters.** `strikeAt` ignores facing and its 4-tile reach, and
    neither boss hits back. Make them real combat actors.
    - The Thin Fellow's shed and escape happen only when the FLAME catches him, per the draft.
+   - **The owner's ruling, 2026-12-10: an EMBER FROM GABRI.** The MC has no Flame of their own
+     (MAGIC-CANON 5.5).
+     - Before the MC goes under, Gabri (the Wielder, the MC's master) hands over a lantern lit
+       from the Flame. It's guaranteed and can't be missed.
+     - Opening it on the Thin Fellow IS the Flame catching him: the shed skin, the escape, and
+       the mark across his face.
+     - Maell's harmful links (sting, scald) no longer count as the Flame. They're just links.
+     - With the ember guaranteed, nobody can be stranded behind the lift lock.
    - Steel and fists alone can't finish him.
    - "The Flame catches him" plays only on a Flame hit.
 2. **The Old Stone has nothing in it.** Give it a few of the agent's people (sleeve-knives,
@@ -274,7 +282,9 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-10 18:15 local: **Claude took the baton again after the 14:05 limit.** F2's commits are pushed. Owner ruling: **the ember from Gabri** (see F2 item 1). F2 builds the ember. F1 and F3 resume their uncommitted work.
 - 2026-12-10 13:56 local: **F2: fights and the ring.** Commits b03566e5, 670bd29b, b3c4aade, 54f4a8fb, a9825079 (not pushed). The outfall's fighters are bodies now: the Thin Fellow, Merle, three sleeve-knives in the Old Stone (one and two wrist scars) and three rats wake on sight, close on the sim's tiles, face you and swing back through the street-blow path. Your blow lands on whoever's on the look-ray at the grip's reach. Steel and fists floor the Thin Fellow at 1 ("STEEL AND FISTS WON'T FINISH IT. IT JUST GRINS."); a link on him worn down plays the shed-skin escape; a link on a fresh one only stings. The roster rides DUNG v2 and the hash only once the fight's started. Both twin baselines unmoved (Linux build). PICK THEIR POCKET / LEAN ON THEM now read the presented face: a watchman lifting a purse in front of the street breaks the ring, a priest still sees through any face. 8 cases in test_dungeon_fight, all green. **Owner question:** the MC has no Flame (MAGIC-CANON 5.5, no spell row) and starts with knit_the_skin only, so they can reach the Parlour without anything that counts as the Flame. For now a harmful TOUCH link (sting, scald, from Father Maell) stands in for it; with F1's lift lock that can strand a player who hasn't learned one. Left for F1: playthrough's TF beat and test_dungeon's epilogue-on-exit check; test_epilogue's SESS v1 and close-at-the-Hold checks fail on the shared tree (F1's save/close work).
+- 2026-12-10 13:45 local: **Claude took the baton back (forced).** Gemini ran out of usage after editing the tree from 09:42 to about 10:40. It left about 1,060 uncommitted lines over 23 files, across F1, F2 and F3, and wrote no Log entry. The F1, F2 and F3 builders resumed on top of that tree: re-read, compile, finish, commit. b6cad1ec (F1, solid rock over level 1) isn't pushed yet.
 - 2026-12-10 09:40 local: **Independent review: director 5, auditor 6, player 3.** The fix list is above. F1, F2 and F3 have started.
 - 2026-12-10 09:15 local: **Claude took the baton back for an independent review of #23.** The owner asked for it, plus more improvement rounds. Three fresh critics (director, player, auditor) are scoring 8bb1d2d4. Fix rounds follow on this branch. The baton is `working` again, so Gemini's checks WAIT.
 - 2026-12-10 07:23 local: **Polish Pass 5 landed (`e95bbf94`) and gated green.** Positioned dedicated `--epilogue` and `--credits` captures onto the dusk sunset harbour waterfront vista `(152, 59, 19)` WNW (`smoke.cpp`), switched The Thin Fellow's combat pose to `ActorClip::Block` eliminating low-poly elbow joint detachment (`actor_instances.cpp`), and added contextual `EXAMINE` reticles for Tam Sedge's shed skin and all 6 Outfall Dungeon clues (`THE SAWN BARS` etc. with `ALREADY READ`, `session_interact.cpp`, pinned in `test_dungeon.cpp`). Docker gate: `134/134`, `21,735,099 / 21,735,099` assertions, `1,730` ctest cases, `native/` digest `1d41ab47c075072a8a364c3e0a9bd89195c33ff6fe1ec4abc01de1fea70e7b34`. `verify-windows.ps1`: PASS. Both twin baselines unmoved twice each (`0x8C76EB3C5DA2BEB8`, `0x499B2D62A49840B5`). `STANDARD_DIFFS=0`. Refreshed `docs/frames/phase15-full-loop/` to `e95bbf94` and running Round 6 critics.
