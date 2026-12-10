@@ -7,7 +7,7 @@ front pages, and the ten-beat scripted `--playthrough` strip from start to finis
 reload.
 
 - **Base ("before"):** `383b1018` (`origin/main`, Phase 14 merged)
-- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` (`11540745`)
+- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` (`ba8169bb`)
 
 Every shot ran at 1280x720 (`--width=1280 --height=720 --scale=1`) on the hidden desktop with
 `GRANADAD_CONTENT_DIR` pointing at that tree's `content`.
@@ -25,13 +25,15 @@ Every shot ran at 1280x720 (`--width=1280 --height=720 --scale=1`) on the hidden
   street with the `AS WATCHMAN` badge in the top-right corner. Does not show Watch frisk exemption,
   street deference, Flame pierce, or out-of-character break events (covered in `test_persona.cpp`).
 - `p15-dungeon-entry.png` -- `--smoke=0 --hold --time=20 --dungeon=entry`. Shows The Grate Arm
-  inside `outfall_dungeon` with the sawn grate bars, lantern lighting, zero tavern furniture,
-  suppressed surface compass pull, and the ruled entry line (`THE BARS ARE SAWN THROUGH AND SET BACK
-  IN RUST-PASTE. NOT A GRATE. A DOOR.`).
+  inside `outfall_dungeon` with the sawn grate bars, full hanging lantern framed inside the room,
+  zero tavern furniture, suppressed surface compass pull, and the ruled entry line (`THE BARS ARE
+  SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.`).
 - `p15-dungeon-parlour.png` -- `--smoke=0 --hold --time=20 --dungeon=parlour`. Shows the Parlour
-  with smuggler stores along the walls and the Thin Fellow centred with raised dagger.
+  with smuggler stores along the walls, clean combat viewport (reticle silent during boss fights),
+  and the Thin Fellow centred with raised dagger.
 - `p15-dungeon-merle.png` -- `--smoke=0 --hold --time=20 --dungeon=merle`. Shows Merle's lift
-  chamber with the four-post timber lift frame, flanking barrels, and Merle centred ready to fight.
+  chamber with the four-post timber lift frame, hanging lantern offset cleanly off Merle's shoulder,
+  flanking barrels, and Merle ready to fight.
 - `p15-epilogue.png` -- `--smoke=0 --hold --time=20 --epilogue`. Shows the `AFTER THE OUTFALL`
   epilogue card band over the live twilight Docks street with clear centre and zero weapon viewmodel
   bleed.
@@ -43,24 +45,25 @@ Every shot ran at 1280x720 (`--width=1280 --height=720 --scale=1`) on the hidden
 Captured in one run via `--playthrough=playthrough --width=1280 --height=720 --scale=1`
 (`10/10 beats, save=178763B, sameHash=yes, continued=yes`).
 
-- `playthrough/01-creation.png` -- Devin sheet applied and the opening Casebook (`THE CASEBOOK |
-  LEADS`) open. Does not show the blank creation picker before applying the sheet.
+- `playthrough/01-creation.png` -- Devin sheet applied with the `CHARACTER` tile focused (showing
+  Devin's starting skills and ranks alongside `THE CHART`, `THE LETTERS`, and `THE CASEBOOK`).
 - `playthrough/02-talk.png` -- Conversation page open with Wenn Bollard on the Docks street.
-- `playthrough/03-trade-equip.png` -- Brann's Chandlery trade page open with the cutlass bought and
-  equipped.
+- `playthrough/03-trade-equip.png` -- Brann's Chandlery trade page open with the cutlass worn and
+  the weapon viewmodel cleanly hidden behind the trade modal.
 - `playthrough/04-fight-cast-rest.png` -- After a cutlass swing, casting `KNIT THE SKIN`, and
-  resting two hours.
+  resting two hours (`10:00`).
 - `playthrough/05-save-reload.png` -- Same scene immediately after saving to disk (`178,763` bytes)
   and reloading into a fresh session with identical `simHash`.
 - `playthrough/06-dungeon-entry.png` -- Live world transition into The Grate Arm carrying the
-  equipped cutlass, active spell timer, and casebook state.
-- `playthrough/07-dungeon-parlour.png` -- Confronting the Thin Fellow in the Parlour.
+  equipped cutlass (solid curved tip), active spell timer, and casebook state.
+- `playthrough/07-dungeon-parlour.png` -- Confronting the Thin Fellow in the Parlour (reticle
+  suppressed during combat).
 - `playthrough/08-dungeon-merle.png` -- After marking the Thin Fellow and picking up the
-  `sleeve_knife`, confronting Merle at his lift floor.
-- `playthrough/09-epilogue.png` -- Live lift transition back onto `docks_surface` by the Weighhouse
-  carrying the Ring of Illusion and `sleeve_knife` as Watchman, with Epilogue open and zero weapon
-  viewmodel bleed.
-- `playthrough/10-credits.png` -- Credits open over the returned Docks street with `CONTINUE IN THE
+  `sleeve_knife`, confronting Merle at his lift floor with the lantern framed cleanly off-axis.
+- `playthrough/09-epilogue.png` -- Live lift transition back onto the dusk-lit Docks harbour quay
+  at `(152, 60, 19)` carrying the Ring of Illusion, `sleeve_knife`, and full surface ledgers as
+  Watchman, with Epilogue open and zero weapon viewmodel bleed.
+- `playthrough/10-credits.png` -- Credits open over the twilight harbour quay with `CONTINUE IN THE
   DISTRICT` and `NEW GAME` (verified continuing back into live play at the end of the run).
 
 Note: `--playthrough` drives the real verbs across all ten beats, while moving between dungeon
@@ -70,7 +73,7 @@ and the band-19-to-band-18 walk to `branns-grayledger` and `tarry-jek` are prove
 
 ## Standard before / after pairs (`before/` vs `after/`)
 
-Same flags on base (`383b1018`) and branch (`11540745`). All seven are byte-identical (SHA256
+Same flags on base (`383b1018`) and branch (`ba8169bb`). All seven are byte-identical (SHA256
 verified, `STANDARD_DIFFS=0`) -- nothing in the existing Docks world or HUD moved.
 
 - `before/std-01-time8.png` / `after/std-01-time8.png` -- `--smoke=0 --hold --time=8`
