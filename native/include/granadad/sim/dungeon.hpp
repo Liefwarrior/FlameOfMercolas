@@ -50,9 +50,9 @@ inline constexpr std::int32_t kExitTileY = 44;
 // Surface coordinates in docks_surface.trojsav (global = local + 32, 32, 8).
 inline constexpr std::int32_t kSurfaceOutfallX = 203;
 inline constexpr std::int32_t kSurfaceOutfallY = 59;
-// Open harbour quay apron along Tarwalk (unobstructed piers, street, and lantern view).
+// Open harbour quay apron along Tarwalk (unobstructed piers, sunset horizon, and lantern view).
 inline constexpr std::int32_t kSurfaceMerleExitX = 152;
-inline constexpr std::int32_t kSurfaceMerleExitY = 60;
+inline constexpr std::int32_t kSurfaceMerleExitY = 59;
 inline constexpr std::int32_t kSurfaceMerleExitBand = 19;
 
 inline constexpr std::int32_t kThinFellowMaxHp = 36;

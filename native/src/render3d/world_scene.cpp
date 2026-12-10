@@ -914,7 +914,12 @@ void WorldScene::relightPieces(const ChunkLighting& lighting) {
     };
     const RuleKnobs& knobs = catalogue_->knobs();
     const Rgba8 litPaneTint = knobs.litPane;
-    const bool night = sky.daylight < knobs.paneDuskBelow;
+    // Underground sunless worlds (outfall_dungeon is 160x128x24) keep their
+    // hanging lanterns lit at full glass/flame brightness regardless of the
+    // surface sun clock. Surface worlds read sky.daylight unchanged.
+    const bool underground = tiles_ != nullptr && tiles_->sizeX() == 160 &&
+                             tiles_->sizeY() == 128 && tiles_->sizeZ() == 24;
+    const bool night = underground || (sky.daylight < knobs.paneDuskBelow);
     // The hour with its minutes, for the households' bedtimes: the relight
     // runs on the minute (chunkVersion()), so a house goes dark on the
     // minute its lot names.
@@ -968,7 +973,7 @@ void WorldScene::relightPieces(const ChunkLighting& lighting) {
             // and WEATHER takes its share off it when the wind is up
             // (SkyState::haloScale, 1 in still air).
             Rgba8 own = p.instance.tint;
-            if (p.role == PieceRole::Flame) {
+            if (p.role == PieceRole::Flame && !underground) {
                 own = flameGlowByHour(own, sky);
             }
             // Only a lamp whose glass the catalogue cuts out (StaticPieceRef
