@@ -17,7 +17,10 @@ using namespace savebytes;
 
 namespace {
 
-constexpr std::uint8_t kDungeonVersion = 2;  // F2: the fight roster rides the section
+constexpr std::uint8_t kDungeonVersion = 3;  // F2: the fight roster, then Gabri's ember
+// Version 2 (the roster, no ember) still loads: the ember's held if the Thin
+// Fellow's still down there, spent if he's gone.
+constexpr std::uint8_t kDungeonVersionNoEmber = 2;
 constexpr std::uint32_t kDungeonHashMarker = 0x4F443135U;  // "OD15"
 
 [[nodiscard]] std::string stringOr(const nlohmann::json& node, const char* key) {
@@ -79,12 +82,12 @@ OutfallDungeonRaws OutfallDungeonRaws::fromJson(std::string_view json) {
     out.merleDefeated_ = stringOr(doc, "merleDefeated");
     out.exitLockedLine_ = stringOr(doc, "exitLockedLine");
     out.exitLine_ = stringOr(doc, "exitLine");
-    if (const auto rooms = doc.find("rooms"); rooms != doc.end() && rooms->is_array()) {
-        for (const nlohmann::json& node : *rooms) {
-            if (!node.is_object()) {
     out.exitUnfinishedLine_ = stringOr(doc, "exitUnfinishedLine");
     out.grateSealedLine_ = stringOr(doc, "grateSealedLine");
     out.grateUpLine_ = stringOr(doc, "grateUpLine");
+    if (const auto rooms = doc.find("rooms"); rooms != doc.end() && rooms->is_array()) {
+        for (const nlohmann::json& node : *rooms) {
+            if (!node.is_object()) {
                 continue;
             }
             DungeonRoomDef r;
@@ -122,10 +125,23 @@ OutfallDungeonRaws OutfallDungeonRaws::fromJson(std::string_view json) {
 std::string OutfallDungeon::enter() {
     entered_ = true;
     roomsSeenMask_ |= 1U;
-    if (raws_ != nullptr && !raws_->entryLine().empty()) {
-        return raws_->entryLine();
+    std::string line = raws_ != nullptr && !raws_->entryLine().empty()
+                           ? raws_->entryLine()
+                           : std::string(
+                                 "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A "
+                                 "GRATE. A DOOR.");
+    // F2: nobody goes under without Gabri's ember. The first time down it's
+    // put in your hand at the bars; it can't be missed and it isn't handed
+    // twice (a save or the hop back down carries it as it is).
+    if (!emberHeld_ && !emberSpent_) {
+        emberHeld_ = true;
+        line += " ";
+        line += outfall::kGabriEmberBeat;
+        line += " \"";
+        line += outfall::kGabriEmberLine;
+        line += "\"";
     }
-    return "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.";
+    return line;
 }
 
 std::string_view OutfallDungeon::roomNameAt(std::int32_t x, std::int32_t y,
@@ -215,6 +231,10 @@ DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, s
     // got away (the case closes in the Parlour, not here), and until Merle is beaten.
     if (inReach(x, y, band, outfall::kExitTileX, outfall::kExitTileY, outfall::kLevel2Band, 2)) {
         out.handled = true;
+        if (thinFellow_ != DungeonBossState::Settled) {
+            out.line = raws_->exitUnfinishedLine();
+            return out;
+        }
         if (merle_ != DungeonBossState::Settled) {
             merle_ = DungeonBossState::Fighting;
             out.line = raws_->exitLockedLine();
@@ -231,10 +251,6 @@ DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, s
                 outfall::kReachTiles)) {
         merle_ = DungeonBossState::Fighting;
         out.handled = true;
-        if (thinFellow_ != DungeonBossState::Settled) {
-            out.line = raws_->exitUnfinishedLine();
-            return out;
-        }
         out.line = raws_->merleOpen();
         return out;
     }
@@ -407,15 +423,22 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
     hpAfter = std::clamp(hpAfter, 0, f.hpMax);
     // A link is the Source, and the Source never kills (MAGIC-CANON, the
     // vitality floor every link already holds to on the surface).
-    if (hit == DungeonHit::Flame) {
+    if (hit != DungeonHit::Hand) {
         hpAfter = std::max(hpAfter, 1);
     }
     switch (f.kind) {
         case DungeonFoeKind::ThinFellow: {
             thinFellow_ = DungeonBossState::Fighting;
-            if (hit == DungeonHit::Flame && isBloodied(f.hp, f.hpMax)) {
-                // THE FLAME CATCHES HIM: he sheds Tam Sedge and goes through
-                // the gap south, marked. The only way this fight ends.
+            if (hit == DungeonHit::Flame) {
+                if (!emberHeld_) {
+                    out.handled = false;
+                    return out;
+                }
+                // THE FLAME CATCHES HIM: Gabri's ember, opened in his face.
+                // He sheds Tam Sedge and goes through the gap south, marked.
+                // The only way this fight ends.
+                emberHeld_ = false;
+                emberSpent_ = true;
                 f.hp = std::max(1, f.hp);
                 f.down = true;
                 f.awake = false;
@@ -428,9 +451,11 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
                 }
                 return out;
             }
-            if (hit == DungeonHit::Flame) {
+            if (hit == DungeonHit::Link) {
                 f.hp = hpAfter;
-                out.line = "HE TAKES THE LINK ACROSS THE CHEEK AND LAUGHS. NOT YET.";
+                if (f.hp == 1) {
+                    out.line = "HE TAKES THE LINK ACROSS THE CHEEK AND LAUGHS. IT ISN'T THE FLAME.";
+                }
                 return out;
             }
             // Steel and fists wear him down and no further.
@@ -469,6 +494,14 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
             return out;
     }
     return out;
+}
+
+DungeonActionResult OutfallDungeon::openEmberOn(std::size_t foe) {
+    if (!emberHeld_ || foe != outfall::kThinFellowFoe || foe >= foes_.size() ||
+        foes_[foe].down || thinFellow_ != DungeonBossState::Fighting) {
+        return {};
+    }
+    return landOnFoe(foe, foes_[foe].hp, DungeonHit::Flame);
 }
 
 std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
@@ -593,7 +626,7 @@ bool OutfallDungeon::active() const noexcept {
     return entered_ || roomsSeenMask_ != 0 || cluesReadMask_ != 0 || smugglersSpoken_ ||
            holdoutSpoken_ || thinFellow_ != DungeonBossState::Waiting ||
            merle_ != DungeonBossState::Waiting || sleeveKnifeDropped_ || ringDropped_ ||
-           exitedThroughMerle_ || foesStirred();
+           exitedThroughMerle_ || emberHeld_ || emberSpent_ || foesStirred();
 }
 
 void OutfallDungeon::hashInto(HashSink& sink) const {
@@ -624,6 +657,9 @@ void OutfallDungeon::hashInto(HashSink& sink) const {
         sink.put_int(static_cast<std::uint32_t>(f.stepIn));
         sink.put_int(f.swingSeq);
     }
+    // F2: Gabri's ember.
+    sink.put_byte(emberHeld_ ? 1U : 0U);
+    sink.put_byte(emberSpent_ ? 1U : 0U);
 }
 
 void OutfallDungeon::encodeSave(std::vector<std::uint8_t>& out) const {
@@ -651,12 +687,21 @@ void OutfallDungeon::encodeSave(std::vector<std::uint8_t>& out) const {
         putI32(out, f.stepIn);
         putU32(out, f.swingSeq);
     }
+    // F2: Gabri's ember (version 3).
+    putBool(out, emberHeld_);
+    putBool(out, emberSpent_);
 }
 
 bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
+    // Version 3, or version 2 from before the ember (no ember fields).
+    bool withEmber = true;
     Reader r(in);
     if (!r.head('O', 'D', kDungeonVersion)) {
-        return false;
+        r = Reader(in);
+        if (!r.head('O', 'D', kDungeonVersionNoEmber)) {
+            return false;
+        }
+        withEmber = false;
     }
     const bool entered = r.boolean();
     const std::uint32_t rooms = r.u32();
@@ -690,7 +735,13 @@ bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
         }
         f.facing = static_cast<Angle>(facing);
     }
-    if (!r.done() || tfState > 2U || merleState > 2U) {
+    bool emberHeld = tfState != static_cast<std::uint8_t>(DungeonBossState::Settled);
+    bool emberSpent = !emberHeld;
+    if (withEmber) {
+        emberHeld = r.boolean();
+        emberSpent = r.boolean();
+    }
+    if (!r.done() || tfState > 2U || merleState > 2U || (emberHeld && emberSpent)) {
         return false;
     }
     entered_ = entered;
@@ -703,6 +754,8 @@ bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
     sleeveKnifeDropped_ = knife;
     ringDropped_ = ring;
     exitedThroughMerle_ = exited;
+    emberHeld_ = emberHeld;
+    emberSpent_ = emberSpent;
     foes_ = std::move(foes);
     return true;
 }

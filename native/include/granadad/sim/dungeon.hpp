@@ -88,6 +88,15 @@ inline constexpr std::int32_t kFoeSwingEvery = 54;
 inline constexpr std::size_t kThinFellowFoe = 0;
 inline constexpr std::size_t kMerleFoe = 1;
 
+// F2 -- GABRI'S EMBER (the owner's ruling, 2026-12-10). The MC has no Flame of
+// their own (MAGIC-CANON 5.5). Before they go under the grate, Gabri hands
+// over a shuttered lantern lit off the Flame; opened on the Thin Fellow, that
+// IS the Flame catching him. Nothing else is. The beat rides the entry line.
+inline constexpr std::string_view kGabriEmberBeat =
+    "GABRI'S AT THE BARS. HE PUTS A SHUTTERED LANTERN IN YOUR HAND, LIT OFF THE "
+    "FLAME.";
+inline constexpr std::string_view kGabriEmberLine = "FOR THE THIN ONE. OPEN IT IN HIS FACE.";
+
 }  // namespace outfall
 
 struct DungeonRoomDef {
@@ -124,6 +133,14 @@ public:
     [[nodiscard]] const std::string& merleDefeated() const noexcept { return merleDefeated_; }
     [[nodiscard]] const std::string& exitLockedLine() const noexcept { return exitLockedLine_; }
     [[nodiscard]] const std::string& exitLine() const noexcept { return exitLine_; }
+    /// F1: the lift won't take you out while the Thin Fellow is still down here.
+    [[nodiscard]] const std::string& exitUnfinishedLine() const noexcept {
+        return exitUnfinishedLine_;
+    }
+    /// F1: the grate once you've come out through Merle's floor.
+    [[nodiscard]] const std::string& grateSealedLine() const noexcept { return grateSealedLine_; }
+    /// F1: climbing back up the sawn bars, out the way you came in.
+    [[nodiscard]] const std::string& grateUpLine() const noexcept { return grateUpLine_; }
     [[nodiscard]] const std::vector<DungeonRoomDef>& rooms() const noexcept { return rooms_; }
     [[nodiscard]] const std::vector<DungeonClueDef>& clues() const noexcept { return clues_; }
 
@@ -133,19 +150,14 @@ private:
     std::string holdoutLine_;
     std::string thinFellowOpen_;
     std::string thinFellowEscape_;
-    /// F1: the lift won't take you out while the Thin Fellow is still down here.
-    [[nodiscard]] const std::string& exitUnfinishedLine() const noexcept {
-        return exitUnfinishedLine_;
-    }
-    /// F1: the grate once you've come out through Merle's floor.
-    [[nodiscard]] const std::string& grateSealedLine() const noexcept { return grateSealedLine_; }
-    /// F1: climbing back up the sawn bars, out the way you came in.
-    [[nodiscard]] const std::string& grateUpLine() const noexcept { return grateUpLine_; }
     std::string tamSkinLine_;
     std::string merleOpen_;
     std::string merleDefeated_;
     std::string exitLockedLine_;
     std::string exitLine_;
+    std::string exitUnfinishedLine_;
+    std::string grateSealedLine_;
+    std::string grateUpLine_;
     std::vector<DungeonRoomDef> rooms_;
     std::vector<DungeonClueDef> clues_;
 };
@@ -155,9 +167,6 @@ private:
 enum class DungeonBossState : std::uint8_t {
     Waiting = 0,
     Fighting = 1,
-    std::string exitUnfinishedLine_;
-    std::string grateSealedLine_;
-    std::string grateUpLine_;
     Settled = 2,
 };
 
@@ -180,11 +189,13 @@ enum class DungeonFoeKind : std::uint8_t {
 };
 
 /// What caught a foe. Append-only. A HAND is any swing -- steel, cudgel or
-/// fist. THE FLAME is a harmful link bridged onto him (see Session::castEquipped
-/// for what the client counts as one, and the owner question it carries).
+/// fist. THE FLAME is Gabri's ember opened on him (openEmberOn), and nothing
+/// else. A LINK is a harmful crafting of the Source bridged onto him -- sting,
+/// scald -- and like every link it floors at 1 and never kills.
 enum class DungeonHit : std::uint8_t {
     Hand = 0,
     Flame = 1,
+    Link = 2,
 };
 
 /// One body in the fight. Position in whole tiles, the ward's own grain.
@@ -243,12 +254,17 @@ public:
     /// The sheet strike() reads, for the player's blow and for the foe's own.
     [[nodiscard]] Fighter foeSheet(std::size_t foe) const noexcept;
     /// A blow or a link landed on foe `foe`, leaving `hpAfter` by the arithmetic.
-    /// The rules live here: steel and fists can't finish the Thin Fellow, only
-    /// the Flame on a worn-down Thin Fellow makes him shed the skin and go; a
-    /// link never kills (MAGIC-CANON); Merle down frees the lift and drops the
-    /// ring. Returns the event line, the drop and the case close, if any.
+    /// The rules live here: steel, fists and links can't finish the Thin
+    /// Fellow; a link never kills anybody (MAGIC-CANON); Merle down frees the
+    /// lift and drops the ring. DungeonHit::Flame here is openEmberOn's.
+    /// Returns the event line, the drop and the case close, if any.
     [[nodiscard]] DungeonActionResult landOnFoe(std::size_t foe, std::int32_t hpAfter,
                                                 DungeonHit hit);
+    /// Gabri's ember opened on foe `foe`. On the Thin Fellow in the fight
+    /// that IS the Flame catching him: the ember's spent, he sheds Tam Sedge
+    /// and goes through the gap south, marked, and the case closes. Not held,
+    /// not him, or not fighting yet: nothing happens (handled false).
+    [[nodiscard]] DungeonActionResult openEmberOn(std::size_t foe);
     /// One movement step of everybody awake: wake, face, close, swing. The
     /// swings thrown come back for the client to land.
     [[nodiscard]] std::vector<DungeonFoeSwing> stepFoes(const TileQuery& tiles,
@@ -271,6 +287,11 @@ public:
     [[nodiscard]] bool sleeveKnifeDropped() const noexcept { return sleeveKnifeDropped_; }
     [[nodiscard]] bool ringDropped() const noexcept { return ringDropped_; }
     [[nodiscard]] bool exitedThroughMerle() const noexcept { return exitedThroughMerle_; }
+    /// F2: Gabri's ember is in the MC's hand (handed over at enter()).
+    [[nodiscard]] bool emberHeld() const noexcept { return emberHeld_; }
+    /// F2: the ember was used and the Thin Fellow escaped through it -- the
+    /// one flag the escape staging and the HUD read.
+    [[nodiscard]] bool emberSpent() const noexcept { return emberSpent_; }
     [[nodiscard]] bool active() const noexcept;
 
     void hashInto(HashSink& sink) const;
@@ -289,6 +310,9 @@ private:
     bool sleeveKnifeDropped_ = false;
     bool ringDropped_ = false;
     bool exitedThroughMerle_ = false;
+    // F2: Gabri's ember -- held from the grate, spent on the Thin Fellow.
+    bool emberHeld_ = false;
+    bool emberSpent_ = false;
     // F2: the bosses' hit points live on their rows here.
     [[nodiscard]] static std::vector<DungeonFoe> castFoes();
     [[nodiscard]] bool foesStirred() const noexcept;

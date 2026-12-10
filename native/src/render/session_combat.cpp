@@ -466,13 +466,11 @@ void Session::castEquipped() {
     const std::int64_t coolingBefore = tavern_->castCooldownLeft();
     // PHASE 15 F2. THE LINK, UNDER THE WARD. A touch crafting with a foe on
     // the look-ray at arm's reach bridges onto him (Tavern::playerCastEquipped
-    // At: every refusal, the wind, the one draw, the cooldown), and a link that
-    // OPENS and HARMS is what the dungeon counts as the Flame catching him
-    // (DungeonHit::Flame) -- the one thing that makes the Thin Fellow shed the
-    // skin. OWNER QUESTION, OPEN: MAGIC-CANON 5.5 gives the MC no Flame on the
-    // spell bar, so this stands the Source's sting and scald in for it until
-    // the owner rules what "the Flame catches him" is in play. A self crafting,
-    // or nobody on the line, casts exactly as it does on the surface.
+    // At: every refusal, the wind, the one draw, the cooldown). It's a link
+    // and only a link (DungeonHit::Link): it floors at 1 and never finishes
+    // anybody -- the Flame down here is Gabri's ember (openEmber), the owner's
+    // ruling. A self crafting, or nobody on the line, casts exactly as it
+    // does on the surface.
     sim::Tavern::CastResult result;
     const sim::Spell* held = tavern_->equippedSpell();
     const std::int32_t foe =
@@ -487,7 +485,7 @@ void Session::castEquipped() {
         if (result.cast && result.bodyDose < 0) {
             const std::int32_t hpAfter = dungeon_.foes()[idx].hp + result.bodyDose;
             const sim::DungeonActionResult hit =
-                dungeon_.landOnFoe(idx, hpAfter, sim::DungeonHit::Flame);
+                dungeon_.landOnFoe(idx, hpAfter, sim::DungeonHit::Link);
             viewmodelCastPending_ = true;
             if (audio_ != nullptr) {
                 audio_->playOneShot(audio::SoundId::Whoosh);
@@ -520,6 +518,34 @@ void Session::castEquipped() {
     // third -- a landed harmful cast already reads on the target and the
     // alert row, and the punch-taken/blocked pair stays the whole of the
     // wash vocabulary.
+}
+
+bool Session::emberTargetReady() const {
+    return inOutfallDungeon() && dungeon_.emberHeld() &&
+           dungeon_.thinFellowState() == sim::DungeonBossState::Fighting &&
+           dungeon_.foeOnLine(body_->x(), body_->y(), body_->band(), body_->yaw(),
+                              sim::kMeleeReach) ==
+               static_cast<std::int32_t>(sim::outfall::kThinFellowFoe);
+}
+
+bool Session::openEmber() {
+    // PHASE 15 F2. GABRI'S EMBER. The Thin Fellow in front of you, in the
+    // fight, at arm's reach: the use key opens the shutter in his face, and
+    // that's the Flame catching him (the owner's ruling, 2026-12-10).
+    if (!emberTargetReady()) {
+        return false;
+    }
+    const sim::DungeonActionResult hit = dungeon_.openEmberOn(sim::outfall::kThinFellowFoe);
+    if (!hit.handled) {
+        return false;
+    }
+    viewmodelCastPending_ = true;
+    if (audio_ != nullptr) {
+        audio_->playOneShot(audio::SoundId::Whoosh);
+        audio_->music().noteCombat();
+    }
+    settleDungeonHit(hit);
+    return true;
 }
 
 void Session::settleDungeonHit(const sim::DungeonActionResult& hit) {

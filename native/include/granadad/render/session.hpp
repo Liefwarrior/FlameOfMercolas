@@ -1620,13 +1620,13 @@ public:
         // F1: once you've come out through Merle's floor the grate's done with.
         return casebook_.seamOpen("dungeon_seam_outfall") && !dungeon_.exitedThroughMerle();
     }
+    /// F1: the surface as it was the moment you went down the grate, as save
+    /// bytes. Empty on the surface, and on a dungeon session nobody walked into.
+    [[nodiscard]] bool hasSurfaceStash() const noexcept { return !surfaceStash_.empty(); }
     [[nodiscard]] bool hasWorldTransition() const noexcept {
         return pendingWorldTransition_.has_value();
     }
     [[nodiscard]] std::optional<PendingWorldTransition> takeWorldTransition();
-    /// F1: the surface as it was the moment you went down the grate, as save
-    /// bytes. Empty on the surface, and on a dungeon session nobody walked into.
-    [[nodiscard]] bool hasSurfaceStash() const noexcept { return !surfaceStash_.empty(); }
     /// Executes a pending world transition (docks_surface <-> outfall_dungeon),
     /// carrying the player's kit, worn loadout, purse, skills, attributes,
     /// grimoire, casebooks, guise, and epilogue state into the new Session.
@@ -3057,6 +3057,12 @@ private:
     // --- PHASE 15 F2: the fight under the ward --------------------------------
     /// A blow or a link landed on a dungeon foe: the drop, the case, the line.
     void settleDungeonHit(const sim::DungeonActionResult& hit);
+    /// Gabri's ember can be opened right now: held, the Thin Fellow in the
+    /// fight and on the look-ray at arm's reach. resolveInteract names it.
+    [[nodiscard]] bool emberTargetReady() const;
+    /// The use key's ember: opens it on him (the Flame catching him). False,
+    /// and nothing moved, when emberTargetReady() isn't.
+    bool openEmber();
     /// One step of everybody awake down there; their swings land on the MC
     /// through the room's own player-side rules (Tavern::takeStreetBlow).
     void stepDungeonFoes();
