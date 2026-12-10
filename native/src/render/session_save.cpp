@@ -30,6 +30,10 @@ constexpr const char* kBodyTag = "BODY";
 constexpr const char* kBooksTag = "CASE";
 constexpr const char* kSessionTag = "SESS";
 constexpr const char* kDungeonTag = "DUNG";
+// PHASE 15 F1: the optional sections, each written only when it has something.
+constexpr const char* kPersonaTag = "PRSN";
+constexpr const char* kStreetGuiseTag = "WPRS";
+constexpr const char* kSurfaceTag = "SURF";
 
 /// Every section is version 1 in this build. A section's own layout moving
 /// bumps its byte, never the container's.
@@ -37,15 +41,15 @@ constexpr std::uint8_t kSectionVersion = 1;
 
 constexpr std::uint8_t kClockVersion = 1;
 constexpr std::uint8_t kBooksVersion = 1;
-/// PHASE 15: v2 appends `epilogueSeen_`. Readers accept v1 (Phase 14 saves)
-/// and v2 alike; anything newer is refused.
-constexpr std::uint8_t kSessionVersion = 2;
+/// Still version 1. PHASE 15 APPENDS (`epilogueSeen_`) rather than bumping:
+/// a Phase 14 save just ends sooner and reads as the defaults.
+constexpr std::uint8_t kSessionVersion = 1;
 
 [[nodiscard]] bool readSessionHead(Reader& r, std::uint8_t& version) noexcept {
     const std::uint8_t a = r.u8();
     const std::uint8_t b = r.u8();
     const std::uint8_t v = r.u8();
-    if (!r.ok() || a != 'S' || b != 'N' || v < 1U || v > kSessionVersion) {
+    if (!r.ok() || a != 'S' || b != 'N' || v != kSessionVersion) {
         return false;
     }
     version = v;
@@ -225,8 +229,9 @@ void Session::encodeSessionSection(std::vector<std::uint8_t>& out) const {
     // back because they loaded.
     putI32(out, quickSlot_);
     putI32(out, wheelHintShows_);
-    // PHASE 15 (v2): whether the player already watched the ending epilogue
-    // and chose to continue in the district.
+    // PHASE 15, appended: whether the player already watched the ending
+    // epilogue and chose to continue in the district. A Phase 14 save stops
+    // before it.
     putBool(out, epilogueSeen_);
 }
 
@@ -239,6 +244,10 @@ std::vector<std::uint8_t> Session::encodeSave(std::uint64_t realTimeSeconds,
         }
         return {};
     }
+    return encodeSaveBytes(realTimeSeconds);
+}
+
+std::vector<std::uint8_t> Session::encodeSaveBytes(std::uint64_t realTimeSeconds) const {
     sim::SaveHeader header;
     header.revision = std::string(sim::build_info().revision);
     header.day = tavern_->dayNumber() + 1;
@@ -296,6 +305,21 @@ std::vector<std::uint8_t> Session::encodeSave(std::uint64_t realTimeSeconds,
         dungeon_.encodeSave(bytes);
         sections.push_back(section(kDungeonTag, std::move(bytes)));
     }
+    // PHASE 15 F1: the optional sections. A save with none of these up is
+    // laid out exactly as a Phase 14 one.
+    if (tavern_->persona().active()) {
+        std::vector<std::uint8_t> bytes;
+        tavern_->persona().encodeSave(bytes);
+        sections.push_back(section(kPersonaTag, std::move(bytes)));
+    }
+    if (people_ != nullptr && people_->guiseUp()) {
+        std::vector<std::uint8_t> bytes;
+        people_->encodeGuiseSave(bytes);
+        sections.push_back(section(kStreetGuiseTag, std::move(bytes)));
+    }
+    if (!surfaceStash_.empty()) {
+        sections.push_back(section(kSurfaceTag, surfaceStash_));
+    }
     return sim::encodeSaveFile(header, sections);
 }
 
@@ -343,7 +367,9 @@ bool Session::decodeSessionSection(std::span<const std::uint8_t> in) {
     const std::int32_t followedLead = r.i32();
     const std::int32_t quickSlot = r.i32();
     const std::int32_t wheelHints = r.i32();
-    const bool epilogueSeen = version >= 2U ? r.boolean() : false;
+    (void)version;
+    // PHASE 15, appended. A Phase 14 SESS ends right here.
+    const bool epilogueSeen = r.done() ? false : r.boolean();
     if (!r.done()) {
         return false;
     }
@@ -512,6 +538,32 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
             return refuse("SAVED BY A NEWER BUILD");
         }
         if (!out->dungeon_.decodeSave(dung->bytes)) {
+            return refuse("SAVE IS MALFORMED");
+        }
+    }
+    // PHASE 15 F1: the optional sections, each after the one it rides on.
+    for (const char* tag : {kPersonaTag, kStreetGuiseTag, kSurfaceTag}) {
+        const sim::SaveSection* one = file.find(tag);
+        if (one == nullptr) {
+            continue;
+        }
+        if (one->version > kSectionVersion) {
+            return refuse("SAVED BY A NEWER BUILD");
+        }
+        bool ok = true;
+        if (tag == kPersonaTag) {
+            ok = out->tavern_->persona().decodeSave(one->bytes);
+        } else if (tag == kStreetGuiseTag) {
+            ok = out->people_ != nullptr && out->people_->decodeGuiseSave(one->bytes);
+        } else {
+            // The surface waiting at the top of the grate. Checked the way a
+            // load checks any file, so a bad one is refused now, not at Merle's.
+            ok = out->inOutfallDungeon() && sim::decodeSaveFile(one->bytes).ok();
+            if (ok) {
+                out->surfaceStash_ = one->bytes;
+            }
+        }
+        if (!ok) {
             return refuse("SAVE IS MALFORMED");
         }
     }

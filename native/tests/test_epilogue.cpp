@@ -231,7 +231,7 @@ TEST_CASE("epilogue variants obey canon rules and wrap cleanly to two rows at 12
     CHECK(creditsLayout.bottomY >= hudCentreRect(1280, 720).y1);
 }
 
-TEST_CASE("ending flow: epilogue -> credits -> continue or new game, and SESS v2/v1 saves") {
+TEST_CASE("ending flow: epilogue -> credits -> continue or new game, and SESS v1 saves both ways") {
     const SessionConfig cfg = makeConfig();
     Session session(cfg);
     CHECK_FALSE(session.epilogueSeen());
@@ -267,19 +267,22 @@ TEST_CASE("ending flow: epilogue -> credits -> continue or new game, and SESS v2
     session.finishOutfallCase();
     CHECK_FALSE(session.epilogueOpen());
 
-    // Save (SESS v2) and reload: epilogueSeen_ survives the round trip.
+    // Save and reload: epilogueSeen_ survives the round trip. PHASE 15 F1:
+    // SESS stays version 1 with the flag APPENDED, not a v2.
     std::string why;
-    const std::vector<std::uint8_t> savedV2 = session.encodeSave(1767268800ULL, &why);
+    const std::vector<std::uint8_t> savedNow = session.encodeSave(1767268800ULL, &why);
     CAPTURE(why);
-    REQUIRE_FALSE(savedV2.empty());
-    std::unique_ptr<Session> reloaded = Session::loadSave(cfg, savedV2, &why);
+    REQUIRE_FALSE(savedNow.empty());
+    std::unique_ptr<Session> reloaded = Session::loadSave(cfg, savedNow, &why);
     CAPTURE(why);
     REQUIRE(reloaded != nullptr);
     CHECK(reloaded->epilogueSeen());
     CHECK(reloaded->simHash() == session.simHash());
 
-    // Backward compatibility: rewrite SESS as Phase 14 v1 (version 1, without trailing epilogueSeen).
-    const SaveDecodeResult decoded = decodeSaveFile(savedV2);
+    // Backward compatibility: cut SESS back to Phase 14's (still version 1,
+    // just without the appended epilogueSeen). A real Phase 14 save loading is
+    // test_outfall_walk.cpp's.
+    const SaveDecodeResult decoded = decodeSaveFile(savedNow);
     REQUIRE(decoded.ok());
     std::vector<SaveSection> v1Sections = decoded.sections;
     bool patched = false;
@@ -288,8 +291,7 @@ TEST_CASE("ending flow: epilogue -> credits -> continue or new game, and SESS v2
             REQUIRE(sec.bytes.size() > 4U);
             REQUIRE(sec.bytes[0] == 'S');
             REQUIRE(sec.bytes[1] == 'N');
-            REQUIRE(sec.bytes[2] == 2U);
-            sec.bytes[2] = 1U;
+            REQUIRE(sec.bytes[2] == 1U);
             sec.bytes.pop_back();  // strip trailing epilogueSeen bool
             patched = true;
             break;

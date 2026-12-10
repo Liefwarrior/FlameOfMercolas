@@ -10,3 +10,6 @@
 *.png binary
 *.tregion binary
 *.trojsave binary
+
+# Saves are bytes.
+*.granasav binary

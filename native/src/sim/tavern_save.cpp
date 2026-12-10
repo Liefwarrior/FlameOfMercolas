@@ -165,13 +165,8 @@ void Tavern::encodeSave(std::vector<std::uint8_t>& out) const {
     putStr(out, lastDemand_);
     putStr(out, lastJoin_);
     putStr(out, lastFlee_);
-    // PHASE 15 (Lane R): Persona tail written ONLY when active(), so non-ring
-    // saves stay byte-identical to Phase 14.
-    if (persona_.active()) {
-        scratch.clear();
-        persona_.encodeSave(scratch);
-        putImage(out, scratch);
-    }
+    // PHASE 15: the Persona isn't in here. It rides its own optional "PRSN"
+    // section (session_save.cpp), so this one is byte-for-byte Phase 14's.
 
     // NOT STORED, one line each:
     //   equippedSpellId_, castCoolUntil_, quickSlotIds_, trickles_,
@@ -332,12 +327,6 @@ bool Tavern::decodeSave(std::span<const std::uint8_t> in) {
     std::string lastDemand = r.str();
     std::string lastJoin = r.str();
     std::string lastFlee = r.str();
-    Persona persona;
-    if (!r.done()) {
-        if (!persona.decodeSave(r.blob())) {
-            return false;
-        }
-    }
 
     if (!r.done() || playerWeapon > static_cast<std::uint8_t>(Weapon::Edged) ||
         playerIntent > static_cast<std::uint8_t>(Intent::Kill) ||
@@ -430,7 +419,8 @@ bool Tavern::decodeSave(std::span<const std::uint8_t> in) {
     recoverySteps_ = recoverySteps;
     sightlineFlag_ = sightlineFlag;
     playerPresentsAsWielder_ = presentsAsWielder;
-    persona_ = persona;
+    // The face is the "PRSN" section's to put back, after this one.
+    persona_ = Persona{};
     lastGuiseBreak_ = GuiseBreak::None;
     guiseBreakLine_.clear();
     handsUp_ = handsUp;

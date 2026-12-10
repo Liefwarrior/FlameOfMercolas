@@ -1167,6 +1167,12 @@ public:
     // failure leaves this population exactly as it was and returns false.
     void encodeSave(std::vector<std::uint8_t>& out) const;
     [[nodiscard]] bool decodeSave(std::span<const std::uint8_t> in);
+    /// PHASE 15: the presented guise the street reads (setPlayerGuise's three
+    /// fields), as its own optional save section. Written only while a guise
+    /// is up; decode is atomic and goes after decodeSave.
+    void encodeGuiseSave(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeGuiseSave(std::span<const std::uint8_t> in);
+    [[nodiscard]] bool guiseUp() const noexcept { return playerGuise_ != Guise::None; }
 
     [[nodiscard]] const std::vector<WardActor>& actors() const noexcept { return actors_; }
     /// Parallel to actors(), in the same index order, which IS id order. Baked

@@ -3677,13 +3677,8 @@ void WardPopulation::encodeSave(std::vector<std::uint8_t>& out) const {
     popPutI64(out, watchShoves_);
     popPutI32(out, worstJam_);
     popPutI32(out, starved_);
-    if (playerGuise_ != Guise::None) {
-        popPutU8(out, 'P');
-        popPutU8(out, 'R');
-        popPutU8(out, static_cast<std::uint32_t>(playerGuise_));
-        popPutFlag(out, playerWatchKin_);
-        popPutU8(out, static_cast<std::uint32_t>(playerPosture_));
-    }
+    // PHASE 15: the guise the street reads is NOT in here -- encodeGuiseSave
+    // puts it in its own optional "WPRS" section, so this stays Phase 14's.
     // Not written, on purpose:
     //   pendingBlows_/pendingWatch_ -- this tick's mailbox, cleared at the top
     //     of every tick and drained by the session the same frame.
@@ -3867,22 +3862,6 @@ bool WardPopulation::decodeSave(std::span<const std::uint8_t> in) {
     const std::int64_t watchShoves = r.i64();
     const std::int32_t worstJam = r.i32();
     const std::int32_t starved = r.i32();
-    Guise playerGuise = Guise::None;
-    bool playerWatchKin = false;
-    StreetPosture playerPosture = StreetPosture::None;
-    if (!r.done()) {
-        const std::uint8_t m0 = r.u8();
-        const std::uint8_t m1 = r.u8();
-        const std::uint8_t g = r.u8();
-        const bool kin = r.flag();
-        const std::uint8_t p = r.u8();
-        if (!r.done() || m0 != 'P' || m1 != 'R' || g == 0 || g >= kGuiseCount || p > 2U) {
-            return false;
-        }
-        playerGuise = static_cast<Guise>(g);
-        playerWatchKin = kin;
-        playerPosture = static_cast<StreetPosture>(p);
-    }
     if (!r.done()) {
         return false;  // short, or something trailing that this version never wrote
     }
@@ -3908,9 +3887,10 @@ bool WardPopulation::decodeSave(std::span<const std::uint8_t> in) {
     playerKnown_ = playerKnown;
     playerWielder_ = playerWielder;
     playerIndoors_ = playerIndoors;
-    playerGuise_ = playerGuise;
-    playerWatchKin_ = playerWatchKin;
-    playerPosture_ = playerPosture;
+    // The guise is the "WPRS" section's (decodeGuiseSave), after this one.
+    playerGuise_ = Guise::None;
+    playerWatchKin_ = false;
+    playerPosture_ = StreetPosture::None;
     moraleHolds_ = std::move(holds);
     playerLightLum_ = lightLum;
     watchShoves_ = watchShoves;
@@ -3919,6 +3899,35 @@ bool WardPopulation::decodeSave(std::span<const std::uint8_t> in) {
     pendingBlows_.clear();
     pendingWatch_.clear();
     rebuildOccupancy();
+    return true;
+}
+
+void WardPopulation::encodeGuiseSave(std::vector<std::uint8_t>& out) const {
+    popPutU8(out, 'W');
+    popPutU8(out, 'G');
+    popPutU8(out, 1U);
+    popPutU8(out, static_cast<std::uint32_t>(playerGuise_));
+    popPutFlag(out, playerWatchKin_);
+    popPutU8(out, static_cast<std::uint32_t>(playerPosture_));
+}
+
+bool WardPopulation::decodeGuiseSave(std::span<const std::uint8_t> in) {
+    PopReader r(in);
+    const std::uint8_t m0 = r.u8();
+    const std::uint8_t m1 = r.u8();
+    const std::uint8_t v = r.u8();
+    const std::uint8_t g = r.u8();
+    const bool kin = r.flag();
+    const std::uint8_t p = r.u8();
+    if (!r.done() || m0 != 'W' || m1 != 'G' || v != 1U || g == 0 || g >= kGuiseCount ||
+        p > 2U) {
+        return false;
+    }
+    // Straight onto the fields: setPlayerGuise's side effect (calling off a
+    // closing Watch) already happened in the run that wrote this.
+    playerGuise_ = static_cast<Guise>(g);
+    playerWatchKin_ = kin;
+    playerPosture_ = static_cast<StreetPosture>(p);
     return true;
 }
 
