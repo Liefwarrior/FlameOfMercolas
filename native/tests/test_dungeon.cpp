@@ -72,8 +72,10 @@ TEST_CASE("OutfallDungeon baked world is dry, lit, and all nine rooms connect on
     const std::vector<render::Lamp> lamps = render::loadLamps(contentDir, "outfall_dungeon");
     CHECK(lamps.size() == 13);
 
-    // Outfall Dungeon never gets tavern dining tables, benches, mugs, or wine shelves,
-    // and DOES get bespoke grate/lift posts and smuggler crates/barrels.
+    // Outfall Dungeon never gets the tavern's dining hall -- no benches, and the
+    // one table, mug and shelf are the Parlour's front room (PHASE 15 F3: the
+    // Thin Fellow's parody of a home, not a taproom) -- and DOES get bespoke
+    // grate/lift posts and smuggler crates/barrels.
     const render3d::StaticCatalogue cat =
         render3d::StaticCatalogue::load(render3d::staticCataloguePath(contentDir));
     REQUIRE(!cat.empty());
@@ -81,11 +83,11 @@ TEST_CASE("OutfallDungeon baked world is dry, lit, and all nine rooms connect on
     const auto roleCount = [&](render3d::PieceRole r) {
         return placed.stats.byRole[static_cast<std::size_t>(r)];
     };
-    CHECK(roleCount(render3d::PieceRole::Table) == 0);
+    CHECK(roleCount(render3d::PieceRole::Table) == 1);
     CHECK(roleCount(render3d::PieceRole::Bench) == 0);
-    CHECK(roleCount(render3d::PieceRole::Mug) == 0);
-    CHECK(roleCount(render3d::PieceRole::Shelf) == 0);
-    CHECK(roleCount(render3d::PieceRole::Bottle) == 0);
+    CHECK(roleCount(render3d::PieceRole::Mug) == 1);
+    CHECK(roleCount(render3d::PieceRole::Shelf) == 1);
+    CHECK(roleCount(render3d::PieceRole::Bottle) <= 4);
     const std::size_t dungeonStores =
         roleCount(render3d::PieceRole::Post) + roleCount(render3d::PieceRole::GatePost) +
         roleCount(render3d::PieceRole::PropCrate) + roleCount(render3d::PieceRole::PropBarrel) +

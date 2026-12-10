@@ -11,6 +11,7 @@
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/voxel_classify.hpp"
 #include "granadad/render3d/door_jambs.hpp"
+#include "granadad/render3d/dungeon_look.hpp"
 #include "granadad/render3d/static_pieces.hpp"
 #include "granadad/sim/tile_query.hpp"
 
@@ -482,11 +483,26 @@ public:
                     if (vp == nullptr) {
                         continue;
                     }
+                    // PHASE 15 (F3, dungeon_look.hpp): a table, a barrel or a
+                    // grate in the Outfall is a wall cell for its collision
+                    // and pieces for its look -- no box, the room's floor
+                    // carried on under it. The glowstone is ashlar.
+                    if (dungeon_ && outfallDressedCell(tiles_, x, y, z)) {
+                        if (!furnitureFloor(x, y, z)) {
+                            return;
+                        }
+                        continue;
+                    }
+                    render::Voxel dressed = *vp;
+                    if (dungeon_ && glowstone_ >= 0 && granite_ >= 0 &&
+                        dressed.material == static_cast<std::uint16_t>(glowstone_)) {
+                        dressed.material = static_cast<std::uint16_t>(granite_);
+                    }
                     const std::uint8_t mask = faceMaskOf(cache_, x, y, z, *vp);
                     if (mask == 0U) {
                         continue;
                     }
-                    if (!body(x, y, z, *vp, mask)) {
+                    if (!body(x, y, z, dressed, mask)) {
                         return;
                     }
                 }
@@ -500,6 +516,10 @@ public:
                         if (vp == nullptr || vp->water) {
                             continue;
                         }
+                        if (dungeon_ && (outfallDressedCell(tiles_, x, y, z) ||
+                                         outfallGlowstoneCell(tiles_, x, y, z))) {
+                            continue;
+                        }
                         trimAndShapes(x, y, z, *vp, faceMaskOf(cache_, x, y, z, *vp));
                     }
                 }
@@ -509,6 +529,64 @@ public:
     }
 
 private:
+    /// PHASE 15 (F3): a room's own faces -- a wall's inner side, a slab's
+    /// underside. In a house that is the plastered, boarded inside; down
+    /// the Outfall it is the stone itself.
+    [[nodiscard]] Dress insideDress(std::uint16_t material) const noexcept {
+        if (!dungeon_) {
+            return dressFor(atlas_, far_, material, Role::Inside);
+        }
+        Dress d = dressFor(atlas_, far_, material, Role::Wall);
+        d.indoor = true;
+        return d;
+    }
+
+    /// The floor a furniture or grate cell stands on: the top face of the
+    /// first walkable neighbour's own floor, laid in this cell. True unless
+    /// the chunk is full.
+    [[nodiscard]] bool furnitureFloor(std::int32_t x, std::int32_t y, std::int32_t z) {
+        for (int s = 0; s < 4; ++s) {
+            const std::int32_t nx = x + kDx[s];
+            const std::int32_t ny = y + kDy[s];
+            if (!tiles_.inBounds(nx, ny, z) || !walkableForm(tiles_.form(nx, ny, z)) ||
+                outfallDressedCell(tiles_, nx, ny, z)) {
+                continue;
+            }
+            const render::Voxel* floor = cache_.at(nx, ny, z);
+            if (floor == nullptr || floor->water) {
+                continue;
+            }
+            if (!body(x, y, z, *floor, kFaceTopBit)) {
+                return false;
+            }
+            break;
+        }
+        // The rock over it shows its underside: no box under it now.
+        const render::Voxel* over = cache_.at(x, y, z + 1);
+        if (over != nullptr && !over->water && over->hasSides && !body(x, y, z + 1, *over, kFaceBottomBit)) {
+            return false;
+        }
+        if (!outfallGrateCell(tiles_, x, y, z)) {
+            return true;
+        }
+        // A grate is bars, not a box: the rock behind it and beside it
+        // shows its face through them.
+        constexpr std::uint8_t kToward[4] = {kFaceSouthBit, kFaceWestBit, kFaceNorthBit, kFaceEastBit};
+        for (int s = 0; s < 4; ++s) {
+            const std::int32_t nx = x + kDx[s];
+            const std::int32_t ny = y + kDy[s];
+            const render::Voxel* rock = cache_.at(nx, ny, z);
+            if (rock == nullptr || rock->water || !rock->hasSides || outfallDressedCell(tiles_, nx, ny, z) ||
+                (tiles_.inBounds(nx, ny, z) && walkableForm(tiles_.form(nx, ny, z)))) {
+                continue;
+            }
+            if (!body(nx, ny, z, *rock, kToward[s])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// How far the point (px, pz) of a water surface in band `z` is from the
     /// nearest bank, in tiles, held at three: a cell is a bank when something
     /// that is not open air stands in it at the water's band or the quay's one
@@ -606,7 +684,7 @@ private:
         if ((mask & kFaceBottomBit) != 0U) {
             const V3 c[4] = {{x0, b, z0}, {x1, b, z0}, {x1, b, z1}, {x0, b, z1}};
             if (!emit(c, 0.0F, FaceDir::Bottom, render::FaceKind::Side,
-                      dressFor(atlas_, far_, v.material, Role::Inside))) {
+                      insideDress(v.material))) {
                 return false;
             }
         }
@@ -616,7 +694,7 @@ private:
             }
             const bool inside = cellRoofed(tiles_, x + kDx[dir], y + kDy[dir], z);
             return emit(c, 0.0F, faceDir, render::FaceKind::Side,
-                        dressFor(atlas_, far_, v.material, inside ? Role::Inside : Role::Wall));
+                        inside ? insideDress(v.material) : dressFor(atlas_, far_, v.material, Role::Wall));
         };
         {
             const V3 c[4] = {{x0, b, z1}, {x1, b, z1}, {x1, t, z1}, {x0, t, z1}};
@@ -1350,6 +1428,10 @@ private:
     CellCache cache_;
     Emitter body_;
     Emitter extra_;
+    /// PHASE 15 (F3): the Outfall's own dress (dungeon_look.hpp).
+    bool dungeon_ = isOutfallDungeonWorld(tiles_);
+    int glowstone_ = dungeon_ ? outfallMaterialId("glowstone") : -1;
+    int granite_ = dungeon_ ? outfallMaterialId("granite") : -1;
 };
 
 }  // namespace
