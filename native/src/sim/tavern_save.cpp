@@ -165,6 +165,13 @@ void Tavern::encodeSave(std::vector<std::uint8_t>& out) const {
     putStr(out, lastDemand_);
     putStr(out, lastJoin_);
     putStr(out, lastFlee_);
+    // PHASE 15 (Lane R): Persona tail written ONLY when active(), so non-ring
+    // saves stay byte-identical to Phase 14.
+    if (persona_.active()) {
+        scratch.clear();
+        persona_.encodeSave(scratch);
+        putImage(out, scratch);
+    }
 
     // NOT STORED, one line each:
     //   equippedSpellId_, castCoolUntil_, quickSlotIds_, trickles_,
@@ -325,6 +332,12 @@ bool Tavern::decodeSave(std::span<const std::uint8_t> in) {
     std::string lastDemand = r.str();
     std::string lastJoin = r.str();
     std::string lastFlee = r.str();
+    Persona persona;
+    if (!r.done()) {
+        if (!persona.decodeSave(r.blob())) {
+            return false;
+        }
+    }
 
     if (!r.done() || playerWeapon > static_cast<std::uint8_t>(Weapon::Edged) ||
         playerIntent > static_cast<std::uint8_t>(Intent::Kill) ||
@@ -417,6 +430,9 @@ bool Tavern::decodeSave(std::span<const std::uint8_t> in) {
     recoverySteps_ = recoverySteps;
     sightlineFlag_ = sightlineFlag;
     playerPresentsAsWielder_ = presentsAsWielder;
+    persona_ = persona;
+    lastGuiseBreak_ = GuiseBreak::None;
+    guiseBreakLine_.clear();
     handsUp_ = handsUp;
     lowerTimer_ = lowerTimer;
     recoilSteps_ = recoilSteps;

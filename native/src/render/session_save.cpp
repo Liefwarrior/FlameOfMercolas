@@ -814,6 +814,13 @@ bool Session::slotRowLive(int row) const {
     if (pauseMode_ == PauseMode::Epilogue || pauseMode_ == PauseMode::Credits) {
         return row >= 0 && row < static_cast<int>(pauseRows().size());
     }
+    if (pauseMode_ == PauseMode::Guise) {
+        const auto rows = static_cast<int>(tavern_->guises().rows().size());
+        if (row < 0 || row > rows) {
+            return false;
+        }
+        return row < rows || tavern_->presentedGuise() != sim::Guise::None;
+    }
     const std::vector<int> slots = slotListSlots();
     if (row < 0 || row >= static_cast<int>(slots.size())) {
         return false;
@@ -981,6 +988,14 @@ void Session::backOutOfSavePage() {
         syncPanelAnim();
         return;
     }
+    if (pauseMode_ == PauseMode::Guise) {
+        pauseOpen_ = false;
+        pauseMode_ = PauseMode::Menu;
+        pauseCursor_ = 0;
+        quitArmed_ = false;
+        syncPanelAnim();
+        return;
+    }
     if (slotArmed_ >= 0) {
         slotArmed_ = -1;
         return;
@@ -1141,6 +1156,32 @@ FrontPageState Session::frontPageView() const {
         return view;
     }
 
+    if (pauseMode_ == PauseMode::Guise) {
+        view.heading = "RING OF ILLUSION";
+        view.subheading = "ACT AS";
+        const auto& rows = tavern_->guises().rows();
+        for (int i = 0; i < static_cast<int>(view.rows.size()); ++i) {
+            if (!slotRowLive(i)) {
+                view.dimRows.push_back(i);
+            }
+        }
+        if (!tavern_->guises().menuLine().empty()) {
+            view.detail.push_back(tavern_->guises().menuLine());
+        }
+        if (view.cursor >= 0 && view.cursor < static_cast<int>(rows.size())) {
+            const sim::GuiseRow& picked = rows[static_cast<std::size_t>(view.cursor)];
+            if (!picked.line.empty()) {
+                view.detail.push_back(picked.line);
+            }
+        } else {
+            view.detail.push_back("LET THE ILLUSION FALL. WALK AS YOURSELF.");
+        }
+        view.note = said;
+        view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "WEAR FACE"},
+                     FrontPageKey{back, "BACK"}};
+        return view;
+    }
+
     const bool saving = pauseMode_ == PauseMode::SaveList;
     view.heading = saving ? "SAVE" : "LOAD";
     view.subheading = saving ? "PICK A SLOT" : "PICK A SAVE";
@@ -1248,6 +1289,67 @@ void Session::chooseCredits() {
     if (pauseCursor_ == 1) {
         newGameRequested_ = true;
         return;
+    }
+    pauseOpen_ = false;
+    pauseMode_ = PauseMode::Menu;
+    pauseCursor_ = 0;
+    quitArmed_ = false;
+    syncPanelAnim();
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15 (Lane R): Ring of Illusion guise picker
+// ---------------------------------------------------------------------------
+
+void Session::openGuiseMenu() {
+    if (!tavern_->wearingIllusionRing()) {
+        say("PUT THE RING ON FIRST.");
+        return;
+    }
+    dismissOverlays();
+    pauseOpen_ = true;
+    pauseMode_ = PauseMode::Guise;
+    listOpener_ = PauseMode::Guise;
+    slotArmed_ = -1;
+    quitArmed_ = false;
+    pauseNote_.clear();
+    pauseCursor_ = 0;
+    const sim::Guise active = tavern_->presentedGuise();
+    const auto& rows = tavern_->guises().rows();
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].guise == active) {
+            pauseCursor_ = static_cast<int>(i);
+            break;
+        }
+    }
+    firstRun_ = false;
+    syncPanelAnim();
+}
+
+std::vector<std::string> Session::guiseRows() const {
+    std::vector<std::string> out;
+    const sim::Guise active = tavern_->presentedGuise();
+    for (const sim::GuiseRow& row : tavern_->guises().rows()) {
+        out.push_back(row.guise == active ? row.name + "  (WORN)" : row.name);
+    }
+    out.emplace_back("DROP GUISE");
+    return out;
+}
+
+void Session::chooseGuiseRow() {
+    const auto& rows = tavern_->guises().rows();
+    std::string line;
+    if (pauseCursor_ >= 0 && pauseCursor_ < static_cast<int>(rows.size())) {
+        (void)tavern_->setGuise(rows[static_cast<std::size_t>(pauseCursor_)].guise, &line);
+    } else {
+        (void)tavern_->setGuise(sim::Guise::None, &line);
+    }
+    if (people_ != nullptr) {
+        people_->setPlayerGuise(tavern_->presentedGuise(), tavern_->presentedWatchKin(),
+                                tavern_->presentedPosture());
+    }
+    if (!line.empty()) {
+        say(line);
     }
     pauseOpen_ = false;
     pauseMode_ = PauseMode::Menu;

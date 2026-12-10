@@ -944,6 +944,19 @@ TEST_CASE("phase 14: the front pages -- menu, title, SAVE, LOAD and their questi
         REQUIRE(session.creditsOpen());
         views.emplace_back("credits", session.frontPageView());
     }
+    // PHASE 15 (Lane R): Ring of Illusion guise picker keeps the centre clear.
+    if (const std::int32_t ringIdx =
+            session.tavern().items().indexOf(session.tavern().guises().ringId());
+        ringIdx >= 0) {
+        (void)session.tavern().grantItem(session.tavern().guises().ringId(), 1);
+        (void)session.tavern().wearItem(ringIdx);
+        for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
+            session.noteInputDevice(dev);
+            session.openGuiseMenu();
+            REQUIRE(session.guiseMenuOpen());
+            views.emplace_back("guise-menu", session.frontPageView());
+        }
+    }
     std::filesystem::remove_all(dir);
 
     for (const auto& [w, h] : {std::pair{640, 360}, std::pair{1280, 720}, std::pair{1920, 1080}}) {

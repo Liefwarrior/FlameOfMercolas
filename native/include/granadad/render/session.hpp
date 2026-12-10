@@ -1534,6 +1534,8 @@ public:
         // PHASE 15 (Lane A): ending pages riding the front-page surface.
         Epilogue = 4,
         Credits = 5,
+        // PHASE 15 (Lane R): Ring of Illusion guise picker.
+        Guise = 6,
     };
     [[nodiscard]] PauseMode pauseMode() const noexcept { return pauseMode_; }
     /// The title page up over the world. What a plain interactive start
@@ -1592,6 +1594,12 @@ public:
     }
     [[nodiscard]] bool epilogueSeen() const noexcept { return epilogueSeen_; }
     [[nodiscard]] int epilogueCard() const noexcept { return epilogueCard_; }
+
+    // --- PHASE 15 (Lane R): Ring of Illusion guise picker ---
+    void openGuiseMenu();
+    [[nodiscard]] bool guiseMenuOpen() const noexcept {
+        return pauseOpen_ && pauseMode_ == PauseMode::Guise;
+    }
 
     // --- the character sheet ---------------------------------------------------
     //
@@ -3413,6 +3421,9 @@ private:
     [[nodiscard]] std::vector<std::string> creditsRows() const;
     void chooseEpilogue();
     void chooseCredits();
+    // --- PHASE 15 (Lane R): guise picker internals (session_save.cpp) ---
+    [[nodiscard]] std::vector<std::string> guiseRows() const;
+    void chooseGuiseRow();
     /// The constructor's frame-one snaps, shared with a load: every eased
     /// row put straight onto its target, every last-seen edge re-read off
     /// the state that is there now, so nothing that was already true when
@@ -4154,6 +4165,8 @@ struct SmokeRunConfig {
     /// fixed one so the frame is the same every run -- never the real
     /// `saves/` and never the machine's clock.
     std::string savePage;
+    // PHASE 15 (Lane R): `--guise=<menu|dockhand|watchman|priest|shopkeeper>`.
+    std::string guiseCapture;
     /// `--save-roundtrip`: the line's session saved after every scripted
     /// beat, loaded into a FRESH session, and the LOADED one settled and
     /// shot. The summary says whether the two hashed the same.

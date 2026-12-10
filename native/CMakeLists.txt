@@ -240,6 +240,8 @@ add_library(granadad-sim STATIC
     src/sim/savefile.cpp
     src/sim/save_codecs.cpp
     src/sim/tavern_save.cpp
+    # PHASE 15 (Lane R) -- the Ring of Illusion and core act-as Persona.
+    src/sim/persona.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -1140,6 +1142,10 @@ if(GRANADAD_BUILD_TESTS)
         # variants, credits, continue / new game, SESS v2/v1 saves, and the
         # Drowned Hold reopening the Outfall grate.
         tests/test_epilogue.cpp
+        # PHASE 15 (Lane R) -- THE RING OF ILLUSION AND CORE ACT-AS. GuiseTable,
+        # judgeAct truth table, Persona hash/save isolation, Watch frisk/warrant/
+        # watchKin, Flame pierce & out-of-character breaks, street parting/reverence.
+        tests/test_persona.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

@@ -876,6 +876,13 @@ std::string Session::objectiveLine() const {
 }
 
 std::string Session::standingLine() const {
+    // PHASE 15 (Lane R): when wearing another face through the Ring of Illusion,
+    // the top-right slot names who the street sees you as.
+    if (const sim::Guise guise = tavern_->presentedGuise(); guise != sim::Guise::None) {
+        if (const sim::GuiseRow* row = tavern_->guises().row(guise); row != nullptr) {
+            return "AS " + row->name;
+        }
+    }
     // ABSENCE COSTS NOTHING, the identical rule every other row on this stack
     // already keeps: "NOBODY IN PARTICULAR" is the ward having no opinion of
     // you at all, and the row only appears the moment it HAS one -- see

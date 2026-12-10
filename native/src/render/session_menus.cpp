@@ -639,6 +639,9 @@ std::vector<std::string> Session::pauseRows() const {
     if (pauseMode_ == PauseMode::Credits) {
         return creditsRows();
     }
+    if (pauseMode_ == PauseMode::Guise) {
+        return guiseRows();
+    }
     if (pauseMode_ != PauseMode::Menu) {
         return slotListRows();
     }
@@ -726,6 +729,10 @@ void Session::choosePause() {
     }
     if (pauseMode_ == PauseMode::Credits) {
         chooseCredits();
+        return;
+    }
+    if (pauseMode_ == PauseMode::Guise) {
+        chooseGuiseRow();
         return;
     }
     if (pauseMode_ != PauseMode::Menu) {

@@ -839,6 +839,12 @@ void Session::step(const sim::MoveInput& input) {
         people_->setPlayerIndoors(tavern_->playerInside());
         // Phase 11 (B3): live player Light luminance widens street detection.
         people_->setPlayerLightLuminance(tavern_->playerLightLuminance());
+        // PHASE 15 (Lane R): active guise on the street (watchKin + deference posture).
+        people_->setPlayerGuise(tavern_->presentedGuise(), tavern_->presentedWatchKin(),
+                                tavern_->presentedPosture());
+    }
+    if (const std::string broken = tavern_->takeGuiseBreakLine(); !broken.empty()) {
+        say(broken);
     }
 
     // One engine tick a simulated second. clockScale > 1 makes the world's

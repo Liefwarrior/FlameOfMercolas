@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "PHASE 15 (Lane R, REMAN-ARTIFACTS.md section 9): the first Reman artifact, appended after items_apothecary.json so zero existing item indices move and zero Tarwalk ground stands are added.",
+    "Carrier: Merle, at the exit of the outfall dungeon (DUNGEON-DRAFT.md section 9). Unique, never stocked at a counter."
+  ],
+  "items": [
+    {
+      "id": "ring_of_illusion",
+      "name": "RING OF ILLUSION",
+      "drams": 1,
+      "royals": 0,
+      "slot": "trinket",
+      "class": "fists",
+      "dr": 0,
+      "desc": "A REMAN CHROMATIS BAND, WARM AGAINST THE KNUCKLE. PRESS THE STUD AND STEP OUT WITH ANOTHER FACE."
+    }
+  ]
+}

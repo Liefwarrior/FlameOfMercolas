@@ -58,6 +58,8 @@
 // for exactly the reason the crime ledger lives beside the dialogue: the state
 // and the rule that moves it belong together.
 #include "granadad/sim/nemesis.hpp"
+// PHASE 15 (Lane R): the Ring of Illusion and core act-as Persona.
+#include "granadad/sim/persona.hpp"
 // The roof moves' own vocabulary: a landing is charged HERE, in the room that
 // owns the player's hit points, so RoofResult and safeDropBands are part of
 // this header's interface. See Tavern::settleLanding.
@@ -1644,6 +1646,37 @@ public:
         return playerPresentsAsWielder_;
     }
 
+    // --- PHASE 15 (Lane R): the Ring of Illusion and core act-as ---
+    [[nodiscard]] const GuiseTable& guises() const noexcept { return guises_; }
+    [[nodiscard]] const Persona& persona() const noexcept { return persona_; }
+    [[nodiscard]] Persona& persona() noexcept { return persona_; }
+    /// True when the ring named by guises.json is currently worn in a slot.
+    [[nodiscard]] bool wearingIllusionRing() const noexcept;
+    /// Grants `count` units of an authored item directly into the player's Kit
+    /// (used for quest/boss loot drops like Merle's Ring of Illusion).
+    bool grantItem(std::string_view id, std::int32_t count = 1);
+    /// Active presented guise (Guise::None if the ring is off or dropped).
+    [[nodiscard]] Guise presentedGuise() const noexcept;
+    /// Puts a face up (requires wearing the ring, or Guise::None to drop).
+    /// Returns true on change/valid pick; writes the ring's line when given.
+    bool setGuise(Guise guise, std::string* line = nullptr);
+    /// Street posture of the active guise (None / Part / Revere).
+    [[nodiscard]] StreetPosture presentedPosture() const noexcept;
+    /// Whether the Watch frisks the active guise for contraband.
+    [[nodiscard]] bool presentedFrisked() const noexcept;
+    /// Whether the Watch counts the active guise as one of its own.
+    [[nodiscard]] bool presentedWatchKin() const noexcept;
+    /// Sharpest eyes witnessing the player in this room (Priest vs Stranger).
+    [[nodiscard]] Seer witnessSeer(std::int32_t exceptId) const noexcept;
+    /// Judges an act done on the street (or in a test) against the active guise.
+    /// Reports heat to the guise when it fits, or breaks the face and charges
+    /// the MC's true ledger when pierced or out of character.
+    ActVerdict noteStreetAct(GuiseAct act, std::int32_t heatDelta, bool witnessed,
+                             Seer seer = Seer::Stranger);
+    /// Last guise-break reason and read-once voice line for the client HUD.
+    [[nodiscard]] GuiseBreak lastGuiseBreak() const noexcept { return lastGuiseBreak_; }
+    [[nodiscard]] std::string takeGuiseBreakLine();
+
     /// Latched to Lethal at the moment a fight crosses the brawl line. There is
     /// no combat screen to route to -- the fight keeps resolving in the world
     /// under lethal rules -- so the client reads this for the flip's feedback
@@ -2386,6 +2419,14 @@ private:
     /// DEFERENCE: the player presents as a Wielder. Default false; no play path
     /// sets it yet (section 4.4). Hashed -- it changes the Watch.
     bool playerPresentsAsWielder_ = false;
+    /// PHASE 15 (Lane R): the Ring of Illusion's table and Persona state.
+    /// Conditionally hashed via Persona::hashInto() (0 bytes while !active()).
+    GuiseTable guises_;
+    Persona persona_;
+    GuiseBreak lastGuiseBreak_ = GuiseBreak::None;
+    std::string guiseBreakLine_;
+    void recordGuiseBreak(GuiseBreak why);
+    void noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exceptId);
     /// STANCE & ROOM BUILD: fighting mode and its lull countdown. Both hashed
     /// (part of the declared tavern/gate-workload baseline move this build
     /// makes): the bit is what the room, the street and the Watch react to,

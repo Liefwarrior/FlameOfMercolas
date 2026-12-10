@@ -1690,6 +1690,32 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
         result.scriptedLanded += landed ? 1 : 0;
     }
+    // PHASE 15 (Lane R): --guise=<menu|dockhand|watchman|priest|shopkeeper>.
+    if (!config.guiseCapture.empty()) {
+        result.scriptedWanted += 1;
+        const std::int32_t ringIdx =
+            session.tavern().items().indexOf(session.tavern().guises().ringId());
+        bool landed = false;
+        if (ringIdx >= 0) {
+            (void)session.tavern().grantItem(session.tavern().guises().ringId(), 1);
+            (void)session.tavern().wearItem(ringIdx);
+            if (config.guiseCapture == "menu") {
+                session.openGuiseMenu();
+                landed = session.guiseMenuOpen();
+            } else {
+                sim::Guise picked = sim::Guise::None;
+                if (sim::guiseFromSymbol(config.guiseCapture, picked) &&
+                    picked != sim::Guise::None) {
+                    std::string line;
+                    landed = session.tavern().setGuise(picked, &line);
+                    if (landed) {
+                        session.stepMany(sim::MoveInput{}, 120);
+                    }
+                }
+            }
+        }
+        result.scriptedLanded += landed ? 1 : 0;
+    }
     // --save-roundtrip: saved, written, read back, loaded into a fresh
     // session -- and the fresh one is what gets settled and shot.
     std::unique_ptr<Session> reloaded;

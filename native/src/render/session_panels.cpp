@@ -1488,6 +1488,14 @@ void Session::wearHighlightedKitRow() {
         return;
     }
     const bool wasWorn = tavern_->kit().isWorn(row->item);
+    // PHASE 15 (Lane R): using the worn Ring of Illusion opens the guise picker;
+    // putting it on for the first time wears it and opens the picker right away.
+    const bool isRing = !tavern_->guises().ringId().empty() &&
+                        tavern_->items().indexOf(tavern_->guises().ringId()) == row->item;
+    if (isRing && wasWorn) {
+        openGuiseMenu();
+        return;
+    }
     const sim::Tavern::StealResult done = tavern_->wearItem(row->item);
     if (audio_ != nullptr) {
         if (done.result != sim::ServiceResult::Served) {
@@ -1504,8 +1512,10 @@ void Session::wearHighlightedKitRow() {
             audio_->playOneShot(audio::SoundId::ClothRustle);
         }
     }
-    (void)wasWorn;
     say(done.line);
+    if (isRing && done.result == sim::ServiceResult::Served && tavern_->wearingIllusionRing()) {
+        openGuiseMenu();
+    }
 }
 
 void Session::dropHighlightedKitRow() {

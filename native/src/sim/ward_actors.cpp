@@ -2108,6 +2108,33 @@ void WardPopulation::tickActor(WardActor& actor, const TickContext& context) {
             tryPush(actor, next.x, next.y, next.band, context);
         }
     }
+    // PHASE 15 (Lane R): STREET DEFERENCE for Watchman (Part) and Priest (Revere).
+    // Only runs when disguised with a non-None StreetPosture, so baseline runs
+    // touch zero actors and zero state.
+    if (playerPosture_ != StreetPosture::None && playerKnown_ && actor.band == playerBand_ &&
+        isPerson(actor.type) && actor.type != WardType::MilitiaWatch &&
+        actor.type != WardType::PriestOfTheFlame && policy != WardPolicy::Brawl &&
+        policy != WardPolicy::Flee && policy != WardPolicy::Close && policy != WardPolicy::Dead) {
+        const std::int32_t dist = chebyshev(actor.x, actor.y, playerX_, playerY_);
+        if (dist <= 1) {
+            static constexpr std::int32_t kDx[4] = {1, -1, 0, 0};
+            static constexpr std::int32_t kDy[4] = {0, 0, 1, -1};
+            for (int dir = 0; dir < 4; ++dir) {
+                const std::int32_t nx = actor.x + kDx[dir];
+                const std::int32_t ny = actor.y + kDy[dir];
+                if (chebyshev(nx, ny, playerX_, playerY_) > dist &&
+                    tryEnter(actor, nx, ny, actor.band)) {
+                    actor.route.clear();
+                    actor.routeIndex = 0;
+                    break;
+                }
+            }
+        }
+        if (playerPosture_ == StreetPosture::Revere &&
+            chebyshev(actor.x, actor.y, playerX_, playerY_) <= 3) {
+            actor.facing = facingFromDelta(playerX_ - actor.x, playerY_ - actor.y);
+        }
+    }
 }
 
 void WardPopulation::tick(const TickContext& context) {
@@ -2604,6 +2631,7 @@ std::int32_t WardPopulation::alarm(std::int32_t x, std::int32_t y, std::int32_t 
                     ? playerLightSightBonus()
                     : 0;
             if (playerWielder_ || playerIndoors_ ||
+                (playerWatchKin_ && severity != AlarmSeverity::Kill) ||
                 distance > std::min(radiusTiles + lightBonus, kWatchSightTiles + lightBonus)) {
                 continue;
             }
@@ -2744,6 +2772,31 @@ std::int32_t WardPopulation::witnessesInSight(std::int32_t x, std::int32_t y, st
         ++seen;
     }
     return seen;
+}
+
+Seer WardPopulation::seerInSight(std::int32_t x, std::int32_t y, std::int32_t band,
+                                 std::int32_t radiusTiles, std::int32_t exceptId) const noexcept {
+    const std::int32_t lightBonus =
+        (playerKnown_ && band == playerBand_ && x == playerX_ && y == playerY_)
+            ? playerLightSightBonus()
+            : 0;
+    const std::int32_t effectiveRadius = radiusTiles + lightBonus;
+    for (const WardActor& actor : actors_) {
+        if (actor.id == exceptId || !actor.visible() || actor.band != band) {
+            continue;
+        }
+        if (actor.type != WardType::PriestOfTheFlame) {
+            continue;
+        }
+        if (chebyshev(actor.x, actor.y, x, y) > effectiveRadius) {
+            continue;
+        }
+        if ((actor.x != x || actor.y != y) && !tiles_->lineOfSight(actor.x, actor.y, x, y, band)) {
+            continue;
+        }
+        return Seer::Priest;
+    }
+    return Seer::Stranger;
 }
 
 bool WardPopulation::applyStreetBlow(std::int32_t actorId, std::int32_t hpAfter, const Blow& blow,
@@ -3014,6 +3067,24 @@ void WardPopulation::setPlayerIndoors(bool indoors) noexcept {
     // rest of it.
     for (WardActor& actor : actors_) {
         if (actor.type == WardType::MilitiaWatch && actor.closingUntil > 0) {
+            actor.closingUntil = 0;
+            actor.closeCause = 0;
+            actor.sheatheBy = 0;
+        }
+    }
+}
+
+void WardPopulation::setPlayerGuise(Guise guise, bool watchKin, StreetPosture posture) noexcept {
+    playerGuise_ = guise;
+    playerWatchKin_ = guise != Guise::None && watchKin;
+    playerPosture_ = guise != Guise::None ? posture : StreetPosture::None;
+    if (!playerWatchKin_) {
+        return;
+    }
+    const auto killCause = static_cast<std::uint8_t>(1 + static_cast<std::uint8_t>(AlarmSeverity::Kill));
+    for (WardActor& actor : actors_) {
+        if (actor.type == WardType::MilitiaWatch && actor.closingUntil > 0 &&
+            actor.closeCause < killCause) {
             actor.closingUntil = 0;
             actor.closeCause = 0;
             actor.sheatheBy = 0;
@@ -3316,6 +3387,12 @@ void WardPopulation::hash_into(HashSink& sink) const {
         sink.put_int(0x574C3131U);  // "WL11"
         sink.put_int(static_cast<std::uint32_t>(playerLightLum_));
     }
+    if (playerGuise_ != Guise::None) {
+        sink.put_int(0x57505253U);  // "WPRS"
+        sink.put_byte(static_cast<std::uint32_t>(playerGuise_));
+        sink.put_byte(playerWatchKin_ ? 1U : 0U);
+        sink.put_byte(static_cast<std::uint32_t>(playerPosture_));
+    }
 }
 
 // --- the save (phase 14) ---------------------------------------------------
@@ -3600,6 +3677,13 @@ void WardPopulation::encodeSave(std::vector<std::uint8_t>& out) const {
     popPutI64(out, watchShoves_);
     popPutI32(out, worstJam_);
     popPutI32(out, starved_);
+    if (playerGuise_ != Guise::None) {
+        popPutU8(out, 'P');
+        popPutU8(out, 'R');
+        popPutU8(out, static_cast<std::uint32_t>(playerGuise_));
+        popPutFlag(out, playerWatchKin_);
+        popPutU8(out, static_cast<std::uint32_t>(playerPosture_));
+    }
     // Not written, on purpose:
     //   pendingBlows_/pendingWatch_ -- this tick's mailbox, cleared at the top
     //     of every tick and drained by the session the same frame.
@@ -3783,6 +3867,22 @@ bool WardPopulation::decodeSave(std::span<const std::uint8_t> in) {
     const std::int64_t watchShoves = r.i64();
     const std::int32_t worstJam = r.i32();
     const std::int32_t starved = r.i32();
+    Guise playerGuise = Guise::None;
+    bool playerWatchKin = false;
+    StreetPosture playerPosture = StreetPosture::None;
+    if (!r.done()) {
+        const std::uint8_t m0 = r.u8();
+        const std::uint8_t m1 = r.u8();
+        const std::uint8_t g = r.u8();
+        const bool kin = r.flag();
+        const std::uint8_t p = r.u8();
+        if (!r.done() || m0 != 'P' || m1 != 'R' || g == 0 || g >= kGuiseCount || p > 2U) {
+            return false;
+        }
+        playerGuise = static_cast<Guise>(g);
+        playerWatchKin = kin;
+        playerPosture = static_cast<StreetPosture>(p);
+    }
     if (!r.done()) {
         return false;  // short, or something trailing that this version never wrote
     }
@@ -3808,6 +3908,9 @@ bool WardPopulation::decodeSave(std::span<const std::uint8_t> in) {
     playerKnown_ = playerKnown;
     playerWielder_ = playerWielder;
     playerIndoors_ = playerIndoors;
+    playerGuise_ = playerGuise;
+    playerWatchKin_ = playerWatchKin;
+    playerPosture_ = playerPosture;
     moraleHolds_ = std::move(holds);
     playerLightLum_ = lightLum;
     watchShoves_ = watchShoves;

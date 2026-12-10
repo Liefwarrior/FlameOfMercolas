@@ -55,6 +55,7 @@
 #include "granadad/sim/actor.hpp"
 #include "granadad/sim/angle.hpp"
 #include "granadad/sim/engine.hpp"
+#include "granadad/sim/persona.hpp"
 #include "granadad/sim/path_finder.hpp"
 #include "granadad/sim/tile_query.hpp"
 #include "granadad/sim/watch.hpp"
@@ -1363,6 +1364,15 @@ public:
     /// flag beside it.
     void setPlayerIndoors(bool indoors) noexcept;
     [[nodiscard]] bool playerIndoors() const noexcept { return playerIndoors_; }
+    /// PHASE 15 (Lane R): the active Ring of Illusion face pushed beside
+    /// setPlayer(). Conditionally hashed/saved only when disguised, so the
+    /// population baseline never moves.
+    void setPlayerGuise(Guise guise, bool watchKin, StreetPosture posture) noexcept;
+    [[nodiscard]] Guise playerGuise() const noexcept { return playerGuise_; }
+    /// Sharpest eyes witnessing tile (x,y,band) on the street (Priest vs Stranger).
+    [[nodiscard]] Seer seerInSight(std::int32_t x, std::int32_t y, std::int32_t band,
+                                   std::int32_t radiusTiles,
+                                   std::int32_t exceptId = -1) const noexcept;
     /// What the Watch did this tick -- halts, demands, offences and arrests at
     /// reach -- read-and-clear, the blows' own mailbox rule (unhashed; the
     /// client says the lines and lands the arrest through the Gull's seam; the
@@ -1656,6 +1666,11 @@ private:
     /// A house's own brawl is not street business -- see setPlayerIndoors.
     /// HASHED, the deference flag's own reason.
     bool playerIndoors_ = false;
+    /// PHASE 15 (Lane R): active guise on the street; conditionally hashed/saved
+    /// only when playerGuise_ != Guise::None.
+    Guise playerGuise_ = Guise::None;
+    bool playerWatchKin_ = false;
+    StreetPosture playerPosture_ = StreetPosture::None;
 
     WardTypeTable types_;
     std::vector<WardActor> actors_;

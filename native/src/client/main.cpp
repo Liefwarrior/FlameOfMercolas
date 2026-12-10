@@ -881,6 +881,8 @@ void print_usage() {
         // PHASE 15 (Lane A): ending captures.
         "  --epilogue           capture the ending epilogue card\n"
         "  --credits            capture the ending credits card\n"
+        // PHASE 15 (Lane R): Ring of Illusion guise capture.
+        "  --guise=NAME         capture the Ring of Illusion (menu, dockhand, watchman, priest, shopkeeper)\n"
         "  --pause[=WHERE]      open the pause menu before the shutter goes.\n"
         "                       WHERE is menu (freshly opened), controls\n"
         "                       (CONTROLS chosen, so the keys page is what\n"
@@ -1460,6 +1462,10 @@ void print_usage() {
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--credits") == 0) {
             options.smoke.savePage = "credits";
+            options.wantsSmoke = true;
+        // PHASE 15 (Lane R): Ring of Illusion guise capture.
+        } else if (starts_with(arg, "--guise=", &value)) {
+            options.smoke.guiseCapture = value;
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.smoke.pause = true;
