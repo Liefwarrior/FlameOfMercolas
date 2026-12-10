@@ -1756,9 +1756,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 session.placeBodyAt(thin.x + 1, thin.y, thin.band);
                 session.body().setYaw(sim::bearingTo(thin.x + 1, thin.y, thin.x, thin.y));
                 session.interact();  // the use key, facing him: the shutter opens
-                session.placeBodyAt(62, 62, sim::outfall::kLevel2Band);
+                session.placeBodyAt(62, 61, sim::outfall::kLevel2Band);
                 session.body().setYaw(sim::kFacingSouth);
-                session.body().setPitch(-1400);
+                session.body().setPitch(-700);
                 landed = session.dungeon().emberSpent();
             } else if (config.dungeonCapture == "merle") {
                 // Step one tile east of x=46 so the hanging lantern at (46,46)

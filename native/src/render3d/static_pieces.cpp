@@ -3702,11 +3702,19 @@ private:
             }
         }
         put(PieceRole::PropCrate, crate, 69.3F, 53.0F, kL2, 0.15F);
-        // THE GAP: a black slit in the south wall's face (y = 67), cut
-        // where the stones were drawn out, and the stones at its foot.
-        quad(62.5F, 66.985F, kL2, 0.9F, 0.3F, 1.8F, kPi, Rgba8{8, 7, 7, 255});
-        quad(62.44F, 66.984F, kL2, 1.62F, 0.2F, 0.6F, kPi, Rgba8{8, 7, 7, 255}, 0.12F);
-        quad(62.58F, 66.984F, kL2, 0.22F, 0.38F, 0.42F, kPi, Rgba8{8, 7, 7, 255}, -0.2F);
+        // THE GAP: a slit in the south wall's face (y = 67), cut where the
+        // stones were drawn out, and the stones at its foot. The wall down
+        // there is near black, so a black slit vanished into it: the slit
+        // holds the outfall's cold glimmer beyond, drawn at its own dim
+        // colour, with its ragged shoulders black against that.
+        constexpr Rgba8 kOutfallGlimmer{46, 60, 70, 255};
+        if (plaster != nullptr) {
+            quad(62.5F, 66.97F, kL2, 0.9F, 0.3F, 1.8F, kPi, kOutfallGlimmer);
+            out_.placements.back().selfLit = true;
+            out_.placements.back().mode = kDrawPlain;
+        }
+        quad(62.44F, 66.94F, kL2, 1.62F, 0.2F, 0.6F, kPi, Rgba8{8, 7, 7, 255}, 0.12F);
+        quad(62.58F, 66.94F, kL2, 0.22F, 0.38F, 0.42F, kPi, Rgba8{8, 7, 7, 255}, -0.2F);
         put(PieceRole::RoofTile, rubble, 62.1F, 66.55F, kL2, 0.4F, Vec3{0.8F, 0.8F, 0.8F});
         put(PieceRole::RoofTile, rubble, 63.0F, 66.65F, kL2, 2.1F, Vec3{0.7F, 0.7F, 0.7F});
 
