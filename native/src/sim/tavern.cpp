@@ -7091,6 +7091,24 @@ void Tavern::noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exc
     dialogue_.noteCrime(crime, true);
 }
 
+void Tavern::noteStreetCrime(Crime crime, bool witnessed, Seer seer) {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None || !witnessed) {
+        dialogue_.noteCrime(crime, witnessed);
+        return;
+    }
+    const ActVerdict verdict = judgeAct(guise, guises_, guiseActOf(crime), true, seer);
+    if (verdict.report == ActReport::Guise) {
+        persona_.addHeat(guise, crimeHeat(crime));
+        dialogue_.noteCrime(crime, false);
+        return;
+    }
+    if (verdict.breaks != GuiseBreak::None) {
+        recordGuiseBreak(verdict.breaks);
+    }
+    dialogue_.noteCrime(crime, true);
+}
+
 ActVerdict Tavern::noteStreetAct(GuiseAct act, std::int32_t heatDelta, bool witnessed, Seer seer) {
     const Guise guise = presentedGuise();
     const ActVerdict verdict = judgeAct(guise, guises_, act, witnessed, seer);

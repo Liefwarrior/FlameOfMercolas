@@ -1010,9 +1010,17 @@ sim::Reply Session::chooseWardTopic(std::size_t index) {
     // enough on the same band. The Watch's heat, the roofs' opinion and the
     // guilds' all move through the one call site every criminal act in this
     // build goes through, whether it happened in a taproom or on the Tarwalk.
+    //
+    // PHASE 15: and it's read against the FACE the player is wearing. A
+    // watchman lifting a purse in front of the street breaks the ring; one
+    // leaning on a stallholder is just the Watch being the Watch. The mark
+    // counts among the eyes only when the mark caught the hand.
     if (reply.criminal) {
         const bool watched = people_->witnessesAround(wardTalkId_, kWardWitnessTiles) > 0;
-        talk.noteCrime(reply.crime, watched || reply.offence);
+        const sim::Seer seer =
+            people_->seerInSight(body_->tileX(), body_->tileY(), body_->band(),
+                                 kWardWitnessTiles, reply.offence ? -1 : wardTalkId_);
+        tavern_->noteStreetCrime(reply.crime, watched || reply.offence, seer);
     }
     if (reply.closes || !talk.isOpen()) {
         wardTalkId_ = -1;

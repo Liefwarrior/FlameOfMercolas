@@ -1673,6 +1673,13 @@ public:
     /// the MC's true ledger when pierced or out of character.
     ActVerdict noteStreetAct(GuiseAct act, std::int32_t heatDelta, bool witnessed,
                              Seer seer = Seer::Stranger);
+    /// A crime done to a street body (PICK THEIR POCKET, LEAN ON THEM), read
+    /// against the presented face the way the Gull's own crimes are
+    /// (noteCrimeUnderPersona), with the street's sharpest eyes handed in. No
+    /// face, or nobody saw: the plain ledger. A face the act fits: the face
+    /// takes the heat. A face it doesn't fit, or a priest watching: the face
+    /// breaks and the true man is charged.
+    void noteStreetCrime(Crime crime, bool witnessed, Seer seer);
     /// Last guise-break reason and read-once voice line for the client HUD.
     [[nodiscard]] GuiseBreak lastGuiseBreak() const noexcept { return lastGuiseBreak_; }
     [[nodiscard]] std::string takeGuiseBreakLine();
