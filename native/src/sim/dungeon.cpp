@@ -227,11 +227,12 @@ DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, s
         out.line = raws_->thinFellowOpen();
         return out;
     }
-    // Room 9: Merle's lift-floor exit. Locked until the Thin Fellow has been met and
-    // got away (the case closes in the Parlour, not here), and until Merle is beaten.
+    // Room 9: Merle's lift-floor exit. Locked until the Thin Fellow has had Gabri's
+    // ember in his face and got away (the case closes in the Parlour, not here), and
+    // until Merle is beaten.
     if (inReach(x, y, band, outfall::kExitTileX, outfall::kExitTileY, outfall::kLevel2Band, 2)) {
         out.handled = true;
-        if (thinFellow_ != DungeonBossState::Settled) {
+        if (!emberSpent_) {
             out.line = raws_->exitUnfinishedLine();
             return out;
         }

@@ -762,8 +762,8 @@ Session::InteractTarget Session::resolveInteract() const {
         }
         if (b == sim::outfall::kLevel2Band) {
             if (manhattanTo(sim::outfall::kExitTileX, sim::outfall::kExitTileY) <= 2) {
-                const bool met =
-                    dungeon_.thinFellowState() == sim::DungeonBossState::Settled;
+                // Gated where interactAt gates it: the ember spent, he's gone.
+                const bool met = dungeon_.emberSpent();
                 const bool clear =
                     met && dungeon_.merleState() == sim::DungeonBossState::Settled;
                 out.verb = clear ? "CLIMB" : "CHECK";
