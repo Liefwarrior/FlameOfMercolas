@@ -186,8 +186,12 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     REQUIRE(session.inOutfallDungeon());
     CHECK(session.dungeon().entered());
     CHECK(session.placeLabel() == "THE GRATE ARM");
-    CHECK(session.lastMessage() ==
-          "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.");
+    // The entry line, then Gabri's ember put in your hand at the bars (F2).
+    CHECK(session.lastMessage().rfind(
+              "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.", 0) ==
+          0);
+    CHECK(session.lastMessage().find(sim::outfall::kGabriEmberLine) != std::string::npos);
+    CHECK(session.dungeon().emberHeld());
 
     // Examine first clue d1 in Outfall Entry.
     session.placeBodyAt(47, 45, sim::outfall::kLevel1Band);
@@ -215,12 +219,9 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     session.interact();
     CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
 
-    // F2: he hits back, and steel only wears him down -- the Flame (a harmful
-    // link bridged onto him, sting here) is what makes him shed the skin.
+    // F2: he hits back, and steel only wears him down -- Gabri's ember opened
+    // in his face is what makes him shed the skin (the owner's ruling).
     // test_dungeon_fight.cpp pins each rule on its own.
-    const sim::Spell* sting = session.tavern().spellbook().find("sting");
-    REQUIRE(sting != nullptr);
-    REQUIRE(session.tavern().dialogue().grimoire().learn(*sting));
     const auto faceHim = [&] {
         session.tavern().setPlayerHealth(400, 400);
         session.placeBodyAt(sim::outfall::kThinFellowX + 1, sim::outfall::kThinFellowY,
@@ -236,18 +237,11 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
         session.stepMany(sim::MoveInput{}, 35);
     }
     CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
-    for (int i = 0; i < 60 &&
-                    session.dungeon().thinFellowState() != sim::DungeonBossState::Settled;
-         ++i) {
-        faceHim();
-        for (int wait = 0; wait < 200 && session.tavern().castCooldownLeft() > 0; ++wait) {
-            session.stepMany(sim::MoveInput{}, 10);
-        }
-        session.stepMany(sim::MoveInput{}, 120);
-        faceHim();
-        session.castEquipped();
-    }
+    faceHim();
+    CHECK(session.interactTarget().verb == "OPEN THE EMBER");
+    session.interact();
     REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Settled);
+    CHECK(session.dungeon().emberSpent());
     session.placeBodyAt(sim::outfall::kThinFellowX + 2, sim::outfall::kThinFellowY,
                         sim::outfall::kLevel2Band);
     session.body().setYaw(sim::kFacingWest);

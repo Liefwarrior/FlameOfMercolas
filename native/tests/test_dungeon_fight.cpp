@@ -5,9 +5,11 @@
 // pin the fix by behaviour, through real Session verbs:
 //   - the blow goes where you're LOOKING (the look-ray, at the grip's reach)
 //   - the Thin Fellow and Merle hit back, and it costs you
-//   - steel and fists wear the Thin Fellow down and can't finish him; only a
-//     harmful link bridged onto him (the Flame, see Session::castEquipped)
-//     makes him shed the skin and go, and only then does that line play
+//   - Gabri's ember is in your hand before you're under, every way down
+//   - steel, fists and links wear the Thin Fellow down and can't finish him;
+//     only the ember opened in his face (the Flame, the owner's ruling) makes
+//     him shed the skin and go, and only then does that line play
+//   - the ember, held or spent, rides the save
 //   - a watchman lifting a purse in front of the street breaks the ring
 //   - a priest's eyes still cut through the ring
 
@@ -15,11 +17,14 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/sim/angle.hpp"
+#include "granadad/sim/casebook.hpp"
+#include "granadad/sim/docks.hpp"
 #include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/persona.hpp"
 
@@ -49,8 +54,37 @@ void standByThinFellow(render::Session& session, sim::Angle yaw) {
     session.stepMany(sim::MoveInput{}, 2);
 }
 
-[[nodiscard]] bool contains(const std::string& text, const char* what) {
+[[nodiscard]] bool contains(const std::string& text, std::string_view what) {
     return text.find(what) != std::string::npos;
+}
+
+/// Into the Thin Fellow's fight: one tile east of him, looking at him, talked.
+void startThinFellow(render::Session& session) {
+    session.tavern().setPlayerHealth(400, 400);
+    standByThinFellow(session, sim::kFacingWest);
+    session.interact();
+    REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
+}
+
+/// The outfall lead run to its end on the book, so the grate takes you.
+void openTheGrate(render::Session& session) {
+    const sim::CasebookRaws* raws = session.casebook().raws();
+    REQUIRE(raws != nullptr);
+    const std::int32_t hold = raws->indexOf("drowned-hold");
+    const std::int32_t out = raws->indexOf("the-outfall");
+    REQUIRE(hold >= 0);
+    REQUIRE(out >= 0);
+    const sim::Lead& outLead = raws->leads()[static_cast<std::size_t>(out)];
+    const sim::Lead& holdLead = raws->leads()[static_cast<std::size_t>(hold)];
+    (void)session.casebook().hear(out, session.elapsedSeconds());
+    (void)session.casebook().look(outLead.site.x, outLead.site.y, outLead.site.band,
+                                  session.elapsedSeconds());
+    (void)session.casebook().hear(hold, session.elapsedSeconds());
+    (void)session.casebook().look(holdLead.site.x, holdLead.site.y, holdLead.site.band,
+                                  session.elapsedSeconds());
+    (void)session.casebook().look(outLead.site.x, outLead.site.y, outLead.site.band,
+                                  session.elapsedSeconds());
+    REQUIRE(session.canEnterOutfall());
 }
 
 }  // namespace
@@ -142,18 +176,52 @@ TEST_CASE("F2: the Old Stone's knives wake and close") {
     CHECK(session.tavern().playerHp() < 400);
 }
 
-TEST_CASE("F2: steel can't finish the Thin Fellow; the Flame makes him shed the skin") {
-    render::SessionConfig cfg = dungeonConfig();
-    render::Session session(cfg);
+TEST_CASE("F2: Gabri's ember is in your hand before you're under") {
+    SUBCASE("down the grate") {
+        render::SessionConfig cfg;
+        cfg.contentDir = content::contentDir();
+        render::Session surface(cfg);
+        CHECK_FALSE(surface.dungeon().emberHeld());
+        openTheGrate(surface);
+        surface.placeBodyAt(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY,
+                            sim::docks::kBandQuayside);
+        surface.interact();
+        REQUIRE(surface.hasWorldTransition());
+        auto down = surface.executeWorldTransition(cfg);
+        REQUIRE(down != nullptr);
+        REQUIRE(down->inOutfallDungeon());
+        CHECK(down->dungeon().emberHeld());
+        CHECK_FALSE(down->dungeon().emberSpent());
+        // Gabri's beat is the first thing you read down there.
+        CHECK(contains(down->lastMessage(), sim::outfall::kGabriEmberLine));
+        CHECK(contains(down->lastMessage(), "GABRI"));
+    }
+    SUBCASE("any session that starts under the ward") {
+        render::Session session(dungeonConfig());
+        CHECK(session.dungeon().emberHeld());
+        CHECK(contains(session.lastMessage(), sim::outfall::kGabriEmberLine));
+    }
+    SUBCASE("and it isn't handed twice") {
+        render::Session session(dungeonConfig());
+        startThinFellow(session);
+        REQUIRE(session.interactTarget().verb == "OPEN THE EMBER");
+        session.interact();
+        REQUIRE(session.dungeon().emberSpent());
+        sim::OutfallDungeon again = session.dungeon();
+        const std::string line = again.enter();
+        CHECK_FALSE(again.emberHeld());
+        CHECK_FALSE(contains(line, sim::outfall::kGabriEmberLine));
+    }
+}
+
+TEST_CASE("F2: steel and links can't finish the Thin Fellow; only the ember does") {
+    render::Session session(dungeonConfig());
     const sim::Spell* sting = session.tavern().spellbook().find("sting");
     REQUIRE(sting != nullptr);
     REQUIRE(session.tavern().dialogue().grimoire().learn(*sting));
     REQUIRE(session.tavern().equippedSpell() != nullptr);
     REQUIRE(session.tavern().equippedSpell()->id == "sting");
-
-    standByThinFellow(session, sim::kFacingWest);
-    session.interact();
-    REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
+    startThinFellow(session);
 
     // Steel and fists all day long: he grinds down to his last and no further,
     // and the Flame's line never plays.
@@ -169,25 +237,36 @@ TEST_CASE("F2: steel can't finish the Thin Fellow; the Flame makes him shed the 
     CHECK(session.dungeon().thinFellowHp() == 1);
     CHECK(saidGrin);
     CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
-    CHECK_FALSE(session.dungeon().sleeveKnifeDropped());
 
-    // The link, onto him. It can slip, and it cools between tries.
-    bool flameLine = false;
-    for (int i = 0; i < 60 &&
-                    session.dungeon().thinFellowState() != sim::DungeonBossState::Settled;
-         ++i) {
+    // Maell's sting, onto him, worn down as he is: a link, and only a link.
+    bool laughed = false;
+    for (int i = 0; i < 20; ++i) {
         session.tavern().setPlayerHealth(400, 400);
-        standByThinFellow(session, sim::kFacingWest);
         for (int wait = 0; wait < 200 && session.tavern().castCooldownLeft() > 0; ++wait) {
             session.stepMany(sim::MoveInput{}, 10);
         }
         session.stepMany(sim::MoveInput{}, 120);  // wind back
         standByThinFellow(session, sim::kFacingWest);
         session.castEquipped();
-        flameLine = flameLine || contains(session.lastMessage(), "THE FLAME CATCHES HIM");
+        CHECK_FALSE(contains(session.lastMessage(), "FLAME CATCHES"));
+        laughed = laughed || contains(session.lastMessage(), "IT ISN'T THE FLAME");
     }
+    CHECK(laughed);
+    CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
+    CHECK_FALSE(session.dungeon().sleeveKnifeDropped());
+    CHECK(session.dungeon().emberHeld());
+
+    // The ember, in his face.
+    session.tavern().setPlayerHealth(400, 400);
+    standByThinFellow(session, sim::kFacingWest);
+    const auto prompt = session.interactTarget();
+    CHECK(prompt.verb == "OPEN THE EMBER");
+    CHECK(prompt.subject == "THE THIN FELLOW");
+    session.interact();
     REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Settled);
-    CHECK(flameLine);
+    CHECK(contains(session.lastMessage(), "THE FLAME CATCHES HIM"));
+    CHECK(session.dungeon().emberSpent());
+    CHECK_FALSE(session.dungeon().emberHeld());
     CHECK(session.dungeon().sleeveKnifeDropped());
     CHECK(session.casebook().closed());
     const std::int32_t knife = session.tavern().items().indexOf("sleeve_knife");
@@ -199,27 +278,25 @@ TEST_CASE("F2: steel can't finish the Thin Fellow; the Flame makes him shed the 
                                       sim::kMeleeReach) < 0);
 }
 
-TEST_CASE("F2: a link on a Thin Fellow who isn't worn down only stings") {
+TEST_CASE("F2: the ember opens only on the Thin Fellow, in the fight, in front of you") {
     render::Session session(dungeonConfig());
-    const sim::Spell* sting = session.tavern().spellbook().find("sting");
-    REQUIRE(sting != nullptr);
-    REQUIRE(session.tavern().dialogue().grimoire().learn(*sting));
+    // Before the talk he isn't fighting: the key talks, the ember stays shut.
     standByThinFellow(session, sim::kFacingWest);
+    CHECK(session.interactTarget().verb != "OPEN THE EMBER");
     session.interact();
-    bool opened = false;
-    for (int i = 0; i < 30 && !opened; ++i) {
-        session.tavern().setPlayerHealth(400, 400);
-        for (int wait = 0; wait < 200 && session.tavern().castCooldownLeft() > 0; ++wait) {
-            session.stepMany(sim::MoveInput{}, 10);
-        }
-        session.stepMany(sim::MoveInput{}, 120);
-        standByThinFellow(session, sim::kFacingWest);
-        session.castEquipped();
-        opened = contains(session.lastMessage(), "NOT YET");
-    }
-    CHECK(opened);
+    REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
+    CHECK(session.dungeon().emberHeld());
+    // Back to him: no ember.
+    standByThinFellow(session, sim::kFacingEast);
+    CHECK(session.interactTarget().verb != "OPEN THE EMBER");
+    session.interact();
+    CHECK(session.dungeon().emberHeld());
     CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
-    CHECK_FALSE(session.dungeon().sleeveKnifeDropped());
+    // And it's his: not on Merle, not on a knife.
+    sim::OutfallDungeon dungeon = session.dungeon();
+    CHECK_FALSE(dungeon.openEmberOn(sim::outfall::kMerleFoe).handled);
+    CHECK_FALSE(dungeon.openEmberOn(sim::outfall::kMerleFoe + 1).handled);
+    CHECK(dungeon.emberHeld());
 }
 
 TEST_CASE("F2: the fight state rides the save") {
@@ -238,6 +315,48 @@ TEST_CASE("F2: the fight state rides the save") {
     reloaded->stepMany(sim::MoveInput{}, 200);
     CHECK(reloaded->simHash() == session.simHash());
     CHECK(reloaded->tavern().playerHp() == session.tavern().playerHp());
+}
+
+TEST_CASE("F2: Gabri's ember rides the save, held or spent") {
+    render::Session session(dungeonConfig());
+    std::string why;
+    {
+        const std::vector<std::uint8_t> bytes = session.encodeSave(1767268800, &why);
+        auto reloaded = render::Session::loadSave(dungeonConfig(), bytes, &why);
+        REQUIRE(reloaded != nullptr);
+        CHECK(reloaded->dungeon().emberHeld());
+        CHECK_FALSE(reloaded->dungeon().emberSpent());
+        CHECK(reloaded->simHash() == session.simHash());
+    }
+    startThinFellow(session);
+    session.interact();
+    REQUIRE(session.dungeon().emberSpent());
+    {
+        const std::vector<std::uint8_t> bytes = session.encodeSave(1767268800, &why);
+        auto reloaded = render::Session::loadSave(dungeonConfig(), bytes, &why);
+        REQUIRE(reloaded != nullptr);
+        CHECK_FALSE(reloaded->dungeon().emberHeld());
+        CHECK(reloaded->dungeon().emberSpent());
+        CHECK(reloaded->dungeon().thinFellowState() == sim::DungeonBossState::Settled);
+        CHECK(reloaded->simHash() == session.simHash());
+    }
+    // A section from before the ember (version 2) still loads: held while
+    // he's down there, spent once he's gone.
+    std::vector<std::uint8_t> v3;
+    session.dungeon().encodeSave(v3);
+    REQUIRE(v3.size() > 5U);
+    std::vector<std::uint8_t> v2(v3.begin(), v3.end() - 2);
+    v2[2] = 2U;
+    sim::OutfallDungeon old;
+    REQUIRE(old.decodeSave(v2));
+    CHECK(old.emberSpent());
+    CHECK_FALSE(old.emberHeld());
+    // Held and spent at once is a broken section.
+    std::vector<std::uint8_t> both = v3;
+    both[both.size() - 2] = 1U;
+    both[both.size() - 1] = 1U;
+    sim::OutfallDungeon bad;
+    CHECK_FALSE(bad.decodeSave(both));
 }
 
 TEST_CASE("F2: a watchman lifting a purse in front of the street breaks the ring") {
