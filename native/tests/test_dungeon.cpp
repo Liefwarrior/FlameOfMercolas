@@ -234,7 +234,10 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     REQUIRE(knifeIdx >= 0);
     CHECK(session.tavern().kit().count(knifeIdx) >= 1);
 
-    // Examine Tam Sedge's shed skin left behind in the Parlour.
+    // Examine Tam Sedge's shed skin left behind in the Parlour (reticle names it).
+    const auto skinPrompt = session.interactTarget();
+    CHECK(skinPrompt.verb == "EXAMINE");
+    CHECK(skinPrompt.subject == "TAM SEDGE'S SKIN");
     session.examine();
     CHECK(session.lastMessage().find("TAM SEDGE") != std::string::npos);
 

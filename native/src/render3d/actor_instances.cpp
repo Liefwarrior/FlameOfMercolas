@@ -810,7 +810,7 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                              sim::outfall::kLevel2Band, sim::kFacingEast, sim::WardType::Thief,
                              9103, "THE THIN FELLOW",
                              dung.thinFellowState() == sim::DungeonBossState::Fighting
-                                 ? ActorClip::PunchRight
+                                 ? ActorClip::Block
                                  : ActorClip::Idle,
                              sim::Weapon::Edged);
         }

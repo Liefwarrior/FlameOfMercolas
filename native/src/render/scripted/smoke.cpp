@@ -1660,9 +1660,17 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                      std::filesystem::is_regular_file(
                          saveSlotPath(captureSaveDir, kAutosaveSlot));
         } else if (config.savePage == "epilogue") {
+            session.placeBodyAt(sim::outfall::kSurfaceMerleExitX,
+                                sim::outfall::kSurfaceMerleExitY,
+                                sim::outfall::kSurfaceMerleExitBand);
+            session.body().setYaw(sim::angle_from_degrees(280));
             session.openEpilogue();
             landed = session.epilogueOpen();
         } else if (config.savePage == "credits") {
+            session.placeBodyAt(sim::outfall::kSurfaceMerleExitX,
+                                sim::outfall::kSurfaceMerleExitY,
+                                sim::outfall::kSurfaceMerleExitBand);
+            session.body().setYaw(sim::angle_from_degrees(280));
             session.openCredits();
             landed = session.creditsOpen();
         } else if (config.savePage == "refused") {

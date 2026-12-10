@@ -743,6 +743,44 @@ Session::InteractTarget Session::resolveInteract() const {
                 return out;
             }
         }
+        // Contextual EXAMINE prompts for Tam Sedge's shed skin and dungeon clues.
+        if (b == sim::outfall::kLevel2Band &&
+            dungeon_.thinFellowState() == sim::DungeonBossState::Settled &&
+            manhattanTo(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY) <=
+                sim::outfall::kReachTiles) {
+            out.verb = "EXAMINE";
+            out.subject = "TAM SEDGE'S SKIN";
+            out.note = "THE PARLOUR";
+            out.kind = AimKind::Clue;
+            return out;
+        }
+        const auto& clues = dungeonRaws_.clues();
+        for (std::size_t i = 0; i < clues.size(); ++i) {
+            const sim::DungeonClueDef& clue = clues[i];
+            if (clue.band == b && manhattanTo(clue.x, clue.y) <= sim::outfall::kReachTiles) {
+                out.verb = "EXAMINE";
+                if (clue.id == "clue_d1") {
+                    out.subject = "THE SAWN BARS";
+                } else if (clue.id == "clue_d2") {
+                    out.subject = "CHALK TALLIES";
+                } else if (clue.id == "clue_d3") {
+                    out.subject = "STAVE'S BARRELS";
+                } else if (clue.id == "clue_d4") {
+                    out.subject = "CRATE-BEDS";
+                } else if (clue.id == "clue_d5") {
+                    out.subject = "CREW BEDROLLS";
+                } else if (clue.id == "clue_d6") {
+                    out.subject = "THE HUNG WATCHMAN";
+                } else {
+                    out.subject = "OUTFALL CLUE";
+                }
+                if ((dungeon_.cluesReadMask() & (1U << i)) != 0U) {
+                    out.note = "ALREADY READ";
+                }
+                out.kind = AimKind::Clue;
+                return out;
+            }
+        }
     } else if (canEnterOutfall() &&
                manhattanTo(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY) <=
                    sim::outfall::kReachTiles) {
