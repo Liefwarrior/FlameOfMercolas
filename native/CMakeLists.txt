@@ -1155,6 +1155,12 @@ if(GRANADAD_BUILD_TESTS)
         tests/test_dungeon.cpp
         # PHASE 15 (Lane C) -- SCRIPTED PLAYTHROUGH AND BAND-18 Z-AWARE WALK.
         tests/test_playthrough.cpp
+        # PHASE 15 (F2) -- THE FIGHT UNDER THE WARD AND THE RING ON THE STREET.
+        # Facing decides the blow, the bosses and the Old Stone hit back, steel
+        # can't finish the Thin Fellow and the Flame can, the fight rides the
+        # save, and a watchman lifting a purse in front of the street breaks
+        # the ring (a priest still sees through it).
+        tests/test_dungeon_fight.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

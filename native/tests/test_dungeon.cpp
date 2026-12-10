@@ -215,19 +215,43 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     session.interact();
     CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
 
-    const auto swingUntil = [&](auto donePred) {
-        for (int i = 0; i < 12 && !donePred(); ++i) {
-            session.attackDown();
-            session.stepMany(sim::MoveInput{}, 2);
-            session.attackUp();
-            session.stepMany(sim::MoveInput{}, 35);
-        }
+    // F2: he hits back, and steel only wears him down -- the Flame (a harmful
+    // link bridged onto him, sting here) is what makes him shed the skin.
+    // test_dungeon_fight.cpp pins each rule on its own.
+    const sim::Spell* sting = session.tavern().spellbook().find("sting");
+    REQUIRE(sting != nullptr);
+    REQUIRE(session.tavern().dialogue().grimoire().learn(*sting));
+    const auto faceHim = [&] {
+        session.tavern().setPlayerHealth(400, 400);
+        session.placeBodyAt(sim::outfall::kThinFellowX + 1, sim::outfall::kThinFellowY,
+                            sim::outfall::kLevel2Band);
+        session.body().setYaw(sim::kFacingWest);
+        session.stepMany(sim::MoveInput{}, 2);
     };
-
-    swingUntil([&] {
-        return session.dungeon().thinFellowState() == sim::DungeonBossState::Settled;
-    });
+    for (int i = 0; i < 30 && session.dungeon().thinFellowHp() > 1; ++i) {
+        faceHim();
+        session.attackDown();
+        session.stepMany(sim::MoveInput{}, 2);
+        session.attackUp();
+        session.stepMany(sim::MoveInput{}, 35);
+    }
+    CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
+    for (int i = 0; i < 60 &&
+                    session.dungeon().thinFellowState() != sim::DungeonBossState::Settled;
+         ++i) {
+        faceHim();
+        for (int wait = 0; wait < 200 && session.tavern().castCooldownLeft() > 0; ++wait) {
+            session.stepMany(sim::MoveInput{}, 10);
+        }
+        session.stepMany(sim::MoveInput{}, 120);
+        faceHim();
+        session.castEquipped();
+    }
     REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Settled);
+    session.placeBodyAt(sim::outfall::kThinFellowX + 2, sim::outfall::kThinFellowY,
+                        sim::outfall::kLevel2Band);
+    session.body().setYaw(sim::kFacingWest);
+    session.stepMany(sim::MoveInput{}, 4);
     CHECK(session.dungeon().sleeveKnifeDropped());
     CHECK(session.casebook().closed());
     const std::int32_t knifeIdx = session.tavern().items().indexOf("sleeve_knife");
@@ -283,9 +307,15 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     CHECK(reloaded->dungeon().merleState() == sim::DungeonBossState::Fighting);
     CHECK(reloaded->interactTarget().verb.empty());
 
-    for (int i = 0; i < 12 &&
+    // F2: he comes to you and swings back; keep the MC standing and face him.
+    for (int i = 0; i < 40 &&
                     reloaded->dungeon().merleState() != sim::DungeonBossState::Settled;
          ++i) {
+        reloaded->tavern().setPlayerHealth(400, 400);
+        const sim::DungeonFoe& merle = reloaded->dungeon().foes()[sim::outfall::kMerleFoe];
+        reloaded->placeBodyAt(merle.x, merle.y + 1, sim::outfall::kLevel2Band);
+        reloaded->body().setYaw(sim::kFacingNorth);
+        reloaded->stepMany(sim::MoveInput{}, 2);
         reloaded->attackDown();
         reloaded->stepMany(sim::MoveInput{}, 2);
         reloaded->attackUp();
