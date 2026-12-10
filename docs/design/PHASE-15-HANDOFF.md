@@ -1,0 +1,156 @@
+# Phase 15 -- handoff
+
+This is the live state of Phase 15 (Uncbox#35, OBLIVION-PLAN 8.8), so anyone can pick it up
+cold and keep going. It gets updated at every milestone. If what's here disagrees with
+`git log`, trust the log and fix this file.
+
+## Where it lives
+
+- **Branch:** `phase/15-full-loop`, off `origin/main` at `383b1018` (Phase 14 merged).
+- **Worktree:** `C:\repositories\fom-p15`. Never work in `C:\repositories\FlameOfMercolas-MVP`;
+  that's the live tree.
+- **Licensed art:** `content/art/kenney-all-in-1/Audio`, `content/art/lot` and
+  `content/art/lot-3d` are mirrored in with robocopy and gitignored. Never commit them. A new
+  worktree needs the same three copied from the MVP tree before the gate.
+- **Base for the "before" shots:** `C:\repositories\fom-p13-base`, detached at `383b1018`, gated
+  green (129/129 suites, 1,704 cases). The before shots are in the session's scratch folder. If
+  you need them again, re-shoot them with `fom-p13-base\dist\granadad.exe`; the command lines
+  are below.
+
+## The ask
+
+From the ticket, Uncbox#35:
+
+> A first-hour playthrough from the start of the case through exploring, talking, trading,
+> equipping, fighting, casting, resting, saving and loading should work end to end with no dead
+> ends. Fix the rough edges you find, tune balance, polish the HUD and menus, and update
+> PLAY.md with an honest account of what is fun now. Screenshots of each step in the PR.
+
+Plan 8.8 adds:
+
+- an ending (epilogue page, credits, then continue in the district or start a new game)
+- the one dungeon
+- the band-18 leads proven reachable by a walking test
+- door sounds
+- settings for volume, music and day length
+- refreshed README/PLAY key tables
+- a scripted `--playthrough` that plays creation to ending to save and load, photographing
+  each beat, with a reload mid-run
+
+## The owner's rulings, all 2026-12-10
+
+These are binding. Read the files for the detail.
+
+1. **The dungeon brief:** `docs/design/DUNGEON-BRIEF.md`. Build it now, behind the outfall
+   grate, in the July shape (smuggler cellars, then the sewer outfall, then a drowned crypt
+   edge), two levels, lit and dry, canon-plausible.
+2. **The dungeon draft, approved:** `docs/design/DUNGEON-DRAFT.md`, section 9 has the rulings.
+   - Nine rooms, as drafted.
+   - The first line is "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR."
+   - The drowned-hold lead's last sentence becomes option A ("...IT WAS CUT."), and
+     `the-outfall` stops being a dead end.
+   - The exit is Merle's floor, and Merle is crew, so the way out is a fight.
+   - The skin in the Parlour is Tam Sedge's, which answers the Vanished Clerk.
+   - The agent is always "the Thin Fellow".
+3. **Canon:**
+   - Gabri is the MC's MASTER; the player is the MC.
+   - Each ward has a set of cases. Cases are the contact points for a Shadow-of-War-style
+     nemesis system, and they move the BIG CASE.
+   - The heart of the Docks is the Docks' own agent, not the Bloodletter. In this dungeon it
+     escapes, marked, and survives as the ward's nemesis.
+   - "Bloodletter" appears only in a priest's mouth.
+   - "The trail goes down" appears nowhere.
+4. **Reman artifacts:** very rare enemies carry Reman magical artifacts, intensely magical
+   like the Key Vallech uses early in the novel.
+   - Each one is a VERB that changes how the world treats someone: employment, debt, tenure,
+     testimony, loyalty, a grudge. Never a stat bonus like "+5 fire damage".
+   - Each draws on one of the novel's magic systems (`LordOfTrojia-MVP/Lore/Lord of Trojia
+     (indexable).txt`, `Documentation/WorldBible.md`).
+   - Eli's example: reverse-pickpocket one onto an enemy and they become employed by the player.
+   - The design draft is `docs/design/REMAN-ARTIFACTS.md`, waiting on the owner's picks.
+   - **Scope:** ONE artifact and its carrier land in the outfall dungeon in Phase 15. The rest
+     get their own phase later.
+5. **No difficulty setting and no second inn yet.** Nobody has given a design for either. The
+   settings builder writes up what each would take, for the owner to rule on.
+
+## The work, split three ways
+
+Every lane commits on this branch, in this worktree. Each lane keeps its `session.hpp` and
+`client/main.cpp` edits in ONE commented block, and its CMake lines in their own commented
+group, so the lanes don't collide.
+
+| Lane | Scope | Status |
+|---|---|---|
+| **B -- settings** | MASTER, EFFECTS and MUSIC volume plus DAY LENGTH on the options page, persisted in `granadad-controls.cfg`; door open/close sounds on the interior threshold; `tests/test_settings.cpp`; an `--options` capture | IN PROGRESS. Uncommitted edits in the tree: controls.*, session*, audio_engine.cpp, main.cpp, `audio/volume.hpp`, test_settings.cpp, PLAY.md |
+| **A -- ending + dungeon** | The epilogue page and credits, continue or new game, and the won/epilogue-seen state in the save; the nine-room dungeon from DUNGEON-DRAFT.md (two levels, map baked through the Java importer, the agent fight and escape, Merle's floor); the casebook rewrite; the first Reman artifact and its carrier | NOT STARTED. Waiting on REMAN-ARTIFACTS.md for the artifact pick |
+| **C -- playthrough + docs** | `--playthrough` (scripted/playthrough.cpp) through every beat with a reload mid-run; the band-18 walking test (`branns-grayledger` at 60,103,18 and `tarry-jek` at 164,50,18, which need a z-aware walk); README and PLAY.md key tables and the honest PLAY.md account; frames under `docs/frames/phase15-*` | NOT STARTED. Runs after A, since the playthrough ends in A's ending |
+
+### Traps the scout found
+
+- **The save version.** `Reader::head` (`sim/save_bytes.hpp:97`) matches a section version
+  EXACTLY, so bumping SESS (`kSessionVersion = 1`, `session_save.cpp:38`) refuses every Phase 14
+  save. Either append new fields to the end of SESS and keep version 1, or accept both 1 and 2
+  in all three readers (`decodeSessionSection` and the two peeks at ~:393 and ~:639).
+- **The case close is already saved.** `casebook_.closed()` rides CASE, so "won" needs no new
+  field. Only "epilogue seen" or "continuing" does.
+- **Day length** (`clockScale`) moves hashed state when it isn't the default. At the default,
+  nothing moves.
+- **Doors** are open gaps, not objects. The door sound hooks the inside/outside flip
+  (`tavern_->playerInside()`, ~session_step.cpp:735).
+- **The audio files aren't in git.** A fresh checkout is silent. Plan 7.5 wants generated audio
+  in `content/audio/`; it isn't done.
+
+## How to prove it -- the gate
+
+1. **The Docker gate.** In the worktree, run `pwsh -NoProfile -File scripts\gate.ps1`, about
+   10-15 minutes. Docker Desktop must be up. Read the log's own `% tests passed` line, not the
+   wrapper's exit code. The stamp is `dist\GATE-STAMP.txt`.
+2. **Windows.** `scripts\verify-windows.ps1`, through the hidden-desktop launcher:
+   `pwsh -NoProfile -File C:\repositories\fom-s1\scripts\run-hidden.ps1 -Exe <pwsh.exe> -Arguments:'-NoProfile -ExecutionPolicy Bypass -File C:\repositories\fom-p15\scripts\verify-windows.ps1' -Log <log> -TimeoutSec 3600`.
+   - Its last step checks that the gate stamp matches the tree, so don't edit while it runs.
+   - It's heavy -- ask the owner before starting it if he's using the PC.
+   - `wsl --shutdown` hands back the 17 GB the Docker VM keeps afterwards.
+3. **The twin baselines, twice each, on `dist\granadad-twin-gate.exe`.** These must not move:
+   - `--tavern --ticks 900` gives `0x8C76EB3C5DA2BEB8`.
+   - `--population --population-hour 16 --ticks 7200` gives `0x499B2D62A49840B5`.
+   - The save-load run is `--tavern --ward --population --population-hour 1 --ticks 2400 --save-at 2000`.
+   - Sim baselines move only with the owner's yes in chat. Say which hash moves and why.
+4. **Shots.** NEVER launch `granadad.exe` on the owner's screen. Always go through the launcher:
+   `-Exe C:\repositories\fom-p15\dist\granadad.exe -Arguments:'<flags> --width=1280 --height=720 --scale=1 --screenshot=<png>'`,
+   with `GRANADAD_CONTENT_DIR` set to the worktree's `content`.
+   - The 7 standard shots must stay byte-identical to the before set:
+     - `--smoke=0 --hold --time=8`
+     - `--smoke=0 --hold --time=19`
+     - `--smoke=0 --hold --time=22`
+     - `--threshold=gull --time=20`
+     - `--threshold=piers --time=9`
+     - `--smoke=0 --hold --time=8 --pitch=45`
+     - `--smoke=0 --hold --time=8 --pitch=-45`
+   - The before set also has `--pause`, `--title` and `--trail=hold`.
+5. **Critics.** Three run in parallel: a director on the screenshots, a player on real drives,
+   and an auditor on the claims and tests. Each scores 1-10 against "a complete AAA launch
+   feature", and the lowest score governs.
+   - The bar is 8.
+   - At most two fix rounds. If it's still under 8, open the PR anyway with the scores at the top.
+6. **The PR.**
+   - Title: "Phase 15: Full loop and polish (OBLIVION-PLAN)" on Liefwarrior/FlameOfMercolas.
+   - The body covers: what changed, the proof the section 9 row asks for, the gate stamp,
+     verify-windows, GPU frame rates, critic scores, the baseline statement, and what's owed.
+   - Commit the frames under `docs/frames/phase15-*/`, with a README in the owner's voice.
+   - Comment the PR link on Uncbox#35 and don't close it. Don't merge; the owner merges.
+
+## House rules
+
+- **Sim:** integers only. No `std::unordered_*`. Append-only enums. Little-endian codecs with
+  atomic decode. GCC `-Werror`.
+- **Docs and repo text:** the owner's voice -- casual, `--` not em-dashes, no mention of AI or
+  assistants.
+- **Before every commit or push:** `git fetch` and check for foreign commits. More than one
+  agent works these phases.
+- **Commit trailer:** whatever the current attribution line is.
+- **Never** post `@liefwarrior-bot go` on an issue.
+
+## Log
+
+- 2026-12-10: Branch made; Uncbox#35 claimed. Base gated green. Before set shot. Scout map done.
+  Dungeon brief and draft written and approved. Lane B started. REMAN-ARTIFACTS.md drafted (10 artifacts; the proposed first slice is the Hiring Pin, carried by the Crimp), waiting on the owner's picks.
