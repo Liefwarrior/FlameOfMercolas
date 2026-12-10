@@ -1296,7 +1296,9 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
     }
     nextCfg.world = req->world;
     nextCfg.worldSeed = config_.worldSeed;
-    nextCfg.timeOfDay = timeOfDay_;
+    // Emerging from the Outfall Dungeon onto the Docks lands in evening dusk so
+    // the Epilogue & Credits open over the lantern-lit harbour quay.
+    nextCfg.timeOfDay = req->openEpilogueOnArrive ? (20 * 3600) : timeOfDay_;
     nextCfg.timeOfDayGiven = true;
     nextCfg.courier = config_.courier;
     nextCfg.openingPage = false;

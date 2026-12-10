@@ -304,6 +304,13 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     reloaded->tavern().dialogue().noteCrime(sim::Crime::Lift, true);
     const std::int32_t heatBeforeExit = reloaded->tavern().dialogue().crimes().heat();
     CHECK(heatBeforeExit > 0);
+    if (reloaded->tavern().dialogue().standings().size() > 0) {
+        reloaded->tavern().dialogue().standings().addStanding(0, 25);
+    }
+    const std::int32_t standingBeforeExit =
+        reloaded->tavern().dialogue().standings().size() > 0
+            ? reloaded->tavern().dialogue().standings().standing(0)
+            : 0;
     (void)reloaded->tavern().dialogue().learnedTopics().learn(
         "black-ichor", 42, 0, "Merle", sim::LearnedSource::Notes);
     CHECK(reloaded->tavern().dialogue().learnedTopics().knows("black-ichor"));
@@ -336,6 +343,9 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     CHECK(backOnDocks->tavern().presentedGuise() == sim::Guise::Watchman);
     CHECK(backOnDocks->tavern().persona().heat(sim::Guise::Watchman) == 17);
     CHECK(backOnDocks->tavern().dialogue().crimes().heat() == heatBeforeExit);
+    if (backOnDocks->tavern().dialogue().standings().size() > 0) {
+        CHECK(backOnDocks->tavern().dialogue().standings().standing(0) == standingBeforeExit);
+    }
     CHECK(backOnDocks->tavern().dialogue().learnedTopics().knows("black-ichor"));
 }
 

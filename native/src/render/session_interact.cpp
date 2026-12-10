@@ -277,7 +277,7 @@ void Session::interact() {
                     sim::outfall::kSurfaceMerleExitX,
                     sim::outfall::kSurfaceMerleExitY,
                     sim::outfall::kSurfaceMerleExitBand,
-                    sim::kFacingWest,
+                    sim::docks::kSpawnYaw,
                     true,
                 };
             }

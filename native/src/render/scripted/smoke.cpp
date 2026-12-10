@@ -1733,8 +1733,11 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 landed = session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting &&
                          !session.lastMessage().empty();
             } else if (config.dungeonCapture == "merle") {
-                session.placeBodyAt(46, 50, sim::outfall::kLevel2Band);
-                session.body().setYaw(sim::kFacingNorth);
+                // Step one tile east of x=46 so the hanging lantern at (46,46)
+                // frames off Merle's left shoulder rather than tangent to his head.
+                session.placeBodyAt(47, 50, sim::outfall::kLevel2Band);
+                session.body().setYaw(
+                    sim::bearingTo(47, 50, sim::outfall::kMerleX, sim::outfall::kMerleY));
                 session.body().setPitch(-1200);
                 session.stepMany(sim::MoveInput{}, 4);
                 session.interact();

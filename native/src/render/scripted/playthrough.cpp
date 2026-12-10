@@ -212,10 +212,12 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         dungeon.dungeon().thinFellowState() == sim::DungeonBossState::Settled &&
         dungeon.dungeon().sleeveKnifeDropped() && dungeon.casebook().closed();
 
-    // Confront Merle at his lift floor.
+    // Confront Merle at his lift floor (1 tile east of x=46 so the hanging
+    // lantern at (46,46) frames off his shoulder rather than behind his head).
     dungeon.tavern().lowerPlayerHands();
-    dungeon.placeBodyAt(46, 50, sim::outfall::kLevel2Band);
-    dungeon.body().setYaw(sim::kFacingNorth);
+    dungeon.placeBodyAt(47, 50, sim::outfall::kLevel2Band);
+    dungeon.body().setYaw(
+        sim::bearingTo(47, 50, sim::outfall::kMerleX, sim::outfall::kMerleY));
     dungeon.body().setPitch(-1200);
     settleForShot(dungeon, 8);
     dungeon.interact();
