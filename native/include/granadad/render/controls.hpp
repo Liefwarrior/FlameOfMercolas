@@ -655,7 +655,7 @@ struct DayLengthPreset {
 /// 24-hour day in 24 real hours (clockScale 1). Every preset divides 1440
 /// exactly, so the clock scale is a whole number of ticks.
 inline constexpr DayLengthPreset kDayLengths[] = {
-    {1440, "REAL TIME"}, {720, "12 HOURS"}, {360, "6 HOURS"},
+    {1440, "24 HOURS"}, {720, "12 HOURS"}, {360, "6 HOURS"},
     {120, "2 HOURS"},    {60, "1 HOUR"},    {30, "30 MINUTES"},
 };
 inline constexpr std::int32_t kDayLengthCount =
@@ -668,7 +668,8 @@ inline constexpr std::int32_t kRealTimeDayMinutes = 1440;
 [[nodiscard]] std::int32_t dayLengthIndex(std::int32_t minutes) noexcept;
 /// The clock scale a day length runs at: 1440 / minutes, 1 for real time.
 [[nodiscard]] std::int32_t dayLengthScale(std::int32_t minutes) noexcept;
-/// The row word -- "REAL TIME", "2 HOURS".
+/// The row word -- "24 HOURS" (real time), "2 HOURS". PHASE 15 (F3): the
+/// row says how long a day is, never "REAL TIME", which read as a mode.
 [[nodiscard]] std::string_view dayLengthLabel(std::int32_t minutes) noexcept;
 /// One step along the presets, WRAPPING -- it's a picker, not a slider, so
 /// ENTER on it always lands somewhere new.

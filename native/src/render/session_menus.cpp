@@ -350,7 +350,7 @@ std::vector<std::string> Session::optionRows() const {
     rows.push_back("EFFECTS  " + std::to_string(controls_.volumeEffects));
     rows.push_back(controls_.volumeMusic == 0 ? std::string("MUSIC  OFF")
                                               : "MUSIC  " + std::to_string(controls_.volumeMusic));
-    rows.push_back("DAY  " + std::string(dayLengthLabel(controls_.dayMinutes)));
+    rows.push_back("DAY LENGTH  " + std::string(dayLengthLabel(controls_.dayMinutes)));
     static_assert(Session::kSliderRows == 8, "the slider rows and adjustOption must agree");
     static_assert(Session::kDayLengthRow == Session::kSliderRows - 1,
                   "the DAY row is the last slider; the bindings start right after it");

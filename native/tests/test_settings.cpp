@@ -128,7 +128,7 @@ TEST_CASE("every day length is a whole clock scale, and the picker wraps") {
         CHECK(render::dayLengthScale(minutes) == scales[i]);
         CHECK(render::dayLengthIndex(minutes) == i);
     }
-    CHECK(render::dayLengthLabel(1440) == "REAL TIME");
+    CHECK(render::dayLengthLabel(1440) == "24 HOURS");
     CHECK(render::dayLengthLabel(30) == "30 MINUTES");
     CHECK(render::stepDayLength(1440, 1) == 720);
     CHECK(render::stepDayLength(1440, -1) == 30);
@@ -177,14 +177,21 @@ TEST_CASE("the options page: eight slider rows, then every verb") {
     CHECK(rows[Session::kVolumeRow] == "VOLUME  10");
     CHECK(rows[Session::kEffectsRow] == "EFFECTS  10");
     CHECK(rows[Session::kMusicRow] == "MUSIC  10");
-    CHECK(rows[Session::kDayLengthRow] == "DAY  REAL TIME");
+    CHECK(rows[Session::kDayLengthRow] == "DAY LENGTH  24 HOURS");
     // The first binding row sits right after the last slider.
     const std::string first(render::actionLabel(static_cast<Action>(0)));
     CHECK(rows[Session::kSliderRows].rfind(first + "  ", 0) == 0);
-    // None of the new rows is wider than the widest of the old four could
-    // be, so the measured card doesn't grow.
+    // None of the new rows widens the measured card. The card measures its
+    // label column and its value column apart (session_panels.cpp), so the
+    // bound is per column: no label wider than PAD DEADZONE, no value wider
+    // than the longest day, 30 MINUTES (PHASE 15 F3: DAY LENGTH reads as
+    // what it is, and still fits the old label column).
     for (int row = Session::kControlSliderRows; row < Session::kSliderRows; ++row) {
-        CHECK(rows[static_cast<std::size_t>(row)].size() <= std::string("SENSITIVITY  200").size());
+        const std::string& text = rows[static_cast<std::size_t>(row)];
+        const std::size_t gap = text.find("  ");
+        REQUIRE(gap != std::string::npos);
+        CHECK(gap <= std::string("PAD DEADZONE").size());
+        CHECK(text.size() - gap - 2 <= std::string("30 MINUTES").size());
     }
 }
 
@@ -222,7 +229,7 @@ TEST_CASE("left and right step the new rows, clamped, and the day wraps") {
     session.adjustOption(1);
     CHECK(session.controls().dayMinutes == 720);
     CHECK(session.clockScale() == 2);
-    CHECK(session.optionRows()[Session::kDayLengthRow] == "DAY  12 HOURS");
+    CHECK(session.optionRows()[Session::kDayLengthRow] == "DAY LENGTH  12 HOURS");
     session.adjustOption(-1);
     session.adjustOption(-1);  // wraps from real time to the shortest
     CHECK(session.controls().dayMinutes == 30);

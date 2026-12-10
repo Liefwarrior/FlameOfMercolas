@@ -841,9 +841,26 @@ CreationPage Session::stripCard() const {
     // direct-select arithmetic really answers to.
     constexpr int kCardRows = 12;
     const int total = static_cast<int>(rows.size());
-    const int screen = total > kCardRows ? std::clamp(cursor, 0, total - 1) / kCardRows : 0;
-    const int first = screen * kCardRows;
-    const int last = std::min(total, first + kCardRows);
+    int first = 0;
+    int last = 0;
+    if (optionsOpen_ && total > kSliderRows) {
+        // PHASE 15 (F3): THE SETTINGS ARE A SCREEN OF THEIR OWN. The eight
+        // setting rows used to run straight on into FORWARD, BACK, STEP LEFT
+        // -- a volume slider and a key binding in one column. The settings
+        // fill the first screen alone; the bindings page on from the second,
+        // twelve at a time.
+        const int at = std::clamp(cursor, 0, total - 1);
+        if (at < kSliderRows) {
+            last = kSliderRows;
+        } else {
+            first = kSliderRows + ((at - kSliderRows) / kCardRows) * kCardRows;
+            last = std::min(total, first + kCardRows);
+        }
+    } else {
+        const int screen = total > kCardRows ? std::clamp(cursor, 0, total - 1) / kCardRows : 0;
+        first = screen * kCardRows;
+        last = std::min(total, first + kCardRows);
+    }
     out.rows.reserve(static_cast<std::size_t>(last - first) + 1);
     const int windowFirst = window * kTopicPageSize;
     // The wait rows number THEMSELVES (`7 - DAWN 06:00`), so a printed key
@@ -913,7 +930,8 @@ CreationPage Session::stripCard() const {
     }
     if (last < total) {
         CreationPageRow more;
-        more.label = "+" + std::to_string(total - last);
+        // The settings screen says what's past it: the keys to rebind.
+        more.label = "+" + std::to_string(total - last) + (optionsOpen_ && last == kSliderRows ? " KEYS" : "");
         more.accent = panelInk().dim;
         more.selectable = false;
         out.rows.push_back(std::move(more));
@@ -940,7 +958,15 @@ CreationPage Session::stripCard() const {
         footKey(std::string(promptTabKeys(dev)), "KEYS");
         footKey(dev == InputDevice::Pad ? std::string("\x06\x04\x05") : std::string("\x04\x05"),
                 "CHANGE");
-        footKey(std::string(promptConfirmKey(dev)), "REBIND");
+        // PHASE 15 (F3): REBIND only where there's a key to rebind -- on the
+        // settings screen ENTER is just another nudge, and the arrows say so.
+        if (optionCursor_ >= kSliderRows) {
+            footKey(std::string(promptConfirmKey(dev)), "REBIND");
+        }
+        // PHASE 15 (F3): worded at rest. A settings page is read once by
+        // somebody who doesn't know its keys yet; bare TAB, arrows and a
+        // return glyph told them nothing.
+        out.tutorLocked = true;
     }
     footKey(back, "BACK");
     return out;
