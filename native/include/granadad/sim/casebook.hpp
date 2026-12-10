@@ -131,6 +131,19 @@ struct Lead {
     bool deadEnd = false;
     /// Reaching this one is the end of the surface trail.
     bool close = false;
+    /// PHASE 15. A dead end that STOPS being one. The id of the lead whose
+    /// reading turns this one around (the Drowned Hold, for the Outfall):
+    /// once that lead is read, a Cold row here goes back to Open, the next
+    /// look reads `reopenFound`/`reopenDetail` instead, and it's Followed --
+    /// it points somewhere now, even with nothing in `opens`. Empty for every
+    /// lead that means what it said the first time.
+    std::string reopenedBy;
+    std::string reopenFound;
+    std::string reopenDetail;
+    /// PHASE 15. The map seam this lead points at once it's turned around
+    /// ("dungeon_seam_outfall", the script anchor in gen_docks_surface.py).
+    /// The hook the dungeon lane reads through Casebook::seamOpen().
+    std::string seam;
 };
 
 /// A threshold at which the ward's own nerve is worth saying out loud.
@@ -214,6 +227,9 @@ struct LookResult {
     std::string line;
     /// How many leads this look put in the book.
     std::int32_t opened = 0;
+    /// PHASE 15. This look read a turned-around lead: it points at its seam
+    /// now, so it isn't cold even though it opened nothing.
+    bool seam = false;
 };
 
 /// THE PLAYER'S OWN NOTES. State, and nothing else: every word it prints comes
@@ -279,6 +295,25 @@ public:
     /// true when the lead was not already known.
     bool hear(std::int32_t lead, std::int64_t nowSeconds = 0);
 
+    // --- PHASE 15: the dead end that turns around ---
+    /// True once the lead named in this one's `reopenedBy` has been read.
+    /// Derived, never stored: the save and the hash carry nothing new.
+    [[nodiscard]] bool reopened(std::int32_t lead) const noexcept;
+    /// The authored `deadEnd`, until the lead is reopened.
+    [[nodiscard]] bool deadEndNow(std::int32_t lead) const noexcept;
+    /// What the book prints for a read lead: the reopen text once it's
+    /// turned around, the authored `found`/`detail` otherwise. Empty for an
+    /// index out of range.
+    [[nodiscard]] const std::string& foundText(std::int32_t lead) const noexcept;
+    [[nodiscard]] const std::string& detailText(std::int32_t lead) const noexcept;
+    /// THE DUNGEON'S HOOK. True once a lead carrying `seam` has been
+    /// reopened AND read again -- the player has stood at the cut grate
+    /// knowing it was cut. Nothing reads it yet; the dungeon lane does.
+    [[nodiscard]] bool seamOpen(std::string_view seam) const noexcept;
+    /// PHASE 15 (Lane D seam): marks the case closed when the dungeon's
+    /// Parlour settles it directly.
+    void markClosed() noexcept { closed_ = true; }
+
     void hashInto(HashSink& sink) const;
 
     // --- PHASE 14: the save codec ---
@@ -292,6 +327,11 @@ public:
 
 
 private:
+    /// PHASE 15. Every Cold lead whose `reopenedBy` is read goes back to
+    /// Open. Returns how many did. Run after a look and after a decode (a
+    /// save from before the turn-around has the Outfall still Cold).
+    std::int32_t settleReopens();
+
     const CasebookRaws* raws_ = nullptr;
     /// One LeadState per lead, in authored order. A vector and not a map, so
     /// there is nothing here whose iteration order could differ between two

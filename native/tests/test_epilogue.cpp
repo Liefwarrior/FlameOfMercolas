@@ -1,0 +1,311 @@
+// PHASE 15 (Lane A) -- the ending (epilogue, credits, continue / new game)
+// and the casebook's turned-around dead end (`the-outfall` / `drowned-hold`).
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "granadad/content/content_dir.hpp"
+#include "granadad/render/epilogue.hpp"
+#include "granadad/render/front_page.hpp"
+#include "granadad/render/session.hpp"
+#include "granadad/sim/casebook.hpp"
+#include "granadad/sim/contract.hpp"
+#include "granadad/sim/crime.hpp"
+#include "granadad/sim/faction.hpp"
+#include "granadad/sim/legend.hpp"
+#include "granadad/sim/save_bytes.hpp"
+#include "granadad/sim/savefile.hpp"
+#include "granadad/sim/social.hpp"
+
+using namespace granadad::render;
+using namespace granadad::sim;
+
+namespace {
+
+[[nodiscard]] std::string upper(std::string text) {
+    for (char& ch : text) {
+        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    }
+    return text;
+}
+
+[[nodiscard]] SessionConfig makeConfig() {
+    SessionConfig config;
+    config.world = "docks_surface";
+    config.width = 1280;
+    config.height = 720;
+    config.timeOfDay = 20 * 3600;
+    config.timeOfDayGiven = true;
+    config.openingPage = false;
+    config.contentDir = granadad::content::contentDir();
+    return config;
+}
+
+}  // namespace
+
+TEST_CASE("casebook rewrite: no 'the trail goes down', drowned-hold reopens the-outfall") {
+    const std::filesystem::path rawPath =
+        granadad::content::contentDir() / "raws" / "quests" / "casebook.json";
+    std::ifstream in(rawPath, std::ios::binary);
+    REQUIRE(in.good());
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    const std::string rawUpper = upper(ss.str());
+    CHECK(rawUpper.find("THE TRAIL GOES DOWN") == std::string::npos);
+    CHECK(rawUpper.find("IT WAS CUT.") != std::string::npos);
+
+    const CasebookRaws raws = CasebookRaws::loadFile(rawPath);
+    REQUIRE(raws.loaded());
+    const std::int32_t outfall = raws.indexOf("the-outfall");
+    const std::int32_t hold = raws.indexOf("drowned-hold");
+    REQUIRE(outfall >= 0);
+    REQUIRE(hold >= 0);
+
+    Casebook book;
+    book.begin(raws);
+    CHECK_FALSE(book.seamOpen("dungeon_seam_outfall"));
+    CHECK(book.hear(outfall));
+    CHECK(book.deadEndNow(outfall));
+
+    // First look at the Outfall: cold dead end.
+    const Lead& outfallLead = raws.leads()[static_cast<std::size_t>(outfall)];
+    const LookResult first = book.look(outfallLead.site.x, outfallLead.site.y, outfallLead.site.band);
+    CHECK(first.found);
+    CHECK_FALSE(first.seam);
+    CHECK(book.state(outfall) == LeadState::Cold);
+    CHECK_FALSE(book.seamOpen("dungeon_seam_outfall"));
+
+    // Reading the Drowned Hold reopens the Outfall back to Open.
+    CHECK(book.hear(hold));
+    const Lead& holdLead = raws.leads()[static_cast<std::size_t>(hold)];
+    const LookResult atHold = book.look(holdLead.site.x, holdLead.site.y, holdLead.site.band);
+    CHECK(atHold.found);
+    CHECK(book.closed());
+    CHECK(book.reopened(outfall));
+    CHECK_FALSE(book.deadEndNow(outfall));
+    CHECK(book.state(outfall) == LeadState::Open);
+    CHECK_FALSE(book.seamOpen("dungeon_seam_outfall"));
+
+    // Second look at the Outfall: reads the rust-paste text, turns Followed, opens the seam.
+    const LookResult second =
+        book.look(outfallLead.site.x, outfallLead.site.y, outfallLead.site.band);
+    CHECK(second.found);
+    CHECK(second.seam);
+    CHECK(second.line == outfallLead.reopenFound);
+    CHECK(book.state(outfall) == LeadState::Followed);
+    CHECK(book.seamOpen("dungeon_seam_outfall"));
+}
+
+TEST_CASE("epilogue variants obey canon rules and wrap cleanly to two rows at 1280x720") {
+    const std::filesystem::path rawPath =
+        granadad::content::contentDir() / "raws" / "quests" / "casebook.json";
+    const CasebookRaws raws = CasebookRaws::loadFile(rawPath);
+    REQUIRE(raws.loaded());
+
+    const auto checkBook = [&](const Casebook& book, const Legend& legend) {
+        const std::vector<std::string> lines = epilogueLines(book, legend);
+        REQUIRE(lines.size() == 5U);
+        for (const std::string& line : lines) {
+            const std::string u = upper(line);
+            // Canon rule: "Bloodletter" only ever comes out of a priest's mouth.
+            CHECK(u.find("BLOODLETTER") == std::string::npos);
+            CHECK(u.find("THE TRAIL GOES DOWN") == std::string::npos);
+
+            FrontPageState view;
+            view.open = true;
+            view.title = true;
+            view.wrapDetail = true;
+            view.heading = "THE DOCKS";
+            view.subheading = "AFTER THE OUTFALL  1/5";
+            view.detail = {line};
+            view.rows = {"NEXT", "SKIP TO CREDITS"};
+            view.keys = {FrontPageKey{"UP/DOWN", "MOVE"}, FrontPageKey{"ENTER", "PICK"}};
+            const FrontPageLayout layout = frontPageLayout(view, 1280, 720);
+            int detailLines = 0;
+            for (const FrontPageLine& drawn : layout.lines) {
+                if (drawn.kind == FrontPageLine::Kind::Detail) {
+                    ++detailLines;
+                }
+            }
+            CAPTURE(line);
+            CHECK(detailLines >= 1);
+            CHECK(detailLines <= 2);
+            CHECK(layout.topHeight <= hudCentreRect(1280, 720).y0);
+            CHECK(layout.bottomY >= hudCentreRect(1280, 720).y1);
+        }
+        CHECK(upper(lines[0]).find("THIN FELLOW") != std::string::npos);
+        CHECK(upper(lines[1]).find("TAM SEDGE") != std::string::npos);
+        CHECK(upper(lines[2]).find("MERLE") != std::string::npos);
+    };
+
+    // Unread variant + empty legend.
+    {
+        Casebook emptyBook;
+        emptyBook.begin(raws);
+        Legend emptyLegend;
+        checkBook(emptyBook, emptyLegend);
+    }
+
+    // All three tracked leads read + real derived Legend across tracks.
+    Casebook fullBook;
+    fullBook.begin(raws);
+    for (const char* id : {"tarry-jek", "weighhouse-ledger", "mission-flagstones"}) {
+        const std::int32_t idx = raws.indexOf(id);
+        REQUIRE(idx >= 0);
+        (void)fullBook.hear(idx);
+        const Lead& l = raws.leads()[static_cast<std::size_t>(idx)];
+        (void)fullBook.look(l.site.x, l.site.y, l.site.band);
+    }
+    {
+        CrimeLedger crimes;
+        SkillTrack skills;
+        FactionLedger standings;
+        ContractBoard work;
+        const Legend flameLeg = legendOf(crimes, skills, standings, work, fullBook);
+        checkBook(fullBook, flameLeg);
+
+        // Also check the Wire, Roofs, Trade, and Law legend variants at top rung.
+        const LegendTrack tracks[] = {LegendTrack::Wire, LegendTrack::Roofs, LegendTrack::Flame,
+                                      LegendTrack::Trade, LegendTrack::Law};
+        for (const LegendTrack track : tracks) {
+            for (std::int32_t rung = 1; rung <= kLegendRungs; ++rung) {
+                const std::string title(legendTitle(track, rung));
+                std::string line = "THE QUAY CALLS YOU " + title + " NOW";
+                switch (track) {
+                    case LegendTrack::Wire:
+                        line += ", AND KEEPS A HAND ON ITS PURSE WHEN YOU PASS.";
+                        break;
+                    case LegendTrack::Roofs:
+                        line += ". NOBODY SEES YOU COME, AND NOBODY SEES YOU GO.";
+                        break;
+                    case LegendTrack::Flame:
+                        line += ". GABRI SAYS DON'T LET IT GO TO YOUR HEAD. HE SAYS IT TWICE.";
+                        break;
+                    case LegendTrack::Trade:
+                        line += ". HALF THE WARD OWES YOU COIN AND THE OTHER HALF OWES YOU A FAVOUR.";
+                        break;
+                    case LegendTrack::Law:
+                        line += ", AND THE WATCH NODS WHEN YOU PASS. THE GULLET DOESN'T.";
+                        break;
+                }
+                FrontPageState view;
+                view.open = true;
+                view.title = true;
+                view.wrapDetail = true;
+                view.heading = "THE DOCKS";
+                view.subheading = "AFTER THE OUTFALL  5/5";
+                view.detail = {line};
+                view.rows = {"CREDITS"};
+                const FrontPageLayout layout = frontPageLayout(view, 1280, 720);
+                int detailLines = 0;
+                for (const FrontPageLine& drawn : layout.lines) {
+                    if (drawn.kind == FrontPageLine::Kind::Detail) {
+                        ++detailLines;
+                    }
+                }
+                CAPTURE(line);
+                CHECK(detailLines <= 2);
+                CHECK(layout.topHeight <= hudCentreRect(1280, 720).y0);
+            }
+        }
+    }
+
+    // Credits card also fits cleanly above the centre rect.
+    FrontPageState credits;
+    credits.open = true;
+    credits.title = true;
+    credits.wrapDetail = true;
+    credits.heading = "GRANADAD";
+    credits.subheading = "THE DARKSTREETS";
+    credits.detail = creditLines();
+    credits.rows = {"CONTINUE IN THE DISTRICT", "NEW GAME"};
+    const FrontPageLayout creditsLayout = frontPageLayout(credits, 1280, 720);
+    CHECK(creditsLayout.topHeight <= hudCentreRect(1280, 720).y0);
+    CHECK(creditsLayout.bottomY >= hudCentreRect(1280, 720).y1);
+}
+
+TEST_CASE("ending flow: epilogue -> credits -> continue or new game, and SESS v2/v1 saves") {
+    const SessionConfig cfg = makeConfig();
+    Session session(cfg);
+    CHECK_FALSE(session.epilogueSeen());
+
+    // finishOutfallCase closes the case and opens card 0 of the epilogue.
+    session.finishOutfallCase();
+    REQUIRE(session.epilogueOpen());
+    CHECK(session.epilogueCard() == 0);
+    CHECK(session.saveRefusal() == "FINISH THE ENDING FIRST.");
+
+    // Step forward through all 5 cards to Credits.
+    for (int i = 0; i < 4; ++i) {
+        CHECK(session.epilogueCard() == i);
+        session.choosePause();
+    }
+    CHECK(session.epilogueCard() == 4);
+    // ESC backs up one card on Epilogue.
+    session.closeConversation();
+    CHECK(session.epilogueCard() == 3);
+    // Digit 2 (slot 1) is SKIP TO CREDITS.
+    session.chooseVisibleTopic(1);
+    REQUIRE(session.creditsOpen());
+    CHECK(session.pauseRows().size() == 2U);
+    CHECK(session.pauseRows()[0] == "CONTINUE IN THE DISTRICT");
+    CHECK(session.pauseRows()[1] == "NEW GAME");
+
+    // Pick CONTINUE IN THE DISTRICT: returns to district, epilogueSeen == true.
+    session.choosePause();
+    CHECK_FALSE(session.pauseOpen());
+    CHECK(session.epilogueSeen());
+
+    // Calling finishOutfallCase again doesn't re-open the epilogue once seen.
+    session.finishOutfallCase();
+    CHECK_FALSE(session.epilogueOpen());
+
+    // Save (SESS v2) and reload: epilogueSeen_ survives the round trip.
+    std::string why;
+    const std::vector<std::uint8_t> savedV2 = session.encodeSave(1767268800ULL, &why);
+    CAPTURE(why);
+    REQUIRE_FALSE(savedV2.empty());
+    std::unique_ptr<Session> reloaded = Session::loadSave(cfg, savedV2, &why);
+    CAPTURE(why);
+    REQUIRE(reloaded != nullptr);
+    CHECK(reloaded->epilogueSeen());
+    CHECK(reloaded->simHash() == session.simHash());
+
+    // Backward compatibility: rewrite SESS as Phase 14 v1 (version 1, without trailing epilogueSeen).
+    const SaveDecodeResult decoded = decodeSaveFile(savedV2);
+    REQUIRE(decoded.ok());
+    std::vector<SaveSection> v1Sections = decoded.sections;
+    bool patched = false;
+    for (SaveSection& sec : v1Sections) {
+        if (sec.tag == saveTag("SESS")) {
+            REQUIRE(sec.bytes.size() > 4U);
+            REQUIRE(sec.bytes[0] == 'S');
+            REQUIRE(sec.bytes[1] == 'N');
+            REQUIRE(sec.bytes[2] == 2U);
+            sec.bytes[2] = 1U;
+            sec.bytes.pop_back();  // strip trailing epilogueSeen bool
+            patched = true;
+            break;
+        }
+    }
+    REQUIRE(patched);
+    const std::vector<std::uint8_t> savedV1 = encodeSaveFile(decoded.header, v1Sections);
+    std::unique_ptr<Session> fromV1 = Session::loadSave(cfg, savedV1, &why);
+    CAPTURE(why);
+    REQUIRE(fromV1 != nullptr);
+    CHECK_FALSE(fromV1->epilogueSeen());
+
+    // Credits -> NEW GAME sets newGameRequested cleanly.
+    reloaded->openCredits();
+    REQUIRE(reloaded->creditsOpen());
+    reloaded->movePauseCursor(1);
+    reloaded->choosePause();
+    CHECK(reloaded->takeNewGameRequest());
+}

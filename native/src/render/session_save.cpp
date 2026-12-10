@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <exception>
 
+#include "granadad/render/epilogue.hpp"
 #include "granadad/sim/save_bytes.hpp"
 #include "granadad/sim/savefile.hpp"
 
@@ -35,7 +36,20 @@ constexpr std::uint8_t kSectionVersion = 1;
 
 constexpr std::uint8_t kClockVersion = 1;
 constexpr std::uint8_t kBooksVersion = 1;
-constexpr std::uint8_t kSessionVersion = 1;
+/// PHASE 15: v2 appends `epilogueSeen_`. Readers accept v1 (Phase 14 saves)
+/// and v2 alike; anything newer is refused.
+constexpr std::uint8_t kSessionVersion = 2;
+
+[[nodiscard]] bool readSessionHead(Reader& r, std::uint8_t& version) noexcept {
+    const std::uint8_t a = r.u8();
+    const std::uint8_t b = r.u8();
+    const std::uint8_t v = r.u8();
+    if (!r.ok() || a != 'S' || b != 'N' || v < 1U || v > kSessionVersion) {
+        return false;
+    }
+    version = v;
+    return true;
+}
 
 /// What SESS opens with: enough to build the fresh session the rest of the
 /// file decodes onto, read before there is a session to read it into.
@@ -141,6 +155,9 @@ std::string Session::saveRefusal() const {
     if (titleOpen()) {
         return "NOTHING TO SAVE YET.";
     }
+    if (epilogueOpen() || creditsOpen()) {
+        return "FINISH THE ENDING FIRST.";
+    }
     if (!tavern_->canSave()) {
         // The room's own word on it -- today the same conversation the first
         // clause caught, said again in case the two ever drift.
@@ -204,6 +221,9 @@ void Session::encodeSessionSection(std::vector<std::uint8_t>& out) const {
     // back because they loaded.
     putI32(out, quickSlot_);
     putI32(out, wheelHintShows_);
+    // PHASE 15 (v2): whether the player already watched the ending epilogue
+    // and chose to continue in the district.
+    putBool(out, epilogueSeen_);
 }
 
 std::vector<std::uint8_t> Session::encodeSave(std::uint64_t realTimeSeconds,
@@ -276,7 +296,8 @@ std::vector<std::uint8_t> Session::encodeSave(std::uint64_t realTimeSeconds,
 
 bool Session::decodeSessionSection(std::span<const std::uint8_t> in) {
     Reader r(in);
-    if (!r.head('S', 'N', kSessionVersion)) {
+    std::uint8_t version = 0;
+    if (!readSessionHead(r, version)) {
         return false;
     }
     const SavedBoot boot = readBoot(r);
@@ -313,6 +334,7 @@ bool Session::decodeSessionSection(std::span<const std::uint8_t> in) {
     const std::int32_t followedLead = r.i32();
     const std::int32_t quickSlot = r.i32();
     const std::int32_t wheelHints = r.i32();
+    const bool epilogueSeen = version >= 2U ? r.boolean() : false;
     if (!r.done()) {
         return false;
     }
@@ -351,6 +373,7 @@ bool Session::decodeSessionSection(std::span<const std::uint8_t> in) {
     followedLead_.lead = followedLead;
     quickSlot_ = quickSlot;
     wheelHintShows_ = std::min(wheelHints, kWheelHintShows);
+    epilogueSeen_ = epilogueSeen;
     return true;
 }
 
@@ -390,7 +413,8 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
     SavedBoot boot;
     {
         Reader peek(sess->bytes);
-        if (!peek.head('S', 'N', kSessionVersion)) {
+        std::uint8_t sessVersion = 0;
+        if (!readSessionHead(peek, sessVersion)) {
             return refuse("SAVE IS MALFORMED");
         }
         boot = readBoot(peek);
@@ -636,7 +660,8 @@ std::uint64_t Session::saveBranchOf(std::span<const std::uint8_t> bytes) {
         return 0;
     }
     Reader r(sess->bytes);
-    if (!r.head('S', 'N', kSessionVersion)) {
+    std::uint8_t sessVersion = 0;
+    if (!readSessionHead(r, sessVersion)) {
         return 0;
     }
     (void)readBoot(r);
@@ -785,6 +810,9 @@ bool Session::slotRowLive(int row) const {
     }
     if (pauseMode_ == PauseMode::SaveList) {
         return true;
+    }
+    if (pauseMode_ == PauseMode::Epilogue || pauseMode_ == PauseMode::Credits) {
+        return row >= 0 && row < static_cast<int>(pauseRows().size());
     }
     const std::vector<int> slots = slotListSlots();
     if (row < 0 || row >= static_cast<int>(slots.size())) {
@@ -936,6 +964,23 @@ void Session::backOutOfSavePage() {
         quitArmed_ = false;
         return;
     }
+    if (pauseMode_ == PauseMode::Epilogue) {
+        if (epilogueCard_ > 0) {
+            --epilogueCard_;
+            pauseCursor_ = 0;
+        }
+        return;
+    }
+    if (pauseMode_ == PauseMode::Credits) {
+        // ESC from credits returns the player cleanly to the district.
+        epilogueSeen_ = true;
+        pauseOpen_ = false;
+        pauseMode_ = PauseMode::Menu;
+        pauseCursor_ = 0;
+        quitArmed_ = false;
+        syncPanelAnim();
+        return;
+    }
     if (slotArmed_ >= 0) {
         slotArmed_ = -1;
         return;
@@ -1067,6 +1112,35 @@ FrontPageState Session::frontPageView() const {
         return view;
     }
 
+    if (pauseMode_ == PauseMode::Epilogue) {
+        view.title = true;
+        view.wrapDetail = true;
+        view.heading = "THE DOCKS";
+        const int total = std::max(1, static_cast<int>(epilogueLines_.size()));
+        const int at = std::clamp(epilogueCard_, 0, total - 1);
+        view.subheading = "AFTER THE OUTFALL  " + std::to_string(at + 1) + "/" +
+                          std::to_string(total);
+        if (!epilogueLines_.empty()) {
+            view.detail.push_back(epilogueLines_[static_cast<std::size_t>(at)]);
+        }
+        view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "PICK"}};
+        if (at > 0) {
+            view.keys.push_back(FrontPageKey{back, "BACK"});
+        }
+        return view;
+    }
+
+    if (pauseMode_ == PauseMode::Credits) {
+        view.title = true;
+        view.wrapDetail = true;
+        view.heading = "GRANADAD";
+        view.subheading = "THE DARKSTREETS";
+        view.detail = creditLines();
+        view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "PICK"},
+                     FrontPageKey{back, "CONTINUE"}};
+        return view;
+    }
+
     const bool saving = pauseMode_ == PauseMode::SaveList;
     view.heading = saving ? "SAVE" : "LOAD";
     view.subheading = saving ? "PICK A SLOT" : "PICK A SAVE";
@@ -1106,6 +1180,80 @@ FrontPageState Session::frontPageView() const {
     view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, saving ? "SAVE" : "LOAD"},
                  FrontPageKey{back, "BACK"}};
     return view;
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15 (Lane A): ending -- epilogue, credits, continue / new game
+// ---------------------------------------------------------------------------
+
+void Session::openEpilogue() {
+    dismissOverlays();
+    epilogueLines_ = epilogueLines(casebook_, legend());
+    epilogueCard_ = 0;
+    pauseOpen_ = true;
+    pauseMode_ = PauseMode::Epilogue;
+    listOpener_ = PauseMode::Epilogue;
+    slotArmed_ = -1;
+    quitArmed_ = false;
+    pauseNote_.clear();
+    pauseCursor_ = 0;
+    firstRun_ = false;
+    syncPanelAnim();
+}
+
+void Session::openCredits() {
+    dismissOverlays();
+    pauseOpen_ = true;
+    pauseMode_ = PauseMode::Credits;
+    listOpener_ = PauseMode::Credits;
+    slotArmed_ = -1;
+    quitArmed_ = false;
+    pauseNote_.clear();
+    pauseCursor_ = 0;
+    firstRun_ = false;
+    syncPanelAnim();
+}
+
+void Session::finishOutfallCase() {
+    casebook_.markClosed();
+    if (!epilogueSeen_) {
+        openEpilogue();
+    }
+}
+
+std::vector<std::string> Session::epilogueRows() const {
+    const int total = static_cast<int>(epilogueLines_.size());
+    if (epilogueCard_ + 1 < total) {
+        return {"NEXT", "SKIP TO CREDITS"};
+    }
+    return {"CREDITS"};
+}
+
+std::vector<std::string> Session::creditsRows() const {
+    return {"CONTINUE IN THE DISTRICT", "NEW GAME"};
+}
+
+void Session::chooseEpilogue() {
+    const int total = static_cast<int>(epilogueLines_.size());
+    if (pauseCursor_ == 0 && epilogueCard_ + 1 < total) {
+        ++epilogueCard_;
+        pauseCursor_ = 0;
+        return;
+    }
+    openCredits();
+}
+
+void Session::chooseCredits() {
+    epilogueSeen_ = true;
+    if (pauseCursor_ == 1) {
+        newGameRequested_ = true;
+        return;
+    }
+    pauseOpen_ = false;
+    pauseMode_ = PauseMode::Menu;
+    pauseCursor_ = 0;
+    quitArmed_ = false;
+    syncPanelAnim();
 }
 
 }  // namespace granadad::render

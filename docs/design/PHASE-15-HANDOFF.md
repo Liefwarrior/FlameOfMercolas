@@ -121,7 +121,7 @@ group, so the lanes don't collide.
 | Lane | Scope | Status |
 |---|---|---|
 | **B -- settings** | MASTER, EFFECTS and MUSIC volume plus DAY LENGTH on the options page, persisted in `granadad-controls.cfg`; door open/close sounds on the interior threshold; `tests/test_settings.cpp`; an `--options` capture | DONE, 7115429a. The four rows are on the pause settings page (`--pause=settings` captures it; there's no `--options` flag). Day length is per machine, in the cfg as `day_minutes`, and SESS is untouched. 13 cases in test_settings. Write-ups for difficulty and a second inn are in the Log below |
-| **A -- ending** (the dungeon map is a later lane, D) | The epilogue page and credits, continue or new game, and the won/epilogue-seen state in the save; the nine-room dungeon from DUNGEON-DRAFT.md (two levels, map baked through the Java importer, the agent fight and escape, Merle's floor); the casebook rewrite; the first Reman artifact and its carrier | IN PROGRESS (started 2026-12-09 23:30). Scope: the epilogue, the credits, continue or new game, and the casebook rewrite. It leaves a seam for the dungeon. |
+| **A -- ending** (the dungeon map is a later lane, D) | The epilogue page and credits, continue or new game, and the won/epilogue-seen state in the save; the casebook rewrite; seam for the dungeon | DONE. `PauseMode::Epilogue` & `::Credits`, `epilogue.hpp`, `SESS` v2 (with v1 Phase 14 backward compat), `finishOutfallCase()`, `--epilogue`/`--credits`, `casebook.json` rewrite (`IT WAS CUT.` + `the-outfall` reopening `dungeon_seam_outfall`), `test_epilogue.cpp` + `test_hud_diet.cpp` centre pins. |
 | **R -- ring + core act-as** | The ring of illusion; a Persona on the player; the Watch, witnesses, crime and deference read the presented identity; the pierce and out-of-character breaks; a guise capture flag | IN PROGRESS (started 2026-12-09 23:30) |
 | **D -- the dungeon** | The nine rooms from DUNGEON-DRAFT.md, baked through the Java importer; the Thin Fellow fight and escape; Merle's floor fight, with Merle dropping the ring | NOT STARTED. Waits for A and R |
 | **C -- playthrough + docs** | `--playthrough` (scripted/playthrough.cpp) through every beat with a reload mid-run; the band-18 walking test (`branns-grayledger` at 60,103,18 and `tarry-jek` at 164,50,18, which need a z-aware walk); README and PLAY.md key tables and the honest PLAY.md account; frames under `docs/frames/phase15-*` | NOT STARTED. Runs after A, since the playthrough ends in A's ending |
@@ -193,6 +193,7 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-10 00:32 local: **Lane A landed (Gemini took baton after 55m quiet).** Epilogue cards (`epilogue.hpp`), credits, continue/new-game flow, `SESS` v2/v1 save compat, `finishOutfallCase()` seam, `drowned-hold` reopening `the-outfall` -> `dungeon_seam_outfall`, `--epilogue`/`--credits`, `test_epilogue.cpp` + `test_hud_diet.cpp` pins (`78/78` + `39/39` targeted Linux tests green, dialogue linter clean). Moving on to Lane R (`persona.hpp/.cpp` already drafted in working tree).
 - 2026-12-09 23:45 local: **Lane B landed as 7115429a.**
   - **Difficulty** needs a hashed integer in SessionConfig that combat and Watch detection
     read, saved in SESS, plus the owner's call on what it scales. Not built.

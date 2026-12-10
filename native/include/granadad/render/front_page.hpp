@@ -45,6 +45,10 @@ struct FrontPageState {
     /// What the row under the cursor holds, a line each. Dropped from the end
     /// first when the band runs out of room.
     std::vector<std::string> detail;
+    /// PHASE 15. Break each detail line at its words to the band's width
+    /// rather than cutting it -- the epilogue's lines are sentences, not
+    /// readouts. Off on every other face.
+    bool wrapDetail = false;
     /// A refusal or an answer ("CAN'T SAVE IN CUSTODY.", "SAVED -- SLOT 2.").
     /// Drawn in the alert ink, and it outranks the detail for room.
     std::string note;

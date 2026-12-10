@@ -1223,8 +1223,9 @@ CasebookPageState Session::casebookPageState() const {
         // for having been TOLD the lead exists, which turns an investigation
         // into a reading exercise. Nothing on this page calls look().
         if (what != sim::LeadState::Open) {
-            row.found = lead.found;
-            row.detail = lead.detail;
+            // PHASE 15: a turned-around dead end prints what it says now.
+            row.found = book.foundText(index);
+            row.detail = book.detailText(index);
             for (const std::string& id : lead.opens) {
                 const std::int32_t opened = raws.indexOf(id);
                 if (opened < 0) {

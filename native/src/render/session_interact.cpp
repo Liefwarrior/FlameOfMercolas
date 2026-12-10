@@ -176,7 +176,9 @@ void Session::examine() {
     // -- walking across the district to learn that the sea is the wrong
     // question is work, and a game that let that read the same as a blank tile
     // would be a game telling you not to look.
-    const bool cold = saw.found && saw.opened == 0;
+    // PHASE 15: a dead end that turned around (saw.seam) points somewhere
+    // now, so it doesn't say COLD on the second read.
+    const bool cold = saw.found && saw.opened == 0 && !saw.seam;
     say(cold ? saw.line + "  (COLD)" : saw.line);
     // THE CASEBOOK PASS: THE MOMENT LEADS OPEN, ANNOUNCED.
     //

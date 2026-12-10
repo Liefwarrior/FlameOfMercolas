@@ -1659,6 +1659,12 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             landed = saved && session.skillToastLabel() == "AUTOSAVED" &&
                      std::filesystem::is_regular_file(
                          saveSlotPath(captureSaveDir, kAutosaveSlot));
+        } else if (config.savePage == "epilogue") {
+            session.openEpilogue();
+            landed = session.epilogueOpen();
+        } else if (config.savePage == "credits") {
+            session.openCredits();
+            landed = session.creditsOpen();
         } else if (config.savePage == "refused") {
             // pause -> SAVE, over the hearing: refused, and the card says why.
             pauseFresh();

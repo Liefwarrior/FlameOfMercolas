@@ -504,7 +504,7 @@ JournalIndex buildJournalIndex(const LearnedTopics& learned, const JournalLog& l
             entry.leadIndex = index;
             entry.leadText = book->state(index) == LeadState::Open
                                  ? lead.place + ". " + lead.what + "."
-                                 : lead.found + " " + lead.detail;
+                                 : book->foundText(index) + " " + book->detailText(index);
             all.push_back(std::move(entry));
         }
     }

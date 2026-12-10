@@ -934,6 +934,16 @@ TEST_CASE("phase 14: the front pages -- menu, title, SAVE, LOAD and their questi
         session.closeConversation();
         REQUIRE(session.titleOpen());
     }
+    // PHASE 15 (Lane A): epilogue and credits front pages keep the centre clear too.
+    for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
+        session.noteInputDevice(dev);
+        session.openEpilogue();
+        REQUIRE(session.epilogueOpen());
+        views.emplace_back("epilogue", session.frontPageView());
+        session.openCredits();
+        REQUIRE(session.creditsOpen());
+        views.emplace_back("credits", session.frontPageView());
+    }
     std::filesystem::remove_all(dir);
 
     for (const auto& [w, h] : {std::pair{640, 360}, std::pair{1280, 720}, std::pair{1920, 1080}}) {

@@ -80,6 +80,36 @@ constexpr Rgb kAlertInk{0.90F, 0.62F, 0.30F};
     return rowPitch(metric);
 }
 
+/// PHASE 15. Words onto lines no wider than `pixels`, greedy. A word too
+/// long for a line on its own gets a line of its own and is cut later, like
+/// any other line.
+[[nodiscard]] std::vector<std::string> wrapToWidth(const std::string& text, int pixels,
+                                                   int scale) {
+    std::vector<std::string> out;
+    std::string line;
+    std::size_t at = 0;
+    while (at < text.size()) {
+        const std::size_t space = text.find(' ', at);
+        const std::size_t end = space == std::string::npos ? text.size() : space;
+        const std::string word = text.substr(at, end - at);
+        at = end + 1;
+        if (word.empty()) {
+            continue;
+        }
+        const std::string joined = line.empty() ? word : line + " " + word;
+        if (!line.empty() && textWidth(joined, scale) > pixels) {
+            out.push_back(line);
+            line = word;
+        } else {
+            line = joined;
+        }
+    }
+    if (!line.empty() || out.empty()) {
+        out.push_back(line);
+    }
+    return out;
+}
+
 }  // namespace
 
 std::string frontPageKeysText(const std::vector<FrontPageKey>& keys) {
@@ -140,11 +170,17 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
         keysOnHeading = left + 3 * cellW + textWidth(keysText, m) <= textRoom;
     }
     for (const std::string& text : state.detail) {
-        FrontPageLine line;
-        line.kind = FrontPageLine::Kind::Detail;
-        line.text = text;
-        line.scale = m;
-        lines.push_back(line);
+        // PHASE 15: a sentence breaks at its words; anything else is cut
+        // below, the way it always was.
+        const std::vector<std::string> parts =
+            state.wrapDetail ? wrapToWidth(text, textRoom, m) : std::vector<std::string>{text};
+        for (const std::string& part : parts) {
+            FrontPageLine line;
+            line.kind = FrontPageLine::Kind::Detail;
+            line.text = part;
+            line.scale = m;
+            lines.push_back(line);
+        }
     }
     if (!state.note.empty()) {
         FrontPageLine line;

@@ -1531,6 +1531,9 @@ public:
         Title = 1,
         SaveList = 2,
         LoadList = 3,
+        // PHASE 15 (Lane A): ending pages riding the front-page surface.
+        Epilogue = 4,
+        Credits = 5,
     };
     [[nodiscard]] PauseMode pauseMode() const noexcept { return pauseMode_; }
     /// The title page up over the world. What a plain interactive start
@@ -1572,6 +1575,23 @@ public:
     /// A load that refused, said where the player asked for it: on the
     /// title's note row when the title is up, on the alert row otherwise.
     void noteLoadRefused(std::string problem);
+
+    // --- PHASE 15 (Lane A): ending (epilogue, credits, continue / new game) ---
+    /// Opens the epilogue cards derived from the current casebook and legend.
+    void openEpilogue();
+    /// Opens the credits card (CONTINUE IN THE DISTRICT or NEW GAME).
+    void openCredits();
+    /// Seam for Lane D (dungeon close): marks the outfall case closed and
+    /// opens the epilogue once when it hasn't been seen yet.
+    void finishOutfallCase();
+    [[nodiscard]] bool epilogueOpen() const noexcept {
+        return pauseOpen_ && pauseMode_ == PauseMode::Epilogue;
+    }
+    [[nodiscard]] bool creditsOpen() const noexcept {
+        return pauseOpen_ && pauseMode_ == PauseMode::Credits;
+    }
+    [[nodiscard]] bool epilogueSeen() const noexcept { return epilogueSeen_; }
+    [[nodiscard]] int epilogueCard() const noexcept { return epilogueCard_; }
 
     // --- the character sheet ---------------------------------------------------
     //
@@ -3385,6 +3405,14 @@ private:
     void chooseSlotRow();
     void moveSavePageCursor(int delta);
     void backOutOfSavePage();
+    // --- PHASE 15 (Lane A): ending internals (session_save.cpp) ---
+    bool epilogueSeen_ = false;
+    int epilogueCard_ = 0;
+    std::vector<std::string> epilogueLines_;
+    [[nodiscard]] std::vector<std::string> epilogueRows() const;
+    [[nodiscard]] std::vector<std::string> creditsRows() const;
+    void chooseEpilogue();
+    void chooseCredits();
     /// The constructor's frame-one snaps, shared with a load: every eased
     /// row put straight onto its target, every last-seen edge re-read off
     /// the state that is there now, so nothing that was already true when

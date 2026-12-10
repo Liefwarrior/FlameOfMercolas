@@ -634,7 +634,8 @@ DialogueViewState Session::journalPanelView() const {
         const sim::Lead& lead = raws.leads()[static_cast<std::size_t>(leadIndex)];
         const sim::LeadState what = book.state(leadIndex);
         view.line = what == sim::LeadState::Open ? lead.place + ". " + lead.what + "."
-                                                  : lead.found + " " + lead.detail;
+                                                  : book.foundText(leadIndex) + " " +
+                                                        book.detailText(leadIndex);
         // TASK #82. THE DATELINE, AND THE CROSS-REFERENCE -- what a
         // detective's log keeps that a bare topic list does not: when
         // this went in the book, what told you to come here, and (once

@@ -878,6 +878,9 @@ void print_usage() {
         "                       the hashes matched. Captures save into a temp\n"
         "                       folder (or --save-dir) with a fixed date stamp\n"
         "  --autosave-toast     trigger an autosave and shoot the AUTOSAVED toast\n"
+        // PHASE 15 (Lane A): ending captures.
+        "  --epilogue           capture the ending epilogue card\n"
+        "  --credits            capture the ending credits card\n"
         "  --pause[=WHERE]      open the pause menu before the shutter goes.\n"
         "                       WHERE is menu (freshly opened), controls\n"
         "                       (CONTROLS chosen, so the keys page is what\n"
@@ -1450,6 +1453,13 @@ void print_usage() {
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--autosave-toast") == 0) {
             options.smoke.savePage = "autosave-toast";
+            options.wantsSmoke = true;
+        // PHASE 15 (Lane A): ending captures.
+        } else if (std::strcmp(arg, "--epilogue") == 0) {
+            options.smoke.savePage = "epilogue";
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--credits") == 0) {
+            options.smoke.savePage = "credits";
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.smoke.pause = true;
@@ -2121,8 +2131,8 @@ void print_usage() {
         // back a half-pressed QUIT there) and the screenshot. The Menu, Map
         // and Wait keys would put the title down over a world that isn't a
         // game yet.
-        if (session.titleOpen() && action != render::Action::Pause &&
-            action != render::Action::Screenshot) {
+        if ((session.titleOpen() || session.epilogueOpen() || session.creditsOpen()) &&
+            action != render::Action::Pause && action != render::Action::Screenshot) {
             return true;
         }
         // ESCAPE FALLS THROUGH ON PURPOSE, same as the options page below: the

@@ -269,20 +269,19 @@ TEST_CASE("the trail is walked end to end, and the dead ends cost a walk and pay
     // Bounded by the lead count, so a trail with a cycle in it fails rather
     // than hanging the suite.
     std::int32_t rounds = 0;
-    while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size())) {
+    // PHASE 15: a dead end that reopens once `drowned-hold` is read (`the-outfall`)
+    // takes one extra look to turn Followed and open its seam.
+    while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size()) + 2) {
         const std::int32_t at = notes.nextOpen();
         const Lead& lead = leads[static_cast<std::size_t>(at)];
+        const bool wasDeadEnd = notes.deadEndNow(at);
+        const std::string expectedLine = notes.foundText(at);
         const LookResult saw = notes.look(lead.site.x, lead.site.y, lead.site.band);
         INFO("looking at " << lead.id);
         CHECK(saw.found);
         CHECK(saw.lead == at);
-        CHECK(saw.line == lead.found);
-        // A DEAD END OPENS NOTHING. The converse is deliberately not asserted,
-        // and that is the trail's shape rather than a weaker claim: the trail
-        // CONVERGES -- four separate leads all end up pointing at the Drowned
-        // Hold, which is what corroboration is -- so the second of those to be
-        // read opens no NEW entry and is still not a dead end.
-        if (lead.deadEnd) {
+        CHECK(saw.line == expectedLine);
+        if (wasDeadEnd) {
             CHECK(saw.opened == 0);
         }
         ++rounds;
@@ -292,7 +291,10 @@ TEST_CASE("the trail is walked end to end, and the dead ends cost a walk and pay
     // EVERY LEAD READ, and the case closed.
     CHECK(notes.readCount() == static_cast<std::int32_t>(leads.size()));
     CHECK(notes.closed());
+    // PHASE 15: `the-outfall` turns Followed once `drowned-hold` reopens it,
+    // leaving the remaining cold dead end(s) plus the closing lead.
     CHECK(notes.coldCount() >= 2);
+    CHECK(notes.seamOpen("dungeon_seam_outfall"));
     // The ward is frightened by the end of it, and the label says so.
     CHECK(notes.dread() >= raws().dreadBands().back().at);
     CHECK(raws().dreadLabel(notes.dread()) == raws().dreadBands().back().label);
@@ -314,13 +316,15 @@ TEST_CASE("a dead end goes in the book struck through, and a followed lead does 
     const std::vector<Lead>& leads = raws().leads();
 
     std::int32_t rounds = 0;
-    while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size())) {
+    while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size()) + 2) {
         const std::int32_t at = notes.nextOpen();
         const Lead& lead = leads[static_cast<std::size_t>(at)];
+        const bool turned = notes.reopened(at);
         (void)notes.look(lead.site.x, lead.site.y, lead.site.band);
         CHECK(notes.state(at) ==
-              (lead.deadEnd ? LeadState::Cold
-                            : (lead.opens.empty() ? LeadState::Cold : LeadState::Followed)));
+              (notes.deadEndNow(at)
+                   ? LeadState::Cold
+                   : ((lead.opens.empty() && !turned) ? LeadState::Cold : LeadState::Followed)));
         ++rounds;
     }
     // The closing lead opens nothing, so it too reads Cold -- which is correct
