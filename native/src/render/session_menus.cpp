@@ -4,6 +4,8 @@
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
+// PHASE 15: the volume rows' curve and bus table.
+#include "granadad/audio/volume.hpp"
 
 namespace granadad::render {
 
@@ -339,7 +341,19 @@ std::vector<std::string> Session::optionRows() const {
     rows.push_back(std::string("INVERT Y  ") + (controls_.mouse.invertY ? "ON" : "OFF"));
     rows.push_back("VIEW ANGLE  " + std::to_string(controls_.fovDegrees));
     rows.push_back("PAD DEADZONE " + std::to_string(controls_.pad.deadzonePercent));
-    static_assert(Session::kSliderRows == 4, "the slider rows and adjustOption must agree");
+    // PHASE 15: THE SOUND AND THE DAY. Short on purpose -- the card is
+    // measured to its widest row, and none of these is wider than
+    // SENSITIVITY's, so the frame doesn't grow into the middle of the screen.
+    // MUSIC at 0 says OFF, because that's what it is (the director is parked,
+    // not just turned down).
+    rows.push_back("VOLUME  " + std::to_string(controls_.volumeMaster));
+    rows.push_back("EFFECTS  " + std::to_string(controls_.volumeEffects));
+    rows.push_back(controls_.volumeMusic == 0 ? std::string("MUSIC  OFF")
+                                              : "MUSIC  " + std::to_string(controls_.volumeMusic));
+    rows.push_back("DAY  " + std::string(dayLengthLabel(controls_.dayMinutes)));
+    static_assert(Session::kSliderRows == 8, "the slider rows and adjustOption must agree");
+    static_assert(Session::kDayLengthRow == Session::kSliderRows - 1,
+                  "the DAY row is the last slider; the bindings start right after it");
     for (std::size_t i = 0; i < kActionCount; ++i) {
         std::string row(actionLabel(static_cast<Action>(i)));
         row += "  ";
@@ -434,6 +448,21 @@ void Session::adjustOption(int delta) {
         case 3:
             controls_.pad.deadzonePercent += delta;
             break;
+        // PHASE 15: the sound rows clamp at 0 and 10 like every slider here;
+        // the DAY row wraps, because it's a list of six choices and ENTER on
+        // it should always land on the next one.
+        case kVolumeRow:
+            controls_.volumeMaster += delta;
+            break;
+        case kEffectsRow:
+            controls_.volumeEffects += delta;
+            break;
+        case kMusicRow:
+            controls_.volumeMusic += delta;
+            break;
+        case kDayLengthRow:
+            controls_.dayMinutes = stepDayLength(controls_.dayMinutes, delta);
+            break;
         default:
             // A BINDING ROW IS NOT A SLIDER. Nudging left on one is a player
             // looking for a value that is not there, and doing nothing is the
@@ -441,6 +470,47 @@ void Session::adjustOption(int delta) {
             return;
     }
     controls_.sanitise();
+    // PHASE 15: and they take effect on the spot -- you hear the step you
+    // just pressed, and the sun starts moving at the new pace this second.
+    if (optionCursor_ >= kVolumeRow && optionCursor_ <= kMusicRow) {
+        applySoundSettings();
+    } else if (optionCursor_ == kDayLengthRow) {
+        setClockScale(dayLengthScale(controls_.dayMinutes));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15 -- the sound and the clock, applied
+// ---------------------------------------------------------------------------
+
+void Session::setClockScale(int scale) noexcept {
+    config_.clockScale = std::clamp(scale, 1, 3600);
+}
+
+void Session::applySoundSettings() {
+    if (audio_ == nullptr) {
+        return;
+    }
+    static_assert(audio::kVolumeSteps == kMaxVolumeStep, "the rows and the mixer count the same steps");
+    for (std::size_t i = 0; i < audio::kBusCount; ++i) {
+        const auto bus = static_cast<audio::Bus>(i);
+        audio_->setBusGain(bus, audio::settingsBusGain(bus, controls_.volumeMaster,
+                                                       controls_.volumeEffects,
+                                                       controls_.volumeMusic));
+    }
+    // MUSIC 0 IS OFF, not just quiet: the director stops loading tracks too.
+    // It only wakes back up if the slider is what put it down -- music the
+    // command line turned off (--music-off) stays off whatever the row says.
+    audio::MusicDirector& music = audio_->music();
+    if (controls_.volumeMusic == 0) {
+        if (music.enabled()) {
+            music.setEnabled(false);
+            musicParkedBySlider_ = true;
+        }
+    } else if (musicParkedBySlider_) {
+        music.setEnabled(true);
+        musicParkedBySlider_ = false;
+    }
 }
 
 void Session::chooseOption() {

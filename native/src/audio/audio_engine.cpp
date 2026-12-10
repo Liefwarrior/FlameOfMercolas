@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "granadad/audio/volume.hpp"
+
 namespace granadad::audio {
 
 namespace {
@@ -203,8 +205,9 @@ AudioEngine::AudioEngine(SoundBank bank, std::unique_ptr<Backend> backend,
     // THE LOT PASS: the Malbers impacts are hot masters (several peak above
     // 0 dBFS before their per-row trim), so the Combat bus rests a little
     // below unity. A settings slider moves it later; this is the resting
-    // point, not a ceiling.
-    mixer_.setBusGain(Bus::Combat, 0.85F);
+    // point, not a ceiling. (Phase 15: the EFFECTS row is that slider, and
+    // it scales this same constant -- see volume.hpp.)
+    mixer_.setBusGain(Bus::Combat, kCombatRestGain);
     deviceOpen_ = backend_ ? backend_->start(mixer_) : false;
 }
 

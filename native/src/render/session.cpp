@@ -288,6 +288,12 @@ void Session::setAudio(audio::AudioEngine* engine) {
     // client re-pushes both every frame; this is the value the first frame
     // has before it does.
     audio_->setWind(weather().windGain());
+    // PHASE 15: the volume rows onto the buses, and the door's baseline --
+    // which side of the Gull we're on as the ears arrive, so attaching them
+    // indoors (a load, the title's backdrop) isn't heard as walking in.
+    applySoundSettings();
+    doorWasInside_ = tavern_->playerInside();
+    doorCloseSteps_ = 0;
 }
 
 Weather Session::weather() const noexcept {
@@ -321,6 +327,12 @@ void Session::setControls(const ControlSettings& settings) {
     // The camera reads the field of view every frame off controls_, so a
     // settings file with an FOV in it is applied by the act of loading it and
     // there is no second copy to forget to update.
+    // PHASE 15: the volume rows ride the same file, and the engine (when
+    // there is one yet) hears them now. The DAY row does NOT apply here --
+    // every capture and test loads a controls file through this door, and a
+    // file's day length must never move their clocks; the client seeds it
+    // with setClockScale for a plain run only.
+    applySoundSettings();
 }
 
 std::uint64_t Session::simHash() const {

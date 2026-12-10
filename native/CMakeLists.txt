@@ -1130,6 +1130,12 @@ if(GRANADAD_BUILD_TESTS)
         # the spot and still equal after both run on; the refusals; the slot
         # folder; the title and the SAVE / LOAD lists and their questions.
         tests/test_save_session.cpp
+        # PHASE 15 -- THE SETTINGS ROWS AND THE DOOR. VOLUME, EFFECTS, MUSIC
+        # and DAY through the controls file and back, the clamps, the row
+        # indices with the bindings after the new sliders, the step-to-bus
+        # table, the day length as a clock scale (only a non-default one moves
+        # the hash), and the Gull's door heard on a headless engine.
+        tests/test_settings.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

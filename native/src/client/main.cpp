@@ -4915,6 +4915,18 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     }
     controls.sanitise();
     session.setControls(controls);
+    // ---- PHASE 15: THE DAY LENGTH, OFF THE CONTROLS FILE ------------------
+    // The OPTIONS page's DAY row is per machine, like the volumes (those
+    // reach the engine when setAudio attaches it, below), so a new game, a
+    // loaded save and the title's backdrop all run at the pace this machine
+    // picked.
+    // A plain run only: the demo, the case watch and the pad drives are
+    // committed lines and keep their own clocks. And --clock= wins when it's
+    // given (anything but its default 1, which is real time anyway).
+    if (savesAllowed && options.smoke.session.clockScale == 1) {
+        session.setClockScale(render::dayLengthScale(controls.dayMinutes));
+    }
+    // ---- end PHASE 15 -------------------------------------------------------
     // PHASE 14: THE SAVE FOLDER AND THE WALL CLOCK, a plain interactive
     // run's only -- the demo, the case watch and a scripted pad drive never
     // write a save. Then the title, if this window is it.

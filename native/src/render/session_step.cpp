@@ -739,6 +739,24 @@ void Session::step(const sim::MoveInput& input) {
                                     ? audio::MusicZone::Interior
                                     : audio::MusicZone::Docks);
         audio_->music().step(tavern_->playerInBrawl());
+        // PHASE 15: THE GULL'S DOOR. The doorway is an open gap in the map,
+        // but crossing it is the one inside/outside edge the sim knows
+        // (playerInside(), the same signal the bed and the music just read),
+        // so the door is heard rather than built: it opens as you cross,
+        // either way, and swings shut behind you kDoorSwingSteps later.
+        // Back through while it's still open and it just stays open a bit
+        // longer -- no second creak. Audio-side state only; the sim never
+        // reads it and nothing here is hashed.
+        const bool insideNow = tavern_->playerInside();
+        if (insideNow != doorWasInside_) {
+            if (doorCloseSteps_ == 0) {
+                audio_->playOneShot(audio::SoundId::DoorOpen);
+            }
+            doorCloseSteps_ = kDoorSwingSteps;
+        } else if (doorCloseSteps_ > 0 && --doorCloseSteps_ == 0) {
+            audio_->playOneShot(audio::SoundId::DoorClose);
+        }
+        doorWasInside_ = insideNow;
     }
     // NOW the string can go. messageSteps_ reaching zero is what stopped
     // WANTING the alert on screen -- see the note above and syncPanelAnim's

@@ -624,6 +624,57 @@ inline constexpr std::int32_t kAnalogueSprintPercent = 92;
                                  std::int32_t steps) noexcept;
 
 // ---------------------------------------------------------------------------
+// PHASE 15 -- the sound and the clock
+// ---------------------------------------------------------------------------
+//
+// Three volume steps and a day length, on the OPTIONS page under the four
+// sliders the controls always had. All four live in the controls file, which
+// is to say they belong to the MACHINE, not the run: a save never carries
+// them, and loading somebody else's save doesn't change how loud your game is
+// or how long your day is.
+//
+// The volumes are audio-side only -- the mixer's bus gains, see
+// granadad/audio/volume.hpp for the curve and which bus is which. The day
+// length is NOT: it's SessionConfig::clockScale, how many engine ticks a
+// simulated second spends, so anything but REAL TIME moves the hashed world
+// (the same way --clock= always has). Real time is the default and at the
+// default nothing moves.
+
+/// Every volume runs 0..10. Zero is off, ten is the mix as authored.
+inline constexpr std::int32_t kMaxVolumeStep = 10;
+
+/// One named day length: how many real minutes a whole day takes, and the
+/// word the OPTIONS row prints for it. Longest first; RIGHT walks down the
+/// list to shorter days.
+struct DayLengthPreset {
+    std::int32_t minutes;
+    std::string_view label;
+};
+
+/// Real time is the first row and the default -- the game has always run a
+/// 24-hour day in 24 real hours (clockScale 1). Every preset divides 1440
+/// exactly, so the clock scale is a whole number of ticks.
+inline constexpr DayLengthPreset kDayLengths[] = {
+    {1440, "REAL TIME"}, {720, "12 HOURS"}, {360, "6 HOURS"},
+    {120, "2 HOURS"},    {60, "1 HOUR"},    {30, "30 MINUTES"},
+};
+inline constexpr std::int32_t kDayLengthCount =
+    static_cast<std::int32_t>(sizeof(kDayLengths) / sizeof(kDayLengths[0]));
+inline constexpr std::int32_t kRealTimeDayMinutes = 1440;
+
+/// Which preset a minutes value is: an exact match, or the nearest for a
+/// hand-edited file (ties go to the longer day). Zero or less is garbage and
+/// reads as real time.
+[[nodiscard]] std::int32_t dayLengthIndex(std::int32_t minutes) noexcept;
+/// The clock scale a day length runs at: 1440 / minutes, 1 for real time.
+[[nodiscard]] std::int32_t dayLengthScale(std::int32_t minutes) noexcept;
+/// The row word -- "REAL TIME", "2 HOURS".
+[[nodiscard]] std::string_view dayLengthLabel(std::int32_t minutes) noexcept;
+/// One step along the presets, WRAPPING -- it's a picker, not a slider, so
+/// ENTER on it always lands somewhere new.
+[[nodiscard]] std::int32_t stepDayLength(std::int32_t minutes, std::int32_t delta) noexcept;
+
+// ---------------------------------------------------------------------------
 // the whole of it, on disk
 // ---------------------------------------------------------------------------
 
@@ -638,6 +689,14 @@ struct ControlSettings {
     PadSettings pad{};
     /// Horizontal field of view, degrees.
     std::int32_t fovDegrees = 90;
+
+    /// PHASE 15. The three volumes, 0..kMaxVolumeStep each, and how long a
+    /// day lasts in real minutes (always one of kDayLengths after sanitise).
+    /// Per machine -- see the block above ControlSettings.
+    std::int32_t volumeMaster = kMaxVolumeStep;
+    std::int32_t volumeEffects = kMaxVolumeStep;
+    std::int32_t volumeMusic = kMaxVolumeStep;
+    std::int32_t dayMinutes = kRealTimeDayMinutes;
 
     /// The shipped bindings. WASD, Shift, Ctrl, Space, E, Tab, Escape, and the
     /// number row on the quick slots -- which is to say, the layout somebody who

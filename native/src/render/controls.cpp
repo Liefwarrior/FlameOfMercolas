@@ -800,6 +800,48 @@ void ControlSettings::sanitise() noexcept {
     if (pad.saturationPercent <= pad.deadzonePercent) {
         pad.saturationPercent = std::min(100, pad.deadzonePercent + 10);
     }
+    // PHASE 15: the volumes into 0..10, and the day onto a preset, so a
+    // hand-edited "day_minutes 100" plays as the 2 HOURS the row will print.
+    volumeMaster = clampInt(volumeMaster, 0, kMaxVolumeStep);
+    volumeEffects = clampInt(volumeEffects, 0, kMaxVolumeStep);
+    volumeMusic = clampInt(volumeMusic, 0, kMaxVolumeStep);
+    dayMinutes = kDayLengths[dayLengthIndex(dayMinutes)].minutes;
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15 -- the day length presets
+// ---------------------------------------------------------------------------
+
+std::int32_t dayLengthIndex(std::int32_t minutes) noexcept {
+    if (minutes <= 0) {
+        return 0;
+    }
+    std::int32_t best = 0;
+    std::int32_t bestGap = INT32_MAX;
+    // Longest first, and only a STRICTLY closer preset takes over, so a tie
+    // keeps the longer day.
+    for (std::int32_t i = 0; i < kDayLengthCount; ++i) {
+        const std::int32_t gap = std::abs(kDayLengths[i].minutes - minutes);
+        if (gap < bestGap) {
+            best = i;
+            bestGap = gap;
+        }
+    }
+    return best;
+}
+
+std::int32_t dayLengthScale(std::int32_t minutes) noexcept {
+    return kRealTimeDayMinutes / kDayLengths[dayLengthIndex(minutes)].minutes;
+}
+
+std::string_view dayLengthLabel(std::int32_t minutes) noexcept {
+    return kDayLengths[dayLengthIndex(minutes)].label;
+}
+
+std::int32_t stepDayLength(std::int32_t minutes, std::int32_t delta) noexcept {
+    const std::int32_t at = dayLengthIndex(minutes);
+    const std::int32_t next = ((at + delta) % kDayLengthCount + kDayLengthCount) % kDayLengthCount;
+    return kDayLengths[next].minutes;
 }
 
 std::string ControlSettings::toText() const {
@@ -829,7 +871,13 @@ std::string ControlSettings::toText() const {
         << "set pad_deadzone " << pad.deadzonePercent << '\n'
         << "set pad_saturation " << pad.saturationPercent << '\n'
         << "set pad_look " << pad.lookBamPerSecond << '\n'
-        << "set pad_trigger_deadzone " << pad.triggerDeadzonePercent << '\n';
+        << "set pad_trigger_deadzone " << pad.triggerDeadzonePercent << '\n'
+        // PHASE 15: the sound, 0 to 10, and the day in real minutes (1440 is
+        // real time; 720, 360, 120, 60 and 30 are the other choices).
+        << "set volume " << volumeMaster << '\n'
+        << "set effects " << volumeEffects << '\n'
+        << "set music " << volumeMusic << '\n'
+        << "set day_minutes " << dayMinutes << '\n';
     return out.str();
 }
 
@@ -1012,6 +1060,14 @@ ControlSettings ControlSettings::fromText(std::string_view text) {
                 candidate.pad.lookBamPerSecond = number;
             } else if (what == "pad_trigger_deadzone") {
                 candidate.pad.triggerDeadzonePercent = number;
+            } else if (what == "volume") {
+                candidate.volumeMaster = number;
+            } else if (what == "effects") {
+                candidate.volumeEffects = number;
+            } else if (what == "music") {
+                candidate.volumeMusic = number;
+            } else if (what == "day_minutes") {
+                candidate.dayMinutes = number;
             }
         }
     }

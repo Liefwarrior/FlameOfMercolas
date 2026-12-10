@@ -222,6 +222,8 @@ Nine verbs are the rest of the game, and the pad has the same nine (`docs/design
 
 The controls page (PAUSE, then CONTROLS) lists every key, and SETTINGS rebinds any of them, saved to `granadad-controls.cfg` beside the exe. `T` or `SELECT` opens the wait page straight off; the digits ready a quick slot; the wheel or `D-pad` left and right step the bar.
 
+SETTINGS also has the sound and the clock, under the mouse rows: **VOLUME**, **EFFECTS** and **MUSIC**, 0 to 10 (music at 0 is off, not just quiet), and **DAY** -- how long a whole day takes: real time (24 hours, the default), 12, 6, 2 or 1 hour, or 30 minutes. Left and right step them, `ENTER` nudges up, and the day wraps round. They live in the same `granadad-controls.cfg`, so they're your machine's, not your save's -- loading somebody else's save won't change how loud your game is or how fast your sun moves. One honest note: a shorter day really does run the world faster (it's the same knob as `--clock=`), so the twin-run numbers only hold at real time. At real time nothing moves.
+
 **The ward map, because the owner asked for it in as many words** — "It's
 too difficult to locate places like the mission, let's give the player a map
 that they can press M to see":

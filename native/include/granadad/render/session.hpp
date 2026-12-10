@@ -1368,8 +1368,47 @@ public:
     void bindAwaited(Key key);
     [[nodiscard]] int optionCursor() const noexcept { return optionCursor_; }
 
+    // ---- PHASE 15: THE SETTINGS ROWS AND THE DOOR -------------------------
+    //
+    // The options page grew four rows under the original four sliders:
+    // VOLUME, EFFECTS, MUSIC and DAY. All four live in controls_ (and so in
+    // the controls file, per machine, never in a save). The bindings start
+    // after them, so every "row minus kSliderRows" sum moved by four together
+    // and nothing else had to know.
+    static constexpr int kControlSliderRows = 4;  ///< sensitivity, invert, fov, deadzone
+    static constexpr int kVolumeRow = 4;
+    static constexpr int kEffectsRow = 5;
+    static constexpr int kMusicRow = 6;
+    static constexpr int kDayLengthRow = 7;
     /// How many rows of the options page are sliders rather than bindings.
-    static constexpr int kSliderRows = 4;
+    static constexpr int kSliderRows = 8;
+
+    /// The live clock scale (SessionConfig::clockScale): engine ticks per
+    /// simulated second. The DAY row writes it; the client seeds it from the
+    /// controls file at boot. Anything but 1 moves the hashed world, the way
+    /// --clock= always has. Clamped to 1..3600, --clock='s own range.
+    void setClockScale(int scale) noexcept;
+    [[nodiscard]] int clockScale() const noexcept { return config_.clockScale; }
+
+    /// How many steps the Gull's door stands open after a crossing before it
+    /// swings shut behind you -- three quarters of a second at 60 steps.
+    static constexpr int kDoorSwingSteps = 45;
+
+private:
+    /// Pushes the three volume rows onto the engine's buses (volume.hpp),
+    /// and parks the music director while MUSIC reads 0. No engine, no-op.
+    void applySoundSettings();
+    /// True only while MUSIC at 0 is what turned the director off, so
+    /// raising it again never wakes music --music-off put down.
+    bool musicParkedBySlider_ = false;
+    /// The door, audio-side only: which side of the Gull's threshold the
+    /// last step stood on, and the countdown to the close. Never hashed,
+    /// never saved, re-read at setAudio so attaching ears isn't a crossing.
+    bool doorWasInside_ = false;
+    int doorCloseSteps_ = 0;
+
+public:
+    // ---- end PHASE 15 -----------------------------------------------------
 
     [[nodiscard]] int fovDegrees() const noexcept { return controls_.fovDegrees; }
 
