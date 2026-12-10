@@ -179,8 +179,8 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     const bool carriedCutlass =
         cutlassIdx >= 0 && dungeon.tavern().kit().count(cutlassIdx) >= 1 &&
         dungeon.tavern().kit().worn(sim::ItemSlot::Hand) == cutlassIdx;
-    dungeon.placeBodyAt(47, 45, sim::outfall::kLevel1Band);
-    dungeon.body().setYaw(sim::kFacingNorth);
+    dungeon.placeBodyAt(46, 44, sim::outfall::kLevel1Band);
+    dungeon.body().setYaw(sim::bearingTo(46, 44, 47, 40));
     dungeon.tavern().lowerPlayerHands();
     settleForShot(dungeon, 16);
     record("06-dungeon-entry",

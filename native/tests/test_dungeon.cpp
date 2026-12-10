@@ -23,6 +23,7 @@
 #include "granadad/content/world_reader.hpp"
 #include "granadad/render/lamps.hpp"
 #include "granadad/render/session.hpp"
+#include "granadad/render3d/static_pieces.hpp"
 #include "granadad/sim/angle.hpp"
 #include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/savefile.hpp"
@@ -70,6 +71,26 @@ TEST_CASE("OutfallDungeon baked world is dry, lit, and all nine rooms connect on
     // 13 baked lantern lights across the nine rooms.
     const std::vector<render::Lamp> lamps = render::loadLamps(contentDir, "outfall_dungeon");
     CHECK(lamps.size() == 13);
+
+    // Outfall Dungeon never gets tavern dining tables, benches, mugs, or wine shelves,
+    // and DOES get bespoke grate/lift posts and smuggler crates/barrels.
+    const render3d::StaticCatalogue cat =
+        render3d::StaticCatalogue::load(render3d::staticCataloguePath(contentDir));
+    REQUIRE(!cat.empty());
+    const render3d::StaticPlacements placed = render3d::placeStaticPieces(tiles, cat, lamps);
+    const auto roleCount = [&](render3d::PieceRole r) {
+        return placed.stats.byRole[static_cast<std::size_t>(r)];
+    };
+    CHECK(roleCount(render3d::PieceRole::Table) == 0);
+    CHECK(roleCount(render3d::PieceRole::Bench) == 0);
+    CHECK(roleCount(render3d::PieceRole::Mug) == 0);
+    CHECK(roleCount(render3d::PieceRole::Shelf) == 0);
+    CHECK(roleCount(render3d::PieceRole::Bottle) == 0);
+    const std::size_t dungeonStores =
+        roleCount(render3d::PieceRole::Post) + roleCount(render3d::PieceRole::GatePost) +
+        roleCount(render3d::PieceRole::PropCrate) + roleCount(render3d::PieceRole::PropBarrel) +
+        roleCount(render3d::PieceRole::BarrelRack);
+    CHECK(dungeonStores >= 15);
 
     // 3D BFS from the entry tile across horizontal neighbors and the stair at (104, 60).
     const sim::OutfallDungeonRaws raws = sim::OutfallDungeonRaws::load(contentDir);

@@ -535,8 +535,9 @@ public:
         wallCaps();
         ceilings();
         water();
+        // outfall_dungeon is 5x4x3 chunks (160x128x24 tiles); docks_surface is 8x6x4 (256x192x32).
         const bool isOutfallDungeon =
-            tiles_.sizeX() == 96 && tiles_.sizeY() == 64 && tiles_.sizeZ() == 3;
+            tiles_.sizeX() == 160 && tiles_.sizeY() == 128 && tiles_.sizeZ() == 24;
         props();
         if (isOutfallDungeon) {
             dungeonProps();
