@@ -7,7 +7,7 @@ front pages, and the ten-beat scripted `--playthrough` strip from start to finis
 reload.
 
 - **Base ("before"):** `383b1018` (`origin/main`, Phase 14 merged)
-- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` (`ba8169bb`)
+- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` (`9de83ac2`)
 
 Every shot ran at 1280x720 (`--width=1280 --height=720 --scale=1`) on the hidden desktop with
 `GRANADAD_CONTENT_DIR` pointing at that tree's `content`.
@@ -61,8 +61,9 @@ Captured in one run via `--playthrough=playthrough --width=1280 --height=720 --s
 - `playthrough/08-dungeon-merle.png` -- After marking the Thin Fellow and picking up the
   `sleeve_knife`, confronting Merle at his lift floor with the lantern framed cleanly off-axis.
 - `playthrough/09-epilogue.png` -- Live lift transition back onto the dusk-lit Docks harbour quay
-  at `(152, 60, 19)` carrying the Ring of Illusion, `sleeve_knife`, and full surface ledgers as
-  Watchman, with Epilogue open and zero weapon viewmodel bleed.
+  at `(152, 59, 19)` (angled WNW across the piers, docks crane, and setting sun) carrying the Ring
+  of Illusion, `sleeve_knife`, and full surface ledgers as Watchman, with Epilogue open and zero
+  weapon viewmodel bleed.
 - `playthrough/10-credits.png` -- Credits open over the twilight harbour quay with `CONTINUE IN THE
   DISTRICT` and `NEW GAME` (verified continuing back into live play at the end of the run).
 
@@ -73,7 +74,7 @@ and the band-19-to-band-18 walk to `branns-grayledger` and `tarry-jek` are prove
 
 ## Standard before / after pairs (`before/` vs `after/`)
 
-Same flags on base (`383b1018`) and branch (`ba8169bb`). All seven are byte-identical (SHA256
+Same flags on base (`383b1018`) and branch (`9de83ac2`). All seven are byte-identical (SHA256
 verified, `STANDARD_DIFFS=0`) -- nothing in the existing Docks world or HUD moved.
 
 - `before/std-01-time8.png` / `after/std-01-time8.png` -- `--smoke=0 --hold --time=8`
