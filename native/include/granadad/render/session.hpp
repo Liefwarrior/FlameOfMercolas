@@ -1603,6 +1603,14 @@ public:
     }
 
     // --- PHASE 15 (Lane D): the nine-room Outfall Dungeon ---
+    struct PendingWorldTransition {
+        std::string world;
+        std::int32_t spawnX = -1;
+        std::int32_t spawnY = -1;
+        std::int32_t spawnBand = -1;
+        sim::Angle spawnYaw = 0;
+        bool openEpilogueOnArrive = false;
+    };
     [[nodiscard]] bool inOutfallDungeon() const noexcept {
         return config_.world == "outfall_dungeon";
     }
@@ -1611,6 +1619,15 @@ public:
     [[nodiscard]] bool canEnterOutfall() const noexcept {
         return casebook_.seamOpen("dungeon_seam_outfall");
     }
+    [[nodiscard]] bool hasWorldTransition() const noexcept {
+        return pendingWorldTransition_.has_value();
+    }
+    [[nodiscard]] std::optional<PendingWorldTransition> takeWorldTransition();
+    /// Executes a pending world transition (docks_surface <-> outfall_dungeon),
+    /// carrying the player's kit, worn loadout, purse, skills, attributes,
+    /// grimoire, casebooks, guise, and epilogue state into the new Session.
+    [[nodiscard]] std::unique_ptr<Session> executeWorldTransition(
+        const SessionConfig& baseConfig);
 
     // --- the character sheet ---------------------------------------------------
     //
@@ -3032,6 +3049,7 @@ private:
     /// PHASE 15 (Lane D): nine-room Outfall Dungeon raws and state.
     sim::OutfallDungeonRaws dungeonRaws_;
     sim::OutfallDungeon dungeon_;
+    std::optional<PendingWorldTransition> pendingWorldTransition_;
     /// MORROWIND ROUND. THE ONE FLAG THAT OPENS AND CLOSES THE TILED MENU.
     /// casebookOpen()/characterOpen()/mapOpen()/lettersOpen() all read this
     /// SAME bool now -- the four tiles are drawn simultaneously (see "ONE

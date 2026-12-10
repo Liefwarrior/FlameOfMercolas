@@ -1279,6 +1279,92 @@ void Session::finishOutfallCase() {
     }
 }
 
+std::optional<Session::PendingWorldTransition> Session::takeWorldTransition() {
+    std::optional<PendingWorldTransition> out = std::move(pendingWorldTransition_);
+    pendingWorldTransition_.reset();
+    return out;
+}
+
+std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& baseConfig) {
+    const std::optional<PendingWorldTransition> req = takeWorldTransition();
+    if (!req.has_value() || req->world.empty()) {
+        return nullptr;
+    }
+    SessionConfig nextCfg = baseConfig;
+    if (nextCfg.contentDir.empty()) {
+        nextCfg.contentDir = config_.contentDir;
+    }
+    nextCfg.world = req->world;
+    nextCfg.worldSeed = config_.worldSeed;
+    nextCfg.timeOfDay = timeOfDay_;
+    nextCfg.timeOfDayGiven = true;
+    nextCfg.courier = config_.courier;
+    nextCfg.openingPage = false;
+    nextCfg.grantStarterSpells = false;
+    nextCfg.spawnX = req->spawnX;
+    nextCfg.spawnY = req->spawnY;
+    nextCfg.spawnBand = req->spawnBand;
+    nextCfg.spawnYaw = req->spawnYaw;
+    nextCfg.spawnYawGiven = true;
+
+    auto next = std::make_unique<Session>(nextCfg);
+    next->setControls(controls_);
+    if (!saveDir_.empty()) {
+        next->setSaveContext(saveDir_, wallClock_);
+    }
+
+    // Carry casebooks, skills, grimoire, attributes, purse, kit + worn gear,
+    // presented guise, and epilogue state into the destination world.
+    {
+        std::vector<std::uint8_t> buf;
+        casebook_.encodeSave(buf);
+        (void)next->casebook_.decodeSave(buf);
+        buf.clear();
+        sheetBook_.encodeSave(buf);
+        (void)next->sheetBook_.decodeSave(buf);
+        buf.clear();
+        evictBook_.encodeSave(buf);
+        (void)next->evictBook_.decodeSave(buf);
+        buf.clear();
+        tavern_->dialogue().skills().encodeSave(buf);
+        (void)next->tavern_->dialogue().skills().decodeSave(buf);
+        const std::vector<std::uint8_t> sp = tavern_->encodeSpellState();
+        (void)next->tavern_->decodeSpellState(sp.data(), sp.size());
+    }
+    next->applyPlayerAttributes(tavern_->playerAttributes());
+    next->tavern_->setPlayerCoin(tavern_->playerCoin());
+
+    const auto& items = tavern_->items().items();
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        const std::int32_t count = tavern_->kit().count(static_cast<std::int32_t>(i));
+        if (count > 0) {
+            (void)next->tavern_->grantItem(items[i].id, count);
+        }
+    }
+    constexpr sim::ItemSlot kSlots[] = {
+        sim::ItemSlot::Hand, sim::ItemSlot::OffHand, sim::ItemSlot::Head,
+        sim::ItemSlot::Body, sim::ItemSlot::Hands,   sim::ItemSlot::Feet,
+        sim::ItemSlot::Trinket,
+    };
+    for (const sim::ItemSlot slot : kSlots) {
+        const std::int32_t wornIdx = tavern_->kit().worn(slot);
+        if (wornIdx >= 0) {
+            (void)next->tavern_->wearItem(wornIdx);
+        }
+    }
+    if (const sim::Guise guise = tavern_->presentedGuise(); guise != sim::Guise::None) {
+        std::string ignored;
+        (void)next->tavern_->setGuise(guise, &ignored);
+    }
+    next->tavern_->lowerPlayerHands();
+    next->epilogueSeen_ = epilogueSeen_;
+    if (req->openEpilogueOnArrive) {
+        next->finishOutfallCase();
+    }
+    next->snapPresentation();
+    return next;
+}
+
 std::vector<std::string> Session::epilogueRows() const {
     const int total = static_cast<int>(epilogueLines_.size());
     if (epilogueCard_ + 1 < total) {

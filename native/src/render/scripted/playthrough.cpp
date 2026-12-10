@@ -164,33 +164,33 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         }
     }
 
-    // --- 6. OUTFALL DUNGEON: ENTRY, PARLOUR (THIN FELLOW), MERLE + RING -----
-    SessionConfig dungeonCfg = baseConfig;
-    if (dungeonCfg.contentDir.empty()) {
-        dungeonCfg.contentDir = content::contentDir();
+    // --- 6. LIVE TRANSITION THROUGH SAWN OUTFALL GRATE -> OUTFALL DUNGEON ---
+    reloaded->placeBodyAt(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY,
+                          sim::docks::kBandQuayside);
+    reloaded->interact();
+    std::unique_ptr<Session> dungeonPtr = reloaded->executeWorldTransition(surfaceCfg);
+    if (dungeonPtr == nullptr) {
+        record("06-dungeon-entry", false, "live transition into outfall_dungeon failed", nullptr);
+        out.ok = false;
+        out.summary = "playthrough failed at 06-dungeon-entry";
+        return out;
     }
-    dungeonCfg.world = "outfall_dungeon";
-    dungeonCfg.timeOfDay = reloaded->timeOfDay();
-    dungeonCfg.timeOfDayGiven = true;
-    dungeonCfg.openingPage = false;
-    dungeonCfg.grantStarterSpells = true;
-
-    Session dungeon(dungeonCfg);
-    if (cutlassIdx >= 0) {
-        (void)dungeon.tavern().grantItem("cutlass", 1);
-        (void)dungeon.tavern().wearItem(cutlassIdx);
-    }
-    dungeon.placeBodyAt(45, 42, sim::outfall::kLevel1Band);
-    dungeon.body().setYaw(sim::bearingTo(45, 42, 47, 46));
+    Session& dungeon = *dungeonPtr;
+    const bool carriedCutlass =
+        cutlassIdx >= 0 && dungeon.tavern().kit().count(cutlassIdx) >= 1 &&
+        dungeon.tavern().kit().worn(sim::ItemSlot::Hand) == cutlassIdx;
+    dungeon.placeBodyAt(47, 45, sim::outfall::kLevel1Band);
+    dungeon.body().setYaw(sim::kFacingNorth);
+    dungeon.tavern().lowerPlayerHands();
     settleForShot(dungeon, 16);
     record("06-dungeon-entry",
-           seamOpened && dungeon.inOutfallDungeon() && dungeon.dungeon().entered(),
-           "outfall seam opened, entered The Grate Arm", &dungeon);
+           seamOpened && carriedCutlass && dungeon.inOutfallDungeon() &&
+               dungeon.dungeon().entered(),
+           "live transition into The Grate Arm carrying cutlass & casebook", &dungeon);
 
     // Confront the Thin Fellow in The Parlour.
-    dungeon.placeBodyAt(62, 57, sim::outfall::kLevel2Band);
-    dungeon.body().setYaw(
-        sim::bearingTo(62, 57, sim::outfall::kThinFellowX, sim::outfall::kThinFellowY));
+    dungeon.placeBodyAt(62, 58, sim::outfall::kLevel2Band);
+    dungeon.body().setYaw(sim::kFacingWest);
     settleForShot(dungeon, 8);
     dungeon.interact();
     const bool parlourStarted =
@@ -208,8 +208,10 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         dungeon.dungeon().sleeveKnifeDropped() && dungeon.casebook().closed();
 
     // Confront Merle at his lift floor.
-    dungeon.placeBodyAt(46, 51, sim::outfall::kLevel2Band);
+    dungeon.tavern().lowerPlayerHands();
+    dungeon.placeBodyAt(46, 50, sim::outfall::kLevel2Band);
     dungeon.body().setYaw(sim::kFacingNorth);
+    dungeon.body().setPitch(-1200);
     settleForShot(dungeon, 8);
     dungeon.interact();
     const bool merleStarted = dungeon.dungeon().merleState() == sim::DungeonBossState::Fighting;
@@ -221,6 +223,7 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         return dungeon.dungeon().merleState() == sim::DungeonBossState::Settled;
     });
     const std::int32_t ringIdx = dungeon.tavern().items().indexOf("ring_of_illusion");
+    const std::int32_t knifeIdx = dungeon.tavern().items().indexOf("sleeve_knife");
     bool woreRingAndGuise = false;
     if (ringIdx >= 0 && dungeon.tavern().kit().count(ringIdx) >= 1) {
         (void)dungeon.tavern().wearItem(ringIdx);
@@ -228,27 +231,41 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         woreRingAndGuise = dungeon.tavern().setGuise(sim::Guise::Watchman, &guiseLine);
     }
 
-    // Step up to Merle's lift exit -> Epilogue -> Credits -> Continue.
-    dungeon.tavern().lowerPlayerHands();
+    // Step up to Merle's lift exit -> live transition back onto docks_surface
+    // by the Weighhouse carrying Ring of Illusion & sleeve_knife -> Epilogue -> Credits.
     dungeon.placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
                         sim::outfall::kLevel2Band);
-    dungeon.body().setYaw(sim::kFacingSouth);
     dungeon.interact();
-    const bool epilogueUp = dungeon.epilogueOpen() && woreRingAndGuise;
-    settleForShot(dungeon, 16);
-    record("09-epilogue", epilogueUp,
-           "Merle defeated, Ring of Illusion worn as Watchman, Epilogue open", &dungeon);
-
-    for (int i = 0; i < 16 && dungeon.epilogueOpen(); ++i) {
-        dungeon.choosePause();
+    std::unique_ptr<Session> surfaceEndPtr = dungeon.executeWorldTransition(surfaceCfg);
+    if (surfaceEndPtr == nullptr) {
+        record("09-epilogue", false, "live transition back to docks_surface failed", nullptr);
+        out.ok = false;
+        out.summary = "playthrough failed at 09-epilogue";
+        return out;
     }
-    const bool creditsUp = dungeon.creditsOpen();
-    settleForShot(dungeon, 16);
-    record("10-credits", creditsUp, "Credits open with Continue / New Game", &dungeon);
+    Session& surfaceEnd = *surfaceEndPtr;
+    const bool carriedArtifactsBack =
+        !surfaceEnd.inOutfallDungeon() &&
+        ringIdx >= 0 && surfaceEnd.tavern().kit().count(ringIdx) >= 1 &&
+        knifeIdx >= 0 && surfaceEnd.tavern().kit().count(knifeIdx) >= 1 &&
+        surfaceEnd.tavern().presentedGuise() == sim::Guise::Watchman;
+    const bool epilogueUp = surfaceEnd.epilogueOpen() && woreRingAndGuise && carriedArtifactsBack;
+    settleForShot(surfaceEnd, 16);
+    record("09-epilogue", epilogueUp,
+           "returned to Docks carrying Ring & sleeve_knife as Watchman; Epilogue open",
+           &surfaceEnd);
 
-    // Choose CONTINUE IN THE DISTRICT.
-    dungeon.choosePause();
-    const bool continued = !dungeon.pauseOpen() && dungeon.epilogueSeen();
+    for (int i = 0; i < 16 && surfaceEnd.epilogueOpen(); ++i) {
+        surfaceEnd.choosePause();
+    }
+    const bool creditsUp = surfaceEnd.creditsOpen();
+    settleForShot(surfaceEnd, 16);
+    record("10-credits", creditsUp, "Credits open over Docks with Continue / New Game", &surfaceEnd);
+
+    // Choose CONTINUE IN THE DISTRICT -> standing back on docks_surface!
+    surfaceEnd.choosePause();
+    const bool continued = !surfaceEnd.pauseOpen() && surfaceEnd.epilogueSeen() &&
+                           !surfaceEnd.inOutfallDungeon() && carriedArtifactsBack;
 
     int landed = 0;
     for (const PlaythroughBeat& beat : out.beats) {

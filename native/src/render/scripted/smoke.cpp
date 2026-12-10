@@ -1722,20 +1722,20 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         bool landed = false;
         if (session.inOutfallDungeon()) {
             if (config.dungeonCapture == "entry") {
-                session.placeBodyAt(45, 42, sim::outfall::kLevel1Band);
-                session.body().setYaw(sim::bearingTo(45, 42, 47, 46));
+                session.placeBodyAt(47, 45, sim::outfall::kLevel1Band);
+                session.body().setYaw(sim::kFacingNorth);
                 landed = session.dungeon().entered() && !session.lastMessage().empty();
             } else if (config.dungeonCapture == "parlour") {
-                session.placeBodyAt(62, 57, sim::outfall::kLevel2Band);
-                session.body().setYaw(sim::bearingTo(62, 57, sim::outfall::kThinFellowX,
-                                                     sim::outfall::kThinFellowY));
+                session.placeBodyAt(62, 58, sim::outfall::kLevel2Band);
+                session.body().setYaw(sim::kFacingWest);
                 session.stepMany(sim::MoveInput{}, 4);
                 session.interact();
                 landed = session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting &&
                          !session.lastMessage().empty();
             } else if (config.dungeonCapture == "merle") {
-                session.placeBodyAt(46, 51, sim::outfall::kLevel2Band);
+                session.placeBodyAt(46, 50, sim::outfall::kLevel2Band);
                 session.body().setYaw(sim::kFacingNorth);
+                session.body().setPitch(-1200);
                 session.stepMany(sim::MoveInput{}, 4);
                 session.interact();
                 landed = session.dungeon().merleState() == sim::DungeonBossState::Fighting &&

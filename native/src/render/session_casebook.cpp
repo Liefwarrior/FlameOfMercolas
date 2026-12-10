@@ -355,6 +355,9 @@ void Session::followCasebookSelection() {
 }
 
 std::string Session::pullLineNow() const {
+    if (inOutfallDungeon()) {
+        return {};
+    }
     const PullTarget target = pullTarget();
     if (!target.set) {
         return {};

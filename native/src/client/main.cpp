@@ -5945,6 +5945,17 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 }
             }
         }
+        // PHASE 15 (Lane D): live world transition (sawn Outfall grate ->
+        // outfall_dungeon, or Merle's lift floor -> docks_surface Epilogue).
+        if (running && session.hasWorldTransition()) {
+            std::unique_ptr<render::Session> next =
+                session.executeWorldTransition(client_session_config(options));
+            if (next != nullptr) {
+                handoff.loaded = std::move(next);
+                loadNext = true;
+                running = false;
+            }
+        }
         // JUSTICE BUILD (HEARING PAGE LANE). THE ROPE'S OTHER ROW. A NEW MAN
         // ends this window's loop the same way QUIT does -- one frame after
         // the confirming press, so the plate's own last frame still draws --

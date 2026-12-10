@@ -798,6 +798,9 @@ CreationPage Session::stripCard() const {
         if (awaitingKey_) {
             out.instruction = dev == InputDevice::Pad ? "PRESS A KEY. B CANCELS."
                                                       : "PRESS A KEY. ESC CANCELS.";
+        } else if (optionCursor_ < kSliderRows) {
+            out.instruction = dev == InputDevice::Pad ? "D-PAD LEFT/RIGHT ADJUSTS."
+                                                      : "LEFT/RIGHT ADJUSTS.";
         } else {
             out.instruction = "REBIND STEALS THE KEY.";
         }
@@ -852,12 +855,45 @@ CreationPage Session::stripCard() const {
     // ahead, information, not a key.
     const bool selfNumbered = waitOpen_;
     const bool digits = dev != InputDevice::Pad;
+    const auto splitOptionRow = [](const std::string& raw, std::string& label, std::string& value) {
+        const std::size_t dbl = raw.find("  ");
+        if (dbl != std::string::npos) {
+            label = raw.substr(0, dbl);
+            std::size_t valAt = dbl + 2;
+            while (valAt < raw.size() && raw[valAt] == ' ') {
+                ++valAt;
+            }
+            value = raw.substr(valAt);
+            return;
+        }
+        const std::size_t lastSp = raw.rfind(' ');
+        if (lastSp != std::string::npos) {
+            label = raw.substr(0, lastSp);
+            value = raw.substr(lastSp + 1);
+            return;
+        }
+        label = raw;
+        value.clear();
+    };
     // Measure master width across ALL pages of the list so turning pages
     // never shifts width.
     const int keyCells = (digits && !selfNumbered) ? 2 : 0;
     int maxMaster = 0;
+    int maxOptLabel = 0;
+    int maxOptValue = 0;
     for (const std::string& r : rows) {
-        maxMaster = std::max(maxMaster, keyCells + static_cast<int>(r.size()));
+        if (optionsOpen_) {
+            std::string l;
+            std::string v;
+            splitOptionRow(r, l, v);
+            maxOptLabel = std::max(maxOptLabel, static_cast<int>(l.size()));
+            maxOptValue = std::max(maxOptValue, static_cast<int>(v.size()));
+        } else {
+            maxMaster = std::max(maxMaster, keyCells + static_cast<int>(r.size()));
+        }
+    }
+    if (optionsOpen_) {
+        maxMaster = keyCells + maxOptLabel + 2 + maxOptValue;
     }
     out.measureMasterCells = maxMaster;
     for (int i = first; i < last; ++i) {
@@ -866,7 +902,12 @@ CreationPage Session::stripCard() const {
         if (digits && !selfNumbered && slot >= 0 && slot < kTopicPageSize) {
             row.key = std::to_string(slot + 1);
         }
-        row.label = rows[static_cast<std::size_t>(i)];
+        if (optionsOpen_) {
+            splitOptionRow(rows[static_cast<std::size_t>(i)], row.label, row.value);
+            row.measureValueCells = maxOptValue;
+        } else {
+            row.label = rows[static_cast<std::size_t>(i)];
+        }
         row.accent = panelInk().accent;
         out.rows.push_back(std::move(row));
     }

@@ -272,7 +272,31 @@ void Session::interact() {
             }
             if (act.exitedDungeon) {
                 finishOutfallCase();
+                pendingWorldTransition_ = PendingWorldTransition{
+                    "docks_surface",
+                    sim::outfall::kSurfaceMerleExitX,
+                    sim::outfall::kSurfaceMerleExitY,
+                    sim::outfall::kSurfaceMerleExitBand,
+                    sim::kFacingSouth,
+                    true,
+                };
             }
+            return;
+        }
+    } else if (canEnterOutfall()) {
+        const std::int32_t dx = body_->tileX() - sim::outfall::kSurfaceOutfallX;
+        const std::int32_t dy = body_->tileY() - sim::outfall::kSurfaceOutfallY;
+        const std::int32_t dist = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+        if (dist <= sim::outfall::kReachTiles) {
+            pendingWorldTransition_ = PendingWorldTransition{
+                "outfall_dungeon",
+                sim::outfall::kEntryTileX,
+                sim::outfall::kEntryTileY,
+                sim::outfall::kLevel1Band,
+                sim::kFacingSouth,
+                false,
+            };
+            say("YOU SLIDE THE SAWN BARS ASIDE AND DROP INTO THE OUTFALL.");
             return;
         }
     }

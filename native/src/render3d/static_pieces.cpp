@@ -535,13 +535,21 @@ public:
         wallCaps();
         ceilings();
         water();
+        const bool isOutfallDungeon =
+            tiles_.sizeX() == 96 && tiles_.sizeY() == 64 && tiles_.sizeZ() == 3;
         props();
-        furniture();
+        if (isOutfallDungeon) {
+            dungeonProps();
+        } else {
+            furniture();
+        }
         roofs();
         roofBattens();
         harbour();
         lampPieces();
-        dressing();
+        if (!isOutfallDungeon) {
+            dressing();
+        }
         return std::move(out_);
     }
 
@@ -3303,6 +3311,77 @@ private:
                 }
             }
         }
+    }
+
+    /// PHASE 15 (Lane D): bespoke Outfall Dungeon props in place of tavern
+    /// dining tables -- sawn iron grate bars at The Grate Arm entry, smuggler
+    /// crates & barrels tucked cleanly against cellar walls (never obstructing
+    /// the Thin Fellow or Merle), and Merle's four-post timber lift frame.
+    void dungeonProps() {
+        const PieceSpec* post = catalogue_.piece(PieceRole::Post);
+        const PieceSpec* gatePost = catalogue_.piece(PieceRole::GatePost);
+        const PieceSpec* barrel = catalogue_.piece(PieceRole::PropBarrel);
+        const PieceSpec* crate = catalogue_.piece(PieceRole::PropCrate);
+        const PieceSpec* sack = catalogue_.piece(PieceRole::PropSack);
+        const PieceSpec* rack = catalogue_.piece(PieceRole::BarrelRack);
+        const PieceSpec* strip = catalogue_.piece(PieceRole::FloorStrip);
+
+        const auto putAt = [&](PieceRole role, const PieceSpec* spec, float x, float y,
+                               std::int32_t band, float yaw) {
+            if (spec == nullptr) {
+                return;
+            }
+            const std::int32_t tx = static_cast<std::int32_t>(x);
+            const std::int32_t ty = static_cast<std::int32_t>(y);
+            if (!tiles_.inBounds(tx, ty, band)) {
+                return;
+            }
+            pointPiece(role, *spec, Vec3{x, render::bandSurface(band), y}, yaw, tx, ty, band);
+        };
+
+        // 1. Sawn outfall grate bars across the north mouth of The Grate Arm
+        //    (Room 1, band 9): bars left and right, centre gap sawn open.
+        const PieceSpec* barSpec = post != nullptr ? post : gatePost;
+        const PieceRole barRole = post != nullptr ? PieceRole::Post : PieceRole::GatePost;
+        for (const float bx : {45.2F, 45.8F, 46.4F, 48.6F, 49.2F, 49.8F}) {
+            putAt(barRole, barSpec, bx, 40.7F, 9, 0.0F);
+        }
+        // Sawn stub leaned beside the opening.
+        putAt(PieceRole::PropCrate, crate, 43.7F, 44.5F, 9, 0.25F);
+        putAt(PieceRole::PropBarrel, barrel, 51.2F, 44.5F, 9, 0.0F);
+        putAt(PieceRole::PropSack, sack, 43.7F, 47.5F, 9, 0.8F);
+        putAt(PieceRole::BarrelRack, rack, 51.0F, 48.0F, 9, kHalfPi);
+
+        // 2. Smuggler cellars & holdout (Level 1, band 9): wall-hugging stores.
+        putAt(PieceRole::BarrelRack, rack, 62.0F, 53.0F, 9, 0.0F);
+        putAt(PieceRole::PropCrate, crate, 74.5F, 62.5F, 9, 0.1F);
+        putAt(PieceRole::PropCrate, crate, 64.5F, 42.5F, 9, 0.0F);
+        putAt(PieceRole::PropBarrel, barrel, 73.5F, 48.5F, 9, 0.0F);
+        putAt(PieceRole::PropCrate, crate, 85.5F, 53.5F, 9, 0.2F);
+        putAt(PieceRole::PropSack, sack, 102.5F, 64.5F, 9, 0.6F);
+
+        // 3. The Parlour (Room 8, band 8): crates & barrels tucked along outer
+        //    walls only so the Thin Fellow at (60,58) stands completely clear.
+        putAt(PieceRole::PropCrate, crate, 55.2F, 54.5F, 8, 0.15F);
+        putAt(PieceRole::PropBarrel, barrel, 55.2F, 62.5F, 8, 0.0F);
+        putAt(PieceRole::PropSack, sack, 56.2F, 62.5F, 8, 0.7F);
+        putAt(PieceRole::BarrelRack, rack, 68.5F, 54.5F, 8, kHalfPi);
+        putAt(PieceRole::PropCrate, crate, 68.5F, 63.0F, 8, 0.05F);
+
+        // 4. Merle's Lift Floor (Room 9, The Tide-Run, band 8): four-post lift
+        //    frame and timber platform at (46, 44) behind Merle (46, 47), plus
+        //    smuggler barrels/crates neatly along the east and west walls.
+        const PieceSpec* liftPost = gatePost != nullptr ? gatePost : post;
+        const PieceRole liftRole = gatePost != nullptr ? PieceRole::GatePost : PieceRole::Post;
+        putAt(liftRole, liftPost, 44.7F, 43.3F, 8, 0.0F);
+        putAt(liftRole, liftPost, 47.3F, 43.3F, 8, 0.0F);
+        putAt(liftRole, liftPost, 44.7F, 45.2F, 8, 0.0F);
+        putAt(liftRole, liftPost, 47.3F, 45.2F, 8, 0.0F);
+        putAt(PieceRole::FloorStrip, strip, 46.0F, 44.2F, 8, 0.0F);
+        putAt(PieceRole::PropBarrel, barrel, 41.2F, 45.5F, 8, 0.0F);
+        putAt(PieceRole::PropCrate, crate, 41.2F, 49.5F, 8, 0.1F);
+        putAt(PieceRole::PropBarrel, barrel, 51.2F, 45.5F, 8, 0.0F);
+        putAt(PieceRole::PropCrate, crate, 51.2F, 49.5F, 8, 0.25F);
     }
 
     // --- furniture --------------------------------------------------------

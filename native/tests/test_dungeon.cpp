@@ -260,12 +260,24 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     REQUIRE(ringIdx >= 0);
     CHECK(reloaded->tavern().kit().count(ringIdx) >= 1);
 
-    // Step up to the lift exit -> completes the dungeon and opens the ending epilogue!
+    // Step up to the lift exit -> completes the dungeon, opens epilogue, and
+    // arms the live world transition back onto docks_surface by the Weighhouse!
     reloaded->placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
                           sim::outfall::kLevel2Band);
     reloaded->interact();
     CHECK(reloaded->dungeon().exitedThroughMerle());
     CHECK(reloaded->epilogueOpen());
+    REQUIRE(reloaded->hasWorldTransition());
+
+    // Live world transition returns the player to docks_surface carrying both
+    // sleeve_knife and ring_of_illusion, with the Epilogue up over the Docks.
+    auto backOnDocks = reloaded->executeWorldTransition(cfg);
+    REQUIRE(backOnDocks != nullptr);
+    CHECK(!backOnDocks->inOutfallDungeon());
+    CHECK(backOnDocks->epilogueOpen());
+    CHECK(backOnDocks->casebook().closed());
+    CHECK(backOnDocks->tavern().kit().count(knifeIdx) >= 1);
+    CHECK(backOnDocks->tavern().kit().count(ringIdx) >= 1);
 }
 
 TEST_CASE("OutfallDungeon scripted capture beats land cleanly") {
