@@ -63,6 +63,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -571,6 +572,21 @@ public:
     [[nodiscard]] TickPhase phase() const noexcept override { return TickPhase::Actors; }
     void tick(const TickContext& context) override;
     void hash_into(HashSink& sink) const override;
+
+    // --- the save (phase 14) -----------------------------------------------
+    //
+    // THE ROLL, AS BYTES. "WC", a version byte, then the clock, the counter,
+    // the player's coin, every plot and every household -- the hash's fields in
+    // the hash's order, plus the report's tallies and the last hearing, which
+    // the hash leaves out and the soak line prints.
+    //
+    // encodeSave APPENDS to `out`. decodeSave goes into a Ward built from the
+    // same seed and content: the plot ids and bed counts are the raws', so
+    // they're written as a check and a blob from other raws (or another seed)
+    // is refused. ATOMIC -- on any failure the roll is untouched and it
+    // returns false.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeSave(std::span<const std::uint8_t> in);
 
     // --- the roll -----------------------------------------------------------
 

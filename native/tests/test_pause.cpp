@@ -81,12 +81,16 @@ TEST_CASE("ESC opens a menu now, not the window's close button") {
     // TIME-AND-TENURE BUILD: FIVE ROWS. WAIT is new, second -- the door into
     // the hour-select page (see test cases below) -- above the two
     // visit-once doors CONTROLS and SETTINGS, with QUIT staying last.
-    REQUIRE(view.topics.size() == 5);
+    // PHASE 14: SEVEN. SAVE and LOAD sit between SETTINGS and QUIT, so every
+    // row above them keeps its digit and only QUIT moves.
+    REQUIRE(view.topics.size() == 7);
     CHECK(view.topics[0] == "RESUME");
     CHECK(view.topics[1] == "WAIT");
     CHECK(view.topics[2] == "CONTROLS");
     CHECK(view.topics[3] == "SETTINGS");
-    CHECK(view.topics[4] == "QUIT GRANADAD");
+    CHECK(view.topics[4] == "SAVE");
+    CHECK(view.topics[5] == "LOAD");
+    CHECK(view.topics[6] == "QUIT GRANADAD");
 
     // The second press resumes -- the same key, the same toggle, exactly the
     // way F1 and F2 already behave.
@@ -182,9 +186,9 @@ TEST_CASE("QUIT asks twice, and moving the cursor or pressing ESC calls it off")
 
     session.togglePause();
     REQUIRE(session.pauseOpen());
-    REQUIRE(session.pauseRows()[4] == "QUIT GRANADAD");
+    REQUIRE(session.pauseRows()[6] == "QUIT GRANADAD");
 
-    session.movePauseCursor(4);  // RESUME -> WAIT -> CONTROLS -> SETTINGS -> QUIT
+    session.movePauseCursor(6);  // RESUME -> ... -> SETTINGS -> SAVE -> LOAD -> QUIT
     session.choosePause();
     // ARMED, NOT FIRED. One press on QUIT must not be indistinguishable from
     // one press on RESUME -- that is the entire defect this file exists over.
@@ -193,8 +197,8 @@ TEST_CASE("QUIT asks twice, and moving the cursor or pressing ESC calls it off")
     CHECK(session.pauseOpen());
     // And the row says so, so a player who did not mean to press it twice can
     // see the state they are in before they do.
-    CHECK(session.pauseRows()[4] != "QUIT GRANADAD");
-    CHECK(session.pauseRows()[4].find("QUIT") != std::string::npos);
+    CHECK(session.pauseRows()[6] != "QUIT GRANADAD");
+    CHECK(session.pauseRows()[6].find("QUIT") != std::string::npos);
 
     SUBCASE("a second press on the same row confirms it") {
         session.choosePause();
@@ -202,10 +206,10 @@ TEST_CASE("QUIT asks twice, and moving the cursor or pressing ESC calls it off")
     }
 
     SUBCASE("moving off the row disarms it without closing the menu") {
-        session.movePauseCursor(-1);  // QUIT -> SETTINGS
+        session.movePauseCursor(-1);  // QUIT -> LOAD
         CHECK_FALSE(session.quitArmed());
         CHECK(session.pauseOpen());
-        CHECK(session.pauseRows()[4] == "QUIT GRANADAD");
+        CHECK(session.pauseRows()[6] == "QUIT GRANADAD");
     }
 
     SUBCASE("ESC disarms it on the first press, and closes the menu on the second") {
@@ -259,16 +263,16 @@ TEST_CASE("the printed number picks a pause row exactly the way it picks a topic
         CHECK(session.optionsOpen());
     }
 
-    SUBCASE("5 arms quit, and 5 again confirms it") {
-        session.chooseVisibleTopic(4);
+    SUBCASE("7 arms quit, and 7 again confirms it") {
+        session.chooseVisibleTopic(6);
         CHECK(session.quitArmed());
         CHECK_FALSE(session.quitRequested());
-        session.chooseVisibleTopic(4);
+        session.chooseVisibleTopic(6);
         CHECK(session.quitRequested());
     }
 
     SUBCASE("1 resumes even from an armed quit -- picking a different row calls it off") {
-        session.chooseVisibleTopic(4);
+        session.chooseVisibleTopic(6);
         REQUIRE(session.quitArmed());
         session.chooseVisibleTopic(0);
         CHECK_FALSE(session.pauseOpen());
@@ -535,7 +539,7 @@ TEST_CASE("every word the pause menu can show is a sentence, not a diagnostic") 
     for (const std::string& row : session.pauseRows()) {
         mustRead(row);
     }
-    session.movePauseCursor(4);  // RESUME -> WAIT -> CONTROLS -> SETTINGS -> QUIT
+    session.movePauseCursor(6);  // RESUME -> ... -> SAVE -> LOAD -> QUIT
     session.choosePause();
     REQUIRE(session.quitArmed());
     for (const std::string& row : session.pauseRows()) {

@@ -232,6 +232,14 @@ add_library(granadad-sim STATIC
     # thing this library builds.
     src/sim/radiant_quest.cpp
     src/sim/shops.cpp
+    # PHASE 14 -- SAVE AND LOAD. savefile.cpp is the .granasav container (magic,
+    # format version, CRC32C-sealed tagged sections, all-or-nothing decode);
+    # save_codecs.cpp is the byte codec every hashed piece of state that had
+    # none now has; tavern_save.cpp is the Gull's, mirroring hash_into field
+    # for field. Last, because they reach into everything above.
+    src/sim/savefile.cpp
+    src/sim/save_codecs.cpp
+    src/sim/tavern_save.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -354,6 +362,9 @@ add_library(granadad-render STATIC
     src/render/session_hud.cpp
     src/render/session_interact.cpp
     src/render/session_journal.cpp
+    src/render/session_save.cpp
+    src/render/save_slots.cpp
+    src/render/front_page.cpp
     src/render/session_map.cpp
     src/render/session_menus.cpp
     src/render/session_movement.cpp
@@ -874,6 +885,15 @@ if(GRANADAD_BUILD_TESTS)
         # map on where they were met), keyboard and pad routing, every row
         # keyed on both.
         tests/test_journal_page.cpp
+        # PHASE 14 -- SAVE AND LOAD. The container: round trip, golden bytes for
+        # a one-section file, and every refusal (flipped CRC, cut short, newer
+        # format, a tag twice) -- plus every new codec's round trip, version
+        # bump and atomicity.
+        tests/test_savefile.cpp
+        # PHASE 14 -- THE PROOF. Run the Gull T ticks, save, load onto a fresh
+        # room: same hash, and the same hash for every tick after. At more
+        # than one T, one of them mid-brawl.
+        tests/test_save_tavern.cpp
         # #82 -- THE DISTRICT MAP. Daggerfall's own travel map, scaled to one
         # district: known ground, open leads (each with a bearing and a range
         # from where the player is standing) and who among the named will
@@ -957,6 +977,12 @@ if(GRANADAD_BUILD_TESTS)
         # sprint arriving at, and a soak that watches the mouse count actually
         # fall and come back.
         tests/test_ward_hunt.cpp
+        # PHASE 14 (OBLIVION-PLAN section 8.7) -- THE WARD, SAVED. The people
+        # and the compound roll round-trip byte for byte, a newer version or
+        # another world is refused without touching anything, and the proof:
+        # save, load, run on == run on straight, at 01:00 and at eight.
+        tests/test_population_save.cpp
+        tests/test_ward_save.cpp
         # STREET PANIC BUILD (feel/build, 9a) -- AND WHETHER THE STREET RUNS
         # FROM A KNIFE. The alarm against the three-clause witness rule,
         # computed independently (same band, in range, line of sight); the
@@ -1099,6 +1125,11 @@ if(GRANADAD_BUILD_TESTS)
         # one frame, the veil in the description and in the headless frame twice
         # over, the summary's weather= field, and the wind bed's one-way wire.
         tests/test_weather.cpp
+        # PHASE 14 -- THE SESSION, SAVED AND LOADED. A live session written to
+        # a .granasav, a fresh one built from the bytes, the hashes equal on
+        # the spot and still equal after both run on; the refusals; the slot
+        # folder; the title and the SAVE / LOAD lists and their questions.
+        tests/test_save_session.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
@@ -1271,6 +1302,33 @@ if(GRANADAD_BUILD_TESTS)
         # posted at attach and moved by the driver, not to re-prove the crowd.
         add_test(NAME granadad-twin-run-gate-radiant
             COMMAND granadad-twin-gate --tavern --population --population-hour 16 --ticks 900)
+
+        # PHASE 14 -- THE SAVE-LOAD GATE. Run A straight; run B the same run
+        # cut at t=2000, every registered system written into one .granasav
+        # (the Gull, the roll, the people, the synthetic five), a FRESH engine
+        # built, restore_tick, every section read in, carried on to 2400 --
+        # and the two held to each other on the combined hash AND every byte
+        # of the report. Everything on at once (--tavern --ward --population)
+        # so nothing rides through unsaved, at four hours of the day: 01:00
+        # with the ward asleep, 08:00 going to work, 16:00 the baseline's
+        # hour, 22:00 the night trade. The save lands at t=2000, inside the
+        # street assault's window (1800-2160), so a fight mid-swing crosses
+        # the gap too.
+        foreach(granadad_save_hour 1 8 16 22)
+            add_test(NAME granadad-twin-run-gate-save-load-h${granadad_save_hour}
+                COMMAND granadad-twin-gate --tavern --ward --population
+                        --population-hour ${granadad_save_hour} --ticks 2400 --save-at 2000)
+        endforeach()
+        # And two longer ones. The population baseline's own run -- 7200
+        # ticks from 16:00, two hours of the district -- cut in half at t=3600,
+        # so the number the baseline is taken from is also proved to survive
+        # a save. And a save that CROSSES MIDNIGHT: the Gull opens at 19:00,
+        # so t=17940 is 23:59 and the run carries on to 00:10 -- the day
+        # number rolls on the far side of the load.
+        add_test(NAME granadad-twin-run-gate-save-load-population-7200
+            COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200 --save-at 3600)
+        add_test(NAME granadad-twin-run-gate-save-load-midnight
+            COMMAND granadad-twin-gate --tavern --ward --ticks 18600 --save-at 17940)
     endif()
 endif()
 

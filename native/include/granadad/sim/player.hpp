@@ -35,6 +35,8 @@
 // sprint does to the speed constants.
 
 #include <cstdint>
+#include <vector>
+#include <span>
 #include <string_view>
 
 #include "granadad/sim/angle.hpp"
@@ -571,6 +573,17 @@ public:
     /// about the body; the twin-run gate and any future save can compare it
     /// without reaching into fields one at a time.
     [[nodiscard]] std::uint64_t digest() const noexcept;
+
+    // --- PHASE 14: the save codec ---
+    /// "PB" v1: EVERY field that decides the next step -- position, feet,
+    /// facing, the step count, a leap, hop or haul in flight, the velocity,
+    /// the eye's two eases, the buffered jump, the landing floor, the unread
+    /// fall and auto-move, the legs' multiplier. Not the TileQuery: decode
+    /// onto a body built over the same world.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
 
 private:
     /// Whether the body's square, centred at (cx, cy) in Q8, fits in the world

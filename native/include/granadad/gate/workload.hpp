@@ -26,7 +26,9 @@
 // own system and this one stops being the interesting part of the gate.
 
 #include <cstdint>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace granadad::gate {
 
@@ -91,6 +93,11 @@ struct WorkloadConfig {
     /// roster on the street -- rather than one that spent the whole run
     /// standing at the same posts.
     std::int32_t population_start_second = 16 * 3600;
+
+    /// PHASE 14. When non-negative, twin_run's SECOND run is not a straight
+    /// one: it saves at this tick, loads into a fresh engine and carries on
+    /// (run_workload_through_save). run_workload itself never reads it.
+    std::int64_t save_at = -1;
 };
 
 /// What one run produced.
@@ -110,6 +117,56 @@ struct RunResult {
 /// a gate that swallows an exception and reports a verdict is worse than one
 /// that crashes.
 [[nodiscard]] RunResult run_workload(const WorkloadConfig& config);
+
+/// PHASE 14 -- THE SAVE-LOAD RUN. The same workload, stopped at tick
+/// `save_at`, every registered system written into one .granasav (the real
+/// container, savefile.hpp), the engine thrown away, a FRESH one built from
+/// the same config, the clock put back (restore_tick), every section read
+/// in, and the run carried on to `config.ticks`. Its report is the first
+/// life's up to the save and the second's after it, so a straight
+/// run_workload and this agree byte for byte exactly when the save lost
+/// nothing.
+///
+/// Every system the workload registers has a codec: the real ones (the
+/// Gull, the roll, the people) their own, the synthetic ones (heartbeat,
+/// drift, ledger, the two drivers) one each in workload.cpp. None is
+/// skipped; a system with no codec throws rather than riding through
+/// unsaved.
+struct SaveLoadRun {
+    /// False when the fresh engine refused the save; `problem` says which
+    /// part, and `result` is empty.
+    bool loaded = false;
+    std::string problem;
+    RunResult result;
+    /// The bytes that crossed the gap.
+    std::vector<std::uint8_t> save;
+    /// 64-bit HashSink digest over every byte of `save` (NOT CRC32C: .granasav
+    /// appends a CRC32C to every header and section, so running CRC32C over the
+    /// whole file cancels every payload byte out over GF(2) and depends only on
+    /// block lengths). Printed in the gate's log and in the cross-toolchain
+    /// report, so Linux and Windows are held to writing the SAME file, not just
+    /// to reading back what they each wrote.
+    std::uint64_t save_hash = 0;
+};
+
+/// Pinned salt ("SAVEDIG1") for hashing the raw bytes of a .granasav file.
+inline constexpr std::uint64_t kSaveDigestSalt = 0x5341564544494731ull;
+
+/// Canonical 64-bit HashSink digest over raw save bytes.
+[[nodiscard]] std::uint64_t save_bytes_hash(std::span<const std::uint8_t> bytes) noexcept;
+
+/// The version byte every gate section carries, the clock's included. A save
+/// whose sections say anything else is refused by name on load.
+inline constexpr std::uint8_t kGateSectionVersion = 1;
+
+[[nodiscard]] SaveLoadRun run_workload_through_save(const WorkloadConfig& config,
+                                                    std::int64_t save_at);
+
+/// A fresh workload from `config`, `bytes` read into it, nothing run. Empty
+/// on success, otherwise what refused -- the load half of the gate on its
+/// own, so a test can hand it bytes the gate never wrote.
+[[nodiscard]] std::string load_workload_save(const WorkloadConfig& config,
+                                             std::span<const std::uint8_t> bytes);
 
 /// The tag the combined hash is printed under, so a report can be grepped for
 /// it the same way the Java soak's is.

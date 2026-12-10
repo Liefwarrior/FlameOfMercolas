@@ -64,6 +64,22 @@ namespace {
     return count;
 }
 
+/// Every word a front page (PHASE 14) puts on its frame: the header band's
+/// lines, every row with its digit, every key and its verb.
+[[nodiscard]] int frontWords(const render::FrontPageState& page) {
+    int n = dietWords(page.heading) + dietWords(page.subheading) + dietWords(page.note);
+    for (const std::string& line : page.detail) {
+        n += dietWords(line);
+    }
+    for (std::size_t i = 0; i < page.rows.size(); ++i) {
+        n += dietWords(page.rows[i]) + (page.showDigits && i < 9 ? 1 : 0);
+    }
+    for (const render::FrontPageKey& key : page.keys) {
+        n += dietWords(key.key) + dietWords(key.verb);
+    }
+    return n;
+}
+
 /// Every word a CreationPage model puts on its at-rest frame.
 [[nodiscard]] int pageWords(const render::CreationPage& page) {
     int n = 0;
@@ -221,13 +237,17 @@ TEST_CASE("the pause stack's cards hold their word ceilings") {
     REQUIRE_FALSE(session.casebookOpen());
 
     // PAUSE (census 33, spec 15): title (the build stamp's new home), five
-    // verbs, a keycap foot.
+    // verbs, a keycap foot. PHASE 14: seven verbs -- SAVE and LOAD are one
+    // word each -- and it's a front page now: the clock and the place ride
+    // its header band (the corner clock stands down under it, spec #34's
+    // "clock stays" kept by moving it), and the keys carry their verbs.
     session.togglePause();
-    REQUIRE(session.stripCardOpen());
+    REQUIRE(session.frontPageOpen());
+    REQUIRE_FALSE(session.stripCardOpen());
     {
-        const int words = pageWords(session.stripCard());
-        INFO("pause card: ", words);
-        CHECK(words <= 17);
+        const int words = frontWords(session.frontPageView());
+        INFO("pause page: ", words);
+        CHECK(words <= 32);
     }
 
     // WAIT (census 81, spec 34): twelve rows of the 24-hour clock visible,

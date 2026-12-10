@@ -1,6 +1,7 @@
 // One binary, two jobs, for the same reason granadad-content-tests has two:
 //
 //   granadad-twin-gate                    -> run the workload twice, compare
+//   granadad-twin-gate ... --save-at T    -> the same, run B saved and loaded at T
 //   granadad-twin-gate --fingerprint FILE -> the cross-toolchain report
 //
 // Both answer "is this deterministic", from opposite directions -- once against
@@ -190,6 +191,15 @@ int main(int argc, char** argv) {
         } else if (arg == "--population-hour" && i + 1 < argc) {
             config.population_start_second =
                 static_cast<std::int32_t>(parse_int(argv[++i], 16) * 3600);
+        } else if (arg == "--save-at" && i + 1 < argc) {
+            // PHASE 14. Run B saves at this tick, loads into a fresh engine
+            // and carries on; the gate then holds it to the straight run A
+            // on the hash and on every byte of the report.
+            config.save_at = parse_int(argv[++i], -1);
+            if (config.save_at < 0) {
+                std::fprintf(stderr, "--save-at needs a tick, 0 or more\n");
+                return 2;
+            }
         } else if (arg == "--tavern") {
             // Registers the Gilded Gull and drives its movement clock. Forces
             // the world to docks_surface; see WorkloadConfig::with_tavern for
@@ -202,6 +212,8 @@ int main(int argc, char** argv) {
                          "usage: granadad-twin-gate [--ticks N] [--walkers N] [--world NAME]\n"
                          "       granadad-twin-gate [--tavern] [--ward]\n"
                          "       granadad-twin-gate [--population] [--population-hour H]\n"
+                         "       granadad-twin-gate ... [--save-at T]   (B saves at T, loads, "
+                         "carries on)\n"
                          "       granadad-twin-gate --ward-soak [DAYS]\n"
                          "       granadad-twin-gate --fingerprint FILE\n");
             return 2;

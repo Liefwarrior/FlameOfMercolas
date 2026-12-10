@@ -14,12 +14,19 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <span>
 #include <string>
+#include <vector>
 
+#include "granadad/content/content_dir.hpp"
+#include "granadad/content/crc32c.hpp"
 #include "granadad/gate/twin_run.hpp"
 #include "granadad/gate/workload.hpp"
 #include "granadad/sim/contract.hpp"
 #include "granadad/sim/docks.hpp"
+#include "granadad/sim/savefile.hpp"
 
 using namespace granadad::gate;
 
@@ -292,4 +299,157 @@ TEST_CASE("the gate passes on the code as it stands") {
     CHECK(outcome.log.find("=== PASS ===") != std::string::npos);
     CHECK(outcome.log.find("[1/2]") != std::string::npos);
     CHECK(outcome.log.find("[2/2]") != std::string::npos);
+}
+
+TEST_CASE("the gate's save-load run: same answer, a 64-bit hash over the file it wrote, newer sections refused") {
+    const WorkloadConfig config = tiny();
+    const SaveLoadRun through = run_workload_through_save(config, 20);
+    CAPTURE(through.problem);
+    REQUIRE(through.loaded);
+    CHECK(through.result.combined_hash == run_workload(config).combined_hash);
+    CHECK(through.save_hash == save_bytes_hash(std::span<const std::uint8_t>(through.save)));
+    CHECK(load_workload_save(config, through.save).empty());
+
+    // Mutate one payload byte inside a valid, re-sealed .granasav section: the
+    // whole-file digest MUST move. (CRC32C over CRC32C-terminated blocks
+    // cancels payload bytes over GF(2) and collides here; HashSink must not.)
+    const granadad::sim::SaveDecodeResult file = granadad::sim::decodeSaveFile(through.save);
+    REQUIRE(file.ok());
+    REQUIRE_FALSE(file.sections.empty());
+    {
+        std::vector<granadad::sim::SaveSection> mutated = file.sections;
+        bool flipped = false;
+        for (granadad::sim::SaveSection& sec : mutated) {
+            if (!sec.bytes.empty()) {
+                sec.bytes[0] ^= 0x5AU;
+                flipped = true;
+                break;
+            }
+        }
+        REQUIRE(flipped);
+        const std::vector<std::uint8_t> resealed =
+            granadad::sim::encodeSaveFile(file.header, mutated);
+        REQUIRE(resealed.size() == through.save.size());
+        CHECK(resealed != through.save);
+        // Proof of why CRC32C was blind: same block lengths -> identical CRC32C.
+        CHECK(granadad::content::crc32c(std::span<const std::uint8_t>(resealed)) ==
+              granadad::content::crc32c(std::span<const std::uint8_t>(through.save)));
+        // HashSink sees the payload byte change.
+        CHECK(save_bytes_hash(std::span<const std::uint8_t>(resealed)) != through.save_hash);
+    }
+
+    // Every section, the clock's included, one version up: refused by name.
+    for (std::size_t i = 0; i < file.sections.size(); ++i) {
+        std::vector<granadad::sim::SaveSection> sections = file.sections;
+        CHECK(sections[i].version == kGateSectionVersion);
+        sections[i].version = static_cast<std::uint8_t>(kGateSectionVersion + 1U);
+        const std::vector<std::uint8_t> bad =
+            granadad::sim::encodeSaveFile(file.header, sections);
+        const std::string problem = load_workload_save(config, bad);
+        CAPTURE(i);
+        CHECK(problem.find("version 2, this build reads 1") != std::string::npos);
+    }
+}
+
+namespace {
+
+/// Points the content lookup at `dir` for the life of the object, then puts
+/// back whatever was there.
+class ContentDirOverride {
+public:
+    explicit ContentDirOverride(const std::filesystem::path& dir) {
+        const char* was = std::getenv(granadad::content::kContentDirEnvVar);
+        had_ = was != nullptr;
+        if (had_) {
+            old_ = was;
+        }
+        set(dir.string());
+    }
+    ~ContentDirOverride() { set(had_ ? old_ : std::string()); }
+    ContentDirOverride(const ContentDirOverride&) = delete;
+    ContentDirOverride& operator=(const ContentDirOverride&) = delete;
+
+private:
+    static void set(const std::string& value) {
+#if defined(_WIN32)
+        (void)_putenv_s(granadad::content::kContentDirEnvVar, value.c_str());
+#else
+        if (value.empty()) {
+            (void)unsetenv(granadad::content::kContentDirEnvVar);
+        } else {
+            (void)setenv(granadad::content::kContentDirEnvVar, value.c_str(), 1);
+        }
+#endif
+    }
+    bool had_ = false;
+    std::string old_;
+};
+
+}  // namespace
+
+TEST_CASE("a save says nothing about where the content was read from") {
+    // The same worlds and raws under two different folders: the save the
+    // gate writes is the same file, byte for byte, and loads either way. A
+    // path anywhere in a codec would show up here as a size or a CRC.
+    WorkloadConfig config;
+    config.world = "docks_surface";
+    config.with_tavern = true;
+    config.with_ward = true;
+    config.with_population = true;
+    config.population_start_second = 8 * 3600;
+    config.ticks = 120;
+    const std::filesystem::path home = granadad::content::contentDir();
+    const SaveLoadRun here = run_workload_through_save(config, 60);
+    CAPTURE(here.problem);
+    REQUIRE(here.loaded);
+
+    const std::filesystem::path moved =
+        std::filesystem::temp_directory_path() / "granadad relocated content, longer path";
+    std::filesystem::remove_all(moved);
+    std::filesystem::create_directories(moved / "maps");
+    std::filesystem::copy(home / "maps" / "baked", moved / "maps" / "baked",
+                          std::filesystem::copy_options::recursive);
+    std::filesystem::copy(home / "raws", moved / "raws", std::filesystem::copy_options::recursive);
+    SaveLoadRun there;
+    {
+        const ContentDirOverride relocate(moved);
+        REQUIRE(granadad::content::contentDir() == moved);
+        there = run_workload_through_save(config, 60);
+    }
+    std::filesystem::remove_all(moved);
+    CAPTURE(there.problem);
+    REQUIRE(there.loaded);
+    CHECK(there.save.size() == here.save.size());
+    CHECK(there.save_hash == here.save_hash);
+    CHECK(there.save == here.save);
+    CHECK(there.result.combined_hash == here.result.combined_hash);
+    // And each one loads into a run reading the OTHER folder.
+    CHECK(load_workload_save(config, there.save).empty());
+}
+
+TEST_CASE("a workload that needs raws fails hard when the content folder is missing them") {
+    const std::filesystem::path home = granadad::content::contentDir();
+    const std::filesystem::path bare =
+        std::filesystem::temp_directory_path() / "granadad-workload-missing-raws";
+    std::filesystem::remove_all(bare);
+    std::filesystem::create_directories(bare / "maps" / "baked");
+    std::filesystem::copy_file(home / "maps" / "baked" / "docks_surface.trojsav",
+                               bare / "maps" / "baked" / "docks_surface.trojsav");
+
+    WorkloadConfig config;
+    config.world = "docks_surface";
+    config.with_tavern = true;
+    config.ticks = 10;
+
+    bool threw = false;
+    {
+        const ContentDirOverride relocate(bare);
+        try {
+            (void)run_workload(config);
+        } catch (const std::runtime_error& err) {
+            threw = std::string(err.what()).find("raws are incomplete") != std::string::npos;
+        }
+    }
+    std::filesystem::remove_all(bare);
+    CHECK(threw);
 }

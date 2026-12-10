@@ -19,6 +19,10 @@ The exit code is the compose command's. `run`, not `up`: see docker-compose.yml.
 Anything else -- BUILD_TYPE, say -- passes through the environment as before.
 scripts/gate.sh is the same thing off Windows.
 
+Phase 14's save-load gate rides inside it: four ctest entries
+(granadad-twin-run-gate-save-load-h1/h8/h16/h22) and one printed run in the
+build log. verify-windows.ps1 runs the same four on mingw.
+
 ASCII ONLY, same reason as verify-windows.ps1: Windows PowerShell 5.1 reads a
 BOM-less .ps1 as the system ANSI code page.
 #>

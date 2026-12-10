@@ -330,6 +330,13 @@ struct DialogueViewState {
     /// Empty draws no column.
     std::vector<DialogueHistoryEntry> sideColumn;
     int sidePage = 0;
+
+    // --- Phase 14: the title and the slot lists -----------------------------
+    /// Indices into `topics` that are THERE BUT CAN'T BE PICKED right now --
+    /// CONTINUE with nothing saved, an empty slot on the LOAD list. Drawn in
+    /// the dim ink, digit and all, never filled; the caller's cursor walks
+    /// past them. Empty on every other page, which draws as it always did.
+    std::vector<int> dimRows;
 };
 
 /// The topic grid, AS IT WAS AUTHORED AND AS IT IS NO LONGER DRAWN.

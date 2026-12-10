@@ -201,6 +201,18 @@ public:
 
     [[nodiscard]] std::int64_t current_tick() const noexcept { return clock_.current_tick(); }
     [[nodiscard]] std::uint64_t world_seed() const noexcept { return world_seed_; }
+
+    /// PHASE 14. Puts the clock back on a saved tick -- the next tick() runs
+    /// tick + 1, exactly as if the engine had got there by ticking. Every
+    /// system's source is rebound to `tick` on the spot, so nothing that reads
+    /// one between now and the next tick() sees tick 0.
+    ///
+    /// That is ALL the RNG needs: CounterRandomSource holds no stream position,
+    /// only mix(seed, salt, tick), so the world seed (the constructor's) plus
+    /// this tick reproduces every draw the saved run would have made. Systems
+    /// restore their own state through their own codecs; this restores time.
+    /// Throws EngineError on a negative tick (TickClock::reset_to).
+    void restore_tick(std::int64_t tick);
     [[nodiscard]] std::size_t system_count() const noexcept { return systems_.size(); }
 
     /// The systems in EXECUTION order, which is phase order then registration

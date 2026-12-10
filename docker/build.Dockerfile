@@ -1323,6 +1323,13 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     echo "=== the twin-run determinism gate ==="; \
     /build-cache/hostcheck/bin/granadad-twin-gate --ticks 2000 --walkers 128; \
     \
+    # PHASE 14: and the save-load gate, the same way -- ctest ran all four
+    # hours; this prints one of them (01:00, the hour the brief named) so the
+    # log shows run B was saved, LOADED into a fresh engine and agreed.
+    echo "=== the save-load gate, 01:00 ==="; \
+    /build-cache/hostcheck/bin/granadad-twin-gate --tavern --ward --population \
+        --population-hour 1 --ticks 2400 --save-at 2000; \
+    \
     # A gate that has never been observed going red has not been shown to work.
     # Its two comparators are unit-tested against synthetic divergence in
     # native/tests/test_twin_gate.cpp; the whole-gate mutation proof is a manual
@@ -1347,8 +1354,13 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     #   2. a bogus path -> non-zero exit. This is the one that shows the
     #      variable is actually being read.
     echo "=== \$GRANADAD_CONTENT_DIR is read at run time ==="; \
+    # The raws go too. The world-hash report's save-load block (Phase 14)
+    # runs the ward, its people and the Gull, and they read content/raws;
+    # a tree with only maps/baked builds them from nothing, which is a
+    # different run, not a relocated one.
     mkdir -p /out /relocated/maps; \
     cp -a /src/content/maps/baked /relocated/maps/baked; \
+    cp -a /src/content/raws /relocated/raws; \
     /build-cache/hostcheck/bin/granadad-content-tests \
         --fingerprint /out/content-fingerprint-linux-gcc.txt; \
     GRANADAD_CONTENT_DIR=/relocated \

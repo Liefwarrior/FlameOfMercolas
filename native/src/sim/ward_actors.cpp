@@ -3318,4 +3318,505 @@ void WardPopulation::hash_into(HashSink& sink) const {
     }
 }
 
+// --- the save (phase 14) ---------------------------------------------------
+//
+// THE RULE IS THE HASH'S RULE, TURNED AROUND. The hash folds everything a
+// policy reads, so the save writes everything the hash folds -- same order,
+// field for field -- and then the few things the hash leaves out that the
+// next tick still reads. If a field isn't written below there's a one-liner
+// saying why.
+//
+// AND ONE THING THE HASH COMMENT GOT WRONG. It calls the route cache "a pure
+// function of the three things above it", and for the HASH that's fine -- two
+// runs of the same seed build the same caches. For a SAVE it isn't. A route is
+// planned from wherever the body stood when it planned it, so a body halfway
+// down a cached route that replans from where it stands now can pick a
+// different (equally short) way, and the jitter salt makes that likely rather
+// than rare. A predator's sticky aim reads routeTargetX/Y too, and the shove
+// check reads the next hop. Drop the cache and a body that was mid-walk can
+// take a different street to the same door -- same length, other tiles, other
+// hash. So the cache goes in, delta-packed, and the save-load twin test in
+// tests/test_population_save.cpp holds the whole thing to it.
+
+namespace {
+
+constexpr std::uint8_t kPopSaveMagic0 = 'W';
+constexpr std::uint8_t kPopSaveMagic1 = 'P';
+constexpr std::uint8_t kPopSaveVersion = 1;
+
+// What a blob may claim before it's a corrupt blob. A count is checked against
+// these before anything is allocated off it.
+constexpr std::uint32_t kMaxSavedRouteSteps = 1U << 16;
+constexpr std::uint32_t kMaxSavedHolds = 1024U;
+constexpr std::uint8_t kMaxCloseCause = 3U;
+
+void popPutU8(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    out.push_back(static_cast<std::uint8_t>(value & 0xFFU));
+}
+
+void popPutFlag(std::vector<std::uint8_t>& out, bool value) {
+    out.push_back(value ? std::uint8_t{1} : std::uint8_t{0});
+}
+
+void popPutI16(std::vector<std::uint8_t>& out, std::int16_t value) {
+    const auto v = static_cast<std::uint16_t>(value);
+    out.push_back(static_cast<std::uint8_t>(v & 0xFFU));
+    out.push_back(static_cast<std::uint8_t>((v >> 8U) & 0xFFU));
+}
+
+void popPutI32(std::vector<std::uint8_t>& out, std::int32_t value) {
+    const auto v = static_cast<std::uint32_t>(value);
+    for (std::uint32_t shift = 0; shift < 32U; shift += 8U) {
+        out.push_back(static_cast<std::uint8_t>((v >> shift) & 0xFFU));
+    }
+}
+
+void popPutI64(std::vector<std::uint8_t>& out, std::int64_t value) {
+    const auto v = static_cast<std::uint64_t>(value);
+    for (std::uint32_t shift = 0; shift < 64U; shift += 8U) {
+        out.push_back(static_cast<std::uint8_t>((v >> shift) & 0xFFU));
+    }
+}
+
+// Zigzag, then seven bits a byte. A route step is one tile from the last one,
+// so nearly every delta is a single byte -- three a step instead of twelve.
+void popPutVar(std::vector<std::uint8_t>& out, std::int32_t value) {
+    const auto v = static_cast<std::uint32_t>(value);
+    std::uint32_t zz = (v << 1U) ^ (value < 0 ? 0xFFFFFFFFU : 0U);
+    while (zz >= 0x80U) {
+        out.push_back(static_cast<std::uint8_t>((zz & 0x7FU) | 0x80U));
+        zz >>= 7U;
+    }
+    out.push_back(static_cast<std::uint8_t>(zz));
+}
+
+// Wrapping difference and sum, so a delta of any two int32s round-trips.
+[[nodiscard]] std::int32_t popDelta(std::int32_t to, std::int32_t from) noexcept {
+    return static_cast<std::int32_t>(static_cast<std::uint32_t>(to) -
+                                     static_cast<std::uint32_t>(from));
+}
+
+[[nodiscard]] std::int32_t popUndelta(std::int32_t from, std::int32_t delta) noexcept {
+    return static_cast<std::int32_t>(static_cast<std::uint32_t>(from) +
+                                     static_cast<std::uint32_t>(delta));
+}
+
+// Reads little-endian off a span and goes sticky-false on the first short
+// read or bad byte, so a decode can read a whole block and ask once.
+class PopReader {
+public:
+    explicit PopReader(std::span<const std::uint8_t> in) noexcept : in_(in) {}
+
+    [[nodiscard]] bool ok() const noexcept { return ok_; }
+    [[nodiscard]] bool done() const noexcept { return ok_ && at_ == in_.size(); }
+    [[nodiscard]] std::size_t left() const noexcept { return in_.size() - at_; }
+
+    std::uint8_t u8() { return static_cast<std::uint8_t>(take(1)); }
+    std::int16_t i16() {
+        return static_cast<std::int16_t>(static_cast<std::uint16_t>(take(2)));
+    }
+    std::int32_t i32() {
+        return static_cast<std::int32_t>(static_cast<std::uint32_t>(take(4)));
+    }
+    std::int64_t i64() { return static_cast<std::int64_t>(take(8)); }
+
+    // A bool is 0 or 1 and nothing else -- a 2 is a corrupt byte, not a true.
+    bool flag() {
+        const std::uint8_t v = u8();
+        if (v > 1U) {
+            ok_ = false;
+        }
+        return v == 1U;
+    }
+
+    std::int32_t var() {
+        std::uint32_t zz = 0;
+        for (std::uint32_t shift = 0; shift < 35U; shift += 7U) {
+            const std::uint8_t b = u8();
+            if (!ok_) {
+                return 0;
+            }
+            // Nothing past bit 31, and no padded zero bytes: one value, one
+            // spelling.
+            if ((shift == 28U && (b & 0xF0U) != 0U) || (shift > 0U && b == 0U)) {
+                ok_ = false;
+                return 0;
+            }
+            zz |= static_cast<std::uint32_t>(b & 0x7FU) << shift;
+            if ((b & 0x80U) == 0U) {
+                return static_cast<std::int32_t>((zz >> 1U) ^ (0U - (zz & 1U)));
+            }
+        }
+        ok_ = false;
+        return 0;
+    }
+
+private:
+    std::uint64_t take(std::size_t n) {
+        if (!ok_ || in_.size() - at_ < n) {
+            ok_ = false;
+            return 0;
+        }
+        std::uint64_t v = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            v |= static_cast<std::uint64_t>(in_[at_ + i]) << (8U * i);
+        }
+        at_ += n;
+        return v;
+    }
+
+    std::span<const std::uint8_t> in_;
+    std::size_t at_ = 0;
+    bool ok_ = true;
+};
+
+}  // namespace
+
+void WardPopulation::encodeSave(std::vector<std::uint8_t>& out) const {
+    out.push_back(kPopSaveMagic0);
+    out.push_back(kPopSaveMagic1);
+    out.push_back(kPopSaveVersion);
+    // WHICH WORLD. The seed and the shape of the roll. decodeSave refuses a
+    // blob whose world isn't the one it was baked into.
+    popPutI64(out, static_cast<std::int64_t>(worldSeed_));
+    popPutI32(out, static_cast<std::int32_t>(actors_.size()));
+    popPutI32(out, static_cast<std::int32_t>(homes_.size()));
+    // The clock. tick_ isn't hashed (the engine's tick is) but every latch
+    // below is an absolute tick, so it has to come back. secondOfDay_ is NOT
+    // written: it's (tick + offset) mod a day, and decode works it out the way
+    // tick() does.
+    popPutI64(out, tick_);
+    popPutI64(out, clockOffset_);
+    popPutI64(out, lastProvisionDay_);
+    for (const WardActor& actor : actors_) {
+        // type and job are the bake's, written as a CHECK, not as state.
+        popPutU8(out, static_cast<std::uint32_t>(actor.type));
+        popPutU8(out, static_cast<std::uint32_t>(actor.job));
+        popPutU8(out, static_cast<std::uint32_t>(actor.policy));
+        popPutFlag(out, actor.dead);
+        popPutI32(out, actor.x);
+        popPutI32(out, actor.y);
+        popPutI32(out, actor.band);
+        // prevX/Y/Band aren't written: tickActor resets them before any policy
+        // reads them, and decode closes them onto the body (no slide on load).
+        popPutI32(out, actor.cameFromX);
+        popPutI32(out, actor.cameFromY);
+        popPutI32(out, actor.cameFromBand);
+        popPutI32(out, actor.cameFrom2X);
+        popPutI32(out, actor.cameFrom2Y);
+        popPutI32(out, actor.cameFrom2Band);
+        // The whole Angle, not the hash's short -- the hash can afford to fold
+        // the low half, a save can't afford to lose the high one.
+        popPutI32(out, actor.facing);
+        for (std::size_t n = 0; n < kNeedCount; ++n) {
+            popPutI16(out, actor.needs[n]);
+            popPutI32(out, actor.needAccum[n]);
+        }
+        // home and anchor are the bake's too: a CHECK.
+        popPutI32(out, actor.homeX);
+        popPutI32(out, actor.homeY);
+        popPutI32(out, actor.homeBand);
+        popPutI32(out, actor.anchorX);
+        popPutI32(out, actor.anchorY);
+        popPutI32(out, actor.anchorBand);
+        popPutI32(out, actor.targetX);
+        popPutI32(out, actor.targetY);
+        popPutI32(out, actor.targetBand);
+        popPutI16(out, actor.leg);
+        popPutI32(out, actor.goalWorkTicks);
+        popPutI32(out, actor.legMark);
+        popPutI32(out, actor.moveAccumTicks);
+        popPutI32(out, actor.rations);
+        popPutI32(out, actor.coin);
+        popPutI64(out, actor.lastPushTick);
+        popPutI64(out, actor.starvingSince);
+        popPutI32(out, actor.huntTarget);
+        popPutI32(out, actor.huntTicks);
+        popPutI64(out, actor.huntBackoffUntil);
+        popPutI64(out, actor.routeRetryUntil);
+        popPutI64(out, actor.legRetryUntil);
+        popPutI64(out, actor.downedUntil);
+        // The roof bed is the bake's: a CHECK.
+        popPutFlag(out, actor.homeOnTheRoof);
+        popPutI16(out, actor.hp);
+        popPutFlag(out, actor.slain);
+        popPutI64(out, actor.fightUntil);
+        popPutI32(out, actor.swingSeq);
+        popPutI64(out, actor.closingUntil);
+        popPutU8(out, actor.closeCause);
+        popPutI64(out, actor.sheatheBy);
+        // UNHASHED, AND STILL READ NEXT TICK: the route cache. See the note
+        // above encodeSave for why it can't be re-derived on load. The whole
+        // vector goes in, walked part and all, because actHunt and the shove
+        // check read route.empty() and an exhausted route isn't an empty one.
+        popPutI32(out, actor.routeIndex);
+        popPutI32(out, actor.routeTargetX);
+        popPutI32(out, actor.routeTargetY);
+        popPutI32(out, actor.routeTargetBand);
+        popPutI32(out, static_cast<std::int32_t>(actor.route.size()));
+        std::int32_t lastX = actor.x;
+        std::int32_t lastY = actor.y;
+        std::int32_t lastBand = actor.band;
+        for (const PathStep& step : actor.route) {
+            popPutVar(out, popDelta(step.x, lastX));
+            popPutVar(out, popDelta(step.y, lastY));
+            popPutVar(out, popDelta(step.band, lastBand));
+            lastX = step.x;
+            lastY = step.y;
+            lastBand = step.band;
+        }
+    }
+    // Only the larder moves. A home's cell and its residents are the bake's.
+    for (const Home& home : homes_) {
+        popPutI32(out, home.larder);
+    }
+    popPutI32(out, marketStock_);
+    popPutI64(out, ledger_.foodMinted);
+    popPutI64(out, ledger_.foodEaten);
+    popPutI64(out, ledger_.coinMinted);
+    popPutI64(out, ledger_.coinSunk);
+    popPutI64(out, shoves_);
+    popPutI64(out, sidesteps_);
+    popPutI64(out, catches_);
+    popPutI64(out, futileChases_);
+    popPutI32(out, playerX_);
+    popPutI32(out, playerY_);
+    popPutI32(out, playerBand_);
+    popPutFlag(out, playerKnown_);
+    popPutFlag(out, playerWielder_);
+    popPutFlag(out, playerIndoors_);
+    // The two phase-11 tails. ALWAYS written here, count first -- a zero count
+    // is the hash's "absent", and an empty vector folds nothing, so the hash
+    // after a load is the hash before it whichever way the tail was.
+    popPutI32(out, static_cast<std::int32_t>(moraleHolds_.size()));
+    for (const WardMoraleHold& hold : moraleHolds_) {
+        popPutI32(out, hold.actorId);
+        popPutI32(out, hold.offset);
+        popPutI64(out, hold.expiresAt);
+    }
+    popPutI32(out, playerLightLum_);
+    // UNHASHED COUNTERS. The report prints them and the gate compares the
+    // report, so a load that zeroed them would show up as a moved line.
+    popPutI64(out, watchShoves_);
+    popPutI32(out, worstJam_);
+    popPutI32(out, starved_);
+    // Not written, on purpose:
+    //   pendingBlows_/pendingWatch_ -- this tick's mailbox, cleared at the top
+    //     of every tick and drained by the session the same frame.
+    //   occupancy_ -- rebuilt from who's standing where.
+    //   finder_ -- search scratch, reset every find().
+    //   roofRefused_/roofOnStairs_/preyFirst_/preyEnd_, nightRoster_, types_,
+    //     identities_, homeOf_, waypoints_, routes_, routeOf_, marketStalls_,
+    //     the walk components -- all the bake's, rebuilt by the constructor.
+}
+
+bool WardPopulation::decodeSave(std::span<const std::uint8_t> in) {
+    PopReader r(in);
+    const std::uint8_t magic0 = r.u8();
+    const std::uint8_t magic1 = r.u8();
+    const std::uint8_t version = r.u8();
+    if (!r.ok() || magic0 != kPopSaveMagic0 || magic1 != kPopSaveMagic1 ||
+        version != kPopSaveVersion) {
+        return false;
+    }
+    const auto seed = static_cast<std::uint64_t>(r.i64());
+    const std::int32_t actorCount = r.i32();
+    const std::int32_t homeCount = r.i32();
+    if (!r.ok() || seed != worldSeed_ ||
+        actorCount != static_cast<std::int32_t>(actors_.size()) ||
+        homeCount != static_cast<std::int32_t>(homes_.size())) {
+        return false;  // a different world, or a different roll of it
+    }
+    const std::int64_t tick = r.i64();
+    const std::int64_t clockOffset = r.i64();
+    const std::int64_t provisionDay = r.i64();
+    if (!r.ok() || tick < 0 || clockOffset < 0) {
+        return false;
+    }
+
+    // EVERYTHING INTO A COPY FIRST. The copy keeps the bake (id, the cell of
+    // every home) and the blob overwrites the rest; nothing touches the live
+    // population until the last byte has been read and checked.
+    std::vector<WardActor> actors = actors_;
+    for (WardActor& actor : actors) {
+        const std::uint8_t type = r.u8();
+        const std::uint8_t job = r.u8();
+        const std::uint8_t policy = r.u8();
+        actor.dead = r.flag();
+        if (!r.ok() || type != static_cast<std::uint8_t>(actor.type) ||
+            job != static_cast<std::uint8_t>(actor.job) ||
+            static_cast<std::size_t>(policy) >= kWardPolicyCount) {
+            return false;
+        }
+        actor.policy = static_cast<WardPolicy>(policy);
+        actor.x = r.i32();
+        actor.y = r.i32();
+        actor.band = r.i32();
+        actor.cameFromX = r.i32();
+        actor.cameFromY = r.i32();
+        actor.cameFromBand = r.i32();
+        actor.cameFrom2X = r.i32();
+        actor.cameFrom2Y = r.i32();
+        actor.cameFrom2Band = r.i32();
+        actor.facing = r.i32();
+        for (std::size_t n = 0; n < kNeedCount; ++n) {
+            actor.needs[n] = r.i16();
+            actor.needAccum[n] = r.i32();
+        }
+        const std::int32_t homeX = r.i32();
+        const std::int32_t homeY = r.i32();
+        const std::int32_t homeBand = r.i32();
+        const std::int32_t anchorX = r.i32();
+        const std::int32_t anchorY = r.i32();
+        const std::int32_t anchorBand = r.i32();
+        if (!r.ok() || homeX != actor.homeX || homeY != actor.homeY ||
+            homeBand != actor.homeBand || anchorX != actor.anchorX ||
+            anchorY != actor.anchorY || anchorBand != actor.anchorBand) {
+            return false;  // somebody else's district
+        }
+        actor.targetX = r.i32();
+        actor.targetY = r.i32();
+        actor.targetBand = r.i32();
+        actor.leg = r.i16();
+        actor.goalWorkTicks = r.i32();
+        actor.legMark = r.i32();
+        actor.moveAccumTicks = r.i32();
+        actor.rations = r.i32();
+        actor.coin = r.i32();
+        actor.lastPushTick = r.i64();
+        actor.starvingSince = r.i64();
+        actor.huntTarget = r.i32();
+        actor.huntTicks = r.i32();
+        actor.huntBackoffUntil = r.i64();
+        actor.routeRetryUntil = r.i64();
+        actor.legRetryUntil = r.i64();
+        actor.downedUntil = r.i64();
+        const bool roofBed = r.flag();
+        actor.hp = r.i16();
+        actor.slain = r.flag();
+        actor.fightUntil = r.i64();
+        actor.swingSeq = r.i32();
+        actor.closingUntil = r.i64();
+        actor.closeCause = r.u8();
+        actor.sheatheBy = r.i64();
+        if (!r.ok() || roofBed != actor.homeOnTheRoof || actor.closeCause > kMaxCloseCause ||
+            actor.huntTarget < -1 || actor.huntTarget >= actorCount) {
+            return false;
+        }
+        actor.routeIndex = r.i32();
+        actor.routeTargetX = r.i32();
+        actor.routeTargetY = r.i32();
+        actor.routeTargetBand = r.i32();
+        const std::int32_t steps = r.i32();
+        // Three bytes a step at the least, so a count the rest of the blob
+        // can't hold is refused before anything is reserved for it.
+        if (!r.ok() || actor.routeIndex < 0 || steps < 0 ||
+            static_cast<std::uint32_t>(steps) > kMaxSavedRouteSteps ||
+            static_cast<std::size_t>(steps) * 3U > r.left()) {
+            return false;
+        }
+        actor.route.clear();
+        actor.route.reserve(static_cast<std::size_t>(steps));
+        std::int32_t lastX = actor.x;
+        std::int32_t lastY = actor.y;
+        std::int32_t lastBand = actor.band;
+        for (std::int32_t s = 0; s < steps; ++s) {
+            PathStep step;
+            step.x = popUndelta(lastX, r.var());
+            step.y = popUndelta(lastY, r.var());
+            step.band = popUndelta(lastBand, r.var());
+            actor.route.push_back(step);
+            lastX = step.x;
+            lastY = step.y;
+            lastBand = step.band;
+        }
+        if (!r.ok()) {
+            return false;
+        }
+        // No slide on the first frame after a load.
+        actor.prevX = actor.x;
+        actor.prevY = actor.y;
+        actor.prevBand = actor.band;
+    }
+    std::vector<std::int32_t> larders(homes_.size());
+    for (std::int32_t& larder : larders) {
+        larder = r.i32();
+    }
+    const std::int32_t marketStock = r.i32();
+    WardLedger ledger;
+    ledger.foodMinted = r.i64();
+    ledger.foodEaten = r.i64();
+    ledger.coinMinted = r.i64();
+    ledger.coinSunk = r.i64();
+    const std::int64_t shoves = r.i64();
+    const std::int64_t sidesteps = r.i64();
+    const std::int64_t catches = r.i64();
+    const std::int64_t futileChases = r.i64();
+    const std::int32_t playerX = r.i32();
+    const std::int32_t playerY = r.i32();
+    const std::int32_t playerBand = r.i32();
+    const bool playerKnown = r.flag();
+    const bool playerWielder = r.flag();
+    const bool playerIndoors = r.flag();
+    const std::int32_t holdCount = r.i32();
+    if (!r.ok() || holdCount < 0 || static_cast<std::uint32_t>(holdCount) > kMaxSavedHolds) {
+        return false;
+    }
+    std::vector<WardMoraleHold> holds;
+    holds.reserve(static_cast<std::size_t>(holdCount));
+    for (std::int32_t i = 0; i < holdCount; ++i) {
+        WardMoraleHold hold;
+        hold.actorId = r.i32();
+        hold.offset = r.i32();
+        hold.expiresAt = r.i64();
+        // decodeMorale's rules: a real body, a real unit, ascending and once
+        // each -- applyMoraleOffset keeps them sorted and the hash walks them
+        // in that order.
+        if (!r.ok() || hold.actorId < 0 || hold.actorId >= actorCount || hold.offset == 0 ||
+            hold.offset < -kMoraleMagnitudeMax || hold.offset > kMoraleMagnitudeMax ||
+            (!holds.empty() && hold.actorId <= holds.back().actorId)) {
+            return false;
+        }
+        holds.push_back(hold);
+    }
+    const std::int32_t lightLum = r.i32();
+    const std::int64_t watchShoves = r.i64();
+    const std::int32_t worstJam = r.i32();
+    const std::int32_t starved = r.i32();
+    if (!r.done()) {
+        return false;  // short, or something trailing that this version never wrote
+    }
+
+    // COMMIT. Nothing above this line has touched the population.
+    actors_ = std::move(actors);
+    for (std::size_t i = 0; i < homes_.size(); ++i) {
+        homes_[i].larder = larders[i];
+    }
+    tick_ = tick;
+    clockOffset_ = clockOffset;
+    secondOfDay_ = static_cast<std::int32_t>((tick_ + clockOffset_) % kSecondsPerDay);
+    lastProvisionDay_ = provisionDay;
+    marketStock_ = marketStock;
+    ledger_ = ledger;
+    shoves_ = shoves;
+    sidesteps_ = sidesteps;
+    catches_ = catches;
+    futileChases_ = futileChases;
+    playerX_ = playerX;
+    playerY_ = playerY;
+    playerBand_ = playerBand;
+    playerKnown_ = playerKnown;
+    playerWielder_ = playerWielder;
+    playerIndoors_ = playerIndoors;
+    moraleHolds_ = std::move(holds);
+    playerLightLum_ = lightLum;
+    watchShoves_ = watchShoves;
+    worstJam_ = worstJam;
+    starved_ = starved;
+    pendingBlows_.clear();
+    pendingWatch_.clear();
+    rebuildOccupancy();
+    return true;
+}
+
 }  // namespace granadad::sim

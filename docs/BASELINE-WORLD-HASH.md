@@ -1227,3 +1227,37 @@ COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED from Phase 10/11/12a, 23,419 b
 - Phase 12b is strictly render/UI and client input routing (`native/include/granadad/render/*`, `native/src/render/*`, `native/src/client/main.cpp`, `native/tests/test_dialogue_page.cpp`, `native/tests/test_hud_diet.cpp`). Zero files under `native/src/sim/`, `native/include/granadad/sim/`, or `content/` were modified.
 - `Key::PageUp` and `Key::PageDown` were appended before `Key::Count` without renumbering any existing key enum value.
 - Verified green on both Linux/GCC (`scripts\gate.ps1`) and Windows/MinGW (`scripts\verify-windows.ps1` + two runs each of `granadad-twin-gate.exe` returning `0x8C76EB3C5DA2BEB8` / `3,153` bytes and `0x499B2D62A49840B5` / `23,419` bytes, `run A == run B`, cross-toolchain reports byte-for-byte identical).
+
+---
+
+## Phase 14 (save and load) -- BOTH baselines UNMOVED (2026-12-09)
+
+```
+granadad-twin-gate --tavern --ticks 900
+COMBINED WORLD HASH: 0x8C76EB3C5DA2BEB8  (UNMOVED, 3,153 bytes)
+
+granadad-twin-gate --population --population-hour 16 --ticks 7200
+COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED, 23,419 bytes)
+```
+
+### Why neither baseline moved
+
+- No hashed field was added. The codecs read and write the state `hash_into` already folds; the
+  Session's new members are UI (the title, the slot lists, the questions) and the save folder.
+- `run_workload` is now build + run + finish on a `Workload` object, so the save-load gate can stop
+  one mid-run. Same registration order, same report bytes: the straight runs are the same runs.
+- The save-load gate (`--save-at T`) is a second way to reach the same run. It is held to the
+  straight run on the combined hash and every byte of the report, at 01:00, 08:00, 16:00 and
+  22:00 (`--tavern --ward --population --ticks 2400 --save-at 2000`).
+- Checked on Linux/GCC 15 against main's own `granadad-twin-gate` built from `0e6421d3` on the
+  same machine: population `0x499B2D62A49840B5` / 23,419 bytes on both; tavern and radiant
+  byte-identical to main's binary on both. The two-toolchain gate stamp is the orchestrator's.
+- Two more save-load runs in ctest, both baselines' own workloads: `--population
+  --population-hour 16 --ticks 7200 --save-at 3600` (reads `0x499B2D62A49840B5` through the
+  save, same as straight) and `--tavern --ward --ticks 18600 --save-at 17940` (a 23:59 save, the
+  day rolling after the load).
+- The fingerprint (`world_hash_report`) is version 2: it gains a save-load block -- `--tavern
+  --ward --population --population-hour 1 --ticks 2400 --save-at 2000`, the save's byte count and
+  64-bit HashSink digest (`save.hash`), whether it loaded, and the loaded run's world and combined
+  hashes. Its earlier lines are unchanged; only the version line and the new block differ, so a v1
+  fingerprint diffed against a v2 one shows exactly that.

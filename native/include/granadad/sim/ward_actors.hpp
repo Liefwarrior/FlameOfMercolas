@@ -48,6 +48,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -1148,6 +1149,23 @@ public:
     [[nodiscard]] TickPhase phase() const noexcept override { return TickPhase::Actors; }
     void tick(const TickContext& context) override;
     void hash_into(HashSink& sink) const override;
+
+    // --- the save (phase 14) -----------------------------------------------
+    //
+    // THE WARD'S PEOPLE, AS BYTES. "WP", a version byte, then everything the
+    // hash folds plus everything it doesn't that the next tick still reads.
+    // Little-endian by hand, so a save is the same bytes on both toolchains.
+    //
+    // encodeSave APPENDS to `out` -- the container measures before and after
+    // and puts the length in front itself.
+    //
+    // decodeSave goes INTO A FRESHLY BAKED POPULATION from the same seed and
+    // content. The bake isn't saved, it's checked: every body's type, job,
+    // home and post are in the blob and have to match what this build baked,
+    // or the save belongs to a different world and is refused. ATOMIC -- any
+    // failure leaves this population exactly as it was and returns false.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeSave(std::span<const std::uint8_t> in);
 
     [[nodiscard]] const std::vector<WardActor>& actors() const noexcept { return actors_; }
     /// Parallel to actors(), in the same index order, which IS id order. Baked

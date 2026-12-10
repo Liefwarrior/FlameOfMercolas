@@ -22,6 +22,8 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
+#include <span>
 #include <optional>
 #include <string_view>
 
@@ -108,6 +110,15 @@ public:
     void setValue(AttributeId attribute, std::int32_t value) noexcept;
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "AT" v1: the four values in AttributeId order, each inside
+    /// [kAttributeFloor, kAttributeCeiling].
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     std::array<std::int32_t, kAttributeCount> values_{};

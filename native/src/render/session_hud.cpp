@@ -989,7 +989,10 @@ void Session::drawFrame(Framebuffer& target) const {
                                 static_cast<std::int32_t>(std::lround(anchorY * 256.0F)), band,
                                 false);
     };
-    if (!hudStandDown_) {
+    // PHASE 14: and every front page -- the title, the pause menu, the slot
+    // lists and their questions. A full page is the page; the street's signs
+    // don't talk through it.
+    if (!hudStandDown_ && !frontPageOpen()) {
         drawSignage(target, view, signage);
     }
 
@@ -1432,6 +1435,37 @@ void Session::drawFrame(Framebuffer& target) const {
     // conversation surface, two bands and nothing between them, so the
     // middle of the frame is the street's whatever the index holds. The HUD
     // stands down the way it does under the book.
+    // PHASE 14: the pause menu, the title and the SAVE / LOAD lists -- the
+    // front pages, two bands and the same stand-down as the index below, so
+    // the street holds the middle.
+    if (frontPageOpen()) {
+        FrontPageState view = frontPageView();
+        if (warned && view.note.empty()) {
+            view.note = std::string(tavern_->lastWarning());
+        }
+        // A toast already up when the page came down over it waits; nothing
+        // draws in the header band but the page.
+        hud.skillToastFade = 0.0F;
+        hud.timeOfDaySeconds = -1;
+        hud.coin = -1;
+        hud.showCompass = false;
+        hud.placePlateFade = 0.0F;
+        hud.casePlateFade = 0.0F;
+        hud.showHealth = false;
+        hud.showAlert = false;
+        hud.voiceFade = 0.0F;
+        if (furniture) {
+            drawFrontPage(target, view);
+            drawHud(target, hud);
+            dipTravelSeam(target, travelFadeAnim_.value());
+            composeDeathCeremony(target);
+            composeRopeCeremony(target);
+            composeTakenPlate(target);
+        }
+        panelTailTiles_ = false;
+        panelTailCourt_ = false;
+        return;
+    }
     if (journalIndexOpen()) {
         DialogueViewState view = journalIndexView();
         if (warned) {

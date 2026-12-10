@@ -166,6 +166,13 @@ Session::Session(const SessionConfig& config)
         message_ = openingHintLine(controls_, promptDevice_);
         messageSteps_ = 60 * 4;
     }
+    // PHASE 14: the frame-one snaps live in one function now, because a
+    // LOAD needs the identical pass over the state it just decoded. Same
+    // calls, same order -- see snapPresentation().
+    snapPresentation();
+}
+
+void Session::snapPresentation() {
     // TASK #83. SNAPPED, NOT EASED. Nobody pressed a key to reach whichever of
     // these is true on frame one -- SessionConfig chose it -- so there is
     // nothing to animate from and the panel/alert draw at full strength

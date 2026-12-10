@@ -104,6 +104,16 @@ std::filesystem::path searchForContentDir(const std::filesystem::path& start) {
     return {};
 }
 
+std::string firstMissingRaw(const std::filesystem::path& contentDir) {
+    for (const char* raw : kRequiredRaws) {
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(contentDir / raw, error)) {
+            return raw;
+        }
+    }
+    return {};
+}
+
 std::filesystem::path contentDir() {
     // getenv, not _dupenv_s: this reads a path the owner set one line earlier
     // in their own shell, and the C standard function is the one that exists on

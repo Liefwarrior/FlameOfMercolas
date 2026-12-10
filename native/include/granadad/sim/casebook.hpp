@@ -58,6 +58,7 @@
 // twin-run gate like the rest of the simulation.
 
 #include <cstdint>
+#include <span>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -279,6 +280,16 @@ public:
     bool hear(std::int32_t lead, std::int64_t nowSeconds = 0);
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "CK" v1: whether it was bound, then state_, heardAt_, dread_ and
+    /// closed_ -- never the raws. Bind it (begin) BEFORE decoding: a bound
+    /// image refuses an unbound book and a lead count the raws disagree with.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     const CasebookRaws* raws_ = nullptr;

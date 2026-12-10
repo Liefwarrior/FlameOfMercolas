@@ -948,13 +948,19 @@ void drawSkillToast(Framebuffer& target, const HudState& state) {
         --plateScale;
     }
     if (textWidth(rows[0], plateScale) > budget) {
-        // At the name: "CRACKSMANSHIP" / "RISES TO 12".
-        const std::size_t cut = state.skillToast.rfind(" RISES TO ");
+        // At the name ("CRACKSMANSHIP" / "RISES TO 12") or at a save toast's
+        // dash ("AUTOSAVED" / "THE LAST RUN'S IS OLDER AUTOSAVE").
+        std::size_t cut = state.skillToast.rfind(" RISES TO ");
+        std::size_t skip = 1;
+        if (cut == std::string_view::npos) {
+            cut = state.skillToast.find(" -- ");
+            skip = 4;
+        }
         if (cut == std::string_view::npos) {
             return;
         }
         rows[0] = state.skillToast.substr(0, cut);
-        rows[1] = state.skillToast.substr(cut + 1);
+        rows[1] = state.skillToast.substr(cut + skip);
         rowCount = 2;
         if (textWidth(rows[0], plateScale) > budget || textWidth(rows[1], plateScale) > budget) {
             return;

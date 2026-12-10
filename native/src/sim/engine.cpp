@@ -48,6 +48,13 @@ void TickClock::reset_to(std::int64_t tick) {
     tick_ = tick;
 }
 
+void PhasedEngine::restore_tick(std::int64_t tick) {
+    clock_.reset_to(tick);
+    for (Registration& registration : systems_) {
+        registration.rng.begin_tick(static_cast<std::uint64_t>(tick));
+    }
+}
+
 void PhasedEngine::require_not_booted(const char* what) const {
     if (booted_) {
         throw EngineError(std::string(what) + " after boot()");

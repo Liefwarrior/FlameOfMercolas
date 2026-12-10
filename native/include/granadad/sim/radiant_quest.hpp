@@ -87,6 +87,7 @@
 // deliberately is not, because work already done is owed for.
 
 #include <cstdint>
+#include <span>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -416,6 +417,16 @@ public:
     RadiantSettlement deliver(std::int32_t id);
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "RB" v1: the day, the tallies and every row in full. A radiant row
+    /// is bound to where somebody was standing when it was posted, so it can
+    /// never be regenerated -- it is stored.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     [[nodiscard]] RadiantObjective* rowFor(std::int32_t id) noexcept;

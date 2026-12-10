@@ -60,6 +60,7 @@
 // board is hashed, so the twin-run gate protects it either way.
 
 #include <cstdint>
+#include <span>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -356,6 +357,17 @@ public:
     std::int32_t seizeFor(const Stash& before);
 
     void hashInto(HashSink& sink) const;
+
+    // --- PHASE 14: the save codec ---
+    /// "CB" v1: the day, the tallies and EVERY ROW IN FULL, strings and all.
+    /// Not regenerated from (day, seed): a row was drawn against the standings
+    /// on the night it was posted and a taken one outlives that night, so the
+    /// inputs that made it are gone. The raws stay attached as they were.
+    /// Atomic: on anything it does not recognise it answers false and
+    /// leaves this untouched.
+    void encodeSave(std::vector<std::uint8_t>& out) const;
+    bool decodeSave(std::span<const std::uint8_t> in);
+
 
 private:
     [[nodiscard]] Contract* rowFor(std::int32_t id) noexcept;
