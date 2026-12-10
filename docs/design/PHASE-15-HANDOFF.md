@@ -35,6 +35,85 @@ both working the tree at once. Who's working lives in `C:\repositories\fom-baton
      clean them.
 5. **When the PR is open**, run `done -Who <you> -Note "<PR url>"`.
 
+## Independent review of #23 and its fix rounds (2026-12-10)
+
+Fresh critics on 8bb1d2d4 scored **director 5, auditor 6, player 3**, so the phase sits at 3
+(lowest governs, bar 8). The full reviews are in the session scratch folder. The ranked list
+below is what fix round 1 is about.
+
+### F1 -- reachable, ordered, persistent (sim, map, save)
+1. **HARD DEAD END: the level-2 stair climbs UP onto a ledge.**
+   - `vertical()` tries the climb before the drop, and the generator puts walkable floor over
+     the whole footprint.
+   - Fix: solid rock at z+2 above both levels (this also fixes #2), a down-stair that drops,
+     and a "DOWN THE STAIR" prompt. Re-bake with the Java importer.
+   - PROVE IT WITH A REAL BODY WALK: a pad script from the grate to the exit. No teleports.
+2. **Roof softlock.** Level-1 walls auto-climb onto open sky.
+3. **Sequence break.** Merle's lift opens without the Thin Fellow being met. Lock the lift
+   until he's escaped.
+4. **Crossing the grate rebuilds the world.**
+   - Re-entry respawns the bosses and the ring.
+   - Continuing after the credits resets the district and the rented room.
+   - The courier hail re-arms.
+   - Fix: carry or persist the dungeon state, the ward and the Gull, or refuse re-entry,
+     and keep the surface state across the round trip.
+5. **The case closes on the surface** (the `drowned-hold` lead has `"close": true`). It must
+   close in the dungeon -- the Parlour, per the draft.
+6. **The exit isn't at Merle's floor.** It must come up at the `dungeon_seam_merles_floor`
+   area, about (119,53,z19), and the text must stop saying "BY THE WEIGHHOUSE".
+7. **Save rules.**
+   - SESS was bumped to v2. Put it back to v1 and append the new field instead.
+   - New data rides untagged on the tavern and people sections. Move it to its own optional
+     tagged sections.
+   - The Phase 14 compatibility test is synthetic. Use a REAL save made with the 383b1018 exe:
+     `C:\repositories\fom-p13-base\dist\granadad.exe` is that build.
+8. **The playthrough skips the trail** with direct casebook calls. Make the dungeon half walk
+   for real, or stop claiming "real verbs" in the frame README.
+
+### F2 -- fights and the ring (combat, persona)
+1. **The bosses are HP counters.** `strikeAt` ignores facing and its 4-tile reach, and
+   neither boss hits back. Make them real combat actors.
+   - The Thin Fellow's shed and escape happen only when the FLAME catches him, per the draft.
+   - Steel and fists alone can't finish him.
+   - "The Flame catches him" plays only on a Flame hit.
+2. **The Old Stone has nothing in it.** Give it a few of the agent's people (sleeve-knives,
+   one or two wrist scars) and rats, as real hostiles, if the combat actors allow it.
+3. **The ring's out-of-character break skips street pickpocketing and leaning.**
+   `session_dialogue.cpp:1015` sends PICK THEIR POCKET and LEAN ON THEM to the true identity.
+   The owner's own example, a watchman lifting a purse, must break the guise.
+
+### F3 -- staging and the ending (art, HUD, text)
+1. **The Parlour isn't a scene.** Dress it as a front room: chair, table, lamp, basin. Leave
+   Tam Sedge's SKIN as a prop, cut a visible gap, and stage the escape.
+2. **Level 2 doesn't read as a crypt edge.**
+   - Stone vault ceilings instead of the tavern planks, and no flat yellow pillar.
+   - Iron grate bars with one cut short.
+   - One prop for each clue line.
+   - Hung figures in the Hanging Hall.
+3. **Looks.** Pin a look for each dungeon actor: no barbarian pelt hood, and Merle not in a
+   Watch kettle-cap. Raise the lantern hangs so heads don't clip them.
+4. **The epilogue doesn't close the case.**
+   - Card 1 says who the dead man was and why he died.
+   - Add a BIG CASE card: the second crate went up Saltgate Rise.
+   - Fuller credits.
+   - Clear the wall slab out of the left of the vista.
+5. **Guises don't read on screen.** A sleeve tint and badge colour for each guise, plus a
+   deference bark.
+6. **Leftovers.**
+   - Underground, the tracker says "MISSION OF THE FLAME".
+   - Cloned NPCs in playthrough frames 02 and 04.
+   - The OPTIONS page mixes in the keybinds, and the footer hints have no labels.
+
+### Hygiene (last)
+- `PLAY.md:522` lets you pick Gabri. The MC is Gabri's apprentice, so fix the wording.
+- The `DECISIONS.md:90` row sits outside the table.
+- Stale comments: `test_dungeon.cpp:319,330` and `casebook.hpp:311`.
+- `test_casebook.cpp:280` compares the code to itself. Compare it to the authored text.
+- Note the `barter.cpp:95` reserve-price change in the baselines doc.
+- **Before the PR is final**, drop `docs/design/PHASE-15-HANDOFF.md` and `scripts/baton.ps1`
+  from the branch. They name the two agents, and repo text never mentions AI. Keep copies
+  outside the repo.
+
 ## Where it lives
 
 - **Branch:** `phase/15-full-loop`, off `origin/main` at `383b1018` (Phase 14 merged).
@@ -89,7 +168,9 @@ These are binding. Read the files for the detail.
      nemesis system, and they move the BIG CASE.
    - The heart of the Docks is the Docks' own agent, not the Bloodletter. In this dungeon it
      escapes, marked, and survives as the ward's nemesis.
-   - "Bloodletter" appears only in a priest's mouth.
+   - "Bloodletter" appears only in a priest's mouth, or the MC's. The MC knows the word as
+     Gabri's apprentice (owner, 2026-12-10), so the casebook's "THE BLOODLETTER" case title
+     stays. Commoners never say it.
    - "The trail goes down" appears nowhere.
 4. **Reman artifacts:** very rare enemies carry Reman magical artifacts, intensely magical
    like the Key Vallech uses early in the novel.
@@ -193,6 +274,7 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-10 09:40 local: **Independent review: director 5, auditor 6, player 3.** The fix list is above. F1, F2 and F3 have started.
 - 2026-12-10 09:15 local: **Claude took the baton back for an independent review of #23.** The owner asked for it, plus more improvement rounds. Three fresh critics (director, player, auditor) are scoring 8bb1d2d4. Fix rounds follow on this branch. The baton is `working` again, so Gemini's checks WAIT.
 - 2026-12-10 07:23 local: **Polish Pass 5 landed (`e95bbf94`) and gated green.** Positioned dedicated `--epilogue` and `--credits` captures onto the dusk sunset harbour waterfront vista `(152, 59, 19)` WNW (`smoke.cpp`), switched The Thin Fellow's combat pose to `ActorClip::Block` eliminating low-poly elbow joint detachment (`actor_instances.cpp`), and added contextual `EXAMINE` reticles for Tam Sedge's shed skin and all 6 Outfall Dungeon clues (`THE SAWN BARS` etc. with `ALREADY READ`, `session_interact.cpp`, pinned in `test_dungeon.cpp`). Docker gate: `134/134`, `21,735,099 / 21,735,099` assertions, `1,730` ctest cases, `native/` digest `1d41ab47c075072a8a364c3e0a9bd89195c33ff6fe1ec4abc01de1fea70e7b34`. `verify-windows.ps1`: PASS. Both twin baselines unmoved twice each (`0x8C76EB3C5DA2BEB8`, `0x499B2D62A49840B5`). `STANDARD_DIFFS=0`. Refreshed `docs/frames/phase15-full-loop/` to `e95bbf94` and running Round 6 critics.
 - 2026-12-10 06:44 local: **Polish Pass 4 landed (`9de83ac2`) and gated green.** Kept underground `outfall_dungeon` lantern glass cores and flame halos lit 24/7 regardless of the surface sun clock (`world_scene.cpp`), stepped Merle's surface lift return onto the wide open harbour quay `(152, 59, 19)` angled `280°` WNW framing the sunset waterfront, piers, and docks crane cleanly, and tightened `test_dungeon.cpp` faction carry-over to `REQUIRE(standings().size() > 0)`. Docker gate: `134/134`, `21,735,097 / 21,735,097` assertions, `1,730` ctest cases, `native/` digest `d900a4cfdce664c4582d3d0caa044e494cf4c876fc3bb60bd3946d6b20c1c750`. `verify-windows.ps1`: PASS. Both twin baselines unmoved twice each (`0x8C76EB3C5DA2BEB8`, `0x499B2D62A49840B5`). `STANDARD_DIFFS=0`. Refreshed `docs/frames/phase15-full-loop/` to `9de83ac2` and running final Round 5 critics.
