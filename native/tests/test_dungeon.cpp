@@ -345,8 +345,9 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
         "black-ichor", 42, 0, "Merle", sim::LearnedSource::Notes);
     CHECK(reloaded->tavern().dialogue().learnedTopics().knows("black-ichor"));
 
-    // Step up to the lift exit -> completes the dungeon, opens epilogue, and
-    // arms the live world transition back onto docks_surface by the Weighhouse!
+    // Step up to the lift exit -> completes the dungeon and arms the live world
+    // transition up through Merle's floor into his boathouse (PHASE 15 F1); the
+    // epilogue opens on arrival up there, not down here.
     reloaded->placeBodyAt(sim::outfall::kExitTileX, sim::outfall::kExitTileY,
                           sim::outfall::kLevel2Band);
     const auto liftPrompt = reloaded->interactTarget();
@@ -354,18 +355,22 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     CHECK(liftPrompt.subject == "MERLE'S LIFT FLOOR");
     reloaded->interact();
     CHECK(reloaded->dungeon().exitedThroughMerle());
-    CHECK(reloaded->epilogueOpen());
+    CHECK_FALSE(reloaded->epilogueOpen());
     REQUIRE(reloaded->hasWorldTransition());
 
-    // Live world transition returns the player to open Tarwalk outside the
-    // Weighhouse carrying sleeve_knife, ring_of_illusion, full dialogue/crime/
+    // Live world transition puts the player on Merle's lift floor in K20
+    // carrying sleeve_knife, ring_of_illusion, full dialogue/crime/
     // topic ledgers, and full per-guise persona heat, with Epilogue up.
     auto backOnDocks = reloaded->executeWorldTransition(cfg);
     REQUIRE(backOnDocks != nullptr);
     CHECK(!backOnDocks->inOutfallDungeon());
-    CHECK(backOnDocks->tiles().standable(sim::outfall::kSurfaceMerleExitX,
-                                         sim::outfall::kSurfaceMerleExitY,
-                                         sim::outfall::kSurfaceMerleExitBand));
+    CHECK(backOnDocks->tiles().standable(sim::outfall::kMerleFloorX,
+                                         sim::outfall::kMerleFloorY,
+                                         sim::outfall::kMerleFloorBand));
+    CHECK(backOnDocks->body().tileX() == sim::outfall::kMerleFloorX);
+    CHECK(backOnDocks->body().tileY() == sim::outfall::kMerleFloorY);
+    CHECK(backOnDocks->body().band() == sim::outfall::kMerleFloorBand);
+    CHECK_FALSE(backOnDocks->canEnterOutfall());
     CHECK(backOnDocks->epilogueOpen());
     CHECK(backOnDocks->casebook().closed());
     CHECK(backOnDocks->tavern().kit().count(knifeIdx) >= 1);

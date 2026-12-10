@@ -2031,6 +2031,10 @@ public:
 
     [[nodiscard]] const ItemRegistry& items() const noexcept { return items_; }
     [[nodiscard]] const Kit& kit() const noexcept { return kit_; }
+    /// PHASE 15 F1: the player's whole pack put back as another room had it --
+    /// counts, worn slots and THEIRS marks -- for the walk out from under the
+    /// ward onto the surface that was waiting. Same registry, same rows.
+    void adoptPlayerKit(const Kit& kit) { kit_ = kit; }
     /// Everything lying on a tile: the authored stands the raws seeded, less
     /// what was taken, plus what was dropped. Hashed. Read by the crosshair,
     /// the verbs and the 3D world (which draws it and never removes it).

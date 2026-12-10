@@ -1208,7 +1208,7 @@ CasebookPageState Session::casebookPageState() const {
         row.brief = lead.brief.empty() ? lead.place : lead.brief;
         row.place = lead.place;
         row.what = lead.what;
-        row.close = lead.close;
+        row.close = lead.close || lead.endsTrail;
         row.followed = followed.set && followed.book == fronted && followed.lead == index;
         row.chosen = row.followed && followed.chosen;
         row.state = what == sim::LeadState::Followed ? CasebookLeadState::Followed

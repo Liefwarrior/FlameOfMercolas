@@ -193,6 +193,10 @@ void Session::step(const sim::MoveInput& input) {
     } else {
         windedSprintSaid_ = false;
     }
+    // PHASE 15 F1: no walking up walls under the ward -- see dungeonStairMove.
+    if (inOutfallDungeon()) {
+        moved.autoTraverse = false;
+    }
     const bool sprinting = moved.sprint && !moved.crouch;
     tavern_->setPlayerMotion(walking, sprinting);
     // The pool's own step, with the SAME flags the stealth model was just
@@ -230,6 +234,13 @@ void Session::step(const sim::MoveInput& input) {
         (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
         // PHASE 15 F2: and whoever down there is awake closes, faces you, swings.
         stepDungeonFoes();
+        // PHASE 15 F1. THE CASE CLOSES IN THE PARLOUR (DUNGEON-DRAFT room 8):
+        // the moment the Thin Fellow is settled -- marked and gone through the
+        // gap -- whatever settled him. Not at the Drowned Hold, not on the way out.
+        if (dungeon_.thinFellowState() == sim::DungeonBossState::Settled &&
+            !casebook_.closed()) {
+            casebook_.markClosed();
+        }
     }
 
     // AUDIO WIRING: FOOTSTEPS, exactly per audio_engine.hpp's plan -- the

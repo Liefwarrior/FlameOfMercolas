@@ -1337,6 +1337,39 @@ std::optional<Session::PendingWorldTransition> Session::takeWorldTransition() {
     return out;
 }
 
+void Session::carryRunTo(Session& next) const {
+    // THE RUN'S OWN FLAGS -- what SESS carries for a load, carried across the
+    // hop the same way, so nothing re-arms on the far side. The courier above
+    // all: a fresh session used to start its count again and hand you paper in
+    // the drowned crypt.
+    next.writServed_ = writServed_;
+    next.evictKnocked_ = evictKnocked_;
+    next.evictEverKnocked_ = evictEverKnocked_;
+    next.evictDoorSaid_ = evictDoorSaid_;
+    next.courierStage_ = courierStage_;
+    next.courierSteps_ = courierSteps_;
+    next.sheetCarry_ = sheetCarry_;
+    next.sheetTakeSaid_ = sheetTakeSaid_;
+    next.firstRun_ = firstRun_;
+    next.followedLead_ = followedLead_;
+    next.quickSlot_ = quickSlot_;
+    next.wheelHintShows_ = wheelHintShows_;
+    next.epilogueSeen_ = epilogueSeen_;
+    // THE CLOCK KEEPS RUNNING. Time spent under the ward is time gone up top.
+    next.engine_->restore_tick(engine_->current_tick());
+    next.timeOfDay_ = timeOfDay_;
+    next.elapsedSeconds_ = elapsedSeconds_;
+    next.stepsThisSecond_ = stepsThisSecond_;
+    next.lastSavedTick_ = lastSavedTick_;
+    // AND THE DUNGEON, both ways: the bosses stay settled and the grate knows
+    // you came out through Merle's.
+    if (dungeon_.active()) {
+        std::vector<std::uint8_t> buf;
+        dungeon_.encodeSave(buf);
+        (void)next.dungeon_.decodeSave(buf);
+    }
+}
+
 std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& baseConfig) {
     const std::optional<PendingWorldTransition> req = takeWorldTransition();
     if (!req.has_value() || req->world.empty()) {
@@ -1348,9 +1381,7 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
     }
     nextCfg.world = req->world;
     nextCfg.worldSeed = config_.worldSeed;
-    // Emerging from the Outfall Dungeon onto the Docks lands in evening dusk so
-    // the Epilogue & Credits open over the lantern-lit harbour quay.
-    nextCfg.timeOfDay = req->openEpilogueOnArrive ? (20 * 3600) : timeOfDay_;
+    nextCfg.timeOfDay = timeOfDay_;
     nextCfg.timeOfDayGiven = true;
     nextCfg.courier = config_.courier;
     nextCfg.openingPage = false;
@@ -1361,10 +1392,39 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
     nextCfg.spawnYaw = req->spawnYaw;
     nextCfg.spawnYawGiven = true;
 
-    auto next = std::make_unique<Session>(nextCfg);
+    // PHASE 15 F1. COMING BACK UP, THE WARD IS THE ONE YOU LEFT. Going down the
+    // grate stashes the surface's own save; coming out through Merle's floor
+    // loads it back -- the dead stay dead, the shops keep what you sold them,
+    // the Gull keeps your room -- and the player's sheet goes on top. Only a
+    // dungeon nobody walked into (a capture, --world) builds a fresh surface.
+    const bool goingDown = req->world == "outfall_dungeon" && !inOutfallDungeon();
+    std::unique_ptr<Session> next;
+    if (!goingDown && !surfaceStash_.empty() && req->world != config_.world) {
+        SessionConfig back = baseConfig;
+        if (back.contentDir.empty()) {
+            back.contentDir = config_.contentDir;
+        }
+        next = loadSave(back, surfaceStash_, nullptr);
+    }
+    const bool restored = next != nullptr;
+    if (restored) {
+        // The ward didn't stop while you were under it: wind it on by the time
+        // spent below, the way a wait does (skipSeconds), before the run's own
+        // ledgers go on top.
+        const std::int64_t below = elapsedSeconds_ - next->elapsedSeconds_;
+        if (below > 0) {
+            next->skipSeconds(static_cast<int>(
+                below < sim::kSecondsPerDay ? below : sim::kSecondsPerDay - 1));
+        }
+    } else {
+        next = std::make_unique<Session>(nextCfg);
+    }
     next->setControls(controls_);
     if (!saveDir_.empty()) {
         next->setSaveContext(saveDir_, wallClock_);
+    }
+    if (goingDown) {
+        next->surfaceStash_ = encodeSaveBytes(wallClock_ ? wallClock_() : 0);
     }
 
     // Carry casebooks, full dialogue ledgers (factions, crimes/stash, skills,
@@ -1389,26 +1449,10 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
     }
     next->applyPlayerAttributes(tavern_->playerAttributes());
     next->tavern_->setPlayerCoin(tavern_->playerCoin());
-
-    const auto& items = tavern_->items().items();
-    for (std::size_t i = 0; i < items.size(); ++i) {
-        const std::int32_t count = tavern_->kit().count(static_cast<std::int32_t>(i));
-        if (count > 0) {
-            (void)next->tavern_->grantItem(items[i].id, count);
-        }
-    }
-    constexpr sim::ItemSlot kSlots[] = {
-        sim::ItemSlot::Hand, sim::ItemSlot::OffHand, sim::ItemSlot::Head,
-        sim::ItemSlot::Body, sim::ItemSlot::Hands,   sim::ItemSlot::Feet,
-        sim::ItemSlot::Trinket,
-    };
-    for (const sim::ItemSlot slot : kSlots) {
-        const std::int32_t wornIdx = tavern_->kit().worn(slot);
-        if (wornIdx >= 0) {
-            (void)next->tavern_->wearItem(wornIdx);
-        }
-    }
-    if (tavern_->persona().active()) {
+    // The pack exactly as it is, worn slots and THEIRS marks included -- onto
+    // a fresh room or over the one the stash put back alike.
+    next->tavern_->adoptPlayerKit(tavern_->kit());
+    {
         std::vector<std::uint8_t> pbuf;
         tavern_->persona().encodeSave(pbuf);
         (void)next->tavern_->persona().decodeSave(pbuf);
@@ -1419,11 +1463,28 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
         }
     }
     next->tavern_->lowerPlayerHands();
-    next->epilogueSeen_ = epilogueSeen_;
+    carryRunTo(*next);
+    if (restored) {
+        // Standing where the hop said, not where the stash left you (the grate).
+        next->placeBodyAt(req->spawnX, req->spawnY, req->spawnBand);
+        next->body_->setYaw(req->spawnYaw);
+        next->syncTavernToBody();
+    }
+    // Every last-seen edge read off the world as it now stands, so the hop
+    // doesn't replay a case close or a purse change as news. The arrival line
+    // the constructor set (the grate's) survives it.
+    {
+        std::string line = std::move(next->message_);
+        const auto lineSteps = next->messageSteps_;
+        const std::int64_t savedTick = next->lastSavedTick_;
+        next->seedAfterLoad();
+        next->message_ = std::move(line);
+        next->messageSteps_ = lineSteps;
+        next->lastSavedTick_ = savedTick;
+    }
     if (req->openEpilogueOnArrive) {
         next->finishOutfallCase();
     }
-    next->snapPresentation();
     return next;
 }
 

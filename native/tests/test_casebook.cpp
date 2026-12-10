@@ -109,20 +109,25 @@ TEST_CASE("the casebook loads the owner's own trail, and every lead is reachable
             ++deadEnds;
         } else if (lead.opens.empty()) {
             // The only lead allowed to open nothing without being a dead end is
-            // the one that closes the surface trail.
-            CHECK(lead.close);
+            // the one that ends the surface trail. PHASE 15 F1: it ENDS the
+            // trail and turns the outfall round; the case closes in the Parlour.
+            CHECK(lead.endsTrail);
         }
     }
     // At least two, because "clues, witnesses, dead ends" is the brief and one
     // dead end is an accident rather than a design.
     CHECK(deadEnds >= 2);
 
-    // EXACTLY ONE CLOSES IT.
+    // EXACTLY ONE ENDS IT, and none closes it: the case closes under the ward
+    // (PHASE 15 F1), not on a lead.
+    std::int32_t enders = 0;
     std::int32_t closers = 0;
     for (const Lead& lead : file.leads()) {
+        enders += lead.endsTrail ? 1 : 0;
         closers += lead.close ? 1 : 0;
     }
-    CHECK(closers == 1);
+    CHECK(enders == 1);
+    CHECK(closers == 0);
 
     // Every lead has words. A blank clue is a walk across the district for
     // nothing, and it would look exactly like a lead that had not been found.
@@ -288,9 +293,10 @@ TEST_CASE("the trail is walked end to end, and the dead ends cost a walk and pay
     }
     CHECK(notes.nextOpen() == -1);
 
-    // EVERY LEAD READ, and the case closed.
+    // EVERY LEAD READ, and the surface trail's over -- but the case ISN'T
+    // closed. PHASE 15 F1: that happens in the Parlour, under the ward.
     CHECK(notes.readCount() == static_cast<std::int32_t>(leads.size()));
-    CHECK(notes.closed());
+    CHECK_FALSE(notes.closed());
     // PHASE 15: `the-outfall` turns Followed once `drowned-hold` reopens it,
     // leaving the remaining cold dead end(s) plus the closing lead.
     CHECK(notes.coldCount() >= 2);
@@ -327,9 +333,10 @@ TEST_CASE("a dead end goes in the book struck through, and a followed lead does 
                    : ((lead.opens.empty() && !turned) ? LeadState::Cold : LeadState::Followed)));
         ++rounds;
     }
-    // The closing lead opens nothing, so it too reads Cold -- which is correct
-    // and is why `closed()` is a separate fact from a lead's state.
-    CHECK(notes.closed());
+    // The lead that ends the trail opens nothing, so it too reads Cold -- which
+    // is correct and is why `closed()` is a separate fact from a lead's state.
+    // (And closed() waits for the Parlour now, PHASE 15 F1.)
+    CHECK_FALSE(notes.closed());
 }
 
 // ===========================================================================
@@ -477,13 +484,16 @@ TEST_CASE("working the trail is what the Flame's track is made of, and it pays a
     const std::vector<Lead>& leads = raws().leads();
     std::int32_t rounds = 0;
     while (session.casebook().nextOpen() >= 0 &&
-           rounds <= static_cast<std::int32_t>(leads.size())) {
+           rounds <= static_cast<std::int32_t>(leads.size()) + 2) {
         const std::int32_t at = session.casebook().nextOpen();
         const Lead& lead = leads[static_cast<std::size_t>(at)];
         (void)session.casebook().look(lead.site.x, lead.site.y, lead.site.band);
         ++rounds;
     }
-    REQUIRE(session.casebook().closed());
+    // The surface trail's walked to its end (PHASE 15 F1: that's the grate
+    // opening, not the case closing -- the Parlour closes it).
+    REQUIRE(session.casebook().nextOpen() == -1);
+    REQUIRE(session.casebook().seamOpen("dungeon_seam_outfall"));
 
     const Legend after = session.legend();
     CHECK(after.row(LegendTrack::Flame).score > before);
@@ -546,8 +556,9 @@ TEST_CASE("the trail is walked across the real district, on foot, by the router"
     CHECK(played.trailWalked >= 6);
     CHECK(played.ok);
     CHECK(played.summary.find("unreached=0") != std::string::npos);
-    // AND IT GETS TO THE END OF THE SURFACE TRAIL ON FOOT.
-    CHECK(played.summary.find("closed=yes") != std::string::npos);
+    // AND IT GETS TO THE END OF THE SURFACE TRAIL ON FOOT -- which, PHASE 15
+    // F1, leaves the case open: it closes in the Parlour, under the ward.
+    CHECK(played.summary.find("closed=no") != std::string::npos);
     // The ward is frightened by then, and the Flame's track has paid a rung.
     CHECK(played.summary.find("dread=0 ") == std::string::npos);
     CHECK(played.summary.find("called=NOBODY") == std::string::npos);

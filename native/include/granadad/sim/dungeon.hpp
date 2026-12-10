@@ -53,7 +53,14 @@ inline constexpr std::int32_t kExitTileY = 44;
 // Surface coordinates in docks_surface.trojsav (global = local + 32, 32, 8).
 inline constexpr std::int32_t kSurfaceOutfallX = 203;
 inline constexpr std::int32_t kSurfaceOutfallY = 59;
-// Open harbour quay apron along Tarwalk (unobstructed piers, sunset horizon, and lantern view).
+// Where the way out actually comes up: Merle's lift floor in K20, his boathouse,
+// at the `dungeon_seam_merles_floor` marker (local 87,21 z11).
+inline constexpr std::int32_t kMerleFloorX = 119;
+inline constexpr std::int32_t kMerleFloorY = 53;
+inline constexpr std::int32_t kMerleFloorBand = 19;
+inline constexpr std::int32_t kMerleFloorYaw = 0;  // north, up the boathouse
+// The open quay apron along the Tarwalk the --epilogue/--credits captures stand on
+// (piers, sunset, lanterns). A camera spot, not the exit.
 inline constexpr std::int32_t kSurfaceMerleExitX = 152;
 inline constexpr std::int32_t kSurfaceMerleExitY = 59;
 inline constexpr std::int32_t kSurfaceMerleExitBand = 19;
@@ -126,6 +133,14 @@ private:
     std::string holdoutLine_;
     std::string thinFellowOpen_;
     std::string thinFellowEscape_;
+    /// F1: the lift won't take you out while the Thin Fellow is still down here.
+    [[nodiscard]] const std::string& exitUnfinishedLine() const noexcept {
+        return exitUnfinishedLine_;
+    }
+    /// F1: the grate once you've come out through Merle's floor.
+    [[nodiscard]] const std::string& grateSealedLine() const noexcept { return grateSealedLine_; }
+    /// F1: climbing back up the sawn bars, out the way you came in.
+    [[nodiscard]] const std::string& grateUpLine() const noexcept { return grateUpLine_; }
     std::string tamSkinLine_;
     std::string merleOpen_;
     std::string merleDefeated_;
@@ -140,6 +155,9 @@ private:
 enum class DungeonBossState : std::uint8_t {
     Waiting = 0,
     Fighting = 1,
+    std::string exitUnfinishedLine_;
+    std::string grateSealedLine_;
+    std::string grateUpLine_;
     Settled = 2,
 };
 

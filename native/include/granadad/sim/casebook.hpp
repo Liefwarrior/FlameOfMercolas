@@ -129,8 +129,12 @@ struct Lead {
     bool start = false;
     /// It yields a clue and opens nothing. Deliberate; see the file header.
     bool deadEnd = false;
-    /// Reaching this one is the end of the surface trail.
+    /// Reaching this one is the end of the trail AND closes the case.
     bool close = false;
+    /// PHASE 15. Reaching this one is the end of the SURFACE trail, and that's
+    /// all: the case it belongs to closes somewhere else (the Bloodletter's in
+    /// the Parlour under the ward, where the dungeon calls markClosed()).
+    bool endsTrail = false;
     /// PHASE 15. A dead end that STOPS being one. The id of the lead whose
     /// reading turns this one around (the Drowned Hold, for the Outfall):
     /// once that lead is read, a Cold row here goes back to Open, the next

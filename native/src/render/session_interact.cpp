@@ -11,6 +11,10 @@ namespace granadad::render {
 
 namespace {
 
+/// F1: how close to the sawn bars (the dungeon's entry tile, Manhattan) the use
+/// key takes you back up them.
+constexpr std::int32_t kGrateReachTiles = 2;
+
 /// PHASE 9 ROUND 3: WHETHER A BODY IS TRADING BLOWS WITH YOU -- in the fight
 /// the room is resolving (Tavern::currentFight: the player plus the
 /// brawlers, by actor id). A man swinging at you is not somebody to TALK to:
@@ -264,6 +268,30 @@ void Session::interact() {
     }
     syncTavernToBody();
     if (inOutfallDungeon()) {
+        // F1: standing on the flight, the use key takes it -- the prompt says so.
+        if (tiles_->climbable(body_->tileX(), body_->tileY(), body_->band()) &&
+            (tryDropDown().ok() || tryClimb().ok())) {
+            return;
+        }
+        // F1: the sawn bars go both ways. Back up onto the quay, the dungeon
+        // as you left it -- so a player who came down without the means to
+        // finish the Parlour isn't shut in under the ward.
+        if (body_->band() == sim::outfall::kLevel1Band) {
+            const std::int32_t gx = body_->tileX() - sim::outfall::kEntryTileX;
+            const std::int32_t gy = body_->tileY() - sim::outfall::kEntryTileY;
+            if ((gx < 0 ? -gx : gx) + (gy < 0 ? -gy : gy) <= kGrateReachTiles) {
+                say(dungeonRaws_.grateUpLine());
+                pendingWorldTransition_ = PendingWorldTransition{
+                    "docks_surface",
+                    sim::outfall::kSurfaceOutfallX,
+                    sim::outfall::kSurfaceOutfallY,
+                    sim::docks::kBandQuayside,
+                    sim::kFacingWest,
+                    false,
+                };
+                return;
+            }
+        }
         const sim::DungeonActionResult act =
             dungeon_.interactAt(body_->tileX(), body_->tileY(), body_->band());
         if (act.handled) {
@@ -271,13 +299,15 @@ void Session::interact() {
                 say(act.line);
             }
             if (act.exitedDungeon) {
-                finishOutfallCase();
+                // F1: up through Merle's floor into his boathouse (K20), facing
+                // out of it. The case already closed in the Parlour; the
+                // epilogue opens on arrival.
                 pendingWorldTransition_ = PendingWorldTransition{
                     "docks_surface",
-                    sim::outfall::kSurfaceMerleExitX,
-                    sim::outfall::kSurfaceMerleExitY,
-                    sim::outfall::kSurfaceMerleExitBand,
-                    sim::angle_from_degrees(280),
+                    sim::outfall::kMerleFloorX,
+                    sim::outfall::kMerleFloorY,
+                    sim::outfall::kMerleFloorBand,
+                    sim::outfall::kMerleFloorYaw,
                     true,
                 };
             }
@@ -287,6 +317,16 @@ void Session::interact() {
         const std::int32_t dx = body_->tileX() - sim::outfall::kSurfaceOutfallX;
         const std::int32_t dy = body_->tileY() - sim::outfall::kSurfaceOutfallY;
         const std::int32_t dist = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+    } else if (dungeon_.exitedThroughMerle() &&
+               casebook_.seamOpen("dungeon_seam_outfall")) {
+        // F1: the grate after the ending. It's been wired shut; say so rather
+        // than let the use key fall through to nothing.
+        const std::int32_t dx = body_->tileX() - sim::outfall::kSurfaceOutfallX;
+        const std::int32_t dy = body_->tileY() - sim::outfall::kSurfaceOutfallY;
+        if ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) <= sim::outfall::kReachTiles) {
+            say(dungeonRaws_.grateSealedLine());
+            return;
+        }
         if (dist <= sim::outfall::kReachTiles) {
             pendingWorldTransition_ = PendingWorldTransition{
                 "outfall_dungeon",
@@ -694,10 +734,28 @@ Session::InteractTarget Session::resolveInteract() const {
         if (b == sim::outfall::kLevel2Band) {
             if (manhattanTo(sim::outfall::kExitTileX, sim::outfall::kExitTileY) <= 2) {
                 const bool clear =
-                    dungeon_.merleState() == sim::DungeonBossState::Settled;
+                    met && dungeon_.merleState() == sim::DungeonBossState::Settled;
+        // F1: on the flight between the levels, the use key takes it.
+        if (tiles_->climbable(body_->tileX(), body_->tileY(), b)) {
+            out.verb = tiles_->standable(body_->tileX(), body_->tileY(), b - 1) ? "GO DOWN"
+                                                                                : "GO UP";
+            out.subject = "THE STAIR";
+            out.kind = AimKind::Place;
+            return out;
+        }
+        if (b == sim::outfall::kLevel1Band &&
+            manhattanTo(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY) <=
+                kGrateReachTiles) {
+            out.verb = "CLIMB";
+            out.subject = "THE SAWN BARS";
+            out.note = "BACK UP TO THE QUAY";
+            out.kind = AimKind::Place;
+            return out;
+        }
                 out.verb = clear ? "CLIMB" : "CHECK";
                 out.subject = "MERLE'S LIFT FLOOR";
-                out.note = clear ? "UP TO THE WEIGHHOUSE" : "MERLE HOLDS IT";
+                out.note = clear ? "UP INTO HIS BOATHOUSE"
+                                 : (met ? "MERLE HOLDS IT" : "NOT YET");
                 out.kind = AimKind::Place;
                 return out;
             }
@@ -705,6 +763,8 @@ Session::InteractTarget Session::resolveInteract() const {
                 sim::outfall::kReachTiles) {
                 if (dungeon_.thinFellowState() == sim::DungeonBossState::Waiting) {
                     out.verb = "CONFRONT";
+                const bool met =
+                    dungeon_.thinFellowState() == sim::DungeonBossState::Settled;
                     out.subject = "THE THIN FELLOW";
                     out.note = "THE PARLOUR";
                     out.kind = AimKind::Person;
@@ -793,6 +853,15 @@ Session::InteractTarget Session::resolveInteract() const {
 
     // 1. REST. Tile-exact rather than sleep()'s own Q8 Chebyshev distance --
     // close enough for a label, and body_ has no reason to expose Q8 here
+    } else if (dungeon_.exitedThroughMerle() &&
+               casebook_.seamOpen("dungeon_seam_outfall") &&
+               manhattanTo(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY) <=
+                   sim::outfall::kReachTiles) {
+        out.verb = "CHECK";
+        out.subject = "THE OUTFALL GRATE";
+        out.note = "WIRED SHUT";
+        out.kind = AimKind::Place;
+        return out;
     // when the tile the body is standing on already answers it.
     if (!sneaking && tavern_->rentedRoom() >= 0 && body_->band() == sim::gull::kUpperBand) {
         const sim::gull::GuestRoom& room = sim::gull::kRooms[tavern_->rentedRoom()];

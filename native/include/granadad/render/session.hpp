@@ -1617,12 +1617,16 @@ public:
     [[nodiscard]] sim::OutfallDungeon& dungeon() noexcept { return dungeon_; }
     [[nodiscard]] const sim::OutfallDungeon& dungeon() const noexcept { return dungeon_; }
     [[nodiscard]] bool canEnterOutfall() const noexcept {
-        return casebook_.seamOpen("dungeon_seam_outfall");
+        // F1: once you've come out through Merle's floor the grate's done with.
+        return casebook_.seamOpen("dungeon_seam_outfall") && !dungeon_.exitedThroughMerle();
     }
     [[nodiscard]] bool hasWorldTransition() const noexcept {
         return pendingWorldTransition_.has_value();
     }
     [[nodiscard]] std::optional<PendingWorldTransition> takeWorldTransition();
+    /// F1: the surface as it was the moment you went down the grate, as save
+    /// bytes. Empty on the surface, and on a dungeon session nobody walked into.
+    [[nodiscard]] bool hasSurfaceStash() const noexcept { return !surfaceStash_.empty(); }
     /// Executes a pending world transition (docks_surface <-> outfall_dungeon),
     /// carrying the player's kit, worn loadout, purse, skills, attributes,
     /// grimoire, casebooks, guise, and epilogue state into the new Session.

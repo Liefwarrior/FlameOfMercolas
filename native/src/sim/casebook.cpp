@@ -138,6 +138,7 @@ CasebookRaws CasebookRaws::loadFile(const std::filesystem::path& path) {
         lead.start = boolField(node, "start");
         lead.deadEnd = boolField(node, "deadEnd");
         lead.close = boolField(node, "close");
+        lead.endsTrail = boolField(node, "endsTrail");
         lead.reopenedBy = stringField(node, "reopenedBy");
         lead.reopenFound = stringField(node, "reopenFound");
         lead.reopenDetail = stringField(node, "reopenDetail");

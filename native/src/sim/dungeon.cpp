@@ -82,6 +82,9 @@ OutfallDungeonRaws OutfallDungeonRaws::fromJson(std::string_view json) {
     if (const auto rooms = doc.find("rooms"); rooms != doc.end() && rooms->is_array()) {
         for (const nlohmann::json& node : *rooms) {
             if (!node.is_object()) {
+    out.exitUnfinishedLine_ = stringOr(doc, "exitUnfinishedLine");
+    out.grateSealedLine_ = stringOr(doc, "grateSealedLine");
+    out.grateUpLine_ = stringOr(doc, "grateUpLine");
                 continue;
             }
             DungeonRoomDef r;
@@ -208,7 +211,8 @@ DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, s
         out.line = raws_->thinFellowOpen();
         return out;
     }
-    // Room 9: Merle's lift-floor exit (locked until Merle is beaten).
+    // Room 9: Merle's lift-floor exit. Locked until the Thin Fellow has been met and
+    // got away (the case closes in the Parlour, not here), and until Merle is beaten.
     if (inReach(x, y, band, outfall::kExitTileX, outfall::kExitTileY, outfall::kLevel2Band, 2)) {
         out.handled = true;
         if (merle_ != DungeonBossState::Settled) {
@@ -227,6 +231,10 @@ DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, s
                 outfall::kReachTiles)) {
         merle_ = DungeonBossState::Fighting;
         out.handled = true;
+        if (thinFellow_ != DungeonBossState::Settled) {
+            out.line = raws_->exitUnfinishedLine();
+            return out;
+        }
         out.line = raws_->merleOpen();
         return out;
     }

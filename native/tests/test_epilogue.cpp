@@ -87,7 +87,9 @@ TEST_CASE("casebook rewrite: no 'the trail goes down', drowned-hold reopens the-
     const Lead& holdLead = raws.leads()[static_cast<std::size_t>(hold)];
     const LookResult atHold = book.look(holdLead.site.x, holdLead.site.y, holdLead.site.band);
     CHECK(atHold.found);
-    CHECK(book.closed());
+    // PHASE 15 F1: the Hold ends the surface trail; the case closes in the
+    // Parlour, under the ward.
+    CHECK_FALSE(book.closed());
     CHECK(book.reopened(outfall));
     CHECK_FALSE(book.deadEndNow(outfall));
     CHECK(book.state(outfall) == LeadState::Open);
