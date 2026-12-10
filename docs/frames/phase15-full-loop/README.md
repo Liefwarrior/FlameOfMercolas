@@ -1,0 +1,82 @@
+# Phase 15 -- full loop and polish frames
+
+Proof shots for Phase 15 (OBLIVION-PLAN 8.8, "Full loop and polish"): the expanded pause settings
+page, the Ring of Illusion guise picker and street HUD indicator, the nine-room Outfall Dungeon
+(entry grate, the Parlour with the Thin Fellow, Merle's lift chamber), the Epilogue and Credits
+front pages, and the ten-beat scripted `--playthrough` strip from start to finish with a mid-run
+reload.
+
+- **Base ("before"):** `383b1018` (`origin/main`, Phase 14 merged)
+- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` (`11540745`)
+
+Every shot ran at 1280x720 (`--width=1280 --height=720 --scale=1`) on the hidden desktop with
+`GRANADAD_CONTENT_DIR` pointing at that tree's `content`.
+
+## Phase 15 feature shots
+
+- `p15-settings.png` -- `--smoke=0 --hold --time=8 --pause=settings`. Shows the `OPTIONS` rows
+  (`VOLUME`, `EFFECTS`, `MUSIC`, `DAY` length) with column-aligned values and the contextual
+  `LEFT/RIGHT ADJUSTS.` hint. Does not show live audio playback or Gilded Gull door sound triggers
+  (covered in `test_settings.cpp`).
+- `p15-guise-menu.png` -- `--smoke=0 --hold --time=20 --guise=menu`. Shows the Ring of Illusion
+  `ACT AS` front-page overlay with all four guises (`DOCKHAND`, `WATCHMAN`, `PRIEST OF THE FLAME`,
+  `SHOPKEEPER`) plus `DROP GUISE`, clear centre viewport, and hidden weapon viewmodel.
+- `p15-guise-watchman.png` -- `--smoke=0 --hold --time=20 --guise=watchman`. Shows the live Docks
+  street with the `AS WATCHMAN` badge in the top-right corner. Does not show Watch frisk exemption,
+  street deference, Flame pierce, or out-of-character break events (covered in `test_persona.cpp`).
+- `p15-dungeon-entry.png` -- `--smoke=0 --hold --time=20 --dungeon=entry`. Shows The Grate Arm
+  inside `outfall_dungeon` with the sawn grate bars, lantern lighting, zero tavern furniture,
+  suppressed surface compass pull, and the ruled entry line (`THE BARS ARE SAWN THROUGH AND SET BACK
+  IN RUST-PASTE. NOT A GRATE. A DOOR.`).
+- `p15-dungeon-parlour.png` -- `--smoke=0 --hold --time=20 --dungeon=parlour`. Shows the Parlour
+  with smuggler stores along the walls and the Thin Fellow centred with raised dagger.
+- `p15-dungeon-merle.png` -- `--smoke=0 --hold --time=20 --dungeon=merle`. Shows Merle's lift
+  chamber with the four-post timber lift frame, flanking barrels, and Merle centred ready to fight.
+- `p15-epilogue.png` -- `--smoke=0 --hold --time=20 --epilogue`. Shows the `AFTER THE OUTFALL`
+  epilogue card band over the live twilight Docks street with clear centre and zero weapon viewmodel
+  bleed.
+- `p15-credits.png` -- `--smoke=0 --hold --time=20 --credits`. Shows the Credits front page with
+  `CONTINUE IN THE DISTRICT` and `NEW GAME` over the live Docks street and zero viewmodel bleed.
+
+## Ten-beat scripted playthrough (`playthrough/`)
+
+Captured in one run via `--playthrough=playthrough --width=1280 --height=720 --scale=1`
+(`10/10 beats, save=178763B, sameHash=yes, continued=yes`).
+
+- `playthrough/01-creation.png` -- Devin sheet applied and the opening Casebook (`THE CASEBOOK |
+  LEADS`) open. Does not show the blank creation picker before applying the sheet.
+- `playthrough/02-talk.png` -- Conversation page open with Wenn Bollard on the Docks street.
+- `playthrough/03-trade-equip.png` -- Brann's Chandlery trade page open with the cutlass bought and
+  equipped.
+- `playthrough/04-fight-cast-rest.png` -- After a cutlass swing, casting `KNIT THE SKIN`, and
+  resting two hours.
+- `playthrough/05-save-reload.png` -- Same scene immediately after saving to disk (`178,763` bytes)
+  and reloading into a fresh session with identical `simHash`.
+- `playthrough/06-dungeon-entry.png` -- Live world transition into The Grate Arm carrying the
+  equipped cutlass, active spell timer, and casebook state.
+- `playthrough/07-dungeon-parlour.png` -- Confronting the Thin Fellow in the Parlour.
+- `playthrough/08-dungeon-merle.png` -- After marking the Thin Fellow and picking up the
+  `sleeve_knife`, confronting Merle at his lift floor.
+- `playthrough/09-epilogue.png` -- Live lift transition back onto `docks_surface` by the Weighhouse
+  carrying the Ring of Illusion and `sleeve_knife` as Watchman, with Epilogue open and zero weapon
+  viewmodel bleed.
+- `playthrough/10-credits.png` -- Credits open over the returned Docks street with `CONTINUE IN THE
+  DISTRICT` and `NEW GAME` (verified continuing back into live play at the end of the run).
+
+Note: `--playthrough` drives the real verbs across all ten beats, while moving between dungeon
+chambers via room anchor placement; continuous on-foot 3D connectivity across all nine dungeon rooms
+and the band-19-to-band-18 walk to `branns-grayledger` and `tarry-jek` are proven in
+`test_dungeon.cpp` and `test_playthrough.cpp`.
+
+## Standard before / after pairs (`before/` vs `after/`)
+
+Same flags on base (`383b1018`) and branch (`11540745`). All seven are byte-identical (SHA256
+verified, `STANDARD_DIFFS=0`) -- nothing in the existing Docks world or HUD moved.
+
+- `before/std-01-time8.png` / `after/std-01-time8.png` -- `--smoke=0 --hold --time=8`
+- `before/std-02-time19.png` / `after/std-02-time19.png` -- `--smoke=0 --hold --time=19`
+- `before/std-03-time22.png` / `after/std-03-time22.png` -- `--smoke=0 --hold --time=22`
+- `before/std-04-gull.png` / `after/std-04-gull.png` -- `--threshold=gull --time=20`
+- `before/std-05-piers.png` / `after/std-05-piers.png` -- `--threshold=piers --time=9`
+- `before/std-06-pitch-up.png` / `after/std-06-pitch-up.png` -- `--smoke=0 --hold --time=8 --pitch=45`
+- `before/std-07-pitch-down.png` / `after/std-07-pitch-down.png` -- `--smoke=0 --hold --time=8 --pitch=-45`
