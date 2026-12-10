@@ -1773,6 +1773,21 @@ Tavern::PlayerSwingResult Tavern::playerAttackUp() {
 // STREET SENSES leg (b) -- the swing on the other roster, and its answer
 // ---------------------------------------------------------------------------
 
+Tavern::PlayerSwingResult Tavern::playerAttackUpAt(Fighter& sheet, std::string_view name) {
+    PlayerSwingResult result;
+    std::int32_t chargeQ8 = kSwingChargeQ8;
+    std::int32_t swingTerm = kFatigueTermFullQ8;
+    if (!armPlayerSwing(result, chargeQ8, swingTerm)) {
+        return result;
+    }
+    result.targetId = sheet.actorId;
+    result.targetName = std::string(name);
+    const std::int32_t bonus =
+        meleeDamageBonus(effectiveAttributes().value(AttributeId::Might));
+    result.blow = strikeAsPlayer(sheet, drawForPlayerAction(), bonus, swingTerm, chargeQ8);
+    return result;
+}
+
 std::int64_t Tavern::playerSightlineAlong() const noexcept {
     // sightlineTarget's own projection, answering the DISTANCE down the ray
     // rather than the body, so the client can weigh this roster's target
@@ -5030,18 +5045,24 @@ Tavern::CastResult Tavern::playerCastEquipped() {
         // the flip is the one line it was always going to be. Draw-free, as
         // the swing's is: a cast still costs exactly the one draw its check
         // takes, and nothing before it.
-        const Actor* found = sightlineTarget();
-        if (found == nullptr) {
-            out.line = "NOBODY IN REACH TO LINK.";
-            return out;
+        // PHASE 15 (F2): bridged to a body the caller found on its own ray
+        // (playerCastEquippedAt) -- no roster actor is touched, and the doses
+        // are summed into castAtBodyDose_ below instead of landing here.
+        if (!castAtBody_) {
+            const Actor* found = sightlineTarget();
+            if (found == nullptr) {
+                out.line = "NOBODY IN REACH TO LINK.";
+                return out;
+            }
+            touched = mutableActorById(found->id());
+            if (touched == nullptr) {
+                out.line = "NOBODY IN REACH TO LINK.";
+                return out;
+            }
+            out.targetId = touched->id();
         }
-        touched = mutableActorById(found->id());
-        if (touched == nullptr) {
-            out.line = "NOBODY IN REACH TO LINK.";
-            return out;
-        }
-        out.targetId = touched->id();
     }
+    const bool doseToBody = castAtBody_ && shape == TargetShape::Touch;
     // Wind gate BEFORE assault escalation or RNG draw: an empty or insufficient
     // wind pool cannot open a link, so nothing is spent, drawn, or provoked.
     const std::int32_t windPoints = spellWindCost(*spell);
@@ -5197,9 +5218,18 @@ Tavern::CastResult Tavern::playerCastEquipped() {
         const EffectKind kind = effectKindOf(component.effect);
         switch (effectModeOf(component.mode)) {
             case EffectMode::Instant:
+                if (doseToBody) {
+                    castAtBodyDose_ += component.magnitude;
+                    break;
+                }
                 applySpellDose(out.targetId, component.magnitude);
                 break;
             case EffectMode::OverTime: {
+                if (doseToBody) {
+                    castAtBodyDose_ += component.magnitude *
+                                       std::max(1, component.durationTicks / kOverTimePeriodTicks);
+                    break;
+                }
                 // Every dose the cost model priced, delivered on the cadence
                 // it priced them at. The first lands one period in: a trickle
                 // is a trickle, not a blow with a tail.
@@ -5257,7 +5287,21 @@ Tavern::CastResult Tavern::playerCastEquipped() {
         reportOffence(Offence::Brawled);
     }
     out.line = upperCase(spell->displayName) +
-               (touched != nullptr ? " -- ON " + upperCase(touched->name()) : " -- HELD.");
+               (touched != nullptr ? " -- ON " + upperCase(touched->name())
+                                   : (doseToBody ? " -- ON " + upperCase(castAtBodyName_)
+                                                 : std::string(" -- HELD.")));
+    return out;
+}
+
+Tavern::CastResult Tavern::playerCastEquippedAt(std::string_view name) {
+    castAtBody_ = true;
+    castAtBodyName_ = std::string(name);
+    castAtBodyDose_ = 0;
+    CastResult out = playerCastEquipped();
+    out.bodyDose = out.cast ? castAtBodyDose_ : 0;
+    castAtBody_ = false;
+    castAtBodyName_.clear();
+    castAtBodyDose_ = 0;
     return out;
 }
 

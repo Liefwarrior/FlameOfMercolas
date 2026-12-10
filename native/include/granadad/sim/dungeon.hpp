@@ -17,6 +17,9 @@
 #include <string_view>
 #include <vector>
 
+#include "granadad/sim/angle.hpp"
+#include "granadad/sim/brawl.hpp"
+#include "granadad/sim/tile_query.hpp"
 #include "granadad/sim/world_hash.hpp"
 
 namespace granadad::sim {
@@ -58,6 +61,25 @@ inline constexpr std::int32_t kSurfaceMerleExitBand = 19;
 inline constexpr std::int32_t kThinFellowMaxHp = 36;
 inline constexpr std::int32_t kMerleMaxHp = 30;
 inline constexpr std::int32_t kReachTiles = 4;
+
+// F2 -- THE FIGHT. Everybody down here who means you harm is a body on a tile:
+// it wakes, closes, faces you and swings on its own clock, and it takes the
+// player's real blow off the look-ray (VETO 1) at the held grip's reach. Steps
+// are the session's 60-a-second movement steps.
+/// A foe on its post wakes when you're this close on its band (Chebyshev).
+inline constexpr std::int32_t kWakeTiles = 6;
+/// And won't be drawn further than this from its post.
+inline constexpr std::int32_t kLeashTiles = 8;
+/// Steps between a closing foe's tile moves (a walk, not a sprint).
+inline constexpr std::int32_t kFoeStepEvery = 16;
+/// Steps from coming into reach to the first swing -- the beat you get to
+/// raise a guard or step back -- and between swings after that.
+inline constexpr std::int32_t kFoeWindUpSteps = 24;
+inline constexpr std::int32_t kFoeSwingEvery = 54;
+/// The roster's fixed order: the two bosses first, then the Old Stone's
+/// sleeve-knives, then the rats.
+inline constexpr std::size_t kThinFellowFoe = 0;
+inline constexpr std::size_t kMerleFoe = 1;
 
 }  // namespace outfall
 
@@ -129,6 +151,54 @@ struct DungeonActionResult {
     bool exitedDungeon = false;
 };
 
+// --- F2: the fight ------------------------------------------------------------
+
+/// Who's down here with a blade or teeth. Append-only.
+enum class DungeonFoeKind : std::uint8_t {
+    ThinFellow = 0,
+    Merle = 1,
+    SleeveKnife = 2,
+    Rat = 3,
+};
+
+/// What caught a foe. Append-only. A HAND is any swing -- steel, cudgel or
+/// fist. THE FLAME is a harmful link bridged onto him (see Session::castEquipped
+/// for what the client counts as one, and the owner question it carries).
+enum class DungeonHit : std::uint8_t {
+    Hand = 0,
+    Flame = 1,
+};
+
+/// One body in the fight. Position in whole tiles, the ward's own grain.
+struct DungeonFoe {
+    DungeonFoeKind kind = DungeonFoeKind::Rat;
+    std::string name;
+    std::int32_t postX = 0;
+    std::int32_t postY = 0;
+    std::int32_t band = 0;
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    Angle facing = 0;
+    std::int32_t hp = 1;
+    std::int32_t hpMax = 1;
+    Weapon weapon = Weapon::Fists;
+    Intent intent = Intent::Subdue;
+    bool awake = false;
+    /// Down for good (or, for the Thin Fellow, gone through the gap).
+    bool down = false;
+    std::int32_t swingIn = 0;
+    std::int32_t stepIn = 0;
+    std::uint32_t swingSeq = 0;
+};
+
+/// A swing a foe threw this step; the roll is its own, and the client lands
+/// it on the player's sheet (Tavern::takeStreetBlow) -- the guard, the floor,
+/// the defeat seam.
+struct DungeonFoeSwing {
+    std::size_t foe = 0;
+    std::uint64_t roll = 0;
+};
+
 class OutfallDungeon {
 public:
     void bind(const OutfallDungeonRaws& raws) noexcept { raws_ = &raws; }
@@ -144,17 +214,42 @@ public:
     [[nodiscard]] DungeonActionResult examineAt(std::int32_t x, std::int32_t y, std::int32_t band);
     /// Interact with smugglers, holdout, Thin Fellow, Merle, or Merle's lift-floor exit.
     [[nodiscard]] DungeonActionResult interactAt(std::int32_t x, std::int32_t y, std::int32_t band);
-    /// Strike the Thin Fellow or Merle when within melee/spell reach.
-    [[nodiscard]] DungeonActionResult strikeAt(std::int32_t x, std::int32_t y, std::int32_t band,
-                                               std::int32_t damage);
+    // --- F2: the fight ---
+    [[nodiscard]] const std::vector<DungeonFoe>& foes() const noexcept { return foes_; }
+    /// The foe on the player's look-ray within `reachQ8` -- WardPopulation::
+    /// sightlineTarget's projection exactly (along and perp in Q16 >> 16, half
+    /// a cell either side, nearest along wins) -- or -1. Facing decides it.
+    [[nodiscard]] std::int32_t foeOnLine(std::int32_t xQ8, std::int32_t yQ8, std::int32_t band,
+                                         Angle yaw, std::int32_t reachQ8,
+                                         std::int64_t* alongOut = nullptr) const noexcept;
+    /// The sheet strike() reads, for the player's blow and for the foe's own.
+    [[nodiscard]] Fighter foeSheet(std::size_t foe) const noexcept;
+    /// A blow or a link landed on foe `foe`, leaving `hpAfter` by the arithmetic.
+    /// The rules live here: steel and fists can't finish the Thin Fellow, only
+    /// the Flame on a worn-down Thin Fellow makes him shed the skin and go; a
+    /// link never kills (MAGIC-CANON); Merle down frees the lift and drops the
+    /// ring. Returns the event line, the drop and the case close, if any.
+    [[nodiscard]] DungeonActionResult landOnFoe(std::size_t foe, std::int32_t hpAfter,
+                                                DungeonHit hit);
+    /// One movement step of everybody awake: wake, face, close, swing. The
+    /// swings thrown come back for the client to land.
+    [[nodiscard]] std::vector<DungeonFoeSwing> stepFoes(const TileQuery& tiles,
+                                                        std::int32_t playerXQ8,
+                                                        std::int32_t playerYQ8,
+                                                        std::int32_t band);
+    /// The MC went down: everybody still up goes back to their post and
+    /// settles. Wounds stay.
+    void foesStandDown() noexcept;
 
     [[nodiscard]] bool entered() const noexcept { return entered_; }
     [[nodiscard]] std::uint32_t roomsSeenMask() const noexcept { return roomsSeenMask_; }
     [[nodiscard]] std::uint32_t cluesReadMask() const noexcept { return cluesReadMask_; }
     [[nodiscard]] DungeonBossState thinFellowState() const noexcept { return thinFellow_; }
-    [[nodiscard]] std::int32_t thinFellowHp() const noexcept { return thinFellowHp_; }
+    [[nodiscard]] std::int32_t thinFellowHp() const noexcept {
+        return foes_[outfall::kThinFellowFoe].hp;
+    }
     [[nodiscard]] DungeonBossState merleState() const noexcept { return merle_; }
-    [[nodiscard]] std::int32_t merleHp() const noexcept { return merleHp_; }
+    [[nodiscard]] std::int32_t merleHp() const noexcept { return foes_[outfall::kMerleFoe].hp; }
     [[nodiscard]] bool sleeveKnifeDropped() const noexcept { return sleeveKnifeDropped_; }
     [[nodiscard]] bool ringDropped() const noexcept { return ringDropped_; }
     [[nodiscard]] bool exitedThroughMerle() const noexcept { return exitedThroughMerle_; }
@@ -172,12 +267,14 @@ private:
     bool smugglersSpoken_ = false;
     bool holdoutSpoken_ = false;
     DungeonBossState thinFellow_ = DungeonBossState::Waiting;
-    std::int32_t thinFellowHp_ = outfall::kThinFellowMaxHp;
     DungeonBossState merle_ = DungeonBossState::Waiting;
-    std::int32_t merleHp_ = outfall::kMerleMaxHp;
     bool sleeveKnifeDropped_ = false;
     bool ringDropped_ = false;
     bool exitedThroughMerle_ = false;
+    // F2: the bosses' hit points live on their rows here.
+    [[nodiscard]] static std::vector<DungeonFoe> castFoes();
+    [[nodiscard]] bool foesStirred() const noexcept;
+    std::vector<DungeonFoe> foes_ = castFoes();
 };
 
 }  // namespace granadad::sim

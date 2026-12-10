@@ -1575,6 +1575,15 @@ public:
     /// on the line on THIS roster, or -1 for an empty line -- so the client can
     /// pick the nearer of the Gull's target and the street's. Draw-free.
     [[nodiscard]] std::int64_t playerSightlineAlong() const noexcept;
+    /// PHASE 15 (F2). THE SWING, ON A BODY NO ROSTER KEEPS -- the outfall's
+    /// cast (sim/dungeon.hpp), whose client cast its own look-ray and found
+    /// one. The head is playerAttackUp's (armPlayerSwing), and the blow is the
+    /// player's own (strikeAsPlayer: the held grip's span, MGT, the wind, the
+    /// tier) on the ONE roll drawForPlayerAction spends. No house opinion --
+    /// no brawl list, no ledger, no offence: a crypt under the outfall has no
+    /// Watch and nobody to tell, the silence the vermin path keeps. `sheet.hp`
+    /// comes back as what the blow left; the caller applies it.
+    PlayerSwingResult playerAttackUpAt(Fighter& sheet, std::string_view name);
     /// STREET SENSES leg (b). A BLOW THROWN AT THE PLAYER by a street body,
     /// landed on the player's sheet through the Gull's own player-side rules
     /// (stepBrawl's landing, in one place): strike() with the thrower's own
@@ -1795,7 +1804,19 @@ public:
         /// back, not a screen taking over.
         FightClass fight = FightClass::Brawl;
         std::int32_t targetId = -1;
+        /// PHASE 15 (F2): what a link bridged by playerCastEquippedAt would
+        /// have moved on that body, summed over its doses (negative harms).
+        /// Always 0 from playerCastEquipped.
+        std::int32_t bodyDose = 0;
     };
+    /// PHASE 15 (F2). THE LINK, ON A BODY NO ROSTER KEEPS. playerCastEquipped
+    /// exactly -- every refusal, the wind, the one draw, the cooldown, the
+    /// skill -- with a TOUCH bridged to the body the caller found on its own
+    /// look-ray instead of this room's. Nothing lands on anybody here: the
+    /// vitality the link would have moved comes back in `bodyDose`, for the
+    /// caller to apply. Only ever called underground, so the surface's draw
+    /// stream never sees it.
+    CastResult playerCastEquippedAt(std::string_view name);
     /// Casts the equipped crafting. Refuses, in order and out loud: an empty
     /// grimoire, a link still cooling, an axis or target nothing can hold yet
     /// (temperature, another body's tuning, a forged tuning with no named
@@ -2407,6 +2428,11 @@ private:
 
     // the guard and the cast -- first-person combat's own player state
     bool playerBlocking_ = false;
+    // PHASE 15 (F2): live only for the length of one playerCastEquippedAt
+    // call -- never between steps, so never hashed or saved.
+    bool castAtBody_ = false;
+    std::string castAtBodyName_;
+    std::int32_t castAtBodyDose_ = 0;
     std::int32_t blowsBlocked_ = 0;
 
     // the swing machine and the sightline -- ACTION-COMBAT BUILD. All hashed

@@ -17,7 +17,7 @@ using namespace savebytes;
 
 namespace {
 
-constexpr std::uint8_t kDungeonVersion = 1;
+constexpr std::uint8_t kDungeonVersion = 2;  // F2: the fight roster rides the section
 constexpr std::uint32_t kDungeonHashMarker = 0x4F443135U;  // "OD15"
 
 [[nodiscard]] std::string stringOr(const nlohmann::json& node, const char* key) {
@@ -233,57 +233,359 @@ DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, s
     return out;
 }
 
-DungeonActionResult OutfallDungeon::strikeAt(std::int32_t x, std::int32_t y, std::int32_t band,
-                                             std::int32_t damage) {
+// --- F2: the fight ----------------------------------------------------------
+//
+// THE BOSSES WERE HP COUNTERS: a strike anywhere within four tiles, facing a
+// wall, came off their total and neither ever hit back. Now everybody down
+// here who means the MC harm is a body on a tile that wakes, closes, faces
+// him and swings on its own clock, and takes the player's real blow only when
+// it's on his look-ray at his grip's reach.
+
+namespace {
+
+constexpr std::uint64_t kFoeRollSalt = 0x4F44463253574E47ULL;  // "ODF2SWNG"
+
+[[nodiscard]] DungeonFoe makeFoe(DungeonFoeKind kind, std::string name, std::int32_t x,
+                                 std::int32_t y, std::int32_t band, Angle facing,
+                                 std::int32_t hp, Weapon weapon, Intent intent) {
+    DungeonFoe foe;
+    foe.kind = kind;
+    foe.name = std::move(name);
+    foe.postX = x;
+    foe.postY = y;
+    foe.band = band;
+    foe.x = x;
+    foe.y = y;
+    foe.facing = facing;
+    foe.hp = hp;
+    foe.hpMax = hp;
+    foe.weapon = weapon;
+    foe.intent = intent;
+    return foe;
+}
+
+[[nodiscard]] std::int32_t chebyshevTiles(std::int32_t ax, std::int32_t ay, std::int32_t bx,
+                                          std::int32_t by) noexcept {
+    const std::int32_t dx = ax >= bx ? ax - bx : bx - ax;
+    const std::int32_t dy = ay >= by ? ay - by : by - ay;
+    return std::max(dx, dy);
+}
+
+[[nodiscard]] std::int32_t signOf(std::int32_t v) noexcept { return v > 0 ? 1 : (v < 0 ? -1 : 0); }
+
+/// The eight-way facing toward a whole-tile delta -- the compass angle.hpp
+/// fixes (0 north, -Y), the eighth of a turn the body is ever drawn at.
+[[nodiscard]] Angle facingToward(std::int32_t dx, std::int32_t dy, Angle keep) noexcept {
+    if (dx == 0 && dy == 0) {
+        return keep;
+    }
+    const std::int32_t sx = signOf(dx);
+    const std::int32_t sy = signOf(dy);
+    // Octant index clockwise from north.
+    static constexpr std::int32_t kOctant[3][3] = {
+        // sy = -1      0      +1   (rows: sx -1, 0, +1)
+        {7, 6, 5},
+        {0, 0, 4},
+        {1, 2, 3},
+    };
+    return static_cast<Angle>(kOctant[sx + 1][sy + 1] * (kTurnFull / 8));
+}
+
+}  // namespace
+
+std::vector<DungeonFoe> OutfallDungeon::castFoes() {
+    using outfall::kLevel1Band;
+    using outfall::kLevel2Band;
+    std::vector<DungeonFoe> out;
+    // The two the case is about. Both talk first (interactAt) and only then
+    // fight; a blow thrown at either before that starts it all the same.
+    out.push_back(makeFoe(DungeonFoeKind::ThinFellow, "THE THIN FELLOW", outfall::kThinFellowX,
+                          outfall::kThinFellowY, kLevel2Band, kFacingEast,
+                          outfall::kThinFellowMaxHp, Weapon::Edged, Intent::Kill));
+    out.push_back(makeFoe(DungeonFoeKind::Merle, "MERLE", outfall::kMerleX, outfall::kMerleY,
+                          kLevel2Band, kFacingSouth, outfall::kMerleMaxHp, Weapon::Blunt,
+                          Intent::Harm));
+    // The Old Stone: the agent's people at the foot of the stair. One scar,
+    // two. None has five.
+    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A ONE-SCAR KNIFE", 98, 58, kLevel2Band,
+                          kFacingEast, 16, Weapon::Edged, Intent::Kill));
+    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A TWO-SCAR KNIFE", 96, 62, kLevel2Band,
+                          kFacingEast, 20, Weapon::Edged, Intent::Kill));
+    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A ONE-SCAR KNIFE", 101, 63, kLevel2Band,
+                          kFacingNorth, 16, Weapon::Edged, Intent::Kill));
+    // Rats: the Junction's nest, and one in the Old Stone's corner.
+    out.push_back(makeFoe(DungeonFoeKind::Rat, "A RAT", 44, 62, kLevel1Band, kFacingNorth, 4,
+                          Weapon::Fists, Intent::Subdue));
+    out.push_back(makeFoe(DungeonFoeKind::Rat, "A RAT", 47, 60, kLevel1Band, kFacingWest, 4,
+                          Weapon::Fists, Intent::Subdue));
+    out.push_back(makeFoe(DungeonFoeKind::Rat, "A RAT", 106, 55, kLevel2Band, kFacingWest, 4,
+                          Weapon::Fists, Intent::Subdue));
+    return out;
+}
+
+bool OutfallDungeon::foesStirred() const noexcept {
+    const std::vector<DungeonFoe> fresh = castFoes();
+    if (fresh.size() != foes_.size()) {
+        return true;
+    }
+    for (std::size_t i = 0; i < foes_.size(); ++i) {
+        const DungeonFoe& a = foes_[i];
+        const DungeonFoe& b = fresh[i];
+        if (a.x != b.x || a.y != b.y || a.facing != b.facing || a.hp != b.hp || a.awake ||
+            a.down || a.swingIn != 0 || a.stepIn != 0 || a.swingSeq != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::int32_t OutfallDungeon::foeOnLine(std::int32_t xQ8, std::int32_t yQ8, std::int32_t band,
+                                       Angle yaw, std::int32_t reachQ8,
+                                       std::int64_t* alongOut) const noexcept {
+    const std::int64_t reach = static_cast<std::int64_t>(reachQ8);
+    const std::int64_t fx = forward_x_q16(yaw);
+    const std::int64_t fy = forward_y_q16(yaw);
+    std::int32_t best = -1;
+    std::int64_t bestAlong = reach + 1;
+    for (std::size_t i = 0; i < foes_.size(); ++i) {
+        const DungeonFoe& foe = foes_[i];
+        if (foe.down || foe.band != band) {
+            continue;
+        }
+        const std::int64_t dx = static_cast<std::int64_t>(q8_tile_centre(foe.x)) - xQ8;
+        const std::int64_t dy = static_cast<std::int64_t>(q8_tile_centre(foe.y)) - yQ8;
+        const std::int64_t along = (fx * dx + fy * dy) >> 16;
+        if (along <= 0 || along > reach) {
+            continue;
+        }
+        const std::int64_t perp = (-fy * dx + fx * dy) >> 16;
+        if (perp > kBodyHalfWidth || perp < -kBodyHalfWidth) {
+            continue;
+        }
+        if (along < bestAlong) {
+            bestAlong = along;
+            best = static_cast<std::int32_t>(i);
+        }
+    }
+    if (alongOut != nullptr) {
+        *alongOut = best >= 0 ? bestAlong : -1;
+    }
+    return best;
+}
+
+Fighter OutfallDungeon::foeSheet(std::size_t foe) const noexcept {
+    Fighter sheet;
+    if (foe >= foes_.size()) {
+        return sheet;
+    }
+    const DungeonFoe& f = foes_[foe];
+    sheet.actorId = 9100 + static_cast<std::int32_t>(foe);
+    sheet.weapon = f.weapon;
+    sheet.intent = f.intent;
+    sheet.hp = f.hp;
+    sheet.hpMax = f.hpMax;
+    return sheet;
+}
+
+DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAfter,
+                                              DungeonHit hit) {
     DungeonActionResult out;
-    if (raws_ == nullptr || damage <= 0) {
+    if (foe >= foes_.size() || foes_[foe].down) {
         return out;
     }
-    // Room 8: Fighting the Thin Fellow -> Flame marks it, it sheds Tam Sedge's skin,
-    // escapes south through the gap, drops sleeve_knife, closes the case.
-    if (thinFellow_ != DungeonBossState::Settled &&
-        inReach(x, y, band, outfall::kThinFellowX, outfall::kThinFellowY, outfall::kLevel2Band,
-                outfall::kReachTiles)) {
-        thinFellow_ = DungeonBossState::Fighting;
-        thinFellowHp_ = std::max(0, thinFellowHp_ - damage);
-        out.handled = true;
-        if (thinFellowHp_ <= 0) {
-            thinFellow_ = DungeonBossState::Settled;
-            sleeveKnifeDropped_ = true;
-            out.grantItemId = "sleeve_knife";
-            out.closedCase = true;
-            out.line = raws_->thinFellowEscape();
-        } else {
-            out.line = "YOU CATCH THE THIN FELLOW FOR " + std::to_string(damage) + ".";
-        }
-        return out;
+    DungeonFoe& f = foes_[foe];
+    out.handled = true;
+    f.awake = true;
+    hpAfter = std::clamp(hpAfter, 0, f.hpMax);
+    // A link is the Source, and the Source never kills (MAGIC-CANON, the
+    // vitality floor every link already holds to on the surface).
+    if (hit == DungeonHit::Flame) {
+        hpAfter = std::max(hpAfter, 1);
     }
-    // Room 9: Fighting Merle -> drops the Ring of Illusion and frees the lift-floor exit.
-    if (merle_ != DungeonBossState::Settled &&
-        inReach(x, y, band, outfall::kMerleX, outfall::kMerleY, outfall::kLevel2Band,
-                outfall::kReachTiles)) {
-        merle_ = DungeonBossState::Fighting;
-        merleHp_ = std::max(0, merleHp_ - damage);
-        out.handled = true;
-        if (merleHp_ <= 0) {
-            merle_ = DungeonBossState::Settled;
-            ringDropped_ = true;
-            out.grantItemId = "ring_of_illusion";
-            out.line = raws_->merleDefeated();
-        } else {
-            out.line = "YOU CATCH MERLE FOR " + std::to_string(damage) + ".";
+    switch (f.kind) {
+        case DungeonFoeKind::ThinFellow: {
+            thinFellow_ = DungeonBossState::Fighting;
+            if (hit == DungeonHit::Flame && isBloodied(f.hp, f.hpMax)) {
+                // THE FLAME CATCHES HIM: he sheds Tam Sedge and goes through
+                // the gap south, marked. The only way this fight ends.
+                f.hp = std::max(1, f.hp);
+                f.down = true;
+                f.awake = false;
+                thinFellow_ = DungeonBossState::Settled;
+                sleeveKnifeDropped_ = true;
+                out.grantItemId = "sleeve_knife";
+                out.closedCase = true;
+                if (raws_ != nullptr) {
+                    out.line = raws_->thinFellowEscape();
+                }
+                return out;
+            }
+            if (hit == DungeonHit::Flame) {
+                f.hp = hpAfter;
+                out.line = "HE TAKES THE LINK ACROSS THE CHEEK AND LAUGHS. NOT YET.";
+                return out;
+            }
+            // Steel and fists wear him down and no further.
+            if (hpAfter < 1) {
+                hpAfter = 1;
+            }
+            const bool floored = hpAfter == 1;
+            f.hp = hpAfter;
+            if (floored) {
+                out.line = "STEEL AND FISTS WON'T FINISH IT. IT JUST GRINS.";
+            }
+            return out;
         }
-        return out;
+        case DungeonFoeKind::Merle:
+            merle_ = DungeonBossState::Fighting;
+            f.hp = hpAfter;
+            if (f.hp <= 0) {
+                f.down = true;
+                f.awake = false;
+                merle_ = DungeonBossState::Settled;
+                ringDropped_ = true;
+                out.grantItemId = "ring_of_illusion";
+                if (raws_ != nullptr) {
+                    out.line = raws_->merleDefeated();
+                }
+            }
+            return out;
+        case DungeonFoeKind::SleeveKnife:
+        case DungeonFoeKind::Rat:
+            f.hp = hpAfter;
+            if (f.hp <= 0) {
+                f.down = true;
+                f.awake = false;
+                out.line = f.name + " GOES DOWN.";
+            }
+            return out;
     }
     return out;
+}
+
+std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
+                                                      std::int32_t playerXQ8,
+                                                      std::int32_t playerYQ8, std::int32_t band) {
+    std::vector<DungeonFoeSwing> swings;
+    const std::int32_t px = q8_tile(playerXQ8);
+    const std::int32_t py = q8_tile(playerYQ8);
+    for (std::size_t i = 0; i < foes_.size(); ++i) {
+        DungeonFoe& f = foes_[i];
+        if (f.down) {
+            continue;
+        }
+        const bool sameBand = f.band == band;
+        const std::int32_t gap = chebyshevTiles(f.x, f.y, px, py);
+        // WAKING. The bosses talk first: they're up once interactAt or a
+        // blow has started their fight, and not before. Everybody else wakes
+        // on sight of the MC on their band.
+        bool provoked = true;
+        if (f.kind == DungeonFoeKind::ThinFellow) {
+            provoked = thinFellow_ == DungeonBossState::Fighting;
+        } else if (f.kind == DungeonFoeKind::Merle) {
+            provoked = merle_ == DungeonBossState::Fighting;
+        }
+        if (!f.awake) {
+            if (!provoked || !sameBand || gap > outfall::kWakeTiles ||
+                !tiles.lineOfSight(f.x, f.y, px, py, f.band)) {
+                continue;
+            }
+            f.awake = true;
+            f.swingIn = outfall::kFoeWindUpSteps;
+            f.stepIn = outfall::kFoeStepEvery;
+        }
+        // Off his band, or beyond the leash's reach: he loses the MC and
+        // walks back to his post.
+        const bool chasing =
+            sameBand && chebyshevTiles(f.postX, f.postY, px, py) <= outfall::kLeashTiles + 1;
+        const std::int32_t goalX = chasing ? px : f.postX;
+        const std::int32_t goalY = chasing ? py : f.postY;
+        f.facing = facingToward(goalX - f.x, goalY - f.y, f.facing);
+        if (!chasing && f.x == f.postX && f.y == f.postY) {
+            f.awake = false;
+            f.swingIn = 0;
+            f.stepIn = 0;
+            continue;
+        }
+        // IN REACH: the street's own check (Q8 Chebyshev from his tile centre
+        // to the MC against kMeleeReach), and the swing on his own clock.
+        const std::int32_t rx = q8_tile_centre(f.x) - playerXQ8;
+        const std::int32_t ry = q8_tile_centre(f.y) - playerYQ8;
+        const bool inReach =
+            chasing && std::max(rx < 0 ? -rx : rx, ry < 0 ? -ry : ry) <= kMeleeReach;
+        if (inReach) {
+            if (f.swingIn > 0) {
+                --f.swingIn;
+            }
+            if (f.swingIn <= 0) {
+                const std::uint64_t key =
+                    kFoeRollSalt ^ (static_cast<std::uint64_t>(i) << 40) ^ f.swingSeq;
+                swings.push_back(DungeonFoeSwing{i, mix64(key)});
+                f.swingSeq += 1U;
+                f.swingIn = outfall::kFoeSwingEvery;
+            }
+            continue;
+        }
+        // CLOSING: one tile at a time on his clock, the long axis first,
+        // never off his band, onto a body, or past the leash.
+        f.swingIn = std::max(f.swingIn, outfall::kFoeWindUpSteps);
+        if (--f.stepIn > 0) {
+            continue;
+        }
+        f.stepIn = outfall::kFoeStepEvery;
+        const std::int32_t sx = signOf(goalX - f.x);
+        const std::int32_t sy = signOf(goalY - f.y);
+        const std::int32_t tries[3][2] = {{sx, sy}, {sx, 0}, {0, sy}};
+        for (const auto& t : tries) {
+            if (t[0] == 0 && t[1] == 0) {
+                continue;
+            }
+            const std::int32_t nx = f.x + t[0];
+            const std::int32_t ny = f.y + t[1];
+            if ((nx == px && ny == py && sameBand) ||
+                chebyshevTiles(nx, ny, f.postX, f.postY) > outfall::kLeashTiles) {
+                continue;
+            }
+            if (tiles.stepBand(f.x, f.y, f.band, nx, ny) != f.band) {
+                continue;
+            }
+            bool taken = false;
+            for (std::size_t j = 0; j < foes_.size(); ++j) {
+                if (j != i && !foes_[j].down && foes_[j].band == f.band && foes_[j].x == nx &&
+                    foes_[j].y == ny) {
+                    taken = true;
+                    break;
+                }
+            }
+            if (taken) {
+                continue;
+            }
+            f.x = nx;
+            f.y = ny;
+            break;
+        }
+    }
+    return swings;
+}
+
+void OutfallDungeon::foesStandDown() noexcept {
+    for (DungeonFoe& f : foes_) {
+        if (f.down) {
+            continue;
+        }
+        f.x = f.postX;
+        f.y = f.postY;
+        f.awake = false;
+        f.swingIn = 0;
+        f.stepIn = 0;
+    }
 }
 
 bool OutfallDungeon::active() const noexcept {
     return entered_ || roomsSeenMask_ != 0 || cluesReadMask_ != 0 || smugglersSpoken_ ||
            holdoutSpoken_ || thinFellow_ != DungeonBossState::Waiting ||
-           thinFellowHp_ != outfall::kThinFellowMaxHp || merle_ != DungeonBossState::Waiting ||
-           merleHp_ != outfall::kMerleMaxHp || sleeveKnifeDropped_ || ringDropped_ ||
-           exitedThroughMerle_;
+           merle_ != DungeonBossState::Waiting || sleeveKnifeDropped_ || ringDropped_ ||
+           exitedThroughMerle_ || foesStirred();
 }
 
 void OutfallDungeon::hashInto(HashSink& sink) const {
@@ -297,12 +599,23 @@ void OutfallDungeon::hashInto(HashSink& sink) const {
     sink.put_byte(smugglersSpoken_ ? 1U : 0U);
     sink.put_byte(holdoutSpoken_ ? 1U : 0U);
     sink.put_byte(static_cast<std::uint32_t>(thinFellow_));
-    sink.put_int(static_cast<std::uint32_t>(thinFellowHp_));
     sink.put_byte(static_cast<std::uint32_t>(merle_));
-    sink.put_int(static_cast<std::uint32_t>(merleHp_));
     sink.put_byte(sleeveKnifeDropped_ ? 1U : 0U);
     sink.put_byte(ringDropped_ ? 1U : 0U);
     sink.put_byte(exitedThroughMerle_ ? 1U : 0U);
+    // F2: every body in the fight, in roster order.
+    sink.put_int(static_cast<std::uint32_t>(foes_.size()));
+    for (const DungeonFoe& f : foes_) {
+        sink.put_int(static_cast<std::uint32_t>(f.x));
+        sink.put_int(static_cast<std::uint32_t>(f.y));
+        sink.put_int(static_cast<std::uint32_t>(f.facing));
+        sink.put_int(static_cast<std::uint32_t>(f.hp));
+        sink.put_byte(f.awake ? 1U : 0U);
+        sink.put_byte(f.down ? 1U : 0U);
+        sink.put_int(static_cast<std::uint32_t>(f.swingIn));
+        sink.put_int(static_cast<std::uint32_t>(f.stepIn));
+        sink.put_int(f.swingSeq);
+    }
 }
 
 void OutfallDungeon::encodeSave(std::vector<std::uint8_t>& out) const {
@@ -313,12 +626,23 @@ void OutfallDungeon::encodeSave(std::vector<std::uint8_t>& out) const {
     putBool(out, smugglersSpoken_);
     putBool(out, holdoutSpoken_);
     putU8(out, static_cast<std::uint32_t>(thinFellow_));
-    putI32(out, thinFellowHp_);
     putU8(out, static_cast<std::uint32_t>(merle_));
-    putI32(out, merleHp_);
     putBool(out, sleeveKnifeDropped_);
     putBool(out, ringDropped_);
     putBool(out, exitedThroughMerle_);
+    // F2: the fight's roster, fixed order and size (castFoes).
+    putU32(out, static_cast<std::uint32_t>(foes_.size()));
+    for (const DungeonFoe& f : foes_) {
+        putI32(out, f.x);
+        putI32(out, f.y);
+        putI32(out, static_cast<std::int32_t>(f.facing));
+        putI32(out, f.hp);
+        putBool(out, f.awake);
+        putBool(out, f.down);
+        putI32(out, f.swingIn);
+        putI32(out, f.stepIn);
+        putU32(out, f.swingSeq);
+    }
 }
 
 bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
@@ -332,14 +656,33 @@ bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
     const bool smugglers = r.boolean();
     const bool holdout = r.boolean();
     const std::uint8_t tfState = r.u8();
-    const std::int32_t tfHp = r.i32();
     const std::uint8_t merleState = r.u8();
-    const std::int32_t merleHp = r.i32();
     const bool knife = r.boolean();
     const bool ring = r.boolean();
     const bool exited = r.boolean();
-    if (!r.done() || tfState > 2U || merleState > 2U || tfHp < 0 ||
-        tfHp > outfall::kThinFellowMaxHp || merleHp < 0 || merleHp > outfall::kMerleMaxHp) {
+    std::vector<DungeonFoe> foes = castFoes();
+    const std::uint32_t count = r.u32();
+    if (!r.ok() || count != foes.size()) {
+        return false;
+    }
+    for (DungeonFoe& f : foes) {
+        f.x = r.i32();
+        f.y = r.i32();
+        const std::int32_t facing = r.i32();
+        f.hp = r.i32();
+        f.awake = r.boolean();
+        f.down = r.boolean();
+        f.swingIn = r.i32();
+        f.stepIn = r.i32();
+        f.swingSeq = r.u32();
+        if (!r.ok() || f.hp < 0 || f.hp > f.hpMax || facing < 0 || facing >= kTurnFull ||
+            f.swingIn < 0 || f.stepIn < 0 ||
+            chebyshevTiles(f.x, f.y, f.postX, f.postY) > outfall::kLeashTiles) {
+            return false;
+        }
+        f.facing = static_cast<Angle>(facing);
+    }
+    if (!r.done() || tfState > 2U || merleState > 2U) {
         return false;
     }
     entered_ = entered;
@@ -348,12 +691,11 @@ bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
     smugglersSpoken_ = smugglers;
     holdoutSpoken_ = holdout;
     thinFellow_ = static_cast<DungeonBossState>(tfState);
-    thinFellowHp_ = tfHp;
     merle_ = static_cast<DungeonBossState>(merleState);
-    merleHp_ = merleHp;
     sleeveKnifeDropped_ = knife;
     ringDropped_ = ring;
     exitedThroughMerle_ = exited;
+    foes_ = std::move(foes);
     return true;
 }
 
