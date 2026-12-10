@@ -805,17 +805,20 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         emitDungeonActor(sim::outfall::kHoldoutX, sim::outfall::kHoldoutY,
                          sim::outfall::kLevel1Band, sim::kFacingWest, sim::WardType::Serf,
                          9102, "HOLDOUT", ActorClip::Idle, sim::Weapon::Fists);
+        // PHASE 15 (F2): the fighters stand where the fight has them, facing
+        // whoever they're after (OutfallDungeon::foes, the sim's own tiles).
+        const sim::DungeonFoe& thin = dung.foes()[sim::outfall::kThinFellowFoe];
+        const sim::DungeonFoe& merle = dung.foes()[sim::outfall::kMerleFoe];
         if (dung.thinFellowState() != sim::DungeonBossState::Settled) {
-            emitDungeonActor(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY,
-                             sim::outfall::kLevel2Band, sim::kFacingEast, sim::WardType::Thief,
+            emitDungeonActor(thin.x, thin.y, thin.band, thin.facing, sim::WardType::Thief,
                              9103, "THE THIN FELLOW",
                              dung.thinFellowState() == sim::DungeonBossState::Fighting
                                  ? ActorClip::Block
                                  : ActorClip::Idle,
                              sim::Weapon::Edged);
         }
-        emitDungeonActor(sim::outfall::kMerleX, sim::outfall::kMerleY,
-                         sim::outfall::kLevel2Band, sim::kFacingSouth, sim::WardType::Sailor,
+        emitDungeonActor(merle.x, merle.y, merle.band,
+                         merle.awake ? merle.facing : sim::kFacingSouth, sim::WardType::Sailor,
                          9104, "MERLE",
                          dung.merleState() == sim::DungeonBossState::Settled
                              ? ActorClip::Death
@@ -823,6 +826,18 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                                     ? ActorClip::PunchRight
                                     : ActorClip::Idle),
                          sim::Weapon::Blunt);
+        // PHASE 15 (F2): the Old Stone's sleeve-knives and the rats -- up and
+        // swinging, or where they dropped.
+        for (std::size_t i = sim::outfall::kMerleFoe + 1; i < dung.foes().size(); ++i) {
+            const sim::DungeonFoe& foe = dung.foes()[i];
+            const bool rat = foe.kind == sim::DungeonFoeKind::Rat;
+            emitDungeonActor(foe.x, foe.y, foe.band, foe.facing,
+                             rat ? sim::WardType::Mouse : sim::WardType::Thief,
+                             9130 + static_cast<std::int32_t>(i), foe.name,
+                             foe.down ? ActorClip::Death
+                                      : (foe.awake ? ActorClip::PunchRight : ActorClip::Idle),
+                             foe.weapon);
+        }
         return out;
     }
     for (const sim::Actor& actor : session.tavern().actors()) {
