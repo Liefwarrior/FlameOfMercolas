@@ -40,6 +40,12 @@ namespace {
 constexpr float kShadowCell = 16.0F;
 constexpr std::size_t kBatchVertexCap = 65535;  // 16-bit indices (rlgl's)
 constexpr int kCellBuildsPerFrame = 4;
+// PERF3: and at most this many vertices carried a frame. Dress V14 put four
+// times the cobbles down, ~2,600 vertices each, and a walk's cell rebuilds
+// went from a couple of ms to 9-15 ms a frame. Past the budget a changed
+// cell waits a frame, drawing what it holds from its batches and only the
+// newcomers one by one, same depth either way.
+constexpr std::size_t kCellBuildVertexBudget = 120000;
 constexpr std::uint32_t kCellIdleFrames = 600;
 
 std::int64_t cellKeyOf(float x, float z) noexcept {
@@ -113,6 +119,7 @@ bool Backend::Impl::buildShadowCell(ShadowCell& cell, std::vector<ShadowMember>&
             shadowVerts.clear();
             return;
         }
+        shadowBuiltVerts += shadowVerts.size() / 3;
         ShadowBatch batch;
         batch.vao = rlLoadVertexArray();
         (void)rlEnableVertexArray(batch.vao);
@@ -231,6 +238,7 @@ void Backend::Impl::drawStaticCasters(const SceneDescription& sc, const Vec3& ey
         return at != cell.byKey.end() && at->first == key ? &cell.members[at->second] : nullptr;
     };
     int builds = 0;
+    shadowBuiltVerts = 0;
     const Matrix viewProjection = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
     std::size_t start = 0;
     while (start < shadowCasters.size()) {
@@ -263,7 +271,8 @@ void Backend::Impl::drawStaticCasters(const SceneDescription& sc, const Vec3& ey
         }
         // A cell never built (a load, a new district) is built now whatever
         // the count: it has nothing to draw from meanwhile.
-        if (!cell.built || (cell.signature != signature && builds < kCellBuildsPerFrame)) {
+        if (!cell.built || (cell.signature != signature && builds < kCellBuildsPerFrame &&
+                            shadowBuiltVerts < kCellBuildVertexBudget)) {
             shadowWanted.clear();
             for (std::size_t k = 0; k < count; ++k) {
                 const StaticInstance& piece = sc.statics[group[k].second];

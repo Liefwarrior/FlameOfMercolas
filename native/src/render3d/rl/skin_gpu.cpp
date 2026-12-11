@@ -134,8 +134,38 @@ bool Backend::Impl::drawActorGpu(const ActorInstance& actor, RigModel& rig, Scen
     if (dyed) {
         applyDressDyes(actorRigFile(actor.rig), actor.dressKey, true, true);
     }
-    drawModelLean(rig.model, vec(instance.position), Vector3{0.0F, 1.0F, 0.0F}, turn, scale,
-                  colourOf(instance.tint));
+    // PERF3: a far body into the shadow map goes through its pose's cast
+    // meshes (castFor) -- the same vertices, summed once on the CPU -- and
+    // its dress pieces after it the same way. The bones above still go up:
+    // a dress layer, or a mesh whose cast isn't built yet, skins as before.
+    castPose = depthPass && !actor.skinned ? &pose : nullptr;
+    bool cast = castPose != nullptr;
+    if (cast) {
+        // drawModelLean's own matrix, made the same way.
+        const Matrix matTransform =
+            MatrixMultiply(MatrixMultiply(MatrixScale(scale.x, scale.y, scale.z),
+                                          MatrixRotate(Vector3{0.0F, 1.0F, 0.0F}, turn * DEG2RAD)),
+                           MatrixTranslate(instance.position.x, instance.position.y, instance.position.z));
+        const Matrix transform = MatrixMultiply(rig.model.transform, matTransform);
+        for (int i = 0; i < rig.model.meshCount && cast; ++i) {
+            const Mesh& source = rig.model.meshes[i];
+            cast = castFor(source, source.vertices, source.boneIndices, source.boneWeights, pose) != nullptr;
+        }
+        if (cast) {
+            const Shader keep = material.shader;
+            material.shader = depth;
+            for (int i = 0; i < rig.model.meshCount; ++i) {
+                const Mesh& source = rig.model.meshes[i];
+                drawMeshLean(*castFor(source, source.vertices, source.boneIndices, source.boneWeights, pose), material,
+                             transform);
+            }
+            material.shader = keep;
+        }
+    }
+    if (!cast) {
+        drawModelLean(rig.model, vec(instance.position), Vector3{0.0F, 1.0F, 0.0F}, turn, scale,
+                      colourOf(instance.tint));
+    }
     if (dyed) {
         applyDressDyes(actorRigFile(actor.rig), actor.dressKey, false, true);
     }
@@ -147,6 +177,7 @@ bool Backend::Impl::drawActorGpu(const ActorInstance& actor, RigModel& rig, Scen
         drawDressLayers(rig, dress, full, instance.tint, pose.bones.data(), true, stats);
         drawDressHead(rig, actorRigFile(actor.rig), dress, full, instance.tint, stats);
     }
+    castPose = nullptr;
     rig.model.transform = unrolled;
     for (std::size_t i = 0; i < kept.size(); ++i) {
         rig.model.materials[i].shader = kept[i];
@@ -163,6 +194,7 @@ bool Backend::Impl::drawActorGpu(const ActorInstance& actor, RigModel& rig, Scen
 }
 
 void Backend::Impl::releaseGpuRig(RigModel& rig) {
+    releaseCastMeshes();  // PERF3: keyed by this rig's meshes and poses
     for (const unsigned int id : rig.gpuBuffers) {
         rlUnloadVertexBuffer(id);
     }
@@ -182,6 +214,85 @@ void Backend::Impl::releaseGpuRig(RigModel& rig) {
     rig.gpuPoseValid = false;
     skinSceneHolds = nullptr;
     skinDepthHolds = nullptr;
+}
+
+const Mesh* Backend::Impl::castFor(const Mesh& source, const float* positions, const unsigned char* bones,
+                                   const float* weights, const RigModel::GpuPose& pose) {
+    // A handful a frame: a crowd walking into a new street must not build
+    // two hundred of them in one frame. Until it's built, the GPU skins it.
+    constexpr int kCastBuildsPerFrame = 6;
+    if (source.vaoId == 0U || source.vertexCount <= 0 || positions == nullptr || bones == nullptr ||
+        weights == nullptr || pose.bones.size() < static_cast<std::size_t>(kSkinMaxBones)) {
+        return nullptr;
+    }
+    const auto key = std::make_pair(source.vaoId, reinterpret_cast<std::uintptr_t>(&pose));
+    const auto found = castMeshes.find(key);
+    if (found != castMeshes.end()) {
+        return found->second.ready ? &found->second.mesh : nullptr;
+    }
+    if (castFrame != shadowFrame) {
+        castFrame = shadowFrame;
+        castBuilds = 0;
+    }
+    // The first frames after the backend opens build all they want: that's
+    // the load anyway, and a one-frame shutter (--screenshot, the goldens)
+    // draws the casts like any later frame does.
+    constexpr std::uint32_t kCastFreeFrames = 2;
+    if (shadowFrame > kCastFreeFrames && castBuilds >= kCastBuildsPerFrame) {
+        return nullptr;
+    }
+    ++castBuilds;
+    CastMesh& made = castMeshes[key];
+    const auto count = static_cast<std::size_t>(source.vertexCount);
+    Mesh mesh{};
+    mesh.vertexCount = source.vertexCount;
+    mesh.triangleCount = source.triangleCount;
+    mesh.vertices = static_cast<float*>(MemAlloc(static_cast<unsigned int>(count * 3 * sizeof(float))));
+    // The skin shader's sum (shaders.cpp, kSkinSum), in its order: each of
+    // the four bones a zero weight skips, the bone's transform of the bind
+    // position, weighted.
+    for (std::size_t v = 0; v < count; ++v) {
+        const Vector3 bind{positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]};
+        Vector3 p{0.0F, 0.0F, 0.0F};
+        for (std::size_t j = 0; j < 4; ++j) {
+            const float w = weights[v * 4 + j];
+            if (w == 0.0F) {
+                continue;
+            }
+            const std::size_t b = bones[v * 4 + j];
+            const Vector3 moved = Vector3Transform(bind, pose.bones[b < pose.bones.size() ? b : 0U]);
+            p.x += moved.x * w;
+            p.y += moved.y * w;
+            p.z += moved.z * w;
+        }
+        mesh.vertices[v * 3] = p.x;
+        mesh.vertices[v * 3 + 1] = p.y;
+        mesh.vertices[v * 3 + 2] = p.z;
+    }
+    if (source.indices != nullptr && source.triangleCount > 0) {
+        const auto corners = static_cast<std::size_t>(source.triangleCount) * 3;
+        mesh.indices =
+            static_cast<unsigned short*>(MemAlloc(static_cast<unsigned int>(corners * sizeof(unsigned short))));
+        std::memcpy(mesh.indices, source.indices, corners * sizeof(unsigned short));
+    }
+    UploadMesh(&mesh, false);
+    made.mesh = mesh;
+    made.ready = mesh.vaoId != 0U;
+    return made.ready ? &made.mesh : nullptr;
+}
+
+void Backend::Impl::releaseCastMeshes() {
+    for (auto& [key, cast] : castMeshes) {
+        (void)key;
+        if (cast.ready) {
+            UnloadMesh(cast.mesh);
+        } else {
+            MemFree(cast.mesh.vertices);
+            MemFree(cast.mesh.indices);
+        }
+    }
+    castMeshes.clear();
+    castPose = nullptr;
 }
 
 }  // namespace granadad::render3d

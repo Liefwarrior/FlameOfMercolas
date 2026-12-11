@@ -284,6 +284,10 @@ RigModel::DressSkin& Backend::Impl::dressSkinFrom(RigModel& rig, std::uint32_t k
     rlDisableVertexBuffer();
     skin.vbos = {ids, ws};
     skin.gpu = true;
+    // PERF3: what castFor poses it from, for the shadow map's far bodies.
+    skin.castPositions = built.positions;
+    skin.castBones = std::move(indices);
+    skin.castWeights = std::move(weights);
     return skin;
 }
 
@@ -533,6 +537,18 @@ void Backend::Impl::drawDressHead(RigModel& rig, std::string_view rigFile, const
     const auto drawSkin = [&](RigModel::DressSkin& skin) {
         if (!skin.ready || !skin.gpu) {
             return;
+        }
+        // PERF3: a far body's piece into the shadow map, posed once.
+        if (castPose != nullptr && depthOverride != nullptr &&
+            skin.castPositions.size() == static_cast<std::size_t>(skin.mesh.vertexCount) * 3) {
+            if (const Mesh* cast = castFor(skin.mesh, skin.castPositions.data(), skin.castBones.data(),
+                                           skin.castWeights.data(), *castPose)) {
+                const Shader keep = material.shader;
+                material.shader = depth;
+                drawMeshLean(*cast, material, full);
+                material.shader = keep;
+                return;
+            }
         }
         Material wearing = material;
         wearing.shader = depthOverride != nullptr ? skinDepth : skinScene;

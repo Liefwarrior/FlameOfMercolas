@@ -954,6 +954,41 @@ overrule them:
    it has its own); `dialogue_topics.cpp` near line 826 cites MAGIC-CANON 5.0, which is on main and
    not in this tree.
 
+### Lane perf3 -- the far crowd's shadows
+1. **What grew in wave 4 was the shadow pass, and it was the far crowd.** Climax V5 made every
+   crowd body a full glb rig with head pieces (hat, hair, beard), and every one of them was
+   skinned in the depth shader, 64 bones a vertex, ~200 bodies into the shadow map: 2.5-3 ms of
+   card a frame, spikes to 16 ms on the walk. Not the cobbles -- dress V14's 4x cobbles are 1.9M
+   of the shadow pass's triangles and cost ~0.1 ms of card there; they cost in the main pass
+   (twice the triangles, `pieces` CPU 0.8 -> 2.5 ms).
+2. **The fix: far bodies' shadows are posed once** (`castFor`, `skin_gpu.cpp`). A far body
+   stands in its rig's rest pose with its dress's hidden bones, so every one of a kind sends the
+   same vertices. Each (mesh, pose) is summed on the CPU once -- the skin shader's sum, bone for
+   bone -- kept as a plain mesh and drawn through the plain depth shader. Head pieces the same
+   (`DressSkin` keeps its bind pose, bones and weights for it). Six built a frame after the
+   first two frames; until one's built, it skins on the card like before. Near (animated)
+   bodies and the colour pass don't change.
+3. **The walk's hitches were the shadow cells' rebuilds.** Pieces come and go at the view's
+   edge as you walk, so cells rebuild, and with V14's cobbles (2,600 vertices apiece, four times
+   as many) four rebuilds a frame was 9-15 ms. Rebuilds now stop at 120k vertices a frame
+   (`kCellBuildVertexBudget`, `shadow_batch.cpp`); a cell that waits draws what it holds from its
+   batches and the newcomers one by one, same depth. Walk-19's frames over 12 ms went 70 -> 2.
+   Dropping the cobbles from the shadow map instead was tried and turned down: 0.85% of the
+   16:00 street changes (the cobbles shade each other at a low sun).
+4. **The look doesn't move.** 1080p shots of every perf-check scene plus piers at dusk, the grate
+   and a crowd-facing street came out byte-identical to the wave 4 exe. No golden re-blessed.
+5. **How it was measured, so you can do it again:**
+   - Interleaved A/B (A, B, B, A ...) on the hidden desktop, same content dir for both, worst of
+     three per scene, the machine's CPU % logged beside every run. `scripts\perf-check.ps1`
+     runs one exe; for an A/B run it once per exe per round with `-Exe` swapped.
+   - The perf log's `gpu_shadows` column is the card's time in the shadow pass (timestamps,
+     `capture.cpp`); `cpu` is the frame's CPU. Read those before you guess.
+   - Builds: Windows is llvm-mingw clang, `RelWithDebInfo`, Ninja. WSL is GCC `Debug` with
+     `-DGRANADAD_WERROR=ON -DPLATFORM=SDL -DOPENGL_VERSION=3.3 -DSDL_UNIX_CONSOLE_BUILD=ON`
+     (the console build skips SDL's X11/Wayland check), then `ctest -j 16`.
+   - Twins on the lane's own `granadad-twin-gate.exe` with `GRANADAD_CONTENT_DIR` set: tavern 900,
+     population hour 16 x 7200, and population again with `--forecast` (same hash).
+
 ### For the owner when he's back: one 60 fps check only he can run
 Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
 except for one ~22 ms frame in 2 of the runs. The card sits idle through it, and the CPU is

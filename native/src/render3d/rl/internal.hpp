@@ -218,6 +218,11 @@ struct RigModel {
         std::vector<unsigned int> vbos;
         bool ready = false;
         bool gpu = false;
+        /// PERF3: the bind pose, bones and weights the GPU skins it from,
+        /// kept so the shadow map can pose it once on the CPU (castFor).
+        std::vector<float> castPositions;
+        std::vector<unsigned char> castBones;
+        std::vector<float> castWeights;
     };
     std::map<std::uint32_t, DressSkin> dressSkins;
     /// CLIMAX (V5): per dress key, the attachment bones its draw collapses
@@ -877,6 +882,7 @@ struct Backend::Impl {
     std::map<std::int64_t, ShadowCell> shadowCells;
     std::vector<std::pair<std::int64_t, std::uint32_t>> shadowCasters;
     std::vector<float> shadowVerts;
+    std::size_t shadowBuiltVerts = 0;  ///< PERF3: vertices carried into cells this frame
     std::vector<unsigned short> shadowIndices;
     std::vector<ShadowMember> shadowWanted;  ///< a rebuild's members (scratch)
     std::vector<ShadowRun> shadowRuns;       ///< a cell's runs this frame (scratch)
@@ -911,6 +917,26 @@ struct Backend::Impl {
     /// nothing) for a body in the bind pose, which the old path draws.
     bool drawActorGpu(const ActorInstance& actor, RigModel& rig, SceneStats& stats);
     void releaseGpuRig(RigModel& rig);
+    /// PERF3: THE FAR BODIES' SHADOWS, POSED ONCE. A far body stands in its
+    /// rig's rest pose (and its dress's hidden bones), so every one of a kind
+    /// sends the card the same skinned vertices. Skinning them in the depth
+    /// shader, 64 bones a vertex, for ~200 bodies was 2-3 ms of card a frame.
+    /// Here a skinned mesh in one pose is summed on the CPU once -- the sum
+    /// the skin shader does, bone for bone -- kept as a plain mesh, and drawn
+    /// through the plain depth shader. Keyed by the source mesh's vertex array
+    /// and the pose. `castPose` is the far body's pose while it draws into the
+    /// shadow map (null otherwise), for its dress pieces.
+    struct CastMesh {
+        Mesh mesh{};
+        bool ready = false;
+    };
+    std::map<std::pair<unsigned int, std::uintptr_t>, CastMesh> castMeshes;
+    const RigModel::GpuPose* castPose = nullptr;
+    int castBuilds = 0;            ///< built this frame (a few a frame)
+    std::uint32_t castFrame = 0;   ///< shadowFrame castBuilds counts for
+    [[nodiscard]] const Mesh* castFor(const Mesh& source, const float* positions, const unsigned char* bones,
+                                      const float* weights, const RigModel::GpuPose& pose);
+    void releaseCastMeshes();
     /// A static piece into the shadow map: its opaque meshes, depth only.
     void drawStaticCaster(const StaticInstance& piece, const SceneDescription& scene);
 
