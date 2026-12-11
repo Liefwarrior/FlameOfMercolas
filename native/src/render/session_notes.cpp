@@ -16,6 +16,7 @@
 
 #include "granadad/audio/audio_engine.hpp"
 #include "granadad/render/journal_view.hpp"
+#include "granadad/render/map_screen.hpp"
 #include "granadad/sim/fatigue.hpp"
 #include "granadad/sim/spellforge.hpp"
 
@@ -1929,43 +1930,64 @@ bool Session::drawNotesPass(Framebuffer& target, HudState& hud, bool furniture,
             plan.alert = tavern_->lastWarning();
         }
         if (furniture) {
-            // The ward map's page is Lane M's drawing; the notes keep it as a
-            // picture the same way they keep their own, redrawn only when
-            // something on it moves (a pick, a zoom, a view, an ease).
+            // THE MAP TAB IS LANE M'S MAP SCREEN -- the ward page, the LOCAL
+            // page and the passage confirm, through the one drawMapScreen call
+            // and its own layer cache, exactly what the map key opens. The
+            // notes keep the finished page (map + their tab strip, on opaque
+            // ground) as a picture of their own, redrawn only when something
+            // on it moves.
             ++notesDrawFrames_;
-            const bool still = plan.commitPulse <= 0.0F && plan.tutor <= 0.0F &&
-                               plan.openAmount >= 1.0F && districtMapAnim_.value() >= 1.0F;
+            MapScreenState screen;
+            screen.view = mapView();
+            if (screen.view == MapScreenView::Ward) {
+                screen.ward = std::move(plan);
+            } else {
+                screen.local = localMapState();
+                screen.local.tutor = mapTutor_.value();
+                if (warned) {
+                    screen.local.alert = tavern_->lastWarning();
+                }
+            }
+            screen.confirm = passageConfirmState();
+            const int w = target.width();
+            const int h = target.height();
+            const bool ward = screen.view == MapScreenView::Ward;
+            const float open = ward ? screen.ward.openAmount : screen.local.openAmount;
+            const float pulse = ward ? screen.ward.commitPulse : 0.0F;
+            const float tutor = ward ? screen.ward.tutor : screen.local.tutor;
+            const bool still = pulse <= 0.0F && tutor <= 0.0F && open >= 1.0F &&
+                               districtMapAnim_.value() >= 1.0F;
             std::uint64_t key = 0x4D41500000000000ULL;  // its own run of keys
             const auto mix = [&key](std::uint64_t v) {
                 key = (key ^ v) * 1099511628211ULL;
             };
-            mix(static_cast<std::uint64_t>(plan.selected));
-            mix(static_cast<std::uint64_t>(plan.zoom));
-            mix(static_cast<std::uint64_t>(plan.tab));
-            mix(static_cast<std::uint64_t>(plan.detailFirst));
-            mix(static_cast<std::uint64_t>(plan.band));
-            mix(static_cast<std::uint32_t>(plan.yawBam));
-            mix(static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(plan.playerX)));
-            mix(static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(plan.playerY)));
-            mix(plan.people.size());
+            mix(static_cast<std::uint64_t>(screen.view));
+            mix(ward ? districtMapBaseSignature(screen.ward, w, h)
+                     : localMapBaseSignature(screen.local, w, h));
+            mix(mapScreenCompositeSignature(screen, w, h));
             mix(static_cast<std::uint64_t>(promptDevice_));
-            for (const std::string* text : {&plan.title, &plan.alert, &plan.readout}) {
-                for (const char c : *text) {
-                    mix(static_cast<unsigned char>(c));
-                }
-            }
-            if (notesPage_.width() != target.width() || notesPage_.height() != target.height()) {
-                notesPage_ = Framebuffer(target.width(), target.height());
+            if (notesPage_.width() != w || notesPage_.height() != h) {
+                notesPage_ = Framebuffer(w, h);
                 notesPageKey_ = key + 1;
             }
             if (!still || key != notesPageKey_) {
                 // Opaque ground under it, so the world can stand down too.
                 notesPage_.clear(panelInk().ground);
-                drawDistrictMap(notesPage_, plan);
-                const MapPageLayout map = mapPageLayout(target.width(), target.height(), plan);
+                drawMapScreen(notesPage_, screen, &mapScreenCache_);
+                PanelRect bounds;
+                PanelMetric metric;
+                if (ward) {
+                    const MapPageLayout map = mapPageLayout(w, h, screen.ward);
+                    bounds = map.bounds;
+                    metric = map.metric;
+                } else {
+                    const LocalMapLayout map = localMapLayout(w, h, screen.local);
+                    bounds = map.bounds;
+                    metric = map.metric;
+                }
                 const bool pad = promptDevice_ == InputDevice::Pad;
-                drawNotesStrip(notesPage_, map.bounds, map.metric, NotesTab::Map,
-                               pad ? "LB" : "Q", pad ? "RB" : "E", "THE WARD WAITS",
+                drawNotesStrip(notesPage_, bounds, metric, NotesTab::Map, pad ? "LB" : "Q",
+                               pad ? "RB" : "E", "THE WARD WAITS",
                                std::max(0.0F, districtMapAnim_.value()));
                 notesPageKey_ = still ? key : key + 1;
             }

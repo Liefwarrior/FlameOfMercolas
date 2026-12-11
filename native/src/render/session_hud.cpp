@@ -1354,6 +1354,9 @@ void Session::drawFrame(Framebuffer& target) const {
     // ---- PHASE 15+ (LANE J): THE NOTES take the frame while they're up ----
     // (all five tabs, the map included; session_notes.cpp's drawNotesPass).
     if (drawNotesPass(target, hud, furniture, warned)) {
+        // A passage booked off the MAP tab dips its arrival in here too: the
+        // seam is the last act of every return path (dipTravelSeam).
+        dipTravelSeam(target, travelFadeAnim_.value());
         return;
     }
     // ---- end PHASE 15+ (LANE J) -------------------------------------------
