@@ -668,6 +668,24 @@ struct SceneShading {
 /// `peak * (1 - (d / radius)^2)^2`, zero at the radius and beyond -- the same
 /// function render::lampFalloff evaluates in C++ and the stealth field
 /// evaluates in integers (a test pins the three together).
+/// PHASE 15+ (LANE P). THE ROOM THE EYE STANDS IN, for the adapter's cull:
+/// indoors, the street behind the walls is described (it is in reach and
+/// in the frustum) but cannot be seen, except through the room's openings.
+/// `lo`/`hi` bound the room with its walls, floor and ceiling; each portal
+/// is one opening of it (a doorway, a window's wall, a stairwell) as four
+/// corners in order round a rectangle. A placed piece is SEEN when its
+/// sphere touches the box or the cone from the eye through any portal; the
+/// rest are not drawn. Inactive out of doors, and whenever the room could
+/// not be closed (room_portals.cpp). The world scene fills it.
+struct ScenePortal {
+    Vec3 corner[4];
+};
+struct SceneRoom {
+    bool active = false;
+    Vec3 lo;
+    Vec3 hi;
+    std::vector<ScenePortal> portals;
+};
 struct ScenePointLight {
     Vec3 position;
     /// Linear colour of the flame (warm for fire, whiter for a lantern).
@@ -720,6 +738,10 @@ struct SceneDescription {
     /// every frame drawn before the weather lane. Hashed like everything
     /// else here.
     std::vector<Instance> veils;
+    /// PHASE 15+ (LANE P): the room the eye stands in (SceneRoom), or
+    /// none. A culling hint, NOT in sceneHash: it changes what the adapter
+    /// draws, never the picture.
+    SceneRoom room;
 
     [[nodiscard]] const MeshData* findMesh(std::uint32_t id) const noexcept;
     [[nodiscard]] MeshData* findMesh(std::uint32_t id) noexcept;

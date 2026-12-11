@@ -117,7 +117,9 @@ void Backend::Impl::drawStatic(const StaticInstance& piece, const SceneDescripti
     // shadow is the shadow pass's, which never reads the frustum). The
     // halo and the pane ramp above keep their own draws -- their quads are
     // sized off the tints, not the model.
-    if (frustumLive && prep != nullptr && !sphereInFrustum(frustumNow, prep->centre, prep->radius)) {
+    // ...and so does one the room's walls hide (room_cull.cpp).
+    if (frustumLive && prep != nullptr && (!sphereInFrustum(frustumNow, prep->centre, prep->radius) ||
+                                           (roomCull.live && !roomSees(prep->centre, prep->radius)))) {
         ++stats.staticsCulled;
         return;
     }

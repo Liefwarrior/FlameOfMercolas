@@ -579,6 +579,7 @@ add_library(granadad-render3d-core STATIC
     # recoloured on the minute, instanced near the eye, the sky dome, the
     # camera from the body.
     src/render3d/world_scene.cpp
+    src/render3d/room_portals.cpp  # PHASE 15+ (LANE P): the room the eye stands in
     # The Session -> SceneDescription assembly the client and the workbench share.
     src/render3d/scene_rig.cpp
     # PHASE 5: lighting and atmosphere as pure functions (the lamp falloff the
@@ -640,6 +641,7 @@ add_library(granadad-render3d-rl STATIC
     # pieces worked out once a frame, and the shadow map's pieces merged per cell.
     src/render3d/rl/rig_skin.cpp
     src/render3d/rl/skin_gpu.cpp
+    src/render3d/rl/room_cull.cpp
     src/render3d/rl/lean_draw.cpp
     src/render3d/rl/static_prep.cpp
     src/render3d/rl/shadow_batch.cpp

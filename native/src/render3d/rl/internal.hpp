@@ -673,6 +673,18 @@ struct Backend::Impl {
     std::uint32_t shadowFrame = 0;
     void drawStaticCasters(const SceneDescription& sc, const Vec3& eye, float reachSq);
     bool buildShadowCell(ShadowCell& cell, const SceneDescription& sc,
+    /// PHASE 15+ (LANE P): the description's room (scene.hpp SceneRoom)
+    /// made ready for the colour pass (room_cull.cpp): its box, and four
+    /// planes (nx, ny, nz, d; inward) per portal through the eye.
+    struct RoomCull {
+        bool live = false;
+        Vector3 lo{};
+        Vector3 hi{};
+        std::vector<float> planes;
+    };
+    RoomCull roomCull;
+    void prepareRoomCull(const SceneDescription& sc);
+    [[nodiscard]] bool roomSees(const Vector3& centre, float radius) const noexcept;
                          const std::pair<std::int64_t, std::uint32_t>* group, std::size_t count);
     void releaseShadowCell(ShadowCell& cell);
     void releaseShadowCells();

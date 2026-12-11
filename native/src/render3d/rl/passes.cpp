@@ -430,6 +430,7 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     // PHASE 15+ (LANE P): the view's frustum, for drawStatic's cull.
     impl.frustumNow = frustumOf(MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection()));
     impl.frustumLive = true;
+    impl.prepareRoomCull(scene);
     for (const Instance& instance : scene.instances) {
         impl.drawInstance(instance, stats);
     }
@@ -448,6 +449,7 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     timed.reset();
     timed.emplace(render::perf::Section::People);
     // The people, after the world: the skinned (near) bodies first so a
+    impl.roomCull.live = false;
     // rig's one shared model is posed per body and then put back to rest
     // ONCE for every far body of its kind. Draw order within each set is
     // the description's own -- the depth buffer sorts the picture.

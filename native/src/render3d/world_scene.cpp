@@ -1097,6 +1097,7 @@ void WorldScene::invalidate(ChunkKey key) {
         return;
     }
     slot(key).stale = true;
+    room_.forget();  // PHASE 15+ (LANE P): a tile moved; the room is closed again
 }
 
 void WorldScene::refresh(SceneDescription& scene, const render::Camera& camera, float aspect,
@@ -1429,6 +1430,13 @@ void WorldScene::refresh(SceneDescription& scene, const render::Camera& camera, 
         }
     } else {
         scene.pieces.clear();
+    }
+    // PHASE 15+ (LANE P): the room the eye stands in, for the adapter's cull.
+    if (catalogue_ != nullptr && !placements_.placements.empty()) {
+        scene.room = room_.around(*tiles_, placements_.placements, camera);
+    } else {
+        scene.room.active = false;
+        scene.room.portals.clear();
     }
 
     scene.clearColour = rgba(skyState.skyHorizon);
