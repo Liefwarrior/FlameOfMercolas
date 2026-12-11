@@ -470,9 +470,18 @@ TEST_CASE("F1: SESS stays version 1 and the new data rides optional sections") {
 TEST_CASE("F1: a real Phase 14 save still loads") {
     // Made by the Phase 14 build (383b1018) through the hidden launcher:
     // --trail=hold from a new game, saved to slot 1. Not synthesised.
-    const std::filesystem::path fixture = std::filesystem::path(GRANADAD_GOLDEN_DIR)
-                                              .parent_path() /
-                                          "fixtures" / "phase14_trail_383b1018.granasav";
+    // GRANADAD_GOLDEN_DIR is baked at configure time, so a cross-built exe run
+    // on Windows carries the container's path. The content dir is known at run
+    // time on both toolchains, and the fixture sits beside it in the tree.
+    const char* kFixture = "phase14_trail_383b1018.granasav";
+    std::filesystem::path fixture =
+        std::filesystem::path(GRANADAD_GOLDEN_DIR).parent_path() / "fixtures" / kFixture;
+    if (!std::filesystem::exists(fixture)) {
+        std::filesystem::path content = content::contentDir();
+        if (!content.has_filename()) content = content.parent_path();  // a trailing slash
+        fixture = content.parent_path() / "native" / "tests" / "fixtures" / kFixture;
+    }
+    INFO("fixture: " << fixture.string());
     std::ifstream in(fixture, std::ios::binary);
     REQUIRE(in.good());
     const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),
