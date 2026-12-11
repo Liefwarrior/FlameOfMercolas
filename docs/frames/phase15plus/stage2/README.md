@@ -22,3 +22,5 @@ pwsh -NoProfile -File docs\frames\phase15plus\stage2\shoot.ps1 -Exe <granadad.ex
 | spawn | 5. the first frame (unchanged -- it already looks down the Tarwalk at the crowd and the Gull's lantern; the critic's walls were the forced `--yaw=0` / `--yaw=180` compass shots) | `--smoke=0 --hold --time=8 --width=1920 --height=1080` |
 | piers, saltgate-720 | 6. work left lying about: creels, coils, nets, a spilt cask, a tally board, gull marks; crates in three woods | `--threshold=piers --time=9`, `--threshold=saltgate --time=9 --width=1280 --height=720` |
 | aim-npc | 6. the loiterers by the Gull | `--spawn=153,64,19 --yaw=240 --time=8` |
+
+The three lit goldens (`native/tests/golden/lit-*.png`) were reblessed for item 3: `golden-lit-before-after.png` is old on the left, new on the right, morning / dusk / night. Blessed under WSL GCC on llvmpipe with `GRANADAD_BLESS_GOLDEN=1 ./granadad-tests --source-file=*test_light_model.cpp`.

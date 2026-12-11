@@ -280,7 +280,7 @@ constexpr const char* kSceneFragmentBody =
     "    vec3 rgb = base.rgb;\n"
     "    if (lightMix > 0.0 && emissive < 0.5) {\n"
     "        vec3 n = normalize(fragNormal);\n"
-    "        rgb = albedoFloor(rgb);\n"
+    "        if (litAtlas || openSky < 1.0) rgb = albedoFloor(rgb);\n"
     "        if (litAtlas) {\n"
     "            float pale = smoothstep(0.45, 0.75, max(rgb.r, max(rgb.g, rgb.b)));\n"
     "            rgb *= mix(1.0, wallShade(fragWorld, n, pale), lightMix);\n"
