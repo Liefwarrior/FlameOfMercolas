@@ -240,7 +240,7 @@ int notesFreeColumnCells(const std::vector<NotesColumn>& columns, int masterCell
 }
 
 int notesDetailCells(const NotesLayout& layout) noexcept {
-    return std::max(0, layout.cells - layout.dividerCell - 2);
+    return std::max(0, layout.cells - layout.dividerCell - 3);  // a cell short of the border
 }
 
 int notesVisibleRows(const NotesLayout& layout) noexcept { return std::max(0, layout.bodyRows - 1); }
@@ -340,10 +340,9 @@ void drawHeader(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
 void drawFoot(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a,
               std::string_view warning) {
     if (warning.empty()) {
-        text(t, l, 0, l.noteRow, v.note, v.noteInk, a);
+        text(t, l, 0, l.noteRow, notesFit(v.note, l.cells), v.noteInk, a);
     } else {
-        text(t, l, 0, l.noteRow, warning.substr(0, static_cast<std::size_t>(l.cells)),
-             NotesInk::Worse, a);
+        text(t, l, 0, l.noteRow, notesFit(warning, l.cells), NotesInk::Worse, a);
     }
     int cell = 0;
     for (const NotesVerb& verb : v.foot) {
@@ -565,12 +564,27 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
             labelCells = std::max(labelCells, len(f.label));
         }
         labelCells = std::min(labelCells + 2, width / 2);
+        // A value too long for its room wraps under itself, on words.
+        std::vector<NotesLine> wrapped;
         for (const NotesFact& f : d.facts) {
             if (row < last) {
                 text(t, l, left, row, f.label, NotesInk::Dim, a);
-                text(t, l, left + labelCells, row, f.value, f.ink, a);
             }
-            ++row;
+            if (len(f.value) <= width - labelCells) {
+                if (row < last) {
+                    text(t, l, left + labelCells, row, f.value, f.ink, a);
+                }
+                ++row;
+                continue;
+            }
+            wrapped.clear();
+            notesWrap(wrapped, f.value, width - labelCells, f.ink);
+            for (const NotesLine& w : wrapped) {
+                if (row < last) {
+                    text(t, l, left + labelCells, row, w.text, f.ink, a);
+                }
+                ++row;
+            }
         }
     }
     if (!d.compare.empty()) {
@@ -739,19 +753,105 @@ NotesHit notesHitAt(const NotesView& view, int px, int py) noexcept {
 // ---------------------------------------------------------------------------
 
 std::string notesFit(std::string_view text, int cells) {
-    std::string out;
-    out.reserve(text.size());
+    // NEVER A CLIPPED WORD. A line too long is shortened on purpose, in the
+    // order a clerk would: the leading THE goes, then the small words, then
+    // the longest word is cut to a stem with a stop (MERCHANT -> MERCH.),
+    // then whole words go from the end. Only a single word wider than the
+    // room is cut, and then with the stop, never "..".
+    std::string up;
+    up.reserve(text.size());
     for (const char c : text) {
-        out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+        up.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
     }
     if (cells <= 0) {
-        out.clear();
-    } else if (static_cast<int>(out.size()) > cells) {
-        out.resize(static_cast<std::size_t>(std::max(0, cells - 2)));
+        return {};
+    }
+    if (static_cast<int>(up.size()) <= cells) {
+        return up;
+    }
+    // Leading spaces are an indent, kept as they are.
+    std::size_t lead = 0;
+    while (lead < up.size() && up[lead] == ' ') {
+        ++lead;
+    }
+    const std::string indent = up.substr(0, lead);
+    std::vector<std::string> words;
+    {
+        std::string w;
+        for (std::size_t i = lead; i < up.size(); ++i) {
+            if (up[i] == ' ') {
+                if (!w.empty()) {
+                    words.push_back(w);
+                    w.clear();
+                }
+            } else {
+                w.push_back(up[i]);
+            }
+        }
+        if (!w.empty()) {
+            words.push_back(w);
+        }
+    }
+    const auto joined = [&]() {
+        std::string out = indent;
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            if (i > 0) {
+                out.push_back(' ');
+            }
+            out += words[i];
+        }
+        return out;
+    };
+    const auto fits = [&]() { return static_cast<int>(joined().size()) <= cells; };
+    if (words.size() > 1 && words.front() == "THE") {
+        words.erase(words.begin());
+        if (fits()) {
+            return joined();
+        }
+    }
+    for (std::size_t i = words.size(); i-- > 1;) {
+        const std::string& w = words[i];
+        if (words.size() > 1 && (w == "OF" || w == "THE" || w == "AND" || w == "A" || w == "AN")) {
+            words.erase(words.begin() + static_cast<std::ptrdiff_t>(i));
+            if (fits()) {
+                return joined();
+            }
+        }
+    }
+    // Cut the longest uncut word to a stem with a stop, as little as it takes.
+    for (;;) {
+        const int over = static_cast<int>(joined().size()) - cells;
+        if (over <= 0) {
+            return joined();
+        }
+        std::size_t pick = words.size();
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            const std::string& w = words[i];
+            if (w.size() > 4 && w.back() != '.' &&
+                (pick == words.size() || w.size() > words[pick].size())) {
+                pick = i;
+            }
+        }
+        if (pick == words.size()) {
+            break;
+        }
+        std::string& w = words[pick];
+        const int keep = std::max(3, static_cast<int>(w.size()) - over - 1);
+        w.resize(static_cast<std::size_t>(keep));
+        w.push_back('.');
+    }
+    while (words.size() > 1 && !fits()) {
+        words.pop_back();
+    }
+    std::string out = joined();
+    if (static_cast<int>(out.size()) > cells) {
+        out.resize(static_cast<std::size_t>(std::max(0, cells - 1)));
         while (!out.empty() && out.back() == ' ') {
             out.pop_back();
         }
-        out += "..";
+        if (cells > 1) {
+            out.push_back('.');
+        }
     }
     return out;
 }
@@ -777,6 +877,18 @@ void notesWrap(std::vector<NotesLine>& out, std::string_view text, int cells, No
         std::size_t end = i;
         while (end < text.size() && text[end] != ' ' && text[end] != '\n') {
             ++end;
+        }
+        // A number keeps its short unit on its own line: "300 S", "4 DRAMS"
+        // never split as "300" / "S".
+        if (end > i && std::isdigit(static_cast<unsigned char>(text[end - 1])) != 0 &&
+            end + 1 < text.size() && text[end] == ' ') {
+            std::size_t unit = end + 1;
+            while (unit < text.size() && std::isalpha(static_cast<unsigned char>(text[unit])) != 0) {
+                ++unit;
+            }
+            if (unit > end + 1 && unit - end - 1 <= 3) {
+                end = unit;
+            }
         }
         const std::string_view word = text.substr(i, end - i);
         const int need = static_cast<int>(line.size() + (line.empty() ? 0 : 1) + word.size());
