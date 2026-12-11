@@ -211,6 +211,43 @@ like Oblivion's UX:
       - Prefer the WAVs if the audio engine can't decode MP3; check sound_bank and audio_engine
         first.
 
+## Phase 15+ sprints (the owner's 4-5 sprint ask, 2026-12-10)
+
+Six lanes run in parallel, one worktree each (`C:\repositories\fom-p15p-<lane>`, branch
+`lane/p15p-<lane>` off phase/15-full-loop). They merge back into phase/15-full-loop, with
+critics at 9 after every merge wave.
+
+**Sprint 1, the Oblivion-feel UI** (from the scout's gap map, file ownership per lane):
+- **F, front door:** the title screen, a save browser with its metadata and a thumbnail, the
+  options page (video, audio, rebinding), and the difficulty dial (a sim dial that is the
+  identity at 0).
+- **C, creation:** stepped flow -- name and look, HOMELAND, OMEN, calling (preset or custom),
+  review, then the build spec.
+- **H, HUD:** vitals with the catch-up trail and the fade, the weapon plate and the effects
+  strip, the 360-degree compass with ticks (D8), the context reticle, the radial wheel.
+- **J, journal:** the 5 tabs on Tab (Stats, Inventory, Magic, Map shell, Quests).
+- **M, map:** the local map with fog and markers, the ward map, PAID PASSAGE.
+- **T, talk and trade:** the dialogue overlay, the container split view, the barter screen.
+- **S, sound:** the Little Robot pack and the licensed audio replace every synth beep,
+  through a data-driven sound map.
+
+**Sprint 2, integration polish:** merge waves. Critics at 9 on every screen. A first-hour pass
+(onboarding, the first case, readability), and every screen driven by pad and keyboard.
+
+**Sprint 3, audio and feel:**
+- footsteps per surface, ambience beds per place, UI sounds on every control
+- combat hit feedback (hit-stop, flinch, sound)
+- the camera and the hands
+
+**Sprint 4, a playtest-ready build:**
+- the packaging, first-run settings, save robustness and recovery, the crash log
+- performance on a mid-range GPU
+- accessibility: subtitles, text size, colour-safe palettes, the full rebinding
+
+**Sprint 5, depth:** the ward cases and the nemesis contact points, the Hiring Pin, the second
+Docks case. These need the owner's rulings first, so they get written up as wizard questions
+and are not built blind.
+
 ## Where it lives
 
 - **Branch:** `phase/15-full-loop`, off `origin/main` at `383b1018` (Phase 14 merged).
@@ -348,7 +385,7 @@ group, so the lanes don't collide.
    - The before set also has `--pause`, `--title` and `--trail=hold`.
 5. **Critics.** Three run in parallel: a director on the screenshots, a player on real drives,
    and an auditor on the claims and tests. Each scores 1-10 against "a complete AAA launch
-   feature", and the lowest score governs.
+   feature", and the lowest score governs. **Since 2026-12-10 the bar is 9** (see the Log).
    - The bar is 8.
    - At most two fix rounds. If it's still under 8, open the PR anyway with the scores at the top.
 6. **The PR.**
@@ -371,6 +408,28 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-10 23:20 local: **SCOPE (owner): "a solid 4-5 entire sprints worth of work for a dev
+  team of 6 people. Truly, bust ass."** Keep polishing. The sprint plan is in
+  "Phase 15+ sprints" below. Sleeve dye readback fixed at 755e0e24.
+- Rulings the gap map left open, taken by the scout's recommendation (the owner can overturn):
+  - R5: no levels anywhere. Save rows show calling, hours, place and Legend rank.
+  - R6: FIVE full-screen tabs on Tab (the spec), retiring the tiles.
+  - R7: no third bar. The existing wind/fatigue stays, and the weapon plate shows wear, not
+    charge.
+  - R9: the wheel is a hold-to-open radial view of the existing quick slots.
+  - R10: the game's own words in-world.
+  - OPEN for the owner: does creation ask sex/pronouns? Until he says, it's name plus look,
+    and the text stays neutral.
+- 2026-12-10 23:10 local: **THE BAR GOES UP (owner).** "Extremely high quality, to the degree
+  that you'd make me so confident in this game's eventual success that I can quit my day job."
+  From now on, for Phase 15 and 15+:
+  - **The critic bar is 9, not 8.** Lowest still governs. The two-fix-round cap is lifted:
+    keep iterating until it's 9, or until something needs an owner ruling.
+  - **The player critic also scores "would a stranger buy this and keep playing past the
+    first hour"**, and names the exact moment they'd quit.
+  - **No proof by shortcut.** Every claim is shown on a real drive or a real frame.
+  - The fix-round-2 gate failed on `granadad-no-gpu-readback`: the sleeve dye read the arm
+    texture back. A builder is redoing the dye from vertex data, then re-gate.
 - 2026-12-10 21:50 local: **G1: the big moments.** Commits 14ebf0e4, 32fa5bea, 4bc55496, 0d56bcac (not pushed).
   - The ruled line lands alone at full size (split at its sentences: "...RUST-PASTE." then "NOT A GRATE. A DOOR."), then GABRI'S AT THE BARS as its own beat, once. Back down the grate he isn't there again. Pinned in test_dungeon_fight.
   - The ending is the dusk quay vista (152,59, yaw 295, 20h), empty, in play and in `--epilogue`/`--credits`; playthrough 09 shows it.
