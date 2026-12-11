@@ -1476,7 +1476,10 @@ void print_usage() {
             options.wantsSmoke = true;
         // PHASE 15 (Lane D): Outfall Dungeon capture.
         } else if (starts_with(arg, "--dungeon=", &value)) {
-            options.smoke.session.world = "outfall_dungeon";
+            // R3-STAGE: "grate" is the quay's end of it, up top.
+            if (std::strcmp(value, "grate") != 0) {
+                options.smoke.session.world = "outfall_dungeon";
+            }
             options.smoke.dungeonCapture = value;
             options.wantsSmoke = true;
         // PHASE 15 (Lane C): Full end-to-end playthrough with optional beat PNG dir.
@@ -4256,21 +4259,27 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     if (options.benchFrames > 0) {
         using Clock = std::chrono::steady_clock;
         double worstMs = 0.0;
+        // R3-STAGE: the worst frame after the first -- the first redraw
+        // pays a one-off hitch every scene shares, which hid the real min.
+        double steadyWorstMs = 0.0;
         const Clock::time_point start = Clock::now();
         for (int i = 0; i < options.benchFrames; ++i) {
             const Clock::time_point t0 = Clock::now();
             (void)present_frame(*video, rig, session, software, nullptr);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
             worstMs = std::max(worstMs, ms);
+            if (i > 0) {
+                steadyWorstMs = std::max(steadyWorstMs, ms);
+            }
         }
         const double totalMs =
             std::chrono::duration<double, std::milli>(Clock::now() - start).count();
         const double avgMs = totalMs / static_cast<double>(options.benchFrames);
         std::printf("granadad: bench -- %d frame(s) at %dx%d on %s, %.3f ms avg, %.3f ms worst, "
-                    "%.1f fps\n",
+                    "%.1f fps (min %.1f fps after the first frame)\n",
                     options.benchFrames, video->width(), video->height(),
                     video->rendererName().c_str(), avgMs, worstMs,
-                    avgMs > 0.0 ? 1000.0 / avgMs : 0.0);
+                    avgMs > 0.0 ? 1000.0 / avgMs : 0.0, steadyWorstMs > 0.0 ? 1000.0 / steadyWorstMs : 0.0);
     }
     // THE SCENE HASH IS PRINTED ON PURPOSE: it is the whole SceneDescription
     // (chunks, sky, the crowd, the hands, the camera) folded to one number,
