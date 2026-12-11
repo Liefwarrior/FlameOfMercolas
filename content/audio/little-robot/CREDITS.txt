@@ -1,0 +1,38 @@
+Little Robot Sound Factory -- www.littlerobotsoundfactory.com
+
+These sounds are from the "Fantasy Sound Effects Library" by Little Robot Sound Factory
+(www.littlerobotsoundfactory.com), as published on OpenGameArt.org.
+
+LICENSE: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+  https://creativecommons.org/licenses/by/3.0/
+  Full legal code: https://creativecommons.org/licenses/by/3.0/legalcode
+
+  In short (the legal code above governs, this summary does not replace it): you may copy,
+  redistribute, remix, transform and build upon these sounds for any purpose, even
+  commercially, as long as you give appropriate credit to Little Robot Sound Factory, provide
+  a link to the license, and indicate if changes were made. The sounds are provided as-is,
+  without warranty of any kind, and no endorsement by the author is implied.
+
+CREDIT, as the game shows it (credits pages) and as README.md gives it:
+  Sound effects in part by Little Robot Sound Factory -- www.littlerobotsoundfactory.com
+  (CC-BY 3.0)
+
+CHANGES MADE (all files): converted from the pack's 24-bit WAV to mono 48 kHz Ogg Vorbis,
+and peak-normalised (footsteps on dirt to -6 dBFS, everything else to -3 dBFS). In addition,
+Ambience_Cave_00_loop.ogg is cut from Ambience_Cave_00.wav (3 s to 40 s) with its last three
+seconds crossfaded into its first three, so it loops without a seam.
+
+ONLY the files the game maps are here (content/raws/audio/sound_map.json names every one;
+the test suite checks it). The rest of the pack is not redistributed.
+
+FILES (source file in the pack -> file here):
+  Menu_Select_00.wav           -> Menu_Select_00.ogg          (every menu tap)
+  Inventory_Open_00.wav        -> Inventory_Open_00.ogg       (the pack opening, things taken)
+  Inventory_Open_01.wav        -> Inventory_Open_01.ogg       (searching a body or a box)
+  Pickup_Gold_00..04.wav       -> Pickup_Gold_00..04.ogg      (coin in)
+  Footsteps/Footstep_Dirt_00..09.wav  -> Footstep_Dirt_00..09.ogg   (steps on earth)
+  Footsteps/Footstep_Water_00..07.wav -> Footstep_Water_00..07.ogg  (the outfall's wet floor)
+  Ambience_Cave_00.wav         -> Ambience_Cave_00_loop.ogg   (the underground bed)
+  Jingle_Achievement_00.wav    -> Jingle_Achievement_00.ogg   (a case closed)
+  Jingle_Lose_00.wav           -> Jingle_Lose_00.ogg          (death, where the LOT voice is absent)
+  Trap_00.wav                  -> Trap_00.ogg                 (a lock springing open)

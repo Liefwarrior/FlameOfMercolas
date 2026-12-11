@@ -57,3 +57,9 @@ granadad-screenshot.png
 
 # Python bytecode from tools/
 __pycache__/
+
+# THE SOUND MAP (Phase 15+): content/audio/ is COMMITTED on purpose -- the
+# Little Robot Sound Factory subset the game maps (CC-BY 3.0, see
+# content/audio/little-robot/CREDITS.txt). Never put licensed Kenney/LOT audio
+# here; those stay under content/art/ and ignored.
+!/content/audio/
