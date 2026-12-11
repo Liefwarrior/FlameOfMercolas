@@ -1517,9 +1517,36 @@ private:
                                           0.5F * std::max(0.01F, coreOf(*beam) * beam->scale) - kLeafOffPost
                                     : -kLeafOffFacade;
                 for (int end = 0; end < 2; ++end) {
+                    const float off = 0.5F * (leaf->maxZ - leaf->minZ) + kLeafOffReveal;
+                    // P15+ STAGE ROUND 2: SWUNG RIGHT BACK. Lying along the
+                    // reveal, the far leaf faced anyone coming down the
+                    // street and filled the opening: the Gull's door read
+                    // shut and you walked through it. Where the room's own
+                    // floor is behind the jamb, the leaf is hung at the
+                    // reveal's room end and swung flat against the room's
+                    // wall, so an open door looks open from the street.
+                    {
+                        const std::int32_t tx = static_cast<std::int32_t>(kTangentX[r.side]);
+                        const std::int32_t ty = static_cast<std::int32_t>(kTangentZ[r.side]);
+                        const std::int32_t jx = end == 0 ? gap.x - tx : farX + tx;
+                        const std::int32_t jy = end == 0 ? gap.y - ty : farY + ty;
+                        const std::int32_t roomX = jx - kSideDx[gap.side];
+                        const std::int32_t roomY = jy - kSideDy[gap.side];
+                        if (isFloor(tiles_, roomX, roomY, gap.z)) {
+                            const float depth = hingeOut - leafLength - off;
+                            const float a = end == 0 ? lo : hi;
+                            const Vec3 hinge{r.baseX + kTangentX[r.side] * a + kNormalX[r.side] * depth,
+                                             yBase + leaf->lift,
+                                             r.baseZ + kTangentZ[r.side] * a + kNormalZ[r.side] * depth};
+                            const float yaw = yawOf(r.side) + (end == 0 ? kPi : 0.0F);
+                            pointPiece(PieceRole::DoorLeaf, *leaf, hinge, yaw, end == 0 ? gap.x : farX,
+                                       end == 0 ? gap.y : farY, gap.z, outTint, Vec3{1.0F, leafTall, 1.0F},
+                                       false, 2.5F);
+                            continue;
+                        }
+                    }
                     // The hinge: the leaf's inner face on the opening's
                     // edge, the plane of the post's inner face.
-                    const float off = 0.5F * (leaf->maxZ - leaf->minZ) + kLeafOffReveal;
                     const float a = end == 0 ? lo + off : hi - off;
                     Vec3 hinge{r.baseX + kTangentX[r.side] * a + kNormalX[r.side] * hingeOut,
                                yBase + leaf->lift,
