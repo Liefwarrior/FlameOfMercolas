@@ -1651,6 +1651,27 @@ public:
     [[nodiscard]] static std::vector<std::string> rowBeats(std::string_view line);
     /// Gabri at the bars, cut the same way: the hand-over's own beats.
     [[nodiscard]] static std::vector<std::string> gabriBeats();
+    // --- PHASE 15 R3-STAGE: the Outfall's staged moments (render only) ------
+    // Clocks the stage (render3d/outfall_stage.cpp) reads to draw Gabri at
+    // the bars, the hand-over and the ember catching the Thin Fellow. Never
+    // hashed, never saved: a reload is past every one of these moments.
+    /// Gabri's lantern is in the MC's own hand: held and unspent, and his
+    /// "IN YOUR HAND" beat has come up (it isn't while it's still queued).
+    [[nodiscard]] bool emberInHand() const;
+    /// Gabri is still at the sawn bars: his beats to say or on the row, then
+    /// until he's been seen and a moment after, or you've walked on.
+    [[nodiscard]] bool gabriAtBars() const;
+    /// Steps since Gabri turned back up the culvert, or -1 while he's still
+    /// at the bars (or never was this session).
+    [[nodiscard]] std::int64_t gabriLeavingSteps() const;
+    /// Steps since Gabri's ember caught the Thin Fellow this session, or -1.
+    [[nodiscard]] std::int64_t emberFlareSteps() const;
+    /// Where the Flame caught him, in tiles (the foe's tile when it landed).
+    [[nodiscard]] std::int32_t emberCaughtX() const noexcept { return emberCaughtX_; }
+    [[nodiscard]] std::int32_t emberCaughtY() const noexcept { return emberCaughtY_; }
+    /// The sleeve-knife still lies on the boards (you haven't stood over it).
+    [[nodiscard]] bool sleeveKnifeOnBoards() const;
+    // --- end R3-STAGE -------------------------------------------------------
     /// The epilogue and the credits are up on the surface: the eye is the
     /// composed quay at dusk (kSurfaceMerleExit, facing 295), whatever the
     /// body's doing in Merle's boathouse. camera() and the render clock read it.
@@ -3133,6 +3154,23 @@ private:
     // --- PHASE 15 G1 ----------------------------------------------------------
     /// See queuedLines(). say() the first when the row's free, then the rest.
     std::vector<std::string> sayQueue_;
+    // --- PHASE 15 R3-STAGE (render only, never hashed or saved) -------------
+    std::int64_t emberOpenedStep_ = -1;
+    std::int32_t emberCaughtX_ = 0;
+    std::int32_t emberCaughtY_ = 0;
+    std::int64_t knifeLiftedStep_ = -1;
+    std::int64_t gabriLastBeatStep_ = -1;
+    std::int64_t gabriSeenStep_ = -1;
+    std::int64_t gabriLeaveStep_ = -1;
+    [[nodiscard]] bool gabriBeatPending(bool handOnly) const;
+    void stepOutfallStage();
+    /// The eye's look passes within `slack` tiles of (x, y) at height `z`
+    /// (tiles over the band's floor), no further off than `reach`: what puts
+    /// a prompt ON the thing it names.
+    [[nodiscard]] bool aimsAtPoint(float x, float y, float z, float reach, float slack) const;
+    /// The Outfall's clue `id` is aimed at, at its authored prop.
+    [[nodiscard]] bool aimsAtOutfallClue(std::string_view id) const;
+    // --- end R3-STAGE -------------------------------------------------------
     void sayInTurn(std::vector<std::string> lines);
     /// Says a line now, cut by rowBeats, the rest queued behind it (any old
     /// queue is dropped: this is the newest thing that happened).

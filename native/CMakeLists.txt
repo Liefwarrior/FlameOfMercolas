@@ -361,6 +361,7 @@ add_library(granadad-render STATIC
     src/render/session_casebook.cpp
     src/render/session_cases.cpp
     src/render/session_combat.cpp
+    src/render/session_outfall_stage.cpp
     src/render/session_court.cpp
     src/render/session_dialogue.cpp
     src/render/session_hud.cpp
@@ -579,6 +580,7 @@ add_library(granadad-render3d-core STATIC
     src/render3d/world_scene.cpp
     # The Session -> SceneDescription assembly the client and the workbench share.
     src/render3d/scene_rig.cpp
+    src/render3d/outfall_stage.cpp
     # PHASE 5: lighting and atmosphere as pure functions (the lamp falloff the
     # sim and the shader share, the sun, the moon, the sky, the fog).
     src/render3d/light_model.cpp

@@ -647,6 +647,13 @@ bool Session::openEmber() {
         return false;
     }
     viewmodelCastPending_ = true;
+    // PHASE 15 R3-STAGE: the flare's clock and where he was caught (render only).
+    if (dungeon_.emberSpent()) {
+        const sim::DungeonFoe& caught = dungeon_.foes()[sim::outfall::kThinFellowFoe];
+        emberOpenedStep_ = body_->stepCount();
+        emberCaughtX_ = caught.x;
+        emberCaughtY_ = caught.y;
+    }
     if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::Whoosh);
         audio_->music().noteCombat();

@@ -1359,7 +1359,8 @@ ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKin
     }
     // PHASE 15 (F3): under the ward with Gabri's ember unspent, the left hand
     // carries it, whatever else the off hand had.
-    const bool ember = session.inOutfallDungeon() && session.dungeon().emberHeld() && !session.dungeon().emberSpent();
+    // R3-STAGE: and only once Gabri's put it there (Session::emberInHand).
+    const bool ember = session.emberInHand();
     poseViewmodel(out, kind, session.viewmodel(), standingTint(sky, baked, live),
                   ember ? ViewmodelShield::Lantern : viewmodelShieldForItem(other), room.playerHardHoldSteps(), dress);
     out.guise = static_cast<std::uint8_t>(guise);

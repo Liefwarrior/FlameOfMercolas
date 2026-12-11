@@ -329,6 +329,8 @@ TEST_CASE("F1: the sawn bars go both ways, and the dungeon keeps while you're up
     down->interact();
     REQUIRE(down->dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
     down->placeBodyAt(outfall::kEntryTileX, outfall::kEntryTileY, outfall::kLevel1Band);
+    // The prompt sits on the bars: face them (R3-STAGE).
+    down->body().setYaw(sim::kFacingNorth);
     {
         const auto prompt = down->interactTarget();
         CHECK(prompt.verb == "CLIMB");
