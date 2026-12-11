@@ -122,6 +122,71 @@ below is what fix round 1 is about.
   from the branch. They name the two agents, and repo text never mentions AI. Keep copies
   outside the repo.
 
+## Next: Phase 15+ -- a full UI rework with Oblivion's feel (queued 2026-12-10)
+
+The owner asked for this once the current round lands. It's a UI rework so the game FEELS
+like Oblivion's UX:
+- **A.** A start screen with Continue, New Game, Load (a save browser with name, level,
+  class, place, playtime, time and thumbnail), Options (video/audio, a difficulty slider,
+  rebinding) and Quit.
+- **B.** A stepped character creation: name and sex, people, sign, class or custom class,
+  then a review.
+- **C.** HUD:
+  - vital bars that trail damage, plus an auto-fade
+  - the weapon and the spell bottom right, timed effects top right
+  - a 360-degree compass with point-of-interest and quest markers
+  - a context reticle (name, verb, red for a crime, lock tier, disposition)
+  - an 8-slot quick wheel
+- **D.** A 5-tab paused journal: Stats, Inventory (tabs, sortable columns, weight against the
+  limit, a compare diff), Magic, Map (local and world, plus fast travel) and Quests.
+- **E.** A dialogue overlay with a disposition bar, dimmed asked topics and service buttons,
+  plus a persuasion wheel.
+- **F.** A container split view with Take All, and a barter screen with both panes, the
+  merchant's gold, a haggle slider and a buy/sell toggle.
+
+**Rules for it:**
+- Inspiration for FEEL, not a copy. The game uses its own words and canon. Nothing is named
+  "Birthsign" or "Magicka" unless the novel has it.
+- Every place the spec clashes with canon gets an owner ruling FIRST: races and signs, the
+  MC having no Flame, fast travel, quest markers in an investigation game, difficulty,
+  persuasion against the dialogue sim.
+- The scout's gap map is in the session scratch at `p15plus/ui-gap-map.md`. Across 26 items:
+  3 exist, 19 are partial, 4 are missing. It has a 6-lane parallel build order.
+
+**The owner's rulings (2026-12-10, binding):**
+1. **Race becomes HOMELAND, from the novel.** You pick where you're from among the novel's
+   peoples and lands (Trojian, Mercian, others with provenance). Each gets small attribute
+   and skill leanings and one canon trait. No fantasy races.
+2. **Birthsign becomes a CANON OMEN.** You're born under something the novel has, such as
+   the eclipse or a heartstone omen (cite it). It grants one small verb-like ability, never a
+   stat bonus.
+3. **TWO vital bars only: health and fatigue.** No Magicka and no third bar. Links stay as
+   they are. NO LEVELS either (OBLIVION-PLAN ruling 5 stands).
+4. **Fast travel is PAID PASSAGE only.** A boat or cart between known places, with a fare
+   and travel hours. No click-anywhere fast travel.
+5. **Difficulty is a REAL SIM DIAL, -100 to +100.**
+   - Keep the default workloads' hashes UNMOVED: at 0 it's the identity and folds into the
+     hash only when it's non-zero, the way OD15 does.
+   - If any baseline would move anyway, STOP and ask the owner.
+   - It's saved with the game.
+6. **The compass keeps D8 and adds place ticks.** A 360-degree strip with hollow and filled
+   ticks for undiscovered and discovered places, plus the one followed bearing. NO quest
+   markers pointing at answers.
+7. **No persuasion wheel.** Disposition moves only through deeds (DECISIONS.md:42 stands).
+8. **It goes in the SAME PR, #23, on this branch.** It starts after the current round
+   (HESK, gate, verify, critics round 3) lands.
+9. **Everything else in the spec gets built in the game's own words:**
+   - the start screen and save browser
+   - stepped creation with a review
+   - the HUD trail and fade, the weapon and effects corners
+   - the context reticle
+   - the 8-slot quick wheel
+   - the 5-tab journal
+   - the dialogue overlay without persuasion
+   - the container split view and the barter screen
+   Nothing is named "Magicka" or "Birthsign". Anything unruled goes in this file as a
+   question, never invented.
+
 ## Where it lives
 
 - **Branch:** `phase/15-full-loop`, off `origin/main` at `383b1018` (Phase 14 merged).
