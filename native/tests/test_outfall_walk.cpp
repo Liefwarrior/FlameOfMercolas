@@ -384,6 +384,9 @@ TEST_CASE("G2: more than a day below, and the ward up top keeps step with the cl
 
     // Back up through the bars.
     down->placeBodyAt(outfall::kEntryTileX, outfall::kEntryTileY, outfall::kLevel1Band);
+    // R3-PLAY x R3-STAGE: E does what the prompt names, and the prompt
+    // sits on the bars -- look at them (north) to climb.
+    down->body().setYaw(sim::kFacingNorth);
     down->interact();
     REQUIRE(down->hasWorldTransition());
     auto up = down->executeWorldTransition(surfaceConfig());

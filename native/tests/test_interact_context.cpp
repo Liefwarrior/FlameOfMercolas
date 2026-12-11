@@ -468,7 +468,7 @@ TEST_CASE("no row of the aim prompt ever says the same word twice") {
     CHECK(named > 20);
 }
 
-TEST_CASE("with the fists up, a street body's prompt says the swing cannot reach them") {
+TEST_CASE("with the fists up, a street body's prompt never says the swing can't reach them (R3-PLAY D4)") {
     // NINE AND THE STICKS: THE RETICLE DOES NOT LIE ABOUT THE HAND. A street
     // body is in TALK reach and out of the swing's -- Tavern::sightlineTarget
     // walks the Gull's roster only, so SWING on the Tarwalk whiffs with
@@ -497,7 +497,8 @@ TEST_CASE("with the fists up, a street body's prompt says the swing cannot reach
             const Session::InteractTarget up = session.interactTarget();
             CHECK(up.verb == "TALK");
             CHECK(up.subject == aim.subject);
-            CHECK(up.note.find("NO BLOW REACHES THEM") != std::string::npos);
+            // R3-PLAY (D4): the street is hittable now; the note never claims otherwise.
+            CHECK(up.note.find("NO BLOW REACHES THEM") == std::string::npos);
             // And LOWER HANDS puts it away again.
             session.tavern().lowerPlayerHands();
             CHECK(session.interactTarget().note.find("NO BLOW REACHES THEM") == std::string::npos);

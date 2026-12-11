@@ -31,6 +31,12 @@ inline constexpr std::int32_t kLevel2Band = 8;
 
 inline constexpr std::int32_t kEntryTileX = 47;
 inline constexpr std::int32_t kEntryTileY = 42;
+/// R3-PLAY: THE FACING YOU LAND ON. The sawn bars drop you two tiles off the
+/// Grate Arm's north wall (the room runs 42..52 by 40..50), so SOUTH is the
+/// one that looks into the first room -- its whole length, the lamp, and the
+/// door to the Junction square at the far end. Every way in (the grate, the
+/// direct world, coming to after a level-1 death) lands on it.
+inline constexpr Angle kEntryYaw = kFacingSouth;
 
 inline constexpr std::int32_t kStairTileX = 104;
 inline constexpr std::int32_t kStairTileY = 60;
@@ -123,6 +129,16 @@ inline constexpr std::int32_t kGuardBrokenSteps = 90;
 /// further (he grins); the ember needs a third.
 inline constexpr std::int32_t kWornNumerator = 1;
 inline constexpr std::int32_t kWornDenominator = 3;
+/// R3-PLAY (D5): HIS GUARD ONLY BREAKS ONCE HE'S BLED. A held blow used to
+/// break the Thin Fellow's guard at full blood, so one hard swing and the use
+/// key ended the duel in a second. Now a hard blow that lands on him while
+/// he's above this share of his blood is taken on the blade -- it cuts for
+/// half, it doesn't rock him, and the ember's window stays shut. Bleed him to half
+/// and the same blow breaks the guard. The ember's precondition itself
+/// (worn, or the guard broken) is unchanged; this only says what a broken
+/// guard costs.
+inline constexpr std::int32_t kGuardBreaksNumerator = 1;
+inline constexpr std::int32_t kGuardBreaksDenominator = 2;
 
 // G3 -- RECOVERY BELOW. Two places to lie up while nobody's awake near you:
 // a crew bedroll in the Holdout (level 1, up the stair from the Old Stone)
@@ -133,6 +149,13 @@ inline constexpr std::int32_t kBedrollX = 95;
 inline constexpr std::int32_t kBedrollY = 64;
 inline constexpr std::int32_t kBasinX = 55;
 inline constexpr std::int32_t kBasinY = 54;
+/// R3-PLAY (D17): A MEND BEFORE THE FIRST FIGHT. The Junction's rats are the
+/// first thing that bites, and the bedroll is past them. The sack
+/// in the Grate Arm (set dressed at 43.6, 48.6) is somewhere to lie up the
+/// same hour the bedroll gives -- a wait still mends nothing (the owner's
+/// SLEEP/WAIT ruling, Tavern::sleepUntil).
+inline constexpr std::int32_t kSackingX = 43;
+inline constexpr std::int32_t kSackingY = 48;
 inline constexpr std::int32_t kRestReachTiles = 2;
 /// Nobody awake within this of you, or you don't lie down.
 inline constexpr std::int32_t kRestClearTiles = 8;
@@ -226,6 +249,30 @@ enum class DungeonBossState : std::uint8_t {
     Settled = 2,
 };
 
+/// R3-PLAY: THE ONE ANSWER TO "WHAT IS THE USE KEY ON, DOWN HERE". What
+/// interactAt / examineAt would act on from a tile, asked read-only, so the
+/// reticle's prompt (Session::resolveInteract) and the key name the same
+/// thing by construction -- they used to walk two copies of the order with
+/// two different reaches (the prompt Manhattan, the sim Chebyshev), and a
+/// press five tiles off the Thin Fellow's table confronted him under a
+/// prompt that said LOOK.
+enum class DungeonSpot : std::uint8_t {
+    None = 0,
+    Smugglers = 1,
+    Holdout = 2,
+    ThinFellow = 3,
+    LiftFloor = 4,
+    Merle = 5,
+    TamSkin = 6,
+    Clue = 7,
+};
+
+struct DungeonSpotAt {
+    DungeonSpot spot = DungeonSpot::None;
+    /// The clue's index when spot is Clue, else -1.
+    std::int32_t clue = -1;
+};
+
 struct DungeonActionResult {
     bool handled = false;
     std::string line;
@@ -304,7 +351,12 @@ enum class FoeTell : std::uint8_t {
 [[nodiscard]] constexpr std::int32_t foeSwingEvery(DungeonFoeKind kind) noexcept {
     switch (kind) {
         case DungeonFoeKind::ThinFellow:
-            return 72;
+            // R3-PLAY (D5): 90, was 72. His guard now holds above half blood,
+            // so the duel runs to several exchanges -- and at 72 a fresh MC
+            // reading every tell still bled out before the ember was ready.
+            // A beat between his blows long enough to read the tell, guard,
+            // and answer with a tap.
+            return 90;
         case DungeonFoeKind::Merle:
             return 96;
         case DungeonFoeKind::SleeveKnife:
@@ -319,6 +371,24 @@ enum class FoeTell : std::uint8_t {
 [[nodiscard]] constexpr bool thinFellowWorn(std::int32_t hp, std::int32_t hpMax) noexcept {
     return hp * outfall::kWornDenominator <= hpMax * outfall::kWornNumerator;
 }
+
+/// R3-PLAY (D5): a hard blow landing now would break the Thin Fellow's guard.
+[[nodiscard]] constexpr bool thinFellowGuardBreaks(std::int32_t hp, std::int32_t hpMax) noexcept {
+    return hp * outfall::kGuardBreaksDenominator <= hpMax * outfall::kGuardBreaksNumerator;
+}
+
+/// R3-PLAY (D1): THE SWING'S SHAPE IS THE FOE'S SHAPE. A foe swings at you
+/// when your position is within kMeleeReach of his tile centre on BOTH axes
+/// (Chebyshev, stepFoes). The player's blow used to need the foe on a
+/// half-tile-wide ray -- so a foe on the diagonal (362 Q8 off) could cut you
+/// and never be cut back. Now the player reaches the same square
+/// neighbourhood, at the held grip's reach, in front of him: the foe's centre
+/// must lie ahead (along > 0) and inside this cone either side of the look
+/// (|perp| * kSwingConeDen <= along * kSwingConeNum: 45 degrees, the half of
+/// the world in front of your face -- so facing a foe square on, the two on
+/// his diagonals are in it too, as they are for him, and nothing behind).
+inline constexpr std::int64_t kSwingConeNum = 1;
+inline constexpr std::int64_t kSwingConeDen = 1;
 
 /// A swing a foe threw this step; the roll is its own, and the client lands
 /// it on the player's sheet (Tavern::takeStreetBlow) -- the guard, the floor,
@@ -343,6 +413,13 @@ public:
     [[nodiscard]] std::string_view roomNameAt(std::int32_t x, std::int32_t y,
                                               std::int32_t band) const noexcept;
 
+    /// R3-PLAY: what interactAt would act on from here (None, or one of
+    /// Smugglers..Merle), in its own order and at its own reach.
+    [[nodiscard]] DungeonSpotAt interactSpotAt(std::int32_t x, std::int32_t y,
+                                               std::int32_t band) const noexcept;
+    /// R3-PLAY: what examineAt would read from here (None, TamSkin or Clue).
+    [[nodiscard]] DungeonSpotAt examineSpotAt(std::int32_t x, std::int32_t y,
+                                              std::int32_t band) const noexcept;
     /// Examine nearby clue (d1..d6) or Tam Sedge's shed skin after the Thin Fellow escapes.
     [[nodiscard]] DungeonActionResult examineAt(std::int32_t x, std::int32_t y, std::int32_t band);
     /// Interact with smugglers, holdout, Thin Fellow, Merle, or Merle's lift-floor exit.
@@ -359,6 +436,14 @@ public:
     [[nodiscard]] std::int32_t foeOnLine(std::int32_t xQ8, std::int32_t yQ8, std::int32_t band,
                                          Angle yaw, std::int32_t reachQ8,
                                          std::int64_t* alongOut = nullptr) const noexcept;
+    /// R3-PLAY (D1): the foe the player's swing reaches -- the one on the
+    /// look-ray first (foeOnLine), else the one in the foes' own square
+    /// neighbourhood (Chebyshev <= reachQ8 from his tile centre) inside the
+    /// facing cone (kSwingConeNum / kSwingConeDen) that sits nearest the
+    /// crosshair -- or -1. Whatever can swing at you from in front, you can
+    /// swing back at.
+    [[nodiscard]] std::int32_t foeInSwing(std::int32_t xQ8, std::int32_t yQ8, std::int32_t band,
+                                          Angle yaw, std::int32_t reachQ8) const noexcept;
     /// The sheet strike() reads, for the player's blow and for the foe's own.
     [[nodiscard]] Fighter foeSheet(std::size_t foe) const noexcept;
     /// A blow or a link landed on foe `foe`, leaving `hpAfter` by the arithmetic.
@@ -402,6 +487,9 @@ public:
     [[nodiscard]] static bool atBedroll(std::int32_t x, std::int32_t y,
                                         std::int32_t band) noexcept;
     [[nodiscard]] static bool atBasin(std::int32_t x, std::int32_t y, std::int32_t band) noexcept;
+    /// R3-PLAY (D17): the Grate Arm's sacking (level 1) is at hand.
+    [[nodiscard]] static bool atSacking(std::int32_t x, std::int32_t y,
+                                        std::int32_t band) noexcept;
 
     [[nodiscard]] bool entered() const noexcept { return entered_; }
     [[nodiscard]] std::uint32_t roomsSeenMask() const noexcept { return roomsSeenMask_; }

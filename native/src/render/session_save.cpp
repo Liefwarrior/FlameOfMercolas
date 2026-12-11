@@ -1232,7 +1232,10 @@ FrontPageState Session::frontPageView() const {
         const int newest = newestSaveSlot(saveSlots_);
         switch (view.cursor) {
             case kTitleNew:
-                view.detail.push_back("A NEW WIELDER, OFF THE BOAT AT DAWN.");
+                // R3 (D15): the MC is Gabri's apprentice, never the Wielder
+                // (the owner's ruling, 2026-12-10; Gabri's own sheet holds the
+                // title, content/raws/companions/gabri.json).
+                view.detail.push_back("GABRI'S APPRENTICE, OFF THE BOAT AT DAWN.");
                 break;
             case kTitleContinue:
                 if (const SaveSlotInfo* info = findSlot(newest); info != nullptr) {

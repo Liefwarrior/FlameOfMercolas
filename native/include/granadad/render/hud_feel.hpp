@@ -96,6 +96,13 @@ void stepEffect(EffectFeel& feel, std::string_view id, std::int64_t secondsLeft)
 /// blow came from; the HUD only lights that edge.
 enum class HitSide : std::int8_t { Ahead = 0, Right = 1, Behind = 2, Left = 3 };
 
+/// ROUND 3: how far off the eye's line a person may stand and still be
+/// named on the reticle -- twenty-four degrees either side, about the inner
+/// third of the frame at the game's field of view. Read where the aimed
+/// target is resolved (Session::resolveInteract), so the reticle and the key
+/// share it.
+inline constexpr std::int32_t kAimConeBam = 24 * 65536 / 360;
+
 /// How long the edge glows, in steps (a third of a second up, then gone).
 inline constexpr int kHitFlashSteps = 24;
 

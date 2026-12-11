@@ -158,13 +158,27 @@ void Session::settleDungeonDefeat() {
     // WHERE YOU WAKE. Below the stair, the crew's bedroll at its head -- one
     // flight from where you fell, and the bedroll mends you again if you lie
     // on it. Above it, by the sawn bars where you came in.
+    // R3-PLAY (D9): A LEVEL-2 DEATH WAKES ON LEVEL 2. It used to drag you up
+    // the stair to the Holdout's bedroll, a whole level back from the fight.
+    // Now: the Parlour's basin once you've got as far as the Parlour (the
+    // level's own place to lie up), and before that the foot of the stair --
+    // out of the door-keeper's sight, so waking is never a free swing for him
+    // and never a way past the Old Stone.
     std::string line;
     if (band == sim::outfall::kLevel2Band) {
-        placeBodyAt(sim::outfall::kBedrollX, sim::outfall::kBedrollY, sim::outfall::kLevel1Band);
-        line = "YOU COME TO ON A CREW BEDROLL. SOMEBODY DRAGGED YOU UP THE STAIR.";
+        constexpr std::uint32_t kParlourSeenBit = 1U << 7;  // room 8, THE PARLOUR
+        if ((dungeon_.roomsSeenMask() & kParlourSeenBit) != 0U) {
+            placeBodyAt(sim::outfall::kBasinX, sim::outfall::kBasinY, sim::outfall::kLevel2Band);
+            line = "YOU COME TO BY THE PARLOUR BASIN. WHOEVER DROPPED YOU LEFT YOU FOR LATER.";
+        } else {
+            placeBodyAt(sim::outfall::kStairTileX, sim::outfall::kStairTileY,
+                        sim::outfall::kLevel2Band);
+            line = "YOU COME TO AT THE FOOT OF THE STAIR. SOMEBODY DRAGGED YOU CLEAR.";
+        }
     } else {
         placeBodyAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
                     sim::outfall::kLevel1Band);
+        body_->setYaw(sim::outfall::kEntryYaw);  // R3-PLAY: into the Grate Arm
         line = "YOU COME TO BY THE SAWN BARS. THE RATS LEFT YOU THE BOOTS.";
     }
     awaitingLanding_ = false;
@@ -193,7 +207,10 @@ bool Session::restBelow() {
     const std::int32_t x = body_->tileX();
     const std::int32_t y = body_->tileY();
     const std::int32_t band = body_->band();
-    const bool bedroll = sim::OutfallDungeon::atBedroll(x, y, band);
+    // R3-PLAY (D17): and the Grate Arm's sacking, before the first fight --
+    // an hour, the bedroll's own terms.
+    const bool sacking = sim::OutfallDungeon::atSacking(x, y, band);
+    const bool bedroll = sacking || sim::OutfallDungeon::atBedroll(x, y, band);
     if (!bedroll && !sim::OutfallDungeon::atBasin(x, y, band)) {
         return false;
     }
@@ -208,15 +225,18 @@ bool Session::restBelow() {
         return true;
     }
     if (tavern_->playerHp() >= tavern_->playerHpMax()) {
-        say(bedroll ? "YOU'RE WHOLE. THE BEDROLL CAN WAIT." : "YOU'RE WHOLE. THE WATER'S COLD.");
+        say(sacking   ? "YOU'RE WHOLE. THE SACKING CAN WAIT."
+            : bedroll ? "YOU'RE WHOLE. THE BEDROLL CAN WAIT."
+                      : "YOU'RE WHOLE. THE WATER'S COLD.");
         return true;
     }
     // The mend is total, sleep's own rule (Tavern::sleepUntil), and the clock
     // pays for it the way a wait does.
     tavern_->setPlayerHealth(tavern_->playerHpMax(), tavern_->playerHpMax());
     skipSeconds(bedroll ? sim::outfall::kBedrollSeconds : sim::outfall::kBasinSeconds);
-    say(bedroll ? "AN HOUR ON A STRANGER'S BEDROLL. YOU GET UP WHOLE."
-                : "COLD WATER, A CLEAN RAG, TWENTY MINUTES. YOU'RE WHOLE.");
+    say(sacking   ? "AN HOUR ON THE SACKING BY THE BARS. YOU GET UP WHOLE."
+        : bedroll ? "AN HOUR ON A STRANGER'S BEDROLL. YOU GET UP WHOLE."
+                  : "COLD WATER, A CLEAN RAG, TWENTY MINUTES. YOU'RE WHOLE.");
     return true;
 }
 
@@ -317,9 +337,10 @@ void Session::attackUp() {
         // the dungeon's rules decide what it means (OutfallDungeon::landOnFoe:
         // steel can't finish the Thin Fellow, Merle down frees the lift).
         // Facing a wall with nobody on the line is a swing at air.
-        std::int64_t along = -1;
-        const std::int32_t foe = dungeon_.foeOnLine(body_->x(), body_->y(), body_->band(),
-                                                    body_->yaw(), tavern_->playerReachQ8(), &along);
+        // R3-PLAY (D1): the foes' own square, in front of you -- what can cut
+        // you from the diagonal, you can cut back (OutfallDungeon::foeInSwing).
+        const std::int32_t foe = dungeon_.foeInSwing(body_->x(), body_->y(), body_->band(),
+                                                     body_->yaw(), tavern_->playerReachQ8());
         sim::Tavern::PlayerSwingResult swing;
         sim::Fighter sheet;
         if (foe >= 0) {
@@ -417,13 +438,13 @@ void Session::attackUp() {
             // Presentation only: a string, unhashed.
             if (result.blow.landed && !result.blow.downed && !result.killed &&
                 !sim::wardTypeFightsBack(street->type)) {
-                const sim::BarkTables& barks = tavern_->dialogue().barks();
-                const std::string_view key =
-                    barks.resolve({std::string("street.routed"), std::string("crowd.flee")});
-                if (!key.empty()) {
-                    sayAs(people_->identity(wardId).name,
-                          std::string(barks.line(key, static_cast<std::int32_t>(elapsedSeconds_ % 1024) + wardId)),
-                          false);
+                // R3-PLAY (D12): one row, one mouth (ownedBarkLine).
+                const std::string who = people_->identity(wardId).name;
+                const std::string said =
+                    ownedBarkLine("street.routed", "crowd.flee", who,
+                                  static_cast<std::int32_t>(elapsedSeconds_ % 1024) + wardId);
+                if (!said.empty()) {
+                    sayAs(who, said, false);
                 }
             }
         }
@@ -441,6 +462,12 @@ void Session::attackUp() {
         // A release with no charge behind it -- an edge that arrived in
         // recovery or idle. It throws nothing and says nothing.
         return;
+    }
+    // R3-PLAY (D4): A PUNCH THROWN IS AN ACT. Under a face, in front of
+    // anybody, a swing is judged against the coat (a dockhand brawls, a
+    // priest doesn't); the slip, if it slips, is said and answered in step().
+    if (!inOutfallDungeon()) {
+        (void)tavern_->noteSeenActUnderPersona(sim::GuiseAct::Brawl);
     }
     // A committed HARD swing dips the camera forward on release -- render-only,
     // composed in camera() and never written to sim yaw.
@@ -583,8 +610,8 @@ void Session::castEquipped() {
     const std::int32_t foe =
         inOutfallDungeon() && held != nullptr &&
                 sim::targetShapeOf(held->target) == sim::TargetShape::Touch
-            ? dungeon_.foeOnLine(body_->x(), body_->y(), body_->band(), body_->yaw(),
-                                 sim::kMeleeReach)
+            ? dungeon_.foeInSwing(body_->x(), body_->y(), body_->band(), body_->yaw(),
+                                  sim::kMeleeReach)
             : -1;
     if (foe >= 0) {
         const auto idx = static_cast<std::size_t>(foe);
@@ -631,8 +658,8 @@ void Session::castEquipped() {
 bool Session::emberTargetReady() const {
     return inOutfallDungeon() && dungeon_.emberHeld() &&
            dungeon_.thinFellowState() == sim::DungeonBossState::Fighting &&
-           dungeon_.foeOnLine(body_->x(), body_->y(), body_->band(), body_->yaw(),
-                              sim::kMeleeReach) ==
+           dungeon_.foeInSwing(body_->x(), body_->y(), body_->band(), body_->yaw(),
+                               sim::kMeleeReach) ==
                static_cast<std::int32_t>(sim::outfall::kThinFellowFoe);
 }
 
@@ -692,7 +719,29 @@ void Session::stepDungeonFoes() {
         // swung at and missed (stepFoes only throws in reach, this step).
         if (tavern_->takeStreetBlow(dungeon_.foeSheet(thrown.foe), thrown.roll)) {
             dungeonLastHitBy_ = static_cast<std::int32_t>(thrown.foe);
+            // R3-PLAY (D1): which side it came from, for the edge flash.
+            const sim::DungeonFoe& from = dungeon_.foes()[thrown.foe];
+            noteBlowFrom(sim::q8_tile_centre(from.x), sim::q8_tile_centre(from.y));
         }
+    }
+}
+
+void Session::noteBlowFrom(std::int32_t fromXQ8, std::int32_t fromYQ8) {
+    // R3-PLAY (D1): the side of the eye the blow came from, by the same Q16
+    // projection the swing uses -- ahead or behind when it's more along the
+    // look than across it, else right or left. Lane H's edge flash draws it.
+    const std::int64_t fx = sim::forward_x_q16(body_->yaw());
+    const std::int64_t fy = sim::forward_y_q16(body_->yaw());
+    const std::int64_t dx = static_cast<std::int64_t>(fromXQ8) - body_->x();
+    const std::int64_t dy = static_cast<std::int64_t>(fromYQ8) - body_->y();
+    const std::int64_t along = fx * dx + fy * dy;
+    const std::int64_t perp = -fy * dx + fx * dy;
+    const std::int64_t absAlong = along < 0 ? -along : along;
+    const std::int64_t absPerp = perp < 0 ? -perp : perp;
+    if (absAlong >= absPerp) {
+        flashHit(along >= 0 ? HitSide::Ahead : HitSide::Behind);
+    } else {
+        flashHit(perp > 0 ? HitSide::Right : HitSide::Left);
     }
 }
 

@@ -7241,6 +7241,33 @@ ActVerdict Tavern::noteStreetAct(GuiseAct act, std::int32_t heatDelta, bool witn
     return verdict;
 }
 
+bool Tavern::noteSeenActUnderPersona(GuiseAct act) {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None) {
+        return false;
+    }
+    bool witnessed = false;
+    Seer seer = Seer::Stranger;
+    if (playerInside() || wardPeople_ == nullptr) {
+        witnessed = witnessCount(kPlayerActorId) > 0;
+        seer = witnessSeer(kPlayerActorId);
+    } else {
+        const std::int32_t px = q8_tile(playerX_);
+        const std::int32_t py = q8_tile(playerY_);
+        witnessed = wardPeople_->witnessesInSight(px, py, playerBand_, kWatchSightTiles, -1) > 0;
+        seer = wardPeople_->seerInSight(px, py, playerBand_, kWatchSightTiles);
+    }
+    if (!witnessed) {
+        return false;
+    }
+    const ActVerdict verdict = judgeAct(guise, guises_, act, true, seer);
+    if (verdict.breaks == GuiseBreak::None) {
+        return false;
+    }
+    recordGuiseBreak(verdict.breaks);
+    return true;
+}
+
 std::string Tavern::takeGuiseBreakLine() {
     std::string out = std::move(guiseBreakLine_);
     guiseBreakLine_.clear();

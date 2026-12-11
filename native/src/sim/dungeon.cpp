@@ -3,6 +3,7 @@
 #include "granadad/sim/dungeon.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -51,6 +52,19 @@ constexpr std::uint32_t kDungeonHashMarker = 0x4F443135U;  // "OD15"
     const std::int32_t dx = ax >= bx ? ax - bx : bx - ax;
     const std::int32_t dy = ay >= by ? ay - by : by - ay;
     return std::max(dx, dy) <= radius;
+}
+
+/// R3-PLAY (D5): the talk is over and the fight is on. Up, and his beat to
+/// turn and draw before the first step or swing -- the same beat a knife
+/// who's just seen you takes.
+void wakeForDuel(DungeonFoe& foe) noexcept {
+    if (foe.down || foe.awake) {
+        return;
+    }
+    foe.awake = true;
+    foe.rallyIn = 0;
+    foe.swingIn = std::max(foe.swingIn, outfall::kFoeWindUpSteps);
+    foe.stepIn = std::max(foe.stepIn, outfall::kFoeNoticeSteps);
 }
 
 }  // namespace
@@ -178,88 +192,131 @@ std::string_view OutfallDungeon::visit(std::int32_t x, std::int32_t y, std::int3
     return {};
 }
 
-DungeonActionResult OutfallDungeon::examineAt(std::int32_t x, std::int32_t y, std::int32_t band) {
-    DungeonActionResult out;
+DungeonSpotAt OutfallDungeon::examineSpotAt(std::int32_t x, std::int32_t y,
+                                            std::int32_t band) const noexcept {
+    DungeonSpotAt at;
     if (raws_ == nullptr) {
-        return out;
+        return at;
     }
     // After the Thin Fellow sheds its skin in the Parlour, looking there reads Tam Sedge's skin.
     if (thinFellow_ == DungeonBossState::Settled &&
         inReach(x, y, band, outfall::kThinFellowX, outfall::kThinFellowY, outfall::kLevel2Band,
                 outfall::kReachTiles)) {
-        out.handled = true;
-        out.line = raws_->tamSkinLine();
-        return out;
+        at.spot = DungeonSpot::TamSkin;
+        return at;
     }
     for (std::size_t i = 0; i < raws_->clues().size(); ++i) {
         const DungeonClueDef& c = raws_->clues()[i];
         if (inReach(x, y, band, c.x, c.y, c.band, outfall::kReachTiles)) {
-            cluesReadMask_ |= (1U << static_cast<std::uint32_t>(i));
-            out.handled = true;
-            out.line = c.line;
-            return out;
+            at.spot = DungeonSpot::Clue;
+            at.clue = static_cast<std::int32_t>(i);
+            return at;
         }
+    }
+    return at;
+}
+
+DungeonActionResult OutfallDungeon::examineAt(std::int32_t x, std::int32_t y, std::int32_t band) {
+    DungeonActionResult out;
+    const DungeonSpotAt at = examineSpotAt(x, y, band);
+    if (at.spot == DungeonSpot::TamSkin) {
+        out.handled = true;
+        out.line = raws_->tamSkinLine();
+    } else if (at.spot == DungeonSpot::Clue) {
+        const auto i = static_cast<std::size_t>(at.clue);
+        cluesReadMask_ |= (1U << static_cast<std::uint32_t>(i));
+        out.handled = true;
+        out.line = raws_->clues()[i].line;
     }
     return out;
 }
 
-DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, std::int32_t band) {
-    DungeonActionResult out;
+DungeonSpotAt OutfallDungeon::interactSpotAt(std::int32_t x, std::int32_t y,
+                                             std::int32_t band) const noexcept {
+    DungeonSpotAt at;
     if (raws_ == nullptr) {
-        return out;
+        return at;
     }
-    // Room 3: Smugglers in the Cut.
+    // Room 3: Smugglers in the Cut. Room 5: the holdout crewman.
     if (inReach(x, y, band, outfall::kSmugglersX, outfall::kSmugglersY, outfall::kLevel1Band,
                 outfall::kReachTiles)) {
-        smugglersSpoken_ = true;
-        out.handled = true;
-        out.line = raws_->smugglersLine();
-        return out;
+        at.spot = DungeonSpot::Smugglers;
+    } else if (inReach(x, y, band, outfall::kHoldoutX, outfall::kHoldoutY,
+                       outfall::kLevel1Band, outfall::kReachTiles)) {
+        at.spot = DungeonSpot::Holdout;
+    } else if (thinFellow_ == DungeonBossState::Waiting &&
+               inReach(x, y, band, outfall::kThinFellowX, outfall::kThinFellowY,
+                       outfall::kLevel2Band, outfall::kReachTiles)) {
+        // Room 8: he talks first, then the fight is on -- only while he waits.
+        at.spot = DungeonSpot::ThinFellow;
+    } else if (inReach(x, y, band, outfall::kExitTileX, outfall::kExitTileY,
+                       outfall::kLevel2Band, 2)) {
+        at.spot = DungeonSpot::LiftFloor;
+    } else if (merle_ == DungeonBossState::Waiting &&
+               inReach(x, y, band, outfall::kMerleX, outfall::kMerleY, outfall::kLevel2Band,
+                       outfall::kReachTiles)) {
+        at.spot = DungeonSpot::Merle;
     }
-    // Room 5: Holdout crewman surrenders to the Flame and talks.
-    if (inReach(x, y, band, outfall::kHoldoutX, outfall::kHoldoutY, outfall::kLevel1Band,
-                outfall::kReachTiles)) {
-        holdoutSpoken_ = true;
-        out.handled = true;
-        out.line = raws_->holdoutLine();
-        return out;
-    }
-    // Room 8: The Thin Fellow talks first, then the fight is on.
-    if (thinFellow_ != DungeonBossState::Settled &&
-        inReach(x, y, band, outfall::kThinFellowX, outfall::kThinFellowY, outfall::kLevel2Band,
-                outfall::kReachTiles)) {
-        thinFellow_ = DungeonBossState::Fighting;
-        out.handled = true;
-        out.line = raws_->thinFellowOpen();
-        return out;
-    }
-    // Room 9: Merle's lift-floor exit. Locked until the Thin Fellow has had Gabri's
-    // ember in his face and got away (the case closes in the Parlour, not here), and
-    // until Merle is beaten.
-    if (inReach(x, y, band, outfall::kExitTileX, outfall::kExitTileY, outfall::kLevel2Band, 2)) {
-        out.handled = true;
-        if (!emberSpent_) {
-            out.line = raws_->exitUnfinishedLine();
+    return at;
+}
+
+DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, std::int32_t band) {
+    DungeonActionResult out;
+    switch (interactSpotAt(x, y, band).spot) {
+        case DungeonSpot::Smugglers:
+            smugglersSpoken_ = true;
+            out.handled = true;
+            out.line = raws_->smugglersLine();
             return out;
-        }
-        if (merle_ != DungeonBossState::Settled) {
+        case DungeonSpot::Holdout:
+            // Room 5: Holdout crewman surrenders to the Flame and talks.
+            holdoutSpoken_ = true;
+            out.handled = true;
+            out.line = raws_->holdoutLine();
+            return out;
+        case DungeonSpot::ThinFellow:
+            // R3-PLAY (D5): ONCE. CONFRONT used to be answered on every press
+            // while the fight was on -- his opening line again, and nothing
+            // else -- and a confront he couldn't see you from (round the
+            // table) never woke him. Now the line is said the once, and it
+            // starts the fight: he's up, and takes his beat to draw before he
+            // comes. Mid-fight the key is the ember's (Session::openEmber) or
+            // nothing.
+            thinFellow_ = DungeonBossState::Fighting;
+            wakeForDuel(foes_[outfall::kThinFellowFoe]);
+            out.handled = true;
+            out.line = raws_->thinFellowOpen();
+            return out;
+        case DungeonSpot::LiftFloor:
+            // Room 9: Merle's lift-floor exit. Locked until the Thin Fellow has
+            // had Gabri's ember in his face and got away (the case closes in
+            // the Parlour, not here), and until Merle is beaten.
+            out.handled = true;
+            if (!emberSpent_) {
+                out.line = raws_->exitUnfinishedLine();
+                return out;
+            }
+            if (merle_ != DungeonBossState::Settled) {
+                merle_ = DungeonBossState::Fighting;
+                out.line = raws_->exitLockedLine();
+                return out;
+            }
+            exitedThroughMerle_ = true;
+            out.exitedDungeon = true;
+            out.line = raws_->exitLine();
+            return out;
+        case DungeonSpot::Merle:
+            // Room 9: Merle confronts the MC at his floor -- once, and it
+            // starts it (R3-PLAY, the Thin Fellow's rule above).
             merle_ = DungeonBossState::Fighting;
-            out.line = raws_->exitLockedLine();
+            wakeForDuel(foes_[outfall::kMerleFoe]);
+            out.handled = true;
+            out.line = raws_->merleOpen();
             return out;
-        }
-        exitedThroughMerle_ = true;
-        out.exitedDungeon = true;
-        out.line = raws_->exitLine();
-        return out;
-    }
-    // Room 9: Merle confronts the MC at his floor.
-    if (merle_ != DungeonBossState::Settled &&
-        inReach(x, y, band, outfall::kMerleX, outfall::kMerleY, outfall::kLevel2Band,
-                outfall::kReachTiles)) {
-        merle_ = DungeonBossState::Fighting;
-        out.handled = true;
-        out.line = raws_->merleOpen();
-        return out;
+        case DungeonSpot::None:
+        case DungeonSpot::TamSkin:
+        case DungeonSpot::Clue:
+            break;
     }
     return out;
 }
@@ -320,6 +377,96 @@ constexpr std::uint64_t kFoeRollSalt = 0x4F44463253574E47ULL;  // "ODF2SWNG"
         {1, 2, 3},
     };
     return static_cast<Angle>(kOctant[sx + 1][sy + 1] * (kTurnFull / 8));
+}
+
+/// R3-PLAY (D5): one step of the shortest way, inside the leash's box, to a
+/// tile next to the MC (chasing) or onto his post (walking home). Eight-way,
+/// never cutting a corner (both sides of a diagonal enterable), never onto
+/// another body or the MC's own tile, never off his band. Breadth-first over
+/// a fixed 17 x 17 box on the stack -- no allocation, ties broken by the
+/// fixed neighbour order, so it's the same step every run. False when he's
+/// already there or there's no way.
+[[nodiscard]] bool pathStepToward(const TileQuery& tiles, const std::vector<DungeonFoe>& foes,
+                                  std::size_t self, bool chasing, std::int32_t goalX,
+                                  std::int32_t goalY, bool sameBand, std::int32_t px,
+                                  std::int32_t py, std::int32_t& outX,
+                                  std::int32_t& outY) noexcept {
+    constexpr std::int32_t kSide = 2 * outfall::kLeashTiles + 1;
+    constexpr std::int32_t kCells = kSide * kSide;
+    const DungeonFoe& f = foes[self];
+    const std::int32_t ox = f.postX - outfall::kLeashTiles;
+    const std::int32_t oy = f.postY - outfall::kLeashTiles;
+    const auto inBox = [&](std::int32_t x, std::int32_t y) {
+        return x >= ox && y >= oy && x < ox + kSide && y < oy + kSide;
+    };
+    const auto at = [&](std::int32_t x, std::int32_t y) { return (y - oy) * kSide + (x - ox); };
+    const auto isGoal = [&](std::int32_t x, std::int32_t y) {
+        return chasing ? chebyshevTiles(x, y, goalX, goalY) == 1 : (x == goalX && y == goalY);
+    };
+    const auto blocked = [&](std::int32_t x, std::int32_t y) {
+        if (!inBox(x, y) || (sameBand && x == px && y == py)) {
+            return true;
+        }
+        for (std::size_t j = 0; j < foes.size(); ++j) {
+            if (j != self && !foes[j].down && foes[j].band == f.band && foes[j].x == x &&
+                foes[j].y == y) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (!inBox(f.x, f.y) || isGoal(f.x, f.y)) {
+        return false;
+    }
+    std::array<std::int16_t, kCells> from{};
+    from.fill(-1);
+    std::array<std::int16_t, kCells> queue{};
+    std::int32_t head = 0;
+    std::int32_t tail = 0;
+    const std::int32_t start = at(f.x, f.y);
+    from[static_cast<std::size_t>(start)] = static_cast<std::int16_t>(start);
+    queue[static_cast<std::size_t>(tail++)] = static_cast<std::int16_t>(start);
+    static constexpr std::int32_t kDirs[8][2] = {{0, -1}, {1, 0},  {0, 1},  {-1, 0},
+                                                 {1, -1}, {1, 1}, {-1, 1}, {-1, -1}};
+    std::int32_t found = -1;
+    while (head < tail && found < 0) {
+        const std::int32_t cell = queue[static_cast<std::size_t>(head++)];
+        const std::int32_t cx = ox + cell % kSide;
+        const std::int32_t cy = oy + cell / kSide;
+        for (const auto& d : kDirs) {
+            const std::int32_t nx = cx + d[0];
+            const std::int32_t ny = cy + d[1];
+            if (blocked(nx, ny) || from[static_cast<std::size_t>(at(nx, ny))] >= 0) {
+                continue;
+            }
+            if (tiles.stepBand(cx, cy, f.band, nx, ny) != f.band) {
+                continue;
+            }
+            if (d[0] != 0 && d[1] != 0 &&
+                (tiles.stepBand(cx, cy, f.band, cx + d[0], cy) != f.band ||
+                 tiles.stepBand(cx, cy, f.band, cx, cy + d[1]) != f.band)) {
+                continue;  // no cutting the table's corner
+            }
+            const std::int32_t next = at(nx, ny);
+            from[static_cast<std::size_t>(next)] = static_cast<std::int16_t>(cell);
+            if (isGoal(nx, ny)) {
+                found = next;
+                break;
+            }
+            queue[static_cast<std::size_t>(tail++)] = static_cast<std::int16_t>(next);
+        }
+    }
+    if (found < 0) {
+        return false;
+    }
+    // Walk the parents back to the cell one step out of his own.
+    std::int32_t step = found;
+    while (from[static_cast<std::size_t>(step)] != start) {
+        step = from[static_cast<std::size_t>(step)];
+    }
+    outX = ox + step % kSide;
+    outY = oy + step / kSide;
+    return true;
 }
 
 }  // namespace
@@ -412,6 +559,52 @@ std::int32_t OutfallDungeon::foeOnLine(std::int32_t xQ8, std::int32_t yQ8, std::
     return best;
 }
 
+std::int32_t OutfallDungeon::foeInSwing(std::int32_t xQ8, std::int32_t yQ8, std::int32_t band,
+                                        Angle yaw, std::int32_t reachQ8) const noexcept {
+    // The ray first: a foe the crosshair is on is the one the blow goes to.
+    const std::int32_t onLine = foeOnLine(xQ8, yQ8, band, yaw, reachQ8);
+    if (onLine >= 0) {
+        return onLine;
+    }
+    // Then the foes' own square: anybody whose tile centre is within reach on
+    // both axes, ahead of you, inside the cone. The one nearest the
+    // crosshair (the smallest perp per unit along) wins; nearer at a tie.
+    const std::int64_t reach = static_cast<std::int64_t>(reachQ8);
+    const std::int64_t fx = forward_x_q16(yaw);
+    const std::int64_t fy = forward_y_q16(yaw);
+    std::int32_t best = -1;
+    std::int64_t bestPerp = 0;
+    std::int64_t bestAlong = 1;
+    for (std::size_t i = 0; i < foes_.size(); ++i) {
+        const DungeonFoe& foe = foes_[i];
+        if (foe.down || foe.band != band) {
+            continue;
+        }
+        const std::int64_t dx = static_cast<std::int64_t>(q8_tile_centre(foe.x)) - xQ8;
+        const std::int64_t dy = static_cast<std::int64_t>(q8_tile_centre(foe.y)) - yQ8;
+        if ((dx < 0 ? -dx : dx) > reach || (dy < 0 ? -dy : dy) > reach) {
+            continue;
+        }
+        const std::int64_t along = (fx * dx + fy * dy) >> 16;
+        if (along <= 0) {
+            continue;
+        }
+        std::int64_t perp = (-fy * dx + fx * dy) >> 16;
+        perp = perp < 0 ? -perp : perp;
+        if (perp * kSwingConeDen > along * kSwingConeNum) {
+            continue;
+        }
+        // perp / along < bestPerp / bestAlong, cross-multiplied.
+        if (best < 0 || perp * bestAlong < bestPerp * along ||
+            (perp * bestAlong == bestPerp * along && along < bestAlong)) {
+            best = static_cast<std::int32_t>(i);
+            bestPerp = perp;
+            bestAlong = along;
+        }
+    }
+    return best;
+}
+
 Fighter OutfallDungeon::foeSheet(std::size_t foe) const noexcept {
     Fighter sheet;
     if (foe >= foes_.size()) {
@@ -454,7 +647,19 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
         f.stepIn = std::max(f.stepIn, outfall::kFoeNoticeSteps);
     }
     // G3: a HARD blow that lands rocks him back: no swing, no step.
-    const bool staggers = hard && hit == DungeonHit::Hand && hpAfter < f.hp;
+    bool staggers = hard && hit == DungeonHit::Hand && hpAfter < f.hp;
+    // R3-PLAY (D5): not the Thin Fellow while he's still got his blood -- he
+    // takes it on the blade (it still cuts) and his guard holds, so the
+    // ember's window isn't one hard swing away at the top of the fight.
+    bool guardHeld = false;
+    if (staggers && f.kind == DungeonFoeKind::ThinFellow &&
+        !thinFellowGuardBreaks(f.hp, f.hpMax)) {
+        staggers = false;
+        guardHeld = true;
+        // On the blade, so it only half lands: a duel of several exchanges,
+        // never two big swings and the use key.
+        hpAfter = f.hp - (f.hp - hpAfter + 1) / 2;
+    }
     if (staggers) {
         f.staggerIn = f.kind == DungeonFoeKind::ThinFellow ? outfall::kGuardBrokenSteps
                                                             : outfall::kStaggerSteps;
@@ -513,6 +718,10 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
             } else if (staggers && emberHeld_) {
                 // G3: or a hard blow broke his guard, and for a breath he's open.
                 out.line = "HIS GUARD BREAKS. THE EMBER -- NOW.";
+            } else if (guardHeld) {
+                // R3-PLAY (D5): the readable half of the rule -- the held blow
+                // was right, he just isn't bled enough for it yet.
+                out.line = "HE TAKES IT ON THE BLADE. HIS GUARD HOLDS.";
             }
             return out;
         }
@@ -738,6 +947,20 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
             continue;
         }
         f.stepIn = outfall::kFoeStepEvery;
+        // R3-PLAY (D5): ROUND THE FURNITURE. The straight-line step below
+        // left the Thin Fellow jammed behind his own table on his row,
+        // forever a tile out of reach. A short search inside his leash
+        // finds the way round a table, a crate or a knife in the doorway;
+        // the straight step is only the fallback when there's no way at all.
+        {
+            std::int32_t nx = f.x;
+            std::int32_t ny = f.y;
+            if (pathStepToward(tiles, foes_, i, chasing, goalX, goalY, sameBand, px, py, nx, ny)) {
+                f.x = nx;
+                f.y = ny;
+                continue;
+            }
+        }
         const std::int32_t sx = signOf(goalX - f.x);
         const std::int32_t sy = signOf(goalY - f.y);
         const std::int32_t tries[3][2] = {{sx, sy}, {sx, 0}, {0, sy}};
@@ -815,6 +1038,12 @@ bool OutfallDungeon::foeAwakeNear(std::int32_t x, std::int32_t y, std::int32_t b
 bool OutfallDungeon::atBedroll(std::int32_t x, std::int32_t y, std::int32_t band) noexcept {
     return band == outfall::kLevel1Band &&
            chebyshevTiles(x, y, outfall::kBedrollX, outfall::kBedrollY) <=
+               outfall::kRestReachTiles;
+}
+
+bool OutfallDungeon::atSacking(std::int32_t x, std::int32_t y, std::int32_t band) noexcept {
+    return band == outfall::kLevel1Band &&
+           chebyshevTiles(x, y, outfall::kSackingX, outfall::kSackingY) <=
                outfall::kRestReachTiles;
 }
 

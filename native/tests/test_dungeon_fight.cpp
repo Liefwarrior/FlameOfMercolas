@@ -260,6 +260,9 @@ TEST_CASE("F2: Gabri's ember is in your hand before you're under") {
         // over already. Not at the bars twice.
         down->placeBodyAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
                           sim::outfall::kLevel1Band);
+        // R3-PLAY x R3-STAGE: E does what the prompt names, and the prompt
+        // sits on the bars -- look at them (north) to climb.
+        down->body().setYaw(sim::kFacingNorth);
         down->interact();
         REQUIRE(down->hasWorldTransition());
         auto up = down->executeWorldTransition(cfg);

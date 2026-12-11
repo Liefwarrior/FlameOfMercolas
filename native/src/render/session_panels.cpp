@@ -415,7 +415,10 @@ DialogueViewState Session::mapPanelView() const {
     view.speaker = "THE CHART";
     // WHERE YOU ARE, right where a map's own "you are here" would go.
     view.epithet = placeLabel();
-    view.line = "KNOWN GROUND, OPEN LEADS AND WHO WILL TALK, RECKONED FROM WHERE YOU STAND.";
+    view.line = inOutfallDungeon()
+                    // R3-PLAY (D6): and says so when that isn't where you stand.
+                    ? "KNOWN GROUND, OPEN LEADS AND WHO WILL TALK, RECKONED FROM THE QUAY GRATE."
+                    : "KNOWN GROUND, OPEN LEADS AND WHO WILL TALK, RECKONED FROM WHERE YOU STAND.";
     // AND WHAT THE BLANK HALF OF THE PANEL IS WAITING FOR. All three sections
     // above are built out of casebook_.known() and nothing else -- see
     // mapRows' own header -- so the honest sentence is that the chart is a
@@ -2063,8 +2066,10 @@ std::vector<std::string> Session::mapRows() const {
         return rows;
     }
     const std::vector<std::int32_t> heard = book.known();
-    const std::int32_t px = body_->tileX();
-    const std::int32_t py = body_->tileY();
+    // R3-PLAY (D6): reckoned from the grate under the ward (reckonPoint).
+    const Reckon at = reckonPoint();
+    const std::int32_t px = at.x;
+    const std::int32_t py = at.y;
 
     // -- known ground: the named places a heard lead has put in the book,
     // once each, in the order they were first heard of. The casebook's own

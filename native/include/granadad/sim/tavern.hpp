@@ -1702,6 +1702,15 @@ public:
     /// takes the heat. A face it doesn't fit, or a priest watching: the face
     /// breaks and the true man is charged.
     void noteStreetCrime(Crime crime, bool witnessed, Seer seer);
+    /// R3-PLAY (D4): AN ACT OUT OF CHARACTER, SEEN. The player just did
+    /// `act` (a punch thrown, a blade held bare) under whatever face is up;
+    /// the witnesses are whoever can see him right now -- the room's roster
+    /// inside the Gull (witnessCount, witnessSeer), the street's bodies in
+    /// sight outside (witnessesInSight, seerInSight). Judged by judgeAct:
+    /// a face the act fits keeps (no heat for the gesture itself), one it
+    /// doesn't fit drops ("THE FACE SLIPS..."), a priest in sight pierces.
+    /// True when the face broke. No face up, or nobody looking: nothing.
+    bool noteSeenActUnderPersona(GuiseAct act);
     /// Last guise-break reason and read-once voice line for the client HUD.
     [[nodiscard]] GuiseBreak lastGuiseBreak() const noexcept { return lastGuiseBreak_; }
     [[nodiscard]] std::string takeGuiseBreakLine();

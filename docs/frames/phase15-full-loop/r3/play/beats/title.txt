@@ -1,0 +1,1 @@
+w:6000, shot:00-title, t:down, w:500, shot:01-one-tap, t:down, w:500, shot:02-two-taps

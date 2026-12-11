@@ -69,6 +69,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -389,6 +390,8 @@ public:
     }
     /// True when this row text was said inside kRowMemorySteps of `step`.
     [[nodiscard]] bool saidLately(std::string_view text, std::int32_t step) const noexcept;
+    /// R3-PLAY (D12): the actor who owns this row (said it first), or -1.
+    [[nodiscard]] std::int32_t ownerOf(std::string_view text) const noexcept;
 
 private:
     struct Spoken {
@@ -446,6 +449,13 @@ private:
     std::int32_t lastEventStep_ = -1000000;
     std::vector<Spoken> speakers_;
     std::vector<Said> said_;
+    // R3-PLAY (D12): ONE ROW, ONE MOUTH. The first speaker to say a row owns
+    // it for the session; pickFresh skips a row another mouth owns, so a
+    // line the street has heard from INKA is never heard again from CREEL --
+    // it falls down the chain, and a spent chain is silence, the rule the
+    // row memory already keeps. Claims are presentation, never saved: a
+    // reload is a fresh street. Bounded by the authored row count.
+    std::map<std::string, std::int32_t, std::less<>> owners_;
     std::vector<MemoryRead> memories_;
     bool primed_ = false;
     std::vector<Witness> queue_;

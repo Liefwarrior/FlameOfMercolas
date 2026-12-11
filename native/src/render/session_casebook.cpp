@@ -416,7 +416,7 @@ std::string Session::pullLineNow() const {
     // spot in it. So when the lead's sign is the sign of the place the body
     // stands in (and the body is not on the lead itself, where HERE and the
     // crosshair carry it), the line carries the brief.
-    const int under = mapPlaceUnder(body_->tileX(), body_->tileY());
+    const int under = bodyPlaceUnder(body_->tileX(), body_->tileY());  // R3-PLAY (D6)
     const bool sameSign = !here && under >= 0 && !lead.brief.empty() &&
                           placeIndexOfLead(lead) == under;
     // BELOW / ABOVE on the street: a walking body cannot see its own band
@@ -670,7 +670,7 @@ void Session::stepPull() {
         if (placesStood_.size() != places.size()) {
             placesStood_.assign(places.size(), 0);
         }
-        const int here = mapPlaceUnder(tx, ty);
+        const int here = bodyPlaceUnder(tx, ty);  // R3-PLAY (D6)
         if (here >= 0 && static_cast<std::size_t>(here) < places.size() &&
             !places[static_cast<std::size_t>(here)].way) {
             placesStood_[static_cast<std::size_t>(here)] = 1;
@@ -1263,8 +1263,11 @@ CasebookPageState Session::casebookPageState() const {
     page.total = static_cast<std::int32_t>(raws.leads().size());
     page.rows.reserve(heard.size());
 
-    const std::int32_t px = body_->tileX();
-    const std::int32_t py = body_->tileY();
+    // R3-PLAY (D6): bearings to street leads, reckoned from the grate when
+    // you're under the ward.
+    const Reckon reckon = reckonPoint();
+    const std::int32_t px = reckon.x;
+    const std::int32_t py = reckon.y;
     for (const std::int32_t index : heard) {
         const sim::Lead& lead = raws.leads()[static_cast<std::size_t>(index)];
         const sim::LeadState what = book.state(index);
@@ -1316,7 +1319,7 @@ CasebookPageState Session::casebookPageState() const {
         // page and the ribbon line under the compass print the same string
         // for the same lead. (Not "HERE" on this row: the commit verb words
         // that itself off row.here.)
-        row.bearing = pullBearing(px, py, body_->band(), lead.site, false);
+        row.bearing = pullBearing(px, py, reckon.band, lead.site, false);
         row.routable = mapPlaceForLead(index) >= 0;
         page.rows.push_back(std::move(row));
     }

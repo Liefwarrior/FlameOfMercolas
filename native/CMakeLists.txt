@@ -387,6 +387,7 @@ add_library(granadad-render STATIC
     src/render/session_cases.cpp
     src/render/session_combat.cpp
     src/render/session_outfall_stage.cpp
+    src/render/session_r3_play.cpp
     src/render/session_court.cpp
     src/render/session_dialogue.cpp
     src/render/session_container.cpp
@@ -1267,6 +1268,7 @@ if(GRANADAD_BUILD_TESTS)
         # PHASE 15+ (LANE P) -- the frame clock's arithmetic: min, 1% low,
         # average, and a Scope that costs nothing with no log active.
         tests/test_perf_log.cpp
+        tests/test_r3_play.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

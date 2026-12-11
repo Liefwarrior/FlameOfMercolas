@@ -368,6 +368,8 @@ void Session::syncPanelAnim() noexcept {
         interactSubjectCache_ = aim.subject;
         interactNoteCache_ = aim.note;
         interactKindCache_ = aim.kind;
+        interactSpeakerCache_ = aim.speaker;
+        interactOffAxisCache_ = aim.offAxis;
     }
     interactAnim_.setTarget(aimVisible);
     sync(lockAnim_, lockCache_, lockLine());
@@ -1883,11 +1885,6 @@ namespace {
     return upperAscii(name);
 }
 
-/// ROUND 3: how far off the eye's line a person may stand and still be
-/// named on the reticle -- twenty-four degrees either side, about the inner
-/// third of the frame at the game's field of view.
-constexpr std::int32_t kAimConeBam = 24 * 65536 / 360;
-
 /// ROUND 3 (the director): THE RETICLE IS SILENT UNLESS IT NAMES A THING.
 /// "E - LOOK" over open cobbles and "E - LOWER HANDS" over a skin were a verb
 /// with nothing to be about; the key still does what it did, the crosshair
@@ -2108,48 +2105,19 @@ void Session::stepHudFeel() {
                                std::string(sim::lockTierName(sim::Tavern::strongboxLock(room)));
                 feel.aimNoteOverride = true;
             }
-            // THE ATTITUDE: whoever interactTarget() named, found the way it
-            // found them -- the house's roster first, then the street.
+            // THE ATTITUDE, and the cone: off the one aimed target
+            // (resolveInteract) -- the person the verb names, the cone the
+            // key obeys too. Nobody is found a second time here, so the glyph
+            // can't belong to somebody else (and under the ward, where the
+            // Outfall's tiles share numbers with the street's, it can't be a
+            // street body's).
             feel.aimAttitude = -1;
             feel.aimOffAxis = false;
             if (interactKindCache_ == AimKind::Person) {
-                const bool sneaking = stance() == sim::Stance::Crouched;
-                const std::int32_t reach = sneaking ? sim::kLiftReachQ8 : sim::kReachQ8;
-                std::int32_t speaker = -1;
-                if (const sim::Actor* inHouse = tavern_->nearestTo(body_->x(), body_->y(), reach);
-                    inHouse != nullptr) {
-                    speaker = inHouse->id();
-                    // ROUND 3 (the director, std-taproom): the name goes on
-                    // the reticle only when the body is IN FRONT of it. The
-                    // house's roster answers by distance, so a woman a step
-                    // off to the side was named over the bottles the eye was
-                    // actually on. Off the reticle's cone, the reticle is
-                    // silent -- it never names what it is not pointing at.
-                    const std::int32_t bearing =
-                        pullTickBam(body_->x(), body_->y(), inHouse->x(), inHouse->y());
-                    std::int32_t off = (bearing - (body_->yaw() & 65535)) & 65535;
-                    if (off > 32768) {
-                        off = 65536 - off;
-                    }
-                    feel.aimOffAxis = off > kAimConeBam;
-                } else if (const sim::WardActor* outside = wardAddressee(); outside != nullptr) {
-                    speaker = sim::kWardSpeakerIdBase + outside->id;
-                    // The same cone as the house's: the street's own
-                    // inFrontOf is wider than the reticle (a woman at the
-                    // frame's bottom corner was named), and the nearest-
-                    // anyone fallback is never on the reticle at all.
-                    const std::int32_t bearing = pullTickBam(body_->x(), body_->y(),
-                                                             outside->x * 256 + 128,
-                                                             outside->y * 256 + 128);
-                    std::int32_t off = (bearing - (body_->yaw() & 65535)) & 65535;
-                    if (off > 32768) {
-                        off = 65536 - off;
-                    }
-                    feel.aimOffAxis = off > kAimConeBam;
-                }
-                if (speaker >= 0) {
+                feel.aimOffAxis = interactOffAxisCache_;
+                if (interactSpeakerCache_ >= 0) {
                     feel.aimAttitude = static_cast<int>(
-                        attitudeToward(tavern_->dialogue().ledger(), speaker));
+                        attitudeToward(tavern_->dialogue().ledger(), interactSpeakerCache_));
                 }
             }
         }
