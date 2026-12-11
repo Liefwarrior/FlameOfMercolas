@@ -608,13 +608,16 @@ Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
     const std::int32_t eyeTileX = sim::q8_tile(px);
     const std::int32_t eyeTileY = sim::q8_tile(py);
     std::int64_t bestLen2 = 0;
-    std::int64_t bestOff = 0;
+    bool bestOff = false;
     std::int64_t underLen2 = 0;
-    // How far off the eye's line the last body considered stood, in buckets
-    // of about four degrees: the body the crosshair is ON beats one it
-    // merely clips, whoever is nearer -- a customer at your elbow can't take
-    // the press meant for the keeper across the counter you're looking at.
-    std::int64_t off = 0;
+    // Whether the last body considered stands near the eye's line (its centre
+    // inside about 22 degrees) or is only clipped by the cone's body-width
+    // margin. The NEAREST near-the-line body wins; a body the cone merely
+    // clips -- a customer at your elbow, wide of the reticle -- answers only
+    // when nobody stands near the line. So Brann across his counter beats
+    // the man at your shoulder, and a woman two steps off at ten degrees
+    // still beats a man three steps out dead centre.
+    bool off = false;
     // -2: underfoot. -1: not on them.
     const std::int64_t reach2 = static_cast<std::int64_t>(reachQ8) * reachQ8;
     const auto consider = [&](std::int32_t tx, std::int32_t ty, std::int32_t tileX,
@@ -636,7 +639,7 @@ Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
             const std::int64_t along = (dx * fx + dy * fy) / sim::kTrigOne;
             std::int64_t across = (dx * fy - dy * fx) / sim::kTrigOne;
             across = across < 0 ? -across : across;
-            off = along > 0 ? (across * 1024 / along) / 64 : 0;
+            off = across * 1000 > along * kTalkLineTanMilli;
             if (along <= 0 ||
                 across * 1000 > kTalkBodyRadiusQ8 * 1000 + along * kTalkConeTanMilli) {
                 return -1;
@@ -659,7 +662,7 @@ Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
         const std::int64_t len2 = consider(actor.x(), actor.y(), actor.tileX(), actor.tileY());
         // Nearest to the line, then strictly nearer: ties keep the roster's
         // order, then the street's.
-        if (len2 >= 0 && (!out.any() || off < bestOff || (off == bestOff && len2 < bestLen2))) {
+        if (len2 >= 0 && (!out.any() || (!off && bestOff) || (off == bestOff && len2 < bestLen2))) {
             out = AimedPerson{};
             out.houseId = actor.id();
             bestLen2 = len2;
@@ -676,7 +679,7 @@ Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
         }
         const std::int64_t len2 = consider(sim::q8_tile_centre(actor.x), sim::q8_tile_centre(actor.y),
                                            actor.x, actor.y);
-        if (len2 >= 0 && (!out.any() || off < bestOff || (off == bestOff && len2 < bestLen2))) {
+        if (len2 >= 0 && (!out.any() || (!off && bestOff) || (off == bestOff && len2 < bestLen2))) {
             out = AimedPerson{};
             out.wardId = actor.id;
             bestLen2 = len2;
@@ -1424,17 +1427,10 @@ Session::InteractTarget Session::resolveInteract() const {
         out.kind = AimKind::Nothing;
         return out;
     }
-    // 5b. PLAY2: SOMEBODY IN THE CONE, OUT OF EARSHOT -- interact()'s 4b.
-    // The prompt names her and says why the word won't carry.
-    if (!sneaking && out.subject.empty()) {
-        if (std::string far = tooFarToHail(); !far.empty()) {
-            out.verb = "TALK";
-            out.subject = std::move(far);
-            out.note = "TOO FAR";
-            out.kind = AimKind::Person;
-            return out;
-        }
-    }
+    // 5b. PLAY2: SOMEBODY IN THE CONE, OUT OF EARSHOT shows NOTHING here --
+    // a name and a live key row for a woman you can't talk to was noise at
+    // the centre of every standing frame. The press still says why
+    // (interact()'s 4b).
     if (out.subject.empty()) {
         // THE DOOR YOU ARE ACTUALLY FACING. The ward map pass built the
         // district's own place index off the authored footprints -- see

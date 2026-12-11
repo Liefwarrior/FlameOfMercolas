@@ -2993,6 +2993,8 @@ public:
     /// How far E reaches to talk: three tiles, straight line. Two (the old
     /// Chebyshev reach) left a woman you could see the stitching on out of
     /// earshot.
+    /// PLAY2: "near the line" for the cone's tie-break -- tan(22 deg), x1000.
+    static constexpr std::int32_t kTalkLineTanMilli = 404;
     static constexpr std::int32_t kTalkAimReachQ8 = 3 * 256;
     /// How far off a body in the cone is still NAMED, so E says "too far"
     /// rather than reading the cobbles: six tiles.
