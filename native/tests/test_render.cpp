@@ -351,13 +351,19 @@ TEST_CASE("the turned-blow row draws beside a bouncer's warning and raised hands
         CHECK(band > 50);
         CHECK(elsewhere == 0);
     }
-    // And on the four-slot band the Kit is shot at, it cost the hands
-    // nothing: FISTS UP is still on the frame beside it.
+    // And where the band holds three plated rows (1920x1080), it cost the
+    // hands nothing: FISTS UP is still on the frame beside it. At 540, 720
+    // and 1440, since every row stands on a plate, the warning and the turn
+    // fill the band and FISTS UP -- last in the order, and the raised hands
+    // on screen already say it -- is the row that goes; the turn never is.
     HudState turnedHandsDown = turned;
     turnedHandsDown.handsLabel = {};
-    const auto [handsInk, handsElsewhere] = inkBetween(turnedHandsDown, turned, 960, 540);
-    CHECK(handsInk > 50);
-    CHECK(handsElsewhere == 0);
+    for (const auto& [width, height] : {std::pair{1920, 1080}}) {
+        const auto [handsInk, handsElsewhere] = inkBetween(turnedHandsDown, turned, width, height);
+        INFO("at ", width, "x", height);
+        CHECK(handsInk > 50);
+        CHECK(handsElsewhere == 0);
+    }
 }
 
 TEST_CASE("a bottom-band or top-right label does not run off the frame at an off-16:9 window") {

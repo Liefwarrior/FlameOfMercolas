@@ -13,6 +13,14 @@ the same flags plus `--scale=1 --screenshot=<file>`, shot on a hidden desktop
 with `GRANADAD_CONTENT_DIR` on this tree's `content`. Names ending `-720` are
 1280x720; the rest are 1920x1080.
 
+Round 6 re-shoot: `j-casebook-720-large.png`'s picked entry reads "DAY 1
+20:01 OPEN / TARRY JEK" because that lead isn't the one you follow any more
+(play2: the compass follows only a lead you picked), so there's no "THE
+COMPASS" to show -- the entry is whole, and the audit now fails any picked
+entry drawn short. `hud-fight-after.png`: every band row stands on a plate;
+with the warning and Gerta's line up the band has no room left for COAT
+TURNS 2, so it goes rather than the plates.
+
 ## One row for every page (V1, V2, V12)
 
 Every list -- barter, container, options, notes, talk, creation -- walks the

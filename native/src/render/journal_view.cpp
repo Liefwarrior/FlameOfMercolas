@@ -805,15 +805,6 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
             v.logFocus && d.logCursor >= 0 && d.logCursor < static_cast<int>(d.logRows.size());
         const int room = std::max(1, last - row - (picking ? 1 : 0));
         const int total = static_cast<int>(d.log.size());
-        int first = 0;
-        if (total > room) {
-            if (d.logCursor >= 0 && d.logCursor < static_cast<int>(d.logRows.size())) {
-                first = std::clamp(d.logRows[static_cast<std::size_t>(d.logCursor)] - room / 3, 0,
-                                   total - room);
-            } else {
-                first = total - room;
-            }
-        }
         int pickedFirst = -1;
         int pickedEnd = -1;
         if (d.logCursor >= 0 && d.logCursor < static_cast<int>(d.logRows.size())) {
@@ -821,6 +812,22 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
             pickedEnd = d.logCursor + 1 < static_cast<int>(d.logRows.size())
                             ? d.logRows[static_cast<std::size_t>(d.logCursor + 1)]
                             : total;
+        }
+        int first = 0;
+        if (total > room) {
+            if (pickedFirst >= 0) {
+                // ROUND 6: the picked entry is always shown whole -- the
+                // pane scrolls till its last line is in; only an entry
+                // taller than the pane starts at its head with the more mark.
+                first = std::clamp(pickedFirst - room / 3, 0, total - room);
+                if (pickedEnd - pickedFirst <= room) {
+                    first = std::min(std::max(first, pickedEnd - room), pickedFirst);
+                } else {
+                    first = pickedFirst;
+                }
+            } else {
+                first = total - room;
+            }
         }
         if (first > 0) {
             text(t, l, left + width - 1, row, kGlyphUp, NotesInk::Key, a);
@@ -838,6 +845,7 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
         int fillY0 = -1;
         int fillY1 = -1;
         std::size_t fillAfter = 0;  // the probe's run count at the fill
+        int pickedDrawn = 0;
         for (int i = first; i < total && row < last; ++i) {
             const NotesLine& entry = d.log[static_cast<std::size_t>(i)];
             const bool picked = picking && i >= pickedFirst && i < pickedEnd;
@@ -868,6 +876,7 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
                 t.fillRect(fillX0, y0, fillX1 - fillX0, y1 - y0, panelInk().accent, a);
                 drawText(t, cellX(l, left + entry.indent), y, entry.text, panelInk().knockout, a,
                          l.metric.scale, 0.0F);
+                ++pickedDrawn;
             } else {
                 drawText(t, cellX(l, left + entry.indent), y, entry.text, notesInk(entry.ink), a,
                          l.metric.scale);
@@ -880,8 +889,24 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
                 probe->highlights.back().after = fillAfter;
             }
         }
-        if (first + room < total) {
+        const bool more = first + room < total;
+        if (more) {
             text(t, l, left + width - 1, last - 1, kGlyphDown, NotesInk::Key, a);
+        }
+        // The audit: the picked entry's drawn lines are its whole wrapped
+        // text, or it's taller than the pane and shows its head over the
+        // more mark. Never a line out of its middle, never its tail cut.
+        if (TextProbe* probe = textProbe(); probe != nullptr && picking) {
+            const int lines = pickedEnd - pickedFirst;
+            const bool whole = pickedDrawn == lines && first <= pickedFirst;
+            const bool headed = lines > room && first == pickedFirst && pickedDrawn > 0 && more;
+            if (!whole && !headed) {
+                if (probe->selectionCuts++ == 0) {
+                    probe->firstSelectionCut =
+                        d.log[static_cast<std::size_t>(pickedFirst)].text + " (" +
+                        std::to_string(pickedDrawn) + " of " + std::to_string(lines) + " lines)";
+                }
+            }
         }
     }
     if (!d.verbs.empty()) {

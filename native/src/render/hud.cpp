@@ -1136,6 +1136,10 @@ int TextProbe::layoutHits(std::string* first) const {
         add(bandHeadDrops, "band: " + firstBandHeadDrop);
         hitLog.push_back("band: " + firstBandHeadDrop);
     }
+    if (selectionCuts > 0) {
+        add(selectionCuts, "picked row not whole: " + firstSelectionCut);
+        hitLog.push_back("picked row not whole: " + firstSelectionCut);
+    }
     return total;
 }
 
@@ -2994,22 +2998,25 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
     // caller could get backwards. Colour is still every caller's own choice --
     // caseLabel and rivalLabel pick theirs from the UNCLIPPED label, exactly
     // as the comment below explains, and that stays their code, not this one's.
-    // ROUND 5 (the director, again): THE STANDING ROWS ON A PLATE. The case
-    // row naming a room under the ward, the guild, the errand, the rival --
-    // bare words over the street read as painted on it. The stack's own
-    // plate (drawTopRight's): rail, air, the shadow's unit under the glyphs,
-    // and the band keeps its gutter off the plate, not the letters. The
-    // fight's event rows (lock, guard, turn, hands, charge) stay bare and
-    // centred: at 960x540 the band holds the warning, the turn and FISTS UP
-    // only at the bare row's height (test_render pins it).
-    const int rowRail = std::max(1, minor / 2);
-    const int rowAirPx = std::max(1, minor / 2);
+    // ROUND 5 (the director, again): EVERY ROW ON A PLATE. The case row
+    // naming a room under the ward, the guild, the errand, the rival, and
+    // the fight's own rows -- COAT TURNS 2 bare over the cobbles read as
+    // painted on them. The stack's own plate (drawTopRight's): rail, air,
+    // the shadow's unit under the glyphs, and the band keeps its gutter off
+    // the plate, not the letters. Where the band runs out (960x540 with the
+    // bouncer's warning up) the row lowest in the order below is the one
+    // that goes, never a plate.
+    // A thin plate: a pixel of air inside a thin rail, and the glyphs'
+    // shadow for the air under them. Any fatter and at 720 and 1080 the
+    // warning, the turn and FISTS UP stop fitting the band together.
+    const int rowRail = std::max(1, minor / 3);
+    const int rowAirPx = 1;
     const int rowPadY = rowRail + rowAirPx;
     const int rowPadBelow = minor + rowRail + rowAirPx;
     const int rowPadX = std::max(2 * minor, minor + rowRail + 1);
     const int rowBudget = width - 2 * margin;
     const int platedBudget = std::max(0, rowBudget - 2 * rowPadX);
-    enum class Anchor { Left, Right };
+    enum class Anchor { Left, Centre, Right };
     const auto takePlated = [&](std::string_view label, const Rgb& colour, float alpha,
                                 Anchor anchor) {
         if (label.empty()) {
@@ -3022,7 +3029,9 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         const std::string line = clipToWidth(label, platedBudget, minor);
         const int drawn = textWidth(line, minor);
         int x = margin + rowPadX;
-        if (anchor == Anchor::Right) {
+        if (anchor == Anchor::Centre) {
+            x = std::max(margin + rowPadX, (width - drawn) / 2);
+        } else if (anchor == Anchor::Right) {
             x = width - margin - rowPadX - drawn;
         }
         drawTextPlate(target, x - rowPadX, y - rowPadY, x + drawn + rowPadX,
@@ -3031,16 +3040,7 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         drawText(target, x, y, line, colour, alpha, minor);
     };
     const auto takeCentred = [&](std::string_view label, const Rgb& colour, float alpha) {
-        if (label.empty()) {
-            return;
-        }
-        const int y = band.take(minor);
-        if (y < 0) {
-            return;
-        }
-        const std::string line = clipToWidth(label, rowBudget, minor);
-        const int drawn = textWidth(line, minor);
-        drawText(target, std::max(margin, (width - drawn) / 2), y, line, colour, alpha, minor);
+        takePlated(label, colour, alpha, Anchor::Centre);
     };
     const auto takeLeft = [&](std::string_view label, const Rgb& colour, float alpha) {
         takePlated(label, colour, alpha, Anchor::Left);

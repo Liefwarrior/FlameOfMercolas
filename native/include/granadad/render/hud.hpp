@@ -1030,6 +1030,11 @@ struct TextProbe {
     /// its own (the round-5 talk band at LARGE showed "WAS ENOUGH." alone).
     int bandHeadDrops = 0;
     std::string firstBandHeadDrop;
+    /// A picked row of a scrolling list that wasn't drawn whole: its drawn
+    /// lines aren't its wrapped text, and it isn't taller than the pane with
+    /// its head showing and the more mark under it (the casebook's log).
+    int selectionCuts = 0;
+    std::string firstSelectionCut;
     std::vector<std::string> cuts;
     /// Every hit the gutter / edge / highlight / rule checks found, named
     /// (layoutHits clears it first; capped).
