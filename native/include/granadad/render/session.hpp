@@ -3472,6 +3472,13 @@ private:
                         bool landed);
     /// The frame's ring, plate and edge.
     void composeDuelCue(HudState& hud) const;
+    /// P9: under the ward, the way on down there (the ribbon's own room) --
+    /// false on the street or with nothing to say.
+    [[nodiscard]] bool dungeonNextRoom(sim::LeadSite& site, std::string& name) const;
+    /// P7: where the needle points for a lead on the street -- the spot
+    /// itself once you're inside its place, the place's DOOR (its sign) from
+    /// outside, so FOLLOW never aims through a row of houses at a floor.
+    [[nodiscard]] sim::LeadSite pullAimSite(const sim::Lead& lead) const;
 
 public:
     /// The lesson's stage (0 not yet, 1 guard asked, 2 answer asked, 3

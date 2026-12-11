@@ -1,6 +1,8 @@
 // Session casebook: cursor and tabs, leads, the pull, the rung plate and the case plates and fades.
 #include "session_internal.hpp"
 
+#include <cmath>
+
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
@@ -288,6 +290,26 @@ bool Session::frontCase(CaseBookId book) {
     return true;
 }
 
+bool Session::dungeonNextRoom(sim::LeadSite& site, std::string& name) const {
+    return inOutfallDungeon() && outfallNextRoom(dungeon_, dungeonRaws_, site, name);
+}
+
+sim::LeadSite Session::pullAimSite(const sim::Lead& lead) const {
+    const int at = placeIndexOfLead(lead);
+    const std::vector<MapPlace>& places = mapPlaces();
+    if (at < 0 || static_cast<std::size_t>(at) >= places.size()) {
+        return lead.site;
+    }
+    const MapPlace& place = places[static_cast<std::size_t>(at)];
+    if (place.way || place.contains(body_->tileX(), body_->tileY())) {
+        return lead.site;  // a street is ground; inside, the spot itself
+    }
+    // OUTSIDE: the door. The sign is the door you knock on (MapPlace), and
+    // the way in is the only way the spot behind it can be reached.
+    return sim::LeadSite{static_cast<std::int32_t>(std::lround(place.anchorX)),
+                         static_cast<std::int32_t>(std::lround(place.anchorY)), place.band};
+}
+
 PullTarget Session::pullTarget() const noexcept {
     return resolvePull(followedLead_, bookSet(), frontedBook());
 }
@@ -320,7 +342,20 @@ bool Session::followLead(CaseBookId book, std::int32_t lead) {
     } else {
         followedLead_.book = book;
         followedLead_.lead = lead;
-        notePage("THE COMPASS HOLDS " + where.place + ".");
+        // PHASE 15+ FEEL (P9): UNDER THE WARD the compass holds the way on
+        // down here (outfallNextRoom), never a street place it can't reach;
+        // the followed lead waits for the street. Say both, so the line
+        // never names a place the needle isn't pointing at.
+        sim::LeadSite below;
+        std::string room;
+        if (inOutfallDungeon() && outfallNextRoom(dungeon_, dungeonRaws_, below, room)) {
+            notePage("DOWN HERE THE COMPASS HOLDS " + room + ". " + where.place +
+                     " WAITS UP TOP.");
+        } else if (inOutfallDungeon()) {
+            notePage(where.place + " WAITS UP TOP.");
+        } else {
+            notePage("THE COMPASS HOLDS " + where.place + ".");
+        }
     }
     if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::UiConfirm);
@@ -421,8 +456,10 @@ std::string Session::pullLineNow() const {
                           placeIndexOfLead(lead) == under;
     // BELOW / ABOVE on the street: a walking body cannot see its own band
     // number, so the ribbon says which way; the book keeps the number.
-    return pullLine(pullBearing(body_->tileX(), body_->tileY(), body_->band(), lead.site, here,
-                                BandWord::Relative),
+    // PHASE 15+ FEEL (P7): the bearing and the paces to the DOOR from
+    // outside (pullAimSite), not to a floor behind a row of houses.
+    return pullLine(pullBearing(body_->tileX(), body_->tileY(), body_->band(), pullAimSite(lead),
+                                here, BandWord::Relative),
                     sameSign ? lead.brief : lead.place);
 }
 
@@ -716,10 +753,11 @@ void Session::composePullHud(HudState& hud) const {
         const sim::CasebookRaws& raws = rawsOf(target.book);
         if (static_cast<std::size_t>(target.lead) < raws.leads().size()) {
             const sim::Lead& lead = raws.leads()[static_cast<std::size_t>(target.lead)];
-            if (lead.site.x != px || lead.site.y != py) {
+            const sim::LeadSite aim = pullAimSite(lead);  // PHASE 15+ FEEL (P7): the door
+            if (aim.x != px || aim.y != py) {
                 // THE TRUE BEARING, not the stealth pass's eight-point one:
                 // a notch belongs on the bearing, not under a letter.
-                hud.pullTickBam = pullTickBam(px, py, lead.site.x, lead.site.y);
+                hud.pullTickBam = pullTickBam(px, py, aim.x, aim.y);
             }
             amberPlace = placeIndexOfLead(lead);
         }

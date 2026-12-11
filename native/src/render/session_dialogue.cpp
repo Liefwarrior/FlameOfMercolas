@@ -91,7 +91,10 @@ void Session::sayAs(const std::string& who, const std::string& line, bool report
     // say() clears the mouth and the demand flag; the mouth is set back
     // here, and a Watch site marks its demand (messageDemand_) after the
     // call, so a halt in a watchman's name is both his and a demand.
-    say(report ? line : who + ": " + line);
+    // PHASE 15+ FEEL (P8): a stage direction is a deed, not a line -- no
+    // colon crediting it as speech.
+    const bool direction = !line.empty() && line.front() == '(';
+    say(report ? line : who + (direction ? " " : ": ") + line);
     messageMouth_ = who;
 }
 

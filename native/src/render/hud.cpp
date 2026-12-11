@@ -2617,8 +2617,14 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         const bool down = state.voiceStepsDown;
         const int vs = (down && state.alertStepScale > 0) ? std::min(minor, state.alertStepScale)
                                                           : minor;
-        const std::string name =
-            state.voiceName.empty() ? std::string() : std::string(state.voiceName) + ":";
+        // PHASE 15+ FEEL (P8): a stage direction -- "(a small shape, gone
+        // before you look)" -- is something the body DOES, never words: it
+        // rides beside the name without the colon that would credit it as
+        // speech.
+        const bool direction = !state.voiceLine.empty() && state.voiceLine.front() == '(';
+        const std::string name = state.voiceName.empty()
+                                     ? std::string()
+                                     : std::string(state.voiceName) + (direction ? "" : ":");
         const int gutter = name.empty() ? 0 : kGlyphAdvance * vs;
         const int nameW = textWidth(name, vs);
         const int firstBudget = std::max(0, rowBudget - nameW - gutter);

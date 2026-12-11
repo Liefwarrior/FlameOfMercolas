@@ -630,7 +630,8 @@ struct HudState {
     /// draws nothing and so does a zero fade: every hand-built HudState that
     /// predates these three fields is pixel-identical.
     ///
-    /// `voiceName` is drawn with a colon after it; `voiceLine` is the row.
+    /// `voiceName` is drawn with a colon after it; `voiceLine` is the row. A
+    /// row in parentheses is a stage direction and takes no colon (FEEL P8).
     /// The pair is clipped as one line against the frame's own width, the
     /// row before the name, so the speaker is never the part that is cut.
     std::string_view voiceName;
