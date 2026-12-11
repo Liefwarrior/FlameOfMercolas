@@ -516,6 +516,8 @@ constexpr const char* kWaterFragmentBody =
     "    float fresnel = 0.04 + 0.96 * pow(1.0 - cosv, 5.0);\n"
     "    vec3 r = reflect(-v, n);\n"
     "    vec3 skyRefl = mix(skyHorizon, skyZenith, pow(max(r.y, 0.0), 0.55));\n"
+    "    // Under a roof there is no sky to see in it (openSky, the dungeon's 0.18).\n"
+    "    skyRefl *= mix(0.12, 1.0, clamp(openSky, 0.0, 1.0));\n"
     "    // The body: a dark tint, a little lighter over the shallows, lit by the\n"
     "    // hemisphere and the light that casts.\n"
     "    float shallow = smoothstep(2.2, 0.0, shore);\n"

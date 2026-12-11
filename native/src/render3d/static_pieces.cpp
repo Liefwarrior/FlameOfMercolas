@@ -3728,6 +3728,30 @@ private:
                             });
         }
         resetCover();
+        dungeonTideRun();
+    }
+
+    /// P15+ STAGE ROUND 2 (V8): THE TIDE-RUN HAS THE TIDE IN IT. The map's
+    /// run (dungeon_outfall.json place 9, x40..52 y42..66 on level 2) holds no
+    /// fluid, so it drew as a dry cellar under a name about water. A hand of
+    /// harbour water down the run's middle two tiles, render-only: the sim's
+    /// floor is where it was, a boot goes in it, not under it.
+    void dungeonTideRun() {
+        const PieceSpec* spec = catalogue_.piece(PieceRole::Water);
+        if (spec == nullptr) {
+            return;
+        }
+        constexpr std::int32_t z = kOutfallLevel2Band;
+        const auto channel = [&](std::int32_t x, std::int32_t y) {
+            return x >= 45 && x <= 46 && y >= 42 && y <= 66 && floorCell(x, y, z);
+        };
+        resetCover();
+        mergeRectangles(z, 1, std::max(1, spec->maxBlock), channel,
+                        [&](std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
+                            blockPiece(PieceRole::Water, *spec, x, y, z, w, h, render::bandSurface(z),
+                                       Rgba8{});
+                        });
+        resetCover();
     }
 
     /// PHASE 15 R3-STAGE: the sawn grate in the quay (docks 203..204, 57;
