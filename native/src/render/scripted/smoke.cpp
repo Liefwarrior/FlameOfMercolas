@@ -460,6 +460,212 @@ void applyCaptureStaging(SmokeRunConfig& config, bool sheetGear, bool headless) 
     }
 }
 
+// ==== PHASE 15+ LANE F: THE FRONT DOOR'S DRIVE ===============================
+//
+// The saves a returning player would have, made the way the game makes them:
+// a real session per save, standing in a real place at a real hour, its
+// picture read off the 3D frame by the client's own thumbnail readback
+// (config.thumbShutter), written by saveToSlot / autosave. Then one save from
+// before pictures and names (the same file with FRNT and THMB taken out, as a
+// Phase 15 build wrote it) and one cut short on the disk. Then the page,
+// opened by the calls a keypress makes.
+//
+// The names are the ward's own (content/raws/names/names.json: serf given
+// "Sella", surname "Tarbeck"; Hesk is companions/hesk.json); the callings are
+// callings.json's Dockhand and Hesk's own epithet.
+namespace {
+
+struct FrontSeed {
+    int slot = 0;
+    std::string world;
+    std::int32_t x = -1;
+    std::int32_t y = -1;
+    std::int32_t band = -1;
+    std::int32_t yaw = 0;
+    int hour = 20;
+    std::string name;
+    std::string calling;
+    int steps = 60;
+    std::uint64_t ago = 0;
+    std::int32_t dial = 0;
+};
+
+bool seedFrontSave(const SmokeRunConfig& config, const std::filesystem::path& dir,
+                   std::uint64_t stamp, const FrontSeed& one) {
+    SessionConfig cfg = config.session;
+    cfg.timeOfDay = one.hour * 3600;
+    cfg.timeOfDayGiven = true;
+    if (!one.world.empty()) {
+        cfg.world = one.world;
+    }
+    if (one.x >= 0) {
+        cfg.spawnX = one.x;
+        cfg.spawnY = one.y;
+        cfg.spawnBand = one.band;
+        cfg.spawnYaw = one.yaw;
+        cfg.spawnYawGiven = true;
+    }
+    Session other(cfg);
+    other.stepMany(sim::MoveInput{}, one.steps);
+    other.setCharacterIdentity(one.name, one.calling);
+    other.setDifficulty(one.dial);
+    if (config.thumbShutter) {
+        SaveThumb thumb;
+        if (config.thumbShutter(other, thumb)) {
+            other.stageSaveThumbnail(std::move(thumb));
+        }
+    }
+    const std::uint64_t when = stamp - one.ago;
+    other.setSaveContext(dir, [when] { return when; });
+    return one.slot == kAutosaveSlot ? other.autosave() : other.saveToSlot(one.slot);
+}
+
+/// The file in `slot` as a build before Phase 15+ wrote it: FRNT and THMB
+/// taken out, everything else byte for byte.
+bool ageFrontSave(const std::filesystem::path& dir, int slot) {
+    std::vector<std::uint8_t> bytes;
+    if (!readSaveBytes(saveSlotPath(dir, slot), bytes, nullptr)) {
+        return false;
+    }
+    const sim::SaveDecodeResult file = sim::decodeSaveFile(bytes);
+    if (!file.ok()) {
+        return false;
+    }
+    std::vector<sim::SaveSection> kept;
+    for (const sim::SaveSection& one : file.sections) {
+        if (one.tag != sim::saveTag(kFrontFactsTag) && one.tag != sim::saveTag(kThumbTag)) {
+            kept.push_back(one);
+        }
+    }
+    return writeSaveAtomically(saveSlotPath(dir, slot), sim::encodeSaveFile(file.header, kept),
+                               nullptr);
+}
+
+void seedFrontSaves(const SmokeRunConfig& config, const std::filesystem::path& dir,
+                    std::uint64_t stamp, bool withBroken, bool& ok) {
+    // On the Tarwalk at nine at night, ten minutes ago -- the autosave.
+    FrontSeed street;
+    street.slot = kAutosaveSlot;
+    street.hour = 21;
+    street.name = "SELLA TARBECK";
+    street.calling = "DOCKHAND";
+    street.steps = 3 * 60 * 60;
+    street.ago = 10 * 60;
+    ok = seedFrontSave(config, dir, stamp, street) && ok;
+    // In the Gull, earlier that evening, looking in off the door.
+    FrontSeed gull = street;
+    gull.slot = 1;
+    gull.x = 153;
+    gull.y = 68;
+    gull.band = 19;
+    gull.yaw = sim::angle_from_degrees(180);
+    gull.hour = 19;
+    gull.steps = 2 * 60 * 60;
+    gull.ago = 2 * 60 * 60;
+    ok = seedFrontSave(config, dir, stamp, gull) && ok;
+    // Hesk, under the ward, two nights back, on HARD.
+    FrontSeed hold;
+    hold.slot = 2;
+    hold.world = "outfall_dungeon";
+    hold.hour = 2;
+    hold.name = "HESK";
+    hold.calling = "GABRI'S APPRENTICE";
+    hold.steps = 60 * 60;
+    hold.ago = 2 * 24 * 60 * 60 + 5 * 60 * 60;
+    hold.dial = 40;
+    ok = seedFrontSave(config, dir, stamp, hold) && ok;
+    // A save from before names and pictures, a month old.
+    FrontSeed old = street;
+    old.slot = 3;
+    old.hour = 8;
+    old.steps = 60;
+    old.ago = 31 * 24 * 60 * 60;
+    ok = seedFrontSave(config, dir, stamp, old) && ageFrontSave(dir, 3) && ok;
+    // And, for the browser, one cut short on the disk: the first half of a
+    // good file. (The title says so too, up front -- but its frame is the
+    // one a player sees most, so that frame is shot without it.)
+    std::vector<std::uint8_t> bytes;
+    if (withBroken && readSaveBytes(saveSlotPath(dir, 1), bytes, nullptr)) {
+        bytes.resize(bytes.size() / 2);
+        ok = writeSaveAtomically(saveSlotPath(dir, kOlderAutosaveSlot), bytes, nullptr) && ok;
+    }
+}
+
+void landedFront(Session& session, const SmokeRunConfig& config, const std::filesystem::path& dir,
+                 std::uint64_t stamp, SmokeRunResult& result) {
+    const std::string& page = config.front;
+    bool landed = false;
+    const bool empty = page == "title-empty" || page == "load-empty";
+    const bool withSaves = !empty && (page.rfind("title", 0) == 0 || page.rfind("load", 0) == 0 ||
+                                      page == "save" || page == "delete");
+    bool seeded = true;
+    if (withSaves) {
+        seedFrontSaves(config, dir, stamp, page.rfind("title", 0) != 0, seeded);
+    }
+    const auto pauseTo = [&session](int row) {
+        session.togglePause();
+        session.movePauseCursor(row);
+        session.choosePause();
+    };
+    if (page == "title" || page == "title-empty") {
+        session.openTitle();
+        landed = session.titleOpen();
+    } else if (page.rfind("load", 0) == 0 || page == "delete") {
+        pauseTo(5);
+        landed = session.saveListOpen() &&
+                 session.pauseMode() == Session::PauseMode::LoadList;
+        // load-N: the cursor N rows down the list.
+        if (page.size() > 5 && page[4] == '-' && page != "load-empty") {
+            session.movePauseCursor(std::atoi(page.c_str() + 5));
+        }
+        if (page == "delete") {
+            session.deleteSelectedSave();
+            landed = landed && session.deleteArmed();
+        }
+    } else if (page == "save") {
+        pauseTo(4);
+        landed = session.saveListOpen();
+    } else if (page.rfind("options", 0) == 0 || page.rfind("rebind", 0) == 0) {
+        session.togglePause();
+        session.movePauseCursor(3);
+        session.choosePause();  // OPTIONS, the way the pause menu opens it
+        Session::OptionTab tab = Session::OptionTab::Controls;
+        if (page == "options-video") {
+            tab = Session::OptionTab::Video;
+        } else if (page == "options-sound") {
+            tab = Session::OptionTab::Sound;
+        } else if (page == "options-game") {
+            tab = Session::OptionTab::Game;
+        }
+        session.openOptionTab(tab);
+        if (page == "options-game") {
+            // The dial moved off the middle, so the frame shows what it says.
+            session.moveOptionCursor(0);
+            session.adjustOption(-1);
+            session.adjustOption(-1);
+            session.adjustOption(-1);
+        }
+        if (page.rfind("rebind", 0) == 0) {
+            const int swing = Session::kSliderRows + static_cast<int>(Action::Attack);
+            session.pointOptionRow(swing);
+            session.chooseOption();
+            if (page == "rebind-conflict") {
+                // E is USE's: binding it here takes it off USE, and says so.
+                session.bindAwaited(Key::E);
+                landed = !session.awaitingKey();
+            } else {
+                landed = session.awaitingKey();
+            }
+        } else {
+            landed = session.optionsOpen() && session.optionTab() == tab;
+        }
+    }
+    result.scriptedLanded += (landed && seeded) ? 1 : 0;
+}
+
+}  // namespace
+// ==== end PHASE 15+ LANE F ===================================================
+
 SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     SmokeRunResult result;
     SessionConfig started = config.session;
@@ -528,7 +734,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     // do not touch this path.
     constexpr std::uint64_t kCaptureStamp = 1767268800;
     std::filesystem::path captureSaveDir;
-    if (config.pause || !config.savePage.empty() || config.saveRoundtrip) {
+    if (config.pause || !config.savePage.empty() || config.saveRoundtrip ||
+        !config.front.empty()) {  // PHASE 15+ (Lane F): the --front= drive too
         captureSaveDir = config.saveDir;
         if (captureSaveDir.empty()) {
             captureSaveDir = std::filesystem::temp_directory_path() / "granadad-capture-saves";
@@ -1701,6 +1908,12 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
         result.scriptedLanded += landed ? 1 : 0;
     }
+    // ==== PHASE 15+ LANE F: THE FRONT DOOR'S FRAMES (--front=) ===========
+    if (!config.front.empty()) {
+        result.scriptedWanted += 1;
+        landedFront(session, config, captureSaveDir, kCaptureStamp, result);
+    }
+    // ==== end PHASE 15+ LANE F ==============================================
     // PHASE 15 (Lane R): --guise=<menu|dockhand|watchman|priest|shopkeeper>.
     if (!config.guiseCapture.empty()) {
         result.scriptedWanted += 1;

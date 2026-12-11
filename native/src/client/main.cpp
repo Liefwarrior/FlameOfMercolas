@@ -72,6 +72,7 @@
 #include "granadad/render3d/world_scene.hpp"
 #include "granadad/sim/angle.hpp"
 #include "granadad/sim/build_info.hpp"
+#include "granadad/sim/chargen_raws.hpp"  // PHASE 15+ (Lane F): calling_word_for
 #include "granadad/sim/docks.hpp"
 #include "granadad/sim/engine.hpp"
 #include "granadad/sim/fixed.hpp"
@@ -1470,6 +1471,12 @@ void print_usage() {
         } else if (std::strcmp(arg, "--credits") == 0) {
             options.smoke.savePage = "credits";
             options.wantsSmoke = true;
+        // ==== PHASE 15+ LANE F: the front door's frames. See
+        // SmokeRunConfig::front. ====
+        } else if (starts_with(arg, "--front=", &value)) {
+            options.smoke.front = value;
+            options.wantsSmoke = true;
+        // ==== end PHASE 15+ LANE F ====
         // PHASE 15 (Lane R): Ring of Illusion guise capture.
         } else if (starts_with(arg, "--guise=", &value)) {
             options.smoke.guiseCapture = value;
@@ -2107,6 +2114,14 @@ void print_usage() {
         // its own branch rather than folded into moveTopicCursor/chooseTopic,
         // because ESC and every navigation key here also has to disarm QUIT
         // (see Session::movePauseCursor) and none of the other surfaces do.
+        // ==== PHASE 15+ LANE F: the save browser's DELETE (BACKSPACE / X),
+        // asked in the row and answered by the same key again. ====
+        if (session.saveListOpen() &&
+            (key == render::Key::Backspace || key == render::Key::PadWest)) {
+            session.deleteSelectedSave();
+            return true;
+        }
+        // ==== end PHASE 15+ LANE F ====
         if (up) {
             session.movePauseCursor(-1);
             return true;
@@ -2193,14 +2208,15 @@ void print_usage() {
         // direction lands the other one. The pause-return note travels with
         // the swap: toggleKeys/toggleOptions re-derive it from pauseReturn_
         // (see Session::pageOpenedFromPause_'s own header).
-        if (tab != 0) {
+        // ==== PHASE 15+ LANE F: the options page has four tabs of its own
+        // now (CONTROLS, VIDEO, SOUND, GAME) -- TAB and the bumpers step
+        // them; the keys reference stays on the pause menu's CONTROLS. ====
+        if (tab != 0 || page != 0) {
             session.armCommitPulse();  // rule 2: a tab step answers instantly
-            session.toggleKeys();
+            session.stepOptionTab(tab != 0 ? tab : page);
             return true;
         }
-        if (page != 0) {
-            return true;  // not a page of NOTES -- swallowed, see the pause branch
-        }
+        // ==== end PHASE 15+ LANE F ====
         if (up) {
             session.moveOptionCursor(-1);
             return true;
@@ -2225,11 +2241,14 @@ void print_usage() {
             return true;
         }
         if (numbered) {
-            session.chooseVisibleTopic(slot);
+            // PHASE 15+ (Lane F): the digit is the row's place on its tab.
+            const std::span<const int> rows = render::Session::optionTabRows(session.optionTab());
+            if (static_cast<std::size_t>(slot) < rows.size()) {
+                session.pointOptionRow(rows[static_cast<std::size_t>(slot)]);
+            }
             return true;
         }
         if (pageKey) {
-            session.nextTopicPage();
             return true;
         }
         // ESCAPE AND F2 FALL THROUGH on purpose, so the key that opened the
@@ -2897,6 +2916,35 @@ bool session_pointer(render::Session& session, int frameWidth, int frameHeight, 
         // two rows are the keys' and the pad's.
         return true;
     }
+    // ==== PHASE 15+ LANE F: THE OPTIONS PAGE. Hover puts the cursor on a
+    // row, a click on the row under it is its ENTER; a click on a tab opens
+    // the tab. Held still while a key is being listened for. ====
+    if (session.optionsOpen()) {
+        if (session.awaitingKey()) {
+            return true;
+        }
+        const render::OptionsPageState page = session.optionsPageView();
+        const int tabAt = render::optionsTabAtPixel(page, frameWidth, frameHeight, px, py);
+        if (click && tabAt >= 0) {
+            session.openOptionTab(static_cast<render::Session::OptionTab>(tabAt));
+            return true;
+        }
+        const int at = render::optionsRowAtPixel(page, frameWidth, frameHeight, px, py);
+        if (at >= 0) {
+            const std::span<const int> rows = render::Session::optionTabRows(session.optionTab());
+            if (static_cast<std::size_t>(at) < rows.size()) {
+                const int flat = rows[static_cast<std::size_t>(at)];
+                const bool already = session.optionCursor() == flat;
+                session.pointOptionRow(flat);
+                if (click && already) {
+                    session.armCommitPulse();
+                    session.chooseOption();
+                }
+            }
+        }
+        return true;
+    }
+    // ==== end PHASE 15+ LANE F ====
     if (session.keysOpen()) {
         // THE CONTROLS PAGE. keysRowAtPixel is the exact inverse of what
         // drawKeysPage drew (same composition, same whole-list plan, same
@@ -4200,16 +4248,55 @@ struct VideoBridge {
 render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig& rig,
                                    const render::Session& session,
                                    const render::Framebuffer& overlay,
-                                   render::Framebuffer* capture) {
+                                   render::Framebuffer* capture,
+                                   render::SaveThumb* thumb = nullptr) {
     const float aspect = static_cast<float>(std::max(1, video.width())) /
                          static_cast<float>(std::max(1, video.height()));
     rig.refresh(session, aspect);
     video.beginFrame(rig.scene.clearColour);
     const render3d::SceneStats stats = video.drawScene(rig.scene);
+    // PHASE 15+ (Lane F): the save's picture, read off the scene BEFORE the
+    // HUD goes over it -- only on the frames the client asks (a page just
+    // came up over play), never every frame.
+    if (thumb != nullptr) {
+        thumb->width = render::kThumbWidth;
+        thumb->height = render::kThumbHeight;
+        if (!video.captureSceneThumbnail(thumb->width, thumb->height, thumb->rgb)) {
+            *thumb = render::SaveThumb{};
+        }
+    }
     video.drawOverlay(overlay);
     video.endFrame(capture);
     return stats;
 }
+
+// ==== PHASE 15+ LANE F: A SAVE'S PICTURE, FOR A SCRIPTED SAVE. ==============
+// The --front= drive seeds saves from sessions of its own; each one's picture
+// comes through the same backend and the same readback the live client uses
+// (present_frame's thumb), on a 1280x720 frame with nothing over it.
+[[nodiscard]] bool thumb_through_backend(const Options& options, const render::Session& session,
+                                         render::SaveThumb& thumb) {
+    render3d::BackendConfig config;
+    config.width = 1280;
+    config.height = 720;
+    config.windowScale = 1;
+    config.resizable = false;
+    config.vsync = false;
+    config.headless = render3d::Backend::headlessCapable();
+    config.modelDir = render3d::rigModelDir();
+    config.staticDir = render3d::staticModelDir();
+    std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
+    if (video == nullptr) {
+        return false;
+    }
+    render3d::SceneRig rig;
+    rig.perPixel = options.perPixelLight;
+    rig.sheet = options.sheet;
+    const render::Framebuffer clear(config.width, config.height);
+    (void)present_frame(*video, rig, session, clear, nullptr, &thumb);
+    return !thumb.empty();
+}
+// ==== end PHASE 15+ LANE F ====
 
 /// 3D BUILD. THE SMOKE PATH'S SHUTTER: runSmoke drove the session and drew
 /// its HUD frame (the overlay); this composites that frame over the 3D world
@@ -4257,9 +4344,15 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
         using Clock = std::chrono::steady_clock;
         double worstMs = 0.0;
         const Clock::time_point start = Clock::now();
+        // ==== PHASE 15+ LANE F: the HUD and its page are drawn again every
+        // counted frame too, as the live loop draws them -- a page's own cost
+        // (its layout, its text, the overlay upload) is in the number. ====
+        render::Framebuffer live(software.width(), software.height());
+        // ==== end PHASE 15+ LANE F ====
         for (int i = 0; i < options.benchFrames; ++i) {
             const Clock::time_point t0 = Clock::now();
-            (void)present_frame(*video, rig, session, software, nullptr);
+            session.drawFrame(live);  // PHASE 15+ (Lane F), see above
+            (void)present_frame(*video, rig, session, live, nullptr);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
             worstMs = std::max(worstMs, ms);
         }
@@ -4267,10 +4360,10 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
             std::chrono::duration<double, std::milli>(Clock::now() - start).count();
         const double avgMs = totalMs / static_cast<double>(options.benchFrames);
         std::printf("granadad: bench -- %d frame(s) at %dx%d on %s, %.3f ms avg, %.3f ms worst, "
-                    "%.1f fps\n",
+                    "%.1f fps (min %.1f)\n",
                     options.benchFrames, video->width(), video->height(),
                     video->rendererName().c_str(), avgMs, worstMs,
-                    avgMs > 0.0 ? 1000.0 / avgMs : 0.0);
+                    avgMs > 0.0 ? 1000.0 / avgMs : 0.0, worstMs > 0.0 ? 1000.0 / worstMs : 0.0);
     }
     // THE SCENE HASH IS PRINTED ON PURPOSE: it is the whole SceneDescription
     // (chunks, sky, the crowd, the hands, the camera) folded to one number,
@@ -4749,6 +4842,45 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
     return start;
 }
 
+// ==== PHASE 15+ LANE F: THE CALLING, IN THE SAVE BROWSER'S WORDS. ====
+// CreationResult carries the sheet, not the calling's name, so the name is
+// found again the way the flow found it: the calling whose three Primary
+// skills the sheet designates (callings.json, the raws' own order). A
+// companion is their epithet; a sheet built by hand is OWN PATH.
+std::string calling_word_for(const render::CreationResult& chosen) {
+    const auto upper = [](std::string text) {
+        for (char& c : text) {
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        return text;
+    };
+    if (chosen.companion.loaded()) {
+        return upper(chosen.companion.epithet().empty() ? chosen.companion.name()
+                                                        : chosen.companion.epithet());
+    }
+    if (chosen.originId == "custom") {
+        return "OWN PATH";
+    }
+    try {
+        const std::filesystem::path dir = granadad::content::contentDir();
+        const sim::SkillTrack skills = sim::SkillTrack::load(dir);
+        const sim::CallingRegistry callings = sim::CallingRegistry::load(dir, skills);
+        for (const sim::CallingTemplate& calling : callings.callings()) {
+            bool all = !calling.primary.empty();
+            for (const std::string& skill : calling.primary) {
+                all = all && chosen.chargen.designationOf(skill) == sim::SkillDesignation::Primary;
+            }
+            if (all) {
+                return upper(calling.name);
+            }
+        }
+    } catch (const std::exception&) {
+        // No raws, no name: the browser just leaves the calling off.
+    }
+    return {};
+}
+// ==== end PHASE 15+ LANE F ====
+
 int run_client(const Options& options, const render::CreationResult& chosen,
                render3d::Backend& video, ClientHandoff& handoff) {
     render::SessionConfig start = client_session_config(options);
@@ -4959,6 +5091,16 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     }
     controls.sanitise();
     session.setControls(controls);
+    // ==== PHASE 15+ LANE F: the dial a new game starts on (the last one set
+    // on this machine -- a loaded save keeps its own), and who you are, for
+    // the save browser. ====
+    if (savesAllowed && !loadedRun) {
+        session.setDifficulty(controls.difficulty);
+    }
+    if (!options.caseWatch && !loadedRun && !titleRun && chosen.confirmed) {
+        session.setCharacterIdentity(chosen.name, calling_word_for(chosen));
+    }
+    // ==== end PHASE 15+ LANE F ====
     // ---- PHASE 15: THE DAY LENGTH, OFF THE CONTROLS FILE ------------------
     // The OPTIONS page's DAY row is per machine, like the volumes (those
     // reach the engine when setAudio attaches it, below), so a new game, a
@@ -5258,6 +5400,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     bool newGame = false;
     bool loadNext = false;
     std::int64_t frames = 0;
+    // PHASE 15+ (Lane F): the picture's edge, and the window mode applied.
+    bool thumbWasWanted = false;
+    int appliedWindowMode = video.fillScreen() ? 1 : 0;
     /// The demo's next frame deadline. See the throttle at the foot of the loop.
     Uint64 demoDeadlineNs = 0;
     while (running) {
@@ -6108,7 +6253,23 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 std::printf("granadad: FAILED to write granadad-screenshot.png\n");
             }
         } else {
-            (void)present_frame(video, rig, session, frame, nullptr);
+            // ==== PHASE 15+ LANE F: the save's picture, on the frame a page
+            // comes up over play (the pause menu, the wait card, the options),
+            // and the window mode the VIDEO tab asked for. ====
+            const bool thumbWanted = savesAllowed && session.wantsSaveThumbnail();
+            if (thumbWanted && !thumbWasWanted) {
+                render::SaveThumb thumb;
+                (void)present_frame(video, rig, session, frame, nullptr, &thumb);
+                session.stageSaveThumbnail(std::move(thumb));
+            } else {
+                (void)present_frame(video, rig, session, frame, nullptr);
+            }
+            thumbWasWanted = thumbWanted;
+            if (savesAllowed && session.controls().windowMode != appliedWindowMode) {
+                appliedWindowMode = session.controls().windowMode;
+                video.setFillScreen(appliedWindowMode == 1);
+            }
+            // ==== end PHASE 15+ LANE F ====
         }
 
         // PACED FOR AN EYE, NOT FOR A BENCHMARK. VSync alone is whatever the
@@ -6328,6 +6489,15 @@ int main(int argc, char** argv) {
                     return shutter_through_backend(options, session, software);
                 };
             }
+            // ==== PHASE 15+ LANE F: the seeded saves' pictures, read off
+            // the 3D frame the way the live game reads them. ====
+            if (!smoke.front.empty()) {
+                smoke.thumbShutter = [&options](const render::Session& session,
+                                                render::SaveThumb& thumb) {
+                    return thumb_through_backend(options, session, thumb);
+                };
+            }
+            // ==== end PHASE 15+ LANE F ====
             const render::SmokeRunResult result = render::runSmoke(smoke);
             // PHASE 9 ROUND 3: `--hands=KIND` says what it drew, the way every
             // other drive's segment says its state -- `hand=club` beside the
