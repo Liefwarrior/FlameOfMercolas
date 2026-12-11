@@ -47,7 +47,9 @@
 // is seen doing, and clipForActivity / wardClip are pure so a case can pin
 // it without a session.
 
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <string_view>
 #include <map>
 #include <vector>
@@ -279,6 +281,101 @@ inline void personalSpaceNudge(std::int32_t selfId, std::int32_t tileX, std::int
     }
     px += static_cast<float>((awayX > 0) - (awayX < 0)) * kPersonalSpaceTiles;
     py += static_cast<float>((awayY > 0) - (awayY < 0)) * kPersonalSpaceTiles;
+}
+
+/// P15+ DRESS: A BODY WAITING ON ITS WAY FACES WHERE IT'S GOING. The sim's
+/// sidestep makes a crowd at a door a single file, and each of them stood
+/// looking wherever the last step left them -- the line along the Gull's
+/// front read as people staring at the wall. Drawn only, for a body that
+/// hasn't moved this step:
+///  - with its target close on its own band, it turns to it (a breath off
+///    true by its id) and stands a little to one side of the line;
+///  - with no errand at all and its face to a solid cell, it turns its
+///    back to the wall, a lean either way by its id, and stands off it;
+///  - with no errand and the sim's unset facing (BAM 0, due north -- the
+///    loiterers along the Gull's front, every one of them squared to the
+///    same compass point like a lineup), it turns to its nearest standing
+///    neighbour within a tile and a half and stands off the line: the file
+///    breaks into knots of two and three talking.
+/// Either way it stays inside its own cell, so the file reads as a knot.
+/// The sim's facing and tile are untouched. Exposed for the tests, like the
+/// nudge.
+inline constexpr std::int32_t kWaitFacingReach = 12;
+
+inline bool waitingPose(const sim::WardActor& actor, const sim::TileQuery& tiles,
+                        const std::vector<sim::WardActor>& actors, bool talking, float& px, float& py,
+                        float& yaw) noexcept {
+    if (talking || actor.dead || actor.floored() || actor.x != actor.prevX || actor.y != actor.prevY) {
+        return false;
+    }
+    constexpr float kTurn = 6.28318530717958647692F;
+    const std::uint32_t h = static_cast<std::uint32_t>(actor.id) * 2654435761U;
+    const float lean = (static_cast<float>((h >> 8U) & 255U) / 255.0F - 0.5F);
+    const float aside = (static_cast<float>((h >> 16U) & 255U) / 255.0F - 0.5F) * 0.4F;
+    const bool errand = actor.targetX != 0 || actor.targetY != 0 || actor.targetBand != 0;
+    float tx = 0.0F;
+    float ty = 0.0F;
+    float off = 0.0F;
+    if (errand) {
+        if (actor.targetBand != actor.band || (actor.targetX == actor.x && actor.targetY == actor.y) ||
+            std::abs(actor.targetX - actor.x) > kWaitFacingReach ||
+            std::abs(actor.targetY - actor.y) > kWaitFacingReach) {
+            return false;
+        }
+        tx = static_cast<float>(actor.targetX - actor.x);
+        ty = static_cast<float>(actor.targetY - actor.y);
+    } else {
+        // The cell its face is to, from the sim's BAM (0 north, clockwise).
+        const float face = static_cast<float>(actor.facing) * (kTurn / 65536.0F);
+        const auto dx = static_cast<std::int32_t>(std::lround(std::sin(face)));
+        const auto dy = static_cast<std::int32_t>(std::lround(-std::cos(face)));
+        if ((dx != 0 || dy != 0) && tiles.solid(actor.x + dx, actor.y + dy, actor.band)) {
+            tx = static_cast<float>(-dx);
+            ty = static_cast<float>(-dy);
+            // Off the wall by a hand or two, never out of the cell.
+            off = 0.08F + 0.14F * (static_cast<float>((h >> 24U) & 255U) / 255.0F);
+        } else if (actor.facing == 0) {
+            // The nearest one standing within a tile and a half, the lower
+            // id on a tie, so the pick is the same on every machine.
+            const sim::WardActor* mate = nullptr;
+            std::int32_t best = 0;
+            for (const sim::WardActor& other : actors) {
+                if (other.id == actor.id || other.band != actor.band || !other.visible() ||
+                    other.x != other.prevX || other.y != other.prevY) {
+                    continue;
+                }
+                const std::int32_t ox = other.x - actor.x;
+                const std::int32_t oy = other.y - actor.y;
+                const std::int32_t d2 = ox * ox + oy * oy;
+                if (d2 == 0 || d2 > 2) {
+                    continue;
+                }
+                if (mate == nullptr || d2 < best || (d2 == best && other.id < mate->id)) {
+                    mate = &other;
+                    best = d2;
+                }
+            }
+            if (mate == nullptr) {
+                return false;
+            }
+            tx = static_cast<float>(mate->x - actor.x);
+            ty = static_cast<float>(mate->y - actor.y);
+        } else {
+            return false;
+        }
+    }
+    const float len = std::sqrt(tx * tx + ty * ty);
+    float turned = std::atan2(tx, -ty) + lean * (errand ? 0.5F : 1.4F);
+    if (turned < 0.0F) {
+        turned += kTurn;
+    }
+    if (turned >= kTurn) {
+        turned -= kTurn;
+    }
+    yaw = turned;
+    px += (-ty * aside + tx * off) / len;
+    py += (tx * aside + ty * off) / len;
+    return true;
 }
 
 /// The placeholder figure for a kind: a closed box figure standing on y = 0,

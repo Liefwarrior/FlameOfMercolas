@@ -1164,8 +1164,12 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         body.rig = actorRigFor(actor.type, actor.id, people.identity(actor.id).name);
         body.instance.meshId = actorRigMeshId(actorRigOf(actor.type));
         body.instance.textureId = 0;
-        body.instance.position = toScene(px, py, render::bandSurface(actor.band));
         body.instance.yaw = yawOf(actor.facing);
+        // P15+ DRESS: a body standing still faces its errand, its mate or
+        // off the wall, not the compass (waitingPose).
+        waitingPose(actor, session.tiles(), people.actors(),
+                    session.talking() && session.wardTalkingTo() == actor.id, px, py, body.instance.yaw);
+        body.instance.position = toScene(px, py, render::bandSurface(actor.band));
         body.instance.scale = actorInstanceScale(actor.type);
         dressBody(body, actor.type, actor.id, people.identity(actor.id).name);
         const float surfaceY = render::bandSurface(actor.band);

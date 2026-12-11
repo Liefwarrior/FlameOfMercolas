@@ -274,7 +274,12 @@ constexpr float kJoistHalfHeight = 0.18F;
 /// long axis (a mug stands on the table's own height).
 constexpr float kBenchOffset = 0.80F;
 /// A rowboat moors its centre this far out from the water's edge.
-constexpr float kBoatOffshore = 1.45F;
+/// P15+ DRESS: 1.45 left a third of a metre between a 2.24-wide hull and
+/// the pier, and the hull's hash turn and the deck's lip plank ate it --
+/// the boats sat into the Long Piers' deck. At 1.8 the gunwale stands
+/// two thirds of a metre off and the far one still lands inside the three
+/// clear cells boatAt() asks for.
+constexpr float kBoatOffshore = 1.8F;
 /// How many tiles of clear water a boat wants, across and along.
 constexpr std::int32_t kBoatAcross = 3;
 constexpr std::int32_t kBoatAlong = 4;
@@ -558,9 +563,8 @@ public:
         roofBattens();
         harbour();
         lampPieces();
-        if (!isOutfallDungeon) {
-            dressing();
-        }
+        // P15+ DRESS: the authored dressing, each row in its own world.
+        dressing();
         return std::move(out_);
     }
 
@@ -568,20 +572,27 @@ public:
     /// dressing), each at its own point and turn, its row's pitch, lift,
     /// scale and tint, lit by the cell it stands on like any prop.
     void dressing() {
+        // P15+ DRESS: a row names its world -- "outfall" stands only down
+        // the dungeon, no name only up here.
+        const std::string_view here = dungeon_ ? std::string_view("outfall") : std::string_view();
         for (const DressingPlacement& at : catalogue_.dressing()) {
             const PieceSpec* spec = catalogue_.itemPiece(at.piece);
-            if (spec == nullptr) {
+            if (spec == nullptr || std::string_view(at.world) != here) {
                 continue;
             }
             const auto cell = [](float v) { return static_cast<std::int32_t>(std::floor(v)); };
+            if (!tiles_.inBounds(cell(at.x), cell(at.y), at.band)) {
+                continue;
+            }
             StaticPlacement p;
             p.role = PieceRole::Item;
             p.instance.piece = indexOf(spec->role, spec->variant);
-            p.instance.position = Vec3{at.x, render::bandSurface(at.band) + spec->lift, at.y};
+            p.instance.position = Vec3{at.x, render::bandSurface(at.band) + spec->lift + at.lift, at.y};
             p.instance.yaw = wrapYaw(at.yaw + spec->yawOffset);
-            p.instance.pitch = spec->pitch;
-            p.instance.scale = Vec3{spec->scale, spec->scale, spec->scale};
-            p.instance.tint = mulTint(spec->tint, Rgba8{});
+            p.instance.pitch = spec->pitch + at.pitch;
+            p.instance.roll = at.roll;
+            p.instance.scale = Vec3{spec->scale * at.scale.x, spec->scale * at.scale.y, spec->scale * at.scale.z};
+            p.instance.tint = mulTint(spec->tint, at.tint);
             p.selfLit = spec->selfLit;
             p.lightX = p.lightX2 = p.endAX = p.endBX = cell(at.x);
             p.lightY = p.lightY2 = p.endAY = p.endBY = cell(at.y);
@@ -2895,14 +2906,18 @@ private:
                         [&](std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
                             const PieceSpec* pick = spec;
                             int turns = 0;
-                            if (variants > 1 || spec->minBlock > 1) {
+                            // P15+ DRESS: the cobbles are laid a patch to a
+                            // cell now (setts a hand across, not paving
+                            // slabs), and still turn by the cell's hash.
+                            const bool patterned = spec->minBlock > 1 || role == PieceRole::FloorCobble;
+                            if (variants > 1 || patterned) {
                                 const std::uint32_t hash = cellHash(x, y, z, kSaltCobble);
                                 if (variants > 1) {
                                     pick = catalogue_.piece(role, static_cast<std::uint8_t>(hash % variants));
                                 }
                                 // A square block turns; a patterned piece
                                 // only (a plain quad is the same any way).
-                                if (w == h && spec->minBlock > 1) {
+                                if (w == h && patterned) {
                                     turns = static_cast<int>((hash >> 8) & 3U);
                                 }
                             }
@@ -3368,75 +3383,230 @@ private:
         }
     }
 
-    /// PHASE 15 (F3): the drowned crypt edge's roof. Old dressed stone laid
-    /// face down over every cell of level 2 where the cellars' planks used
-    /// to run, so the eye reads a vault and not a tavern's ceiling.
+    /// P15+ DRESS: the drowned crypt edge's roof. It used to be the street's
+    /// flagstone piece turned face down, and the eye read it as cobbles
+    /// hanging off the ceiling with the slabs floating free. Now it is what
+    /// it is under a brick cellar: the boards the cellar floor is laid on,
+    /// carried on joists, old oak gone dark in the damp. A board deck is one
+    /// flat quad per rectangle, so there is nothing to float and no gap to
+    /// see through; the joists give it its depth.
     void dungeonVault() {
-        const PieceSpec* flag = catalogue_.piece(PieceRole::FloorFlag);
-        if (flag == nullptr) {
+        // Level 2 whole; on level 1 only the cellars east of the Junction
+        // (the Cut, Under the Hold, the Holdout) -- the drain rooms west of
+        // x = 58 keep their stone.
+        constexpr std::int32_t kCellarsX0 = 58;
+        vaultOver(kOutfallLevel2Band + 1, [](std::int32_t, std::int32_t) { return true; });
+        vaultOver(kOutfallLevel1Band + 1, [](std::int32_t x, std::int32_t) { return x >= kCellarsX0; });
+    }
+
+    template <typename Keep>
+    void vaultOver(std::int32_t z, Keep keep) {
+        const PieceSpec* plank = catalogue_.piece(PieceRole::FloorPlank);
+        if (plank == nullptr) {
             return;
         }
-        // Turned face down by a half turn about its own X (a mirror would
-        // turn its faces away from the eye): the footprint's Z runs the
-        // other way, so the block's origin and its light corners follow.
-        PieceSpec vault = *flag;
-        vault.lift = -0.008F;
-        const std::int32_t z = kOutfallLevel2Band + 1;
+        PieceSpec deck = *plank;
+        deck.lift = -0.008F;
         const float plane = render::bandSurface(z) - render::kFloorSlab;
-        constexpr Rgba8 kVaultStone{128, 124, 118, 255};
-        constexpr Rgba8 kVaultFill{40, 37, 34, 255};
-        // Each block's backing laps its neighbours', so no seam opens.
-        constexpr float kLap = 0.2F;
-        const PieceSpec* backing = catalogue_.piece(PieceRole::WallPlaster);
-        // Every cell of level 2 a man can stand in, under rock or under a
-        // level-1 floor alike; not the stair's well.
+        constexpr Rgba8 kOldOak{92, 76, 62, 255};
+        // Every cell of the level a man can stand in, under rock or under a
+        // floor alike; not the stair's well, not a breach.
         const auto roofed = [&](std::int32_t x, std::int32_t y) {
             const content::TileForm over = tiles_.form(x, y, z);
             return over == content::TileForm::Wall || over == content::TileForm::Floor;
         };
-        const auto same = [&](std::int32_t x, std::int32_t y) { return openBelow(x, y, z) && roofed(x, y); };
-        for (const std::int32_t minSide : {std::max<std::int32_t>(1, flag->minBlock), 1}) {
-            mergeRectangles(z, minSide, std::max<std::int32_t>(1, flag->maxBlock), same,
+        const auto same = [&](std::int32_t x, std::int32_t y) {
+            return keep(x, y) && openBelow(x, y, z) && roofed(x, y);
+        };
+        mergeRectangles(z, 1, std::max<std::int32_t>(1, deck.maxBlock), same,
+                        [&](std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
+                            // Turned face down by a half turn about its own
+                            // X: the footprint's Z runs the other way, so the
+                            // origin and the light corners follow.
+                            blockPiece(PieceRole::FloorPlank, deck, x, y, z, w, h, plane, kOldOak);
+                            StaticPlacement& p = out_.placements.back();
+                            const float sz = static_cast<float>(h) / std::max(0.01F, deck.maxZ - deck.minZ);
+                            p.instance.pitch = kPi;
+                            p.instance.position.z += (deck.minZ + deck.maxZ) * sz;
+                            std::swap(p.lightX, p.endAX);
+                            std::swap(p.lightY, p.endAY);
+                            std::swap(p.lightX2, p.endBX);
+                            std::swap(p.lightY2, p.endBY);
+                            p.lightZ = z - 1;
+                            p.facing = render::kUndersideLift;
+                        });
+        // The joists: one every other row, wall to wall, the same beam the
+        // cellars upstairs are carried on, a shade darker.
+        const PieceSpec* joist = catalogue_.piece(PieceRole::Joist);
+        if (joist == nullptr) {
+            return;
+        }
+        for (std::int32_t y = 1; y < tiles_.sizeY(); y += 2) {
+            std::int32_t x = 0;
+            while (x < tiles_.sizeX()) {
+                // A run of roofed level-2 cells on both sides of the line.
+                if (!(same(x, y) && same(x, y - 1))) {
+                    ++x;
+                    continue;
+                }
+                std::int32_t end = x;
+                while (end + 1 < tiles_.sizeX() && same(end + 1, y) && same(end + 1, y - 1)) {
+                    ++end;
+                }
+                FaceRun r;
+                r.z = z;
+                r.side = kNorth;
+                setBase(r, static_cast<float>(y));
+                r.firstX = x;
+                r.firstY = y;
+                r.lastX = end;
+                r.lastY = y;
+                FaceLight light;
+                light.gradient = true;
+                light.firstX = light.beforeX = x;
+                light.lastX = light.afterX = end;
+                light.firstY = light.beforeY = light.lastY = light.afterY = y;
+                beamAlong(r, static_cast<float>(x), static_cast<float>(end + 1), plane - kJoistHalfHeight, 0.0F,
+                          Rgba8{176, 158, 140, 255}, light, z - 1);
+                out_.placements.back().facing = render::kUndersideLift;
+                x = end + 1;
+            }
+        }
+    }
+
+    /// P15+ DRESS: THE ASHLAR. Level 2's walls were the concrete cell's
+    /// atlas face -- a dotted grid that read as a placeholder. They are the
+    /// stone the draft says they are, "ashlar older than the port": the
+    /// ruin-wall piece fitted to every wall face that looks into a room,
+    /// a run at a time, cut into modules about a man's reach wide so the
+    /// blocks stay blocks. Each module stands a few centimetres proud of
+    /// the cell's face (the face stays behind it, unseen), runs into the
+    /// vault's boards, and at an outside corner laps past the edge so the
+    /// two faces close. Turned end for end by the cell's hash so the eye
+    /// never meets the same course twice in a row.
+    void dungeonAshlar() {
+        const PieceSpec* ashlar = catalogue_.itemPiece("dress:outfall_ashlar");
+        if (ashlar == nullptr) {
+            return;
+        }
+        constexpr std::int32_t z = kOutfallLevel2Band;
+        const float floorY = render::bandSurface(z);
+        const float top = render::bandSurface(z + 1) - render::kFloorSlab;
+        const float meshW = std::max(0.01F, ashlar->maxX - ashlar->minX);
+        const float meshH = std::max(0.01F, ashlar->height);
+        const float meshT = std::max(0.01F, ashlar->thickness);
+        constexpr float kProud = 0.04F;
+        constexpr float kThick = 0.16F;
+        constexpr float kOuterLap = 0.05F;
+        constexpr float kModule = 2.3F;
+        constexpr float kJointStep = 0.03F;
+        constexpr float kJointLap = 0.02F;
+        const auto ours = [&](std::int32_t x, std::int32_t y) {
+            return tiles_.inBounds(x, y, z) && isWall(tiles_, x, y, z) && !outfallDressedCell(tiles_, x, y, z) &&
+                   !outfallGlowstoneCell(tiles_, x, y, z);
+        };
+        const auto open = [&](std::int32_t x, std::int32_t y) {
+            return tiles_.inBounds(x, y, z) && (isOpenish(tiles_, x, y, z) || outfallDressedCell(tiles_, x, y, z));
+        };
+        for (int side = 0; side < 4; ++side) {
+            const bool alongX = side == kNorth || side == kSouth;
+            const std::int32_t dx = kSideDx[side];
+            const std::int32_t dy = kSideDy[side];
+            const std::int32_t fixedCount = alongX ? tiles_.sizeY() : tiles_.sizeX();
+            const std::int32_t alongCount = alongX ? tiles_.sizeX() : tiles_.sizeY();
+            for (std::int32_t f = 0; f < fixedCount; ++f) {
+                const auto cellX = [&](std::int32_t a) { return alongX ? a : f; };
+                const auto cellY = [&](std::int32_t a) { return alongX ? f : a; };
+                const auto exposed = [&](std::int32_t a) {
+                    return ours(cellX(a), cellY(a)) && open(cellX(a) + dx, cellY(a) + dy);
+                };
+                std::int32_t a = 0;
+                while (a < alongCount) {
+                    if (!exposed(a)) {
+                        ++a;
+                        continue;
+                    }
+                    std::int32_t b = a;
+                    while (b + 1 < alongCount && exposed(b + 1)) {
+                        ++b;
+                    }
+                    // An outside corner: the face's own line runs on past
+                    // the run into the open.
+                    const float lapA = open(cellX(a - 1), cellY(a - 1)) ? kOuterLap : 0.0F;
+                    const float lapB = open(cellX(b + 1), cellY(b + 1)) ? kOuterLap : 0.0F;
+                    const float from = static_cast<float>(a) - lapA;
+                    const float length = static_cast<float>(b - a + 1) + lapA + lapB;
+                    const std::int32_t modules = std::max<std::int32_t>(1, static_cast<std::int32_t>(std::lround(length / kModule)));
+                    const float width = length / static_cast<float>(modules);
+                    // The face's plane, and the piece's middle a little into
+                    // the room from it (half its depth, less how proud).
+                    const float plane = static_cast<float>(f) + ((alongX ? dy : dx) > 0 ? 1.0F : 0.0F);
+                    const float middle = plane + static_cast<float>(alongX ? dy : dx) * (kProud - 0.5F * kThick);
+                    const float facing = static_cast<float>(alongX ? dy : dx);
+                    for (std::int32_t m = 0; m < modules; ++m) {
+                        // Every other block stands 3 cm prouder and laps its
+                        // neighbours by 2 cm at an inside joint, so a joint
+                        // is a step in the stone and never a hairline of the
+                        // atlas through it.
+                        const bool proud = (m & 1) != 0;
+                        const float lapL = proud && m > 0 ? kJointLap : 0.0F;
+                        const float lapR = proud && m + 1 < modules ? kJointLap : 0.0F;
+                        const float centre = from + (static_cast<float>(m) + 0.5F) * width + 0.5F * (lapR - lapL);
+                        const float span = width + lapL + lapR;
+                        const float depth = middle + (proud ? facing * kJointStep : 0.0F);
+                        const std::int32_t c0 = std::clamp(static_cast<std::int32_t>(std::floor(centre - 0.5F * width + 0.01F)), a, b);
+                        const std::int32_t c1 = std::clamp(static_cast<std::int32_t>(std::floor(centre + 0.5F * width - 0.01F)), a, b);
+                        const std::uint32_t hash = cellHash(cellX(c0), cellY(c0), z + side * 7, kSaltCobble);
+                        const float yaw = (alongX ? 0.0F : kHalfPi) + ((hash & 1U) != 0U ? kPi : 0.0F);
+                        const auto shade = static_cast<std::uint8_t>(232U + ((hash >> 4) % 24U));
+                        const Vec3 at = alongX ? Vec3{centre, floorY, depth} : Vec3{depth, floorY, centre};
+                        pointPiece(PieceRole::Item, *ashlar, at, yaw, cellX(c0) + dx, cellY(c0) + dy, z,
+                                   Rgba8{shade, shade, shade, 255},
+                                   Vec3{span / meshW, (top - floorY + 0.03F) / meshH, kThick / meshT});
+                        StaticPlacement& p = out_.placements.back();
+                        p.lightX2 = p.endBX = cellX(c1) + dx;
+                        p.lightY2 = p.endBY = cellY(c1) + dy;
+                        p.radius = width;
+                    }
+                    a = b + 1;
+                }
+            }
+        }
+    }
+
+    /// P15+ DRESS: THE CRYPT'S FLOOR. The Old Stone and the Hanging Hall
+    /// stand on the concrete cell's atlas floor, the same dotted grid as the
+    /// walls. They are laid with square stone flags now, in blocks of two
+    /// and three, each turned by its own hash, kept low so a boot stands on
+    /// them and not in them; a one-wide leftover takes the same flags at a
+    /// third so the joints still run.
+    void dungeonFlags() {
+        const PieceSpec* flags = catalogue_.itemPiece("dress:outfall_flags");
+        if (flags == nullptr) {
+            return;
+        }
+        constexpr std::int32_t z = kOutfallLevel2Band;
+        const int reman = outfallMaterialId("reman_concrete");
+        if (reman < 0) {
+            return;
+        }
+        const auto same = [&](std::int32_t x, std::int32_t y) {
+            return floorCell(x, y, z) && tiles_.material(x, y, z) == static_cast<std::uint16_t>(reman);
+        };
+        resetCover();
+        for (const std::int32_t minSide : {2, 1}) {
+            mergeRectangles(z, minSide, minSide == 1 ? 1 : 3, same,
                             [&](std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
-                                blockPiece(PieceRole::FloorFlag, vault, x, y, z, w, h, plane, kVaultStone);
-                                StaticPlacement& p = out_.placements.back();
-                                const float sz = static_cast<float>(h) / std::max(0.01F, vault.maxZ - vault.minZ);
-                                p.instance.pitch = kPi;
-                                p.instance.position.z += (vault.minZ + vault.maxZ) * sz;
-                                std::swap(p.lightX, p.endAX);
-                                std::swap(p.lightY, p.endAY);
-                                std::swap(p.lightX2, p.endBX);
-                                std::swap(p.lightY2, p.endBY);
-                                p.lightZ = z - 1;
-                                p.facing = render::kUndersideLift;
-                                const StaticPlacement stones = p;
-                                // Behind the stones, the dark of the vault's
-                                // fill: no board of the floor above shows
-                                // between them.
-                                if (backing != nullptr) {
-                                    pointPiece(PieceRole::WallPlaster, *backing,
-                                               Vec3{static_cast<float>(x) - kLap, plane - 0.004F - backing->lift,
-                                                    static_cast<float>(y) - kLap},
-                                               0.0F, x, y, z - 1, kVaultFill,
-                                               Vec3{(static_cast<float>(w) + 2.0F * kLap) /
-                                                        (backing->width * backing->scale),
-                                                    (static_cast<float>(h) + 2.0F * kLap) /
-                                                        (backing->height * backing->scale),
-                                                    -1.0F});
-                                    StaticPlacement& back = out_.placements.back();
-                                    back.instance.pitch = kHalfPi;
-                                    back.lightX = stones.lightX;
-                                    back.lightY = stones.lightY;
-                                    back.lightX2 = stones.lightX2;
-                                    back.lightY2 = stones.lightY2;
-                                    back.endAX = stones.endAX;
-                                    back.endAY = stones.endAY;
-                                    back.endBX = stones.endBX;
-                                    back.endBY = stones.endBY;
-                                    back.facing = render::kUndersideLift;
-                                }
+                                const std::uint32_t hash = cellHash(x, y, z, kSaltCobble);
+                                const int turns = w == h ? static_cast<int>((hash >> 8) & 3U) : 0;
+                                const auto shade = static_cast<std::uint8_t>(226U + ((hash >> 3) % 30U));
+                                blockPiece(PieceRole::Item, *flags, x, y, z, w, h, render::bandSurface(z),
+                                           Rgba8{shade, shade, shade, 255}, turns);
+                                // Laid low: a boot on them, not in them.
+                                out_.placements.back().instance.scale.y *= 0.3F;
                             });
         }
+        resetCover();
     }
 
     /// PHASE 15 R3-STAGE: the sawn grate in the quay (docks 203..204, 57;
@@ -3510,11 +3680,15 @@ private:
             barY(bx, kY0, kY1, 0.07F, 0.42F, kIron);
         }
         // The sawn pair, set back: lying on the quay by the kerb, cut ends
-        // red with the paste.
-        barX(204.2F, 205.1F, 58.32F, 0.02F, 0.42F, kIron);
-        barX(204.3F, 205.2F, 58.5F, 0.02F, 0.42F, kIron);
-        barX(204.2F, 204.3F, 58.32F, 0.03F, 0.46F, kRust);
-        barX(204.3F, 204.4F, 58.5F, 0.03F, 0.46F, kRust);
+        // red with the paste. P15+ DRESS: ON the setts (their crowns stand
+        // 0.074 over the floor), not under them -- laid at 0.02 the stones
+        // came up through the iron and the paste read as the grate's frame
+        // poking out of the paving.
+        constexpr float kSettCrown = 0.078F;
+        barX(204.2F, 205.1F, 58.32F, kSettCrown, 0.42F, kIron);
+        barX(204.3F, 205.2F, 58.5F, kSettCrown, 0.42F, kIron);
+        barX(204.2F, 204.3F, 58.32F, kSettCrown + 0.01F, 0.46F, kRust);
+        barX(204.3F, 204.4F, 58.5F, kSettCrown + 0.01F, 0.46F, kRust);
     }
 
     /// PHASE 15 (F3): the Outfall dressed by hand, one prop for every clue
@@ -3545,6 +3719,10 @@ private:
         const PieceSpec* plank = catalogue_.itemPiece("letter");
         constexpr std::int32_t kL1 = kOutfallLevel1Band;
         constexpr std::int32_t kL2 = kOutfallLevel2Band;
+        // P15+ DRESS: the crypt's own stone first -- the ashlar faces and the
+        // flags -- so everything below stands in front of it.
+        dungeonAshlar();
+        dungeonFlags();
         const auto cellOf = [](float v) { return static_cast<std::int32_t>(std::floor(v)); };
         // A piece at the tile point (x, y), `dy` over the band's floor.
         const auto put = [&](PieceRole role, const PieceSpec* spec, float x, float y, std::int32_t band,
@@ -3810,9 +3988,9 @@ private:
         put(PieceRole::PropBarrel, barrel, 55.0F, 52.9F, kL2, 0.0F, Vec3{1.0F, 0.34F, 1.0F}, Rgba8{150, 140, 128, 255});
         put(PieceRole::Bottle, bottle, 55.7F, 52.7F, kL2, 0.0F, Vec3{1.6F, 1.6F, 1.6F});
         if (shelf != nullptr) {
-            put(PieceRole::Shelf, shelf, 59.0F, 52.02F, kL2, 0.0F, Vec3{1.0F, 1.0F, 1.0F}, Rgba8{}, 1.25F);
+            put(PieceRole::Shelf, shelf, 59.0F, 52.07F, kL2, 0.0F, Vec3{1.0F, 1.0F, 1.0F}, Rgba8{}, 1.25F);
             for (const float bx : {58.65F, 58.95F, 59.4F}) {
-                put(PieceRole::Bottle, bottle, bx, 52.22F, kL2, 0.0F, Vec3{1.0F, 1.0F, 1.0F}, Rgba8{},
+                put(PieceRole::Bottle, bottle, bx, 52.27F, kL2, 0.0F, Vec3{1.0F, 1.0F, 1.0F}, Rgba8{},
                     1.25F + 0.03F);
             }
         }
@@ -3824,12 +4002,12 @@ private:
         // colour, with its ragged shoulders black against that.
         constexpr Rgba8 kOutfallGlimmer{46, 60, 70, 255};
         if (plaster != nullptr) {
-            quad(62.5F, 66.97F, kL2, 0.9F, 0.3F, 1.8F, kPi, kOutfallGlimmer);
+            quad(62.5F, 66.93F, kL2, 0.9F, 0.3F, 1.8F, kPi, kOutfallGlimmer);
             out_.placements.back().selfLit = true;
             out_.placements.back().mode = kDrawPlain;
         }
-        quad(62.44F, 66.94F, kL2, 1.62F, 0.2F, 0.6F, kPi, Rgba8{8, 7, 7, 255}, 0.12F);
-        quad(62.58F, 66.94F, kL2, 0.22F, 0.38F, 0.42F, kPi, Rgba8{8, 7, 7, 255}, -0.2F);
+        quad(62.44F, 66.90F, kL2, 1.62F, 0.2F, 0.6F, kPi, Rgba8{8, 7, 7, 255}, 0.12F);
+        quad(62.58F, 66.90F, kL2, 0.22F, 0.38F, 0.42F, kPi, Rgba8{8, 7, 7, 255}, -0.2F);
         put(PieceRole::RoofTile, rubble, 62.1F, 66.55F, kL2, 0.4F, Vec3{0.8F, 0.8F, 0.8F});
         put(PieceRole::RoofTile, rubble, 63.0F, 66.65F, kL2, 2.1F, Vec3{0.7F, 0.7F, 0.7F});
 
@@ -4016,8 +4194,18 @@ private:
         const auto onShelf = [&](PieceRole role, const PieceSpec& spec, float along) {
             const Vec3 p{at.x + kTangentX[face] * along + kNormalX[face] * depth, at.y,
                          at.z + kTangentZ[face] * along + kNormalZ[face] * depth};
+            // P15+ DRESS: no two bottles off one mould -- the Gull's back
+            // wall was four orange bottles in a row. Each takes its own
+            // glass and its own height off the cell's hash.
+            static constexpr Rgba8 kGlass[4] = {
+                {255, 255, 255, 255}, {150, 196, 140, 255}, {196, 160, 128, 255}, {132, 144, 178, 255}};
+            static constexpr float kTall[4] = {1.0F, 0.82F, 1.14F, 0.9F};
+            const std::uint32_t pickGlass = (h >> (20U + 3U * static_cast<std::uint32_t>(slot))) & 3U;
+            const std::uint32_t pickTall = (h >> (21U + 3U * static_cast<std::uint32_t>(slot))) & 3U;
+            const bool glass = role == PieceRole::Bottle;
             pointPiece(role, spec, p, yawOf(face) + static_cast<float>((h >> (16 + slot)) & 3U) * kHalfPi, x,
-                       y, z);
+                       y, z, glass ? kGlass[(pickGlass + static_cast<std::uint32_t>(slot)) & 3U] : Rgba8{},
+                       glass ? Vec3{1.0F, kTall[pickTall], 1.0F} : Vec3{1.0F, 1.0F, 1.0F});
             ++slot;
         };
         if (bottle != nullptr) {
@@ -4745,7 +4933,7 @@ std::filesystem::path staticCataloguePath(const std::filesystem::path& contentDi
 // ---------------------------------------------------------------------------
 
 StaticCatalogue StaticCatalogue::fromJson(std::string_view json, std::string_view extraItemsJson,
-                                          std::string_view gearItemsJson) {
+                                          std::string_view gearItemsJson, std::string_view dressingJson) {
     StaticCatalogue out;
     const nlohmann::json parsed = nlohmann::json::parse(json, nullptr, false);
     if (parsed.is_discarded() || !parsed.is_object()) {
@@ -4893,6 +5081,24 @@ StaticCatalogue StaticCatalogue::fromJson(std::string_view json, std::string_vie
                         spec.glassV1 = uv[3].get<float>();
                     }
                 }
+                // P15+ DRESS: and the trim, the items table's own: what the
+                // adapter drops at load (the rowboat's brass oarlocks, which
+                // ride a hand over the gunwale in the export).
+                if (row.contains("trimBand") && row["trimBand"].is_array() &&
+                    row["trimBand"].size() == 2 && row.contains("trimUv") &&
+                    row["trimUv"].is_array() && row["trimUv"].size() == 4) {
+                    const nlohmann::json& band = row["trimBand"];
+                    const nlohmann::json& uv = row["trimUv"];
+                    if (band[0].is_number() && band[1].is_number() && uv[0].is_number() &&
+                        uv[1].is_number() && uv[2].is_number() && uv[3].is_number()) {
+                        spec.trimBandLo = band[0].get<float>();
+                        spec.trimBandHi = band[1].get<float>();
+                        spec.trimU0 = uv[0].get<float>();
+                        spec.trimU1 = uv[1].get<float>();
+                        spec.trimV0 = uv[2].get<float>();
+                        spec.trimV1 = uv[3].get<float>();
+                    }
+                }
                 spec.core = floatOf(row, "core", 0.0F);
                 spec.square = row.value("square", false);
                 out.pieces_.push_back(std::move(spec));
@@ -4935,6 +5141,21 @@ StaticCatalogue StaticCatalogue::fromJson(std::string_view json, std::string_vie
             spec.pitch = floatOf(row, "pitchDegrees", 0.0F) * (kPi / 180.0F);
             spec.scale = floatOf(row, "scale", 1.0F);
             spec.maxDistance = floatOf(row, "maxDistance", 32.0F);
+            // P15+ DRESS: a dressing row that is laid as a block (a floor's
+            // flags, a ceiling's boards) or fitted to a wall face names its
+            // footprint and its module the same way a placed piece does.
+            if (row.contains("extent") && row["extent"].is_array() && row["extent"].size() >= 4) {
+                const nlohmann::json& e = row["extent"];
+                spec.minX = e[0].is_number() ? e[0].get<float>() : 0.0F;
+                spec.minZ = e[1].is_number() ? e[1].get<float>() : 0.0F;
+                spec.maxX = e[2].is_number() ? e[2].get<float>() : 2.5F;
+                spec.maxZ = e[3].is_number() ? e[3].get<float>() : 2.5F;
+            }
+            spec.minBlock = intOf(row, "minBlock", 1);
+            spec.maxBlock = intOf(row, "maxBlock", 3);
+            spec.width = floatOf(row, "width", 2.5F);
+            spec.height = floatOf(row, "height", 0.0F);
+            spec.thickness = floatOf(row, "thickness", 0.225F);
             // The glass cut, the same as a placed piece's: a self-lit item
             // sharing a lamp's file names its glass too.
             if (row.contains("glassBand") && row["glassBand"].is_array() &&
@@ -4986,39 +5207,60 @@ StaticCatalogue StaticCatalogue::fromJson(std::string_view json, std::string_vie
     }
     // PHASE 9: the gear rows (docks-pieces-gear.json), after both tables
     // before them, so neither table's variants move.
-    if (const nlohmann::json gear = nlohmann::json::parse(gearItemsJson, nullptr, false);
-        gear.is_object() && gear.contains("items") && gear["items"].is_object()) {
-        addItems(gear["items"]);
-        // PHASE 9 ROUND 3: THE PITCH'S DRESSING. Its pieces are Item rows
-        // too (the same shape, pitch, lift, scale and tint), appended after
-        // every gear row so no item's variant moves, under "dress:<name>"
-        // so no registry id can ever name one; then the points they stand
-        // on, kept for placeStaticPieces.
-        if (gear.contains("dressingPieces") && gear["dressingPieces"].is_object()) {
+    // PHASE 9 ROUND 3: THE PITCH'S DRESSING. Its pieces are Item rows too
+    // (the same shape, pitch, lift, scale and tint), appended after every
+    // gear row so no item's variant moves, under "dress:<name>" so no
+    // registry id can ever name one; then the points they stand on, kept
+    // for placeStaticPieces. P15+ DRESS: the world's own dressing document
+    // (docks-pieces-dressing.json) rides the same way, after the gear's.
+    const auto addDressing = [&](const nlohmann::json& doc) {
+        if (doc.contains("dressingPieces") && doc["dressingPieces"].is_object()) {
             nlohmann::json named = nlohmann::json::object();
-            for (const auto& [name, row] : gear["dressingPieces"].items()) {
+            for (const auto& [name, row] : doc["dressingPieces"].items()) {
                 named["dress:" + name] = row;
             }
             addItems(named);
         }
-        if (gear.contains("dressing") && gear["dressing"].is_array()) {
-            for (const nlohmann::json& row : gear["dressing"]) {
-                if (!row.is_object() || !row.contains("piece") || !row["piece"].is_string()) {
-                    continue;
-                }
-                DressingPlacement place;
-                place.piece = "dress:" + row["piece"].get<std::string>();
-                if (out.itemPiece(place.piece) == nullptr) {
-                    out.warnings_.push_back("dressing names no piece: " + place.piece);
-                    continue;
-                }
-                place.x = floatOf(row, "x", 0.0F);
-                place.y = floatOf(row, "y", 0.0F);
-                place.band = intOf(row, "band", 0);
-                place.yaw = floatOf(row, "yawDegrees", 0.0F) * (kPi / 180.0F);
-                out.dressing_.push_back(std::move(place));
-            }
+        if (!doc.contains("dressing") || !doc["dressing"].is_array()) {
+            return;
         }
+        for (const nlohmann::json& row : doc["dressing"]) {
+            if (!row.is_object() || !row.contains("piece") || !row["piece"].is_string()) {
+                continue;
+            }
+            DressingPlacement place;
+            place.piece = "dress:" + row["piece"].get<std::string>();
+            if (out.itemPiece(place.piece) == nullptr) {
+                out.warnings_.push_back("dressing names no piece: " + place.piece);
+                continue;
+            }
+            place.x = floatOf(row, "x", 0.0F);
+            place.y = floatOf(row, "y", 0.0F);
+            place.band = intOf(row, "band", 0);
+            place.yaw = floatOf(row, "yawDegrees", 0.0F) * (kPi / 180.0F);
+            place.world = row.value("world", std::string());
+            place.lift = floatOf(row, "lift", 0.0F);
+            if (row.contains("scale") && row["scale"].is_array() && row["scale"].size() == 3) {
+                const nlohmann::json& s = row["scale"];
+                const auto at = [&s](std::size_t i) { return s[i].is_number() ? s[i].get<float>() : 1.0F; };
+                place.scale = Vec3{at(0), at(1), at(2)};
+            } else {
+                const float s = floatOf(row, "scale", 1.0F);
+                place.scale = Vec3{s, s, s};
+            }
+            place.pitch = floatOf(row, "pitchDegrees", 0.0F) * (kPi / 180.0F);
+            place.roll = floatOf(row, "rollDegrees", 0.0F) * (kPi / 180.0F);
+            place.tint = tintFromJson(row.contains("tint") ? row["tint"] : nlohmann::json(), Rgba8{});
+            out.dressing_.push_back(std::move(place));
+        }
+    };
+    if (const nlohmann::json gear = nlohmann::json::parse(gearItemsJson, nullptr, false);
+        gear.is_object() && gear.contains("items") && gear["items"].is_object()) {
+        addItems(gear["items"]);
+        addDressing(gear);
+    }
+    if (const nlohmann::json dress = nlohmann::json::parse(dressingJson, nullptr, false); dress.is_object()) {
+        addDressing(dress);
     }
 
     if (parsed.contains("materials") && parsed["materials"].is_object()) {
@@ -5094,7 +5336,15 @@ StaticCatalogue StaticCatalogue::load(const std::filesystem::path& file) {
         gearText << gearFile.rdbuf();
         gear = gearText.str();
     }
-    return fromJson(text.str(), extra, gear);
+    // P15+ DRESS: the world's set dressing, after the gear's rows.
+    std::string dressing;
+    std::ifstream dressingFile(file.parent_path() / "docks-pieces-dressing.json", std::ios::binary);
+    if (dressingFile) {
+        std::ostringstream dressingText;
+        dressingText << dressingFile.rdbuf();
+        dressing = dressingText.str();
+    }
+    return fromJson(text.str(), extra, gear, dressing);
 }
 
 const PieceSpec* StaticCatalogue::piece(PieceRole role, std::uint8_t variant) const noexcept {

@@ -485,6 +485,12 @@ ActorDress actorCrowdDress(std::string_view rigFile, std::int32_t actorId) noexc
         dress.hair = pick(kHairPool, d >> 8U);
         dress.skin = pick(kSkinPool, d >> 12U);
         dress.girth = pick(kGirthPool, d >> 16U);
+        // White hair over linen or white is a ghost under a taproom lamp
+        // (Sella at the Gull's bar, against the plaster): the old woman
+        // keeps her hair and puts on the brown.
+        if (dress.hair == 7U && (dress.under == 1U || dress.under == 7U || dress.under == 0U)) {
+            dress.under = 6U;
+        }
     } else if (rigFile == "townsman.glb") {
         static constexpr std::uint8_t kCoatPool[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 4, 6};
         static constexpr std::uint8_t kUnderPool[] = {0, 1, 2, 5, 7, 3};
