@@ -414,6 +414,26 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-11 11:20 local: **Round 5 auditor: 6/10 (bar 9), on 7e2831a7. Docs pass (audit2-docs) lands.**
+  - Held at 6 by three things: 60 fps unmet on the merged tree (at e460f086, worst of 3, 5 of 11 perf-check scenes under), a clipped 720p subtitle row, and docs that trailed the code.
+  - Done properly: the Session-level container, barter and theft tests; the dial on the dungeon tells, proved at -100, 0 and +100.
+  - Baselines unmoved, each run A == run B (tavern `0x8C76EB3C5DA2BEB8`, population `0x499B2D62A49840B5`, save-load H1 `0xD440A8C8FAE7E98E`).
+  - This pass: PLAY.md rewritten against the code, BASELINE-WORLD-HASH has a Phase 15+ section and DUNG v5, this Log caught up, the feel lane's questions are in here and `LANE-NOTES.md` is gone. Frame rate is being re-measured worst-of-3; PLAY.md 7b has a `PERF-TABLE-PENDING` marker for the numbers.
+- 2026-12-11 09:51 local: **Merged lane/p15p-feel (7e2831a7): the duel for a human.**
+  - The duel centres on him at the first frame, teaches itself once (GUARD, then NOW -- SWING), and has an answer: his blow turns on your guard, he stands open, your blow lands three times over (twice at the top of the dial). DUNG v5 (the open window).
+  - Rats at your feet get a telegraph (amber edge, a squeak) and the keyboard can pitch (PgUp, PgDn).
+  - Open and shut hours on counters, doors and the map ("OPEN TILL SIX BELL"); Petra, Jorun and Joss have their own barks.
+  - Hard's tell has its own curve: 19 steps at +50, 15 at +100. A4's 26 steps let the 250 ms hand win 10 in 10 at Hard. At 19 steps ten screen-driver tries won 4 (no SHA kept for them).
+  - `test_dial_fight`'s fair-duel pin re-pinned, because the duel changed. Its questions are under "Lane feel" below.
+- 2026-12-11 09:31 local: **Content check: asmodeus is a forbidden in-world word** (61830831). The hidden eighth is Asmodeus and nobody in the ward knows the name; it joins seventh, y'marr, zradist and bledhreft in the prose check. The lore it cites is on main, not in this tree yet.
+- 2026-12-11 09:15 local: **Merged phase/15-full-loop (main's README) into wave 4** (58a1cdf6).
+- 2026-12-11 08:50 local: **Merged lane/p15p-perf2 (e460f086):** a per-frame `cpu` column in the perf log, shadow cells kept while the view moves (the walk's first-five-seconds cost), and the forecast waiting on its in-flight tick. The auditor's smoke at this commit still had the walk at 25.8 min, so "the walk is fixed" didn't hold.
+- 2026-12-11 08:50 local: **Merged lane/p15p-layout (bbdd0b10):** one ledger row and one place-label system, the band per room, TEXT SIZE LARGE, the quick ring fading street labels, a cheap options page, local save times, VIDEO options (window size, brightness, subtitles). Its LANE-NOTES are folded in under "Lane layout".
+- 2026-12-11 08:33 local: **Merged lane/p15p-climax (f78b62a0):** named heads, the ease stance, the flooding flare, Gabri's reach, the lantern in hand, the eye off walls, the creation bust. Its notes are under "Lane climax".
+- 2026-12-11 08:21 local: **Docs: the handoff points at audit1's and dress's open items** (0f1d2b90).
+- 2026-12-11 08:21 local: **Merged lane/p15p-dress (195e935d):** dungeon kit, roofs, the Gull, grate and piers, dusk (`lit-dusk.png` re-blessed on purpose), half-size setts. Its open items are under "Lane dress".
+- 2026-12-11 08:21 local: **Merged lane/p15p-audit1 (837c80c8):** containers take things back (bodies only; the optional STSH section), the dial on the dungeon tells, the forecast's hit count, CREDITS on the title, the Outfall's floors read UPPER/LOWER, an honest perf-check (journal, barter, walk and a fight with blows, worst of three).
+
 - 2026-12-10 23:35 local: **60 FPS MINIMUM (owner): "don't forget 60fps minimum."** It's a
   hard bar for every merge: 1920x1080, the street with the crowd, the taproom and the
   dungeon. Measured min/avg goes in every lane report and in the PR body.
@@ -523,7 +543,8 @@ group, so the lanes don't collide.
 ## Questions for the owner
 
 Every open call from the lanes, grouped by lane. Merge wave 1 (2026-12-11) folded each lane's
-`LANE-NOTES.md` in here; nothing below has been changed while it waits for a ruling.
+`LANE-NOTES.md` in here; nothing below has been changed while it waits for a ruling. Wave 4's
+feel lane's notes are in here too ("Lane feel"); the root `LANE-NOTES.md` is gone.
 
 ### R3 audit (2026-12-11)
 
@@ -628,7 +649,7 @@ FIRST`).
    slower than walking on a ward this size. Intended (hurt or laden), or shorter hours?
 4. **Learning stops:** standing at a stage makes every stop of that kind "heard of"; leads still
    do too. OK?
-5. **Underground level names:** LEVEL ONE / LEVEL TWO. A canon name for the outfall's runs?
+5. **Underground floor names:** the map's FLOOR row reads UPPER / LOWER (the game has no levels). A canon name for the outfall's runs?
 6. **Walk-time TRAVEL** is unbound (T/X are passage); its code stays for its tests. Delete it in a
    follow-up?
 
@@ -801,10 +822,16 @@ FIRST`).
 ### Lane audit1 -- the round-4 auditor's fixes
 No LANE-NOTES this time; the lane's own write-up is `docs/frames/phase15plus/audit1/README.md`.
 1. **The perf gate fails now, and it's right to.** `scripts\perf-check.ps1` runs pages, a moving
-   camera and a real fight, worst of three. Taproom, barter and walk-19 come in UNDER 60 min.
-   Barter's the first to fix (a 12.6 ms tick as Brann's page opens, then 4-5 ms of page HUD).
-2. Containers go both ways now (the STSH section, optional, SESS stays 1); the tells ride the
-   difficulty dial; CREDITS is on the title; the Outfall's floors read UPPER/LOWER.
+   camera and a real fight, worst of three. At audit1's merge, taproom, barter and walk-19 came in
+   UNDER 60 min. Barter's the first to fix (a 12.6 ms tick as Brann's page opens, then 4-5 ms of page
+   HUD). Update: after perf2 the round-5 auditor still had 5 of 11 scenes under; the merged tree is
+   being re-measured, and PLAY.md 7b gets the numbers.
+2. **Bodies take things back; strongboxes don't.** The STSH section is optional and SESS stays 1. A
+   body keeps what you put on it and you can take it again. A lodger's strongbox gives up everything
+   at once and refuses with NOTHING GOES IN. **Should strongboxes take things too?** It reads fine
+   as a rule (a box you've emptied is shut), but a player who wants to stash loot in a lodging box
+   has no way to. Say which.
+3. The tells ride the difficulty dial; CREDITS is on the title; the Outfall's floors read UPPER/LOWER.
 
 ### Lane dress -- round two
 No LANE-NOTES; see `docs/frames/phase15plus/dress/README.md` ("What's still open").
@@ -863,6 +890,69 @@ The round-4 director's text-and-label pass plus the player's list. Picks you can
    fades the street's names, and the held options page is 0.7 ms of HUD (was 3.4-3.8).
 10. Gabri's prompt at the bars is the reticle's (climax's `GabriBeat` target); the place labels
     are layout's signs. One source each, nothing drawn twice.
+
+### Lane feel -- the duel for a human
+
+The duel-for-a-human pass off the round-4 player critic. Things decided without a ruling, so you can
+overrule them:
+
+1. **The duel teaches itself once.** The first tell of the first Thin Fellow fight: the plate says
+   GUARD and he holds his swing (three seconds at most) till your guard's up. His blade turns on
+   yours, the ring goes gold, the plate says NOW -- SWING and he holds again till you do. Land it
+   and it says GUARD, THEN ANSWER and never comes back. The wording is a pick (`session_duel.cpp`,
+   `session_combat.cpp`). The lesson isn't saved, so it replays after a load.
+2. **The answer is three times a jab at Fair and under, falling to twice at the top of the dial.**
+   Mashing at a guard that's up goes on his blade for half and never opens him. Numbers are
+   `kAnswerDamageQ8` / `kAnswerDamageAtBrutalQ8` in `dungeon.hpp`, tuned off the 250 ms bot table
+   (`test_duel_feel.cpp`, skipped by default -- `--no-skip` to see it).
+3. **A hard NPC swing still breaks your guard and gives no opening.** That's the old rule (40 of 256
+   swings) and it stays: it's what makes Hard hard. If you want every caught blade to open him, it's
+   one line in `noteGuardCatch`.
+4. **The aim assist only pulls when your hands are off the head.** Any mouse motion or arrow owns
+   the view outright. 40 degree cone, a tenth of the error a step, capped. Only with a real window
+   (`duelFeel`), never in a demo. It sets yaw, so it is not "never hashed" (the comment at the top of
+   `session_duel.cpp` says it is).
+5. **Hard's tell has two curves now.** The dungeon's `foeTellSteps` on the hard side runs its own
+   (19 steps at +50, 15 at +100) because A4's 26 steps let the 250 ms hand win 10 in 10. The Gull's
+   NPC wind-up still follows A4's single curve. One dial, two hard curves: **do you want one?** The
+   +50 "4 in 10 won" is ten screen-driver tries with no SHA kept, and there is no gated Hard band
+   in the bot test.
+6. **The morning trader (first hour).** The schedule wasn't touched, and it isn't the problem: at
+   08:00 all seven counters are open with keepers at their posts. From the start tile (156,63), in
+   tiles: Harl's Yard 17, Fenner's Pawn 25, the Slop-Chest 31, Squall's Apothecary 42, the Ropewalk 88,
+   the Hardtack Oven 89, Brann's Chandlery 97. Jorun isn't a keeper, so he never had a trade to
+   offer. What was missing was knowing where to go: now the counter's building and its keeper say
+   OPEN TILL SIX BELL (or SHUT TILL SEVEN BELL) on the reticle, the map's place page has a TRADE
+   row, the journal says it after WAS AT, and the first quiet moment in the street says "HARL'S YARD
+   IS OPEN -- E 17. THE COUNTERS KEEP SEVEN BELL TILL SIX." Is that enough, or should somebody walk
+   you there?
+7. **Shared barks across boots -- left as is, by your call.** The content fix instead: Petra
+   Barnacre, Jorun Yardarm and Joss Ashenpier (the three serfs standing by the start) have their own
+   cells in `voice_barks.json` -- `pass.who.<name>` five lines each, `farewell.who.<name>` two each --
+   and their own cell is tried first. The Kingsday row moved out of pass.serf into Petra's. The
+   family's `farewell.serf` is the sim side's, so it's untouched; the named goodbye swaps in on the
+   voice row only. The lines are picks in the ward's register: check them.
+8. A stage direction like "(a small shape, gone before you look)" no longer gets a colon after the
+   name.
+9. **"GUARD UP" stands down under the lesson plate** (`Session::blockLine`). The round-5 auditor
+   found the committed proof frame (`feel/02-teach-now-swing.png`) still shows it printed through the
+   plate's body line, and the row is an eased toggle, so it fades out over the plate rather than
+   going. Not fixed by this pass.
+
+### Lane audit2-docs -- for the owner
+
+1. **Is the Fair Parlour duel meant to be one exchange?** The pinned duel is now 1 guard, 1 answer
+   and about a second of ward clock (`test_dial_fight.cpp`: it was 3 swings, 1 guard, 11 hp and 2 s
+   before feel). Round 3's real-key duels ran about 14 s. The answer's triple damage plus the open
+   window did that. If the climax should take longer at Fair, the knobs are `kAnswerDamageQ8`,
+   `kAnswerOpenSteps` and `kThinFellowMaxHp`, all in `dungeon.hpp`.
+2. **Should strongboxes take things?** See Lane audit1, item 2.
+3. **Comments that disagree with the code**, found by the round-5 auditor and not touched by a docs
+   pass: `session_duel.cpp` lines 1-4 say "never hashed" (the open window is hashed and saved, and
+   the assist sets yaw); `test_dial_fight.cpp` near line 194 calls its Fair pin the pre-dial numbers
+   (it was re-pinned); `dungeon.hpp` lines 122-127 say the dungeon tell uses the Gull's curve (on Hard
+   it has its own); `dialogue_topics.cpp` near line 826 cites MAGIC-CANON 5.0, which is on main and
+   not in this tree.
 
 ### For the owner when he's back: one 60 fps check only he can run
 Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
