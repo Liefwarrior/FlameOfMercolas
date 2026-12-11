@@ -324,10 +324,17 @@ TEST_CASE("the pause menu's SAVE and LOAD: the lists, the two questions, the way
         CHECK(session.pauseRows()[0].find(place1) != std::string::npos);
     }
     REQUIRE(view.rowsRight.size() == 1U);
-    CHECK(view.rowsRight[0].find("1 JAN 12:00") != std::string::npos);
+    // LAYOUT PASS (P15+): the browser reads the player's wall clock, so the
+    // row and the detail are the same instant moved onto the local zone.
+    const std::uint64_t local = render::localClockSeconds(1767268800);
+    CHECK(view.rowsRight[0].find(render::realDateShort(local)) != std::string::npos);
     CHECK(view.pictureBox);
-    CHECK(std::find(view.detail.begin(), view.detail.end(), "SAVED 1 JAN 2026, 12:00.") !=
-          view.detail.end());
+    CHECK(std::find(view.detail.begin(), view.detail.end(),
+                    "SAVED " + render::realDateWords(local) + ".") != view.detail.end());
+    CHECK(render::localClockSeconds(0) == 0U);
+    // Never more than a day's worth of zone either way.
+    CHECK(local + 86400U > 1767268800U);
+    CHECK(local < 1767268800U + 86400U);
     CHECK(render::realDateWords(1767268800) == "1 JAN 2026, 12:00");
     CHECK(render::realDateWords(0) == "--");
     CHECK(render::realDateShort(1767268800) == "1 JAN 12:00");

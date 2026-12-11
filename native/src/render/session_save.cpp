@@ -973,7 +973,7 @@ std::vector<std::string> Session::slotListRight() const {
             }
             right += playTimeShort(info->facts->playSeconds) + "  ";
         }
-        right += realDateShort(info->header.realTimeSeconds);
+        right += realDateShort(localClockSeconds(info->header.realTimeSeconds));
         out.push_back(std::move(right));
     }
     return out;
@@ -1453,7 +1453,8 @@ FrontPageState Session::frontPageView() const {
             }
             view.detail.push_back(record);
         }
-        view.detail.push_back("SAVED " + realDateWords(info->header.realTimeSeconds) + ".");
+        view.detail.push_back(
+            "SAVED " + realDateWords(localClockSeconds(info->header.realTimeSeconds)) + ".");
         if (saving) {
             view.detail.push_back("SAVING HERE WRITES OVER IT.");
         }
