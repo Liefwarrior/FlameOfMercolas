@@ -4,12 +4,14 @@
 #include <algorithm>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "granadad/content/content_dir.hpp"
+#include "granadad/render/creation.hpp"
 #include "granadad/render/save_slots.hpp"
 #include "granadad/sim/angle.hpp"
 #include "granadad/sim/companions.hpp"
@@ -72,7 +74,8 @@ struct WalkCell {
 }  // namespace
 
 bool walkBodyTo(Session& session, std::int32_t goalX, std::int32_t goalY, std::int32_t goalBand,
-                std::int32_t reach, std::string* note, std::vector<WalkTile>* trace) {
+                std::int32_t reach, std::string* note, std::vector<WalkTile>* trace,
+                const std::function<void()>& everyStep) {
     const auto fail = [note](std::string why) {
         if (note != nullptr) {
             *note = std::move(why);
@@ -86,6 +89,9 @@ bool walkBodyTo(Session& session, std::int32_t goalX, std::int32_t goalY, std::i
             session.step(move);
             if (trace != nullptr) {
                 trace->push_back(WalkTile{body.tileX(), body.tileY(), body.band()});
+            }
+            if (everyStep) {
+                everyStep();
             }
         }
     };
@@ -235,13 +241,27 @@ bool walkBodyTo(Session& session, std::int32_t goalX, std::int32_t goalY, std::i
 }
 
 // --- PHASE 15 G3: the fight, played --------------------------------------------
+//
+// R3: PLAYED OFF WHAT A PLAYER SEES. The auditor's finding: the old duel read
+// the foe's private swing clock (DungeonFoe::swingIn) to raise the guard the
+// exact step it paid, and snapped the body's yaw onto him -- an oracle no
+// player has. Now the fight reads only what's on screen, a beat late:
+//   - the foe's TELL (OutfallDungeon::tellOf -- the pose actor_instances
+//     draws: guard up, drawn back for the blow, reeling, down), and where he
+//     stands, and the crosshair's own note (NOW -- HE'S OPEN);
+//   - seen kReactSteps late (a quarter of a second, a human's reaction);
+//   - and the body turns at a human rate (kTurnPerStep), through MoveInput's
+//     yawDelta the way the mouse turns it, never set.
+// Its own hit points and whether its own hand is free (the HUD and the
+// viewmodel) it reads as they are.
 
 namespace {
 
-/// He's this close to his swing: guard up and wait for it. A tap needs two
-/// steps to land and leaves the hand busy ~15 more (Session::step's
-/// combat-idle clause), so a swing is only started with more than this left.
-constexpr std::int32_t kGuardLead = 20;
+/// A quarter of a second at 60 steps a second: what the eyes and the hand
+/// take between the foe's pose changing and the key going down.
+constexpr int kReactSteps = 15;
+/// A full turn a second, the most the body is turned in one step.
+constexpr sim::Angle kTurnPerStep = sim::kTurnFull / 60;
 
 [[nodiscard]] std::int32_t tilesApart(std::int32_t ax, std::int32_t ay, std::int32_t bx,
                                       std::int32_t by) noexcept {
@@ -250,18 +270,52 @@ constexpr std::int32_t kGuardLead = 20;
     return dx > dy ? dx : dy;
 }
 
+void pushTrace(const Session& session, std::vector<WalkTile>* trace) {
+    if (trace != nullptr) {
+        trace->push_back(
+            WalkTile{session.body().tileX(), session.body().tileY(), session.body().band()});
+    }
+}
+
 void idle(Session& session, int steps, std::vector<WalkTile>* trace) {
     for (int i = 0; i < steps; ++i) {
         session.step(sim::MoveInput{});
-        if (trace != nullptr) {
-            trace->push_back(
-                WalkTile{session.body().tileX(), session.body().tileY(), session.body().band()});
+        pushTrace(session, trace);
+    }
+}
+
+/// Sets `move` to turn the body toward `want` by at most kTurnPerStep this
+/// step; returns how far off it'll still be after it.
+[[nodiscard]] std::int32_t turnToward(const Session& session, sim::Angle want,
+                                      sim::MoveInput& move) noexcept {
+    std::int32_t off = (want - session.body().yaw()) & (sim::kTurnFull - 1);
+    if (off >= sim::kTurnHalf) {
+        off -= sim::kTurnFull;
+    }
+    const std::int32_t turn = std::clamp(off, -kTurnPerStep, kTurnPerStep);
+    move.yawDelta = turn & (sim::kTurnFull - 1);
+    const std::int32_t left = off - turn;
+    return left < 0 ? -left : left;
+}
+
+/// Turns the body in place, at the human rate, until it looks along `want`.
+void turnTo(Session& session, sim::Angle want, std::vector<WalkTile>* trace) {
+    for (int i = 0; i < 64; ++i) {
+        sim::MoveInput move;
+        const std::int32_t left = turnToward(session, want, move);
+        if (move.yawDelta == 0) {
+            return;
+        }
+        session.step(move);
+        pushTrace(session, trace);
+        if (left == 0) {
+            return;
         }
     }
 }
 
-void faceTile(Session& session, std::int32_t x, std::int32_t y) {
-    session.body().setYaw(sim::bearingTo(session.body().tileX(), session.body().tileY(), x, y));
+void faceTile(Session& session, std::int32_t x, std::int32_t y, std::vector<WalkTile>* trace) {
+    turnTo(session, sim::bearingTo(session.body().tileX(), session.body().tileY(), x, y), trace);
 }
 
 void setCrouch(Session& session, bool crouched) {
@@ -282,19 +336,62 @@ void tap(Session& session, std::vector<WalkTile>* trace) {
            sim::DungeonBossState::Settled;
 }
 
+/// One look at one foe: where he stands, what pose he's in, and whether the
+/// crosshair, on him, says the ember would take him.
+struct Glimpse {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t band = 0;
+    sim::FoeTell tell = sim::FoeTell::Posted;
+    bool emberOpen = false;
+};
+
+/// THE PLAYER'S EYES, A BEAT BEHIND. Every step is looked at; seen() is the
+/// look kReactSteps ago -- what the hand can act on now.
+class Eyes {
+public:
+    Eyes(const Session& session, std::size_t foe) : session_(session), foe_(foe) { look(); }
+    void look() {
+        Glimpse g;
+        const sim::DungeonFoe& f = session_.dungeon().foes()[foe_];
+        g.x = f.x;
+        g.y = f.y;
+        g.band = f.band;
+        g.tell = session_.dungeon().tellOf(foe_);
+        const Session::InteractTarget aim = session_.interactTarget();
+        g.emberOpen = aim.verb == "OPEN THE EMBER" && aim.note == "NOW -- HE'S OPEN";
+        seen_.push_back(g);
+        while (seen_.size() > static_cast<std::size_t>(kReactSteps) + 1) {
+            seen_.pop_front();
+        }
+    }
+    [[nodiscard]] const Glimpse& seen() const { return seen_.front(); }
+
+private:
+    const Session& session_;
+    std::size_t foe_;
+    std::deque<Glimpse> seen_;
+};
+
 }  // namespace
 
 DuelOutcome duelFoe(Session& session, std::size_t foe, std::int32_t fallBackHp,
                     std::vector<WalkTile>* trace) {
     DuelOutcome out;
     const sim::PlayerBody& body = session.body();
-    const auto foeNow = [&]() -> const sim::DungeonFoe& {
-        return session.dungeon().foes()[foe];
+    Eyes eyes(session, foe);
+    const std::function<void()> looking = [&eyes] { eyes.look(); };
+    const auto tick = [&](const sim::MoveInput& move) {
+        session.step(move);
+        pushTrace(session, trace);
+        eyes.look();
     };
     const std::int32_t hpStart = session.tavern().playerHp();
     std::int32_t hpLast = hpStart;
     std::int32_t waited = 0;
-    for (int round = 0; round < 4000; ++round) {
+    int pressHeld = 0;
+    bool guarding = false;
+    for (int n = 0; n < 40000; ++n) {
         const std::int32_t hp = session.tavern().playerHp();
         if (hp > hpLast) {
             // Up whole from nowhere: that was the revive, not a mend.
@@ -303,7 +400,8 @@ DuelOutcome duelFoe(Session& session, std::size_t foe, std::int32_t fallBackHp,
             break;
         }
         hpLast = hp;
-        if (foeNow().down) {
+        const Glimpse& g = eyes.seen();
+        if (g.tell == sim::FoeTell::Down) {
             out.won = true;
             break;
         }
@@ -311,64 +409,81 @@ DuelOutcome duelFoe(Session& session, std::size_t foe, std::int32_t fallBackHp,
             out.note = "fell back at " + std::to_string(hp);
             break;
         }
-        const sim::DungeonFoe& f = foeNow();
-        if (f.band != body.band()) {
+        if (g.band != body.band()) {
             out.note = "not on his band";
             break;
         }
-        const std::int32_t mx = body.tileX() > f.x ? body.tileX() - f.x : f.x - body.tileX();
-        const std::int32_t my = body.tileY() > f.y ? body.tileY() - f.y : f.y - body.tileY();
+        sim::MoveInput move;
+        const std::int32_t off =
+            turnToward(session, sim::bearingTo(body.tileX(), body.tileY(), g.x, g.y), move);
+        if (pressHeld > 0) {
+            // A tap in flight: two steps down, then up.
+            if (++pressHeld > 2) {
+                session.attackUp();
+                pressHeld = 0;
+                ++out.swings;
+            }
+            tick(move);
+            continue;
+        }
+        const std::int32_t mx = body.tileX() > g.x ? body.tileX() - g.x : g.x - body.tileX();
+        const std::int32_t my = body.tileY() > g.y ? body.tileY() - g.y : g.y - body.tileY();
+        const std::int32_t apart = tilesApart(body.tileX(), body.tileY(), g.x, g.y);
         if (mx + my > 1) {
             // He's up and coming: let him come, and don't walk onto his blade.
-            const std::int32_t apart = tilesApart(body.tileX(), body.tileY(), f.x, f.y);
-            if (f.awake && apart <= sim::outfall::kWakeTiles && waited < 240) {
-                faceTile(session, f.x, f.y);
-                session.setBlocking(apart <= 1 && f.swingIn <= kGuardLead);
-                idle(session, 1, trace);
+            if (g.tell != sim::FoeTell::Posted && apart <= sim::outfall::kWakeTiles &&
+                waited < 240) {
+                const bool drawn = apart <= 1 && g.tell == sim::FoeTell::WindUp;
+                if (drawn && !guarding) {
+                    ++out.guards;
+                }
+                guarding = drawn;
+                session.setBlocking(guarding);
+                tick(move);
                 ++waited;
                 continue;
             }
+            guarding = false;
             session.setBlocking(false);
             waited = 0;
-            if (!walkBodyTo(session, f.x, f.y, f.band, 1, nullptr, trace)) {
-                idle(session, 4, trace);
+            if (!walkBodyTo(session, g.x, g.y, g.band, 1, nullptr, trace, looking)) {
+                for (int i = 0; i < 4; ++i) {
+                    tick(sim::MoveInput{});
+                }
             }
             continue;
         }
         waited = 0;
-        faceTile(session, f.x, f.y);
-        if (foe == sim::outfall::kThinFellowFoe && session.dungeon().emberWouldCatch()) {
+        // THE EMBER: the crosshair on him says he's open. Use key.
+        if (foe == sim::outfall::kThinFellowFoe && g.emberOpen) {
+            guarding = false;
             session.setBlocking(false);
             session.interact();
-            idle(session, 10, trace);
-            continue;
-        }
-        const bool threat = f.awake && f.staggerIn == 0 && f.swingIn <= kGuardLead;
-        if (threat) {
-            // The wind-up: guard up and take it on the guard.
-            session.setBlocking(true);
-            ++out.guards;
-            for (int n = 0; n < 150; ++n) {
-                const sim::DungeonFoe& g = foeNow();
-                if (g.down || !g.awake || g.staggerIn > 0 || g.swingIn > kGuardLead) {
-                    break;
-                }
-                idle(session, 1, trace);
+            for (int i = 0; i < 10; ++i) {
+                tick(sim::MoveInput{});
             }
-            idle(session, 1, trace);
-            session.setBlocking(false);
             continue;
         }
-        session.setBlocking(false);
-        tap(session, trace);
-        ++out.swings;
-        // The recovery, guard up the moment he winds up.
-        for (int n = 0; n < 36 && !foeNow().down; ++n) {
-            const sim::DungeonFoe& g = foeNow();
-            session.setBlocking(g.awake && g.staggerIn == 0 && g.swingIn <= kGuardLead);
-            idle(session, 1, trace);
+        // HE'S DRAWN BACK: guard up, and hold it till you've seen the blow
+        // come and go.
+        if (g.tell == sim::FoeTell::WindUp) {
+            if (!guarding) {
+                ++out.guards;
+            }
+            guarding = true;
+        } else {
+            guarding = false;
         }
-        session.setBlocking(false);
+        session.setBlocking(guarding);
+        // Otherwise, looking at him with the hand free: a tap.
+        if (!guarding && off < kTurnPerStep && session.tavern().playerCombatIdle()) {
+            session.attackDown();
+            pressHeld = 1;
+        }
+        tick(move);
+    }
+    if (pressHeld > 0) {
+        session.attackUp();
     }
     session.setBlocking(false);
     if (!out.putDown) {
@@ -422,7 +537,8 @@ bool clearOldStone(Session& session, std::string* note, std::vector<WalkTile>* t
                         outfall::kLevel2Band, 0, note, trace)) {
             return false;
         }
-        faceTile(session, session.dungeon().foes()[keeper].x, session.dungeon().foes()[keeper].y);
+        faceTile(session, session.dungeon().foes()[keeper].x, session.dungeon().foes()[keeper].y,
+                 trace);
         idle(session, 30, trace);
         (void)duelFoe(session, keeper, fallBack(), trace);
     }
@@ -442,7 +558,7 @@ bool clearOldStone(Session& session, std::string* note, std::vector<WalkTile>* t
                     setCrouch(session, false);
                     return false;
                 }
-                faceTile(session, f.x, f.y);
+                faceTile(session, f.x, f.y, trace);
                 tap(session, trace);
                 idle(session, 36, trace);
                 setCrouch(session, false);
@@ -483,7 +599,7 @@ bool fightBoss(Session& session, bool tf, std::string* note, std::vector<WalkTil
         if (!walkBodyTo(session, standX, standY, outfall::kLevel2Band, 1, note, trace)) {
             return false;
         }
-        faceTile(session, postX, postY);
+        faceTile(session, postX, postY, trace);
         idle(session, 4, trace);
         const sim::DungeonBossState state =
             tf ? session.dungeon().thinFellowState() : session.dungeon().merleState();
@@ -517,6 +633,401 @@ bool fightBoss(Session& session, bool tf, std::string* note, std::vector<WalkTil
     return true;
 }
 
+// --- R3: the first hour, played through the paths a player uses ---------------
+
+void applyCreationResult(Session& session, const CreationResult& chosen) {
+    // client/main.cpp's run_client, its #84 block: the sheet...
+    sim::SkillTrack& playerSkills = session.tavern().dialogue().skills();
+    sim::AttributeBlock sheet;
+    if (chosen.companion.loaded()) {
+        (void)chosen.companion.applyStartingSkills(playerSkills);
+        for (std::size_t i = 0; i < sim::kAttributeCount; ++i) {
+            const auto attribute = static_cast<sim::AttributeId>(i);
+            sheet.setValue(attribute, chosen.companion.derivedAttribute(attribute));
+        }
+    } else {
+        sheet = chosen.chargen.apply(playerSkills);
+    }
+    session.applyPlayerAttributes(sheet);
+    // ...and its #92 block: everything the biography did beyond it.
+    const sim::ChargenEffects& fx = chosen.effects;
+    sim::DialogueDirector& talk = session.tavern().dialogue();
+    (void)sim::applySkillDeltas(playerSkills, fx);
+    playerSkills.setAdvanceMultiplierQ8(sim::daggerMultiplierQ8ForPoints(fx.daggerPoints));
+    if (fx.coinDelta != 0) {
+        session.tavern().setPlayerCoin(std::max(0, session.tavern().playerCoin() + fx.coinDelta));
+    }
+    if (!fx.factionStandings.empty() && talk.standings().registry() != nullptr) {
+        for (const auto& [factionId, delta] : fx.factionStandings) {
+            const std::int32_t index = talk.standings().registry()->indexOf(factionId);
+            if (index >= 0 && delta != 0) {
+                talk.standings().seedStanding(index, delta);
+            }
+        }
+    }
+    for (const auto& [notableId, disposition] : fx.dispositionSeeds) {
+        for (const sim::WardActor& actor : session.people().actors()) {
+            if (session.people().identity(actor.id).notableId == notableId) {
+                talk.ledger().seed(actor.id, disposition);
+                break;
+            }
+        }
+    }
+    if (fx.heat != 0) {
+        talk.crimes().addHeat(fx.heat);
+    }
+    if (fx.hpMaxDelta != 0) {
+        const std::int32_t hpMax = std::max(1, session.tavern().playerHpMax() + fx.hpMaxDelta);
+        session.tavern().setPlayerHealth(hpMax, hpMax);
+    }
+}
+
+bool pressThroughCreation(const std::filesystem::path& contentDir, std::string_view origin,
+                          CreationResult& out, std::string* note) {
+    CreationFlow flow(contentDir);
+    // DOWN through the origin cards until the quick start's under the cursor.
+    const int cards = static_cast<int>(originTemplates().size());
+    for (int i = 0; i < cards && flow.chosenOrigin().id != origin; ++i) {
+        flow.moveOriginCursor(1);
+    }
+    if (flow.chosenOrigin().id != origin) {
+        if (note != nullptr) {
+            *note = "no origin card named " + std::string(origin);
+        }
+        return false;
+    }
+    // ENTER: a quick start goes straight to its fixed sheet.
+    flow.chooseOrigin();
+    if (flow.step() != CreationStep::Customize || flow.chosenCompanion() == nullptr) {
+        if (note != nullptr) {
+            *note = "the card didn't open its sheet";
+        }
+        return false;
+    }
+    // END onto BEGIN, the sheet's last row, and ENTER.
+    flow.setCustomizeCursor(1 << 16);
+    flow.chooseCustomizeRow();
+    if (!flow.done()) {
+        if (note != nullptr) {
+            *note = "BEGIN didn't confirm";
+        }
+        return false;
+    }
+    out = flow.result();
+    return true;
+}
+
+namespace {
+
+/// The first topic of `kind` (and `arg`) on the open list, chosen the way a
+/// number key chooses it.
+bool chooseFirstTopic(Session& session, sim::TopicKind kind, std::string_view arg = {}) {
+    const std::vector<sim::Topic>& topics = session.tavern().dialogue().topics();
+    for (std::size_t i = 0; i < topics.size(); ++i) {
+        if (topics[i].kind == kind && (arg.empty() || topics[i].arg == arg)) {
+            session.chooseTopic(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+ShopLineResult buyAtCounter(Session& session, std::string_view keeperNotable,
+                            std::string_view counterId, std::string_view itemId,
+                            std::string* note, std::int32_t keepBack) {
+    ShopLineResult out;
+    const auto fail = [&](std::string why) {
+        if (note != nullptr) {
+            *note = std::move(why);
+        }
+        out.coinEnd = session.tavern().playerCoin();
+        return out;
+    };
+    const std::int32_t item = session.tavern().items().indexOf(itemId);
+    if (item < 0) {
+        return fail("no item " + std::string(itemId));
+    }
+    out.coinStart = session.tavern().playerCoin();
+    const sim::WardActor* keeper = nullptr;
+    for (const sim::WardActor& actor : session.people().actors()) {
+        if (actor.visible() && session.people().identity(actor.id).notableId == keeperNotable) {
+            keeper = &actor;
+            break;
+        }
+    }
+    if (keeper == nullptr || !session.wardAtCounterNow(*keeper)) {
+        return fail(std::string(keeperNotable) + " isn't at his counter");
+    }
+    const std::int32_t keeperId = keeper->id;
+    const std::int32_t kx = keeper->x;
+    const std::int32_t ky = keeper->y;
+    const std::int32_t kband = keeper->band;
+    // 1. THE WALK: to the nearest tile the talk key answers him from, on foot.
+    bool there = false;
+    sim::Angle look = 0;
+    for (std::int32_t r = 1; r <= kStreetReachTiles && !there; ++r) {
+        for (std::int32_t oy = -r; oy <= r && !there; ++oy) {
+            for (std::int32_t ox = -r; ox <= r && !there; ++ox) {
+                const std::int32_t sx = kx + ox;
+                const std::int32_t sy = ky + oy;
+                if ((ox == 0 && oy == 0) || !session.tiles().standable(sx, sy, kband)) {
+                    continue;
+                }
+                look = cardinalToward(kx - sx, ky - sy);
+                const sim::WardActor* addressed = addresseeFrom(session, sx, sy, kband, look);
+                if (addressed == nullptr || addressed->id != keeperId) {
+                    continue;
+                }
+                there = walkBodyTo(session, sx, sy, kband, 0, note);
+            }
+        }
+    }
+    if (!there) {
+        return fail("couldn't walk to " + std::string(keeperNotable) + "'s counter");
+    }
+    turnTo(session, look, nullptr);
+    session.stepMany(sim::MoveInput{}, 1);
+    // 2. THE USE KEY, and SEE THE WARES.
+    session.interact();
+    out.chandler = session.talking() && session.wardTalkingTo() == keeperId;
+    if (!out.chandler) {
+        return fail("the use key didn't open a talk with " + std::string(keeperNotable));
+    }
+    out.wares = chooseFirstTopic(session, sim::TopicKind::Wares);
+    for (const sim::Topic& topic : session.tavern().dialogue().topics()) {
+        if (topic.kind == sim::TopicKind::BuyItem && topic.arg == itemId) {
+            out.price = topic.payload;
+        }
+    }
+    out.wares = out.wares && out.price > 0;
+    if (!out.wares) {
+        return fail("no " + std::string(itemId) + " on the shelf");
+    }
+    // The shelf row under the cursor (the left column), the way the arrows
+    // put it there.
+    const auto onShelfRow = [&] {
+        if (!session.tradeOpen()) {
+            return false;
+        }
+        if (session.tradeView().activeColumn != 0) {
+            session.tradeSwapColumn();
+        }
+        const TradeViewState tv = session.tradeView();
+        for (std::size_t i = 0; i < tv.shopRows.size(); ++i) {
+            if (tv.shopRows[i].itemId == itemId) {
+                const int want = static_cast<int>(i);
+                for (int n = 0; n < 64 && session.tradeView().leftCursor != want; ++n) {
+                    session.tradeMoveCursor(session.tradeView().leftCursor < want ? 1 : -1);
+                }
+                return session.tradeView().leftCursor == want;
+            }
+        }
+        return false;
+    };
+    const std::int32_t carried = session.tavern().kit().count(item);
+    const std::int32_t keeperCoin = session.people().byId(keeperId)->coin;
+    const std::int32_t stockBefore =
+        session.tavern().shopStock().stockOf(std::string(counterId), std::string(itemId));
+    const auto boughtOne = [&] { return session.tavern().kit().count(item) == carried + 1; };
+    // SHORT (with the night's bed held back)? 1. HAGGLE: H on the row and
+    // name what the purse can spare; say it again while he's still talking;
+    // on his last round of patience, the whole purse. Take his number the
+    // moment it's one the purse can spare.
+    if (out.coinStart - keepBack < out.price && onShelfRow() && session.tradeOpenHaggle()) {
+        out.haggled = true;
+        for (int round = 0; round < 8 && session.haggling() && !boughtOne(); ++round) {
+            const std::int32_t purse = session.tavern().playerCoin();
+            const std::int32_t spare = std::max(1, purse - keepBack);
+            const std::int32_t asking = session.tradeView().asking;
+            out.haggleAsk = asking;
+            if (asking > 0 && asking <= spare) {
+                session.takeAskingPrice();
+                break;
+            }
+            const bool lastRound = session.tradeView().patience <= 1;  // the bar on the page
+            const std::int32_t name = lastRound ? purse : spare;
+            session.adjustOffer(name - session.haggleOffer());
+            out.haggleOffer = session.haggleOffer();
+            session.makeOffer();
+        }
+        out.boughtLine = session.lastMessage();
+    }
+    // SHORT STILL? 2. It's a pawnshop: across to the pack column and sell him
+    // something carried and not worn -- the cheapest that covers the gap, or
+    // the dearest if none does.
+    for (int sale = 0; sale < 4 && !boughtOne() && session.tavern().playerCoin() < out.price &&
+                       session.tradeOpen() && session.tradeView().counterBuys;
+         ++sale) {
+        const TradeViewState tv = session.tradeView();
+        const std::int32_t gap = out.price - session.tavern().playerCoin();
+        int best = -1;
+        for (std::size_t i = 0; i < tv.packRows.size(); ++i) {
+            const TradeRow& row = tv.packRows[i];
+            const std::int32_t idx = session.tavern().items().indexOf(row.itemId);
+            if (row.refused || row.price <= 0 || row.itemId == itemId ||
+                (idx >= 0 && session.tavern().kit().isWorn(idx))) {
+                continue;
+            }
+            if (best < 0) {
+                best = static_cast<int>(i);
+                continue;
+            }
+            const TradeRow& was = tv.packRows[static_cast<std::size_t>(best)];
+            const bool covers = row.price >= gap;
+            const bool wasCovers = was.price >= gap;
+            if ((covers && (!wasCovers || row.price < was.price)) ||
+                (!covers && !wasCovers && row.price > was.price)) {
+                best = static_cast<int>(i);
+            }
+        }
+        if (best < 0) {
+            break;
+        }
+        if (tv.activeColumn != 1) {
+            session.tradeSwapColumn();
+        }
+        for (int n = 0; n < 64 && session.tradeView().rightCursor != best; ++n) {
+            session.tradeMoveCursor(session.tradeView().rightCursor < best ? 1 : -1);
+        }
+        const std::int32_t before = session.tavern().playerCoin();
+        (void)session.tradeCommit();
+        const std::int32_t got = session.tavern().playerCoin() - before;
+        if (got <= 0) {
+            break;
+        }
+        out.sold = true;
+        out.offer += got;
+        out.soldLine += (out.soldLine.empty() ? "" : "; ") +
+                        tv.packRows[static_cast<std::size_t>(best)].name + " for " +
+                        std::to_string(got) + "C";
+    }
+    // 3. ENTER on the row at his price, if the haggle didn't already close it.
+    if (!boughtOne()) {
+        if (session.tavern().playerCoin() < out.price) {
+            return fail("the purse is " + std::to_string(session.tavern().playerCoin()) +
+                        "C, the " + std::string(itemId) + " is " + std::to_string(out.price) +
+                        "C" +
+                        (out.haggled ? ", he wouldn't come down past " +
+                                           std::to_string(out.haggleAsk) + "C"
+                                     : std::string()) +
+                        (out.sold ? ", after selling " + out.soldLine : ", nothing to sell"));
+        }
+        if (onShelfRow()) {
+            (void)session.tradeCommit();
+        } else {
+            (void)chooseFirstTopic(session, sim::TopicKind::BuyItem, itemId);
+        }
+        out.boughtLine = session.lastMessage();
+    }
+    // What it cost, from the purse: the list price, or the haggled one.
+    const std::int32_t paid = out.coinStart + out.offer - session.tavern().playerCoin();
+    out.bought =
+        boughtOne() && paid > 0 && paid <= out.price &&
+        session.tavern().shopStock().stockOf(std::string(counterId), std::string(itemId)) ==
+            stockBefore - 1 &&
+        session.people().byId(keeperId)->coin == keeperCoin + paid - out.offer;
+    out.price = paid;
+    out.coinEnd = session.tavern().playerCoin();
+    if (!out.bought) {
+        return fail("the counter didn't sell it: " + out.boughtLine);
+    }
+    return out;
+}
+
+SurfaceHourResult playFightCastRest(Session& session) {
+    SurfaceHourResult out;
+    // 0. BACK TO THE GULL ON FOOT, in at the door to the stair's foot.
+    {
+        std::string why;
+        if (!walkBodyTo(session, sim::gull::kStairX, sim::gull::kStairY, sim::gull::kGroundBand,
+                        1, &why)) {
+            out.note = "couldn't walk back to the Gull: " + why;
+        }
+    }
+    // 1. A RAT ON THE GULL'S SKIRTING (vermin are out from 23:00 to 11:00),
+    //    and the worn blade on it until a blow lands. The ward pays for these;
+    //    no crime in it.
+    for (int attempt = 0; attempt < 6 && !out.swingLanded; ++attempt) {
+        const sim::Actor* rat = nullptr;
+        for (const sim::Actor& actor : session.tavern().actors()) {
+            if (actor.role() == sim::ActorRole::Vermin && actor.present() &&
+                !sim::isFloored(actor.activity())) {
+                rat = &actor;
+                break;
+            }
+        }
+        if (rat == nullptr) {
+            out.note = "no rat on the skirting";
+            break;
+        }
+        const std::int32_t ratId = rat->id();
+        for (int swing = 0; swing < 10 && !out.swingLanded; ++swing) {
+            const sim::Actor* still = session.tavern().actorById(ratId);
+            if (still == nullptr || !still->present()) {
+                break;
+            }
+            const std::int32_t hpBefore = still->hp();
+            if (!closeOnAndFace(session, ratId)) {
+                break;
+            }
+            tap(session, nullptr);
+            ++out.swings;
+            const sim::Actor* struck = session.tavern().actorById(ratId);
+            out.swingLanded = struck != nullptr && (struck->hp() < hpBefore ||
+                                                     sim::isFloored(struck->activity()));
+            out.swingLine = session.lastMessage();
+            idle(session, sim::kSwingRecoverySteps + 1, nullptr);
+        }
+    }
+    // 2. THE LINK: Knit the Skin, the crafting every new game starts with,
+    //    cast with the key. A slip is a real roll: wait out its cooldown and
+    //    try again, the way a player would.
+    for (int attempt = 0; attempt < 4 && !out.cast; ++attempt) {
+        for (int n = 0; n < 7200 && session.tavern().castCooldownLeft() > 0; ++n) {
+            idle(session, 1, nullptr);
+        }
+        const std::int32_t windBefore = session.tavern().playerFatigue().currentFine();
+        session.castEquipped();
+        ++out.casts;
+        out.castLine = session.lastMessage();
+        out.cast = session.tavern().castCooldownLeft() > 0 &&
+                   session.tavern().playerFatigue().currentFine() < windBefore &&
+                   out.castLine.find("SLIPS") == std::string::npos;
+    }
+    idle(session, 10, nullptr);
+    // 3. A BED. Master Venn lets the first room; up the stair to its foot, the
+    //    use key, and the waking hour on the sleep page.
+    if (speakTo(session, "Master Venn")) {
+        (void)pick(session, sim::TopicKind::Buy);
+        out.rentLine = session.lastMessage();
+    }
+    session.closeConversation();
+    out.rented = session.tavern().rentedRoom() >= 0;
+    if (out.rented) {
+        walkToTile(session, sim::gull::kStairX, sim::gull::kStairY);
+        climbAndLand(session);
+        const sim::gull::GuestRoom& room = sim::gull::kRooms[0];
+        walkToTile(session, room.standX, room.standY);
+        out.hpBeforeRest = session.tavern().playerHp();
+        const std::int32_t before = session.timeOfDay();
+        session.interact();
+        const bool bedPage = session.waitOpen() && session.waitSleeping();
+        if (bedPage) {
+            session.chooseWaitRow(1);  // two hours
+        }
+        out.rested = bedPage && session.timeOfDay() != before &&
+                     session.tavern().playerHp() == session.tavern().playerHpMax();
+        out.restLine = session.lastMessage();
+        // And back down the stair, on foot, to the taproom floor.
+        comeDownstairs(session);
+    }
+    return out;
+}
+
+// --- the playthrough ------------------------------------------------------------
+
 PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
                                      const PlaythroughShutter& onBeat) {
     PlaythroughResult out;
@@ -541,19 +1052,23 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     surfaceCfg.openingPage = true;
     surfaceCfg.grantStarterSpells = true;
 
-    const sim::CompanionTemplate devin =
-        sim::CompanionTemplate::load(surfaceCfg.contentDir, "devin");
+    // R3: THE CREATION SCREEN, PRESSED THROUGH. The DEVIN quick start's card,
+    // ENTER, BEGIN -- CreationFlow, the screen a new game opens on -- and its
+    // confirmed result handed to the Session the way run_client hands it.
+    CreationResult chosen;
+    std::string createWhy;
+    const bool created = pressThroughCreation(surfaceCfg.contentDir, "devin", chosen, &createWhy);
     Session session(surfaceCfg);
-    bool created = devin.loaded();
     if (created) {
-        devin.applyStartingSkills(session.tavern().dialogue().skills());
-        // Focus the Character tile so 01-creation.png shows Devin's sheet
-        // (attributes, skills, and starting pack) while keeping the tiled Menu open.
+        applyCreationResult(session, chosen);
+        // The Character tile up, so 01-creation.png shows the sheet BEGIN made.
         session.toggleCharacter();
     }
     settleForShot(session, 12);
-    record("01-creation", created && session.characterOpen(),
-           created ? "Devin sheet applied, character tile open" : "devin template missing",
+    record("01-creation", created && chosen.originId == "devin" && session.characterOpen(),
+           created ? ("pressed through the DEVIN card and BEGIN; " + chosen.name +
+                      "'s sheet applied, character tile open")
+                   : ("creation: " + createWhy),
            &session);
 
     // --- 2. EXPLORING + TALKING ---------------------------------------------
@@ -570,32 +1085,45 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     session.closeConversation();
 
     // --- 3. TRADING + EQUIPPING ---------------------------------------------
-    const ShopLineResult shop = runShopLine(session, "wares");
-    const std::int32_t cutlassIdx = session.tavern().items().indexOf("cutlass");
+    // R3: BOUGHT, NOT GRANTED. A fresh DEVIN carries 40C. Fenner's cutlass
+    // tickets at 43C (a haggle that holds the room's price back gets him to
+    // 36C), and a night's room at the Gull is 12C -- a fresh MC can't have
+    // both. So the
+    // blade is Brann's knife off the chandlery shelf (shops.json), the same
+    // one-handed edged swing as the cutlass (items.json: same class, same
+    // damage, the same grip timing), bought with the purse's own coin and
+    // the room's price held back. The body walks there, SEE THE WARES, the
+    // row, ENTER, and it's worn.
+    std::string shopWhy;
+    const ShopLineResult shop = buyAtCounter(session, "brann", "branns", "knife", &shopWhy,
+                                             session.tavern().roomPriceForPlayer());
+    session.closeConversation();
+    const std::int32_t bladeIdx = session.tavern().items().indexOf("knife");
     bool equipped = false;
-    if (cutlassIdx >= 0) {
-        (void)session.tavern().grantItem("cutlass", 1);
-        equipped = session.tavern().wearItem(cutlassIdx).result == sim::ServiceResult::Served;
+    if (shop.bought && bladeIdx >= 0) {
+        equipped = session.tavern().wearItem(bladeIdx).result == sim::ServiceResult::Served;
     }
     settleForShot(session, 16);
-    record("03-trade-equip", shop.chandler && shop.wares && equipped,
-           equipped ? "Brann's shelf open, cutlass worn" : "shop/equip failed", &session);
-    session.closeConversation();
+    record("03-trade-equip", shop.bought && equipped,
+           shop.bought ? ("bought the knife off Brann's shelf for " +
+                          std::to_string(shop.price) + "C" +
+                          (shop.haggled ? " haggled" : "") + " (purse " +
+                          std::to_string(shop.coinStart) + " -> " +
+                          std::to_string(shop.coinEnd) + "), worn")
+                       : ("shop: " + shopWhy),
+           &session);
 
     // --- 4. FIGHTING + CASTING + RESTING ------------------------------------
-    session.attackDown();
-    session.stepMany(sim::MoveInput{}, 2);
-    session.attackUp();
-    session.stepMany(sim::MoveInput{}, 10);
-    session.castEquipped();
-    session.stepMany(sim::MoveInput{}, 10);
-    const int hourBefore = session.timeOfDay();
-    session.openWait(false);
-    session.chooseWaitRow(1);  // +2 hours
-    const bool waited = session.timeOfDay() != hourBefore;
+    // R3: a blow that lands, a link that opens, and a night in a let bed --
+    // not a wait.
+    const SurfaceHourResult hour = playFightCastRest(session);
     settleForShot(session, 16);
-    record("04-fight-cast-rest", waited,
-           waited ? "swung, cast, waited +2h" : "wait did not advance clock", &session);
+    record("04-fight-cast-rest", hour.swingLanded && hour.cast && hour.rented && hour.rested,
+           "swing " + std::string(hour.swingLanded ? "landed" : "MISSED") + " (" +
+               hour.swingLine + "); link " + (hour.cast ? "opened" : "FAILED") + " (" +
+               hour.castLine + "); bed " + (hour.rested ? "slept" : "NOT SLEPT") + " (" +
+               hour.restLine + ")" + (hour.note.empty() ? "" : "; " + hour.note),
+           &session);
 
     // --- 5. MID-RUN SAVE + RELOAD INTO FRESH SESSION ------------------------
     const std::filesystem::path saveDir =
@@ -657,16 +1185,16 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         return out;
     }
     Session& dungeon = *dungeonPtr;
-    const bool carriedCutlass =
-        cutlassIdx >= 0 && dungeon.tavern().kit().count(cutlassIdx) >= 1 &&
-        dungeon.tavern().kit().worn(sim::ItemSlot::Hand) == cutlassIdx;
-    dungeon.body().setYaw(sim::kFacingSouth);
+    const bool carriedBlade =
+        bladeIdx >= 0 && dungeon.tavern().kit().count(bladeIdx) >= 1 &&
+        dungeon.tavern().kit().worn(sim::ItemSlot::Hand) == bladeIdx;
+    turnTo(dungeon, sim::kFacingSouth, nullptr);
     dungeon.tavern().lowerPlayerHands();
     settleForShot(dungeon, 16);
     record("06-dungeon-entry",
-           seamOpened && atGrate && carriedCutlass && dungeon.inOutfallDungeon() &&
+           seamOpened && atGrate && carriedBlade && dungeon.inOutfallDungeon() &&
                dungeon.dungeon().entered(),
-           "walked the trail and the quay to the sawn grate; into the Grate Arm with the cutlass",
+           "walked the trail and the quay to the sawn grate; into the Grate Arm with Brann's knife",
            &dungeon);
 
     // --- 7. THE HOLDOUT, DOWN THE STAIR, THE PARLOUR -------------------------
@@ -694,7 +1222,7 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     walked = walked && walkBodyTo(dungeon, sim::outfall::kThinFellowX + 2,
                                   sim::outfall::kThinFellowY, sim::outfall::kLevel2Band, 1,
                                   &walkWhy);
-    dungeon.body().setYaw(sim::kFacingWest);
+    turnTo(dungeon, sim::kFacingWest, nullptr);
     settleForShot(dungeon, 8);
     dungeon.interact();
     const bool parlourStarted =
@@ -725,8 +1253,7 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     }
     walked = walked && walkBodyTo(dungeon, sim::outfall::kMerleX + 1, sim::outfall::kMerleY + 3,
                                   sim::outfall::kLevel2Band, 0, &walkWhy);
-    dungeon.body().setYaw(sim::bearingTo(dungeon.body().tileX(), dungeon.body().tileY(),
-                                         sim::outfall::kMerleX, sim::outfall::kMerleY));
+    faceTile(dungeon, sim::outfall::kMerleX, sim::outfall::kMerleY, nullptr);
     dungeon.body().setPitch(-1200);
     settleForShot(dungeon, 8);
     dungeon.interact();

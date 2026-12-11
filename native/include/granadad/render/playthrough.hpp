@@ -27,6 +27,7 @@
 #include <string_view>
 #include <vector>
 
+#include "granadad/render/creation.hpp"
 #include "granadad/render/session.hpp"
 
 namespace granadad::render {
@@ -57,6 +58,8 @@ using PlaythroughShutter = std::function<bool(const Session&, std::string_view b
 /// says. Never places the body. False when there's no route or the legs got
 /// stuck on the way; `note` says where. `trace`, when given, gets the body's
 /// tile after every step it took, so a test can prove nothing ever jumped.
+/// `everyStep`, when given, runs after every step the legs take (R3: the
+/// duel's eyes keep looking while the body walks).
 struct WalkTile {
     std::int32_t x = 0;
     std::int32_t y = 0;
@@ -65,15 +68,21 @@ struct WalkTile {
 [[nodiscard]] bool walkBodyTo(Session& session, std::int32_t x, std::int32_t y,
                               std::int32_t band, std::int32_t reach = 0,
                               std::string* note = nullptr,
-                              std::vector<WalkTile>* trace = nullptr);
+                              std::vector<WalkTile>* trace = nullptr,
+                              const std::function<void()>& everyStep = {});
 
 /// PHASE 15 G3. A FIGHT PLAYED, NOT TOPPED UP. Fights dungeon foe `foe` the
 /// way a careful player does, with the real verbs on the real sheet: lets a
-/// foe who's coming come to you, faces him, taps between his swings, holds
-/// the guard through his wind-up, and on the Thin Fellow opens Gabri's ember
-/// the moment it would catch him. Stops when he's down (or, the Thin Fellow,
-/// gone through the gap), or the MC's down to `fallBackHp`, or the MC was put
-/// down. Nothing is set on either sheet.
+/// foe who's coming come to you, faces him, taps while he's got his guard up,
+/// holds the guard through his wind-up, and on the Thin Fellow opens Gabri's
+/// ember when the crosshair says he's open. Stops when he's down (or, the
+/// Thin Fellow, gone through the gap), or the MC's down to `fallBackHp`, or
+/// the MC was put down. Nothing is set on either sheet.
+///
+/// R3: IT ONLY READS WHAT A PLAYER SEES. The foe's tell (OutfallDungeon::
+/// tellOf, the pose the renderer draws), where he stands, and the crosshair's
+/// note -- all a quarter second late (15 steps), and the body turns at most a
+/// full turn a second through MoveInput's yawDelta. Never his swing clock.
 struct DuelOutcome {
     bool won = false;
     bool putDown = false;
@@ -100,6 +109,55 @@ struct DuelOutcome {
 /// coming again as a careful player does. True when the boss is settled.
 [[nodiscard]] bool fightBoss(Session& session, bool tf, std::string* note = nullptr,
                              std::vector<WalkTile>* trace = nullptr);
+
+// --- R3: the first hour's beats, through the paths a player presses -----------
+
+/// R3. client/main.cpp's run_client applies a confirmed CreationResult to the
+/// new Session in two blocks (#84: the fixed or point-bought sheet and its
+/// attributes; #92: the biography's effects). This is those two blocks, for
+/// the playthrough and the suite; run_client should call it too.
+void applyCreationResult(Session& session, const CreationResult& chosen);
+/// R3 BEAT 01. The creation screen pressed through: DOWN the origin cards to
+/// `origin` ("devin" or "hesk"), ENTER, END onto BEGIN, ENTER. True with
+/// `out` the flow's own confirmed result.
+[[nodiscard]] bool pressThroughCreation(const std::filesystem::path& contentDir,
+                                        std::string_view origin, CreationResult& out,
+                                        std::string* note = nullptr);
+/// R3 BEAT 03. BOUGHT, NOT GRANTED: walks the body on foot to `keeperNotable`
+/// at his counter, opens the talk with the use key, SEE THE WARES, the row,
+/// ENTER on the trade page. `bought` is the same four-way check the --shop
+/// line makes: kit +1, shelf -1, purse -price, the keeper's +price. Nothing is
+/// put in the purse first. Short of his price, it haggles (H, name a number,
+/// ENTER -- what the purse can spare, holding back `keepBack` for the night's
+/// bed, then the whole purse on the last round), then pawns something carried;
+/// a purse that still can't pay is a failure, said in `note`.
+[[nodiscard]] ShopLineResult buyAtCounter(Session& session, std::string_view keeperNotable,
+                                          std::string_view counterId, std::string_view itemId,
+                                          std::string* note = nullptr,
+                                          std::int32_t keepBack = 0);
+/// R3 BEAT 04: what the fight, the link and the rest actually did.
+struct SurfaceHourResult {
+    /// The worn blade on a rat on the Gull's skirting: a blow that landed.
+    bool swingLanded = false;
+    std::int32_t swings = 0;
+    std::string swingLine;
+    /// Knit the Skin opened: the cooldown ran, the wind was spent, no slip.
+    bool cast = false;
+    std::int32_t casts = 0;
+    std::string castLine;
+    /// Master Venn let a room, and the night in its bed passed the clock
+    /// through the sleep page and mended the sheet.
+    bool rented = false;
+    std::string rentLine;
+    bool rested = false;
+    std::int32_t hpBeforeRest = 0;
+    std::string restLine;
+    std::string note;
+};
+/// R3 BEAT 04. A rat on the Gull's floor and the worn blade on it, the
+/// equipped link cast with the key, a room let from Master Venn and two hours
+/// in its bed through the sleep page. Every step a Session verb.
+[[nodiscard]] SurfaceHourResult playFightCastRest(Session& session);
 
 [[nodiscard]] PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
                                                    const PlaythroughShutter& onBeat = {});
