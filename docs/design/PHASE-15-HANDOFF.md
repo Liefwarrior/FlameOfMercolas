@@ -647,8 +647,10 @@ FIRST`).
 ### R3 stage -- the Outfall
 
 1. **Gabri's body:** R3-stage stood him on the townsman rig; at the merge he took R3-bodies' dress
-   -- the Flame's white to the shin over black leather -- so he no longer shares a tunic with the
-   Thin Fellow and Merle. A robed rig (`knight.glb` is mapped to nobody) would still be better.
+   -- the Flame's white to the shin (a 17th coat dye) -- so he no longer shares a tunic with the
+   Thin Fellow and Merle. The black leather under it (under 6, legs 2) doesn't read at the bars:
+   sleeves and legs come out tan under the lamp. A robed rig (`knight.glb` is mapped to nobody)
+   would still be better.
 2. **The prompt is aimed, the key isn't.** CLIMB / GO DOWN / EXAMINE and the clue prompts show only
    when you look at the thing, but `interact()` / `examine()` act on whatever's in reach. Key
    follows the reticle too?
