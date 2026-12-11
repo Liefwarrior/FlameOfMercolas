@@ -438,17 +438,20 @@ TEST_CASE("traits() agrees with standable, solid and climbable everywhere") {
         const content::TileForm all[] = {content::TileForm::Void,  content::TileForm::Open,
                                          content::TileForm::Floor, content::TileForm::Wall,
                                          content::TileForm::Ramp,  content::TileForm::Stair};
+        // One column per pairing: x picks the form, y the form above it.
         std::size_t wrong = 0;
         std::int32_t x = 0;
         for (const content::TileForm here : all) {
+            std::int32_t y = 0;
             for (const content::TileForm above : all) {
-                forms[tiles.index(x, 0, 2)] = static_cast<std::uint8_t>(here);
-                forms[tiles.index(x, 0, 3)] = static_cast<std::uint8_t>(above);
-                if (!agrees(tiles, x, 0, 2)) {
+                forms[tiles.index(x, y, 2)] = static_cast<std::uint8_t>(here);
+                forms[tiles.index(x, y, 3)] = static_cast<std::uint8_t>(above);
+                if (!agrees(tiles, x, y, 2)) {
                     ++wrong;
                 }
-                ++x;
+                ++y;
             }
+            ++x;
         }
         CHECK(wrong == 0);
     }
