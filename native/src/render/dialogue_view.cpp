@@ -1104,7 +1104,15 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
                 const bool isNewest = line.entryIndex == newestEntry;
                 std::size_t revealedLen = line.text.size();
                 if (isNewest && state.speechRevealChars >= 0) {
+                    // PHASE 15+ LANE H: THE REVEAL IS A SWEEP OF INK, NEVER A
+                    // CUT. The whole line is laid out from the first frame in
+                    // a ghost of the speech ink and the words light as they
+                    // arrive -- a frame caught mid-reveal shows the full
+                    // sentence, so nothing on it can read as a truncated line
+                    // (the round-3 director's "MIND THE GULL MESS ON...").
                     if (newestBudget == 0) {
+                        drawCellText(target, body, metric, 0, row, line.text, kSpeechInk,
+                                     0.30F * fade);
                         continue;
                     }
                     if (line.text.size() <= newestBudget) {
@@ -1116,7 +1124,9 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
                                                       ? line.text.substr(0, space)
                                                       : line.text.substr(0, cut);
                         revealedLen = shown.size();
-                        drawCellText(target, body, metric, 0, row, shown + "...", kSpeechInk,
+                        drawCellText(target, body, metric, 0, row, line.text, kSpeechInk,
+                                     0.30F * fade);
+                        drawCellText(target, body, metric, 0, row, shown, kSpeechInk,
                                      0.96F * fade);
                         newestBudget = 0;
                         goto draw_keywords_for_row;
@@ -1151,20 +1161,25 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             std::size_t speechBudget = state.speechRevealChars < 0
                                            ? std::numeric_limits<std::size_t>::max()
                                            : static_cast<std::size_t>(state.speechRevealChars);
-            for (std::size_t i = 0; i < speech.size() && speechBudget > 0; ++i) {
+            for (std::size_t i = 0; i < speech.size(); ++i) {
                 const std::string& fullLine = speech[i];
                 const int row = firstSpeechRow + static_cast<int>(i);
                 if (fullLine.size() <= speechBudget) {
                     drawCellText(target, body, metric, 0, row, fullLine, kSpeechInk, 0.96F * fade);
                     speechBudget -= fullLine.size();
                 } else {
-                    const std::size_t cut = speechBudget;
-                    const std::size_t space = fullLine.rfind(' ', cut - 1);
-                    const std::string shown = (space != std::string::npos && space > 0)
-                                                  ? fullLine.substr(0, space)
-                                                  : fullLine.substr(0, cut);
-                    drawCellText(target, body, metric, 0, row, shown + "...", kSpeechInk,
-                                 0.96F * fade);
+                    // PHASE 15+ LANE H: the ghost line, then the lit words --
+                    // see the history branch above.
+                    drawCellText(target, body, metric, 0, row, fullLine, kSpeechInk, 0.30F * fade);
+                    if (speechBudget > 0) {
+                        const std::size_t cut = speechBudget;
+                        const std::size_t space = fullLine.rfind(' ', cut - 1);
+                        const std::string shown = (space != std::string::npos && space > 0)
+                                                      ? fullLine.substr(0, space)
+                                                      : fullLine.substr(0, cut);
+                        drawCellText(target, body, metric, 0, row, shown, kSpeechInk,
+                                     0.96F * fade);
+                    }
                     speechBudget = 0;
                 }
             }
