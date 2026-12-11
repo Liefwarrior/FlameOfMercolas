@@ -180,7 +180,8 @@ Names are as the author spells them, with the first-appearance line. Conflicts a
   - Fiorran-blooded, "Descendant of Firra" ⚠ (spelled Firra, not Fiorra). From a Frandian fishing village destroyed by Trojian raiders; parents Marion and Mary.
   - Slight and stammering. Shield barrier (1824).
   - Her Firra power needs "wanting something dead", with "no limits or cycles" (2611).
-  - Kills Wyr'fen with a Chromatis stake and dies doing it (2960-3043).
+  - Kills Wyr'fen with a Chromatis stake, and the party believes she dies doing it (2960-3043).
+  - ⚠ SPOILER (RULED 2026-12-11): she doesn't stay dead in the ordinary way. Her gift carries her into a liminal pocket where she dreams, and what she dreams reaches into the waking world. See Section 6, "Sarai's gift".
 - **Hart Treeman** (1675).
   - Bearded, leather armour, battleaxe, crossbow, knife. Hunts the Hellhounds.
   - Origin ⚠: "sellsword from Remes" (1814) vs "all that's left of Platoon VI" (2070).
@@ -331,6 +332,23 @@ Places:
 - **The Tongue (Trajette):** "Le tua de vette?" Eric understands it (1854-1859).
 - **Tech:** phorys or phyros powder ⚠, the devastators, the repeater crossbow with a safety, hawkeye and trueflight scopes, the cannon (1266-1271).
 - **The old mage's magic:** a white-hot brand, blue flame up the arm, and a wall of air that bursts into glass.
+- **How the systems relate: polarity (RULED by the author on 2026-12-11).**
+  - Each magic system lives on its own plane. That's the "Steward plane" column of the table in `docs/lore/MAGIC-CANON.md` §5.
+  - Each one has a **polarity, like a magnet**. It attracts energies of its own domain and repels all the others. So the systems run parallel and isolated, and they **resist combining**.
+  - Combining can be done, but only with **a lot of cleverness**. The author's image is egg emulsifying oil and water. Expect it to be **rare**.
+  - That's also why Sarai has to engram her seven-dimensional self onto the single dimension of her system's plane (Section 6).
+  - Editor's check: where two systems seem to work together on the page, it should read as a rare, clever exception. Examples are Revlin's flame-arc bow; the Chromatis stakes that Eric fills and Sarai uses (2784-2786); and Adelia's wards alongside her dream-walking. Flag the spot rather than "fixing" it. Eric using crafting, Alir and the Tongue isn't a breach: he's the hidden 7th (Section 6), and the polarity rule is exactly what makes that remarkable. The Flame sits above the six (MAGIC-CANON §5.2), so its place under polarity isn't ruled.
+- **Reman magic: memetic artifacts (RULED by the author on 2026-12-11).**
+  - **What it does.** Rema's system is "creation" (MAGIC-CANON §5; its bearer is Revlin there, per the WorldBible). Its Luxerne can make **memetic artifacts**, which means fusing an idea with an item. The ideas stack almost like adjectives: "Sword" → "Burning Sword" → "Oozing Burning Sword", and so on.
+  - **How it travels.** The crystallization (the idea fused into the thing) exists entirely in the Reman wielder's own dimension, so it **passes from person to person unseen**.
+  - **Reman engineering runs on it.** Every Reman schematic is the crystallization of a long-dead Reman wielder. So "Reman engineering" is inherited memetic craft, including:
+    - the Reman key ("a tool designed by Reman engineering", 277; Eric works it at a thousand men's energy, 516);
+    - Rema "engineering designs for weapons that were far superior" (2468).
+  - **Plants already in the book:**
+    - Rema's role among the Stewards as the one who "supported them, engineering designs" (2468);
+    - the Reman key (277, 516);
+    - Revlin the Reman inventor and his devices: the flame bow, the repeater crossbow, and the stakes' "energy module" (2786);
+    - the Shan keep, where the unnamed thing Vallech found is tied to Reman engineering (Section 6).
 
 ### 3.4 History and founders
 
@@ -539,6 +557,32 @@ Source: `SECRET-BBEG-INFO-SECRET.html` (v3.0) and `SECRET-MATERIALS-PROPER-NOUNS
   - The Vervadian horse lords' "unnatural strength".
   - Vallech's blood pact (2733-2756).
   - Brazen as a "spectral ancient" in the files, so a ghostly return after his death at 2612 may be planned.
+
+- **Sarai's gift: the dreaming witch (RULED by the author on 2026-12-11).**
+  - **The author's words:** Sarai's magic is the most complicated of them, "but it requires her to die". Instead of dying she enters a **liminal pocket**, and "the things she dreams will influence reality".
+  - **What that means:**
+    - From that pocket, dead to the world but not gone, she's still a member of the party. She speaks to them in their dreams.
+    - Her dreams change the waking world, but only **a little**. The author's example: she dreams that Ignis leaves fire in his footsteps, and in reality he does, a little bit.
+  - **Design intent:** the author didn't want "a prophet". She isn't a seer who warns. She's a sleeping witch whose dreams act.
+  - **The mechanism (RULED 2026-12-11).** Every system repels the others (Section 3.3, "polarity"), so Sarai has to engram her seven-dimensional self onto the single dimension of her system's plane. Don't tie "seven" here to the hidden 7th unless the author says so.
+  - **This fits Firra's gift as the book already gives it.** Treat these as plants, and keep them fair on a re-read:
+    - "Hers was the gift held back". Firra got her gift six months after the others, and was "the Silent Steward" (2468).
+    - Her father's held-back gift to one child, the chocolate in her hand (2469).
+    - "the power has no limits or cycles" (2611).
+    - Her power works by wanting something dead (2603, 2611). Her own death is what sets the gift free.
+    - "There was no sign of Sarai or Wyr'fen" (3048). No body is ever found.
+    - Dream-walking is already how the party meets: Brazen's dream gathering (Ch 24-25) and Adelia the dream-walker. Sarai reaching them in dreams uses a channel the reader already knows.
+  - **Never reveal early.** The party, and the reader of Book 1, believe she's dead ("The Luxerne had lost one of their midst", 3124; Eric's "Was that the cost of destroying a Y'marr", 3050). Never write a line that tells the reader otherwise ahead of the reveal.
+  - **Cheap plants the editor may suggest. Each is the author's call, and none states it:**
+    - Revlin and Eric find no trace of her at all, where a body should be.
+    - Someone dreams of her once and dismisses it as grief.
+    - A small, wrong, dream-shaped thing happens near the end (warmth where there shouldn't be any, a flower that doesn't wilt).
+  - **Not ruled yet, so ask rather than assume:**
+    - Do the others know it's really her, or do they think the dreams are grief?
+    - What are the limits and costs of what her dreams can change, and can she choose what she dreams?
+    - Can she ever wake or come back?
+    - What is the liminal pocket in the cosmology? Is it its own place, or is it near the aether, the uether/Slip, Oblivion or the dream world Brazen walks?
+    - When is the reveal (Book 2)?
 - **Editor's job with this layer.**
   - Flag any line that states too much too soon.
   - Flag missed chances to plant cheaply, for example a Y'marr's death that *feels* slightly wrong to a sensitive character such as Eric, Brazen or Adelia.
@@ -548,7 +592,7 @@ Source: `SECRET-BBEG-INFO-SECRET.html` (v3.0) and `SECRET-MATERIALS-PROPER-NOUNS
 
 ## 7. Design intent and tone
 
-- **Tone.** Grimdark epic fantasy. The SECRET file's own words are "grimdark", "grim tapestry" and "godhood's price". Violence has weight, and good people die: Sarai, Brazen, Gundleas, Jake, Travar.
+- **Tone.** Grimdark epic fantasy. The SECRET file's own words are "grimdark", "grim tapestry" and "godhood's price". Violence has weight, and good people die: Sarai (as far as Book 1 knows, see Section 6), Brazen, Gundleas, Jake, Travar.
 - **Themes.**
   - The price of power and godhood.
   - Victories that cost more than they look.
@@ -579,3 +623,16 @@ The editor asks these once, records the answers in "Running bible updates", and 
 10. The ALL-CAPS rule for the Beast's and the Y'marr's speech.
 11. How much eye-dialect to keep for Ignis and the soldiers: flavour words only, or full phonetic spelling.
 12. Whether the modern profanity ("fucking") stays in the Parts register while modern *vocabulary* goes.
+13. ~~Sarai's fate~~ RULED on 2026-12-11. She enters a liminal pocket instead of dying, and her dreams touch reality a little (Section 6). The details are still open; the list is there.
+14. The author has said that **one of the magic systems is "a little 4th wall breaking"**. Which one is it, and how does it break the wall? A friend's guess was "manipulating values of the game in real time". That's NOT a ruling. Lief's third discipline, "the laws of the universe" (2918), is the editor's guess, and it isn't confirmed either. Ask before treating any system as fourth-wall-aware.
+15. ~~What Reman magic is~~ RULED on 2026-12-11: memetic artifacts, and every schematic is a dead wielder's crystallization (Section 3.3). Still open:
+    - the limits and the cost of stacking ideas;
+    - whether anyone can use an artifact, or only a Reman can make one;
+    - whether Revlin knows his inventions are crystallizations;
+    - what "passes unseen" means in practice (inheritance? the schematic's know-how?);
+    - whether in-world people know that schematics are dead wielders;
+    - whether the Shan keep's unnamed thing is one.
+16. ~~How the systems interact~~ RULED on 2026-12-11: polarity, so they resist combining and the exceptions are rare (Section 3.3). Still open:
+    - which combinations are possible at all;
+    - whether the hidden 7th is the general exception;
+    - whether the Flame is subject to polarity.

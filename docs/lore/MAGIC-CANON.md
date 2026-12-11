@@ -462,6 +462,29 @@ vocabulary is deliberately plane-agnostic, so a ward, a lightstuff jump or a wil
 each arrive as new rows and at most a new axis, never a new engine. Adding a system does not mean
 adding a system.
 
+### 5.7b How the planes touch, and what Rema makes -- RULED (Eli, 2026-12-11)
+
+**Polarity.** Every system lives on its own Steward plane, and each one has a polarity, like a
+magnet: it pulls in energy of its own domain and pushes away everything else. So the systems run
+parallel and isolated, and they resist combining. It can be done, but only with a lot of
+cleverness ("like how we use eggs to emulsify water and oil"), and those exceptions are rare.
+
+For the game this means a crafting, item or spell that mixes two planes is a rare, deliberate,
+clever exception that the content explains. It's never the default. The Flame sits above the six
+(§5.2), and whether polarity binds it isn't ruled.
+
+**Rema (row 6, creation) makes memetic artifacts.** The Reman wielder fuses an idea with an item,
+and the ideas stack almost like adjectives: "Sword" → "Burning Sword" → "Oozing Burning Sword". The
+crystallization lives entirely in the wielder's own dimension, so it passes from person to person
+unseen. **Reman engineering is built on this:** every schematic is the crystallization of a
+long-dead Reman wielder. The Key Vallech uses (L277, L516) is Reman engineering.
+
+This lines up with the Granadad rule for rare Reman artifacts (verbs that change how the world treats
+someone, never "+5 fire damage"). A memetic adjective is an idea fused into the thing, not a stat.
+Whoever next designs the game's artifact list should hold it to that. Open questions are in
+`Lore/editor/Appendix.md` §8, items 15-16. Until Eli says it's common knowledge, no in-world text
+says that schematics are dead wielders.
+
 ### 5.8 BOOK 2 — UNPUBLISHED AUTHOR INTENT, NOT YET CANON
 
 > **Firmed up 2026-12-11 (§5.0).** Devin is Trojia's Luxerne, and he'll eventually wield it with
@@ -472,6 +495,13 @@ so a future sprint does not design something that contradicts it. (*Spelling not
 that:* the WorldBible spells the apprentice **Devin** — "Gabri's apprentice… white hair, a Flame
 side-effect", WB L408. Eli wrote "Devon". Same person; canon's spelling is used everywhere else
 in this repo.)
+
+**Firra's gift, Sarai (ruled by Eli 2026-12-11).** It's the most complicated of the powers, and it
+needs her to die. Instead of dying she goes into a liminal pocket, and what she dreams nudges
+reality a little. Eli's example is that she dreams Ignis leaves fire in his footsteps, and he does,
+a little bit. She stays part of the party by talking to them in their dreams. She isn't a prophet;
+her dreams act. The book's side of this, with plants and open questions, is in
+`Lore/editor/Appendix.md` section 6, "Sarai's gift". Granadad never shows or hints at it.
 
 **Build nothing toward it. Leak nothing of it into content. It constrains no sprint, including
 this one.** It is not canon, it is not published, and it must not appear in any in-world surface
