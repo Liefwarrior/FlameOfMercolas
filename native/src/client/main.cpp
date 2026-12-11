@@ -325,6 +325,13 @@ int run_audio_selftest() {
     std::printf("audio-selftest: bank LOT files=%zu (missing %zu), Kenney missing=%zu\n",
                 audio->bank().lotFiles(), audio->bank().lotMissingFiles(),
                 audio->bank().missingFiles());
+    // PHASE 15+ (LANE S): the sound map the bank was built from.
+    std::printf("audio-selftest: sound map %s, %zu files (%zu not on disk), UiTick from %s\n",
+                audio->bank().fromMap() ? "loaded" : "ABSENT (compiled fallback)",
+                audio->bank().mapFiles(), audio->bank().mapMissingFiles(),
+                audio->bank().tierRoot(granadad::audio::SoundId::UiTick).empty()
+                    ? "nothing"
+                    : std::string(audio->bank().tierRoot(granadad::audio::SoundId::UiTick)).c_str());
     audio->music().setZone(granadad::audio::MusicZone::Docks);
     const auto t0 = std::chrono::steady_clock::now();
     int waitedMs = 0;
@@ -388,6 +395,12 @@ struct Options {
     /// every other sound stays. Audio-side only, never in the settings file
     /// (a launch flag, like --nohud).
     bool musicOff = false;
+    // ---- PHASE 15+ (LANE S): --fps-hold=N ---------------------------------
+    /// The windowed game, timed: after two untimed seconds, N seconds of real
+    /// frames (vsync as the player has it, audio live), then the min / avg
+    /// fps is printed and the game quits. 0 = off.
+    int fpsHold = 0;
+    // ---- end PHASE 15+ (LANE S) -------------------------------------------
     /// Mouse look sensitivity, BAM per mouse count. Only used when NAMED: the
     /// settings file is the source of truth, and a command line that always
     /// overrode it would silently undo the options page on every launch.
@@ -885,7 +898,8 @@ void print_usage() {
         "  --autosave-toast     trigger an autosave and shoot the AUTOSAVED toast\n"
         // PHASE 15 (Lane A): ending captures.
         "  --epilogue           capture the ending epilogue card\n"
-        "  --credits            capture the ending credits card\n"
+        "  --credits[=N]        capture the ending credits card (N: which card,\n"
+        "                       0-based)\n"
         // PHASE 15 (Lane R): Ring of Illusion guise capture.
         "  --guise=NAME         capture the Ring of Illusion (menu, dockhand, watchman, priest, shopkeeper)\n"
         "  --dungeon=BEAT       capture the Outfall Dungeon (entry, parlour, merle)\n"
@@ -1254,6 +1268,9 @@ void print_usage() {
         "                       a script without a human pressing a button\n"
         "  --music-off          no music: the director loads and plays no\n"
         "                       track; footsteps, beds and combat stay\n"
+        "  --fps-hold=N         VERIFICATION ONLY: the windowed game (or its\n"
+        "                       --demo), after 2 untimed seconds, timed for N\n"
+        "                       seconds; prints min / avg fps and quits\n"
         "  --audio-selftest     open the real SDL audio engine, no window --\n"
         "                       prints whether a device opened (no device is\n"
         "                       a fact, not a failure: the game runs silent)\n"
@@ -1426,6 +1443,8 @@ void print_usage() {
             options.smoke.walk = false;
         } else if (std::strcmp(arg, "--music-off") == 0) {
             options.musicOff = true;
+        } else if (starts_with(arg, "--fps-hold=", &value)) {  // PHASE 15+ (LANE S)
+            options.fpsHold = std::clamp(std::atoi(value), 1, 600);
         } else if (std::strcmp(arg, "--nohud") == 0) {
             options.smoke.session.hud = false;
             options.smoke.stamp = false;
@@ -1469,6 +1488,10 @@ void print_usage() {
             options.wantsSmoke = true;
         } else if (std::strcmp(arg, "--credits") == 0) {
             options.smoke.savePage = "credits";
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--credits=", &value)) {  // PHASE 15+ (LANE S)
+            options.smoke.savePage = "credits";
+            options.smoke.creditsPage = std::clamp(std::atoi(value), 0, 32);
             options.wantsSmoke = true;
         // PHASE 15 (Lane R): Ring of Illusion guise capture.
         } else if (starts_with(arg, "--guise=", &value)) {
@@ -5260,6 +5283,13 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     std::int64_t frames = 0;
     /// The demo's next frame deadline. See the throttle at the foot of the loop.
     Uint64 demoDeadlineNs = 0;
+    // ---- PHASE 15+ (LANE S): --fps-hold -----------------------------------
+    double fpsHoldWarm = 0.0;
+    double fpsHoldTimed = 0.0;
+    double fpsHoldWorstMs = 0.0;
+    std::int64_t fpsHoldFrames = 0;
+    int fpsHoldVoicesPeak = 0;
+    // ---- end PHASE 15+ (LANE S) -------------------------------------------
     while (running) {
         sim::MoveInput held;
         SDL_Event event;
@@ -6010,6 +6040,42 @@ int run_client(const Options& options, const render::CreationResult& chosen,
         const Clock::time_point now = Clock::now();
         const double frameSeconds = std::chrono::duration<double>(now - last).count();
         last = now;
+        // ---- PHASE 15+ (LANE S): --fps-hold -------------------------------
+        // Whole loop iterations, wall clock: input, steps, audio, the frame.
+        if (options.fpsHold > 0) {
+            if (fpsHoldWarm < 2.0) {
+                fpsHoldWarm += frameSeconds;
+            } else {
+                if (fpsHoldFrames == 0 && audio != nullptr) {
+                    audio->resetFrameCost();  // the timed window only
+                }
+                fpsHoldTimed += frameSeconds;
+                ++fpsHoldFrames;
+                fpsHoldWorstMs = std::max(fpsHoldWorstMs, frameSeconds * 1000.0);
+                if (audio != nullptr) {
+                    fpsHoldVoicesPeak = std::max(fpsHoldVoicesPeak, audio->mixer().activeVoices());
+                }
+                if (fpsHoldTimed >= static_cast<double>(options.fpsHold)) {
+                    std::printf("granadad: fps hold -- %.1f s, %lld frames, min %.1f fps "
+                                "(worst %.2f ms), avg %.1f fps, audio voices peak %d\n",
+                                fpsHoldTimed, static_cast<long long>(fpsHoldFrames),
+                                1000.0 / fpsHoldWorstMs, fpsHoldWorstMs,
+                                static_cast<double>(fpsHoldFrames) / fpsHoldTimed,
+                                fpsHoldVoicesPeak);
+                    if (audio != nullptr) {
+                        const auto& cost = audio->frameCost();
+                        std::printf("granadad: fps hold -- audio on the frame thread: %llu calls, "
+                                    "%.1f us avg, %.1f us worst, %.2f ms total (%.3f%% of the hold)\n",
+                                    static_cast<unsigned long long>(cost.calls),
+                                    cost.calls > 0 ? cost.totalUs / static_cast<double>(cost.calls) : 0.0,
+                                    cost.worstUs, cost.totalUs / 1000.0,
+                                    cost.totalUs / (fpsHoldTimed * 1.0e6) * 100.0);
+                    }
+                    running = false;
+                }
+            }
+        }
+        // ---- end PHASE 15+ (LANE S) ---------------------------------------
         // ONE STEP PER FRAME WHILE THE DEMO IS UP. See the director's
         // declaration: this is the whole of the demo's determinism, and it
         // costs the ordinary game nothing because the branch is never taken.
