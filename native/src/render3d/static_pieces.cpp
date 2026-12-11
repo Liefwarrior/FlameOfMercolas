@@ -270,6 +270,11 @@ constexpr float kSoffitBury = 0.02F;
 constexpr float kGateLintelLift = 2.85F;
 /// The joist's half-height under a ceiling (the kit beam's section is 0.36).
 constexpr float kJoistHalfHeight = 0.18F;
+/// The deck kerb (deckKerbs): a joist laid on the plank's edge, its centre a
+/// little under the deck so a hand of it stands over the planks, inset by
+/// half its section so its outer face is the deck's edge.
+constexpr float kKerbLift = -0.06F;
+constexpr float kKerbInset = 0.14F;
 /// The table's and bench's placing: a bench sits this far off the table's
 /// long axis (a mug stands on the table's own height).
 constexpr float kBenchOffset = 0.80F;
@@ -3298,6 +3303,87 @@ private:
                                 [&](std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
                                     blockPiece(PieceRole::Water, *spec, x, y, z, w, h, surface, Rgba8{});
                                 });
+            }
+        }
+        waterSkirts(spec->lift);
+        deckKerbs();
+    }
+
+    /// And a deck that ends at the water ends at a kerb: a timber laid along
+    /// the edge, its top a hand over the planks. Without it, from the deck,
+    /// the harbour beyond a plank's edge read as level with it.
+    void deckKerbs() {
+        if (dungeon_ || catalogue_.piece(PieceRole::Joist) == nullptr) {
+            return;
+        }
+        constexpr Rgba8 kKerb{120, 100, 80, 255};
+        for (std::int32_t z = 1; z < tiles_.sizeZ(); ++z) {
+            for (std::int32_t y = 0; y < tiles_.sizeY(); ++y) {
+                for (std::int32_t x = 0; x < tiles_.sizeX(); ++x) {
+                    if (!isFloor(tiles_, x, y, z) || tiles_.fluidDepth(x, y, z) != 0) {
+                        continue;
+                    }
+                    for (int side = 0; side < 4; ++side) {
+                        const std::int32_t nx = x + kSideDx[side];
+                        const std::int32_t ny = y + kSideDy[side];
+                        if (!tiles_.inBounds(nx, ny, z) || tiles_.form(nx, ny, z) != content::TileForm::Open ||
+                            tiles_.fluidDepth(nx, ny, z) != 0 || waterSurfaceDepth(nx, ny, z - 1) <= 0) {
+                            continue;
+                        }
+                        const FaceRun r = cellFace(x, y, z, side);
+                        FaceLight light;
+                        light.gradient = true;
+                        light.firstX = light.beforeX = light.lastX = light.afterX = x;
+                        light.firstY = light.beforeY = light.lastY = light.afterY = y;
+                        beamAlong(r, r.a0, r.a1, render::bandSurface(z) + kKerbLift, -kKerbInset, kKerb, light, z);
+                    }
+                }
+            }
+        }
+    }
+
+    /// P15+ STAGE ROUND 2: WATER IS HELD BY SOMETHING. Where the harbour's
+    /// surface meets a dry floor on its own band (the yard east of the piers'
+    /// shed is a band below the decks, the water two metres over it), the
+    /// edge was a quad's rim floating in the air and the water read as
+    /// standing level with the deck. A tarred timber skirt now stands on the
+    /// dry side's floor up past the surface, the whole run of the edge.
+    void waterSkirts(float waterLift) {
+        const PieceSpec* plaster = catalogue_.piece(PieceRole::WallPlaster);
+        if (plaster == nullptr) {
+            return;
+        }
+        constexpr Rgba8 kTarred{78, 66, 54, 255};
+        constexpr float kOverSurface = 0.14F;
+        for (std::int32_t z = 0; z < tiles_.sizeZ(); ++z) {
+            for (std::int32_t y = 0; y < tiles_.sizeY(); ++y) {
+                for (std::int32_t x = 0; x < tiles_.sizeX(); ++x) {
+                    const int depth = waterSurfaceDepth(x, y, z);
+                    if (depth <= 0) {
+                        continue;
+                    }
+                    const float top = render::waterSurface(depth) + waterLift + kOverSurface;
+                    for (int side = 0; side < 4; ++side) {
+                        const std::int32_t nx = x + kSideDx[side];
+                        const std::int32_t ny = y + kSideDy[side];
+                        if (!tiles_.inBounds(nx, ny, z) || !isFloor(tiles_, nx, ny, z) ||
+                            tiles_.fluidDepth(nx, ny, z) != 0) {
+                            continue;
+                        }
+                        // Face out to the dry side, on the cell's edge a hair
+                        // into it; the quad's +X runs along the edge.
+                        const float yaw = std::atan2(-kNormalX[side], kNormalZ[side]);
+                        const float c = std::cos(yaw);
+                        const float s = std::sin(yaw);
+                        const float ex = static_cast<float>(x) + 0.5F + kNormalX[side] * 0.505F;
+                        const float ez = static_cast<float>(y) + 0.5F + kNormalZ[side] * 0.505F;
+                        const float sx = 1.0F / std::max(0.01F, plaster->width * plaster->scale);
+                        const float sy = top / std::max(0.01F, plaster->height * plaster->scale);
+                        pointPiece(PieceRole::WallPlaster, *plaster,
+                                   Vec3{ex - 0.5F * c, render::bandSurface(z) - plaster->lift, ez - 0.5F * s}, yaw,
+                                   nx, ny, z, kTarred, Vec3{sx, sy, -1.0F});
+                    }
+                }
             }
         }
     }
