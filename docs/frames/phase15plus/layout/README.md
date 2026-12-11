@@ -73,3 +73,30 @@ the eye line so they land on the street, not the sky.
 A bracketed stage direction ("(a small shape, gone before you look)") goes up
 as narration now, with no name on it. There's no frame for it here; the bark is
 too rare to catch on a fixed drive.
+
+## TEXT SIZE LARGE (round two)
+
+VIDEO > TEXT SIZE > LARGE, every page at 720p. Each frame's words were audited
+as they were drawn: nothing cut, nothing on anything else, nothing off the
+frame.
+
+- `j-sheet-720-large` -- the sheet goes a column a page (THE BODY, SKILLS,
+  STANDING on the arrows), each at the full width.
+- `j-pack-720-large`, `j-casebook-720-large` -- names whole in the list; the
+  columns that won't fit step out, and the detail turns its lines over.
+- `talk-720-large` -- the band rises to hold a whole page of topics, so
+  TELL ME ABO.. is gone and MORE only ever turns a real page.
+- `barter-720-large`, `container-720-large` -- at 720p the two ledgers can't
+  set 64 columns at the large letters even with their margins given up, so
+  they stay at the window's own letters (1080p goes large). Nothing cut.
+- `load-720-large` -- each save's facts sit on a line under its name, and
+  the keys turn over onto a second line.
+- `local-map-large` -- the bearing's name turns over under its column.
+- `options-video-720-large`, `cr-quiz-720-large`, `ward-map-720-large`,
+  `title-720-large`.
+
+## The quick ring and the street's names
+
+The ring used to open over the signs' names (c13). They fade out as it opens
+and back as it closes (`test_signage`, the quick ring case). No frame here:
+the drive's spot has no sign in reach of the ring.

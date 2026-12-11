@@ -47,13 +47,39 @@ Then the round-4 player's list came in on the same lane:
   1440p, windowed only), BRIGHTNESS (0-10, 5 is the ward as lit; a gamma on
   the 3D picture, never the HUD), SUBTITLES (the street's lines on or off --
   the game's own news stays up) and SUBTITLE SIZE (small or large). All in the
-  controls file, none in a save. Question: do you want a full text scale for
-  the pages too? I held it to the subtitles, because the pages already pick
-  their size off the window and a bigger step there costs rows.
+  controls file, none in a save.
 - **The 720p HEARING page and anything at 320x180 stay tight.** Leading is
   dropped wherever it would cost a page its rows.
 - **Question: the word diet on the quiz and YOUR PAST.** Whole answers in the
   list cost words the stubs saved: the quiz's worst page is 135 words (the
   diet asked for 90, the census was 148) and the past's is 98 (asked 80,
   census 123). I took the duplicate answer out of the pane to pay some of it
-  back and moved the ceilings to 140 and 100. Say if the diet wins instead.
+  back. The ceilings now sit on the counts (135 and 98): the words added are
+  the player's own answers, not chrome, so any new chrome still trips them.
+  Say if the diet wins instead.
+
+Round two on the lane:
+
+- **TEXT SIZE (VIDEO tab): NORMAL or LARGE.** LARGE sets every page one whole
+  pixel step up -- the notes, talk, trade, a chest, options, creation, the
+  ward and local maps' names, the front pages. 720p reads at 1080p's letters.
+  It never goes past the page the game composes at 320x180. At LARGE nothing
+  is cut or drawn on anything else at 720p or 1080p: a page that runs long
+  turns over (MORE), a list scrolls, a sentence wraps. The sheet goes a column
+  a page (THE BODY, SKILLS, STANDING on the sub-tabs), the talk band rises to
+  hold a whole page of topics, the trade's deal line turns over onto a third
+  detail row, and the save list puts each save's facts on a second line under
+  its name. A test drives every page at both sizes and audits each word drawn.
+- **Question: the two ledgers at 720p LARGE.** Trade and a chest need 64
+  columns for two lists side by side. At 720p the large letters leave 60 even
+  with the margins given up, so those two pages stay at the window's letters
+  there (1080p goes large). The other way is one ledger at a time with TAB
+  between them. Say if you want that.
+- **The quick ring hides the street's names** as it opens (c13), and they
+  come back as it closes. The crosshair's name and E - TAKE don't print over
+  a trade or a chest any more.
+- **The options page is 0.7 ms of HUD now (was 3.4-3.8), min 140 fps.** It
+  wasn't the text: the page is painted once and kept. The cost was clearing
+  and laying a full 1080p layer over the frame every frame. Held still, the
+  page owns the overlay and copies itself in one pass, and the depth buffer
+  isn't cleared when nothing wrote it.
