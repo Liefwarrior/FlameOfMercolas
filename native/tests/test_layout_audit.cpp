@@ -342,3 +342,52 @@ TEST_CASE("layout audit: a selection fill pads its words and eats no row") {
     INFO(cleanWhy);
     CHECK(clean == 0);
 }
+
+// ROUND 5 (play2's new words): "TOO FAR" on the reticle, "<NAME> WON'T HEAR
+// YOU FROM HERE." on the band, and a case row that names a room under the
+// ward. Each stands on its plate and clears the audit at every size.
+TEST_CASE("layout audit: the far hail, its line and a dungeon case row, at every size") {
+    namespace r = granadad::render;
+    for (const auto& [w, h] : {std::pair{1280, 720}, std::pair{1600, 900}, std::pair{1920, 1080},
+                               std::pair{2560, 1440}}) {
+        r::HudState hud;
+        hud.health = 80;
+        hud.aimKey = "E";
+        hud.aimVerb = "TALK";
+        hud.aimSubject = "WILLA BRACKENRIDGE";
+        hud.aimNote = "TOO FAR";
+        hud.alert = "WILLA BRACKENRIDGE WON'T HEAR YOU FROM HERE.";
+        hud.caseLabel = "CASE 4/6 > THE HANGING HALL, UNDER THE WARD";
+        r::TextProbe probe;
+        probe.width = w;
+        probe.height = h;
+        r::Framebuffer frame(w, h);
+        frame.clear(r::Rgb{0.55F, 0.50F, 0.44F});  // lit plaster: the worst ground
+        r::setTextProbe(&probe);
+        r::drawHud(frame, hud);
+        r::setTextProbe(nullptr);
+        std::string first;
+        const int hits = probe.layoutHits(&first);
+        INFO(w, "x", h, " -- ", first);
+        CHECK(hits == 0);
+        // Each of the three is drawn, and drawn on a plate.
+        for (const std::string_view said : {std::string_view{"TOO FAR"}, std::string_view{"HEAR YOU"},
+                                            std::string_view{"HANGING HALL"}}) {
+            bool drawn = false;
+            bool plated = false;
+            for (const r::TextProbe::Run& run : probe.runs) {
+                if (run.text.find(said) == std::string::npos) {
+                    continue;
+                }
+                drawn = true;
+                for (const r::TextProbe::Plate& p : probe.plates) {
+                    plated = plated || (run.x0 >= p.x0 && run.x1 <= p.x1 && run.y0 >= p.y0 &&
+                                        run.y1 <= p.y1);
+                }
+            }
+            INFO(said);
+            CHECK(drawn);
+            CHECK(plated);
+        }
+    }
+}

@@ -2744,20 +2744,38 @@ void drawAim(Framebuffer& target, const HudState& state) {
         }
         return taken > 0 ? sum / static_cast<float>(taken) : 0.0F;
     };
-    const auto scrim = [&](int x, int y, int w) {
+    // The block the two scrims make, for the text probe: one plate, the
+    // name's row and the key's row together.
+    int blockX0 = 0;
+    int blockY0 = 0;
+    int blockX1 = 0;
+    int blockY1 = -1;
+    const auto scrim = [&](int x, int y, int w, int below) {
         if (w <= 0) {
             return;
         }
         const int sx = x - box.unit;
         const int sy = y - box.unit;
-        const int sw = w + 2 * box.unit;
+        // ROUND 5: and a unit more on the right, for the last letter's
+        // shadow -- it sat on the plate's edge (the layout audit's rail).
+        const int sw = w + 3 * box.unit;
         // ONE UNIT OF AIR ABOVE AND NONE BELOW, so the two rows' plates MEET
         // rather than overlap: an overlap would make the lower one's sampled
         // ground depend on whether the upper one drew, which is the same
         // stability bug from the other direction. The glyph's own drop shadow
         // is the air below.
-        const int sh = kGlyphH * box.unit + 2 * box.unit;
+        // ROUND 5: and the last row a unit more under its shadow, so the
+        // block's words sit inside it like every other plate's.
+        const int sh = kGlyphH * box.unit + 2 * box.unit + below;
         const float luma = groundLuma(sx, sy, sw, sh);
+        if (blockY1 < 0) {
+            blockX0 = sx;
+            blockY0 = sy;
+            blockX1 = sx + sw;
+        }
+        blockX0 = std::min(blockX0, sx);
+        blockX1 = std::max(blockX1, sx + sw);
+        blockY1 = sy + sh;
         // BOTH NUMBERS CAME OFF THE CAPTURES, NOT OFF TASTE. Measured under
         // this exact rectangle in the --nohud control: the ward's lamplit
         // Tarwalk reads 0.24 and the drop shadow carries the row over it
@@ -2797,9 +2815,13 @@ void drawAim(Framebuffer& target, const HudState& state) {
         (state.aimAttitude >= 0 && !subject.empty()) ? 2 * kGlyphAdvance * box.unit : 0;
 
     if (!subject.empty()) {
-        scrim(rows.textX, box.subjectY, subjectW + (note.empty() ? 0 : gutter + noteW));
+        scrim(rows.textX, box.subjectY, subjectW + (note.empty() ? 0 : gutter + noteW), 0);
     }
-    scrim(rows.textX, box.verbY, textWidth(verbRow, box.unit));
+    scrim(rows.textX, box.verbY, textWidth(verbRow, box.unit), box.unit);
+    if (TextProbe* probe = textProbe(); probe != nullptr && blockY1 > blockY0) {
+        probe->plates.push_back(TextProbe::Plate{blockX0, blockY0, blockX1, blockY1, 0,
+                                                 probe->runs.size(), probe->world});
+    }
 
     if (!subject.empty()) {
         if (glyphRoom > 0) {
@@ -2972,7 +2994,42 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
     // caller could get backwards. Colour is still every caller's own choice --
     // caseLabel and rivalLabel pick theirs from the UNCLIPPED label, exactly
     // as the comment below explains, and that stays their code, not this one's.
+    // ROUND 5 (the director, again): THE STANDING ROWS ON A PLATE. The case
+    // row naming a room under the ward, the guild, the errand, the rival --
+    // bare words over the street read as painted on it. The stack's own
+    // plate (drawTopRight's): rail, air, the shadow's unit under the glyphs,
+    // and the band keeps its gutter off the plate, not the letters. The
+    // fight's event rows (lock, guard, turn, hands, charge) stay bare and
+    // centred: at 960x540 the band holds the warning, the turn and FISTS UP
+    // only at the bare row's height (test_render pins it).
+    const int rowRail = std::max(1, minor / 2);
+    const int rowAirPx = std::max(1, minor / 2);
+    const int rowPadY = rowRail + rowAirPx;
+    const int rowPadBelow = minor + rowRail + rowAirPx;
+    const int rowPadX = std::max(2 * minor, minor + rowRail + 1);
     const int rowBudget = width - 2 * margin;
+    const int platedBudget = std::max(0, rowBudget - 2 * rowPadX);
+    enum class Anchor { Left, Right };
+    const auto takePlated = [&](std::string_view label, const Rgb& colour, float alpha,
+                                Anchor anchor) {
+        if (label.empty()) {
+            return;
+        }
+        const int y = band.take(minor, rowPadY, rowPadBelow);
+        if (y < 0) {
+            return;
+        }
+        const std::string line = clipToWidth(label, platedBudget, minor);
+        const int drawn = textWidth(line, minor);
+        int x = margin + rowPadX;
+        if (anchor == Anchor::Right) {
+            x = width - margin - rowPadX - drawn;
+        }
+        drawTextPlate(target, x - rowPadX, y - rowPadY, x + drawn + rowPadX,
+                      y + kGlyphH * minor + rowPadBelow, rowRail,
+                      0.80F * std::clamp(alpha / 0.86F, 0.0F, 1.0F));
+        drawText(target, x, y, line, colour, alpha, minor);
+    };
     const auto takeCentred = [&](std::string_view label, const Rgb& colour, float alpha) {
         if (label.empty()) {
             return;
@@ -2986,26 +3043,10 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         drawText(target, std::max(margin, (width - drawn) / 2), y, line, colour, alpha, minor);
     };
     const auto takeLeft = [&](std::string_view label, const Rgb& colour, float alpha) {
-        if (label.empty()) {
-            return;
-        }
-        const int y = band.take(minor);
-        if (y < 0) {
-            return;
-        }
-        const std::string line = clipToWidth(label, rowBudget, minor);
-        drawText(target, margin, y, line, colour, alpha, minor);
+        takePlated(label, colour, alpha, Anchor::Left);
     };
     const auto takeRight = [&](std::string_view label, const Rgb& colour, float alpha) {
-        if (label.empty()) {
-            return;
-        }
-        const int y = band.take(minor);
-        if (y < 0) {
-            return;
-        }
-        const std::string line = clipToWidth(label, rowBudget, minor);
-        drawText(target, width - margin - textWidth(line, minor), y, line, colour, alpha, minor);
+        takePlated(label, colour, alpha, Anchor::Right);
     };
 
     // PRIORITY ORDER, AND IT IS AN ARGUMENT. A shout outranks a lock, a lock
