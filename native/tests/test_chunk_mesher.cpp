@@ -1156,7 +1156,9 @@ TEST_CASE("placement is a deterministic function of the tile map") {
             // The door post's beam laid on its side across the head: a
             // quarter turn about X puts its length along the run.
             CHECK(p.instance.pitch == doctest::Approx(3.14159265F / 2.0F));
-        } else if (!upright) {
+        } else if (!upright && p.role != PieceRole::Item) {
+            // (An authored dressing row is an Item and carries its own
+            // pitch: boards stood up as a wainscot, turned over as a roof.)
             CHECK(p.instance.pitch == 0.0F);
         }
     }

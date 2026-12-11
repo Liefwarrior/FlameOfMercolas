@@ -83,7 +83,7 @@
     "brazier":     { "pack": "PolygonKnights", "file": "SM_Prop_Brazier_01.gltf",         "scale": 0.6, "selfLit": true, "maxDistance": 48 },
     "chimney":     { "pack": "PolygonKnights", "files": ["SM_Bld_House_Chimney_02.gltf", "SM_Bld_House_Chimney_03.gltf", "SM_Bld_House_Chimney_01.gltf"], "scale": 0.45, "tint": [150, 132, 122], "maxDistance": 80 },
     "roof_tile":   { "pack": "PolygonDungeonRealms", "files": ["SM_Env_Tiles_Loose_01.gltf", "SM_Env_Tiles_Loose_02.gltf", "SM_Env_Tiles_Loose_04.gltf"], "scale": 0.55, "lift": 0.1, "tint": [178, 172, 162], "maxDistance": 48 },
-    "rowboat":     { "pack": "PolygonKnights", "file": "SM_Prop_Rowboat_01.gltf",         "lift": 0.03, "maxDistance": 80 },
+    "rowboat":     { "pack": "PolygonKnights", "file": "SM_Prop_Rowboat_01.gltf",         "lift": 0.03, "maxDistance": 80, "trimBand": [0.8, 1.1], "trimUv": [0.31, 0.33, 0.33, 0.35] },
     "crane":       { "pack": "PolygonDungeonRealms", "file": "SM_Prop_Dwarf_Crane_01.gltf", "scale": 0.4, "lift": 0.06, "maxDistance": 96 },
     "rope":        { "pack": "PolygonGeneric", "file": "SM_Gen_Prop_Rope_01.gltf",         "height": 3.0, "tint": [200, 184, 150], "maxDistance": 40 },
     "hull":        { "pack": "PolygonGeneric", "file": "SM_Bld_Base_Floor_01.gltf",        "extent": [0.0, 0.0, 2.5, 2.5], "width": 2.5, "thickness": 0.04, "across": true, "front": "-z", "maxDistance": 80 },
@@ -120,9 +120,9 @@
     "strongbox":    { "pack": "PolygonGeneric", "file": "SM_Gen_Prop_Chest_01.gltf", "scale": 0.7, "maxDistance": 40 }
   },
   "materials": {
-    "brick":          { "wall": "masonry", "tint": [255, 255, 255], "insideTint": [232, 224, 208], "topTint": [132, 76, 62], "ceilingTint": [160, 128, 116], "floor": "floor_cobble", "fill": "floor_fill", "fillTint": [118, 116, 110], "lip": "lip_stone", "lipTint": [128, 112, 100] },
+    "brick":          { "wall": "masonry", "tint": [255, 255, 255], "insideTint": [232, 224, 208], "topTint": [132, 76, 62], "ceilingTint": [160, 128, 116], "floor": "floor_cobble", "fill": "floor_fill", "fillTint": [56, 54, 52], "lip": "lip_stone", "lipTint": [128, 112, 100] },
     "brick_facade":   { "wall": "masonry", "tint": [255, 255, 255], "insideTint": [232, 224, 208], "topTint": [132, 76, 62] },
-    "granite":        { "wall": "masonry", "finish": "plaster", "tint": [156, 160, 168], "insideTint": [232, 226, 214], "topTint": [118, 124, 136], "ceilingTint": [190, 190, 194], "floor": "floor_cobble", "floorTint": [214, 220, 232], "fill": "floor_fill", "fillTint": [116, 120, 128], "lip": "lip_stone", "lipTint": [124, 128, 136] },
+    "granite":        { "wall": "masonry", "finish": "plaster", "tint": [156, 160, 168], "insideTint": [232, 226, 214], "topTint": [118, 124, 136], "ceilingTint": [190, 190, 194], "floor": "floor_cobble", "floorTint": [214, 220, 232], "fill": "floor_fill", "fillTint": [54, 56, 60], "lip": "lip_stone", "lipTint": [124, 128, 136] },
     "granite_facade": { "wall": "masonry", "finish": "plaster", "tint": [156, 160, 168], "insideTint": [232, 226, 214] },
     "reman_concrete": { "wall": "masonry", "finish": "plaster", "tint": [214, 204, 184], "insideTint": [236, 228, 214], "ceilingTint": [208, 200, 184], "floor": "floor_flag", "floorTint": [226, 216, 196], "fill": "floor_fill", "fillTint": [150, 144, 132], "lip": "lip_stone", "lipTint": [166, 158, 142] },
     "reman_facade":   { "wall": "masonry", "finish": "plaster", "tint": [214, 204, 184], "insideTint": [236, 228, 214] },

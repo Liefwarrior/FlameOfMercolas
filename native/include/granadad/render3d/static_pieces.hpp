@@ -423,8 +423,8 @@ struct PieceSpec {
     float glassV1 = 0.0F;
     /// The trim (scene.hpp StaticPieceRef): `trimBand` [lo, hi] in the
     /// model's local Y and `trimUv` [u0, u1, v0, v1], the triangles the
-    /// adapter drops at load. Read on the items table only: the table
-    /// lantern's cord. Zero means nothing is trimmed.
+    /// adapter drops at load: the table lantern's cord, the rowboat's
+    /// oarlocks. Zero means nothing is trimmed.
     float trimBandLo = 0.0F;
     float trimBandHi = 0.0F;
     float trimU0 = 0.0F;
@@ -576,12 +576,24 @@ enum class HouseKind : std::uint8_t {
 /// Item table ("dress:<name>"); (x, y) in tiles, fractional, on `band`;
 /// `yaw` in radians clockwise from north. Render-only: nothing in the sim
 /// reads it, and it stands on tiles the sim already calls open.
+///
+/// P15+ DRESS: a row can also say which WORLD it stands in (`outfall` for the
+/// dungeon under the grate; empty is every other world, the Docks), and
+/// carry its own lift over the band's floor (metres), scale (times the
+/// piece's own), pitch and roll, and tint -- so one piece can be a coil on a
+/// crate here and a heap on the flags there without a row of its own.
 struct DressingPlacement {
     std::string piece;
     float x = 0.0F;
     float y = 0.0F;
     std::int32_t band = 0;
     float yaw = 0.0F;
+    std::string world;
+    float lift = 0.0F;
+    Vec3 scale{1.0F, 1.0F, 1.0F};
+    float pitch = 0.0F;
+    float roll = 0.0F;
+    Rgba8 tint{};
 };
 
 /// THE CATALOGUE. Loaded from JSON, queried by role and by material.
@@ -594,10 +606,13 @@ public:
     /// appended after the first's (docks-pieces-items.json, Phase 8): the
     /// variant numbers of the first table's rows never move. `gearItemsJson`
     /// is a third, appended after the second (docks-pieces-gear.json, Phase
-    /// 9: the gear rows), by the same rule.
+    /// 9: the gear rows), by the same rule. `dressingJson` is a fourth
+    /// (docks-pieces-dressing.json, P15+: the world's own set dressing --
+    /// dressingPieces and dressing rows only), appended after the gear's.
     [[nodiscard]] static StaticCatalogue fromJson(std::string_view json,
                                                   std::string_view extraItemsJson = {},
-                                                  std::string_view gearItemsJson = {});
+                                                  std::string_view gearItemsJson = {},
+                                                  std::string_view dressingJson = {});
     /// Reads and parses a file; an absent file is an empty catalogue.
     [[nodiscard]] static StaticCatalogue load(const std::filesystem::path& file);
 
