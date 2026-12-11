@@ -74,13 +74,24 @@ constexpr int kGlyphH = 6;
 constexpr int kGlyphAdvance = 5;
 
 [[nodiscard]] const Glyph* glyphFor(char c) noexcept {
-    const char upper = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
-    for (const Glyph& glyph : kGlyphs) {
-        if (glyph.code == upper) {
-            return &glyph;
+    // PHASE 15+ (LANE T): one table of 256, built once, instead of a walk of
+    // the whole font for every character of every page every frame. Same
+    // answer as the walk it replaces: the first glyph with that code.
+    static const std::array<const Glyph*, 256> table = [] {
+        std::array<const Glyph*, 256> out{};
+        for (int code = 0; code < 256; ++code) {
+            const char ch = static_cast<char>(code);
+            const char upper = (ch >= 'a' && ch <= 'z') ? static_cast<char>(ch - 'a' + 'A') : ch;
+            for (const Glyph& glyph : kGlyphs) {
+                if (glyph.code == upper) {
+                    out[static_cast<std::size_t>(code)] = &glyph;
+                    break;
+                }
+            }
         }
-    }
-    return nullptr;
+        return out;
+    }();
+    return table[static_cast<unsigned char>(c)];
 }
 
 constexpr Rgb kInk{0.90F, 0.87F, 0.78F};
