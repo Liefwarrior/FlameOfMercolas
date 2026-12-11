@@ -22,7 +22,7 @@ namespace {
             out.spawnY = sim::outfall::kEntryTileY;
             out.spawnBand = sim::outfall::kLevel1Band;
             if (!out.spawnYawGiven) {
-                out.spawnYaw = sim::kFacingSouth;
+                out.spawnYaw = sim::outfall::kEntryYaw;
             }
         } else {
             out.spawnX = sim::docks::kSpawnTileX;

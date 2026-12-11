@@ -865,8 +865,12 @@ void Session::step(const sim::MoveInput& input) {
         people_->setPlayerGuise(tavern_->presentedGuise(), tavern_->presentedWatchKin(),
                                 tavern_->presentedPosture());
     }
+    // R3-PLAY (D4): the face's own acts, judged before the slip is said.
+    stepGuiseActs();
     if (const std::string broken = tavern_->takeGuiseBreakLine(); !broken.empty()) {
         say(broken);
+        // R3-PLAY (D4): and the street answers the man under it.
+        answerGuiseSlip();
     }
 
     // One engine tick a simulated second. clockScale > 1 makes the world's
@@ -969,7 +973,10 @@ void Session::step(const sim::MoveInput& input) {
                                                                           : sim::Intent::Subdue;
             sheet.hp = attacker->hp;
             sheet.hpMax = sim::kActorHealth;
-            (void)tavern_->takeStreetBlow(sheet, thrown.roll);
+            if (tavern_->takeStreetBlow(sheet, thrown.roll)) {
+                // R3-PLAY (D1): the edge the street's blow came from.
+                noteBlowFrom(sim::q8_tile_centre(attacker->x), sim::q8_tile_centre(attacker->y));
+            }
         }
         // STREET SENSES leg (c) -- THE WATCH ON THE BEATS. What the closing
         // watchmen did on the ward's tick just taken: the halt and the demand
@@ -987,31 +994,35 @@ void Session::step(const sim::MoveInput& input) {
                 continue;
             }
             const std::string name = people_->identity(officer->id).name;
-            const sim::BarkTables& barks = tavern_->dialogue().barks();
             const std::int32_t salt = static_cast<std::int32_t>(elapsedSeconds_ % 1024) + officer->id;
+            // R3-PLAY (D12): every officer his own rows (ownedBarkLine) --
+            // the Watch's demands were the same three lines in eleven mouths.
+            const auto speak = [&](const char* key, const char* fallback) {
+                const std::string said = ownedBarkLine(key, fallback, name, salt);
+                if (said.empty()) {
+                    return;
+                }
+                if (slipHoldSteps_ > 0) {
+                    // R3-PLAY (D4): the face just slipped -- that line holds
+                    // the row, and the Watch's demand is said after it.
+                    sayQueue_.push_back(name + ": " + said);
+                    return;
+                }
+                sayAs(name, said, false);
+            };
             switch (event.kind) {
                 case sim::WatchEventKind::Halt:
-                    sayAs(name,
-                        std::string(barks.line(
-                            barks.resolve({std::string("street.halt"), std::string("watch.halt"),
-                                           std::string("watch.demand")}),
-                            salt)), false);
-                    messageDemand_ = true;
+                    speak("street.halt", "watch.halt");
+                    messageDemand_ = slipHoldSteps_ <= 0;
                     break;
                 case sim::WatchEventKind::Sheathe:
-                    sayAs(name,
-                        std::string(barks.line(
-                            barks.resolve({std::string("street.sheathe"), std::string("watch.demand")}),
-                            salt)), false);
-                    messageDemand_ = true;
+                    speak("street.sheathe", "watch.demand");
+                    messageDemand_ = slipHoldSteps_ <= 0;
                     break;
                 case sim::WatchEventKind::Offence:
                     tavern_->noteStreetOffence();
-                    sayAs(name,
-                        std::string(barks.line(
-                            barks.resolve({std::string("street.offence"), std::string("watch.demand")}),
-                            salt)), false);
-                    messageDemand_ = true;
+                    speak("street.offence", "watch.demand");
+                    messageDemand_ = slipHoldSteps_ <= 0;
                     break;
                 case sim::WatchEventKind::Arrest:
                     if (!inCustody() && !tavern_->hearingPending() && !tavern_->executed()) {
@@ -1042,15 +1053,18 @@ void Session::step(const sim::MoveInput& input) {
                 }
             }
             if (nearest != nullptr) {
-                const sim::BarkTables& barks = tavern_->dialogue().barks();
                 const sim::Guise guise = tavern_->presentedGuise();
                 const std::string key = guise == sim::Guise::Priest     ? "street.defer.priest"
                                         : guise == sim::Guise::Watchman ? "street.defer.watchman"
                                                                         : "street.defer";
-                sayAs(people_->identity(nearest->id).name,
-                      std::string(barks.line(barks.resolve({key, std::string("street.defer")}),
-                                             static_cast<std::int32_t>(elapsedSeconds_ % 1024) + nearest->id)),
-                      false);
+                // R3-PLAY (D12): one row, one mouth (ownedBarkLine).
+                const std::string who = people_->identity(nearest->id).name;
+                const std::string said = ownedBarkLine(
+                    key, "street.defer", who,
+                    static_cast<std::int32_t>(elapsedSeconds_ % 1024) + nearest->id);
+                if (!said.empty()) {
+                    sayAs(who, said, false);
+                }
                 deferBarkAt_ = elapsedSeconds_ + 15;
             }
         }

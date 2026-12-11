@@ -22,6 +22,16 @@ void Session::toggleDistrictMap() {
         return;
     }
     const bool willOpen = !districtMapOpen_;
+    if (willOpen && inOutfallDungeon()) {
+        // R3-PLAY (D6): THE WARD MAP IS THE STREET'S. Opened on "where am I",
+        // underground it could only answer with the street over the grate --
+        // "TARWALK - HERE" at the critic's re-shoot. You're not on the
+        // Tarwalk; you're in a dungeon room, and the row says which. (A lead
+        // shown from the book still opens it: that asks where a place is,
+        // and it reckons the way from the grate.)
+        say("THE WARD MAP'S NO USE DOWN HERE. " + placeLabel() + ".");
+        return;
+    }
     districtMapOpen_ = willOpen;
     if (willOpen) {
         // Every other overlay stands down -- toggleOptions' rule, same reason.
@@ -46,10 +56,11 @@ void Session::toggleDistrictMap() {
         // segment, not the one segment mapPlaces() kept for its label, so a
         // body anywhere along the Tarwalk selects the Tarwalk. Only a stand on
         // neither (mid-harbour, a roof deck) falls back to the nearest place.
-        int here = mapPlaceUnder(body_->tileX(), body_->tileY());
-        if (here < 0) {
-            here = mapWayUnder(body_->tileX(), body_->tileY(), 0);
-        }
+        // R3-PLAY (D6): from where the surface is reckoned -- under the ward
+        // that's the quay grate you came down by, never the street corner
+        // whose tile numbers the dungeon happens to share.
+        const Reckon at = reckonPoint();
+        const int here = placeAtTile(at.x, at.y, 0, false);
         districtMapSelected_ = here >= 0 ? here : nearestDistrictMapPlace();
         districtMapDetailFirst_ = 0;
     }
@@ -66,8 +77,9 @@ int Session::nearestDistrictMapPlace() const {
     if (places.empty()) {
         return 0;
     }
-    const std::int32_t px = body_->tileX();
-    const std::int32_t py = body_->tileY();
+    const Reckon at = reckonPoint();  // R3-PLAY (D6)
+    const std::int32_t px = at.x;
+    const std::int32_t py = at.y;
     int best = 0;
     std::int64_t bestD = 0;
     for (std::size_t i = 0; i < places.size(); ++i) {
@@ -176,6 +188,10 @@ std::string Session::travelRefusal() const {
     // that case's payoff, and the line says so in the ward's voice.
     if (sheetCarry_) {
         return "NOT WITH THE FINCH. WALK HIM.";
+    }
+    // R3-PLAY (D6): the street's map can't walk you out from under it.
+    if (inOutfallDungeon()) {
+        return "NOT FROM UNDER THE WARD.";
     }
     // THE WATCH, ACTIVELY NOTICING: Closing is a watchman crossing the room
     // about you, and you do not stroll off mid-witness. Mere heat or a
@@ -410,6 +426,13 @@ DistrictMapState Session::districtMapState() const {
     plan.playerX = static_cast<float>(body_->x()) / static_cast<float>(sim::kSubOne);
     plan.playerY = static_cast<float>(body_->y()) / static_cast<float>(sim::kSubOne);
     plan.band = body_->band();
+    if (const Reckon at = reckonPoint(); at.underground) {
+        // R3-PLAY (D6): the street plan's marker stands on the grate you went
+        // down by, not on whatever corner shares the dungeon's numbers.
+        plan.playerX = static_cast<float>(at.x) + 0.5F;
+        plan.playerY = static_cast<float>(at.y) + 0.5F;
+        plan.band = at.band;
+    }
     plan.yawBam = body_->yaw();
     plan.title = placeLabel();
     // PHASE 13: an out-of-reach link back says whose place this is, in the

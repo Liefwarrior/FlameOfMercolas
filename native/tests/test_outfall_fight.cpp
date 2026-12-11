@@ -267,34 +267,69 @@ TEST_CASE("G3: worn to a third, or his guard broken, the ember takes him") {
         CHECK(d.dungeon().thinFellowState() == sim::DungeonBossState::Settled);
         CHECK(d.dungeon().emberSpent());
     }
-    SUBCASE("a held blow breaks his guard") {
+    SUBCASE("a held blow breaks his guard -- once he's bled") {
+        // R3-PLAY (D5): at full blood a held blow is taken on the blade --
+        // it cuts, he doesn't reel, and the ember stays shut. Bled to half,
+        // the same blow breaks the guard and that's the window. Several
+        // exchanges, never one swing and the use key.
         render::Session d(dungeonConfig());
         armWithCutlass(d);
         confrontThinFellow(d);
-        // Held past the grip's hard threshold, released into him: if it lands
-        // he reels, and that's the window, however much blood he's got.
-        for (int i = 0; i < 8 && d.dungeon().foes()[outfall::kThinFellowFoe].staggerIn == 0;
+        const auto heldBlow = [&d] {
+            d.placeBodyAt(outfall::kThinFellowX + 1, outfall::kThinFellowY,
+                          outfall::kLevel2Band);
+            d.body().setYaw(sim::kFacingWest);
+            d.tavern().setPlayerHealth(d.tavern().playerHpMax(), d.tavern().playerHpMax());
+            const std::int32_t was = d.dungeon().thinFellowHp();
+            d.attackDown();
+            d.stepMany(sim::MoveInput{}, 30);
+            d.attackUp();
+            const bool landed = d.dungeon().thinFellowHp() < was;
+            if (d.dungeon().foes()[outfall::kThinFellowFoe].staggerIn == 0) {
+                d.stepMany(sim::MoveInput{}, 120);  // wind back
+            }
+            return landed;
+        };
+        // The first held blow that lands, at full blood: it cuts, his guard
+        // holds, and the ember's still a waste.
+        int blows = 0;
+        while (blows < 8 && d.dungeon().thinFellowHp() == outfall::kThinFellowMaxHp) {
+            (void)heldBlow();
+            ++blows;
+        }
+        REQUIRE(d.dungeon().thinFellowHp() < outfall::kThinFellowMaxHp);
+        CHECK(d.dungeon().foes()[outfall::kThinFellowFoe].staggerIn == 0);
+        CHECK(contains(d.lastMessage(), "GUARD HOLDS"));
+        CHECK_FALSE(d.dungeon().emberWouldCatch());
+        // Taps to bleed him under half...
+        for (int i = 0; i < 60 && !sim::thinFellowGuardBreaks(d.dungeon().thinFellowHp(),
+                                                               outfall::kThinFellowMaxHp);
              ++i) {
             d.placeBodyAt(outfall::kThinFellowX + 1, outfall::kThinFellowY,
                           outfall::kLevel2Band);
             d.body().setYaw(sim::kFacingWest);
-            d.attackDown();
-            d.stepMany(sim::MoveInput{}, 30);
-            d.attackUp();
-            if (d.dungeon().foes()[outfall::kThinFellowFoe].staggerIn == 0) {
-                d.stepMany(sim::MoveInput{}, 120);  // wind back
-            }
+            d.tavern().setPlayerHealth(d.tavern().playerHpMax(), d.tavern().playerHpMax());
+            tap(d);
+            ++blows;
+            d.stepMany(sim::MoveInput{}, 36);
         }
-        REQUIRE(d.dungeon().foes()[outfall::kThinFellowFoe].staggerIn > 0);
-        CHECK_FALSE(sim::thinFellowWorn(d.dungeon().thinFellowHp(), outfall::kThinFellowMaxHp));
-        CHECK(d.dungeon().emberWouldCatch());
+        REQUIRE(sim::thinFellowGuardBreaks(d.dungeon().thinFellowHp(),
+                                           outfall::kThinFellowMaxHp));
+        // ...and the held blow that breaks it -- or he's worn by now; either
+        // way the ember's earned, several exchanges in.
+        for (int i = 0; i < 8 && !d.dungeon().emberWouldCatch(); ++i) {
+            (void)heldBlow();
+            ++blows;
+        }
+        CHECK(blows >= 3);
+        REQUIRE(d.dungeon().emberWouldCatch());
         d.interact();
         CHECK(d.dungeon().thinFellowState() == sim::DungeonBossState::Settled);
     }
 }
 
 TEST_CASE("G3: put down under the ward is an occasion, and you wake somewhere fair") {
-    SUBCASE("below the stair: the bedroll at its head") {
+    SUBCASE("below the stair: level 2's own basin (R3-PLAY D9)") {
         render::Session d(dungeonConfig());
         armWithCutlass(d);
         // A knife already finished stays finished; the Thin Fellow's fight
@@ -312,10 +347,12 @@ TEST_CASE("G3: put down under the ward is an occasion, and you wake somewhere fa
         REQUIRE(d.deathCeremonyUp());
         CHECK(d.deathEpitaphTop() == "PUT DOWN IN THE PARLOUR.");
         CHECK(d.deathEpitaphBottom() == "BY THE THIN FELLOW. BY STEEL.");
-        CHECK(d.body().band() == outfall::kLevel1Band);
-        CHECK(sim::OutfallDungeon::atBedroll(d.body().tileX(), d.body().tileY(),
-                                             d.body().band()));
-        CHECK(contains(d.lastMessage(), "BEDROLL"));
+        // R3-PLAY (D9): a level-2 death wakes on level 2 -- he got as far as
+        // the Parlour, so the Parlour's basin, not a level's walk back.
+        CHECK(d.body().band() == outfall::kLevel2Band);
+        CHECK(sim::OutfallDungeon::atBasin(d.body().tileX(), d.body().tileY(),
+                                           d.body().band()));
+        CHECK(contains(d.lastMessage(), "PARLOUR BASIN"));
         CHECK(d.tavern().playerHp() == d.tavern().playerHpMax());
         // The dead stay dead; the boss is back to talking, whole.
         CHECK(d.dungeon().foes()[kDoorKeeper].down);
@@ -325,7 +362,7 @@ TEST_CASE("G3: put down under the ward is an occasion, and you wake somewhere fa
         // The line outlives the veil.
         d.stepMany(sim::MoveInput{}, 300);
         CHECK_FALSE(d.deathCeremonyUp());
-        CHECK(contains(d.lastMessage(), "BEDROLL"));
+        CHECK(contains(d.lastMessage(), "PARLOUR BASIN"));
     }
     SUBCASE("above it: the sawn bars") {
         render::Session d(dungeonConfig());

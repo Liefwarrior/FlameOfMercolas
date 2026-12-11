@@ -44,8 +44,11 @@ constexpr std::size_t kJournalSearchMax = 24;
 /// Where a tile is on the ward map: the place it stands in, else the street
 /// it stands on or beside. -1 off the map.
 [[nodiscard]] int journalPlaceAt(std::int32_t x, std::int32_t y) {
-    const int place = mapPlaceUnder(x, y);
-    return place >= 0 ? place : mapWayUnder(x, y, 4);
+    // R3-PLAY (D6): the session's one resolver. A talk's site is written as
+    // the reckon point when it opens (Session::interact), so it is always a
+    // surface tile here -- under the ward that's the quay grate, never the
+    // street corner whose numbers the dungeon happens to share.
+    return Session::placeAtTile(x, y, 4, false);
 }
 
 /// A dated line of the entry's pane, with the keyword spans moved along by

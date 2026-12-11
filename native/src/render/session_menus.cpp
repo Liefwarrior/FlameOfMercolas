@@ -1155,12 +1155,15 @@ void Session::chooseWaitRow(int slot) {
         // warrant a tactic rather than an exploit.
         skipToHour(target);
     }
+    // R3-PLAY (D17): an hour sat quiet is an hour to tie off what's bleeding
+    // (Tavern::bindWounds). Sleep mends on its own terms; this is the wait.
+    const std::int32_t bound = waitSleep_ ? 0 : bindWoundsOverWait(hours);
     waitOpen_ = false;
     waitCursor_ = 0;
     waitPage_ = 0;
     syncPanelAnim();
     say((waitSleep_ ? std::string("SLEPT UNTIL ") : std::string("WAITED UNTIL ")) +
-        hourLabel(target) + ".");
+        hourLabel(target) + (bound > 0 ? ". YOU BIND YOUR CUTS." : "."));
     // PHASE 14: a night in a bed autosaves, the R verb's own rule
     // (settleSleep). A wait doesn't -- it's not a sleep.
     if (waitSleep_) {

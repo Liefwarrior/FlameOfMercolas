@@ -268,26 +268,33 @@ void Session::interact() {
     }
     syncTavernToBody();
     if (inOutfallDungeon()) {
-        // F2: Gabri's ember, opened in the Thin Fellow's face.
-        if (openEmber()) {
-            return;
-        }
-        // F1: standing on the flight, the use key takes it -- the prompt says so.
-        if (tiles_->climbable(body_->tileX(), body_->tileY(), body_->band()) &&
-            (tryDropDown().ok() || tryClimb().ok())) {
-            return;
-        }
-        // G3: the crew's bedroll, the Parlour's basin -- lie up and mend.
-        if (restBelow()) {
-            return;
-        }
-        // F1: the sawn bars go both ways. Back up onto the quay, the dungeon
-        // as you left it -- so a player who came down without the means to
-        // finish the Parlour isn't shut in under the ward.
-        if (body_->band() == sim::outfall::kLevel1Band) {
-            const std::int32_t gx = body_->tileX() - sim::outfall::kEntryTileX;
-            const std::int32_t gy = body_->tileY() - sim::outfall::kEntryTileY;
-            if ((gx < 0 ? -gx : gx) + (gy < 0 ? -gy : gy) <= kGrateReachTiles) {
+        // R3-PLAY: ONE SOURCE OF TRUTH. The key does what the reticle names --
+        // resolveInteract() decides, here and on the HUD, and this only
+        // carries it out. It used to walk its own copy of the order at the
+        // sim's reach while the prompt walked another at its own, and a press
+        // under "LOOK" confronted the Thin Fellow from five tiles off.
+        const InteractTarget aimed = resolveInteract();
+        switch (aimed.act) {
+            case InteractTarget::Act::None:
+                return;
+            case InteractTarget::Act::Ember:
+                // F2: Gabri's ember, opened in the Thin Fellow's face.
+                (void)openEmber();
+                return;
+            case InteractTarget::Act::Stair:
+                // F1: standing on the flight, the use key takes it.
+                if (!tryDropDown().ok()) {
+                    (void)tryClimb();
+                }
+                return;
+            case InteractTarget::Act::Rest:
+                // G3: the crew's bedroll, the Parlour's basin -- lie up and mend.
+                (void)restBelow();
+                return;
+            case InteractTarget::Act::GrateUp:
+                // F1: the sawn bars go both ways. Back up onto the quay, the
+                // dungeon as you left it -- so a player who came down without
+                // the means to finish the Parlour isn't shut in under the ward.
                 say(dungeonRaws_.grateUpLine());
                 pendingWorldTransition_ = PendingWorldTransition{
                     "docks_surface",
@@ -298,28 +305,32 @@ void Session::interact() {
                     false,
                 };
                 return;
+            case InteractTarget::Act::DungeonUse: {
+                const sim::DungeonActionResult act =
+                    dungeon_.interactAt(body_->tileX(), body_->tileY(), body_->band());
+                if (!act.line.empty()) {
+                    sayBeats(act.line);  // G1: every line down here read whole
+                }
+                if (act.exitedDungeon) {
+                    // F1: up through Merle's floor into his boathouse (K20),
+                    // facing out of it. The case already closed in the
+                    // Parlour; the epilogue opens on arrival.
+                    pendingWorldTransition_ = PendingWorldTransition{
+                        "docks_surface",
+                        sim::outfall::kMerleFloorX,
+                        sim::outfall::kMerleFloorY,
+                        sim::outfall::kMerleFloorBand,
+                        sim::outfall::kMerleFloorYaw,
+                        true,
+                    };
+                }
+                return;
             }
-        }
-        const sim::DungeonActionResult act =
-            dungeon_.interactAt(body_->tileX(), body_->tileY(), body_->band());
-        if (act.handled) {
-            if (!act.line.empty()) {
-                sayBeats(act.line);  // G1: every line down here read whole
-            }
-            if (act.exitedDungeon) {
-                // F1: up through Merle's floor into his boathouse (K20), facing
-                // out of it. The case already closed in the Parlour; the
-                // epilogue opens on arrival.
-                pendingWorldTransition_ = PendingWorldTransition{
-                    "docks_surface",
-                    sim::outfall::kMerleFloorX,
-                    sim::outfall::kMerleFloorY,
-                    sim::outfall::kMerleFloorBand,
-                    sim::outfall::kMerleFloorYaw,
-                    true,
-                };
-            }
-            return;
+            case InteractTarget::Act::DungeonLook:
+                examine();
+                return;
+            case InteractTarget::Act::Legacy:
+                break;
         }
     } else if (dungeon_.exitedThroughMerle() &&
                casebook_.seamOpen("dungeon_seam_outfall")) {
@@ -341,7 +352,7 @@ void Session::interact() {
                 sim::outfall::kEntryTileX,
                 sim::outfall::kEntryTileY,
                 sim::outfall::kLevel1Band,
-                sim::kFacingSouth,
+                sim::outfall::kEntryYaw,
                 false,
             };
             say("YOU SLIDE THE SAWN BARS ASIDE AND DROP INTO THE OUTFALL.");
@@ -446,7 +457,11 @@ void Session::interact() {
             talkOpenTileY_ = body_->tileY();
             // PHASE 13: and the same tile goes on every answer this talk
             // logs, so the journal can say where you met them.
-            tavern_->dialogue().setSpeakerSite(body_->tileX(), body_->tileY(), body_->band());
+            // R3-PLAY (D6): the site as the surface reckons it -- under the
+            // ward, the quay grate -- so the journal's "last met" can't name
+            // a street the dungeon's tile numbers happen to share.
+            const Reckon site = reckonPoint();
+            tavern_->dialogue().setSpeakerSite(site.x, site.y, site.band);
             const sim::DialogueDirector& talk = tavern_->dialogue();
             recordDialogueReply(talk.greeting(), {});
             sayAs(talk.speaker().name, talk.greeting(), false);
@@ -747,6 +762,7 @@ Session::InteractTarget Session::resolveInteract() const {
             // the note says which it is, so the wasted try is a choice.
             out.note = dungeon_.emberWouldCatch() ? "NOW -- HE'S OPEN" : "WEAR HIM DOWN FIRST";
             out.kind = AimKind::Person;
+            out.act = InteractTarget::Act::Ember;
             return out;
         }
         // F1: on the flight between the levels, the use key takes it.
@@ -755,6 +771,7 @@ Session::InteractTarget Session::resolveInteract() const {
                                                                                 : "GO UP";
             out.subject = "THE STAIR";
             out.kind = AimKind::Place;
+            out.act = InteractTarget::Act::Stair;
             return out;
         }
         // G3: the rest spots, mirrored where interact() lies you down.
@@ -773,6 +790,7 @@ Session::InteractTarget Session::resolveInteract() const {
                                            : (bedroll ? "AN HOUR. MENDS YOU"
                                                       : "A WHILE. MENDS YOU"));
                 out.kind = AimKind::Place;
+                out.act = InteractTarget::Act::Rest;
                 return out;
             }
         }
@@ -783,10 +801,33 @@ Session::InteractTarget Session::resolveInteract() const {
             out.subject = "THE SAWN BARS";
             out.note = "BACK UP TO THE QUAY";
             out.kind = AimKind::Place;
+            out.act = InteractTarget::Act::GrateUp;
             return out;
         }
-        if (b == sim::outfall::kLevel2Band) {
-            if (manhattanTo(sim::outfall::kExitTileX, sim::outfall::kExitTileY) <= 2) {
+        // R3-PLAY: THE SIM'S OWN ANSWER (OutfallDungeon::interactSpotAt /
+        // examineSpotAt) -- the order and the reach interactAt and examineAt
+        // act on, so the prompt cannot name what the key won't do.
+        const sim::DungeonSpotAt use =
+            dungeon_.interactSpotAt(body_->tileX(), body_->tileY(), b);
+        out.act = InteractTarget::Act::DungeonUse;
+        switch (use.spot) {
+            case sim::DungeonSpot::Smugglers:
+                out.verb = "TALK";
+                out.subject = "SMUGGLER";
+                out.kind = AimKind::Person;
+                return out;
+            case sim::DungeonSpot::Holdout:
+                out.verb = "TALK";
+                out.subject = "HOLDOUT";
+                out.kind = AimKind::Person;
+                return out;
+            case sim::DungeonSpot::ThinFellow:
+                out.verb = "CONFRONT";
+                out.subject = "THE THIN FELLOW";
+                out.note = "THE PARLOUR";
+                out.kind = AimKind::Person;
+                return out;
+            case sim::DungeonSpot::LiftFloor: {
                 // Gated where interactAt gates it: the ember spent, he's gone.
                 const bool met = dungeon_.emberSpent();
                 const bool clear =
@@ -798,86 +839,68 @@ Session::InteractTarget Session::resolveInteract() const {
                 out.kind = AimKind::Place;
                 return out;
             }
-            if (manhattanTo(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY) <=
-                sim::outfall::kReachTiles) {
-                if (dungeon_.thinFellowState() == sim::DungeonBossState::Waiting) {
-                    out.verb = "CONFRONT";
-                    out.subject = "THE THIN FELLOW";
-                    out.note = "THE PARLOUR";
-                    out.kind = AimKind::Person;
-                    return out;
-                }
-                if (dungeon_.thinFellowState() == sim::DungeonBossState::Fighting) {
-                    return out;
-                }
-            }
-            if (manhattanTo(sim::outfall::kMerleX, sim::outfall::kMerleY) <=
-                sim::outfall::kReachTiles) {
-                if (dungeon_.merleState() == sim::DungeonBossState::Waiting) {
-                    out.verb = "CONFRONT";
-                    out.subject = "MERLE";
-                    out.note = "THE LIFT FLOOR";
-                    out.kind = AimKind::Person;
-                    return out;
-                }
-                if (dungeon_.merleState() == sim::DungeonBossState::Fighting) {
-                    return out;
-                }
-            }
-        } else if (b == sim::outfall::kLevel1Band) {
-            if (manhattanTo(sim::outfall::kSmugglersX, sim::outfall::kSmugglersY) <=
-                sim::outfall::kReachTiles) {
-                out.verb = "TALK";
-                out.subject = "SMUGGLER";
+            case sim::DungeonSpot::Merle:
+                out.verb = "CONFRONT";
+                out.subject = "MERLE";
+                out.note = "THE LIFT FLOOR";
                 out.kind = AimKind::Person;
                 return out;
-            }
-            if (manhattanTo(sim::outfall::kHoldoutX, sim::outfall::kHoldoutY) <=
-                sim::outfall::kReachTiles) {
-                out.verb = "TALK";
-                out.subject = "HOLDOUT";
-                out.kind = AimKind::Person;
-                return out;
-            }
+            case sim::DungeonSpot::None:
+            case sim::DungeonSpot::TamSkin:
+            case sim::DungeonSpot::Clue:
+                break;
         }
-        // Contextual EXAMINE prompts for Tam Sedge's shed skin and dungeon clues.
+        // A boss on his feet in reach of his own post: the fight owns the
+        // key (the ember above, when he's in your swing) -- nothing else is
+        // offered, and interact() does nothing.
         if (b == sim::outfall::kLevel2Band &&
-            dungeon_.thinFellowState() == sim::DungeonBossState::Settled &&
-            manhattanTo(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY) <=
-                sim::outfall::kReachTiles) {
+            ((dungeon_.thinFellowState() == sim::DungeonBossState::Fighting &&
+              manhattanTo(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY) <=
+                  sim::outfall::kReachTiles) ||
+             (dungeon_.merleState() == sim::DungeonBossState::Fighting &&
+              manhattanTo(sim::outfall::kMerleX, sim::outfall::kMerleY) <=
+                  sim::outfall::kReachTiles))) {
+            out.act = InteractTarget::Act::None;
+            return out;
+        }
+        const sim::DungeonSpotAt seen =
+            dungeon_.examineSpotAt(body_->tileX(), body_->tileY(), b);
+        out.act = InteractTarget::Act::DungeonLook;
+        if (seen.spot == sim::DungeonSpot::TamSkin) {
+            // Contextual EXAMINE prompts for Tam Sedge's shed skin.
             out.verb = "EXAMINE";
             out.subject = "TAM SEDGE'S SKIN";
             out.note = "THE PARLOUR";
             out.kind = AimKind::Clue;
             return out;
         }
-        const auto& clues = dungeonRaws_.clues();
-        for (std::size_t i = 0; i < clues.size(); ++i) {
-            const sim::DungeonClueDef& clue = clues[i];
-            if (clue.band == b && manhattanTo(clue.x, clue.y) <= sim::outfall::kReachTiles) {
-                out.verb = "EXAMINE";
-                if (clue.id == "clue_d1") {
-                    out.subject = "THE SAWN BARS";
-                } else if (clue.id == "clue_d2") {
-                    out.subject = "CHALK TALLIES";
-                } else if (clue.id == "clue_d3") {
-                    out.subject = "STAVE'S BARRELS";
-                } else if (clue.id == "clue_d4") {
-                    out.subject = "CRATE-BEDS";
-                } else if (clue.id == "clue_d5") {
-                    out.subject = "CREW BEDROLLS";
-                } else if (clue.id == "clue_d6") {
-                    out.subject = "THE HUNG WATCHMAN";
-                } else {
-                    out.subject = "OUTFALL CLUE";
-                }
-                if ((dungeon_.cluesReadMask() & (1U << i)) != 0U) {
-                    out.note = "ALREADY READ";
-                }
-                out.kind = AimKind::Clue;
-                return out;
+        if (seen.spot == sim::DungeonSpot::Clue) {
+            const auto i = static_cast<std::size_t>(seen.clue);
+            const sim::DungeonClueDef& clue = dungeonRaws_.clues()[i];
+            out.verb = "EXAMINE";
+            if (clue.id == "clue_d1") {
+                out.subject = "THE SAWN BARS";
+            } else if (clue.id == "clue_d2") {
+                out.subject = "CHALK TALLIES";
+            } else if (clue.id == "clue_d3") {
+                out.subject = "STAVE'S BARRELS";
+            } else if (clue.id == "clue_d4") {
+                out.subject = "CRATE-BEDS";
+            } else if (clue.id == "clue_d5") {
+                out.subject = "CREW BEDROLLS";
+            } else if (clue.id == "clue_d6") {
+                out.subject = "THE HUNG WATCHMAN";
+            } else {
+                out.subject = "OUTFALL CLUE";
             }
+            if ((dungeon_.cluesReadMask() & (1U << i)) != 0U) {
+                out.note = "ALREADY READ";
+            }
+            out.kind = AimKind::Clue;
+            return out;
         }
+        // Nothing of the Outfall's own: the walk below (hands, the look).
+        out.act = InteractTarget::Act::Legacy;
     } else if (dungeon_.exitedThroughMerle() &&
                casebook_.seamOpen("dungeon_seam_outfall") &&
                manhattanTo(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY) <=
@@ -989,16 +1012,12 @@ Session::InteractTarget Session::resolveInteract() const {
             const sim::WardIdentity& who = people_->identity(outside->id);
             out.subject = who.name.empty() ? std::string("SOMEBODY") : who.name;
             out.note = std::string(sim::wardTypeName(outside->type));
-            // NINE AND THE STICKS: THE RETICLE DOES NOT LIE ABOUT THE HAND.
-            // A street body is in TALK reach and OUT of the swing's: the
-            // sightline a blow walks (Tavern::sightlineTarget) is the Gull's
-            // roster only, so SWING here whiffs with NOBODY IN REACH. While
-            // the fists are up the note says so BEFORE the press, in the
-            // same breath TALK is offered -- the street becomes hittable
-            // when the STREET SENSES lane lands, and this note goes with it.
-            if (tavern_->playerHandsUp()) {
-                out.note += " - NO BLOW REACHES THEM";
-            }
+            // R3-PLAY (D4): THE STREET IS HITTABLE. STREET SENSES landed the
+            // street pick (attackUp -> WardPopulation::sightlineTarget ->
+            // playerAttackUpStreet), so the old "NO BLOW REACHES THEM" note
+            // was a lie the reticle told: the blow does reach, and it's a
+            // crime (the witnesses, the Watch, the face if you wear one). The
+            // note is just who they are, hands up or down.
             out.kind = AimKind::Person;
             return out;
         }
@@ -1151,7 +1170,8 @@ Session::InteractTarget Session::resolveInteract() const {
         for (std::int32_t step = 0; step <= kAimPlaceReachTiles; ++step) {
             const std::int32_t tx = body_->tileX() + tilesFromQ16(fx, step);
             const std::int32_t ty = body_->tileY() + tilesFromQ16(fy, step);
-            const int place = mapPlaceUnder(tx, ty);
+            // R3-PLAY (D6): no street building on the crosshair under the ward.
+            const int place = bodyPlaceUnder(tx, ty);
             if (place < 0) {
                 continue;
             }

@@ -361,6 +361,7 @@ add_library(granadad-render STATIC
     src/render/session_casebook.cpp
     src/render/session_cases.cpp
     src/render/session_combat.cpp
+    src/render/session_r3_play.cpp
     src/render/session_court.cpp
     src/render/session_dialogue.cpp
     src/render/session_hud.cpp
@@ -1172,6 +1173,7 @@ if(GRANADAD_BUILD_TESTS)
         # ceremony under the ward; the fight holding still under a page; the
         # rest spots; the save at the moment after the ember.
         tests/test_outfall_fight.cpp
+        tests/test_r3_play.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

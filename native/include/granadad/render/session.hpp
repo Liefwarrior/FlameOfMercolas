@@ -26,6 +26,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <map>  // R3-PLAY (D12): Session::barkOwners_
 #include <span>
 #include <string>
 #include <string_view>
@@ -81,6 +82,16 @@ class AudioEngine;
 }
 
 namespace granadad::render {
+
+// --- R3-PLAY (begin): STUB of lane H's hit-direction hook --------------------
+// Lane H (lane/p15p-hud, hud_feel.hpp) owns the edge flash and declares this
+// enum and Session::flashHit(HitSide) with exactly this shape. This branch
+// doesn't carry lane H yet, so the enum and a recording stub live here; on
+// the merge, DELETE this block and the flashHit stub below and lane H's own
+// take over. The fight code (Session::noteBlowFrom) only ever calls
+// flashHit, so nothing else changes.
+enum class HitSide : std::int8_t { Ahead = 0, Right = 1, Behind = 2, Left = 3 };
+// --- R3-PLAY (end) -------------------------------------------------------------
 
 /// Everything a session needs to know before it starts.
 struct SessionConfig {
@@ -294,6 +305,49 @@ struct JournalEntryRow {
 /// A loaded, standing, drawable session.
 class Session {
 public:
+    // --- R3-PLAY (begin): STUB of lane H's Session::flashHit -----------------
+    /// Light the edge of the frame a blow came from. Lane H draws it; this
+    /// branch only records the side (lastHitSide) until lane H merges -- then
+    /// delete this stub for lane H's definition.
+    void flashHit(HitSide side) noexcept {
+        lastHitSide_ = side;
+        ++hitsFlashed_;
+    }
+    [[nodiscard]] HitSide lastHitSide() const noexcept { return lastHitSide_; }
+    [[nodiscard]] std::int32_t hitsFlashed() const noexcept { return hitsFlashed_; }
+    // (the flashHit stub ends here; what follows stays on the merge)
+    /// D6: WHERE THE SURFACE IS RECKONED FROM. On the street, the body's own
+    /// tile; under the ward, the quay grate you went down by -- the dungeon's
+    /// tiles share numbers with the street's, and a bearing, a place under
+    /// your feet or a building on the crosshair read off them names the
+    /// street above some other corner of the map. Every surface lookup keyed
+    /// on where the body stands goes through here (session_r3_play.cpp).
+    struct Reckon {
+        std::int32_t x = 0;
+        std::int32_t y = 0;
+        std::int32_t band = 0;
+        bool underground = false;
+    };
+    [[nodiscard]] Reckon reckonPoint() const noexcept;
+    /// The ward map's place under a tile the BODY stands on or looks at:
+    /// mapPlaceUnder on the street, -1 under the ward (no street place is
+    /// down there).
+    [[nodiscard]] int bodyPlaceUnder(std::int32_t x, std::int32_t y) const;
+    /// R3-PLAY (D6): THE ONE PLACE RESOLVER. The ward map's place at a tile
+    /// -- the footprint, else (wayReach >= 0) the street within that slack --
+    /// or -1 when the tile is `underground`, whose numbers are the dungeon's
+    /// and name nothing up top. Every surface-name lookup in the session
+    /// (the body's own, the map's cursor, the journal's "last met") comes
+    /// through here; the recorded sites (a talk's) are written as the reckon
+    /// point at the source, so they always arrive as surface tiles.
+    [[nodiscard]] static int placeAtTile(std::int32_t x, std::int32_t y, std::int32_t wayReach,
+                                         bool underground);
+    /// D12: one row of `key` (falling to `fallback`), from the salted start,
+    /// that no OTHER speaker has said this session -- empty when every row is
+    /// somebody else's (silence beats a borrowed line). Claims the row.
+    [[nodiscard]] std::string ownedBarkLine(const std::string& key, const std::string& fallback,
+                                            const std::string& speaker, std::int32_t salt);
+    // --- R3-PLAY (end) ---------------------------------------------------------
     /// Loads everything. Throws content::FormatError or std::runtime_error if
     /// the world cannot be read — a missing world is fatal, a missing art pack
     /// or lamp bake is not.
@@ -700,6 +754,22 @@ public:
         std::string note;
         /// Which accent the reticle and the subject take. See AimKind.
         AimKind kind = AimKind::Nothing;
+        /// R3-PLAY: WHAT THE KEY DOES, decided where the prompt is. Under the
+        /// ward interact() dispatches on this -- the prompt and the press read
+        /// the one answer, so E acts on exactly what the reticle names (and
+        /// does nothing when it names nothing). Legacy = the street walk's
+        /// own mirrored order below.
+        enum class Act : std::uint8_t {
+            Legacy = 0,
+            None = 1,
+            Ember = 2,
+            Stair = 3,
+            Rest = 4,
+            GrateUp = 5,
+            DungeonUse = 6,
+            DungeonLook = 7,
+        };
+        Act act = Act::Legacy;
     };
     [[nodiscard]] InteractTarget interactTarget() const;
     /// The raw walk, before interactTarget() tidies what it answered. Split
@@ -3105,6 +3175,29 @@ private:
     /// Roster index of the last foe whose blow landed on the MC, for the
     /// epitaph if it was the last one. Presentation only: never hashed.
     std::int32_t dungeonLastHitBy_ = -1;
+    HitSide lastHitSide_ = HitSide::Ahead;
+    std::int32_t hitsFlashed_ = 0;
+    // --- R3-PLAY (begin): D1's hit-direction cue ------------------------------
+    /// A blow landed on the MC from (xQ8, yQ8): which side of the eye it came
+    /// from, handed to flashHit. Render-only, never hashed.
+    void noteBlowFrom(std::int32_t fromXQ8, std::int32_t fromYQ8);
+    /// D4: once a step, the face's out-of-character acts in front of
+    /// witnesses (a bare blade held past the grace), and the street's answer
+    /// to a face that just slipped (the Watch closes, a witness says so).
+    /// Called after the ward's guise mirror and before the slip line is said.
+    void stepGuiseActs();
+    /// D4: a guise just broke (takeGuiseBreakLine said it): the street sees
+    /// the true man now. Unhashed presentation plus the ward's own alarm.
+    void answerGuiseSlip();
+    /// D17: the wounds bound over a wait of `hours` -- the hit points back,
+    /// 0 when none came back.
+    std::int32_t bindWoundsOverWait(std::int32_t hours);
+    std::int32_t guiseSteelSteps_ = 0;
+    /// R3-PLAY (D4): steps the slip line keeps the row; street barks queue.
+    static constexpr std::int32_t kSlipHoldSteps = 150;
+    std::int32_t slipHoldSteps_ = 0;
+    std::map<std::string, std::string, std::less<>> barkOwners_;
+    // --- R3-PLAY (end) ---------------------------------------------------------
     /// Put down under the ward: the occasion the surface gets (the veil, the
     /// epitaph naming the room, the foe and his weapon), then waking somewhere
     /// fair -- the crew's bedroll if it happened below the stair, the sawn
