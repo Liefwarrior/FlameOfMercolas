@@ -1179,3 +1179,55 @@ TEST_CASE("an empty verb draws no reticle and no prompt at all") {
         CHECK(hudInk(quiet, width, height).empty());
     }
 }
+
+TEST_CASE("compositeOver in blocks is the per-pixel over, byte for byte; copyLayer is it over nothing") {
+    // LAYOUT PASS (P15+): the composite reads a block before it writes it
+    // (all the layer's, all empty, or mixed). A frame of every kind of block,
+    // checked against the plain per-pixel rule.
+    Framebuffer layer(203, 61);  // not a multiple of the block, so the tail runs
+    Framebuffer under(203, 61);
+    std::uint32_t seed = 12345U;
+    const auto next = [&seed] {
+        seed = seed * 1664525U + 1013904223U;
+        return seed;
+    };
+    const std::uint32_t alphas[] = {0x00U, 0xFFU, 0x80U, 0xFEU, 0x10U};
+    for (std::size_t i = 0; i < layer.pixels().size(); ++i) {
+        const std::size_t band = (i / 300) % 5;  // runs of one kind, then mixed
+        const std::uint32_t la = band < 3 ? alphas[band] : alphas[next() % 5];
+        const std::uint32_t ua = band == 2 ? 0x00U : alphas[next() % 5];
+        layer.pixels()[i] = (la << 24) | (next() & 0xFFFFFFU);
+        under.pixels()[i] = (ua << 24) | (next() & 0xFFFFFFU);
+    }
+    Framebuffer blocked = under;
+    compositeOver(blocked, layer);
+    for (std::size_t i = 0; i < layer.pixels().size(); ++i) {
+        const std::uint32_t src = layer.pixels()[i];
+        const std::uint32_t was = under.pixels()[i];
+        std::uint32_t want = was;
+        if ((src >> 24) != 0U) {
+            if ((src >> 24) == 0xFFU || (was >> 24) == 0U) {
+                want = src;
+            } else {
+                const float a = static_cast<float>(src >> 24) / 255.0F;
+                const float ua = unpackAlpha(was);
+                const float oa = a + ua * (1.0F - a);
+                const Rgb s = unpackRgb(src);
+                const Rgb u = unpackRgb(was);
+                const float sw = a / oa;
+                const float uw = ua * (1.0F - a) / oa;
+                want = packRgba(Rgb{s.r * sw + u.r * uw, s.g * sw + u.g * uw, s.b * sw + u.b * uw},
+                                oa);
+            }
+        }
+        if (blocked.pixels()[i] != want) {
+            FAIL("pixel " << i << " differs");
+        }
+    }
+    Framebuffer cleared(203, 61);
+    cleared.clearTransparent();
+    Framebuffer copied = cleared;
+    compositeOver(cleared, layer);
+    copyLayer(copied, layer);
+    CHECK(cleared.pixels() == copied.pixels());
+}

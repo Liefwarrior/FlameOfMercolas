@@ -74,7 +74,10 @@ struct OptionsPageState {
     float commitPulse = 0.0F;
 };
 
-void drawOptionsPage(Framebuffer& target, const OptionsPageState& state);
+/// `owns`: the caller has NOT cleared `target` and nothing else is under the
+/// page this frame: the page replaces every pixel (a held page in one copy),
+/// the bytes clearTransparent() and the plain draw would have given.
+void drawOptionsPage(Framebuffer& target, const OptionsPageState& state, bool owns = false);
 
 /// How many times the options page has been RASTERED since the program
 /// started (see frontPagePaintCount): flat while the page is held.
