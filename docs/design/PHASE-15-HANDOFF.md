@@ -408,6 +408,9 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-10 23:35 local: **60 FPS MINIMUM (owner): "don't forget 60fps minimum."** It's a
+  hard bar for every merge: 1920x1080, the street with the crowd, the taproom and the
+  dungeon. Measured min/avg goes in every lane report and in the PR body.
 - 2026-12-10 23:20 local: **SCOPE (owner): "a solid 4-5 entire sprints worth of work for a dev
   team of 6 people. Truly, bust ass."** Keep polishing. The sprint plan is in
   "Phase 15+ sprints" below. Sleeve dye readback fixed at 755e0e24.
