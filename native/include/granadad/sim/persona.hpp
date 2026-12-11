@@ -98,8 +98,14 @@ enum class GuiseAct : std::uint8_t {
     Steel = 7,
     /// A body that won't get up. Fits no face, ever.
     Killing = 8,
+    /// R3: a wire in somebody else's lock -- beginPick, every probe after.
+    /// The owner's own example of the ring breaking is "a dockhand who picks
+    /// locks" (REMAN-ARTIFACTS section 9), and no face in guises.json carries
+    /// it: a watchman doesn't pick a lock (he's "a watchman who steals"), and
+    /// neither does a priest or a shopkeeper. Nothing at all when nobody sees.
+    Pick = 9,
 };
-inline constexpr std::size_t kGuiseActCount = 9;
+inline constexpr std::size_t kGuiseActCount = 10;
 
 /// "lift", "burgle", ... "killing" -- the raws' spelling.
 [[nodiscard]] std::string_view guiseActSymbol(GuiseAct act) noexcept;

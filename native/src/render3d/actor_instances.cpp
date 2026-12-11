@@ -1134,13 +1134,33 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                          9102, "HOLDOUT", ActorClip::Idle, sim::Weapon::Fists);
         // PHASE 15 (F2): the fighters stand where the fight has them, facing
         // whoever they're after (OutfallDungeon::foes, the sim's own tiles).
+        // R3: THE TELL IS WHAT'S DRAWN. A foe who's up holds his guard
+        // (Block) and only throws the blow's pose in the half second before
+        // it lands (sim::FoeTell::WindUp); a hard blow rocks him (Hit). That
+        // pose is the whole of what a player reads to get the guard up --
+        // the playthrough's duel reads the same tell, never his clock.
+        const auto foeClip = [&](std::size_t i, ActorClip calm) {
+            switch (dung.tellOf(i)) {
+                case sim::FoeTell::Down:
+                    return ActorClip::Death;
+                case sim::FoeTell::Posted:
+                    return calm;
+                case sim::FoeTell::Ready:
+                    return ActorClip::Block;
+                case sim::FoeTell::WindUp:
+                    return ActorClip::PunchRight;
+                case sim::FoeTell::Reeling:
+                    return ActorClip::Hit;
+            }
+            return calm;
+        };
         const sim::DungeonFoe& thin = dung.foes()[sim::outfall::kThinFellowFoe];
         const sim::DungeonFoe& merle = dung.foes()[sim::outfall::kMerleFoe];
         if (dung.thinFellowState() != sim::DungeonBossState::Settled) {
             emitDungeonActor(thin.x, thin.y, thin.band, thin.facing, sim::WardType::Thief,
                              9103, "THE THIN FELLOW",
                              dung.thinFellowState() == sim::DungeonBossState::Fighting
-                                 ? ActorClip::Block
+                                 ? foeClip(sim::outfall::kThinFellowFoe, ActorClip::Block)
                                  : ActorClip::Idle,
                              sim::Weapon::Edged);
         }
@@ -1150,7 +1170,7 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                          dung.merleState() == sim::DungeonBossState::Settled
                              ? ActorClip::Death
                              : (dung.merleState() == sim::DungeonBossState::Fighting
-                                    ? ActorClip::PunchRight
+                                    ? foeClip(sim::outfall::kMerleFoe, ActorClip::Block)
                                     : ActorClip::Idle),
                          sim::Weapon::Blunt);
         // PHASE 15 (F2): the Old Stone's sleeve-knives and the rats -- up and
@@ -1161,9 +1181,7 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
             emitDungeonActor(foe.x, foe.y, foe.band, foe.facing,
                              rat ? sim::WardType::Mouse : sim::WardType::Thief,
                              9130 + static_cast<std::int32_t>(i), foe.name,
-                             foe.down ? ActorClip::Death
-                                      : (foe.awake ? ActorClip::PunchRight : ActorClip::Idle),
-                             foe.weapon);
+                             foeClip(i, ActorClip::Idle), foe.weapon);
         }
         // PHASE 15 (F3): what the Thin Fellow leaves when he goes through
         // the Parlour's gap -- Tam Sedge's skin, empty, on the floor by it.

@@ -1075,7 +1075,32 @@ sim::Reply Session::chooseWardTopic(std::size_t index) {
     talk.setPlayerCoin(tavern_->playerCoin());
     talk.setElapsedSeconds(talkTurn());
     sim::Reply reply = talk.choose(index);
+    // WHETHER ANYBODY SAW IT is a question about the street, and the street has
+    // no walls, no bouncer and no door policy. So it is asked the only way it
+    // honestly can be out here: were there other living people standing close
+    // enough on the same band. The Watch's heat, the roofs' opinion and the
+    // guilds' all move through the one call site every criminal act in this
+    // build goes through, whether it happened in a taproom or on the Tarwalk.
+    //
+    // PHASE 15: and it's read against the FACE the player is wearing. A
+    // watchman lifting a purse in front of the street breaks the ring; one
+    // leaning on a stallholder is just the Watch being the Watch. The mark
+    // counts among the eyes only when the mark caught the hand.
+    const auto noteWardCrime = [&] {
+        if (!reply.criminal) {
+            return;
+        }
+        const bool watched = people_->witnessesAround(wardTalkId_, kWardWitnessTiles) > 0;
+        const sim::Seer seer =
+            people_->seerInSight(body_->tileX(), body_->tileY(), body_->band(),
+                                 kWardWitnessTiles, reply.offence ? -1 : wardTalkId_);
+        tavern_->noteStreetCrime(reply.crime, watched || reply.offence, seer);
+    };
     if (!reply.ok) {
+        // R3: a shakedown the mark stares down, or a hand he catches, is
+        // still the crime -- the taproom has always booked it (Tavern::
+        // chooseTopic); out here it used to vanish with the refusal.
+        noteWardCrime();
         if (reply.closes || !talk.isOpen()) {
             wardTalkId_ = -1;
         }
@@ -1099,24 +1124,7 @@ sim::Reply Session::chooseWardTopic(std::size_t index) {
         tavern_->setPlayerCoin(std::max(0, tavern_->playerCoin() + reply.coinDelta));
         talk.setPlayerCoin(tavern_->playerCoin());
     }
-    // WHETHER ANYBODY SAW IT is a question about the street, and the street has
-    // no walls, no bouncer and no door policy. So it is asked the only way it
-    // honestly can be out here: were there other living people standing close
-    // enough on the same band. The Watch's heat, the roofs' opinion and the
-    // guilds' all move through the one call site every criminal act in this
-    // build goes through, whether it happened in a taproom or on the Tarwalk.
-    //
-    // PHASE 15: and it's read against the FACE the player is wearing. A
-    // watchman lifting a purse in front of the street breaks the ring; one
-    // leaning on a stallholder is just the Watch being the Watch. The mark
-    // counts among the eyes only when the mark caught the hand.
-    if (reply.criminal) {
-        const bool watched = people_->witnessesAround(wardTalkId_, kWardWitnessTiles) > 0;
-        const sim::Seer seer =
-            people_->seerInSight(body_->tileX(), body_->tileY(), body_->band(),
-                                 kWardWitnessTiles, reply.offence ? -1 : wardTalkId_);
-        tavern_->noteStreetCrime(reply.crime, watched || reply.offence, seer);
-    }
+    noteWardCrime();
     if (reply.closes || !talk.isOpen()) {
         wardTalkId_ = -1;
     }

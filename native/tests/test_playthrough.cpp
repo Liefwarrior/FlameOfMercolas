@@ -13,6 +13,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <filesystem>
 #include <cstdint>
 #include <map>
 #include <queue>
@@ -233,4 +234,107 @@ TEST_CASE("Band-18 leads branns-grayledger and tarry-jek are reachable on foot v
         session.examine();
         CHECK(session.casebook().state(idx) != sim::LeadState::Open);
     }
+}
+
+// R3 (auditor finding 3): THE FIRST HOUR'S BEATS ARE THE PATHS A PLAYER USES.
+// The creation screen pressed through to BEGIN (both quick starts), the
+// blade bought with the MC's own coin off the shelf that stocks it, and
+// a blow that lands, a link that opens and a night in a let bed -- each
+// pinned on what it moved, not on a flag the beat set.
+TEST_CASE("R3: creation is pressed through CreationFlow, for both quick starts") {
+    const std::filesystem::path contentDir = content::contentDir();
+    for (const char* origin : {"devin", "hesk"}) {
+        CAPTURE(origin);
+        render::CreationResult chosen;
+        std::string why;
+        REQUIRE_MESSAGE(render::pressThroughCreation(contentDir, origin, chosen, &why), why);
+        CHECK(chosen.confirmed);
+        CHECK(chosen.originId == origin);
+        CHECK_FALSE(chosen.name.empty());
+        REQUIRE(chosen.companion.loaded());
+
+        render::SessionConfig cfg;
+        cfg.contentDir = contentDir;
+        cfg.world = "docks_surface";
+        render::Session session(cfg);
+        const sim::AttributeBlock before = session.tavern().playerAttributes();
+        render::applyCreationResult(session, chosen);
+        // The sheet BEGIN made is the sheet the room fights and talks with.
+        bool moved = false;
+        for (std::size_t i = 0; i < sim::kAttributeCount; ++i) {
+            const auto a = static_cast<sim::AttributeId>(i);
+            CHECK(session.tavern().playerAttributes().value(a) ==
+                  chosen.companion.derivedAttribute(a));
+            moved = moved || before.value(a) != chosen.companion.derivedAttribute(a);
+        }
+        CHECK(moved);
+    }
+}
+
+// A fresh DEVIN carries 40C and Fenner asks more than that for the cutlass,
+// so the buy haggles him down (and pawns something carried if he won't come
+// down far enough) -- the way a player at a pawnshop makes up the
+// difference. Nothing is granted. (The playthrough itself buys Brann's knife:
+// cutlass and bed don't both fit in 40C.)
+TEST_CASE("R3: the cutlass is bought off Fenner's shelf with Devin's own coin") {
+    render::SessionConfig cfg;
+    cfg.contentDir = content::contentDir();
+    cfg.world = "docks_surface";
+    cfg.timeOfDay = 8 * 3600;
+    cfg.timeOfDayGiven = true;
+    render::Session session(cfg);
+    render::CreationResult chosen;
+    REQUIRE(render::pressThroughCreation(cfg.contentDir, "devin", chosen));
+    render::applyCreationResult(session, chosen);
+    const std::int32_t purse = session.tavern().playerCoin();
+    std::string why;
+    const render::ShopLineResult shop =
+        render::buyAtCounter(session, "fenner", "fenners", "cutlass", &why);
+    INFO(why);
+    MESSAGE("purse " << purse << "C, paid " << shop.price << "C"
+                     << (shop.haggled ? ", haggled (his last ask " +
+                                            std::to_string(shop.haggleAsk) + "C)"
+                                      : std::string())
+                     << (shop.sold ? ", sold " + shop.soldLine : std::string()) << " -- "
+                     << shop.boughtLine);
+    REQUIRE(shop.bought);
+    CHECK(shop.granted == 0);
+    CHECK(shop.coinStart == purse);
+    CHECK(shop.price > 0);
+    // Whatever was pawned to make it up, at Fenner's own offer; nothing minted.
+    CHECK(shop.coinEnd == purse + shop.offer - shop.price);
+    const std::int32_t cutlass = session.tavern().items().indexOf("cutlass");
+    CHECK(session.tavern().kit().count(cutlass) == 1);
+}
+
+TEST_CASE("R3: the surface hour -- a blow lands on a rat, the link opens, a let bed mends") {
+    render::SessionConfig cfg;
+    cfg.contentDir = content::contentDir();
+    cfg.world = "docks_surface";
+    cfg.timeOfDay = 8 * 3600;
+    cfg.timeOfDayGiven = true;
+    cfg.grantStarterSpells = true;
+    render::Session session(cfg);
+    render::CreationResult chosen;
+    REQUIRE(render::pressThroughCreation(cfg.contentDir, "devin", chosen));
+    render::applyCreationResult(session, chosen);
+    // The playthrough's own buy: Brann's knife, the room's price held back.
+    std::string why;
+    REQUIRE_MESSAGE(render::buyAtCounter(session, "brann", "branns", "knife", &why,
+                                         session.tavern().roomPriceForPlayer())
+                        .bought,
+                    why);
+    session.closeConversation();
+    const std::int32_t knife = session.tavern().items().indexOf("knife");
+    REQUIRE(session.tavern().wearItem(knife).result == sim::ServiceResult::Served);
+    const std::int32_t coinBefore = session.tavern().playerCoin();
+    const render::SurfaceHourResult hour = render::playFightCastRest(session);
+    MESSAGE("swing: " << hour.swingLine << " | link: " << hour.castLine << " (" << hour.casts
+                      << " tries) | rent: " << hour.rentLine << " | bed: " << hour.restLine);
+    CHECK(hour.swingLanded);
+    CHECK(hour.cast);
+    CHECK(hour.rented);
+    CHECK(session.tavern().playerCoin() < coinBefore);  // the room was paid for
+    CHECK(hour.rested);
+    CHECK(session.tavern().playerHp() == session.tavern().playerHpMax());
 }

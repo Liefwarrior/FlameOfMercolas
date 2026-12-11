@@ -1652,7 +1652,7 @@ public:
     /// Gabri at the bars, cut the same way: the hand-over's own beats.
     [[nodiscard]] static std::vector<std::string> gabriBeats();
     /// The epilogue and the credits are up on the surface: the eye is the
-    /// composed quay at dusk (kSurfaceMerleExit, facing 295), whatever the
+    /// composed quay at dusk (kEndingVistaCamera, facing 295), whatever the
     /// body's doing in Merle's boathouse. camera() and the render clock read it.
     [[nodiscard]] bool endingVistaUp() const noexcept;
     /// The clock the world is lit by: the session's own, or dusk under the

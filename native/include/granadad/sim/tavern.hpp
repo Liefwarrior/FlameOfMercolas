@@ -2469,6 +2469,11 @@ private:
     std::string guiseBreakLine_;
     void recordGuiseBreak(GuiseBreak why);
     void noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exceptId);
+    /// R3: a wire in a lock under a face, judged (GuiseAct::Pick). Seen by
+    /// anybody, it breaks the face (no face carries a pick); seen by a priest,
+    /// it's the pierce. Unseen, or no face up: nothing at all -- the shipped
+    /// path, so a run without the ring moves no byte.
+    void notePickUnderPersona(bool seen);
     /// STANCE & ROOM BUILD: fighting mode and its lull countdown. Both hashed
     /// (part of the declared tavern/gate-workload baseline move this build
     /// makes): the bit is what the room, the street and the Watch react to,

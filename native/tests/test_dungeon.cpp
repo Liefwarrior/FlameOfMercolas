@@ -10,8 +10,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <queue>
 #include <set>
 #include <sstream>
@@ -22,12 +25,15 @@
 #include "granadad/content/content_dir.hpp"
 #include "granadad/content/world_reader.hpp"
 #include "granadad/render/lamps.hpp"
+#include "granadad/render/playthrough.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render3d/static_pieces.hpp"
 #include "granadad/sim/angle.hpp"
 #include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/savefile.hpp"
 #include "granadad/sim/tile_query.hpp"
+
+#include <nlohmann/json.hpp>
 
 namespace {
 
@@ -181,7 +187,12 @@ TEST_CASE("OutfallDungeon canon wording and raws constraints") {
     CHECK(rawText.find("the trail goes down") == std::string::npos);
 }
 
-TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, ending, save/load") {
+// R3: NAMED FOR WHAT IT IS. The body is PLACED at each encounter (this pins
+// the state machine -- prompts, drops, the close, the save, the lift -- not
+// the walk; test_outfall_walk and test_outfall_fight walk it), but every
+// fight in it is FOUGHT: render::duelFoe on the MC's own blood, off the foes'
+// visible tells, with no top-up and no re-placing between blows.
+TEST_CASE("OutfallDungeon session state machine, placed per encounter, fights fought: Thin Fellow, Merle, drops, ending, save/load") {
     render::SessionConfig cfg;
     cfg.contentDir = content::contentDir();
     cfg.world = "outfall_dungeon";
@@ -226,26 +237,16 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
 
     // F2: he hits back, and steel only wears him down -- Gabri's ember opened
     // in his face is what makes him shed the skin (the owner's ruling).
-    // test_dungeon_fight.cpp pins each rule on its own.
-    const auto faceHim = [&] {
-        session.tavern().setPlayerHealth(400, 400);
-        session.placeBodyAt(sim::outfall::kThinFellowX + 1, sim::outfall::kThinFellowY,
-                            sim::outfall::kLevel2Band);
-        session.body().setYaw(sim::kFacingWest);
-        session.stepMany(sim::MoveInput{}, 2);
-    };
-    for (int i = 0; i < 30 && session.dungeon().thinFellowHp() > 1; ++i) {
-        faceHim();
-        session.attackDown();
-        session.stepMany(sim::MoveInput{}, 2);
-        session.attackUp();
-        session.stepMany(sim::MoveInput{}, 35);
-    }
-    CHECK(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
-    faceHim();
-    CHECK(session.interactTarget().verb == "OPEN THE EMBER");
-    session.interact();
+    // test_dungeon_fight.cpp pins each rule on its own. R3: fought, not held
+    // up: no top-up, no re-placing, the ember opened when the crosshair says.
+    const std::int32_t hpMax = session.tavern().playerHpMax();
+    const render::DuelOutcome parlour =
+        render::duelFoe(session, sim::outfall::kThinFellowFoe, 0);
+    MESSAGE("Parlour duel: swings " << parlour.swings << ", guards " << parlour.guards
+                                    << ", lost " << parlour.hpLost << "/" << hpMax);
+    CHECK_FALSE(parlour.putDown);
     REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Settled);
+    CHECK(session.tavern().playerHpMax() == hpMax);
     CHECK(session.dungeon().emberSpent());
     session.placeBodyAt(sim::outfall::kThinFellowX + 2, sim::outfall::kThinFellowY,
                         sim::outfall::kLevel2Band);
@@ -297,6 +298,14 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     CHECK(!reloaded->dungeon().exitedThroughMerle());
     CHECK(!reloaded->epilogueOpen());
 
+    // R3: the Parlour cost what it cost (bare hands against the Thin Fellow);
+    // the MC mends the way a player does, on foot up the stair to the bedroll
+    // and the use key (the basin's no good with the Old Stone's knives still
+    // up), before Merle -- not a health bar set by hand.
+    std::string mendWhy;
+    REQUIRE_MESSAGE(render::restBelowAt(*reloaded, true, &mendWhy), mendWhy);
+    CHECK(reloaded->tavern().playerHp() == reloaded->tavern().playerHpMax());
+
     // Confront and defeat Merle at his lift floor -> drops ring_of_illusion.
     reloaded->placeBodyAt(sim::outfall::kMerleX, sim::outfall::kMerleY + 3,
                           sim::outfall::kLevel2Band);
@@ -306,20 +315,12 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     CHECK(reloaded->dungeon().merleState() == sim::DungeonBossState::Fighting);
     CHECK(reloaded->interactTarget().verb.empty());
 
-    // F2: he comes to you and swings back; keep the MC standing and face him.
-    for (int i = 0; i < 40 &&
-                    reloaded->dungeon().merleState() != sim::DungeonBossState::Settled;
-         ++i) {
-        reloaded->tavern().setPlayerHealth(400, 400);
-        const sim::DungeonFoe& merle = reloaded->dungeon().foes()[sim::outfall::kMerleFoe];
-        reloaded->placeBodyAt(merle.x, merle.y + 1, sim::outfall::kLevel2Band);
-        reloaded->body().setYaw(sim::kFacingNorth);
-        reloaded->stepMany(sim::MoveInput{}, 2);
-        reloaded->attackDown();
-        reloaded->stepMany(sim::MoveInput{}, 2);
-        reloaded->attackUp();
-        reloaded->stepMany(sim::MoveInput{}, 35);
-    }
+    // F2: he comes to you and swings back. R3: fought on what the MC has left
+    // after the Parlour, no top-up and no re-placing between blows.
+    const render::DuelOutcome floor = render::duelFoe(*reloaded, sim::outfall::kMerleFoe, 0);
+    MESSAGE("Merle duel: swings " << floor.swings << ", guards " << floor.guards << ", lost "
+                                  << floor.hpLost);
+    CHECK_FALSE(floor.putDown);
     REQUIRE(reloaded->dungeon().merleState() == sim::DungeonBossState::Settled);
     CHECK(reloaded->dungeon().ringDropped());
     const std::int32_t ringIdx = reloaded->tavern().items().indexOf("ring_of_illusion");
@@ -380,6 +381,38 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     REQUIRE(backOnDocks->tavern().dialogue().standings().size() > 0);
     CHECK(backOnDocks->tavern().dialogue().standings().standing(0) == standingBeforeExit);
     CHECK(backOnDocks->tavern().dialogue().learnedTopics().knows("black-ichor"));
+
+    // R3 (auditor finding 8): AND OUT OF THE BOATHOUSE, ON FOOT. The pages
+    // turned (LEFT/RIGHT -> the confirm key) to the credits, CONTINUE IN THE
+    // DISTRICT, and the MC walks out of Merle's boathouse door onto the open
+    // quay along the Tarwalk -- every step one tile from the last, no
+    // placement, the ward running.
+    for (int i = 0; i < 16 && backOnDocks->epilogueOpen(); ++i) {
+        backOnDocks->choosePause();
+    }
+    REQUIRE(backOnDocks->creditsOpen());
+    backOnDocks->choosePause();
+    REQUIRE_FALSE(backOnDocks->pauseOpen());
+    CHECK(backOnDocks->epilogueSeen());
+    std::vector<render::WalkTile> walkedOut;
+    std::string walkWhy;
+    const bool outside = render::walkBodyTo(
+        *backOnDocks, sim::outfall::kEndingVistaCameraX, sim::outfall::kEndingVistaCameraY,
+        sim::outfall::kEndingVistaCameraBand, 0, &walkWhy, &walkedOut);
+    REQUIRE_MESSAGE(outside, walkWhy);
+    REQUIRE(walkedOut.size() > 10);
+    std::int32_t px = sim::outfall::kMerleFloorX;
+    std::int32_t py = sim::outfall::kMerleFloorY;
+    for (const render::WalkTile& t : walkedOut) {
+        CHECK(std::abs(t.x - px) <= 1);
+        CHECK(std::abs(t.y - py) <= 1);
+        px = t.x;
+        py = t.y;
+    }
+    CHECK(backOnDocks->body().tileX() == sim::outfall::kEndingVistaCameraX);
+    CHECK(backOnDocks->body().tileY() == sim::outfall::kEndingVistaCameraY);
+    CHECK_FALSE(backOnDocks->pauseOpen());
+    CHECK_FALSE(backOnDocks->inOutfallDungeon());
 }
 
 TEST_CASE("OutfallDungeon scripted capture beats land cleanly") {
@@ -394,4 +427,92 @@ TEST_CASE("OutfallDungeon scripted capture beats land cleanly") {
         CHECK(res.scriptedWanted == 1);
         CHECK(res.scriptedLanded == 1);
     }
+}
+
+// R3 (auditor finding 8). THE RULING, PINNED ACROSS EVERY RAW: "Bloodletter"
+// appears only in a priest's mouth, or the MC's (PHASE-15-HANDOFF, the owner's
+// rulings 3). Commoners never say it. Every string in content/raws that holds
+// the word is walked, and each must be one of:
+//   - bookkeeping nobody hears: an id, a topic key, a canon or provenance
+//     citation, a notes line;
+//   - the MC's own words: the casebook's case title, and the topic the MC
+//     asks about ("THE BLOODLETTER", a title the MC knows as Gabri's
+//     apprentice);
+//   - a priest's: the clergy's rumour bark.
+// A new line in a commoner's mouth -- a bark, an answer, a letter's body --
+// fails here, by file and path.
+TEST_CASE("R3: commoners never say Bloodletter, in any raw") {
+    namespace fs = std::filesystem;
+    const fs::path raws = content::contentDir() / "raws";
+    REQUIRE(fs::is_directory(raws));
+    const auto said = [](const std::string& text) {
+        return lowerAscii(text).find("bloodletter") != std::string::npos;
+    };
+    const auto bookkeeping = [](std::string_view key) {
+        return key == "id" || key == "topic" || key == "canon" || key == "provenance" ||
+               key == "notes" || key == "note";
+    };
+    std::vector<std::string> offenders;
+    std::int32_t allowed = 0;
+    std::int32_t files = 0;
+    std::vector<fs::path> paths;
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(raws)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".json") {
+            paths.push_back(entry.path());
+        }
+    }
+    std::sort(paths.begin(), paths.end());
+    for (const fs::path& path : paths) {
+        const std::string text = readFileText(path);
+        if (!said(text)) {
+            continue;
+        }
+        ++files;
+        const nlohmann::json doc = nlohmann::json::parse(text, nullptr, false);
+        REQUIRE_MESSAGE(!doc.is_discarded(), path.string());
+        const std::string file = path.filename().string();
+        // (node, the key it hangs off, the nearest enclosing "key" field)
+        const std::function<void(const nlohmann::json&, const std::string&, const std::string&,
+                                 const std::string&)>
+            walk = [&](const nlohmann::json& node, const std::string& key,
+                       const std::string& barkKey, const std::string& where) {
+                if (node.is_object()) {
+                    std::string inner = barkKey;
+                    if (const auto k = node.find("key"); k != node.end() && k->is_string()) {
+                        inner = k->get<std::string>();
+                    }
+                    for (const auto& [k, v] : node.items()) {
+                        walk(v, k, inner, where + "/" + k);
+                    }
+                    return;
+                }
+                if (node.is_array()) {
+                    for (std::size_t i = 0; i < node.size(); ++i) {
+                        walk(node[i], key, barkKey, where + "/" + std::to_string(i));
+                    }
+                    return;
+                }
+                if (!node.is_string() || !said(node.get<std::string>())) {
+                    return;
+                }
+                const std::string value = node.get<std::string>();
+                const bool mcTitle =
+                    key == "title" && value == "THE BLOODLETTER" &&
+                    (file == "casebook.json" || file == "topics.json");
+                const bool priest = barkKey == "rumor.clergy";
+                if (bookkeeping(key) || mcTitle || priest) {
+                    ++allowed;
+                } else {
+                    offenders.push_back(file + where + ": " + value);
+                }
+            };
+        walk(doc, "", "", "");
+    }
+    MESSAGE(files << " raw files hold the word, " << allowed << " allowed uses");
+    CHECK(files > 0);
+    CHECK(allowed > 0);
+    for (const std::string& o : offenders) {
+        FAIL_CHECK(o);
+    }
+    CHECK(offenders.empty());
 }
