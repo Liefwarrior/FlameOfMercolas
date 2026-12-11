@@ -510,3 +510,39 @@ TEST_CASE("60 FPS: a frame that holds still is drawn once, and any change draws 
     flow.invalidateDrawn();
     CHECK(render::drawCreationIfChanged(other, flow));
 }
+
+// ===========================================================================
+// LAYOUT PASS (P15+, the round-4 player)
+// ===========================================================================
+
+TEST_CASE("the frame stands still across the five stages, and REVIEW's labels are whole") {
+    // The player watched the frame shift between NAME, HOMELAND and REVIEW,
+    // and read "HOMEL.." and "YOUR.." with half the page empty beside them.
+    for (const auto& size : {std::array<int, 2>{1280, 720}, std::array<int, 2>{1920, 1080}}) {
+        INFO("at ", size[0], "x", size[1]);
+        render::CreationFlow flow = guidedFlow();
+        flow.jumpToStage(render::GuidedStage::Name);
+        const render::CreationLayout first = render::creationLayout(flow.page(), size[0], size[1]);
+        REQUIRE(first.usable);
+        for (int stage = 0; stage < render::kGuidedStageCount; ++stage) {
+            flow.jumpToStage(static_cast<render::GuidedStage>(stage));
+            const render::CreationPage page = flow.page();
+            const render::CreationLayout layout = render::creationLayout(page, size[0], size[1]);
+            INFO("stage ", stage);
+            CHECK(layout.bounds.x == first.bounds.x);
+            CHECK(layout.bounds.y == first.bounds.y);
+            CHECK(layout.bounds.w == first.bounds.w);
+            CHECK(layout.bounds.h == first.bounds.h);
+            CHECK(layout.navBand.y == first.navBand.y);
+        }
+        flow.jumpToStage(render::GuidedStage::Review);
+        const render::CreationPage review = flow.page();
+        const render::CreationLayout layout = render::creationLayout(review, size[0], size[1]);
+        const int cells = layout.metric.cellsIn(layout.listRect.w);
+        for (const render::CreationPageRow& row : review.rows) {
+            INFO(row.label, " / ", row.value);
+            CHECK(static_cast<int>(row.key.size() + 1 + row.label.size() + 2 + row.value.size()) <=
+                  cells);
+        }
+    }
+}

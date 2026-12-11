@@ -1270,12 +1270,11 @@ TEST_CASE("every step composes a page, and every string on it can actually be dr
     }
 }
 
-TEST_CASE("the stubs law: stubs never cut a word, and the full answer is behind the highlight") {
-    // UI-EA-SPEC 1.1: the answers collapse to short STUBS in the master list
-    // and the HIGHLIGHTED answer's full text prints whole in the detail pane.
-    // Nothing is deleted; it moves behind the highlight. The old defect this
-    // must never resurrect is the mid-word cut -- "1 YOU TOLD THE." was not a
-    // choice anybody could make.
+TEST_CASE("the answers are whole in the list, wrapped, and said once") {
+    // LAYOUT PASS (P15+, the round-4 player): the stubs law is retired. A
+    // stub ("NO ONE. THE..") beside half a page of empty pane read as a
+    // clipped label; the master list carries every answer whole, as wrapped
+    // blocks, and the pane still prints the highlighted one over its costs.
     render::CreationFlow flow = atQuiz(0);
     REQUIRE(flow.quiz().loaded());
     const sim::QuizQuestion& question = flow.quiz().questions().front();
@@ -1284,27 +1283,14 @@ TEST_CASE("the stubs law: stubs never cut a word, and the full answer is behind 
         flow.setChoiceCursor(at);
         const render::CreationPage page = flow.page();
         REQUIRE(page.rows.size() == 3U);
+        CHECK(page.shape == render::CreationListShape::Blocks);
         const std::string& authored =
             question.answers[static_cast<std::size_t>(order[static_cast<std::size_t>(at)])].text;
-        // The stub is the answer's own opening -- a prefix on a word
-        // boundary, marked -- or the whole short answer.
-        const std::string& stub = page.rows[static_cast<std::size_t>(at)].label;
-        if (stub != authored) {
-            REQUIRE(stub.size() > 2U);
-            const std::string prefix = stub.substr(0, stub.size() - 2);
-            CHECK(stub.compare(stub.size() - 2, 2, "..") == 0);
-            CHECK(authored.compare(0, prefix.size(), prefix) == 0);
-            // Never mid-word: the authored text continues with a space, or
-            // the cut fell on a boundary the stub kept whole.
-            CHECK((prefix.size() >= authored.size() ||
-                   authored[prefix.size()] == ' ' || prefix.back() != ' '));
-        }
-        // THE FULL ANSWER, WHOLE, in the detail pane's own lines.
-        bool whole = false;
+        CHECK(page.rows[static_cast<std::size_t>(at)].label == authored);
+        // And said once: the pane does not print it a second time.
         for (const render::PanelLine& line : page.lines) {
-            whole = whole || line.body == authored;
+            CHECK(line.body != authored);
         }
-        CHECK(whole);
         // And the question itself is the instruction row, not a clipped header.
         CHECK(page.instruction == question.prompt);
     }

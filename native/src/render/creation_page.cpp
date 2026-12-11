@@ -27,7 +27,11 @@ inline constexpr bool kCreationFeetAlwaysWorded = true;
 /// PHASE 15+ LANE C: THE PAGE FILLS THE WINDOW. Size-to-content left a 1080p
 /// sheet as a thin strip with 40% black around it; the frame now takes at least
 /// this share of the window both ways, and the content sizes inside it.
-inline constexpr int kCreationFillPercent = 90;
+/// LAYOUT PASS (P15+, the round-4 player): ALL OF IT. At ninety the frame
+/// still grew to the window on any step whose content measured wider or
+/// taller, so it jumped between steps; at a hundred every step is the same
+/// frame in the same place, and the content sizes inside it.
+inline constexpr int kCreationFillPercent = 100;
 
 /// Twenty-two cells is a wrapped sentence that still reads. Deliberately not
 /// larger: a split that only survives at one resolution is not a split. The
@@ -308,8 +312,15 @@ inline constexpr int kMinBodyRows = 6;
         // use more width (every one-column list on this screen) keeps the share
         // it asked for and nothing moves.
         int bestRows = -1;
+        int bestClipped = -1;
         bool have = false;
-        for (const int share : {page.masterShare, page.masterShare + 6, page.masterShare + 12}) {
+        // LAYOUT PASS (P15+, the round-4 player's SB2): AND A CLIPPED LABEL
+        // COSTS MORE THAN A ROW. "HOMEL..", "YOUR.." and "NO ONE. THE.." were
+        // cut with half the page's width standing empty beside them, so the
+        // share may widen until every label is whole (the detail pane keeps
+        // its floor), and fewest cut labels wins before fewest rows.
+        for (const int share : {page.masterShare, page.masterShare + 6, page.masterShare + 12,
+                                page.masterShare + 18, page.masterShare + 24}) {
             const MasterDetail candidate = splitMasterDetail(out.bodyBand, out.metric, share,
                                                              kMinMasterCells, kMinDetailCells);
             if (!candidate.split) {
@@ -327,11 +338,18 @@ inline constexpr int kMinBodyRows = 6;
             // the width measure buys: a share choice that flipped when the
             // typed NAME crossed a column threshold would move the divider
             // under the player's hands mid-keystroke.
-            const OptionListPlan plan = planOptionList(measureListOptions(page), candidate.master,
-                                                       out.metric, columnStyle(page));
-            if (!have || plan.rows < bestRows) {
+            const std::vector<PanelOption> measured = measureListOptions(page);
+            const OptionListPlan plan =
+                planOptionList(measured, candidate.master, out.metric, columnStyle(page));
+            int clipped = 0;
+            for (const PanelOption& option : measured) {
+                clipped += static_cast<int>(option.label.size()) > plan.labelCells ? 1 : 0;
+            }
+            if (!have || clipped < bestClipped ||
+                (clipped == bestClipped && plan.rows < bestRows)) {
                 out.body = candidate;
                 bestRows = plan.rows;
+                bestClipped = clipped;
                 have = true;
             }
         }

@@ -175,8 +175,11 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
             flow.chooseChoice();
         }
         INFO("quiz, worst of nine states: ", worst);
-        CHECK(worst <= 90);  // the worded feet ride on top
-        CHECK(worst <= 148 / 2 + 16);
+        // LAYOUT PASS (P15+, the round-4 player): the stubs are gone -- the
+        // three answers are whole in the list, and the pane no longer prints
+        // the picked one twice. Still under the census, no longer half of it.
+        CHECK(worst <= 140);
+        CHECK(worst < 148);
     }
     // YOUR OWN PAST (census 123): same stubs law, costs as signed numbers.
     {
@@ -195,7 +198,8 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
             worst = std::max(worst, pageWords(flow.page()));
         }
         INFO("past, worst answer state: ", worst);
-        CHECK(worst <= 80);
+        CHECK(worst <= 100);  // whole answers in the list (LAYOUT PASS, P15+)
+        CHECK(worst < 123);
     }
     // THE SHEET, cursor on BEGIN (census 112): the 47-word sheet is the
     // point; the BEGIN pane is the eight-word name pane.
