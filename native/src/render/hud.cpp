@@ -174,6 +174,19 @@ int hudMinorScale(int width, int height) noexcept {
     return std::max(1, std::min(height / kMinorScaleDivisor, width / kMinorScaleWidthDivisor));
 }
 
+int hudAnnounceFloor(int width, int height) noexcept {
+    // drawAnnouncePlate's own numbers at plateScale == scale (its largest):
+    // the settled row, a lift of rise, the glyph box, the shadow's unit, the
+    // air and the rail under it.
+    const int scale = hudScale(height);
+    const int lift = 3 * scale;
+    const int bottom = 3 * scale + (kGlyphH + 1) * scale + scale + scale +
+                       kGlyphH * hudMinorScale(width, height);  // topBand().bottom
+    const int settledY = bottom + lift + 3 * scale;
+    const int rail = std::max(1, scale / 2);
+    return settledY + lift + kGlyphH * scale + scale + rail + std::max(1, scale / 2);
+}
+
 int hudTopRightReserve(int width, int height) noexcept {
     const int scale = hudScale(height);
     const int minor = hudMinorScale(width, height);
