@@ -167,6 +167,17 @@ inline constexpr std::uint32_t kSaltLook = 0x4C4F4F4BU;  // "LOOK"
 /// the rig and dress the game draws him in -- Brann the chandler, the Cut's
 /// smuggler, the Thin Fellow, Merle. Render-only; nobody in the sim moves.
 [[nodiscard]] std::vector<ActorInstance> castLineup(const render::Camera& eye, float surfaceY, float depth);
+/// The closest a standing body is DRAWN to the eye, in tiles, across the
+/// floor: a fist's reach and a bit. Inside it the near plane cut the head
+/// open -- a talk at the elbow. A body in a fight clip leans its head and
+/// guard a good half tile forward of its feet, so it stands further off.
+inline constexpr float kBodyEyeClearance = 0.85F;
+inline constexpr float kFighterEyeClearance = 1.4F;
+/// Render-only: every standing body whose feet are within a person's height
+/// under the eye and closer than its clearance across the floor is drawn
+/// pushed straight back to it (straight ahead, if it stands in the eye).
+/// The sim's bodies stay where they are; only the drawn instance moves.
+void keepBodiesOffTheEye(std::vector<ActorInstance>& actors, const render::Camera& eye);
 // --- end R3-BODIES ---
 
 // actorRigFile(rig) and actorClipOneShot(clip) -- the two facts the adapter

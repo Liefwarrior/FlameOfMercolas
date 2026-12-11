@@ -680,6 +680,36 @@ std::uint32_t actorDressFor(std::uint8_t rig, std::int32_t actorId, std::string_
     return actorCrowdDress(file, actorId).key();
 }
 
+void keepBodiesOffTheEye(std::vector<ActorInstance>& actors, const render::Camera& eye) {
+    for (ActorInstance& body : actors) {
+        if (body.instance.meshId == kShedSkinMeshId || body.clip == ActorClip::Death ||
+            body.clip == ActorClip::Recover) {
+            continue;  // on the floor, not standing in the eye
+        }
+        Vec3& at = body.instance.position;
+        const float below = eye.z - at.y;
+        if (below < 0.0F || below > kPersonHeightTiles * 1.2F) {
+            continue;  // another floor
+        }
+        const float dx = at.x - eye.x;
+        const float dz = at.z - eye.y;
+        const float across = std::sqrt(dx * dx + dz * dz);
+        const bool calm = body.clip == ActorClip::Idle || body.clip == ActorClip::Walk;
+        const float clearance = calm ? kBodyEyeClearance : kFighterEyeClearance;
+        if (across >= clearance) {
+            continue;
+        }
+        float ux = std::sin(eye.yaw);
+        float uz = -std::cos(eye.yaw);
+        if (across > 1.0e-3F) {
+            ux = dx / across;
+            uz = dz / across;
+        }
+        at.x = eye.x + ux * clearance;
+        at.z = eye.y + uz * clearance;
+    }
+}
+
 std::vector<ActorInstance> castLineup(const render::Camera& eye, float surfaceY, float depth) {
     struct Man {
         sim::WardType type;

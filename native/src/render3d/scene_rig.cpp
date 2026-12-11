@@ -507,6 +507,9 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     if (session.endingVistaUp()) {
         scene.actors.clear();
     }
+    // --- R3-BODIES: nobody drawn inside the eye (render-only) ---
+    keepBodiesOffTheEye(scene.actors, session.camera());
+    // --- end R3-BODIES ---
     // PHASE 6: and the figure of every person in sight (one mesh a look).
     if (sheet == 1 || sheet == 2) {
         scene.actors = figure_sheet(session, sheet);

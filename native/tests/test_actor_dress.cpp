@@ -190,3 +190,34 @@ TEST_CASE("the dress hashes only when it is worn") {
     b.actors[0].dressKey = actorCrowdDress("townsman.glb", 12).key() | 1U;
     CHECK(sceneHash(a) != sceneHash(b));
 }
+
+TEST_CASE("nobody is drawn inside the eye: a body at the elbow stands back to its clearance") {
+    render::Camera eye;
+    eye.x = 10.0F;
+    eye.y = 20.0F;
+    eye.z = 1.7F;
+    eye.yaw = 0.0F;  // north, -y
+    std::vector<ActorInstance> actors(5);
+    actors[0].instance.position = toScene(10.3F, 20.0F, 0.0F);  // at the elbow, talking
+    actors[1].instance.position = toScene(10.0F, 19.0F, 0.0F);  // a fighter a tile off
+    actors[1].clip = ActorClip::Block;
+    actors[2].instance.position = toScene(10.0F, 20.0F, 0.0F);  // in the eye itself
+    actors[3].instance.position = toScene(10.2F, 20.0F, -4.0F);  // the floor below
+    actors[4].instance.position = toScene(10.2F, 20.0F, 0.0F);  // a corpse at the feet
+    actors[4].clip = ActorClip::Death;
+    keepBodiesOffTheEye(actors, eye);
+    const auto across = [&eye](const ActorInstance& a) {
+        return std::hypot(a.instance.position.x - eye.x, a.instance.position.z - eye.y);
+    };
+    CHECK(across(actors[0]) == doctest::Approx(kBodyEyeClearance));
+    CHECK(actors[0].instance.position.z == doctest::Approx(20.0F));  // straight back, not sideways
+    CHECK(across(actors[1]) == doctest::Approx(kFighterEyeClearance));
+    CHECK(actors[2].instance.position.z == doctest::Approx(20.0F - kBodyEyeClearance));  // pushed ahead
+    CHECK(across(actors[3]) == doctest::Approx(0.2F));
+    CHECK(across(actors[4]) == doctest::Approx(0.2F));
+    // Bodies already clear of the eye do not move.
+    std::vector<ActorInstance> clear(1);
+    clear[0].instance.position = toScene(12.0F, 20.0F, 0.0F);
+    keepBodiesOffTheEye(clear, eye);
+    CHECK(clear[0].instance.position.x == doctest::Approx(12.0F));
+}
