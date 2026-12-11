@@ -155,7 +155,8 @@ TEST_CASE("nine and the sticks: the core count is nine, plus the keyboard's map"
     // six axes, nine verbs, the map, WAIT, ten slots, two steps, the shutter
     // -- and the quick ring (PHASE 15+ LANE H), under its own new name: the
     // old "quick_wheel" stays retired below.
-    CHECK(kActionCount == 6 + 9 + 1 + 1 + 10 + 2 + 1 + 1);
+    // -- and the keyboard pitch pair (PHASE 15+ FEEL).
+    CHECK(kActionCount == 6 + 9 + 1 + 1 + 10 + 2 + 1 + 1 + 2);
     CHECK(actionFromKey("quick_wheel") == Action::Count);
     CHECK(actionFromKey("page_prev") == Action::Count);
     CHECK(actionFromKey("page_next") == Action::Count);

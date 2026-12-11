@@ -131,7 +131,8 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // sprint adds a SECOND file rather than editing 59KB of canon, and
     // BarkTables::load reads the whole directory. Pinned: content added
     // should be a visible change here, and content LOST should be red.
-    CHECK(barks().tableCount() == 564);
+    // PHASE 15+ FEEL R2: +6, the Tarwalk three's own pass and farewell cells.
+    CHECK(barks().tableCount() == 570);
     CHECK(barks().rowCount() > 500);
     // Sorted by key, which is what makes lookup a binary search rather than a
     // hash whose iteration order is the standard library's business.

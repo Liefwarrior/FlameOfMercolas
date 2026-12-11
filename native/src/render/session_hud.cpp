@@ -176,7 +176,13 @@ std::string Session::caseLine() const {
     const PullTarget followed = pullTarget();
     const std::int32_t lead = followed.set && followed.book == frontedBook() ? followed.lead
                                                                              : book.nextOpen();
-    if (lead >= 0 && static_cast<std::size_t>(lead) < raws.leads().size()) {
+    // PHASE 15+ FEEL (P9): under the ward the row names the way on down
+    // here -- what the needle and the ribbon hold -- never a street place.
+    sim::LeadSite below;
+    std::string room;
+    if (!book.closed() && dungeonNextRoom(below, room)) {
+        line += " > " + room;
+    } else if (lead >= 0 && static_cast<std::size_t>(lead) < raws.leads().size()) {
         line += " > " + raws.leads()[static_cast<std::size_t>(lead)].place;
     } else if (book.closed()) {
         line += " > " + std::string(raws.close());
@@ -747,6 +753,11 @@ std::string Session::blockLine() const {
     // THE ROOM'S OWN FACT, not the keypress: playerBlocking() is what
     // tickBrawl actually reads, so this row can never say GUARD UP while a
     // menu has quietly lowered it -- see step()'s own derivation.
+    // PHASE 15+ FEEL (P4): while the duel's lesson plate is up it IS the
+    // guard's word, and this row would print through its body line.
+    if (duelTeachStage() == 1 || duelTeachStage() == 2) {
+        return {};
+    }
     return tavern_->playerBlocking() ? "GUARD UP" : std::string();
 }
 
@@ -1317,6 +1328,7 @@ void Session::drawFrame(Framebuffer& target) const {
         composePullHud(hud);  // THE PULL PACK: the one draw hook (render/pull.hpp).
     }
     composeHudFeel(hud);  // PHASE 15+ LANE H: the trail, the plate, the rings, the 360 tape
+    composeDuelCue(hud);  // PHASE 15+ FEEL: the duel's ring and lesson, the rat's edge
     // THE SIGN COMES OFF THE TOGGLE'S OWN TARGET, so the plate rises THROUGH
     // its settled row rather than sliding back down the way it came -- see
     // HudState::placePlateDrift. Rising (target true): still below, closing on

@@ -343,6 +343,7 @@ add_library(granadad-render STATIC
     src/render/signage_renderer.cpp
     src/render/controls.cpp
     src/render/hud.cpp
+    src/render/duel_feel.cpp
     src/render/hud_feel.cpp
     src/render/radial_view.cpp
     src/render/dialogue_view.cpp
@@ -386,6 +387,8 @@ add_library(granadad-render STATIC
     src/render/session_casebook.cpp
     src/render/session_cases.cpp
     src/render/session_combat.cpp
+    src/render/session_duel.cpp
+    src/render/session_trade.cpp
     src/render/session_outfall_stage.cpp
     src/render/session_r3_play.cpp
     src/render/session_court.cpp
@@ -1260,6 +1263,7 @@ if(GRANADAD_BUILD_TESTS)
         # ceremony under the ward; the fight holding still under a page; the
         # rest spots; the save at the moment after the ember.
         tests/test_outfall_fight.cpp
+        tests/test_duel_feel.cpp
         # PHASE 15+ (Lane M) -- paid passage (fares, hours, every refusal, the
         # trip itself), the local map's fog of war, and the cached map screen.
         tests/test_passage.cpp

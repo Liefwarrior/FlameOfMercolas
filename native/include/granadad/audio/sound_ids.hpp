@@ -110,9 +110,10 @@ enum class SoundId : std::uint8_t {
     CastFizzle,       ///< a cast that slipped -- the hand moves, nothing comes
     EmberOpen,        ///< the ember's shutter thrown open on the Thin Fellow
     BoltMorale,       ///< a morale working landing on someone
+    RatSqueak,        ///< P15+ FEEL: a rat gathering to bite -- the ear's tell
 };
 
-inline constexpr std::size_t kSoundIdCount = 71;
+inline constexpr std::size_t kSoundIdCount = 72;
 
 [[nodiscard]] constexpr std::size_t soundIndex(SoundId id) noexcept {
     return static_cast<std::size_t>(id);

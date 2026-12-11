@@ -147,6 +147,24 @@ inline constexpr std::int32_t kWornDenominator = 3;
 inline constexpr std::int32_t kGuardBreaksNumerator = 1;
 inline constexpr std::int32_t kGuardBreaksDenominator = 2;
 
+// P15+ FEEL -- GUARD, THEN ANSWER. The duel a human can read: he winds (the
+// tell), you guard, his blow turns on it and he's OPEN, you strike. The open
+// window is the answer's; a blow that lands in it lands double and rocks him.
+// The client opens it (OutfallDungeon::openFoe) when a swing meets a raised
+// guard, at kAnswerOpenSteps scaled by the dial the way a tell is.
+/// Steps a foe stays open after his blow turns on your guard (0.9 s at FAIR):
+/// a 250 ms read of the opening and a tap still land well inside it.
+inline constexpr std::int32_t kAnswerOpenSteps = 54;
+/// The answer that lands rocks him this long: no step, no swing.
+inline constexpr std::int32_t kAnswerReelSteps = 30;
+/// An answer lands this many times over (the blow he couldn't cover), in Q8:
+/// three times at FAIR and gentler, less on the hard half of the dial -- the
+/// client sets it (OutfallDungeon::setAnswerScaleQ8), never saved, never
+/// hashed. The 250 ms human's table (tests/test_duel_feel.cpp) is tuned off it.
+inline constexpr std::int32_t kAnswerDamageQ8 = 768;
+/// What it falls to at the top of the dial.
+inline constexpr std::int32_t kAnswerDamageAtBrutalQ8 = 512;
+
 // G3 -- RECOVERY BELOW. Two places to lie up while nobody's awake near you:
 // a crew bedroll in the Holdout (level 1, up the stair from the Old Stone)
 // and the Thin Fellow's own basin in the Parlour. Each mends the sheet and
@@ -334,6 +352,9 @@ struct DungeonFoe {
     /// G3: asleep on his post but he's heard the fight; he comes when this
     /// runs out (0 = he hasn't).
     std::int32_t rallyIn = 0;
+    /// P15+ FEEL: steps left OPEN after his blow turned on the MC's guard --
+    /// the answer's window (kAnswerOpenSteps). Saved (OD version 5).
+    std::int32_t openIn = 0;
 };
 
 /// R3: what a foe LOOKS like he's doing -- the player-visible half of his
@@ -350,6 +371,9 @@ enum class FoeTell : std::uint8_t {
     WindUp = 3,
     /// Rocked by a hard blow: no swing, no step.
     Reeling = 4,
+    /// P15+ FEEL: his blow turned on your guard and he's open -- the answer's
+    /// window (DungeonFoe::openIn).
+    Open = 5,
 };
 /// PHASE 15+ (A4): the tell and the wind-up at a dial (kFoeTellSteps and
 /// kFoeWindUpSteps at 0, to the step).
@@ -401,6 +425,13 @@ enum class FoeTell : std::uint8_t {
 /// his diagonals are in it too, as they are for him, and nothing behind).
 inline constexpr std::int64_t kSwingConeNum = 1;
 inline constexpr std::int64_t kSwingConeDen = 1;
+/// P15+ FEEL (c23): AT YOUR FEET. A foe whose tile centre is this close (Q8
+/// Chebyshev, about five eighths of a tile) is in the swing whatever the
+/// cone says, unless he's more than kAtFeetBehindQ8 behind the look -- a rat
+/// under the frame used to bite and bite and every swing said NOBODY IN
+/// REACH.
+inline constexpr std::int64_t kAtFeetQ8 = 160;
+inline constexpr std::int64_t kAtFeetBehindQ8 = 48;
 
 /// A swing a foe threw this step; the roll is its own, and the client lands
 /// it on the player's sheet (Tavern::takeStreetBlow) -- the guard, the floor,
@@ -482,6 +513,19 @@ public:
     /// broken (staggerIn). Fresh, he knocks the shutter to: a line, his free
     /// swing, and the ember stays held (handled, nothing spent).
     [[nodiscard]] DungeonActionResult openEmberOn(std::size_t foe);
+    /// P15+ FEEL: foe `foe`'s blow just turned on the MC's raised guard -- he's
+    /// OPEN for `steps` (the answer's window). Not a rat (teeth don't turn on
+    /// a guard), not one who's down or asleep. True when it opened him.
+    bool openFoe(std::size_t foe, std::int32_t steps) noexcept;
+    /// P15+ FEEL: the last blow landOnFoe took was an answer (it came in the
+    /// open, landed double and rocked him). Read by the client for the
+    /// feedback; reset by every landOnFoe.
+    [[nodiscard]] bool lastBlowAnswered() const noexcept { return lastBlowAnswered_; }
+    /// P15+ FEEL: how many times over an answer lands, Q8 (kAnswerDamageQ8
+    /// by default). Presentation-side tuning off the dial: never saved,
+    /// never hashed -- the client sets it every step.
+    void setAnswerScaleQ8(std::int32_t q8) noexcept { answerScaleQ8_ = q8 < 256 ? 256 : q8; }
+    [[nodiscard]] std::int32_t answerScaleQ8() const noexcept { return answerScaleQ8_; }
     /// G3: the ember would catch him right now (worn down or guard broken).
     [[nodiscard]] bool emberWouldCatch() const noexcept;
     /// One movement step of everybody awake: wake, face, close, swing. The
@@ -549,6 +593,10 @@ private:
     /// PHASE 15+ (A4): see setDifficulty. Never hashed or saved here.
     std::int32_t difficulty_ = 0;
     bool emberSpent_ = false;
+    // P15+ FEEL: the last landOnFoe was an answer. Feedback only -- not
+    // hashed, not saved, rewritten by the next blow.
+    bool lastBlowAnswered_ = false;
+    std::int32_t answerScaleQ8_ = outfall::kAnswerDamageQ8;
     // F2: the bosses' hit points live on their rows here.
     [[nodiscard]] static std::vector<DungeonFoe> castFoes();
     [[nodiscard]] bool foesStirred() const noexcept;

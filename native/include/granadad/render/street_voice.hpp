@@ -211,6 +211,11 @@ inline constexpr std::size_t kVoiceSpeakerMemory = 64;
 /// NO DRAW, and nothing hashed goes in: the twin gate cannot see it and does
 /// not need to. `skip` walks on from the picked row, for a caller avoiding
 /// rows said lately.
+/// PHASE 15+ FEEL R2: a named body's own cell -- "<prefix>.who.<whole name,
+/// lower-case, spaces as underscores>" -- or empty for a nameless one. A cell nobody authored is
+/// simply skipped by the chain.
+[[nodiscard]] std::string personalVoiceKey(std::string_view prefix, std::string_view name);
+
 [[nodiscard]] std::int32_t voiceRowIndex(std::int32_t actorId, std::int32_t step,
                                          std::int32_t talks, std::int32_t skip = 0) noexcept;
 

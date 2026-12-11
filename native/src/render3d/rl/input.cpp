@@ -71,6 +71,13 @@ InputFrame Backend::poll() {
         return in;
     }
     in.focused = IsWindowFocused();
+    // P15+ FEEL (P2): taking focus recentres a disabled cursor -- a jump, not
+    // a look. Its delta is thrown away like relative mode's own recentre.
+    if (in.focused && !impl_->wasFocused && impl_->relativeMouse) {
+        impl_->skipMouseDeltaPolls =
+            impl_->skipMouseDeltaPolls > 3 ? impl_->skipMouseDeltaPolls : 3;
+    }
+    impl_->wasFocused = in.focused;
     for (const KeyRow& row : kKeyTable) {
         if (IsKeyPressed(row.key)) {
             in.keys.push_back(KeyEdge{row.hid, true, false});
@@ -79,6 +86,28 @@ InputFrame Backend::poll() {
         }
         if (IsKeyReleased(row.key)) {
             in.keys.push_back(KeyEdge{row.hid, false, false});
+        }
+    }
+    // P15+ FEEL (P10): A TAP INSIDE ONE SLOW FRAME IS STILL A TAP. raylib's
+    // key state is the state at the END of the frame's event pump, so a key
+    // pressed and let go inside one long frame (the title's first frames load
+    // the rigs) never reads as pressed -- the title "ignored" Enter or 1. Its
+    // press queue keeps every GLFW_PRESS regardless; any press there that the
+    // state missed is handed on as a down edge, and its up edge with it when
+    // the key is already back up.
+    for (int code = GetKeyPressed(); code != 0; code = GetKeyPressed()) {
+        if (IsKeyPressed(code)) {
+            continue;  // the state saw it; the edge is already in
+        }
+        for (const KeyRow& row : kKeyTable) {
+            if (row.key != code) {
+                continue;
+            }
+            in.keys.push_back(KeyEdge{row.hid, true, false});
+            if (!IsKeyDown(code)) {
+                in.keys.push_back(KeyEdge{row.hid, false, false});
+            }
+            break;
         }
     }
     const Vector2 position = GetMousePosition();
@@ -98,6 +127,11 @@ InputFrame Backend::poll() {
     in.mouseY = position.y;
     in.mouseDeltaX = delta.x;
     in.mouseDeltaY = delta.y;
+    if (impl_->skipMouseDeltaPolls > 0) {
+        --impl_->skipMouseDeltaPolls;
+        in.mouseDeltaX = 0.0F;
+        in.mouseDeltaY = 0.0F;
+    }
     in.wheelY = GetMouseWheelMove();
     return in;
 }
@@ -108,6 +142,8 @@ void Backend::setRelativeMouse(bool relative) {
         return;
     }
     impl.relativeMouse = relative;
+    // P15+ FEEL (P2): the recentre that comes with either switch is not a look.
+    impl.skipMouseDeltaPolls = 3;
     if (relative) {
         DisableCursor();
     } else {

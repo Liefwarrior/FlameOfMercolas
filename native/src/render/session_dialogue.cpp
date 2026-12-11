@@ -998,7 +998,9 @@ void Session::chooseTopic(std::size_t index) {
             // closes, in the speaker's name, never the amber alert row (a
             // goodbye is not a warning). The director has closed, but its
             // speaker still says who it was.
-            voice_.speakFarewell(tavern_->dialogue().speaker().name, reply.line,
+            voice_.speakFarewell(tavern_->dialogue().speaker().name,
+                                 ownFarewell(tavern_->dialogue().speaker().name, reply.line,
+                                             tavern_->dialogue().speaker().actorId),
                                  tavern_->dialogue().farewellKey(false),
                                  tavern_->dialogue().speaker().actorId,
                                  static_cast<std::int32_t>(body_->stepCount()));
@@ -2030,7 +2032,10 @@ void Session::endTalk(bool walkedOff) {
     sim::DialogueDirector& talk = tavern_->dialogue();
     if (talk.isOpen()) {
         // THE GOODBYE, before the director forgets who it was talking to.
-        voice_.speakFarewell(talk.speaker().name, talk.farewell(walkedOff),
+        voice_.speakFarewell(talk.speaker().name,
+                             walkedOff ? talk.farewell(walkedOff)
+                                       : ownFarewell(talk.speaker().name, talk.farewell(false),
+                                                     talk.speaker().actorId),
                              talk.farewellKey(walkedOff), talk.speaker().actorId,
                              static_cast<std::int32_t>(body_->stepCount()));
         // And the goodbye is the LAST thing they said: a greeting or a reply

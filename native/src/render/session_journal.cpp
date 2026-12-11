@@ -527,8 +527,13 @@ std::vector<JournalEntryRow> Session::journalEntryRows() const {
         } else {
             const std::string met = lastMetPlace(*entry);
             if (!met.empty()) {
+                // PHASE 15+ FEEL R2: and whether that counter's open now.
+                const std::string trade = tradeWordAt(journalPlaceAt(entry->talkSiteX,
+                                                                     entry->talkSiteY));
                 rows.push_back(JournalEntryRow{JournalRowKind::Map, entry->kind, entry->key,
-                                               name + " WAS AT " + met, false});
+                                               name + " WAS AT " + met +
+                                                   (trade.empty() ? "" : " -- " + trade),
+                                               false});
             }
         }
     }

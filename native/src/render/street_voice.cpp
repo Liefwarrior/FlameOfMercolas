@@ -129,6 +129,21 @@ std::string_view reactDeedKey(sim::Deed deed) noexcept {
 // the selection
 // ---------------------------------------------------------------------------
 
+std::string personalVoiceKey(std::string_view prefix, std::string_view name) {
+    // The whole name, lower-case, a space to an underscore: "Petra Barnacre"
+    // -> pass.who.petra_barnacre. Whole, because the pools hand out Petra to
+    // six bodies and only one of them stands on the Tarwalk.
+    std::string first;
+    for (const char c : name) {
+        first.push_back(c == ' ' ? '_'
+                                 : static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+    }
+    if (first.empty()) {
+        return {};
+    }
+    return std::string(prefix) + ".who." + first;
+}
+
 std::int32_t voiceRowIndex(std::int32_t actorId, std::int32_t step, std::int32_t talks,
                            std::int32_t skip) noexcept {
     // The mouth's own offset (who, and how often talked to), then the
@@ -811,9 +826,18 @@ bool StreetVoice::stepPass(const VoiceScene& scene) {
             continue;
         }
         const sim::Attitude attitude = attitudeToward(ledger, who.speakerId);
-        const std::vector<std::string> chain =
+        std::vector<std::string> chain =
             who.indoors ? sim::voiceChain("pass.room", "", who.family, attitude)
                         : sim::voiceChain("pass", who.typeKey, who.family, attitude);
+        // PHASE 15+ FEEL R2: a body with lines of its own says those first
+        // (pass.who.<name>, voice_barks.json), so the three serfs by
+        // the Tarwalk stop sharing one mouth. A spent cell falls through to
+        // the trade's and the family's as before.
+        if (!who.indoors) {
+            if (std::string own = personalVoiceKey("pass", who.name); !own.empty()) {
+                chain.insert(chain.begin(), std::move(own));
+            }
+        }
         VoiceLine line = pickFresh(room.dialogue().barks(), chain, who.speakerId, scene.step,
                                    talksWith(ledger, who.speakerId));
         if (line.empty()) {

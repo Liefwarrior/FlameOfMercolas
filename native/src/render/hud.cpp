@@ -2694,8 +2694,14 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         const int read = state.voiceLarge ? std::max(minor, band.scale()) : minor;
         const int vs = (down && state.alertStepScale > 0) ? std::min(read, state.alertStepScale)
                                                           : read;
-        const std::string name =
-            state.voiceName.empty() ? std::string() : std::string(state.voiceName) + ":";
+        // PHASE 15+ FEEL (P8): a stage direction -- "(a small shape, gone
+        // before you look)" -- is something the body DOES, never words. The
+        // layout pass already puts it up nameless; if a name ever rides with
+        // one, it goes without the colon that would credit it as speech.
+        const bool direction = !state.voiceLine.empty() && state.voiceLine.front() == '(';
+        const std::string name = state.voiceName.empty()
+                                     ? std::string()
+                                     : std::string(state.voiceName) + (direction ? "" : ":");
         const int gutter = name.empty() ? 0 : kGlyphAdvance * vs;
         const int nameW = textWidth(name, vs);
         const int firstBudget = std::max(0, rowBudget - nameW - gutter);
@@ -2921,6 +2927,7 @@ static void drawHitFlash(Framebuffer& target, const HudState& state) {
 
 void drawHud(Framebuffer& target, const HudState& state) {
     drawHitFlash(target, state);
+    drawDuelCue(target, state.duel);  // PHASE 15+ FEEL: ring, lesson, rat's edge
     BottomBand band(target.width(), target.height());
     if (state.showHealth) {
         drawHealth(target, state, band);

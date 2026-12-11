@@ -147,6 +147,12 @@ struct SessionConfig {
     /// and drives the same code, which is the pattern SmokeRunConfig already
     /// uses for --talk and --burgle.
     bool openingPage = false;
+    /// PHASE 15+ FEEL (P4): THE DUEL FOR A HUMAN -- the lesson that holds the
+    /// fight still the first time the Thin Fellow winds up, the turn toward
+    /// him when the duel starts, and the gentle hand on the head near a foe.
+    /// main.cpp sets it for a plain run; the bots and the cases fight without
+    /// it, as they always have.
+    bool duelFeel = false;
     /// COURIER CASE. RUN THE COURIER BEAT: a few seconds after the player's
     /// first world verb, Onna presses the mission sheet into their hand --
     /// the sheet lands in the Letters, the errand lands in the book, and the
@@ -3490,6 +3496,68 @@ private:
     /// Roster index of the last foe whose blow landed on the MC, for the
     /// epitaph if it was the last one. Presentation only: never hashed.
     std::int32_t dungeonLastHitBy_ = -1;
+    // --- PHASE 15+ FEEL (begin): the duel for a human, the first rats -------
+    // render/duel_feel.hpp; session_duel.cpp. Render-only, never hashed.
+    DuelFeel duelFeel_;
+    /// One step of the duel's feel, after the foes: the lesson's stages, the
+    /// rat's squeak and edge, the turn toward him and the gentle assist.
+    void stepDuelFeel(const sim::MoveInput& input);
+    /// A foe's swing met the raised guard (or missed it): open him for the
+    /// answer, clash. `landed` is what takeStreetBlow said.
+    void noteGuardCatch(std::size_t foe, bool guardWasUp, std::int32_t blockedBefore,
+                        bool landed);
+    /// The frame's ring, plate and edge.
+    void composeDuelCue(HudState& hud) const;
+    /// FEEL R2 (first hour): the counters' hours, read off the ward and
+    /// never written. A place's counter: its keeper's roster id and the
+    /// place index the keeper's post stands in. Built once, lazily.
+    struct TradeSite {
+        int place = -1;
+        std::int32_t keeperId = -1;
+        std::string name;
+    };
+    mutable std::vector<TradeSite> tradeSites_;
+    mutable bool tradeSitesBuilt_ = false;
+    bool tradeHintSaid_ = false;
+    const std::vector<TradeSite>& tradeSites() const;
+    /// A named body's own goodbye (farewell.who.<name>) in place of the
+    /// family's, on the voice row only -- the director's farewell is the
+    /// sim's and stays as it is. `line` back when nobody wrote them one.
+    [[nodiscard]] std::string ownFarewell(const std::string& name, std::string line,
+                                          std::int32_t actorId) const;
+    /// Once, the first quiet moment in the street: the nearest counter open
+    /// now and the way to it.
+    void stepTradeHint();
+    /// P9: under the ward, the way on down there (the ribbon's own room) --
+    /// false on the street or with nothing to say.
+    [[nodiscard]] bool dungeonNextRoom(sim::LeadSite& site, std::string& name) const;
+    /// P7: where the needle points for a lead on the street -- the spot
+    /// itself once you're inside its place, the place's DOOR (its sign) from
+    /// outside, so FOLLOW never aims through a row of houses at a floor.
+    [[nodiscard]] sim::LeadSite pullAimSite(const sim::Lead& lead) const;
+
+public:
+    /// The lesson's stage (0 not yet, 1 guard asked, 2 answer asked, 3
+    /// taught) -- for the cases.
+    /// The open/shut word for the counter at this place ("OPEN TILL SIX
+    /// BELL", "SHUT TILL SEVEN BELL", "KEEPER'S OFF THE COUNTER"), or empty
+    /// when no counter stands there.
+    [[nodiscard]] std::string tradeWordAt(int place) const;
+    /// The same word for a ward body who keeps a counter, or empty.
+    [[nodiscard]] std::string tradeWordFor(std::int32_t wardActorId) const;
+    [[nodiscard]] int duelTeachStage() const noexcept { return duelFeel_.teachStage; }
+    /// True while the lesson holds the fight still.
+    [[nodiscard]] bool duelTeachHolding() const noexcept { return duelFeel_.teachHold > 0; }
+    /// The duel's own HUD fields on an otherwise default HudState, exactly as
+    /// drawFrame composes them (pullHud()'s shape).
+    [[nodiscard]] HudState duelHud() const {
+        HudState hud;
+        composeDuelCue(hud);
+        return hud;
+    }
+
+private:
+    // --- PHASE 15+ FEEL (end) ---------------------------------------------------
     // --- R3-PLAY (begin): D1's hit-direction cue ------------------------------
     /// A blow landed on the MC from (xQ8, yQ8): which side of the eye it came
     /// from, handed to flashHit. Render-only, never hashed.

@@ -432,12 +432,26 @@ TEST_CASE("F2: Gabri's ember rides the save, held or spent") {
     }
     // A section from before the ember (version 2) still loads: held while
     // he's down there, spent once he's gone.
+    // P15+ FEEL: version 5 is version 4 plus the answer's open window, one
+    // i32 a body at the end; nobody open is what a version 4 loads as.
+    std::vector<std::uint8_t> v5;
+    session.dungeon().encodeSave(v5);
+    const std::size_t opens = session.dungeon().foes().size() * 4U;
+    REQUIRE(v5.size() > 5U + opens);
+    CHECK(v5[2] == 5U);
+    std::vector<std::uint8_t> v4(v5.begin(), v5.end() - static_cast<std::ptrdiff_t>(opens));
+    v4[2] = 4U;
+    {
+        sim::OutfallDungeon four;
+        REQUIRE(four.decodeSave(v4));
+        CHECK(four.emberSpent());
+        for (const sim::DungeonFoe& foe : four.foes()) {
+            CHECK(foe.openIn == 0);
+        }
+    }
     // G3: version 4 is version 3 plus two i32 clocks a body at the end.
-    std::vector<std::uint8_t> v4;
-    session.dungeon().encodeSave(v4);
     const std::size_t clocks = session.dungeon().foes().size() * 8U;
     REQUIRE(v4.size() > 5U + clocks);
-    CHECK(v4[2] == 4U);
     std::vector<std::uint8_t> v3(v4.begin(), v4.end() - static_cast<std::ptrdiff_t>(clocks));
     v3[2] = 3U;
     {

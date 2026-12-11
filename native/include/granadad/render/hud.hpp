@@ -105,6 +105,7 @@
 #include <string_view>
 #include <vector>
 
+#include "granadad/render/duel_feel.hpp"  // PHASE 15+ FEEL
 #include "granadad/render/anim.hpp"
 #include "granadad/render/framebuffer.hpp"
 
@@ -629,7 +630,8 @@ struct HudState {
     /// draws nothing and so does a zero fade: every hand-built HudState that
     /// predates these three fields is pixel-identical.
     ///
-    /// `voiceName` is drawn with a colon after it; `voiceLine` is the row.
+    /// `voiceName` is drawn with a colon after it; `voiceLine` is the row. A
+    /// row in parentheses is a stage direction and takes no colon (FEEL P8).
     /// The pair is clipped as one line against the frame's own width, the
     /// row before the name, so the speaker is never the part that is cut.
     std::string_view voiceName;
@@ -764,6 +766,9 @@ struct HudState {
     /// its ease, 0..1. The edge glows the blood red the trail drains from.
     int hitSide = -1;
     float hitFlash = 0.0F;
+    /// PHASE 15+ FEEL: the duel's ring, the lesson's plate, the rat's edge
+    /// (render/duel_feel.hpp). Default draws nothing.
+    DuelCue duel;
     /// The person's attitude (sim::Attitude, 0 hostile .. 5 kin) as a small
     /// glyph beside their name; -1 draws none.
     int aimAttitude = -1;

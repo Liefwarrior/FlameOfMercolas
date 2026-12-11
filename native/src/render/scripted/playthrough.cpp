@@ -480,8 +480,12 @@ DuelOutcome duelFoe(Session& session, std::size_t foe, std::int32_t fallBackHp,
             guarding = false;
         }
         session.setBlocking(guarding);
-        // Otherwise, looking at him with the hand free: a tap.
-        if (!guarding && off < kTurnPerStep && session.tavern().playerCombatIdle()) {
+        // Otherwise, looking at him with the hand free: a tap. P15+ FEEL:
+        // the Thin Fellow's guard takes anything thrown at it while he's set
+        // -- his duel is guard, then answer: swing when he's open (the gold).
+        const bool hisOpening = foe != sim::outfall::kThinFellowFoe || g.tell == sim::FoeTell::Open;
+        if (!guarding && hisOpening && off < kTurnPerStep &&
+            session.tavern().playerCombatIdle()) {
             session.attackDown();
             pressHeld = 1;
         }

@@ -56,7 +56,7 @@ struct ActionNames {
 // choice.
 constexpr ActionNames kActions[] = {
     {Action::Forward, "forward", "FORWARD",
-     "WALK. HOLD RUN WITH IT TO SPRINT, AND WALK STRAIGHT INTO A LOW LEDGE TO HAUL YOURSELF OVER IT."},
+     "WALK. HOLD RUN WITH IT TO SPRINT. A WALL STOPS YOU; JUMP HAULS YOU OVER A LOW ONE."},
     {Action::Back, "back", "BACK",
      "WALK BACKWARDS, SLOWER THAN YOU CAME, AND WITH NO IDEA WHAT IS BEHIND YOU."},
     {Action::StrafeLeft, "strafe_left", "STEP LEFT",
@@ -123,6 +123,11 @@ constexpr ActionNames kActions[] = {
     {Action::QuickRadial, "quick_ring", "QUICK RING",
      "HOLD FOR THE QUICK SLOTS IN A RING. LEAN THE MOUSE OR THE STICK TOWARD ONE; LET GO TO TAKE IT UP."},
     // PHASE 15+ LANE H (end)
+    // PHASE 15+ FEEL (P7): keyboard pitch.
+    {Action::LookUp, "look_up", "LOOK UP",
+     "TILT YOUR HEAD UP. THE MOUSE DOES THIS BETTER; THE KEY IS HERE FOR PLAYING WITHOUT ONE."},
+    {Action::LookDown, "look_down", "LOOK DOWN",
+     "TILT YOUR HEAD DOWN -- AT THE RAT BY YOUR BOOTS, SAY -- WITHOUT A MOUSE."},
 };
 static_assert(sizeof(kActions) / sizeof(kActions[0]) == kActionCount,
               "every action needs a name and a label, or the keys page lies");
@@ -726,6 +731,9 @@ ControlSettings ControlSettings::defaults() noexcept {
     // PHASE 15+ LANE H: the wheel on the two keys the world never used --
     // Q by the movement hand, and the D-pad's down (up is NOTES).
     set(Action::QuickRadial, Key::Q, Key::PadDown);
+    // PHASE 15+ FEEL (P7): the arrows turn, so the two keys above them tilt.
+    set(Action::LookUp, Key::PageUp);
+    set(Action::LookDown, Key::PageDown);
     return out;
 }
 
