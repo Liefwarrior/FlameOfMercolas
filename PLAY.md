@@ -521,6 +521,75 @@ Reproduce any of it:
 
 ---
 
+## 7b. Is it 60? The perf check
+
+60 fps is the floor, not the goal. One command says whether you're on it:
+
+```
+pwsh -NoProfile -File .\scripts\perf-check.ps1
+pwsh -NoProfile -File .\scripts\perf-check.ps1 -Scene street-19,fight -Seconds 20 -Shots
+```
+
+It runs the expensive scenes at 1920x1080 on a hidden desktop (nothing pops
+up on your screen) -- the street at 08, 16, 19 and 22 with the crowd out, the
+Gull's taproom at 20, the piers at 9, the outfall dungeon, and a fight under
+the ward -- holds each one live for 15 s, and fails if the worst frame or the
+1% low (the slowest hundredth of frames, averaged) drops under 60. Each scene
+leaves `dist\perf\<scene>.log`: the summary up top, ms per system (sim, hud,
+rig, uploads, shadows, world, pieces, people, late, hands, overlay, present,
+and `tick` -- the sim's once-a-second tick, inside `sim`), the five worst
+frames and what ate them, then one CSV row per frame. When something's slow,
+that's where you look.
+
+The same log on any run you like: `--perf-log=<file>` (and `--perf-seconds=N`)
+on top of any scripted line. Off by default, costs nothing when off.
+
+Two things worth knowing:
+
+- **Laptops with two GPUs**: the game now asks for the fast one (the
+  NVIDIA/AMD export flags). Before that, a 5090 laptop ran it on the Intel
+  chip at 5-10 fps. The log's second line names the renderer -- if it says
+  `Intel`, that's your problem.
+- **Measure on a quiet machine.** Another build, a gate, or another copy of
+  the game on the same GPU shows up as `present` spikes of 100 ms+ and
+  wrecks the min. Rerun before you believe a bad number.
+
+Where it stands (RTX 5090 laptop, Core Ultra 9 275HX, 1920x1080), fps as
+min / 1% low / average, three 20 s runs each:
+
+| scene | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| street-08 | 122.3 / 142.8 / 179 | 80.5 / 89.1 / 164 | 95.5 / 153.3 / 198 |
+| street-16 | 80.6 / 87.1 / 177 | 79.5 / 87.2 / 153 | 134.5 / 143.8 / 173 |
+| street-19 | 71.9 / 88.6 / 158 | 56.8 / 91.0 / 168 | 39.9 / 145.6 / 208 |
+| street-22 | 62.7 / 74.7 / 137 | 71.7 / 123.1 / 154 | 106.3 / 136.5 / 170 |
+| taproom | 82.1 / 88.0 / 161 | 126.1 / 144.1 / 177 | 116.7 / 167.4 / 214 |
+
+Street-19 got three more runs: 103.3, 111.8 and 42.1 min. The two misses
+are one frame each, at a different moment every time (frame 1762, 3513,
+100), with the time in `shadows` or in nobody's section -- the card or the
+machine, not the game. A stall that comes back at the same frame every run
+is ours; those don't.
+
+Then five more 20 s runs each of street-19 and -22 (min / 1% low): 19 went
+119 / 162, 115 / 170, 39 / 156, 120 / 176, 113 / 155; 22 went 113 / 152,
+116 / 157, 114 / 145, 36 / 136, 83 / 145. The two misses are one frame each
+(26 and 28 ms). The perf log now has the card's own times per frame too
+(`gpu`, `gpu_shadows`, `gpu_idle` columns, and on the worst-frames lines),
+and on those two frames the card did ~2.5 ms of work and sat idle ~24 ms
+before it -- it was waiting on the CPU, which was stuck in the driver
+before the frame got to the card. Take the shadow pass out and the stall
+just moves to the next pass. Not the drawing, not the card; most likely the
+present path on a desktop nobody's looking at. See LANE-NOTES.
+
+The world's once-a-second tick used to be the stall (17-42 ms right after a
+load, the whole ward routing at once). Now the next second's routes get
+worked out on a worker thread while this second plays, and the tick takes
+the answers -- same answers, so same world, the twins don't move. `tick`
+doesn't make the five worst anywhere any more.
+
+---
+
 ## 8. An honest assessment: what is fun, what is not yet, what to try first
 
 ### Try first

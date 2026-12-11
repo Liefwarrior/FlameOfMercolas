@@ -647,10 +647,10 @@ bool WardPopulation::roofBedIsSound(std::int32_t x, std::int32_t y, std::int32_t
 
 bool WardPopulation::climbRoundTrip(const PathStep& a, const PathStep& b) const {
     std::vector<PathStep> scratch;
-    if (!finder_.find(a, b, 0, scratch, Gait::Climb)) {
+    if (!findRoute(a, b, 0, scratch, Gait::Climb)) {
         return false;
     }
-    return finder_.find(b, a, 0, scratch, Gait::Climb);
+    return findRoute(b, a, 0, scratch, Gait::Climb);
 }
 
 bool WardPopulation::snapToStandable(std::int32_t& x, std::int32_t& y, std::int32_t& band,
@@ -1252,7 +1252,7 @@ bool WardPopulation::stepToward(WardActor& actor, std::int32_t tx, std::int32_t 
                        componentAt(actor.x, actor.y, actor.band) != mainComponent_);
         // salt is id + 1 because zero means NO JITTER and actor id zero is a
         // real actor standing on a real street.
-        const bool ok = finder_.find(PathStep{actor.x, actor.y, actor.band},
+        const bool ok = findRoute(PathStep{actor.x, actor.y, actor.band},
                                      PathStep{tx, ty, tband},
                                      static_cast<std::uint32_t>(actor.id) + 1u, actor.route,
                                      crossesTheClimb ? Gait::Climb : Gait::Walk);
@@ -2139,6 +2139,8 @@ void WardPopulation::tickActor(WardActor& actor, const TickContext& context) {
 
 void WardPopulation::tick(const TickContext& context) {
     tick_ = context.tick();
+    // PHASE 15+ (LANE P): this tick's searches, if the forecast already has them.
+    memo_ = forecast_.forecast != nullptr ? forecast_.forecast->take(tick_) : nullptr;
     secondOfDay_ = static_cast<std::int32_t>((tick_ + clockOffset_) % kSecondsPerDay);
     // STREET SENSES leg (b): the mailbox holds THIS tick's blows only. A
     // consumer that did not drain last tick's has let them whiff, which is the
@@ -2202,7 +2204,70 @@ void WardPopulation::tick(const TickContext& context) {
         }
         worstJam_ = std::max(worstJam_, worst);
     }
+    // PHASE 15+ (LANE P): and the next tick's, starting now, off this thread.
+    memo_ = nullptr;
+    if (forecast_.forecast != nullptr) {
+        forecast_.forecast->begin(*this, context.rng(), tick_ + 1);
+    }
 }
+
+// ---- PHASE 15+ (LANE P): THE FORECAST -- see ward_forecast.hpp -------------
+
+WardPopulation::ForecastSlot::~ForecastSlot() = default;
+
+void WardPopulation::setForecast(bool on) {
+    if (on && forecast_.forecast == nullptr) {
+        forecast_.forecast = std::make_unique<WardForecast>();
+    } else if (!on) {
+        forecast_.forecast.reset();  // joins
+    }
+}
+
+void WardPopulation::forecastAhead(std::int64_t next) {
+    if (forecast_.forecast != nullptr) {
+        // The engine's own source for this system: (world seed, salt).
+        forecast_.forecast->begin(*this, CounterRandomSource(worldSeed_, id_.salt()), next);
+    }
+}
+
+std::int64_t WardPopulation::forecastHits() const noexcept {
+    return forecast_.forecast != nullptr ? forecast_.forecast->hits : 0;
+}
+
+std::int64_t WardPopulation::forecastMisses() const noexcept {
+    return forecast_.forecast != nullptr ? forecast_.forecast->misses : 0;
+}
+
+void WardPopulation::forecastCopyInto(std::unique_ptr<WardPopulation>& slot,
+                                      RouteMemo* record) const {
+    if (slot == nullptr) {
+        slot.reset(new WardPopulation(*this));
+    } else {
+        *slot = *this;  // the slot's own (empty) forecast and warm finder stay
+    }
+    slot->memo_ = nullptr;
+    slot->record_ = record;
+}
+
+bool WardPopulation::findRoute(const PathStep& from, const PathStep& to, std::uint32_t salt,
+                               std::vector<PathStep>& out, Gait gait) const {
+    if (memo_ != nullptr) {
+        if (const RouteAnswer* known = memo_->find(RouteKey::of(from, to, salt, gait))) {
+            // find() clears `out` first and is a function of its arguments and
+            // the (never-written) tiles alone: this IS what it would return.
+            out = known->steps;
+            ++forecast_.forecast->hits;
+            return known->ok;
+        }
+        ++forecast_.forecast->misses;
+    }
+    const bool ok = finder_.find(from, to, salt, out, gait);
+    if (record_ != nullptr) {
+        record_->record(RouteKey::of(from, to, salt, gait), ok, out);
+    }
+    return ok;
+}
+// ---- end PHASE 15+ (LANE P) -------------------------------------------------
 
 void WardPopulation::skipToSecond(std::int32_t second) {
     const std::int32_t wanted = ((second % kSecondsPerDay) + kSecondsPerDay) % kSecondsPerDay;

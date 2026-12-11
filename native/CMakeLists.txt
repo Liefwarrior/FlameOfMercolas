@@ -196,6 +196,8 @@ add_library(granadad-sim STATIC
     src/sim/path_finder.cpp
     src/sim/ward_actors.cpp
     src/sim/ward_roster.cpp
+    # PHASE 15+ (LANE P): next second's route searches, on a worker thread.
+    src/sim/ward_forecast.cpp
     # #79 -- THE WARD CAN BE SPOKEN TO. Not a second dialogue system: it builds
     # the flat Speaker sim/dialogue.hpp already runs a conversation from, out of
     # the owner's own name pools and the twenty-nine of the Forty the roster was
@@ -277,8 +279,10 @@ target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/incl
 # PUBLIC, not PRIVATE: granadad/sim/world_hash.hpp includes
 # granadad/content/world.hpp in its interface, so anything linking sim needs
 # content's headers too.
+find_package(Threads REQUIRED)  # PHASE 15+ (LANE P)
 target_link_libraries(granadad-sim
-    PUBLIC granadad-content nlohmann_json::nlohmann_json miniz::miniz)
+    PUBLIC granadad-content nlohmann_json::nlohmann_json miniz::miniz
+    Threads::Threads)  # PHASE 15+ (LANE P): the ward's forecast thread
 target_compile_definitions(granadad-sim PRIVATE
     GRANADAD_VERSION="${PROJECT_VERSION}"
     GRANADAD_REVISION="${GRANADAD_REVISION}")
@@ -429,6 +433,8 @@ add_library(granadad-render STATIC
     src/render/scripted/trail.cpp
     src/render/scripted/voice.cpp
     src/render/step_pump.cpp
+    # PHASE 15+ (LANE P): the frame clock behind --perf-log. Off by default.
+    src/render/perf_log.cpp
     src/render/stb_impl.cpp
     # Task #83 -- the steps-based ease every panel's open/close and the HUD's
     # own alert row now animate through, instead of popping. See the header.
@@ -613,6 +619,7 @@ add_library(granadad-render3d-core STATIC
     # recoloured on the minute, instanced near the eye, the sky dome, the
     # camera from the body.
     src/render3d/world_scene.cpp
+    src/render3d/room_portals.cpp  # PHASE 15+ (LANE P): the room the eye stands in
     # The Session -> SceneDescription assembly the client and the workbench share.
     src/render3d/scene_rig.cpp
     src/render3d/outfall_stage.cpp
@@ -672,6 +679,16 @@ add_library(granadad-render3d-rl STATIC
     src/render3d/rl/pieces.cpp
     src/render3d/rl/passes.cpp
     src/render3d/rl/dress_pass.cpp
+    # PHASE 15+ (LANE P): the 60 fps work -- a glb body's CPU skin with the
+    # per-bone work hoisted, DrawMesh without its per-draw teardown, the placed
+    # pieces worked out once a frame, and the shadow map's pieces merged per cell.
+    src/render3d/rl/rig_skin.cpp
+    src/render3d/rl/skin_gpu.cpp
+    src/render3d/rl/room_cull.cpp
+    src/render3d/rl/instanced_pieces.cpp
+    src/render3d/rl/lean_draw.cpp
+    src/render3d/rl/static_prep.cpp
+    src/render3d/rl/shadow_batch.cpp
     src/render3d/rl/viewmodel_pass.cpp
     src/render3d/rl/capture.cpp
     src/render3d/rl/offscreen.cpp
@@ -691,7 +708,10 @@ granadad_apply_determinism(granadad-render3d-rl)
 # device and the gamepad, and is never initialised with VIDEO any more.
 # ---------------------------------------------------------------------------
 if(GRANADAD_BUILD_CLIENT)
-    add_executable(granadad src/client/main.cpp)
+    # PHASE 15+ (LANE P): gpu_preference.cpp asks a two-GPU laptop for its
+    # fast card (the NVIDIA/AMD export symbols); without it the game ran on
+    # the integrated chip at ~10 fps.
+    add_executable(granadad src/client/main.cpp src/client/gpu_preference.cpp)
     # granadad-audio-sdl per audio_engine.hpp's wiring plan: the client is the
     # ONE target that reaches a real sound device. granadad-render3d-rl for
     # video; ${GRANADAD_SDL_TARGET} for the gamepad and the event queue the
@@ -715,7 +735,8 @@ endif()
 add_library(granadad-workbench STATIC src/workbench/workbench.cpp)
 target_link_libraries(granadad-workbench PUBLIC granadad-render)
 granadad_apply_determinism(granadad-workbench)
-add_executable(granadad-workbench-app src/workbench/main.cpp)
+# PHASE 15+ (LANE P): it opens a window too, so it asks for the fast GPU too.
+add_executable(granadad-workbench-app src/workbench/main.cpp src/client/gpu_preference.cpp)
 set_target_properties(granadad-workbench-app PROPERTIES OUTPUT_NAME granadad-workbench)
 target_link_libraries(granadad-workbench-app PRIVATE granadad-workbench granadad-render3d-rl)
 granadad_apply_determinism(granadad-workbench-app)
@@ -1030,6 +1051,8 @@ if(GRANADAD_BUILD_TESTS)
         # another world is refused without touching anything, and the proof:
         # save, load, run on == run on straight, at 01:00 and at eight.
         tests/test_population_save.cpp
+        # PHASE 15+ (LANE P): the ward's forecast thread changes no result.
+        tests/test_ward_forecast.cpp
         tests/test_ward_save.cpp
         # STREET PANIC BUILD (feel/build, 9a) -- AND WHETHER THE STREET RUNS
         # FROM A KNIFE. The alarm against the three-clause witness rule,
@@ -1241,6 +1264,9 @@ if(GRANADAD_BUILD_TESTS)
         # ground and deeds with the coin-loop guard; the conversation's
         # service row; the barter and container pages' hit-tests.
         tests/test_talk_trade.cpp
+        # PHASE 15+ (LANE P) -- the frame clock's arithmetic: min, 1% low,
+        # average, and a Scope that costs nothing with no log active.
+        tests/test_perf_log.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

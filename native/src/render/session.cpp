@@ -100,6 +100,11 @@ Session::Session(const SessionConfig& config)
     // day's errands are up before anybody has taken a step.
     tavern_->attachPeople(people_);
     engine_->boot();
+    // PHASE 15+ (LANE P): the ward works next second's routes out on a worker
+    // thread (ward_forecast.hpp) -- the first second's starting now, while
+    // the world is still coming up. Results are the same with it on or off.
+    people_->setForecast(true);
+    people_->forecastAhead(engine_->current_tick() + 1);
     // Phase 11: grant starter bare-hand Heal crafting (`knit_the_skin`) on a
     // real new game (SessionConfig::grantStarterSpells).
     if (config_.grantStarterSpells) {

@@ -48,6 +48,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -59,6 +60,7 @@
 #include "granadad/sim/path_finder.hpp"
 #include "granadad/sim/tile_query.hpp"
 #include "granadad/sim/watch.hpp"
+#include "granadad/sim/ward_forecast.hpp"  // PHASE 15+ (LANE P)
 #include "granadad/sim/world_hash.hpp"
 
 namespace granadad::sim {
@@ -1151,6 +1153,31 @@ public:
     void tick(const TickContext& context) override;
     void hash_into(HashSink& sink) const override;
 
+    // ---- PHASE 15+ (LANE P): THE FORECAST (ward_forecast.hpp) -------------
+    // Next second's route searches, worked out on a worker thread. Off by
+    // default; on or off, every tick comes out the same (test_ward_forecast).
+    void setForecast(bool on);
+    [[nodiscard]] bool forecasting() const noexcept { return forecast_.forecast != nullptr; }
+    /// Starts the forecast for tick `next` right now -- the session does this
+    /// as the world loads, so the first tick after a load (the whole ward
+    /// routing at once) is worked out behind the fade-in. A no-op when off.
+    void forecastAhead(std::int64_t next);
+    /// The tick the forecast is working on (or finished), or -1.
+    [[nodiscard]] std::int64_t forecastTick() const noexcept {
+        return forecast_.forecast != nullptr ? forecast_.forecast->tick() : -1;
+    }
+    /// Waits for the forecast's worker to finish (tests; the game never waits).
+    void forecastWait() noexcept {
+        if (forecast_.forecast != nullptr) {
+            forecast_.forecast->join();
+        }
+    }
+    /// Searches answered from the forecast / not in it. Never hashed or saved.
+    [[nodiscard]] std::int64_t forecastHits() const noexcept;
+    [[nodiscard]] std::int64_t forecastMisses() const noexcept;
+    [[nodiscard]] const TileQuery& tiles() const noexcept { return *tiles_; }
+    // ---- end PHASE 15+ (LANE P) -------------------------------------------
+
     // --- the save (phase 14) -----------------------------------------------
     //
     // THE WARD'S PEOPLE, AS BYTES. "WP", a version byte, then everything the
@@ -1750,6 +1777,33 @@ private:
     std::vector<WardMoraleHold> moraleHolds_;
     /// Phase 11 (B3): live player Light luminance (0 when unlit; conditionally hashed).
     std::int32_t playerLightLum_ = 0;
+
+    // ---- PHASE 15+ (LANE P): THE FORECAST ---------------------------------
+    // The forecast's own copy of the ward: everything above, as of one moment
+    // (ward_forecast.cpp). Private -- nobody else copies a ward.
+    friend class WardForecast;
+    WardPopulation(const WardPopulation&) = default;
+    WardPopulation& operator=(const WardPopulation&) = default;
+    /// Makes `slot` this ward, as of now. Assigned over the last copy rather
+    /// than built fresh, so its vectors and its finder's scratch stay warm --
+    /// a fresh copy a second faulted in megabytes and stalled the frame.
+    void forecastCopyInto(std::unique_ptr<WardPopulation>& slot, RouteMemo* record) const;
+    /// finder_.find, answered from the forecast's memo when it holds the very
+    /// same question, and written into record_ when this IS the forecast.
+    bool findRoute(const PathStep& from, const PathStep& to, std::uint32_t salt,
+                   std::vector<PathStep>& out, Gait gait) const;
+    /// Holds the forecast; a copied ward forecasts nothing.
+    struct ForecastSlot {
+        std::unique_ptr<WardForecast> forecast;
+        ForecastSlot() noexcept = default;
+        ~ForecastSlot();
+        ForecastSlot(const ForecastSlot&) noexcept {}
+        ForecastSlot& operator=(const ForecastSlot&) noexcept { return *this; }
+    };
+    ForecastSlot forecast_;
+    const RouteMemo* memo_ = nullptr;  ///< the real tick's answers, during tick() only
+    RouteMemo* record_ = nullptr;      ///< the forecast copy's notebook
+    // ---- end PHASE 15+ (LANE P) -------------------------------------------
 };
 
 /// The two labels walkComponent_ carries. A cell is on the ward's own walking

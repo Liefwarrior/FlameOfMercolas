@@ -3044,6 +3044,11 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             result.ok = writePng(output, config.screenshot) && result.ok;
         }
     }
+    // PHASE 15+ (LANE P): the timed live hold behind --perf-log, after the
+    // shutter, on the session the line left standing.
+    if (config.perfHold) {
+        result.ok = config.perfHold(shot) && result.ok;
+    }
     return result;
 }
 

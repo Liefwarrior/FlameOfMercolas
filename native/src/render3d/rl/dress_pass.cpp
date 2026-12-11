@@ -153,8 +153,14 @@ bool Backend::Impl::ensureStandIdle(RigModel& rig) {
     return true;
 }
 
-void Backend::Impl::applyDressDyes(std::string_view rigFile, std::uint32_t dressKey, bool on) {
-    if (scene.id == 0 || sceneDyeCount < 0) {
+void Backend::Impl::applyDressDyes(std::string_view rigFile, std::uint32_t dressKey, bool on, bool skinned) {
+    // WAVE 3: the scene shader's swaps, or the skin shader's (lane P's GPU
+    // crowd draws through skinScene, which shares the scene's fragment stage).
+    Shader& target = skinned ? skinScene : scene;
+    const int countLoc = skinned ? skinSceneDyeCount : sceneDyeCount;
+    const int fromLoc = skinned ? skinSceneDyeFrom : sceneDyeFrom;
+    const int toLoc = skinned ? skinSceneDyeTo : sceneDyeTo;
+    if (target.id == 0 || countLoc < 0) {
         return;
     }
     int count = 0;
@@ -178,16 +184,84 @@ void Backend::Impl::applyDressDyes(std::string_view rigFile, std::uint32_t dress
         const DressDyeSet& set = found->second;
         count = set.count;
         if (count > 0) {
-            SetShaderValueV(scene, sceneDyeFrom, set.from.data(), SHADER_UNIFORM_VEC3, count);
-            SetShaderValueV(scene, sceneDyeTo, set.to.data(), SHADER_UNIFORM_VEC3, count);
+            SetShaderValueV(target, fromLoc, set.from.data(), SHADER_UNIFORM_VEC3, count);
+            SetShaderValueV(target, toLoc, set.to.data(), SHADER_UNIFORM_VEC3, count);
         }
     }
-    SetShaderValue(scene, sceneDyeCount, &count, SHADER_UNIFORM_INT);
+    SetShaderValue(target, countLoc, &count, SHADER_UNIFORM_INT);
+}
+
+RigModel::DressSkin& Backend::Impl::dressSkinOf(RigModel& rig, DressLayer layer, const Rgba8& cloth,
+                                               std::uint32_t key) {
+    auto found = rig.dressSkins.find(key);
+    if (found != rig.dressSkins.end()) {
+        return found->second;
+    }
+    RigModel::DressSkin& skin = rig.dressSkins[key];
+    const DressLayerMesh built = buildDressLayer(layer, cloth);
+    const std::size_t count = built.vertexCount();
+    if (count == 0 || built.indices.empty()) {
+        return skin;
+    }
+    // Each vertex's slots onto this skeleton, the weights of bones the rig
+    // lacks dropped and the rest made whole again -- what the CPU skin below
+    // does per frame (it divides by the total), done once. A vertex left
+    // with nothing to hang from can't go to the GPU: the layer stays CPU.
+    std::vector<unsigned char> indices(count * 4, 0);
+    std::vector<float> weights(count * 4, 0.0F);
+    bool whole = true;
+    for (std::size_t v = 0; v < count && whole; ++v) {
+        float total = 0.0F;
+        for (std::size_t k = 0; k < 4; ++k) {
+            const float w = built.weights[v * 4 + k];
+            const std::uint8_t slot = built.bones[v * 4 + k];
+            const int bone = slot < rig.dressBones.size() ? rig.dressBones[slot] : -1;
+            if (w <= 0.0F || bone < 0 || bone >= rig.model.skeleton.boneCount || bone >= kSkinMaxBones) {
+                continue;
+            }
+            indices[v * 4 + k] = static_cast<unsigned char>(bone);
+            weights[v * 4 + k] = w;
+            total += w;
+        }
+        if (total <= 0.0F) {
+            whole = false;
+            break;
+        }
+        for (std::size_t k = 0; k < 4; ++k) {
+            weights[v * 4 + k] /= total;
+        }
+    }
+    MeshData data;
+    data.positions = built.positions;
+    data.normals = built.normals;
+    data.colours = built.colours;
+    data.indices = built.indices;
+    if (!whole) {
+        data.bones = built.bones;  // non-empty: the dynamic buffer the CPU skin rewrites
+    }
+    skin.mesh = uploadMesh(data);
+    skin.ready = true;
+    if (!whole) {
+        return skin;
+    }
+    (void)rlEnableVertexArray(skin.mesh.vaoId);
+    const unsigned int ids = rlLoadVertexBuffer(indices.data(), static_cast<int>(count * 4), false);
+    rlSetVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEINDICES, 4, RL_UNSIGNED_BYTE, false, 0, 0);
+    rlEnableVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEINDICES);
+    const unsigned int ws =
+        rlLoadVertexBuffer(weights.data(), static_cast<int>(count * 4 * sizeof(float)), false);
+    rlSetVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEWEIGHTS, 4, RL_FLOAT, false, 0, 0);
+    rlEnableVertexAttribute(RL_DEFAULT_SHADER_ATTRIB_LOCATION_BONEWEIGHTS);
+    rlDisableVertexArray();
+    rlDisableVertexBuffer();
+    skin.vbos = {ids, ws};
+    skin.gpu = true;
+    return skin;
 }
 
 void Backend::Impl::drawDressLayers(RigModel& rig, const ActorDress& dress, const Matrix& full, const Rgba8& tint,
-                                    SceneStats& stats) {
-    if (dress.layers == 0U || rig.model.boneMatrices == nullptr) {
+                                    const Matrix* bones, bool onGpu, SceneStats& stats) {
+    if (dress.layers == 0U || bones == nullptr) {
         return;
     }
     if (rig.dressBones.empty()) {
@@ -212,6 +286,28 @@ void Backend::Impl::drawDressLayers(RigModel& rig, const ActorDress& dress, cons
         const std::uint32_t key = static_cast<std::uint32_t>(layer) << 24U |
                                   static_cast<std::uint32_t>(cloth.r) << 16U |
                                   static_cast<std::uint32_t>(cloth.g) << 8U | cloth.b;
+        // WAVE 3 (LANE P): on the GPU skin path the layer is skinned by the
+        // skin shader the body was just drawn with -- its bone uniforms are
+        // this pose's -- one draw, nothing re-uploaded.
+        if (onGpu) {
+            RigModel::DressSkin& skin = dressSkinOf(rig, layer, cloth, key);
+            if (skin.ready && skin.gpu) {
+                Material wearing = material;
+                wearing.shader = depthOverride != nullptr ? skinDepth : skinScene;
+                wearing.maps[MATERIAL_MAP_DIFFUSE].color = colourOf(tint);
+                wearing.maps[MATERIAL_MAP_DIFFUSE].texture = defaultTexture;
+                if (depthOverride == nullptr && skinSceneAtlasCell >= 0) {
+                    const float cell[2] = {0.0F, 0.0F};
+                    SetShaderValue(skinScene, skinSceneAtlasCell, cell, SHADER_UNIFORM_VEC2);
+                }
+                drawMeshLean(skin.mesh, wearing, full);
+                if (depthOverride == nullptr) {
+                    ++stats.instancesDrawn;
+                    stats.trianglesDrawn += static_cast<std::size_t>(skin.mesh.triangleCount);
+                }
+                continue;
+            }
+        }
         auto found = dressLayers.find(key);
         if (found == dressLayers.end()) {
             auto gpu = std::make_unique<DressLayerGpu>();
@@ -262,7 +358,7 @@ void Backend::Impl::drawDressLayers(RigModel& rig, const ActorDress& dress, cons
                 if (w <= 0.0F || bone < 0 || bone >= rig.model.skeleton.boneCount) {
                     continue;
                 }
-                const Matrix& m = rig.model.boneMatrices[bone];
+                const Matrix& m = bones[bone];
                 ox += w * (m.m0 * px + m.m4 * py + m.m8 * pz + m.m12);
                 oy += w * (m.m1 * px + m.m5 * py + m.m9 * pz + m.m13);
                 oz += w * (m.m2 * px + m.m6 * py + m.m10 * pz + m.m14);

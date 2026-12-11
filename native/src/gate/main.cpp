@@ -188,6 +188,9 @@ int main(int argc, char** argv) {
             // rather than having lost correctness.
             config.with_population = true;
             config.world = "docks_surface";
+        } else if (arg == "--forecast") {
+            // PHASE 15+ (LANE P): the ward's forecast thread on; same hash expected.
+            config.population_forecast = true;
         } else if (arg == "--population-hour" && i + 1 < argc) {
             config.population_start_second =
                 static_cast<std::int32_t>(parse_int(argv[++i], 16) * 3600);
@@ -211,7 +214,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr,
                          "usage: granadad-twin-gate [--ticks N] [--walkers N] [--world NAME]\n"
                          "       granadad-twin-gate [--tavern] [--ward]\n"
-                         "       granadad-twin-gate [--population] [--population-hour H]\n"
+                         "       granadad-twin-gate [--population] [--population-hour H] [--forecast]\n"
                          "       granadad-twin-gate ... [--save-at T]   (B saves at T, loads, "
                          "carries on)\n"
                          "       granadad-twin-gate --ward-soak [DAYS]\n"

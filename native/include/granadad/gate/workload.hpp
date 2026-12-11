@@ -86,6 +86,9 @@ struct WorkloadConfig {
     /// other two are: the published cross-toolchain report is compared byte for
     /// byte between Linux and Windows and the baseline workload stays frozen.
     bool with_population = false;
+    /// PHASE 15+ (LANE P): run the ward with its forecast thread on. The hash
+    /// must come out the same either way -- that is the point of running it.
+    bool population_forecast = false;
 
     /// The hour the population's day starts at, in seconds since midnight. The
     /// gate entry runs it across the evening so the twin run compares a
