@@ -1344,8 +1344,14 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
         if (i == 0 && carrying) {
             // The shield is lit by the standing light (a cast's glow is the
             // hand's, not the shield's). The ember lights itself.
+            // R3: a spent ember's lantern is shuttered -- a shade under the
+            // hand that holds it.
+            const Rgba8 shut{static_cast<std::uint8_t>(tint.r * 3 / 5), static_cast<std::uint8_t>(tint.g * 3 / 5),
+                             static_cast<std::uint8_t>(tint.b * 3 / 5), tint.a};
             put(viewmodelShieldMeshId(shield), shieldAt,
-                shield == ViewmodelShield::Lantern ? Rgba8{255, 240, 220, 255} : tint);
+                shield != ViewmodelShield::Lantern ? tint
+                : dress.lanternDark                ? shut
+                                                   : Rgba8{255, 240, 220, 255});
         }
     }
     if (armed) {
@@ -1387,8 +1393,18 @@ ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKin
     // PHASE 15 (F3): under the ward with Gabri's ember unspent, the left hand
     // carries it, whatever else the off hand had.
     const bool ember = session.inOutfallDungeon() && session.dungeon().emberHeld() && !session.dungeon().emberSpent();
-    poseViewmodel(out, kind, session.viewmodel(), standingTint(sky, baked, live),
-                  ember ? ViewmodelShield::Lantern : viewmodelShieldForItem(other), room.playerHardHoldSteps(), dress);
+    // R3-BODIES: and once it is spent the lantern stays in that hand,
+    // shuttered and dark, unless the off hand has something else to hold --
+    // the hands never just go (with nothing carried, the lowered fists sit
+    // under the frame).
+    ViewmodelShield shield = ember ? ViewmodelShield::Lantern : viewmodelShieldForItem(other);
+    if (!ember && shield == ViewmodelShield::None && session.inOutfallDungeon() &&
+        session.dungeon().emberSpent()) {
+        shield = ViewmodelShield::Lantern;
+        dress.lanternDark = true;
+    }
+    poseViewmodel(out, kind, session.viewmodel(), standingTint(sky, baked, live), shield,
+                  room.playerHardHoldSteps(), dress);
     out.guise = static_cast<std::uint8_t>(guise);
     out.visible = true;
     return out;

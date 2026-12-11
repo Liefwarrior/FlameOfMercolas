@@ -150,6 +150,11 @@ struct ViewmodelDress {
     /// A glove or a gauntlet is worn: its cuff (ViewmodelPartId::*Cuff) goes
     /// on over the sleeve's, in the hands' colour.
     bool gloved = false;
+    // --- R3-BODIES ---
+    /// Gabri's ember is spent: the lantern is still carried, shuttered and
+    /// dark -- lit by the room like the hand holding it, not by itself.
+    bool lanternDark = false;
+    // --- end R3-BODIES ---
 };
 /// The dress for what the Kit wears on the body and the hands: a gambeson's
 /// quilt, a brigandine's red cloth, a coat or nothing the tunic; work gloves'
