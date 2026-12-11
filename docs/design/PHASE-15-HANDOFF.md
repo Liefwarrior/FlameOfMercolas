@@ -756,6 +756,48 @@ FIRST`).
    whole stall. Most likely the hidden desktop's present path. Needs a ruling: a run on the real
    screen, or vsync/fullscreen as a settings call.
 
+### R3 play -- the player critic's round
+
+1. **The Grate Arm's sack as the first lie-up** (D17): the owner's SLEEP/WAIT line says a wait
+   touches no hit point, so the wait stayed as it was and the mend went before the first fight --
+   the sack already dressed at 43.6, 48.6 lies up like the bedroll. Fine as set dressing doing a
+   job, or would you rather write the first mend?
+2. **A shopkeeper's face doesn't survive a punch** (D4): the guises table says no (fence,
+   smuggle). Left alone. Under the table as it stands a dockhand brawls and a watchman carries
+   steel; a priest and a shopkeeper do neither. A slip sets off the ward's BLOW alarm and a
+   common body says a `street.unmasked` line.
+3. **The duel: "read him or die"?** He swings every 90 steps now (was 72), a held guard only
+   softens it, and his guard breaks only once he's bled to half. At the wave 3 merge it was played
+   on real keys at the default dial, off the critic's full-blood save at the Parlour door, by a driver that only
+   reads the screen (his pose for the tell, the blood bar, the reticle's note) at about 13 looks a
+   second: four tries out of four won -- guard up on the tell, two jabs after each blow, E when the
+   note went to NOW -- HE'S OPEN -- ending on 19%, 36%, 30% and 30% blood, about 14 seconds each.
+   Standing still and doing nothing, he's got you to the last cell in about 12. So it's winnable and readable,
+   but tight. Two things a player will feel: he comes in on your front-right diagonal, so you read
+   the tell on his head and shoulder at the edge of the frame, and a missed tell costs about a
+   quarter of your blood. Cadence slower, or is "read him or die" the Parlour you want?
+4. **M under the ward** (D6): r3-play had M refuse down there; at the merge lane M's local map
+   answers it instead -- the Outfall's own rooms by name, no ward map to swap to, the cursor
+   still reckoned from the quay grate. That's the "Outfall plan on M" r3-play asked about, so
+   `docs/frames/phase15-full-loop/r3/play/after/d6-00-m-says-no.png` is stale.
+5. **Settled at the merge, from R3 stage's list:** under the ward the key now does exactly what the
+   prompt names (R3 stage's question 2) -- so the bars climb, a clue reads and the skin's looked at
+   only while you're looking at them, and when the prompt's blank E does nothing. You still land
+   facing south, now named `outfall::kEntryYaw` (question 3). The journal's places come through the
+   one resolver, `Session::placeAtTile`, and a talk's site is written as the reckon point
+   (question 8).
+6. **One aimed target, and the street key.** The reticle's attitude glyph and its off-axis silence
+   now read the target `resolveInteract()` picked (speaker and cone ride on it) instead of
+   finding somebody again -- which under the ward could find a street body. But on the street the
+   key still talks to a person the reticle won't name because he's off its 24-degree cone. Making
+   the key obey the cone too broke fifteen suites of scripted talks that press E beside somebody
+   without facing him, so it's left as it was. Should E follow the reticle on the street as well?
+   And under the ward a person's prompt has no cone at all: from the Parlour door the reticle says
+   CONFRONT THE THIN FELLOW with the crosshair on the doorway and him at the frame's edge (the key
+   agrees -- it's the sim's reach -- but it doesn't read as aimed).
+7. **The hit-direction flash** is lane H's `Session::flashHit`; r3-play's stub is gone and its
+   blows call the real one.
+
 ### For the owner when he's back: one 60 fps check only he can run
 Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
 except for one ~22 ms frame in 2 of the runs. The card sits idle through it, and the CPU is
