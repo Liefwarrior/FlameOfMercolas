@@ -1277,6 +1277,71 @@ COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED, 23,419 bytes)
 ### Why neither baseline moved
 
 - **Settings & doors (Lane B):** `VOLUME`, `EFFECTS`, `MUSIC`, and `DAY` length live per machine in `granadad-controls.cfg` (`day_minutes`). At the default real-time clock scale, zero sim bytes change; door sounds are strictly one-way audio hooks.
-- **Ending & casebook (Lane A):** `PauseMode::Epilogue`/`Credits` and `SESS` v2 (`epilogueSeen_`) are Session-side; `drowned-hold`/`the-outfall` live in `Casebook`, outside the tavern and population twin-gate workloads.
-- **Ring of Illusion & Persona (Lane R):** `Tavern` (`"PRSN"`) and `WardPopulation` (`"WPRS"`) only fold Persona bytes into `hash_into` and save codecs when `active()` is true (guise non-None or broken state set). Default runs with no Ring worn write zero bytes. `items_artifacts.json` appends `ring_of_illusion` and `sleeve_knife` via `kExtraItemFiles` beyond `kLegacyItemRows`, which `Kit::hashInto` already skips when zero units are held.
+- **Ending & casebook (Lane A, then F1):** `PauseMode::Epilogue`/`Credits` and `epilogueSeen_` are Session-side, outside the tavern and population twin-gate workloads. `drowned-hold`/`the-outfall` live in `Casebook`, outside them too.
+- **Ring of Illusion & Persona (Lane R):** `Tavern` (`"PRSN"`) and `WardPopulation` (`"WPRS"`) only fold Persona bytes into `hash_into` when `active()` is true (guise non-None or broken state set). Default runs with no Ring worn write zero bytes. `items_artifacts.json` appends `ring_of_illusion` and `sleeve_knife` via `kExtraItemFiles` beyond `kLegacyItemRows`, which `Kit::hashInto` already skips when zero units are held.
 - **Outfall Dungeon (Lane D):** Baked as a fourth world (`content/maps/baked/outfall_dungeon.trojsav` + `.lamps.json`) via the Java `TiledWorldImporter`, leaving `docks_surface.trojsav` untouched. `OutfallDungeon::hashInto` (`"OD15"`) and the optional `"DUNG"` save section write zero bytes when `!active()`. `outfall_dungeon.trojsav` automatically joins `world_hash_report` on both Linux/GCC and Windows/MinGW so both toolchains are held to decoding and hashing all four worlds identically.
+
+### The save sections, as they stand at the end of the phase
+
+The save file's container and its Phase 14 sections didn't change shape. A Phase 14 save loads
+(a real one made by the 383b1018 build is in `native/tests/fixtures/` and `test_outfall_walk`
+loads it), and a save with nothing new in it writes none of the new sections.
+
+- **`SESS` is still version 1.** Lane A bumped it to v2; F1 put it back. `epilogueSeen_` is
+  appended as the last byte and only read if it's there, so a Phase 14 `SESS` reads with it
+  false. Nothing in it is hashed.
+- **`TVRN` and `PEOP` are byte for byte Phase 14's again.** The Persona and the street guise
+  used to ride untagged on their tails; they're their own optional tagged sections now:
+  - `PRSN` -- the player's Persona (guise, per-guise heat, warrants, breaks), written only when
+    it's `active()`.
+  - `WPRS` -- the street's read of the presented face, with its own `'WG'` v1 head, written
+    only when a guise is up.
+  - Both are decoded after the section they ride on. Their hash folds are the ones above.
+- **`DUNG` is version 3.** v2 was the fight roster (the outfall's fighters as bodies:
+  position, facing, health, awake), folded into the save and the `OD15` hash only once a fight
+  has started. v3 adds Gabri's ember, held and spent. v2 still loads: the ember's held if the
+  Thin Fellow's still down there, spent if he's gone. `active()` stays true once you've come out
+  through Merle's (`exitedThroughMerle`), so `DUNG` rides every surface save after the dungeon
+  and the bosses stay settled.
+- **`SURF` is the surface on hold, and it's NOT in `simHash()`.** Going down the grate encodes
+  the whole surface session as a save file and keeps it; coming up loads it back. While you're
+  below, `SURF` carries those bytes in the save (checked as a save file at load, refused if
+  it's bad). It's a whole save, not state: its own sections are hashed once it's loaded back
+  as the live surface, and folding the bytes in as well would hash the ward twice. It's only
+  ever written while you're below.
+- **Old saves that finished the trail come back with the case open.** At 383b1018 the Drowned
+  Hold was `"close": true`, so a finished Phase 14 save holds `closed_` set. The case closes in
+  the Parlour now (`endsTrail` on the Hold), so `Session::loadSave` clears it once `DUNG` is in
+  (`Casebook::reopenOldTrailClose`): no `close` lead read, an `endsTrail` one read, and the
+  Thin Fellow not settled. That moves the casebook's `closed_` byte in the session's `PULL`
+  hash for that one load, and nothing in either twin workload has a casebook. A save this
+  build writes never hits it.
+- **A long stay below winds the ward on all the way.** Coming up, the stashed surface is wound
+  on by the time spent below, a day at a time (`skipSeconds` is less than a day round the
+  clock face). It used to cap at one day, which left the ward's hour and calendar behind the
+  run's clock. Session-side; neither workload goes underground.
+
+### The outfall rebake (F1, `b6cad1ec`)
+
+Level 1's roof layer was walkable granite over the whole footprint, so every wall was a ledge
+and the stair climbed up onto it. `gen_outfall_dungeon.py` now puts solid rock there, and
+`outfall_dungeon.tmx` was regenerated and rebaked through `import-map`:
+
+```
+outfall_dungeon.trojsav   1,222 -> 1,219 bytes
+world outfall_dungeon     hash.wrld 0xA36EC3C24B0D01FD -> 0x802A42B2DF03BF5A
+```
+
+`docks_surface.trojsav` wasn't touched and the lamps sidecar is marker-only, so it didn't move.
+Only the `outfall_dungeon` block of `world_hash_report` changed, and neither twin workload
+loads that world.
+
+### The haggle's reserve price (`barter.cpp:95`)
+
+`reservePrice` ended in `std::clamp(pushed, floor, asking)`. When the asking price is under
+the base floor (a deep discount) that's `lo > hi`, which is undefined behaviour; libstdc++'s
+debug check aborts on it under WSL GCC 15 (`test_shops.cpp`), and what a release build handed
+back there was down to how the library wrote `clamp`. The floor is capped at the asking price
+now, so in that one corner the reserve is the asking price on every toolchain. Every other
+haggle gets the same number as before. Neither twin workload haggles, so neither baseline saw
+it.

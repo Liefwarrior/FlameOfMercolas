@@ -5,8 +5,8 @@ to find and finish a piece of faction work, and an honest account of what is
 fun and what is not.
 
 Written against `0.10.0`, commit `dc47aab` — the build that added character
-creation (Devin, Gabri, or your own) *wired into your actual playable
-skills*, the "TELL ME ABOUT" topic tree, the district map, and the second
+creation (a calling, the quiz, your own sheet, or the Devin and Gabri quick
+starts) *wired into your actual playable skills*, the "TELL ME ABOUT" topic tree, the district map, and the second
 and third radiant-quest content packs. It has not been rewritten for every
 build since: `granadad.exe --version` names the build you have.
 
@@ -64,7 +64,7 @@ Five rows, one screen, UP/DOWN to move and ENTER to pick. The top three are
 the Daggerfall flow's own doors — make your own; the bottom two are quick
 starts:
 
-![A NAME FOR YOURSELF: take a calling, answer for yourself, walk your own path — or Gabri and Devin as quick starts](docs/frames/chargen/after-origin-960.png)
+![A NAME FOR YOURSELF: take a calling, answer for yourself, walk your own path — or the Gabri and Devin quick-start sheets](docs/frames/chargen/after-origin-960.png)
 
 **TAKE A CALLING** lists the ward's nine trades — Dockhand, Deckhand, Watch
 Runner, Netter, Mudlark, Roof-Tenant, Almsbearer, Stallkeep, Copy-Clerk, each
@@ -103,10 +103,13 @@ once through the engine's own setters:
 
 ![The convergence: a taken Netter reviewed on the customize screen](docs/frames/chargen/after-review-960.png)
 
-**DEVIN and GABRI are Eli's own BG3/Divinity: Original Sin 2-style origin
-templates** — fixed, hand-authored characters, not something you spend points
-on, and they skip the quiz and the biography entirely: their history is the
-raws' own. Pick one and the next screen shows a real skill sheet pulled
+**DEVIN and GABRI are quick-start sheets** — fixed and hand-authored out of
+Eli's own BG3/Divinity: Original Sin 2-style origin templates, not something
+you spend points on, and they skip the quiz and the biography entirely. **You
+are never Gabri.** Gabri is the Wielder of the Flame and your master; you're
+his apprentice, whichever row you pick. The GABRI row just starts you on a
+sheet cut the way he'd cut it (blade and grit up front), and DEVIN on his
+counterpart's. Pick one and the next screen shows the real skill sheet pulled
 straight out of `content/raws/companions/devin.json` or `gabri.json`,
 read-only:
 
@@ -133,7 +136,7 @@ points stay honestly at zero):
 `NAME` (type it — letters, spaces, hyphens, apostrophes, sixteen glyphs), then
 `LOOK` (LEFT/RIGHT cycles eleven of the ward's own sprite types — the same
 vocabulary the six hundred and fifty-odd bodies in the street are drawn out
-of, so a custom Wielder is not a seventeenth kind of person the game invents
+of, so a custom apprentice is not a seventeenth kind of person the game invents
 just for you), then one row per skill (LEFT/RIGHT steps
 NONE → PRIMARY → MAJOR → MINOR → NONE, refused the instant a tier is full —
 three Primary slots, three Major, six Minor, exactly like Devin and Gabri's
@@ -529,29 +532,58 @@ Reproduce any of it:
    Gull to trigger an autosave). Reload from the title or pause menu -- the whole ward, clock,
    your kit, and your casebook come back bit for bit.
 4. **Walk the surface trail, then go under the Outfall.** Follow the leads from the Mission's
-   back room to the Drowned Hold (`IT WAS CUT.`), which reopens the sawn grate into the nine-room
-   Outfall Dungeon. Push down to the Parlour to confront the Thin Fellow (he escapes marked and
-   drops his sleeve-knife, leaving Tam Sedge's shed skin behind), then fight Merle at his lift
-   floor to take the **Ring of Illusion** and climb out into the epilogue and credits.
-5. **Put on a guise.** Wear the Ring of Illusion from your pack (`J` -> pack -> `ENTER`) and
-   pick Dockhand, Watchman, Priest of the Flame, or Shopkeeper. Walk past a watchman or a crowd
-   to feel the Watch, witnesses, crime routing, and street deference react -- and stay in
-   character, because priests and the Wielder pierce it and acting out of character breaks it.
+   back room to the Drowned Hold (`IT WAS CUT.`). That turns the Outfall around: go back, look
+   at the grate again, and the sawn bars are a door. `E` on them and you're down.
+5. **Take Gabri's ember, and keep it.** Gabri's at the bars when you drop. He hands you a
+   shuttered lantern, lit off the Flame at the grate, for the Thin One -- it sits in your left
+   hand from then on. You don't have the Flame yourself; this is the only bit of it you get.
+   - Down in the Parlour the Thin Fellow fights you for real. Steel, fists and links wear him
+     right down, and none of them finish him. He just grins.
+   - Get in close, face him, and when the crosshair says **OPEN THE EMBER**, hit `E`. That's
+     the Flame catching him. He sheds the skin he's wearing (Tam Sedge's), goes out through the
+     gap in the wall with the mark across his face, and the case closes right there.
+   - Then Merle. His lift says NOT YET until the Thin Fellow's gone. After that it's a fight
+     for his floor and the **Ring of Illusion**, and the lift takes you up into his boathouse,
+     then the epilogue and the credits (LEFT/RIGHT turns their pages).
+6. **Put on a guise.** Wear the Ring of Illusion from your pack (`J` -> pack -> `ENTER`) and
+   pick Dockhand, Watchman, Priest of the Flame, or Shopkeeper. Your sleeve and the `AS` row
+   take the face's colour. Walk past a watchman or a crowd and the Watch, witnesses, crime and
+   the street all read the face -- people step aside for a priest and say so. Stay in
+   character: priests and the Wielder see straight through it, and a watchman lifting a purse
+   in front of the street breaks it.
 
 ### What works now
 
 - **The full loop finishes.** Creation -> exploring -> talking -> trading and equipping ->
   fighting, casting, and resting -> saving and reloading -> the nine-room Outfall Dungeon ->
   epilogue, credits, and continuing in the district all run end to end without a dead end.
-  `.\dist\granadad.exe --playthrough=shots` drives the whole thing and shoots every beat.
+  `.\dist\granadad.exe --playthrough=shots` drives the whole thing and shoots every beat, and
+  it walks the dungeon on foot.
+- **The dungeon is walkable, start to finish.** Two levels, a rock roof over the first, one
+  stair between them (the use key takes it), no walls to scramble out over and no teleports. A
+  test walks a real body from the grate, down the stair, through the Parlour and Merle's fight
+  and out of the lift, and checks every step lands next to the last.
+- **The fights are fights.** The Thin Fellow, Merle, three of the agent's sleeve-knives in the
+  Old Stone and its rats wake when they see you, close on you, face you and swing back. Your
+  blow lands on whoever's actually in front of you, at your weapon's reach.
+- **The ending's in order.** Only Gabri's ember finishes the Thin Fellow, the case closes in
+  the Parlour (not at the Drowned Hold), the lift stays shut till he's gone, and you come up
+  on Merle's floor in his boathouse, not somewhere handy on the quay.
+- **The ward keeps.** Go down and the surface waits for you; come back up (the bars go both
+  ways until you leave through Merle's) and it's the ward you left -- the dead, the shops, your
+  room at the Gull -- wound on by however long you were below. The dungeon keeps too: nobody
+  respawns. Once you're out through Merle's the grate's wired shut.
 - **Save and load is real.** Three manual slots plus a rotating autosave carry the entire
-  simulation state across runs, verified to the exact hash on both toolchains.
+  simulation state across runs, verified to the exact hash on both toolchains. Saves from
+  Phase 14 still load, and one that finished the trail comes back with the case open and the
+  dungeon ahead of you.
 - **Conversation and journal memory feel like an RPG.** Inline keywords, `NEW` topic marks,
   scrolling reply history, attitude-sensitive deflections, and a searchable journal index that
   remembers who said what and where you met them.
 - **The Ring of Illusion gives you a real social verb.** Not a "+5 damage" trinket -- wearing a
   guise changes who the Watch frisks, who parts on the street, and whose name a witnessed crime
-  lands on, with honest rules for breaking it.
+  lands on, with honest rules for breaking it. You can see which face you've got on, on your
+  sleeve and in the HUD.
 - **Settings and feel polish.** Volume, effects, music, and day length live on the pause settings
   page (saved per machine in `granadad-controls.cfg`), the Gull's door plays open/close sounds,
   and both band-18 leads (`branns-grayledger` and `tarry-jek`) are reachable on foot.
@@ -563,6 +595,10 @@ Reproduce any of it:
   and faction standings still read who you really are.
 - **One Reman artifact is in (the Ring of Illusion).** The rest of the artifact roster (like the
   Hiring Pin) waits for the artifact phase.
+- **The Thin Fellow gets away, and that's it for now.** He's meant to come back as the Docks'
+  own nemesis, marked; the system that brings him back isn't built yet.
+- **One dungeon.** The Outfall's the only one, and once you've come out through Merle's it's
+  done.
 - **No difficulty setting and no second inn yet.** Difficulty needs a call on what it scales
   (combat damage, Watch detection, or both), and a second inn needs a picked building and keeper.
 - **Generated audio is not checked into git yet.** A fresh checkout without the licensed audio
@@ -571,8 +607,9 @@ Reproduce any of it:
 ### The honest verdict
 
 For the first time, this is a game you can sit down with for an hour, save, come back to, and
-finish. The surface investigation pays off in a real nine-room dungeon instead of stopping at a
-condemned warehouse door, the Ring of Illusion points at the kind of weird, social-first magic
-this setting is actually about, and the ending hands you back the district when the credits roll.
+finish. The surface investigation pays off in a real nine-room dungeon you walk every step of,
+the fight in the Parlour turns on Gabri's lantern instead of a health bar, the Ring of Illusion
+points at the kind of weird, social-first magic this setting is actually about, and the ending
+hands you back the same district you left when the credits roll.
 What is left is depth -- more artifacts, deeper faction/dialogue reactions to who you pretend to
 be, and the next district past the Docks.

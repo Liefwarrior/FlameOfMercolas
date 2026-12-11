@@ -39,7 +39,8 @@ Type the compose command by hand and it builds exactly the same; the stamp just 
 
 `granadad.exe --help` lists every scripted line the build plays back with no window:
 `--trail`, `--flame`, `--skyrun`, `--contract`, `--roofs`, `--nemesis`, `--burgle`,
-`--dungeon=<entry|parlour|merle>`, `--guise=<menu|dockhand|watchman|priest|shopkeeper>`,
+`--dungeon=<entry|parlour|escape|merle>` (`escape` is the Parlour after the Thin Fellow's
+got away: the gap, and Tam Sedge's skin by it), `--guise=<menu|dockhand|watchman|priest|shopkeeper>`,
 `--epilogue`, `--credits`, `--pause=settings`, and `--playthrough[=DIR]` (creation to ending
 with a mid-run save and reload).
 
