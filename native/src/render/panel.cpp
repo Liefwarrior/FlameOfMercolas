@@ -669,6 +669,21 @@ void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMet
     target.fillRect(x, y, w, metric.cellH(), accent, alpha);
 }
 
+void drawInvertedFillTight(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
+                           int cell, int row, int cells, const Rgb& accent, float alpha) {
+    if (alpha <= 0.0F || cells <= 0) {
+        return;
+    }
+    const int room = metric.cellsIn(rect.w) - cell;
+    const int wide = std::min(cells, room);
+    if (wide <= 0 || row < 0 || row >= metric.rowsIn(rect.h)) {
+        return;
+    }
+    const int lip = std::max(1, metric.scale);
+    target.fillRect(rect.x + cell * metric.cellW(), rect.y + row * metric.cellH(),
+                    metric.widthOf(wide), metric.cellH() - lip, accent, alpha);
+}
+
 int drawCellTextKnockout(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
                          int cell, int row, std::string_view text, const Rgb& colour,
                          float alpha) {
@@ -1006,6 +1021,7 @@ struct OptionWidths {
 OptionListPlan planOptionList(const std::vector<PanelOption>& options, const PanelRect& rect,
                               const PanelMetric& metric, const OptionListStyle& style) {
     OptionListPlan plan;
+    plan.tightSelection = style.tightSelection;
     const int cells = metric.cellsIn(rect.w);
     const int rows = metric.rowsIn(rect.h);
     plan.rows = std::max(0, style.minRows);
@@ -1108,8 +1124,13 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
             // SELECTION IS AN INVERTED FILL IN THE ENTITY'S OWN ACCENT. Not an
             // arrow, not a bracket. It spans the whole column width including
             // the value, so an affordable row and its price light up together.
-            drawInvertedFill(target, rect, metric, cell, row, plan.columnCells, option.accent,
-                             alpha);
+            if (plan.tightSelection) {
+                drawInvertedFillTight(target, rect, metric, cell, row, plan.columnCells,
+                                      option.accent, alpha);
+            } else {
+                drawInvertedFill(target, rect, metric, cell, row, plan.columnCells, option.accent,
+                                 alpha);
+            }
         }
         int at = cell;
         if (plan.keyCells > 0) {

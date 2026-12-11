@@ -446,7 +446,7 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     return stats;
 }
 
-void Backend::drawOverlay(const render::Framebuffer& overlay) {
+void Backend::drawOverlay(const render::Framebuffer& overlay, bool pixelsChanged) {
     Impl& impl = *impl_;
     impl.resolveScene();
     const int width = overlay.width();
@@ -466,7 +466,7 @@ void Backend::drawOverlay(const render::Framebuffer& overlay) {
         SetTextureFilter(impl.overlay, TEXTURE_FILTER_POINT);
         impl.overlayWidth = width;
         impl.overlayHeight = height;
-    } else {
+    } else if (pixelsChanged) {
         UpdateTexture(impl.overlay, overlay.pixels().data());
     }
 

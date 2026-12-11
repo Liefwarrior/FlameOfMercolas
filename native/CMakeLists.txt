@@ -222,6 +222,11 @@ add_library(granadad-sim STATIC
     # because it generalizes that file's chargenPreset idea and shares its
     # dependencies.
     src/sim/chargen_raws.cpp
+    # PHASE 15+ LANE C -- homelands, omens, the three registers and the custom
+    # calling (chargen_origin.cpp), and the run's origin record with the
+    # omen's once-a-day gift (omen.cpp). See both headers.
+    src/sim/chargen_origin.cpp
+    src/sim/omen.cpp
     # #81 -- THE RADIANT QUEST GENERATOR CORE. Not a second ContractBoard:
     # contract.cpp's patrons and sources are the Forty, bound to a site field
     # read once out of notables.json at load. This draws its giver and target
@@ -426,6 +431,10 @@ add_library(granadad-render STATIC
     # them -- see the file's own header on why.
     src/render/creation.cpp
     src/render/creation_page.cpp
+    # PHASE 15+ LANE C -- the guided steps (name, homeland, omen, calling,
+    # review) and the one seam that hands the build spec to the sim.
+    src/render/creation_guided.cpp
+    src/render/character_build.cpp
     # THE CASEBOOK PASS -- the investigation's own book, converted off the tiled
     # Menu's bottom strip into the master/detail frame the spec names it for.
     # This is the surface the owner's playthrough stalled on: three leads opened
@@ -1036,6 +1045,10 @@ if(GRANADAD_BUILD_TESTS)
         # -- see creation.hpp's own header on why this reuses
         # render::drawDialogue instead of a new widget.
         tests/test_creation.cpp
+        # PHASE 15+ LANE C -- the guided creation steps, the homelands and
+        # omens raws, the three gifts in the sim, the BORN save section.
+        tests/test_creation_guided.cpp
+        tests/test_omen.cpp
         # #80 -- THE FIXED SHEETS. content/raws/companions/devin.json and
         # gabri.json proved against the real SkillTrack and, independently,
         # against a from-the-doc reimplementation of PROGRESSION-SPEC.md

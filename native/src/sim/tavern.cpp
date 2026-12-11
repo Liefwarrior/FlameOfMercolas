@@ -1955,6 +1955,10 @@ bool Tavern::takeStreetBlow(const Fighter& attacker, std::uint64_t roll) {
     // blow that got through is worth. The identity at 0.
     dmg = scaleDamageTaken(dmg, difficulty_);
     playerHp_ = std::max(floor, playerHp_ - dmg);
+    // PHASE 15+ LANE C: the OFFERING NIGHT's gift, on a killing blow only.
+    if (lethal) {
+        omenSparesPlayer();
+    }
     // STANCE (raise rule 3): a blow CAUGHT puts the hands up.
     raisePlayerHands();
     if (playerHp_ <= floor) {
@@ -2109,6 +2113,10 @@ void Tavern::stepBrawl() noexcept {
             }
             dmg = scaleDamageTaken(dmg, difficulty_);  // PHASE 15+ (Lane F): identity at 0
             playerHp_ = std::max(floor, playerHp_ - dmg);
+            // PHASE 15+ LANE C: the OFFERING NIGHT's gift, on a killing blow.
+            if (lethal) {
+                omenSparesPlayer();
+            }
             lastBlowBy_ = id;
             // STANCE (raise rule 3): a blow CAUGHT -- guarded or not -- puts
             // the hands up, so a player being punched has GUARD without
@@ -3451,6 +3459,10 @@ void Tavern::setPlayerAttributes(const AttributeBlock& attributes) noexcept {
 }
 
 void Tavern::stepPlayerFatigue(bool moving, bool sprinting) noexcept {
+    // PHASE 15+ LANE C: the ALMIGHTY's gift reads the wind the last step left.
+    if (fatigue_.currentFine() <= 0 && origin_.omen() == Omen::Almighty) {
+        omenRestoresWind();
+    }
     if (moving && sprinting) {
         // The sprinting step pays its drain and earns nothing back -- the
         // reference's own "regen while not draining" rule.
@@ -6922,6 +6934,12 @@ void Tavern::hash_into(HashSink& sink) const {
     // live twin-run/cross-toolchain gates compare THIS shape against itself.
     playerAttributes_.hashInto(sink);
     fatigue_.hashInto(sink);
+    // PHASE 15+ LANE C: where you came from and today's gift. ZERO BYTES for
+    // an unset origin -- every twin workload and both quick starts -- so the
+    // baselines cannot move (sim/omen.hpp's identity rule).
+    if (origin_.active()) {
+        origin_.hashInto(sink);
+    }
     // HELD-EFFECTS BUILD: every live hold -- which crafting laid it, which
     // string it tunes, by how much, and the tick it lapses on. A live tuning
     // is read by every attribute reader in the game, so two runs that
@@ -7156,7 +7174,8 @@ void Tavern::recordGuiseBreak(GuiseBreak why) {
 void Tavern::noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exceptId) {
     const Guise guise = presentedGuise();
     if (guise == Guise::None || !witnessed) {
-        dialogue_.noteCrime(crime, witnessed);
+        // PHASE 15+ LANE C: the ECLIPSE's gift asks only about a seen act.
+        dialogue_.noteCrime(crime, witnessed && !omenHushesWitness());
         return;
     }
     const Seer seer = witnessSeer(exceptId);
@@ -7169,7 +7188,7 @@ void Tavern::noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exc
     if (verdict.breaks != GuiseBreak::None) {
         recordGuiseBreak(verdict.breaks);
     }
-    dialogue_.noteCrime(crime, true);
+    dialogue_.noteCrime(crime, !omenHushesWitness());
 }
 
 void Tavern::notePickUnderPersona(bool seen) {
@@ -7187,7 +7206,7 @@ void Tavern::notePickUnderPersona(bool seen) {
 void Tavern::noteStreetCrime(Crime crime, bool witnessed, Seer seer) {
     const Guise guise = presentedGuise();
     if (guise == Guise::None || !witnessed) {
-        dialogue_.noteCrime(crime, witnessed);
+        dialogue_.noteCrime(crime, witnessed && !omenHushesWitness());
         return;
     }
     const ActVerdict verdict = judgeAct(guise, guises_, guiseActOf(crime), true, seer);
@@ -7199,7 +7218,7 @@ void Tavern::noteStreetCrime(Crime crime, bool witnessed, Seer seer) {
     if (verdict.breaks != GuiseBreak::None) {
         recordGuiseBreak(verdict.breaks);
     }
-    dialogue_.noteCrime(crime, true);
+    dialogue_.noteCrime(crime, !omenHushesWitness());
 }
 
 ActVerdict Tavern::noteStreetAct(GuiseAct act, std::int32_t heatDelta, bool witnessed, Seer seer) {
@@ -7226,6 +7245,41 @@ std::string Tavern::takeGuiseBreakLine() {
     std::string out = std::move(guiseBreakLine_);
     guiseBreakLine_.clear();
     return out;
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15+ LANE C: the omen's once-a-day gifts (sim/omen.hpp)
+// ---------------------------------------------------------------------------
+
+Omen Tavern::takeFiredOmen() noexcept {
+    const Omen out = firedOmen_;
+    firedOmen_ = Omen::None;
+    return out;
+}
+
+bool Tavern::omenHushesWitness() {
+    // A hanged man commits nothing; the gift is not spent on a corpse.
+    if (dialogue_.crimes().executed() || !origin_.gift().spend(Omen::Eclipse, dayNumber())) {
+        return false;
+    }
+    firedOmen_ = Omen::Eclipse;
+    return true;
+}
+
+void Tavern::omenSparesPlayer() {
+    if (playerHp_ > 0 || !origin_.gift().spend(Omen::OfferingNight, dayNumber())) {
+        return;
+    }
+    playerHp_ = 1;
+    firedOmen_ = Omen::OfferingNight;
+}
+
+void Tavern::omenRestoresWind() {
+    if (!origin_.gift().spend(Omen::Almighty, dayNumber())) {
+        return;
+    }
+    fatigue_.regen(fatigue_.maxFine());
+    firedOmen_ = Omen::Almighty;
 }
 
 }  // namespace granadad::sim

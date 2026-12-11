@@ -1,0 +1,21 @@
+{
+  "id": "chargen_specialisations",
+  "notes": "The three registers a custom calling specialises in -- the quiz's own axes (questions.json), THE HAND / THE MUDLARK / THE DISCIPLE, their meanings the draft's own register words (docs/design/CHARGEN-DAGGERFALL-DRAFT.md section 1). Every designatable skill (skills.json minus the_flame) sits in exactly one, enforced at load. Assignments follow the three pure-axis callings (Dockhand, Roof-Tenant, Almsbearer) and each skill's own register: work and standing your ground; indirection, the tide and moving unseen; letters, links and the long game.",
+  "registers": [
+    {
+      "axis": "A",
+      "meaning": "Honest labour, directness, standing your ground.",
+      "skills": ["grit", "kit_keeping", "open_hand", "heavy_arms", "shieldwall", "harness", "lancework", "bladework", "fieldcraft"]
+    },
+    {
+      "axis": "B",
+      "meaning": "Indirection, timing, moving unseen, what the tide brings.",
+      "skills": ["skyrunning", "cracksmanship", "streetwise", "sidearms", "fishing", "seacraft"]
+    },
+    {
+      "axis": "C",
+      "meaning": "Letters, weighing, the link and the long game.",
+      "skills": ["linkcraft", "channeling", "mixtures", "dire_bows"]
+    }
+  ]
+}

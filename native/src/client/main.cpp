@@ -48,6 +48,7 @@
 #include "granadad/render/case_watch.hpp"
 #include "granadad/render/casebook_page.hpp"
 #include "granadad/render/controls.hpp"
+#include "granadad/render/character_build.hpp"
 #include "granadad/render/creation.hpp"
 #include "granadad/render/demo.hpp"
 #include "granadad/render/dialogue_view.hpp"
@@ -426,6 +427,14 @@ struct Options {
     /// creationStep is "origin" or "customize".
     bool wantsCreation = false;
     std::string creationStep = "origin";
+    /// PHASE 15+ LANE C, VERIFICATION ONLY: `--creation-hold=SECONDS` opens
+    /// the real window on the --creation= step, holds it that long after a
+    /// one-second warm-up (vsync off) and prints the frame rate -- min and
+    /// average -- and the CPU draw time. 0 = off.
+    int creationHoldSeconds = 0;
+    /// `--creation-hold-churn`: the hold recomposes, redraws and re-uploads
+    /// the page EVERY frame -- the worst case, a held arrow key.
+    bool creationHoldChurn = false;
     /// THE PARITY PASS, VERIFICATION ONLY. A comma-separated pad script -- see
     /// PadScript below. Empty means no virtual pad is attached at all and the
     /// windowed loop is byte-for-byte the shipped one.
@@ -841,6 +850,10 @@ void print_usage() {
         "  --hands=KIND         capture with fists, club, dagger, sword, cutlass,\n"
         "                       hatchet, mace, maul or boarding_axe (or boardingaxe)\n"
         "                       in the hands\n"
+        "  --creation-hold=S    VERIFICATION ONLY: hold the real window on the\n"
+        "                       --creation= step for S seconds (vsync off) and print\n"
+        "                       the min/avg frame rate. --creation-hold-churn\n"
+        "                       redraws the page every frame (the worst case).\n"
         "  --bench-frames=N     VERIFICATION ONLY: after the --screenshot, draw the\n"
         "                       same frame N more times (vsync off) and print the\n"
         "                       milliseconds per frame and the frame rate\n"
@@ -1076,12 +1089,11 @@ void print_usage() {
         "                       what the window presented\n"
         "  --creation[=STEP]    capture the character-creation flow with no\n"
         "                       window and no world. STEP is origin (default),\n"
-        "                       calling (the nine-trade roster), quiz (question\n"
-        "                       five, meters mid-tally), verdict (the tally's\n"
-        "                       card), background (a biography question),\n"
-        "                       review (a taken calling converged on the\n"
-        "                       customize screen), customize (CUSTOM, a few\n"
-        "                       points spent), devin or hesk (fixed sheets)\n"
+        "                       name, osk, homeland, omen, calling (the roster),\n"
+        "                       calling-own, custom, custom-mid (the builder\n"
+        "                       mid-validation), custom-take, quiz, verdict,\n"
+        "                       background, review, review-own, review-missing,\n"
+        "                       devin or hesk (fixed sheets)\n"
         "  --settle             run to the AT-REST frame before the shutter\n"
         "                       (the default for a screenshot): ~4s of\n"
         "                       zero-input steps, past the page's open ease\n"
@@ -1753,6 +1765,11 @@ void print_usage() {
         } else if (starts_with(arg, "--creation=", &value)) {
             options.wantsCreation = true;
             options.creationStep = value;
+        } else if (starts_with(arg, "--creation-hold=", &value)) {
+            // PHASE 15+ LANE C.
+            options.creationHoldSeconds = std::max(0, std::atoi(value));
+        } else if (std::strcmp(arg, "--creation-hold-churn") == 0) {
+            options.creationHoldChurn = true;  // PHASE 15+ LANE C
         } else if (std::strcmp(arg, "--settle") == 0) {
             options.smoke.settle = true;
             options.wantsSmoke = true;
@@ -3578,7 +3595,8 @@ bool creation_input(render::CreationFlow& flow, render::Key key) {
     // TEXT ENTRY OWNS THE INPUT WHOLE, on every device -- the same rule the
     // options page's own awaitingKey() keeps for a binding. WASD have to be
     // letters here, not arrows, which is exactly why this branch comes first.
-    if (flow.step() == render::CreationStep::Customize && flow.editingName()) {
+    // PHASE 15+ LANE C: on the quick starts' sheet AND the guided NAME step.
+    if (flow.editingName()) {
         // THE ON-SCREEN KEYBOARD, WHEN IT IS UP, OWNS THE INPUT IN ITS TURN.
         // Nested inside text entry rather than beside it, because it is the
         // name field's own grid and not a seventh step of the flow.
@@ -3612,7 +3630,7 @@ bool creation_input(render::CreationFlow& flow, render::Key key) {
                     // away and closes text entry with the name kept -- which is
                     // exactly what chooseCustomizeRow() on the NAME row does.
                     flow.closeOsk();
-                    flow.chooseCustomizeRow();
+                    flow.commitNameEntry();
                     return true;
                 case render::Key::PadEast:
                 case render::Key::Escape:
@@ -3639,7 +3657,7 @@ bool creation_input(render::CreationFlow& flow, render::Key key) {
             return true;
         }
         if (key == render::Key::Enter) {
-            flow.chooseCustomizeRow();
+            flow.commitNameEntry();
             return true;
         }
         if (key == render::Key::Escape || key == render::Key::PadEast) {
@@ -3699,6 +3717,61 @@ bool creation_input(render::CreationFlow& flow, render::Key key) {
         }
         return true;
     }
+
+    // ---- PHASE 15+ LANE C: the step bar and the guided steps ---------------
+    if (flow.guidedStage().has_value()) {
+        if (key == render::Key::Q || key == render::Key::PageUp ||
+            key == render::Key::PadLeftBumper) {
+            flow.stepBar(-1);
+            return true;
+        }
+        if (key == render::Key::E || key == render::Key::PageDown ||
+            key == render::Key::PadRightBumper) {
+            flow.stepBar(1);
+            return true;
+        }
+    }
+    if (step == render::CreationStep::Name || step == render::CreationStep::Homeland ||
+        step == render::CreationStep::Omen || step == render::CreationStep::Custom ||
+        step == render::CreationStep::Review) {
+        switch (verb) {
+            case CreationVerb::Up:
+                flow.moveGuidedCursor(-1);
+                return true;
+            case CreationVerb::Down:
+                flow.moveGuidedCursor(1);
+                return true;
+            case CreationVerb::Left:
+                flow.adjustGuided(-1);
+                return true;
+            case CreationVerb::Right:
+                flow.adjustGuided(1);
+                return true;
+            case CreationVerb::Confirm:
+                flow.chooseGuided();
+                // A PAD that opened text entry gets the on-screen keyboard
+                // with it, the sheet's own rule.
+                if (creation_key_is_pad(key) && flow.editingName()) {
+                    flow.openOsk();
+                }
+                return true;
+            case CreationVerb::Cancel:
+                flow.back();
+                return true;
+            default:
+                break;
+        }
+        // The builder's rows carry no numbers (twenty-seven of them); every
+        // other guided list's do.
+        if (digit > 0 && step != render::CreationStep::Custom) {
+            flow.setGuidedCursor(digit - 1);
+            if (flow.guidedCursor() == digit - 1) {
+                flow.chooseGuided();
+            }
+        }
+        return true;
+    }
+    // ---- end PHASE 15+ LANE C -------------------------------------------------
 
     if (step == render::CreationStep::Calling || step == render::CreationStep::Quiz ||
         step == render::CreationStep::Background) {
@@ -3821,13 +3894,37 @@ struct CreationReel {
         }
         switch (flow.step()) {
             case render::CreationStep::Origin:
-                // Row 1 is ANSWER FOR YOURSELF -- the quiz door.
-                if (flow.originCursor() != 1) {
+                // PHASE 15+ LANE C: row 0 is MAKE YOUR OWN.
+                if (flow.originCursor() != 0) {
                     wait = 26;
-                    return render::Key::Down;
+                    return render::Key::Up;
                 }
                 wait = 60;
                 return render::Key::Enter;
+            // PHASE 15+ LANE C: name it, take the first homeland and omen,
+            // ANSWER FOR YOURSELF on the roster, BEGIN off the review.
+            case render::CreationStep::Name:
+                if (!nameDone) {
+                    break;  // the text-entry path below
+                }
+                wait = 30;
+                return render::Key::E;
+            case render::CreationStep::Homeland:
+            case render::CreationStep::Omen:
+                wait = 40;
+                return render::Key::Enter;
+            case render::CreationStep::Review:
+                if (flow.guidedCursor() != render::kGuidedStageCount) {
+                    // BEGIN is the last row; the cursor lands on it when the
+                    // build is whole.
+                    wait = 22;
+                    return render::Key::Down;
+                }
+                wait = 50;
+                return render::Key::Enter;
+            case render::CreationStep::Custom:
+                wait = 22;
+                return render::Key::Escape;
             case render::CreationStep::Quiz: {
                 const bool slow = answered < 3;
                 if (slow && flow.choiceCursor() != answered % 3) {
@@ -3839,6 +3936,15 @@ struct CreationReel {
                 return render::Key::Enter;
             }
             case render::CreationStep::Calling:
+                // PHASE 15+ LANE C: walk to ANSWER FOR YOURSELF, the row
+                // after the nine trades.
+                if (flow.choiceCursor() !=
+                    static_cast<int>(flow.callings().callings().size())) {
+                    wait = 22;
+                    return render::Key::Up;
+                }
+                wait = 40;
+                return render::Key::Enter;
             case render::CreationStep::Background:
                 wait = 22;
                 return render::Key::Enter;
@@ -3902,6 +4008,14 @@ bool creation_pointer(render::CreationFlow& flow, int frameWidth, int frameHeigh
                 case render::CreationStep::Customize:
                     flow.setCustomizeCursor(hit.index);
                     break;
+                // PHASE 15+ LANE C: the guided steps share their own cursor.
+                case render::CreationStep::Name:
+                case render::CreationStep::Homeland:
+                case render::CreationStep::Omen:
+                case render::CreationStep::Custom:
+                case render::CreationStep::Review:
+                    flow.setGuidedCursor(hit.index);
+                    break;
                 default:
                     flow.setChoiceCursor(hit.index);
                     break;
@@ -3920,6 +4034,12 @@ bool creation_pointer(render::CreationFlow& flow, int frameWidth, int frameHeigh
         case render::CreationHit::Zone::Back:
             if (click) {
                 return creation_input(flow, render::Key::Escape);
+            }
+            return true;
+        case render::CreationHit::Zone::Tab:
+            // PHASE 15+ LANE C: a click on the step bar goes to that stage.
+            if (click && hit.index >= 0 && hit.index < render::kGuidedStageCount) {
+                flow.jumpToStage(static_cast<render::GuidedStage>(hit.index));
             }
             return true;
         case render::CreationHit::Zone::None:
@@ -3953,191 +4073,331 @@ bool creation_pointer(render::CreationFlow& flow, int frameWidth, int frameHeigh
 // FLAME") is nineteen glyphs, longer than any CUSTOM skill row this pass
 // checked by looking, and headless was the only way to actually see whether
 // it clips the identical way the skill rows did before this round's fix.
-int run_creation_capture(const Options& options) {
-    render::CreationFlow flow(granadad::content::contentDir());
-    // TASK #92: answers one quiz question by its AUTHORED index (0=A, 1=B,
-    // 2=C -- the raws author the axes in order) through the same public
-    // calls a keyboard reaches, translating through the display shuffle the
-    // screen itself applies. Pure walking, no back door.
-    const auto answerQuiz = [&flow](int authored) {
-        const std::array<int, 3> order =
-            render::quizDisplayOrder(static_cast<int>(flow.quizAnswers().size()));
-        for (int pos = 0; pos < 3; ++pos) {
-            if (order[static_cast<std::size_t>(pos)] == authored) {
-                while (flow.choiceCursor() != pos) {
-                    flow.moveChoiceCursor(1);
-                }
-                flow.chooseChoice();
-                return;
+// ---- PHASE 15+ LANE C: the creation walks, shared by the capture and the hold
+//
+// Every walk goes through the public calls a key, a pad or a pointer reaches
+// -- creation_input(), creation_pointer(), the flow's own choose/move calls --
+// never a field set from outside. The capture photographs where a walk lands;
+// --creation-hold= holds a real window there and times it.
+namespace {
+
+/// Answers one quiz question by its AUTHORED index (0=A, 1=B, 2=C), through the
+/// display shuffle the screen itself applies.
+void creation_answer_quiz(render::CreationFlow& flow, int authored) {
+    const std::array<int, 3> order =
+        render::quizDisplayOrder(static_cast<int>(flow.quizAnswers().size()));
+    for (int pos = 0; pos < 3; ++pos) {
+        if (order[static_cast<std::size_t>(pos)] == authored) {
+            while (flow.choiceCursor() != pos) {
+                flow.moveChoiceCursor(1);
             }
+            flow.chooseChoice();
+            return;
         }
-    };
-    // Walks the calling door to NETTER (roster index 3 in the raws' own
-    // authored order) -- a mixed-axis sheet, so the preview and the review
-    // both show something less symmetric than the first row would.
-    const auto takeNetter = [&flow] {
-        flow.chooseOrigin();  // cursor 0 = TAKE A CALLING
-        for (int i = 0; i < 3; ++i) {
-            flow.moveChoiceCursor(1);
-        }
-        flow.chooseChoice();
-    };
-    // #93. THE PARITY WALKS. Three devices, ONE journey, and the proof is that
-    // the three frames come out byte-identical.
-    //
-    // A claim that a screen is drivable by controller, mouse and keyboard is
-    // worth nothing without a frame behind it, and a real SDL window cannot be
-    // driven inside a headless gate. So each of these replays the SAME journey
-    // -- open the quiz door, answer four questions, hover the second answer --
-    // through creation_input()/creation_pointer(), which is the EXACT code the
-    // SDL loop calls; the only thing skipped is SDL's event pump handing them
-    // the key. Different keys, different device, same destination.
-    //
-    // The mouse walk finds its own pixels by asking the screen's own hit-test
-    // where a row is, so it is clicking what a player would click and not a
-    // coordinate typed in by hand.
-    const auto pixelOfRow = [](const render::CreationFlow& flow, int w, int h, int row, int* px,
-                               int* py) {
-        const render::CreationPage page = flow.page();
-        const render::CreationLayout layout = render::creationLayout(page, w, h);
-        if (!layout.usable) {
-            return false;
-        }
-        const int stepY = std::max(1, layout.metric.cellH() / 2);
-        const int stepX = std::max(1, layout.metric.cellW());
-        for (int y = layout.listRect.y; y < layout.listRect.bottom(); y += stepY) {
-            for (int x = layout.listRect.x; x < layout.listRect.right(); x += stepX) {
-                const render::CreationHit hit = render::creationPageHitTest(page, w, h, x, y);
-                if (hit.zone == render::CreationHit::Zone::Row && hit.index == row) {
-                    *px = x;
-                    *py = y;
-                    return true;
-                }
-            }
-        }
+    }
+}
+
+/// Where a master row or a step-bar tab is, asked of the screen's own hit-test
+/// -- so the mouse walk clicks what a player would click.
+bool creation_pixel_of(const render::CreationFlow& flow, int w, int h,
+                       render::CreationHit::Zone zone, int index, int* px, int* py) {
+    const render::CreationPage page = flow.page();
+    const render::CreationLayout layout = render::creationLayout(page, w, h);
+    if (!layout.usable) {
         return false;
-    };
-    if (options.creationStep == "input-keyboard" || options.creationStep == "input-pad" ||
-        options.creationStep == "input-mouse") {
-        const int w = std::max(64, options.smoke.session.width);
-        const int h = std::max(64, options.smoke.session.height);
-        if (options.creationStep == "input-mouse") {
-            const auto press = [&](int row) {
+    }
+    const int stepY = std::max(1, layout.metric.cellH() / 2);
+    const int stepX = std::max(1, layout.metric.cellW());
+    const render::PanelRect area =
+        zone == render::CreationHit::Zone::Tab ? layout.interior : layout.listRect;
+    for (int y = area.y; y < area.bottom(); y += stepY) {
+        for (int x = area.x; x < area.right(); x += stepX) {
+            const render::CreationHit hit = render::creationPageHitTest(page, w, h, x, y);
+            if (hit.zone == zone && hit.index == index) {
+                *px = x;
+                *py = y;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void creation_type(render::CreationFlow& flow, std::string_view name) {
+    for (const char c : name) {
+        flow.typeNameChar(c);
+    }
+}
+
+/// MAKE YOUR OWN, named and placed: MARLE, a Mercian born under the eclipse.
+void creation_walk_named(render::CreationFlow& flow) {
+    flow.setOriginCursor(0);
+    flow.chooseOrigin();
+    flow.chooseGuided();  // NAME: open entry
+    creation_type(flow, "MARLE");
+    flow.commitNameEntry();
+    flow.jumpToStage(render::GuidedStage::Homeland);
+    flow.setGuidedCursor(1);  // MERCIAN, in the folder's own order
+    flow.chooseGuided();
+    flow.setGuidedCursor(0);  // THE ECLIPSE
+    flow.chooseGuided();
+}
+
+/// The roster's NETTER (index 3): a mixed-axis sheet.
+void creation_take_netter(render::CreationFlow& flow) {
+    flow.setChoiceCursor(3);
+    flow.chooseChoice();
+}
+
+/// The custom builder, part-filled: THE MUDLARK, AGILITY favoured, four majors.
+void creation_walk_custom(render::CreationFlow& flow, bool finish) {
+    flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()) + 1);
+    flow.chooseChoice();  // MAKE YOUR OWN -> the builder
+    flow.setGuidedCursor(1);  // THE MUDLARK
+    flow.chooseGuided();
+    flow.setGuidedCursor(3 + 1);  // AGILITY
+    flow.chooseGuided();
+    // The register's own skills come first after the four attributes, HAND's
+    // nine and then MUDLARK's six: rows 7.. are HAND, 16.. MUDLARK.
+    const int mudlark = 3 + 4 + static_cast<int>(flow.registers().skillsOf(sim::ChargenAxis::A).size());
+    for (int i = 0; i < 4; ++i) {
+        flow.setGuidedCursor(mudlark + i);
+        flow.chooseGuided();
+    }
+    if (finish) {
+        flow.setGuidedCursor(3 + 3);  // WIT
+        flow.chooseGuided();
+        for (int i = 4; i < 6; ++i) {
+            flow.setGuidedCursor(mudlark + i);
+            flow.chooseGuided();
+        }
+        flow.setGuidedCursor(3 + 4 + 5);  // a HAND skill outside the register
+        flow.chooseGuided();
+        flow.setGuidedCursor(flow.guidedRowCount() - 1);  // TAKE IT
+        flow.chooseGuided();
+        return;
+    }
+    // Mid-validation: hover the fifth MUDLARK skill, three majors and a
+    // favoured attribute still short.
+    flow.setGuidedCursor(mudlark + 4);
+}
+
+}  // namespace
+
+/// Walks `flow` to `step` the way the capture flag names it. False for a step
+/// it does not know.
+bool walk_creation(render::CreationFlow& flow, const std::string& step, int w, int h) {
+    if (step == "input-keyboard" || step == "input-pad" || step == "input-mouse") {
+        // #93's PARITY WALKS, rerouted for the guided door: MAKE YOUR OWN, the
+        // step bar to CALLING, ANSWER FOR YOURSELF, four answers, the second
+        // row hovered. Three devices, one journey, byte-identical frames.
+        const int answerRow = static_cast<int>(flow.callings().callings().size());
+        if (step == "input-mouse") {
+            const auto press = [&](render::CreationHit::Zone zone, int index) {
                 int px = 0;
                 int py = 0;
-                if (!pixelOfRow(flow, w, h, row, &px, &py)) {
-                    std::printf("granadad: no pixel found for row %d\n", row);
+                if (!creation_pixel_of(flow, w, h, zone, index, &px, &py)) {
+                    std::printf("granadad: no pixel found for %d\n", index);
                     return;
                 }
-                std::printf("granadad: pointer row %d at (%d,%d)\n", row, px, py);
+                std::printf("granadad: pointer %d at (%d,%d)\n", index, px, py);
                 (void)creation_pointer(flow, w, h, px, py, false);
                 (void)creation_pointer(flow, w, h, px, py, true);
             };
-            press(1);  // ANSWER FOR YOURSELF
+            press(render::CreationHit::Zone::Row, 0);  // MAKE YOUR OWN
+            press(render::CreationHit::Zone::Tab, static_cast<int>(render::GuidedStage::Calling));
+            press(render::CreationHit::Zone::Row, answerRow);
             for (int i = 0; i < 4; ++i) {
-                press(0);
+                press(render::CreationHit::Zone::Row, 0);
             }
             int px = 0;
             int py = 0;
-            if (pixelOfRow(flow, w, h, 1, &px, &py)) {
+            if (creation_pixel_of(flow, w, h, render::CreationHit::Zone::Row, 1, &px, &py)) {
                 std::printf("granadad: hover row 1 at (%d,%d)\n", px, py);
                 (void)creation_pointer(flow, w, h, px, py, false);
             }
         } else {
-            const bool viaPad = options.creationStep == "input-pad";
+            const bool viaPad = step == "input-pad";
+            const render::Key up = viaPad ? render::Key::PadUp : render::Key::Up;
             const render::Key down = viaPad ? render::Key::PadDown : render::Key::Down;
             const render::Key confirm = viaPad ? render::Key::PadSouth : render::Key::Enter;
-            (void)creation_input(flow, down);
+            const render::Key bar = viaPad ? render::Key::PadRightBumper : render::Key::E;
+            (void)creation_input(flow, confirm);  // MAKE YOUR OWN
+            for (int i = 0; i < 3; ++i) {
+                (void)creation_input(flow, bar);  // NAME -> HOMELAND -> OMEN -> CALLING
+            }
+            // UP rings off the top to the last row; two of them reach ANSWER.
+            (void)creation_input(flow, up);
+            (void)creation_input(flow, up);
             (void)creation_input(flow, confirm);
             for (int i = 0; i < 4; ++i) {
                 (void)creation_input(flow, confirm);
             }
             (void)creation_input(flow, down);
         }
-    } else if (options.creationStep == "customize") {
-        flow.moveOriginCursor(2);  // CUSTOM
+        return flow.step() == render::CreationStep::Quiz;
+    }
+    if (step == "name") {
+        // NAME mid-type: the field open, four letters in.
         flow.chooseOrigin();
-        for (int i = 0; i < 3; ++i) {
-            flow.moveCustomizeCursor(1);
-            flow.adjustCustomizeRow(1);
-        }
-    } else if (options.creationStep == "osk") {
-        // THE ON-SCREEN KEYBOARD, WALKED BY THE PAD'S OWN CALLS. Nothing here
-        // reaches past the public surface a d-pad reaches: the cursor is moved
-        // and committed, never the name assigned.
-        flow.moveOriginCursor(2);  // CUSTOM
+        flow.chooseGuided();
+        creation_type(flow, "MARL");
+        return true;
+    }
+    if (step == "osk") {
+        // THE ON-SCREEN KEYBOARD on the NAME step, walked by the pad's own
+        // calls: the cursor moved and committed, never the name assigned.
         flow.chooseOrigin();
-        flow.chooseCustomizeRow();  // the cursor lands on NAME; this opens entry
+        flow.chooseGuided();
         flow.openOsk();
-        // Rub out the template's suggested name, then spell four letters.
-        for (int i = 0; i < static_cast<int>(render::kMaxNameLength); ++i) {
-            flow.setOskCursor(29);  // the rub-out
-            flow.commitOsk();
-        }
         for (const int cell : {12, 0, 17, 11}) {  // M A R L
             flow.setOskCursor(cell);
             flow.commitOsk();
         }
-        flow.setOskCursor(4);  // the cursor rests on E, one press from MARLE
-    } else if (options.creationStep == "devin") {
-        flow.moveOriginCursor(4);
-        flow.chooseOrigin();
-    } else if (options.creationStep == "hesk" || options.creationStep == "gabri") {
-        flow.moveOriginCursor(3);
-        flow.chooseOrigin();
-    } else if (options.creationStep == "calling") {
-        // The roster, hovering NETTER so the top band speaks a one-liner and
-        // the centre shows a real mixed sheet.
-        flow.chooseOrigin();
-        for (int i = 0; i < 3; ++i) {
-            flow.moveChoiceCursor(1);
+        flow.setOskCursor(4);  // one press from MARLE
+        return true;
+    }
+    if (step == "homeland") {
+        creation_walk_named(flow);
+        flow.jumpToStage(render::GuidedStage::Homeland);
+        flow.setGuidedCursor(2);  // hover REMAN, MERCIAN taken
+        return true;
+    }
+    if (step == "omen") {
+        creation_walk_named(flow);
+        flow.jumpToStage(render::GuidedStage::Omen);
+        flow.setGuidedCursor(1);  // hover THE OFFERING NIGHT, THE ECLIPSE taken
+        return true;
+    }
+    if (step == "calling") {
+        // The guided roster, hovering NETTER.
+        creation_walk_named(flow);
+        flow.setChoiceCursor(3);
+        return true;
+    }
+    if (step == "calling-own") {
+        creation_walk_named(flow);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()) + 1);
+        return true;
+    }
+    if (step == "custom") {
+        creation_walk_named(flow);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()) + 1);
+        flow.chooseChoice();
+        return true;
+    }
+    if (step == "custom-mid") {
+        creation_walk_named(flow);
+        creation_walk_custom(flow, false);
+        return true;
+    }
+    if (step == "custom-take") {
+        // Everything but the seventh major, the cursor on TAKE IT.
+        creation_walk_named(flow);
+        creation_walk_custom(flow, false);
+        flow.setGuidedCursor(3 + 3);  // WIT
+        flow.chooseGuided();
+        const int mudlark =
+            3 + 4 + static_cast<int>(flow.registers().skillsOf(sim::ChargenAxis::A).size());
+        for (int i = 4; i < 6; ++i) {
+            flow.setGuidedCursor(mudlark + i);
+            flow.chooseGuided();
         }
-    } else if (options.creationStep == "quiz") {
-        // Four answers in (A, A, B, C), question five on screen, meters at a
-        // genuinely mid-quiz 2/1/1 -- and the hovered answer is row two, so
-        // the centre text and the highlight both photograph off the default.
-        flow.moveOriginCursor(1);  // ANSWER FOR YOURSELF
-        flow.chooseOrigin();
-        answerQuiz(0);
-        answerQuiz(0);
-        answerQuiz(1);
-        answerQuiz(2);
+        flow.setGuidedCursor(flow.guidedRowCount() - 1);
+        return true;
+    }
+    if (step == "quiz") {
+        // Four answers in (A, A, B, C), question five on screen, the second
+        // row hovered.
+        creation_walk_named(flow);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()));
+        flow.chooseChoice();
+        creation_answer_quiz(flow, 0);
+        creation_answer_quiz(flow, 0);
+        creation_answer_quiz(flow, 1);
+        creation_answer_quiz(flow, 2);
         flow.moveChoiceCursor(1);
-    } else if (options.creationStep == "verdict") {
-        // All ten: 5 A, 3 B, 2 C -- A dominant short of pure, B over C, the
-        // tally table's DECKHAND row -- so the card photographs the
-        // accept-or-decline choice over a with-secondary verdict.
-        flow.moveOriginCursor(1);
-        flow.chooseOrigin();
+        return true;
+    }
+    if (step == "verdict") {
+        // 5 A, 3 B, 2 C -- the tally's DECKHAND row.
+        creation_walk_named(flow);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()));
+        flow.chooseChoice();
         for (int i = 0; i < 5; ++i) {
-            answerQuiz(0);
+            creation_answer_quiz(flow, 0);
         }
         for (int i = 0; i < 3; ++i) {
-            answerQuiz(1);
+            creation_answer_quiz(flow, 1);
         }
         for (int i = 0; i < 2; ++i) {
-            answerQuiz(2);
+            creation_answer_quiz(flow, 2);
         }
-    } else if (options.creationStep == "background") {
-        // The calling door into the biography: three questions answered, B4
-        // on screen mid-past.
-        takeNetter();
+        return true;
+    }
+    if (step == "review-missing") {
+        // Named, nothing else: REVIEW lists what is still to do.
+        flow.chooseOrigin();
+        flow.chooseGuided();
+        creation_type(flow, "MARLE");
+        flow.commitNameEntry();
+        flow.jumpToStage(render::GuidedStage::Review);
+        return true;
+    }
+    if (step == "background") {
+        // REVIEW's YOUR PAST row: three questions in, the fourth on screen.
+        creation_walk_named(flow);
+        creation_take_netter(flow);
+        flow.setGuidedCursor(4);
+        flow.chooseGuided();
         for (int i = 0; i < 3; ++i) {
-            flow.chooseChoice();  // answer (a) of each -- authored order
+            flow.chooseChoice();
         }
-    } else if (options.creationStep == "review") {
-        // THE CONVERGENCE: a taken calling, all twelve questions answered,
-        // landing on the same customize/review screen every other door ends
-        // on -- pre-designated sheet, dagger readout in the status line.
-        takeNetter();
+        return true;
+    }
+    if (step == "review") {
+        // The whole build: MARLE, Mercian, the eclipse, NETTER, a past told,
+        // the cursor on BEGIN.
+        creation_walk_named(flow);
+        creation_take_netter(flow);
+        flow.setGuidedCursor(4);
+        flow.chooseGuided();
         for (int i = 0; i < 12; ++i) {
             flow.chooseChoice();
         }
-    } else if (options.creationStep != "origin") {
+        return true;
+    }
+    if (step == "review-own") {
+        // The same, with a custom calling: REVIEW on the CALLING row.
+        creation_walk_named(flow);
+        creation_walk_custom(flow, true);
+        flow.setGuidedCursor(3);
+        return true;
+    }
+    if (step == "devin") {
+        flow.setOriginCursor(2);
+        flow.chooseOrigin();
+        return true;
+    }
+    if (step == "hesk" || step == "gabri") {
+        flow.setOriginCursor(1);
+        flow.chooseOrigin();
+        return true;
+    }
+    return step == "origin";
+}
+// ---- end PHASE 15+ LANE C walks ---------------------------------------------
+
+int run_creation_capture(const Options& options) {
+    render::CreationFlow flow(granadad::content::contentDir());
+    const int walkW = std::max(64, options.smoke.session.width);
+    const int walkH = std::max(64, options.smoke.session.height);
+    if (!walk_creation(flow, options.creationStep, walkW, walkH)) {
         std::printf(
-            "granadad: --creation wants origin, calling, quiz, verdict, background, "
-            "osk, "
-            "review, customize, devin or hesk\n");
+            "granadad: --creation wants origin, name, osk, homeland, omen, calling, "
+            "calling-own, custom, custom-mid, custom-take, quiz, verdict, background, "
+            "review, review-own, review-missing, input-keyboard, input-pad, input-mouse, "
+            "devin or hesk\n");
         return 2;
     }
 
@@ -4519,6 +4779,95 @@ struct ClientHandoff {
     return secs > 0 ? static_cast<std::uint64_t>(secs) : 0U;
 }
 
+// ---- PHASE 15+ LANE C: --creation-hold ---------------------------------------
+//
+// THE 60 IS MEASURED, NOT ASSUMED. The real window, the real loop's work per
+// frame (pump the input, advance the flow, draw the page, present it), held on
+// one step of the walk for N seconds with vsync off, so the number is the
+// headroom and not the panel's refresh. The first second is warm-up and is not
+// counted. Prints one line; reads nothing back into any sim.
+int run_creation_hold(const Options& options, render3d::Backend& video) {
+    render::CreationFlow flow(granadad::content::contentDir());
+    const int width = options.smoke.session.width;
+    const int height = options.smoke.session.height;
+    if (!walk_creation(flow, options.creationStep, width, height)) {
+        std::printf("granadad: --creation-hold does not know the step %s\n",
+                    options.creationStep.c_str());
+        return 2;
+    }
+    if (!SDL_Init(SDL_INIT_GAMEPAD)) {
+        std::printf("SDL_Init (creation hold) failed: %s\n", SDL_GetError());
+        return 1;
+    }
+    VideoBridge bridge;
+    video.setRelativeMouse(false);
+    render::Framebuffer frame(width, height);
+    constexpr Uint64 kWarmNs = 1'000'000'000ULL;
+    const Uint64 holdNs = static_cast<Uint64>(options.creationHoldSeconds) * 1'000'000'000ULL;
+    const Uint64 startNs = SDL_GetTicksNS();
+    Uint64 lastNs = startNs;
+    Uint64 worstNs = 0;
+    Uint64 drawTotalNs = 0;
+    Uint64 drawWorstNs = 0;
+    std::int64_t frames = 0;
+    std::int64_t redraws = 0;
+    std::int64_t slow = 0;
+    Uint64 countedNs = 0;
+    const auto nowWarm = [startNs](Uint64 at) { return at - startNs >= kWarmNs; };
+    for (;;) {
+        bridge.pump(video, width, height);
+        SDL_Event drained;
+        while (SDL_PollEvent(&drained)) {
+        }
+        flow.advance();
+        if (options.creationHoldChurn) {
+            flow.invalidateCache();
+            flow.invalidateDrawn();
+        }
+        const Uint64 drawStart = SDL_GetTicksNS();
+        const bool changed = render::drawCreationIfChanged(frame, flow);
+        const Uint64 drawEnd = SDL_GetTicksNS();
+        if (changed && nowWarm(drawEnd)) {
+            ++redraws;
+        }
+        video.beginFrame(render3d::Rgba8{0, 0, 0, 255});
+        video.drawOverlay(frame, changed);
+        video.endFrame();
+        const Uint64 nowNs = SDL_GetTicksNS();
+        const Uint64 frameNs = nowNs - lastNs;
+        lastNs = nowNs;
+        if (nowNs - startNs < kWarmNs) {
+            continue;
+        }
+        ++frames;
+        if (frameNs > 1'000'000'000ULL / 60ULL) {
+            ++slow;
+        }
+        countedNs += frameNs;
+        worstNs = std::max(worstNs, frameNs);
+        drawTotalNs += drawEnd - drawStart;
+        drawWorstNs = std::max(drawWorstNs, drawEnd - drawStart);
+        if (nowNs - startNs >= kWarmNs + holdNs) {
+            break;
+        }
+    }
+    const double seconds = static_cast<double>(countedNs) / 1e9;
+    const double avgFps = seconds > 0.0 ? static_cast<double>(frames) / seconds : 0.0;
+    const double minFps = worstNs > 0 ? 1e9 / static_cast<double>(worstNs) : 0.0;
+    std::printf(
+        "granadad: creation hold -- step=%s %dx%d, %.1f s, %lld frame(s), avg %.1f fps, "
+        "min %.1f fps (worst frame %.2f ms), page draw avg %.3f ms worst %.3f ms, "
+        "%lld redraw(s), %lld frame(s) over 16.7 ms%s\n",
+        options.creationStep.c_str(), width, height, seconds, static_cast<long long>(frames),
+        avgFps, minFps, static_cast<double>(worstNs) / 1e6,
+        frames > 0 ? static_cast<double>(drawTotalNs) / 1e6 / static_cast<double>(frames) : 0.0,
+        static_cast<double>(drawWorstNs) / 1e6, static_cast<long long>(redraws),
+        static_cast<long long>(slow), options.creationHoldChurn ? " (churn)" : "");
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    return 0;
+}
+// ---- end PHASE 15+ LANE C ---------------------------------------------------
+
 render::CreationResult run_creation_window(const Options& options, render3d::Backend& video) {
     render::CreationFlow flow(granadad::content::contentDir());
 
@@ -4700,7 +5049,8 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
         }
 
         flow.advance();
-        render::drawCreation(frame, flow);
+        // PHASE 15+ LANE C, 60 FPS: compose and upload only when the frame moved.
+        bool overlayChanged = render::drawCreationIfChanged(frame, flow);
         // THE DEMO'S OWN SHUTTER on this screen, taken a beat AFTER the state
         // it names arrives -- the answer-commit pulse and the panel fades are
         // steps-based, so a frame grabbed on the instant of a change is a
@@ -4716,6 +5066,13 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
                     break;
                 case render::CreationStep::Customize:
                     want = reel.nameDone ? "creation-sheet" : "creation-name";
+                    break;
+                // PHASE 15+ LANE C: the guided route's own two beats.
+                case render::CreationStep::Name:
+                    want = "creation-name";
+                    break;
+                case render::CreationStep::Review:
+                    want = "creation-sheet";
                     break;
                 default:
                     break;
@@ -4742,10 +5099,12 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
             frame.fillRect(0, 0, frame.width(), frame.height(), render::Rgb{0.0F, 0.0F, 0.0F},
                            static_cast<float>(bootVeilFrame) /
                                static_cast<float>(kCreationVeilFrames));
+            flow.invalidateDrawn();  // the veil is on the frame now (lane C)
+            overlayChanged = true;
         }
         // No 3D pass on this screen: the sheet is the whole frame, opaque.
         video.beginFrame(render3d::Rgba8{0, 0, 0, 255});
-        video.drawOverlay(frame);
+        video.drawOverlay(frame, overlayChanged);
         video.endFrame();
         if (reel.active) {
             // The same 60 Hz floor the world loop keeps while the demo is up,
@@ -4974,31 +5333,10 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // CASE WATCH SKIPS THE WHOLE SHEET: the harness applies no chargen, so the
     // watch must not either -- a Wielder who punches harder than the drive's
     // default sheet would put Finch down on a different blow.
-    if (!options.caseWatch && !loadedRun && !titleRun) {
-        sim::SkillTrack& playerSkills = session.tavern().dialogue().skills();
-        sim::AttributeBlock sheet;
-        if (chosen.companion.loaded()) {
-            const std::int32_t matched = chosen.companion.applyStartingSkills(playerSkills);
-            for (std::size_t i = 0; i < sim::kAttributeCount; ++i) {
-                const auto attribute = static_cast<sim::AttributeId>(i);
-                sheet.setValue(attribute, chosen.companion.derivedAttribute(attribute));
-            }
-            std::printf("granadad: %s's sheet set %d skill(s)\n", chosen.companion.name().c_str(),
-                        static_cast<int>(matched));
-        } else {
-            sheet = chosen.chargen.apply(playerSkills);
-            std::printf("granadad: custom sheet set %d skill(s)\n",
-                        static_cast<int>(chosen.chargen.picks().size()));
-        }
-        session.applyPlayerAttributes(sheet);
-        std::printf("granadad: attributes crossed: MGT %d AGI %d VIG %d WIT %d -- fatigue %d\n",
-                    static_cast<int>(sheet.value(sim::AttributeId::Might)),
-                    static_cast<int>(sheet.value(sim::AttributeId::Agility)),
-                    static_cast<int>(sheet.value(sim::AttributeId::Vigor)),
-                    static_cast<int>(sheet.value(sim::AttributeId::Wit)),
-                    static_cast<int>(session.tavern().playerFatigue().maxPoints()));
-    }
-
+    // ---- PHASE 15+ LANE C: the build spec, handed over in ONE place --------
+    // Both blocks that used to live here (#84's sheet, #92's effects) are
+    // render::onCharacterCreated now, moved whole and extended with the
+    // homeland and the omen; a quick start applies exactly what it did.
     // #92, THE SIM HALF OF THE DAGGERFALL FLOW. Everything the biography (or
     // the custom path's advantage shop) did to this character BEYOND the
     // sheet rides CreationResult::effects -- see chargen_raws.hpp -- and is
@@ -5023,73 +5361,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // reason -- though a default-constructed ChargenEffects is a no-op in
     // every branch anyway, per its own header.)
     if (!options.caseWatch && !loadedRun && !titleRun) {
-        const sim::ChargenEffects& fx = chosen.effects;
-        sim::DialogueDirector& talk = session.tavern().dialogue();
-        sim::SkillTrack& playerSkills = talk.skills();
-
-        const std::int32_t skillsTouched = sim::applySkillDeltas(playerSkills, fx);
-
-        // The dagger. At zero points this computes EXACTLY the neutral 256
-        // (daggerMultiplierQ8ForPoints's own guarantee), so setting it
-        // unconditionally is the same track every earlier build booted.
-        playerSkills.setAdvanceMultiplierQ8(
-            sim::daggerMultiplierQ8ForPoints(fx.daggerPoints));
-
-        if (fx.coinDelta != 0) {
-            session.tavern().setPlayerCoin(
-                std::max(0, session.tavern().playerCoin() + fx.coinDelta));
-        }
-
-        std::int32_t factionRows = 0;
-        if (!fx.factionStandings.empty() && talk.standings().registry() != nullptr) {
-            for (const auto& [factionId, delta] : fx.factionStandings) {
-                const std::int32_t index = talk.standings().registry()->indexOf(factionId);
-                if (index >= 0 && delta != 0) {
-                    // Rows are zero at boot, so the authored delta IS the
-                    // seeded standing.
-                    talk.standings().seedStanding(index, delta);
-                    ++factionRows;
-                }
-            }
-        }
-
-        // The seeds name notables.json ids; the ledger keys ward actor ids.
-        // The roster already bound twenty-nine of the Forty to real bodies
-        // (WardIdentity::notableId), so the join is a walk, once, at boot. A
-        // notable the roster did not bind is skipped and the count below is
-        // how a verifier reading stdout finds out.
-        std::int32_t seeded = 0;
-        for (const auto& [notableId, disposition] : fx.dispositionSeeds) {
-            for (const sim::WardActor& actor : session.people().actors()) {
-                if (session.people().identity(actor.id).notableId == notableId) {
-                    talk.ledger().seed(actor.id, disposition);
-                    ++seeded;
-                    break;
-                }
-            }
-        }
-
-        if (fx.heat != 0) {
-            talk.crimes().addHeat(fx.heat);
-        }
-
-        if (fx.hpMaxDelta != 0) {
-            const std::int32_t hpMax =
-                std::max(1, session.tavern().playerHpMax() + fx.hpMaxDelta);
-            session.tavern().setPlayerHealth(hpMax, hpMax);
-        }
-
-        if (skillsTouched > 0 || fx.coinDelta != 0 || factionRows > 0 || seeded > 0 ||
-            fx.heat != 0 || fx.hpMaxDelta != 0 || fx.daggerPoints != 0) {
-            std::printf(
-                "granadad: biography applied -- %d skill delta(s), coin %+d, "
-                "%d faction row(s), %d seed(s), heat %+d, hpMax %+d, dagger q8=%d\n",
-                static_cast<int>(skillsTouched), static_cast<int>(fx.coinDelta),
-                static_cast<int>(factionRows), static_cast<int>(seeded),
-                static_cast<int>(fx.heat), static_cast<int>(fx.hpMaxDelta),
-                static_cast<int>(playerSkills.advanceMultiplierQ8()));
-        }
+        render::onCharacterCreated(session, chosen);
     }
+    // ---- end PHASE 15+ LANE C ---------------------------------------------
 
     // THE CONTROLS SURVIVE THE PROCESS. Beside the executable, because this game
     // has no installer and no user-profile directory yet, and a file the player
@@ -6473,7 +6747,7 @@ int main(int argc, char** argv) {
     }
 
     try {
-        if (options.wantsCreation) {
+        if (options.wantsCreation && options.creationHoldSeconds <= 0) {
             return run_creation_capture(options);
         }
         // CASE WATCH, ahead of the smoke branch on purpose: `--case-watch` on
@@ -6501,6 +6775,22 @@ int main(int argc, char** argv) {
             }
             return video;
         };
+        // ---- PHASE 15+ LANE C: --creation-hold, the frame-rate proof -------
+        if (options.wantsCreation && options.creationHoldSeconds > 0) {
+            render3d::BackendConfig config;
+            config.width = options.smoke.session.width;
+            config.height = options.smoke.session.height;
+            config.windowScale = options.windowScale;
+            config.modelDir = render3d::rigModelDir();
+            config.staticDir = render3d::staticModelDir();
+            config.vsync = false;
+            std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
+            if (video == nullptr) {
+                return 1;
+            }
+            return run_creation_hold(options, *video);
+        }
+        // ---- end PHASE 15+ LANE C ---------------------------------------------
         if (options.caseWatch) {
             std::unique_ptr<render3d::Backend> video = open_video();
             if (video == nullptr) {

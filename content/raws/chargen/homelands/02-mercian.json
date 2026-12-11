@@ -1,0 +1,16 @@
+{
+  "id": "mercian",
+  "land": "MERCIA",
+  "people": "MERCIAN",
+  "oneLine": "From the hills where the last of the rebellion hides. Mercian bottoms still berth at the quay, fewer every month.",
+  "canon": "'Mercia where the hills hide the last remnants of rebellion' (novel L144); the Mercian rebels' archers, snipers and blademaster unit (L1257); 'fewer Mercian bottoms berth at the quay' (content/raws/dialogue/topics.json:271).",
+  "notes": "Leanings: AGI and VIG for hill people; bladework for the Mercian blademaster unit (L1257), fieldcraft for the farmers who held the Jagged Pass (WorldBible.md, Mercia).",
+  "attributes": { "AGI": 2, "VIG": 1 },
+  "skills": { "bladework": 3, "fieldcraft": 3 },
+  "trait": {
+    "name": "THE ARCHERS OF MERCIA",
+    "text": "Your hands know a bowstring. You still have the draw.",
+    "canon": "'the archers of Mercia' (L729); two hundred archers to every rebel division, and the Third Snipers (L1257).",
+    "effects": [ { "kind": "skillDelta", "target": "dire_bows", "amount": 10 } ]
+  }
+}

@@ -695,6 +695,10 @@ struct OptionListStyle {
     bool alignValues = true;
     /// Print `key` at all. A list of plain names passes false.
     bool showKeys = true;
+    /// PHASE 15+ LANE C: the selection fills the glyph box only -- no halo, no
+    /// shadow row -- so a lit row never touches the row under it. Opt-in; every
+    /// list that leaves it false draws exactly what it always did.
+    bool tightSelection = false;
 };
 
 /// A ROW OF COLUMNS LOSES ITS LAST COLUMNS WHOLE BEFORE IT LOSES A LETTER.
@@ -737,6 +741,8 @@ struct OptionListPlan {
     /// True when the list does not fit even at maxColumns and rows had to be
     /// cut -- the caller wanted a taller pane or a shorter list.
     bool overflowed = false;
+    /// Copied from OptionListStyle::tightSelection.
+    bool tightSelection = false;
 };
 
 /// COLUMN COUNT FOLLOWS CONTENT, NOT A FIXED SETTING. Four short names take two
@@ -1213,6 +1219,11 @@ int drawCellTextRight(Framebuffer& target, const PanelRect& rect, const PanelMet
 /// accent as a solid block, for text to be knocked out of. THE selection
 /// idiom, and also the status-badge idiom (`SUCCESS`), which is the same shape
 /// doing the same job.
+/// The selection block cut to the glyph box (the cell less its shadow row), no
+/// halo: the shape OptionListStyle::tightSelection asks for.
+void drawInvertedFillTight(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
+                           int cell, int row, int cells, const Rgb& accent, float alpha);
+
 void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
                       int cell, int row, int cells, const Rgb& accent, float alpha);
 

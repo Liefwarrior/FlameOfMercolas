@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "creation_internal.hpp"
 #include "granadad/render/creation_page.hpp"
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/panel.hpp"
@@ -19,7 +20,7 @@
 
 namespace granadad::render {
 
-namespace {
+namespace creation_detail {
 
 // THE WARM POOL AND THE BRONZE BEZEL ARE GONE, AND THAT IS THE POINT.
 //
@@ -72,7 +73,9 @@ namespace {
     return "-";
 }
 
-}  // namespace
+}  // namespace creation_detail
+
+using namespace creation_detail;
 
 const std::vector<OriginTemplate>& originTemplates() {
     // FIVE, IN THE DOC MOCK'S OWN ORDER -- docs/design/CHARGEN-DAGGERFALL-
@@ -85,9 +88,10 @@ const std::vector<OriginTemplate>& originTemplates() {
     // CUSTOM keeps its index (2), which is the one every existing capture
     // flag and test walked to.
     static const std::vector<OriginTemplate> kTemplates = {
-        {"calling", "TAKE A CALLING", "THE WARD'S NINE TRADES, PICKED BY EYE"},
-        {"quiz", "ANSWER FOR YOURSELF", "TEN QUESTIONS, AND BE TOLD WHAT YOU ARE"},
-        {"custom", "WALK YOUR OWN PATH", "EVERY SKILL, EVERY POINT, AND THE DAGGER"},
+        // PHASE 15+ LANE C: the three Daggerfall doors fold into one guided
+        // route. The roster and the quiz live on as its CALLING stage; the
+        // point-buy sheet gives way to the seven-major custom calling.
+        {"guided", "MAKE YOUR OWN", "WHERE YOU'RE FROM, WHAT YOU WERE BORN UNDER, WHAT YOU DO"},
         {"hesk", "HESK", "NO-NONSENSE"},
         {"devin", "DEVIN", "SECRETIVE"},
     };
@@ -124,6 +128,12 @@ CreationFlow::CreationFlow(const std::filesystem::path& contentDir)
       biography_(sim::BiographyRegistry::load(contentDir, skills_, factions_, notables_)),
       devinTemplate_(sim::CompanionTemplate::load(contentDir, "devin")),
       heskTemplate_(sim::CompanionTemplate::load(contentDir, "hesk")) {
+    // PHASE 15+ LANE C. Assigned here, not in the list above: they are
+    // declared ahead of skills_ and factions_, which they validate against.
+    homelands_ = sim::HomelandRegistry::load(contentDir, skills_, factions_);
+    omens_ = sim::OmenRegistry::load(contentDir);
+    registers_ = sim::SpecialisationRegistry::load(contentDir, skills_);
+    actors_ = &creationActors(contentDir);
     loadOriginDefaultName();
 }
 
@@ -213,21 +223,15 @@ void CreationFlow::chooseOrigin() noexcept {
     choiceCursor_ = 0;
     editingName_ = false;
     const std::string& id = chosenOrigin().id;
-    if (id == "calling" && callings_.loaded()) {
-        step_ = CreationStep::Calling;
+    if (id == "guided") {
+        // PHASE 15+ LANE C. Picks already made survive a walk back out to the
+        // door and in again, the way the name always has.
+        guidedCursor_ = 0;
+        osk_ = false;
+        step_ = CreationStep::Name;
         return;
     }
-    if (id == "quiz" && callings_.loaded() && quiz_.loaded()) {
-        // A fresh entry is a fresh quiz -- backing all the way out and
-        // walking in again should not resume half an interrogation.
-        quizAnswers_.clear();
-        verdict_.reset();
-        step_ = CreationStep::Quiz;
-        return;
-    }
-    // CUSTOM, the two quick starts -- and either Daggerfall door whose
-    // content could not be read, which falls through to the plain sheet
-    // rather than a roster of nothing (the header's must-still-boot rule).
+    // The two quick starts.
     step_ = CreationStep::Customize;
 }
 
@@ -242,7 +246,7 @@ const OriginTemplate& CreationFlow::chosenOrigin() const noexcept {
 int CreationFlow::choiceRowCount() const noexcept {
     switch (step_) {
         case CreationStep::Calling:
-            return static_cast<int>(callings_.callings().size());
+            return static_cast<int>(callings_.callings().size()) + extraCallingRows();
         case CreationStep::Quiz:
             // The verdict card's two rows (take it / another trade), or a
             // question's three answers -- the loader proved exactly three.
@@ -290,6 +294,14 @@ void CreationFlow::applyCalling(const sim::CallingTemplate& calling) noexcept {
     commitPulse_.trigger();
     choiceCursor_ = 0;
     customizeCursor_ = 0;
+    if (guided()) {
+        // PHASE 15+ LANE C: a preset taken replaces a custom one, and the
+        // route goes on to REVIEW (the past is optional there).
+        customTaken_ = false;
+        callingStep_ = CreationStep::Calling;
+        enterStep(CreationStep::Review);
+        return;
+    }
     // The doc's own flow: calling -> biography -> review. Straight to review
     // when the biography was already answered (a verdict declined after the
     // fact keeps its past) or could not be loaded (must-still-boot).
@@ -308,6 +320,10 @@ void CreationFlow::finishBiography() noexcept {
     bioDone_ = true;
     choiceCursor_ = 0;
     customizeCursor_ = 0;
+    if (guided()) {
+        enterStep(CreationStep::Review);
+        return;
+    }
     step_ = CreationStep::Customize;
 }
 
@@ -317,6 +333,22 @@ void CreationFlow::chooseChoice() noexcept {
         return;
     }
     if (step_ == CreationStep::Calling) {
+        const int trades = static_cast<int>(callings_.callings().size());
+        if (choiceCursor_ >= trades) {
+            // PHASE 15+ LANE C: the route's two extra rows.
+            if (choiceCursor_ == trades && quiz_.loaded()) {
+                quizAnswers_.clear();
+                verdict_.reset();
+                choiceCursor_ = 0;
+                step_ = CreationStep::Quiz;
+                callingStep_ = step_;
+            } else {
+                guidedCursor_ = 0;
+                step_ = CreationStep::Custom;
+                callingStep_ = step_;
+            }
+            return;
+        }
         applyCalling(callings_.callings()[static_cast<std::size_t>(choiceCursor_)]);
         return;
     }
@@ -383,6 +415,10 @@ void CreationFlow::back() noexcept {
         case CreationStep::Origin:
             return;
         case CreationStep::Calling:
+            if (guided()) {
+                backGuided();
+                return;
+            }
             choiceCursor_ = 0;
             step_ = CreationStep::Origin;
             return;
@@ -404,7 +440,8 @@ void CreationFlow::back() noexcept {
                 return;
             }
             choiceCursor_ = 0;
-            step_ = CreationStep::Origin;
+            step_ = guided() ? CreationStep::Calling : CreationStep::Origin;
+            callingStep_ = CreationStep::Calling;
             return;
         case CreationStep::Background:
             if (!bioAnswers_.empty()) {
@@ -413,6 +450,12 @@ void CreationFlow::back() noexcept {
                 return;
             }
             choiceCursor_ = 0;
+            if (guided()) {
+                // The past is a row on REVIEW; backing off its first question
+                // goes back there.
+                enterStep(CreationStep::Review);
+                return;
+            }
             // Back the way the player came in: the custom door's sheet, or
             // the roster (which is also where a declined verdict lands, so
             // the quiz path backs out somewhere it can still act).
@@ -424,6 +467,13 @@ void CreationFlow::back() noexcept {
             return;
         case CreationStep::Customize:
             backToOrigin();
+            return;
+        case CreationStep::Name:
+        case CreationStep::Homeland:
+        case CreationStep::Omen:
+        case CreationStep::Custom:
+        case CreationStep::Review:
+            backGuided();
             return;
     }
 }
@@ -807,6 +857,10 @@ bool CreationFlow::confirm() noexcept {
     if (!canConfirm()) {
         return false;
     }
+    // PHASE 15+ LANE C: the guided route confirms only whole.
+    if (guided() && firstMissingStage().has_value()) {
+        return false;
+    }
     result_.confirmed = true;
     result_.originId = chosenOrigin().id;
     result_.name = name_;
@@ -833,6 +887,30 @@ bool CreationFlow::confirm() noexcept {
         result_.chargen = chargen_;
         result_.companion = sim::CompanionTemplate{};
         result_.appearance = sim::appearanceOptions()[static_cast<std::size_t>(appearanceIndex_)].type;
+    }
+    // PHASE 15+ LANE C: the guided route's own picks. A quick start leaves
+    // all three at their empty defaults -- see CharacterBuildSpec.
+    result_.homeland.reset();
+    result_.omen = sim::Omen::None;
+    result_.custom.reset();
+    if (guided()) {
+        if (const sim::Homeland* land = homelands_.find(homelandId_)) {
+            result_.homeland = *land;
+        }
+        result_.omen = omen_;
+        if (customTaken_) {
+            CharacterBuildSpec::CustomSheet sheet;
+            sheet.calling = custom_;
+            for (const std::string& id : custom_.majors()) {
+                sheet.starts.emplace_back(id, custom_.startOf(id, registers_));
+            }
+            // The block off the calling's own apply(), run on a scratch track
+            // so the flow's vocabulary stays untouched.
+            sim::SkillTrack scratch = skills_;
+            sheet.attributes = custom_.apply(scratch, registers_);
+            result_.custom = std::move(sheet);
+            result_.chargen = sim::Chargen{};
+        }
     }
     return true;
 }
@@ -1009,7 +1087,7 @@ DialogueViewState CreationFlow::view() const {
 // spelled out beside it: flavour first, then the named effect, then the number,
 // with the colour doing the sorting.
 
-namespace {
+namespace creation_detail {
 
 /// The three quiz axes, each in its own colour, so the meters and an answer's
 /// consequence are the same hue wherever they appear. Cool for the mudlark
@@ -1032,14 +1110,8 @@ namespace {
 /// behind them; the two quick starts share the paper tone, because they are a
 /// different KIND of thing rather than a third trade.
 [[nodiscard]] Rgb doorAccent(const std::string& id) noexcept {
-    if (id == "calling") {
+    if (id == "guided") {
         return Rgb{0.98F, 0.86F, 0.42F};
-    }
-    if (id == "quiz") {
-        return Rgb{0.52F, 0.72F, 0.92F};
-    }
-    if (id == "custom") {
-        return Rgb{0.52F, 0.82F, 0.48F};
     }
     return Rgb{0.86F, 0.74F, 0.52F};
 }
@@ -1144,7 +1216,9 @@ namespace {
     return std::string(promptConfirmKey(dev)) + " - " + std::string(verb);
 }
 
-}  // namespace
+}  // namespace creation_detail
+
+using namespace creation_detail;
 
 std::string CreationFlow::pageEffectName(const sim::ChargenEffect& effect) const {
     switch (effect.kind) {
@@ -1309,7 +1383,7 @@ std::vector<PanelLine> CreationFlow::pageTierLines(const sim::CallingTemplate& c
             tier("MINOR", calling.minor)};
 }
 
-CreationPage CreationFlow::page() const {
+CreationPage CreationFlow::pageClassic() const {
     CreationPage out;
     out.title = "CREATION";
     out.tabs = stageTabs();
@@ -1362,12 +1436,8 @@ CreationPage CreationFlow::page() const {
             lines.push_back(std::move(blurb));
             PanelLine route;
             route.bodyInk = InkRole::Dim;
-            if (door.id == "calling") {
-                route.body = "A TRADE, YOUR PAST, THE SHEET.";
-            } else if (door.id == "quiz") {
-                route.body = "QUESTIONS, A VERDICT, YOUR PAST.";
-            } else if (door.id == "custom") {
-                route.body = "THE WHOLE SHEET, YOUR PAST.";
+            if (door.id == "guided") {
+                route.body = "NAME, HOMELAND, OMEN, CALLING, REVIEW.";
             } else {
                 route.body = "A WRITTEN SHEET. STRAIGHT TO REVIEW.";
             }
@@ -1398,6 +1468,17 @@ CreationPage CreationFlow::page() const {
         }
         out.cursor = originCursor_;
         out.detailBadge = hovered.name;
+        // PHASE 15+ LANE C: the band is never empty -- the door's own line,
+        // the one the old headline carried -- and the door shows who walks
+        // through it: your look for MAKE YOUR OWN, HESK's own for his.
+        out.instruction = "THE WARD HAD WORK FOR YOU BEFORE YOU HAD A NAME FOR IT.";
+        if (hovered.id == "guided") {
+            out.figure = &actors_->forType(
+                sim::appearanceOptions()[static_cast<std::size_t>(appearanceIndex_)].type, 0);
+        } else if (const sim::CompanionTemplate* who = companionForDoor(hovered.id);
+                   who != nullptr && who->appearanceType().has_value()) {
+            out.figure = &actors_->forType(*who->appearanceType(), 0);
+        }
         out.lines = doorDetailLines(hovered);
         out.commitVerb = confirmVerbOf(promptDevice_, "OPEN");
         out.nav = navFeet(promptDevice_, "LEAVE", "OPEN", "");
@@ -1810,7 +1891,7 @@ CreationPage CreationFlow::pageForOsk() const {
     // line and what it shows is what has been taken so far.
     out.facts = {PanelFact{"SO FAR", name_.empty() ? std::string("--") : name_ + "_",
                            name_.empty() ? InkRole::Dim : InkRole::Accent},
-                 PanelFact{"ROOM", std::to_string(kMaxNameLength - name_.size()),
+                 PanelFact{"LETTERS LEFT", std::to_string(kMaxNameLength - name_.size()),
                            InkRole::Number}};
     // STATE CHANGES THE VERB. A blank name does not grey this out; it says what
     // is missing, and pressing it does nothing because there is nothing yet to
@@ -1860,6 +1941,19 @@ CreationPage CreationFlow::pageForSheet() const {
     // the player is IN wants naming.
     out.instruction = editingName_ ? std::string("TYPE A NAME.") : std::string();
     out.readout = pageSheetReadout();
+    // PHASE 15+ LANE C: a quick start speaks for itself in the band -- its
+    // own authored line from content/raws/companions, the opening sentences
+    // that fit -- and stands in the pane, big, in the look it is fixed to.
+    if (companion != nullptr) {
+        out.maxColumns = 1;
+        out.masterShare = 32;  // the one column, and the pane gets the rest
+        if (!editingName_ && !companion->selfIntro().empty()) {
+            out.instruction = "\"" + upperAscii(leadSentences(companion->selfIntro(), 72)) + "\"";
+        }
+        if (companion->appearanceType().has_value()) {
+            out.figure = &actors_->forType(*companion->appearanceType(), 0);
+        }
+    }
 
     const std::vector<CustomizeRow> rows = customizeRowModel();
     out.rows.reserve(rows.size());
@@ -1874,6 +1968,10 @@ CreationPage CreationFlow::pageForSheet() const {
                navOf(promptMoveKeys(promptDevice_), "MOVE"),
                navOf(std::string(kGlyphLeft) + std::string(kGlyphRight), "SPEND"),
                navOf(promptConfirmKey(promptDevice_), "OPEN")};
+    if (companion != nullptr) {
+        // A fixed sheet spends nothing: a foot that does nothing is a lie.
+        out.nav.erase(out.nav.begin() + 2);
+    }
 
     if (customizeCursor_ < 0 || customizeCursor_ >= static_cast<int>(rows.size())) {
         return out;
@@ -1886,9 +1984,23 @@ CreationPage CreationFlow::pageForSheet() const {
             out.detailStatus = editingName_ ? "TYPING" : "";
             // Name pane 26 -> 8 (UI-EA-SPEC 1.1): the typed value and the
             // room left. The ward-will-use-it clause is gone.
-            out.facts = {PanelFact{"TYPED", name_.empty() ? "--" : name_,
+            out.facts = {PanelFact{companion != nullptr ? "CALLED" : "TYPED",
+                                   name_.empty() ? "--" : name_,
                                    name_.empty() ? InkRole::Dim : InkRole::Accent},
-                         PanelFact{"ROOM", std::to_string(kMaxNameLength), InkRole::Number}};
+                         PanelFact{"LETTERS LEFT", std::to_string(kMaxNameLength - name_.size()),
+                                   InkRole::Number}};
+            // A quick start's past, in the owner's own words off its file.
+            if (companion != nullptr && !companion->bio().empty()) {
+                PanelLine past;
+                past.body = upperAscii(companion->bio());
+                // HESK's file opens its bio on its own epithet; a name in front
+                // of it would say it twice.
+                const std::string epithet = upperAscii(companion->epithet());
+                if (past.body.rfind(epithet, 0) != 0) {
+                    past.name = epithet;
+                }
+                out.lines.push_back(std::move(past));
+            }
             out.commitVerb = confirmVerbOf(
                 promptDevice_, editingName_ ? "THAT IS MY NAME" : "TYPE A NAME");
             break;
@@ -1904,9 +2016,14 @@ CreationPage CreationFlow::pageForSheet() const {
             out.facts = {
                 PanelFact{"SHOWING",
                           option != nullptr ? std::string(option->label) : std::string("UNKNOWN"),
-                          InkRole::Accent},
-                PanelFact{"OF", std::to_string(sim::appearanceOptions().size()),
-                          InkRole::Number}};
+                          InkRole::Accent}};
+            if (!fixed) {
+                out.facts.push_back(PanelFact{
+                    "CHOICE",
+                    std::to_string(appearanceIndex_ + 1) + " OF " +
+                        std::to_string(sim::appearanceOptions().size()),
+                    InkRole::Number});
+            }
             out.commitVerb =
                 fixed ? "FIXED" : std::string(kGlyphLeft) + std::string(kGlyphRight) + " - CHANGE";
             break;
@@ -2134,12 +2251,22 @@ void drawCreation(Framebuffer& target, const CreationFlow& flow) {
     // from the door to the roster to a question reads as motion rather than
     // a swap -- while a flow that is never advanced still draws settled at
     // full strength, which keeps every headless capture what it was.
-    drawCreationPage(target, flow.page());
+    // PHASE 15+ LANE C: the cached composition -- recomposed only when the
+    // flow's visible state moved (CreationFlow::cachedPage).
+    drawCreationPage(target, flow.cachedPage());
+}
+
+bool drawCreationIfChanged(Framebuffer& target, const CreationFlow& flow) {
+    if (!flow.redrawNeeded(target)) {
+        return false;
+    }
+    drawCreation(target, flow);
+    return true;
 }
 
 CreationHit creationHitTest(const CreationFlow& flow, int frameWidth, int frameHeight, int px,
                             int py) {
-    return creationPageHitTest(flow.page(), frameWidth, frameHeight, px, py);
+    return creationPageHitTest(flow.cachedPage(), frameWidth, frameHeight, px, py);
 }
 
 }  // namespace granadad::render
