@@ -199,6 +199,17 @@ like Oblivion's UX:
         or the folder, with no rebuild.
       - Audio is outside the sim, so no hash may move.
       - Runs as its own lane AFTER this round's gate and verify-windows.
+    - **The pack (the owner approved it, 2026-12-10):** Little Robot Sound Factory's "Fantasy
+      Sound Effects Library", downloaded from opengameart.org.
+      - License: CC-BY 3.0. Credit: "Little Robot Sound Factory -- www.littlerobotsoundfactory.com".
+      - Location: `C:\repositories\fom-sounds-dl\x\Fantasy Sound Library\` (Mp3/ and Wav/). It has
+        45 sounds: footsteps on dirt and water, inventory open, menu select, gold pickups,
+        spells, traps, jingles, a cave ambience, goblin voices and dragon growls.
+      - **Owner ruling:** COMMIT ONLY THE FILES THE GAME MAPS TO. Put them under `content/audio/`,
+        with the license text and the credit beside them. Add the credit to the in-game credits
+        pages and the README. Never commit the rest of the pack.
+      - Prefer the WAVs if the audio engine can't decode MP3; check sound_bank and audio_engine
+        first.
 
 ## Where it lives
 
