@@ -336,13 +336,25 @@ TEST_CASE("the pause stack draws as the composed card and genuinely covers the m
     session.drawFrame(withSettings);
 
     const render::CentreRect centre = render::hudCentreRect(config.width, config.height);
+    // The pause menu is two bands, top and bottom, with the street left
+    // showing between them; the options page is the one that takes the
+    // middle. So the pause is asked of the bands and the options of the
+    // centre. (This used to ask both of the centre, and passed only because
+    // a door's name plate happened to be drawn there and the pause hides it.)
     bool pauseDiffers = false;
     bool settingsDiffer = false;
-    for (int y = centre.y0; y < centre.y1; ++y) {
-        for (int x = centre.x0; x < centre.x1; ++x) {
+    for (int y = 0; y < config.height; ++y) {
+        if (y >= centre.y0 && y < centre.y1) {
+            continue;
+        }
+        for (int x = 0; x < config.width; ++x) {
             if (withPause.pixels()[withPause.index(x, y)] != plain.pixels()[plain.index(x, y)]) {
                 pauseDiffers = true;
             }
+        }
+    }
+    for (int y = centre.y0; y < centre.y1; ++y) {
+        for (int x = centre.x0; x < centre.x1; ++x) {
             if (withSettings.pixels()[withSettings.index(x, y)] !=
                 plain.pixels()[plain.index(x, y)]) {
                 settingsDiffer = true;

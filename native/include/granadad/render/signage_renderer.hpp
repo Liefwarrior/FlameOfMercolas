@@ -30,6 +30,7 @@
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/hud.hpp"
 #include "granadad/render/scene_types.hpp"
+#include "granadad/sim/docks_signs_generated.hpp"
 
 namespace granadad::render {
 
@@ -103,6 +104,12 @@ struct SignageSettings {
     std::function<bool(float anchorX, float anchorY, int eyeBand)> sightClear;
     /// The band the eye stands in, passed to sightClear.
     int eyeBand = 0;
+    /// P15+ STAGE: WHAT A NAME IS NAILED TO. Whether the tile (x, y) on
+    /// `band` is solid -- a wall. A door's name is drawn flat on the wall
+    /// beside its anchor (see signMount) and never in the open air; a sign
+    /// with no wall next to its anchor draws nothing. Empty (a test with no
+    /// world) hangs the name at its anchor as before.
+    std::function<bool(int x, int y, int band)> solidAt;
     /// AUDIT ROUND 5: THE EYE IS UNDER THE WARD. Every sign in the table is
     /// the street's, and the dungeon's tiles share their numbers -- in the
     /// Parlour "THE LONG QUAY" floated over the bar, a quay post whose
@@ -112,6 +119,37 @@ struct SignageSettings {
     /// shows one.)
     bool underground = false;
 };
+
+/// WHERE A SIGN'S NAME IS DRAWN, and whether it has anything to be drawn ON.
+///
+/// P15+ STAGE: round 5's director still had a boxed TARWALK hanging at head
+/// height in the middle of the street, and THE LONG PIERS floating over the
+/// harbour. A way marker is a point on a street with nothing built there --
+/// no post, no board -- so its name is the compass readout's, never a plate
+/// in the air: a way sign never mounts. A door's name goes flat on the wall
+/// next to its anchor, the face toward the street, at lintel height; with no
+/// wall beside the anchor it doesn't go anywhere.
+struct SignMount {
+    bool mounted = false;
+    /// The point the name is drawn at, world tiles (z absolute).
+    float x = 0.0F;
+    float y = 0.0F;
+    float z = 0.0F;
+    /// The cell behind the face it's on (a wall, or the door opening it's
+    /// over), the solid that carries it (that wall, or the door's jamb), and
+    /// the unit normal of the face (pointing out into the street).
+    int cellX = 0;
+    int cellY = 0;
+    int wallX = 0;
+    int wallY = 0;
+    float normalX = 0.0F;
+    float normalY = 0.0F;
+};
+
+/// See SignMount. An empty solidAt mounts a door at its own anchor (no wall
+/// to ask), with no facing; a way sign never mounts either way.
+[[nodiscard]] SignMount signMount(const sim::docks::Sign& sign,
+                                  const std::function<bool(int x, int y, int band)>& solidAt);
 
 /// Draws every Docks sign that is in range, facing the right way to be seen,
 /// and not occluded, as a floating nameplate near its door or street post.

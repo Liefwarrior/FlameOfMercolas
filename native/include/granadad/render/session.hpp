@@ -2964,6 +2964,45 @@ private:
     /// talkToWard and the crosshair's TALK prompt both ask this, so the
     /// prompt never names somebody other than who answers.
     [[nodiscard]] const sim::WardActor* wardAddressee() const;
+public:
+    /// PLAY2: THE PERSON E IS POINTED AT. One answer for the key and the
+    /// reticle both: the nearest body -- the Gull's roster or the street's --
+    /// standing in the talk cone (kTalkConeTan around the eye's line, widened
+    /// by a body's own half-width, kTalkBodyRadiusQ8), with a clear line to
+    /// it, within `reachQ8` (straight-line, Q8). Somebody underfoot (inside
+    /// half a tile) answers only when nobody stands in the cone.
+    /// houseId is a Gull roster id, wardId a WardPopulation id; at most one
+    /// is set. distQ8 is how far off it stands.
+    struct AimedPerson {
+        std::int32_t houseId = -1;
+        std::int32_t wardId = -1;
+        std::int32_t distQ8 = 0;
+        [[nodiscard]] bool any() const noexcept { return houseId >= 0 || wardId >= 0; }
+    };
+    [[nodiscard]] AimedPerson aimedPerson(std::int32_t reachQ8) const;
+    /// The same rule asked from anywhere: an eye at (xQ8, yQ8) on `band`
+    /// looking along `yaw`. The capture drivers ask it of a stand tile
+    /// before they put the body there.
+    [[nodiscard]] AimedPerson aimedPersonFrom(std::int32_t xQ8, std::int32_t yQ8,
+                                              std::int32_t band, sim::Angle yaw,
+                                              std::int32_t reachQ8) const;
+    /// The name of the person in the cone past talk reach but inside
+    /// kTalkHailReachQ8, when nobody nearer is -- E says they're too far
+    /// off; empty otherwise.
+    [[nodiscard]] std::string tooFarToHail() const;
+    /// How far E reaches to talk: three tiles, straight line. Two (the old
+    /// Chebyshev reach) left a woman you could see the stitching on out of
+    /// earshot.
+    static constexpr std::int32_t kTalkAimReachQ8 = 3 * 256;
+    /// How far off a body in the cone is still NAMED, so E says "too far"
+    /// rather than reading the cobbles: six tiles.
+    static constexpr std::int32_t kTalkHailReachQ8 = 6 * 256;
+    /// The cone's half-angle as a tangent, x1000: tan(15 deg) = 0.268.
+    static constexpr std::int64_t kTalkConeTanMilli = 268;
+    /// A body's half-width, Q8 (0.35 of a tile): the line may pass this
+    /// close to the middle of somebody and still be on them.
+    static constexpr std::int64_t kTalkBodyRadiusQ8 = 90;
+private:
     /// SHOPS (2026-10-09). How far from their post a keeper still counts as
     /// behind the counter: the room it stands in, give or take.
     static constexpr std::int32_t kCounterReachTiles = 4;
@@ -3498,9 +3537,19 @@ private:
     /// Gabri's ember can be opened right now: held, the Thin Fellow in the
     /// fight and on the look-ray at arm's reach. resolveInteract names it.
     [[nodiscard]] bool emberTargetReady() const;
+public:
+    /// PLAY2: SAFE TO OPEN. The ember is in reach (emberTargetReady) AND it
+    /// would catch him -- worn to a third, or reeling from a broken guard
+    /// (OutfallDungeon::emberWouldCatch, the very predicate openEmberOn asks).
+    /// True exactly on the frames E takes him; false on every frame E would
+    /// throw the shutter in a fresh man's face. The prompt reads this.
+    [[nodiscard]] bool emberSafeToOpen() const;
+private:
     /// The use key's ember: opens it on him (the Flame catching him). False,
     /// and nothing moved, when emberTargetReady() isn't.
     bool openEmber();
+    /// PLAY2: the first too-soon open says why, once a session.
+    bool emberWhySaid_ = false;
     /// One step of everybody awake down there; their swings land on the MC
     /// through the room's own player-side rules (Tavern::takeStreetBlow).
     void stepDungeonFoes();
@@ -3547,6 +3596,21 @@ private:
     /// itself once you're inside its place, the place's DOOR (its sign) from
     /// outside, so FOLLOW never aims through a row of houses at a floor.
     [[nodiscard]] sim::LeadSite pullAimSite(const sim::Lead& lead) const;
+    /// PLAY2: THE WAY ON FOOT. Where the followed tick points: the furthest
+    /// tile you can see along the walking route to pullAimSite -- round the
+    /// corner, through the open door, never into a wall with the place on
+    /// the other side of it. `paces` is the route's own length. Falls back
+    /// to the aim site itself (and the crow's paces) when there's no route.
+    /// Cached on the body's tile and the aim, so it is one search a tile.
+    [[nodiscard]] sim::LeadSite pullStepSite(const sim::Lead& lead, std::int32_t* paces) const;
+    struct PullRouteCache {
+        bool valid = false;
+        std::int32_t px = 0, py = 0, pband = 0;
+        sim::LeadSite aim;
+        sim::LeadSite step;
+        std::int32_t paces = 0;
+    };
+    mutable PullRouteCache pullRoute_;
 
 public:
     /// The lesson's stage (0 not yet, 1 guard asked, 2 answer asked, 3
@@ -4574,6 +4638,24 @@ private:
     /// its peak angle is capped in camera() well under the spec's <=2deg. Not
     /// hashed -- a camera impulse is a courtesy to the eye, like the washes.
     ImpactPulse hardSwingDipPulse_;
+    /// P15+ STAGE: THE TALK VIEW. When a talk opens the eye eases onto the
+    /// speaker -- head and shoulders in the upper middle of the frame, clear
+    /// of the two text bands -- and eases back when it closes. A RENDER-SIDE
+    /// offset composed in camera(), never written to the body's yaw or pitch
+    /// (both are hashed sim state). The target is refreshed each step while
+    /// a speaker is known and kept after the talk closes, so the ease back
+    /// has somewhere to come back from. Not hashed: a courtesy to the eye.
+    EasedToggle talkViewAnim_{20, 14};
+    float talkViewYaw_ = 0.0F;    // absolute, radians
+    float talkViewPitch_ = 0.0F;  // absolute, radians
+    float talkViewFovScale_ = 1.0F;
+    bool talkViewAimed_ = false;
+    /// Steps the talk view's target and ease (session_dialogue.cpp).
+    void stepTalkView() noexcept;
+    /// P15+ STAGE: on waking from a fall, turn the body to the longest open
+    /// run of floor from its tile, never into the corner it was dropped in
+    /// (round 5's basin respawn). session_combat.cpp.
+    void faceTheOpen() noexcept;
     /// 3D BUILD, V LANE. THE HANDS. The machine is stepped in step() beside
     /// the pulses above, fed the room's charge/guard getters plus the two
     /// edges below, which attackUp() and castEquipped() latch for the very

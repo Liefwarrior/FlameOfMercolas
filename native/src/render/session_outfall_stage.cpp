@@ -184,11 +184,14 @@ bool Session::aimsAtGabri() const {
                      [](const std::string& line) { return isGabriBeat(line, false); })) {
         return false;
     }
-    // Down at the lantern he's holding out takes it; a level look at the
-    // gap is still the bars' (CLIMB) -- you can leave him talking.
-    constexpr float kDownAtTheLantern = -0.1F;
-    if (camera().pitch > kDownAtTheLantern) {
-        return false;
+    // P15+ STAGE: HIM, NOT THE BARS, while he's still got something to say.
+    // A level look at him named the bars (round 5's gabri-hand): the bars
+    // stand in front of him, so whoever's looking at the man is looking at
+    // the man. Glance off him to climb.
+    // And where he IS: the lantern given, he's stepped back and west of the
+    // gap (outfall_stage.cpp, Stage::gabri's kStepAside) -- aim at him there.
+    if (emberInHand()) {
+        return aimsAtPoint(kBarsX - 0.46F, 38.42F, 1.3F, 6.0F, 0.45F);
     }
     return aimsAtPoint(kBarsX, kBarsY - 0.7F, 1.25F, 6.0F, 0.8F);
 }

@@ -19,17 +19,9 @@ namespace {
 /// does not get taller when the ceiling does.
 ///
 ///   2.35  a door sign / shop sign, mounted over the lintel
-///   2.05  a street post, lower -- it reads from further along the road, not
-///         from standing under it
+///
+/// (A street's own name isn't drawn in the world any more -- see SignMount.)
 constexpr float kDoorSignHeight = 2.35F;
-constexpr float kWaySignHeight = 2.05F;
-
-/// LAYOUT PASS (P15+): A STREET NAME NEVER FLOATS IN THE SKY. A way sign
-/// stands on a post with nothing behind it, so a label hung over the eye
-/// line has open sky for a backdrop -- the round-4 director's THE LONG
-/// PIERS over the harbour. It is held this far under the eye instead, which
-/// puts it below the horizon: on the street, the quay or the water it names.
-constexpr float kWayUnderEye = 0.45F;
 
 /// LAYOUT PASS: at most this many names on the screen at once. A doorway
 /// with three plates stacked in it is clutter, not information.
@@ -66,8 +58,131 @@ struct Candidate {
     return tileX >= sign.x0 && tileX <= sign.x1 && tileY >= sign.y0 && tileY <= sign.y1;
 }
 
+/// How far a name stands proud of the wall it's on: enough that the walk to
+/// it ends in the open cell in front, not in the wall.
+constexpr float kMountProud = 0.06F;
+/// A name on a plain wall beside a door, and one over the door itself, on
+/// the header above the lintel (door_jambs.hpp: the head is at 2.03).
+constexpr float kWallSignHeight = 2.35F;
+constexpr float kOverDoorHeight = 2.5F;
+/// How far either side of the doorstep a door's jamb can stand.
+constexpr int kDoorReach = 2;
+/// N, E, S, W.
+constexpr int kDx[4] = {0, 1, 0, -1};
+constexpr int kDy[4] = {-1, 0, 1, 0};
+
 }  // namespace
 
+SignMount signMount(const sim::docks::Sign& sign,
+                    const std::function<bool(int x, int y, int band)>& solidAt) {
+    SignMount mount;
+    if (sign.kind != sim::docks::SignKind::Door) {
+        return mount;  // a street point has nothing built on it to carry a name
+    }
+    if (!solidAt) {
+        mount.mounted = true;
+        mount.x = sign.anchorX;
+        mount.y = sign.anchorY;
+        mount.z = bandSurface(sign.band) + kDoorSignHeight;
+        return mount;
+    }
+    // N, E, S, W: the neighbour's offset, and the unit normal of the face
+    // between it and the anchor's cell, pointing back at the anchor.
+    const int ax = static_cast<int>(std::floor(sign.anchorX));
+    const int ay = static_cast<int>(std::floor(sign.anchorY));
+    const auto inside = [&sign](int x, int y) {
+        return x >= sign.x0 && x <= sign.x1 && y >= sign.y0 && y <= sign.y1;
+    };
+    // The face between the open cell (openX, openY) and the cell behind it
+    // in direction s, the name at `along` on it; `wallX/Y` is the solid that
+    // carries it (the cell itself, or a door's jamb beside it).
+    const auto mountOn = [&](int openX, int openY, int s, float along, int wallX, int wallY, float lift) {
+        mount.mounted = true;
+        mount.cellX = openX + kDx[s];
+        mount.cellY = openY + kDy[s];
+        mount.wallX = wallX;
+        mount.wallY = wallY;
+        mount.normalX = static_cast<float>(-kDx[s]);
+        mount.normalY = static_cast<float>(-kDy[s]);
+        const float faceX = kDx[s] == 0 ? along : static_cast<float>(openX) + (kDx[s] > 0 ? 1.0F : 0.0F);
+        const float faceY = kDy[s] == 0 ? along : static_cast<float>(openY) + (kDy[s] > 0 ? 1.0F : 0.0F);
+        mount.x = faceX + mount.normalX * kMountProud;
+        mount.y = faceY + mount.normalY * kMountProud;
+        mount.z = bandSurface(sign.band) + lift;
+    };
+    const auto alongOf = [&sign](int s) { return kDx[s] == 0 ? sign.anchorX : sign.anchorY; };
+    if (solidAt(ax, ay, sign.band)) {
+        // The anchor's cell IS the wall: on its face toward the open, the
+        // street's side (away from the footprint) first.
+        for (int pass = 0; pass < 2 && !mount.mounted; ++pass) {
+            for (int s = 0; s < 4; ++s) {
+                const int ox = ax - kDx[s];
+                const int oy = ay - kDy[s];
+                if ((pass == 0 && inside(ox, oy)) || solidAt(ox, oy, sign.band)) {
+                    continue;
+                }
+                mountOn(ox, oy, s, alongOf(s), ax, ay, kWallSignHeight);
+                break;
+            }
+        }
+        return mount;
+    }
+    // The anchor's in the open, on the doorstep. First the building's own
+    // wall beside it.
+    for (int s = 0; s < 4 && !mount.mounted; ++s) {
+        const int wx = ax + kDx[s];
+        const int wy = ay + kDy[s];
+        if (inside(wx, wy) && solidAt(wx, wy, sign.band)) {
+            mountOn(ax, ay, s, alongOf(s), wx, wy, kWallSignHeight);
+        }
+    }
+    // Then the door itself: the anchor stands in front of an opening in the
+    // building's wall, a jamb within kDoorReach either side of it. The name
+    // goes over the door, on the header above the lintel, centred on the
+    // opening.
+    for (int s = 0; s < 4 && !mount.mounted; ++s) {
+        const int gx = ax + kDx[s];
+        const int gy = ay + kDy[s];
+        if (!inside(gx, gy) || solidAt(gx, gy, sign.band)) {
+            continue;
+        }
+        const int px = kDy[s];  // along the wall line
+        const int py = kDx[s];
+        int lo = 0;
+        int hi = 0;
+        int jambX = 0;
+        int jambY = 0;
+        bool jamb = false;
+        for (int k = 1; k <= kDoorReach; ++k) {
+            if (solidAt(gx - px * k, gy - py * k, sign.band)) {
+                jamb = true;
+                jambX = gx - px * k;
+                jambY = gy - py * k;
+                break;
+            }
+            lo = k;
+        }
+        for (int k = 1; k <= kDoorReach; ++k) {
+            if (solidAt(gx + px * k, gy + py * k, sign.band)) {
+                if (!jamb) {
+                    jambX = gx + px * k;
+                    jambY = gy + py * k;
+                }
+                jamb = true;
+                break;
+            }
+            hi = k;
+        }
+        if (!jamb) {
+            continue;
+        }
+        // The opening's middle, along the wall.
+        const float mid = (kDx[s] == 0 ? static_cast<float>(gx) : static_cast<float>(gy)) + 0.5F +
+                          0.5F * static_cast<float>(hi - lo);
+        mountOn(ax, ay, s, mid, jambX, jambY, kOverDoorHeight);
+    }
+    return mount;
+}
 void drawSignage(Framebuffer& target, const Camera& camera, const SignageSettings& settings) {
     const int width = target.width();
     const int height = target.height();
@@ -112,17 +227,29 @@ void drawSignage(Framebuffer& target, const Camera& camera, const SignageSetting
         if (distance < settings.minDistance || distance > settings.maxDistance) {
             continue;  // behind the eye, or too far to read
         }
-        const bool door = sign.kind == sim::docks::SignKind::Door;
-        if (!door && insideFootprint(sign, eyeTileX, eyeTileY)) {
-            continue;  // you are on it; the compass says so
+        // P15+ STAGE: ON SOMETHING, OR NOT AT ALL. See SignMount.
+        const SignMount mount = signMount(sign, settings.solidAt);
+        if (!mount.mounted) {
+            continue;
+        }
+        if (settings.solidAt) {
+            // The face it's on looks out at the street; from behind that face
+            // (inside the house, round the back) the name isn't there.
+            const float outX = camera.x - mount.x;
+            const float outY = camera.y - mount.y;
+            if (outX * mount.normalX + outY * mount.normalY <= 0.0F) {
+                continue;
+            }
+        }
+        const float mountRelX = mount.x - camera.x;
+        const float mountRelY = mount.y - camera.y;
+        const float mountDistance = mountRelX * forwardX + mountRelY * forwardY;
+        if (mountDistance < settings.minDistance || mountDistance > settings.maxDistance) {
+            continue;
         }
         const sim::docks::ResolvedSignLabel resolved = sim::docks::resolveSignLabel(sign);
-        float worldZ = bandSurface(sign.band) + (door ? kDoorSignHeight : kWaySignHeight);
-        if (!door) {
-            worldZ = std::min(worldZ, camera.z - kWayUnderEye);
-        }
         candidates.push_back(
-            Candidate{resolved.text, sign.anchorX, sign.anchorY, worldZ, distance, door});
+            Candidate{resolved.text, mount.x, mount.y, mount.z, mountDistance, true});
     }
 
     // Doors before ways, then nearest first: when two labels would collide on

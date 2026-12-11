@@ -441,6 +441,7 @@ void Session::step(const sim::MoveInput& input) {
     stepHudFeel();  // PHASE 15+ LANE H: the HUD's once-a-step memory (session_hud.cpp)
     panelAnim_.advance();
     alertAnim_.advance();
+    stepTalkView();  // P15+ STAGE: the eye onto the speaker
     // HARDENING PASS. THE SAME PER-STEP ADVANCE, ONE PER ROW.
     interactAnim_.advance();
     lockAnim_.advance();

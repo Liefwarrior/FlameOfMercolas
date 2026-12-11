@@ -161,13 +161,14 @@ TEST_CASE("A4: the dungeon's tell is on the dial -- longer gentle, shorter hard,
     CHECK(sim::scaleTellSteps(outfall::kFoeWindUpSteps, 0) == outfall::kFoeWindUpSteps);
     const std::int32_t tellGentle = sim::scaleTellSteps(outfall::kFoeTellSteps, -100);
     // PHASE 15+ FEEL R2: the hard side runs its own, steeper curve
-    // (foeTellSteps): 19 at +50, 15 at +100; the gentle side is A4's.
+    // (foeTellSteps): 22 at +50, 18 at +100 (PLAY2's floor for a hand at a
+    // real window -- R2 had 19 and 15); the gentle side is A4's.
     const std::int32_t tellHard = sim::foeTellSteps(100);
     CHECK(tellGentle == 45);
     CHECK(sim::foeTellSteps(-100) == tellGentle);
     CHECK(sim::foeTellSteps(0) == outfall::kFoeTellSteps);
-    CHECK(sim::foeTellSteps(50) == 19);
-    CHECK(tellHard == 15);
+    CHECK(sim::foeTellSteps(50) == 22);
+    CHECK(tellHard == 18);
     // A foe still closing never shows it, whichever end the dial is at.
     CHECK(tellGentle < sim::scaleTellSteps(outfall::kFoeWindUpSteps, -100));
     CHECK(tellHard < sim::scaleTellSteps(outfall::kFoeWindUpSteps, 100));
@@ -223,8 +224,11 @@ TEST_CASE("A4: the Thin Fellow's duel plays differently off the dial, and exactl
     // fair, the brutal end more.
     CHECK(gentle.duel.hpLost < fair.duel.hpLost);
     CHECK(hard.duel.hpLost > fair.duel.hpLost);
-    // Gentle, the same hand still wins it; brutal, a 15-step tell read 15
-    // steps late and double the blood per blow, it backs off at 30% instead.
+    // Gentle, the same hand still wins it. Brutal, it used to back off at
+    // 30% -- a 15-step tell read 15 steps late. PLAY2 floored the tell (18
+    // at +100), so the scripted hand gets its guard up and wins, at better
+    // than half its blood: double the blood per blow still tells.
     CHECK(gentle.duel.won);
-    CHECK_FALSE(hard.duel.won);
+    CHECK(hard.duel.won);
+    CHECK(hard.duel.hpLost * 2 >= fair.duel.hpLost * 5);
 }

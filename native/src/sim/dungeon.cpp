@@ -816,11 +816,13 @@ std::int32_t foeTellSteps(std::int32_t dial) noexcept {
     }
     // PHASE 15+ FEEL R2: THE HARD SIDE OF THE TELL. A4's three-quarters at
     // the top left a 250 ms hand with a quarter-second to spare at Hard, and
-    // it won ten in ten. The tell shortens fast to Hard (19 steps at +50: the
-    // quick hand wins it about half the time -- 20 won six in ten, 17 one)
-    // and slower after (15 at +100). Fair and the gentle side are A4's,
-    // untouched.
-    const std::int32_t q = 256 - (94 * std::min(d, 50)) / 50 - (34 * std::max(d - 50, 0)) / 50;
+    // it won ten in ten; R2 cut it to 19 steps at +50 and 15 at +100.
+    // PLAY2: and that was the bot's 250 ms, which sees the tell the step it
+    // turns. A hand at a real window sees a frame of it a frame or two late,
+    // and at 19 (317 ms) it lost every duel. So Hard has a floor: 22 steps
+    // at +50 (367 ms of visible wind-up), easing to 18 at +100 (300 ms).
+    // Fair and the gentle side are A4's, untouched.
+    const std::int32_t q = 256 - (68 * std::min(d, 50)) / 50 - (34 * std::max(d - 50, 0)) / 50;
     return std::max(1, (outfall::kFoeTellSteps * q + 128) / 256);
 }
 

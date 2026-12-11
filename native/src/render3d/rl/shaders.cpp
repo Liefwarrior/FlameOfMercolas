@@ -90,6 +90,7 @@ constexpr const char* kLitHeader =
     "uniform vec3 fogColour;\n"
     "uniform float lightGain;\n"
     "uniform float lightClock;\n"
+    "uniform float openSky;\n"
     "uniform int lightCount;\n"
     "uniform vec4 lightPosR[12];\n"
     "uniform vec4 lightColPeak[12];\n"
@@ -143,10 +144,28 @@ constexpr const char* kLitHeader =
     "        float fall = lampFalloff(dist, lightPosR[i].w, lightColPeak[i].w);\n"
     "        if (fall > 0.0) {\n"
     "            float facing = max(dot(n, d / max(dist, 0.0001)), 0.0);\n"
-    "            total += lightColPeak[i].rgb * (lightGain * fall * flameFlicker(i) * (0.25 + 0.75 * facing));\n"
+    "            total += lightColPeak[i].rgb * (lightGain * fall * flameFlicker(i) * (0.10 + 0.90 * facing));\n"
     "        }\n"
     "    }\n"
     "    return total;\n"
+    "}\n"
+    "// P15+ STAGE: THE MATERIAL'S OWN LIMITS. White cloth and fresh plaster are\n"
+    "// never a perfect reflector: past 0.62 a channel's albedo is compressed\n"
+    "// (1.0 lands at 0.79), so a white robe under a lantern keeps its folds.\n"
+    "vec3 albedoFloor(vec3 c) {\n"
+    "    float m = max(c.r, max(c.g, c.b));\n"
+    "    if (m <= 0.62) return c;\n"
+    "    return c * ((0.62 + (m - 0.62) * 0.45) / m);\n"
+    "}\n"
+    "// And an upright face darkens toward the floor it stands on and a little\n"
+    "// under the storey above (a band is three tiles), with a slow mottle on\n"
+    "// pale walls so cream plaster isn't one flat sheet.\n"
+    "float wallShade(vec3 world, vec3 n, float pale) {\n"
+    "    if (abs(n.y) > 0.5) return 1.0;\n"
+    "    float hb = mod(world.y + 0.001, 3.0);\n"
+    "    float k = mix(0.72, 1.0, smoothstep(0.0, 0.95, hb)) * mix(0.9, 1.0, smoothstep(3.0, 2.45, hb));\n"
+    "    float mottle = sin(dot(world, vec3(1.7, 0.9, 2.3))) * sin(dot(world, vec3(-1.1, 1.9, 0.7)));\n"
+    "    return k * (1.0 - pale * (0.05 + 0.05 * mottle));\n"
     "}\n"
     "vec3 fogged(vec3 rgb, float dist) {\n"
     "    float fog = clamp(1.0 - exp(-fogDensity * dist), 0.0, 1.0);\n"
@@ -168,7 +187,11 @@ constexpr const char* kBlendFragmentBody =
     "    vec4 base = texelColor * colDiffuse * fragColor;\n"
     "    vec3 rgb = base.rgb;\n"
     "    if (lightMix > 0.0 && emissive < 0.5) {\n"
-    "        rgb *= mix(vec3(1.0), litColour(fragWorld, normalize(fragNormal), 1.0), lightMix);\n"
+    "        vec3 n = normalize(fragNormal);\n"
+    "        rgb = albedoFloor(rgb);\n"
+    "        float pale = smoothstep(0.45, 0.75, max(rgb.r, max(rgb.g, rgb.b)));\n"
+    "        rgb *= mix(1.0, wallShade(fragWorld, n, pale), lightMix);\n"
+    "        rgb *= mix(vec3(1.0), litColour(fragWorld, n, openSky), lightMix);\n"
     "    }\n"
     "    if (fogDensity > 0.0) rgb = fogged(rgb, fragDistance);\n"
     "    finalColor = vec4(rgb, base.a);\n"
@@ -250,13 +273,19 @@ constexpr const char* kSceneFragmentBody =
     "void main() {\n"
     "    // A lit chunk carries what the sky reaches in its vertex alpha (it is not a blend).\n"
     "    bool litAtlas = lightMix > 0.0 && emissive < 0.5 && atlasCell.x > 0.0;\n"
-    "    float vis = litAtlas ? fragColor.a : 1.0;\n"
+    "    float vis = litAtlas ? fragColor.a : openSky;\n"
     "    vec4 vc = litAtlas ? vec4(fragColor.rgb, 1.0) : fragColor;\n"
     "    vec4 base = (dyeCount > 0 ? dyed(sampleSurface()) : sampleSurface()) * colDiffuse * vc;\n"
     "    if (unlit > 0.5) { finalColor = base; return; }\n"
     "    vec3 rgb = base.rgb;\n"
     "    if (lightMix > 0.0 && emissive < 0.5) {\n"
-    "        rgb *= mix(vec3(1.0), litColour(fragWorld, normalize(fragNormal), vis), lightMix);\n"
+    "        vec3 n = normalize(fragNormal);\n"
+    "        if (litAtlas || openSky < 1.0) rgb = albedoFloor(rgb);\n"
+    "        if (litAtlas) {\n"
+    "            float pale = smoothstep(0.45, 0.75, max(rgb.r, max(rgb.g, rgb.b)));\n"
+    "            rgb *= mix(1.0, wallShade(fragWorld, n, pale), lightMix);\n"
+    "        }\n"
+    "        rgb *= mix(vec3(1.0), litColour(fragWorld, n, vis), lightMix);\n"
     "    }\n"
     "    finalColor = vec4(fogged(rgb, fragDistance), base.a);\n"
     "}\n";
@@ -552,6 +581,13 @@ constexpr const char* kPostFragmentShader =
     "    }\n"
     "    vec2 d = fragTexCoord - vec2(0.5);\n"
     "    rgb *= 1.0 - vignette * clamp(4.0 * dot(d, d), 0.0, 1.0);\n"
+    "    // P15+ STAGE: A SHOULDER UNDER WHITE. Nothing lit clips flat: past\n"
+    "    // 0.78 a channel rolls off toward 0.98, so 1.0 lands at 0.91 and a\n"
+    "    // white robe in a lamp keeps its folds.\n"
+    "    if (toneCurve > 0.0) {\n"
+    "        vec3 over = max(rgb - 0.78, 0.0);\n"
+    "        rgb = min(rgb, vec3(0.78)) + 0.2 * (1.0 - exp(-over / 0.2));\n"
+    "    }\n"
     "    rgb = clamp(rgb, 0.0, 1.0);\n"
     "    if (gammaInv != 1.0) rgb = pow(rgb, vec3(gammaInv));\n"
     "    finalColor = vec4(rgb, 1.0);\n"
@@ -648,6 +684,7 @@ rl::LitLocs rl::fetchLitLocs(const Shader& shader) {
     l.fogColour = GetShaderLocation(shader, "fogColour");
     l.lightGain = GetShaderLocation(shader, "lightGain");
     l.lightClock = GetShaderLocation(shader, "lightClock");
+    l.openSky = GetShaderLocation(shader, "openSky");
     l.lightCount = GetShaderLocation(shader, "lightCount");
     l.lightPosR = GetShaderLocation(shader, "lightPosR[0]");
     l.lightColPeak = GetShaderLocation(shader, "lightColPeak[0]");
@@ -765,6 +802,7 @@ void uploadGlobals(const Shader& shader, const LitLocs& l, const SceneShading& s
     setVec3(shader, l.fogColour, s.fogColour);
     setFloat(shader, l.lightGain, s.lightGain);
     setFloat(shader, l.lightClock, s.lightClock);
+    setFloat(shader, l.openSky, s.openSky);
     setFloat(shader, l.shadowStrength, shadows ? s.shadowStrength : 0.0F);
     if (shadows) {
         setInt(shader, l.shadowMap, kShadowSlot);

@@ -13,9 +13,12 @@
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/creation.hpp"
+#include "granadad/render/character_build.hpp"
+#include "granadad/render/controls.hpp"
 #include "granadad/render/creation_page.hpp"
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/hud.hpp"
+#include "granadad/render/session.hpp"
 #include "granadad/sim/chargen_origin.hpp"
 #include "granadad/sim/omen.hpp"
 
@@ -545,4 +548,67 @@ TEST_CASE("the frame stands still across the five stages, and REVIEW's labels ar
                   cells);
         }
     }
+}
+
+TEST_CASE("PLAY2: every door boots the same opening -- the casebook stays up until the first step") {
+    // One boot closed the opening casebook by itself, a few seconds after
+    // BEGIN, with nothing pressed. Each door here gets the client's own new
+    // game (opening page, the courier, the feel lessons, dawn) and its own
+    // sheet through the client's own seam, then twenty quiet seconds: the
+    // book is up the whole time, for all three. The first step puts it down
+    // -- and only that.
+    std::vector<render::CharacterBuildSpec> specs;
+    {
+        render::CreationFlow flow = guidedFlow();
+        typeName(flow, "WREN");
+        flow.jumpToStage(render::GuidedStage::Homeland);
+        flow.setGuidedCursor(1);
+        flow.chooseGuided();
+        flow.setGuidedCursor(0);
+        flow.chooseGuided();
+        flow.setChoiceCursor(3);
+        flow.chooseChoice();
+        flow.chooseGuided();
+        REQUIRE(flow.done());
+        specs.push_back(flow.result());
+    }
+    for (const int door : {1, 2}) {  // HESK, DEVIN
+        render::CreationFlow flow(content::contentDir());
+        flow.setOriginCursor(door);
+        flow.chooseOrigin();
+        REQUIRE(flow.confirm());
+        specs.push_back(flow.result());
+    }
+    for (const render::CharacterBuildSpec& spec : specs) {
+        INFO("door ", spec.originId);
+        render::SessionConfig cfg;
+        cfg.contentDir = content::contentDir();
+        cfg.width = 320;
+        cfg.height = 180;
+        cfg.openingPage = true;
+        cfg.duelFeel = true;
+        cfg.courier = true;
+        cfg.grantStarterSpells = true;
+        cfg.timeOfDay = 8 * 3600;
+        render::Session session(cfg);
+        render::onCharacterCreated(session, spec);
+        session.setControls(render::ControlSettings{});
+        session.setCharacterIdentity(spec.name, "OWN PATH");
+        REQUIRE(session.casebookPageOpen());
+        int downAt = -1;
+        for (int s = 0; s < 20 * sim::kStepsPerSecond && downAt < 0; ++s) {
+            session.step(sim::MoveInput{});
+            if (!session.casebookPageOpen()) {
+                downAt = s;
+            }
+        }
+        CHECK(downAt == -1);
+        CHECK(session.firstRun());
+        sim::MoveInput walk;
+        walk.forward = 1;
+        session.step(walk);
+        CHECK_FALSE(session.casebookPageOpen());
+        CHECK_FALSE(session.firstRun());
+    }
+    CHECK(specs.size() == 3U);
 }

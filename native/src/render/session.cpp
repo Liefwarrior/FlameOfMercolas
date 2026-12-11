@@ -455,8 +455,20 @@ Camera Session::camera() const noexcept {
                                 sim::angle_from_degrees(kEndingVistaYawDegrees), 0,
                                 std::tan(half));
     }
-    return Camera::fromBody(body_->x(), body_->y(), body_->eyeZ(), body_->yaw(), pitchBam,
-                            std::tan(half));
+    Camera eye = Camera::fromBody(body_->x(), body_->y(), body_->eyeZ(), body_->yaw(), pitchBam,
+                                  std::tan(half));
+    // P15+ STAGE: THE TALK VIEW, eased in and out (talkViewAnim_). Render
+    // only: the body's yaw and pitch never move.
+    if (talkViewAimed_ && talkViewAnim_.value() > 0.0F) {
+        const float v = talkViewAnim_.value();
+        const float t = v * v * (3.0F - 2.0F * v);
+        float turn = talkViewYaw_ - eye.yaw;
+        turn = std::remainder(turn, 2.0F * kPi);
+        eye.yaw += turn * t;
+        eye.pitch += (talkViewPitch_ - eye.pitch) * t;
+        eye.hfovTan *= 1.0F + (talkViewFovScale_ - 1.0F) * t;
+    }
+    return eye;
 }
 
 bool Session::endingVistaUp() const noexcept {

@@ -508,7 +508,14 @@ void Session::interact() {
             return;
         }
         tavern_->setTalkClock(caseNowSeconds());
-        if (tavern_->talkTo()) {
+        // PLAY2: THE PERSON THE EYE IS ON, house or street (aimedPerson) --
+        // ahead of the thing on the ground: a face beats a prop.
+        const AimedPerson aimed = aimedPerson(kTalkAimReachQ8);
+        if (aimed.houseId >= 0 && tavern_->talkToActor(aimed.houseId)) {
+            opened();
+            return;
+        }
+        if (aimed.wardId >= 0 && talkToWard()) {
             opened();
             return;
         }
@@ -520,10 +527,6 @@ void Session::interact() {
         // and a rope on the Tarwalk must beat it. Upright only: crouched,
         // the press is a lift or the box chain's TAKE QUIETLY below.
         if (!leadNamedInReach() && takeNearestItem()) {
-            return;
-        }
-        if (talkToWard()) {
-            opened();
             return;
         }
     } else {
@@ -567,11 +570,138 @@ void Session::interact() {
         return;
     }
 
+    // 4b. PLAY2: SOMEBODY IN THE CONE, OUT OF EARSHOT. Say so, rather than
+    // read the cobbles at a woman the reticle is sitting on.
+    if (!sneaking && !leadNamedInReach()) {
+        if (const std::string far = tooFarToHail(); !far.empty()) {
+            say(far + " WON'T HEAR YOU FROM HERE.");
+            return;
+        }
+    }
+
     // 5. NOTHING RESOLVED: the investigation look, which never refuses.
     // examine() re-checks talking()/picking()/casebookOpen_ on its own, all
     // of which dismissOverlays() above already settled, so this is safe to
     // call unconditionally.
     examine();
+}
+
+Session::AimedPerson Session::aimedPerson(std::int32_t reachQ8) const {
+    return aimedPersonFrom(body_->x(), body_->y(), body_->band(), body_->yaw(), reachQ8);
+}
+
+Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
+                                              std::int32_t band, sim::Angle yaw,
+                                              std::int32_t reachQ8) const {
+    // PLAY2: E NEEDED PIXEL-EXACT AIM. The Gull's roster answered by distance
+    // alone and the street by a sixty-degree fan with a nearest-anyone
+    // fallback, both at two tiles -- so a woman three steps up the Tarwalk,
+    // dead centre, was out of earshot and E read the cobbles instead. Now one
+    // cone for both rosters: the eye's line passes within the body's own
+    // half-width plus tan(15 deg) of the distance, a clear line between, and
+    // the NEAREST such body wins. Integer throughout, because who answers is
+    // a sim fact (the conversation it opens is hashed).
+    AimedPerson out;
+    AimedPerson under;
+    const std::int64_t fx = sim::forward_x_q16(yaw);
+    const std::int64_t fy = sim::forward_y_q16(yaw);
+    const std::int32_t eyeTileX = sim::q8_tile(px);
+    const std::int32_t eyeTileY = sim::q8_tile(py);
+    std::int64_t bestLen2 = 0;
+    std::int64_t underLen2 = 0;
+    // -2: underfoot. -1: not on them.
+    const std::int64_t reach2 = static_cast<std::int64_t>(reachQ8) * reachQ8;
+    const auto consider = [&](std::int32_t tx, std::int32_t ty, std::int32_t tileX,
+                              std::int32_t tileY) -> std::int64_t {
+        const std::int64_t dx = tx - px;
+        const std::int64_t dy = ty - py;
+        const std::int64_t len2 = dx * dx + dy * dy;
+        if (len2 > reach2) {
+            return -1;
+        }
+        // Underfoot (inside half a tile) has no angle to be off by; it's
+        // the fallback, so a customer at your elbow can't take the press
+        // meant for the keeper you're looking at.
+        if (len2 <= 128 * 128) {
+            return -2 - len2;
+        }
+        {
+            // along and across the eye's line, Q8 (f is Q16).
+            const std::int64_t along = (dx * fx + dy * fy) / sim::kTrigOne;
+            std::int64_t across = (dx * fy - dy * fx) / sim::kTrigOne;
+            across = across < 0 ? -across : across;
+            if (along <= 0 ||
+                across * 1000 > kTalkBodyRadiusQ8 * 1000 + along * kTalkConeTanMilli) {
+                return -1;
+            }
+            // Arm's reach needs no sight line -- the Gull's bar is authored
+            // as solid masonry, and a counter is waist high (the witness
+            // rule's own two tiles of grace, Tavern::kWitnessReachTiles).
+            if (len2 > 2LL * 256 * 2 * 256 &&
+                !tiles_->lineOfSight(eyeTileX, eyeTileY, tileX, tileY, band)) {
+                return -1;
+            }
+        }
+        return len2;
+    };
+    for (const sim::Actor& actor : tavern_->actors()) {
+        if (!actor.present() || actor.band() != band || actor.role() == sim::ActorRole::Vermin ||
+            sim::isFloored(actor.activity())) {
+            continue;
+        }
+        const std::int64_t len2 = consider(actor.x(), actor.y(), actor.tileX(), actor.tileY());
+        // Strictly nearer: ties keep the roster's order, then the street's.
+        if (len2 >= 0 && (!out.any() || len2 < bestLen2)) {
+            out = AimedPerson{};
+            out.houseId = actor.id();
+            bestLen2 = len2;
+        } else if (len2 <= -2 && (!under.any() || -2 - len2 < underLen2)) {
+            under = AimedPerson{};
+            under.houseId = actor.id();
+            underLen2 = -2 - len2;
+        }
+    }
+    for (const sim::WardActor& actor : people_->actors()) {
+        if (!actor.visible() || actor.band != band) {
+            continue;
+        }
+        const std::int64_t len2 = consider(sim::q8_tile_centre(actor.x), sim::q8_tile_centre(actor.y),
+                                           actor.x, actor.y);
+        if (len2 >= 0 && (!out.any() || len2 < bestLen2)) {
+            out = AimedPerson{};
+            out.wardId = actor.id;
+            bestLen2 = len2;
+        } else if (len2 <= -2 && (!under.any() || -2 - len2 < underLen2)) {
+            under = AimedPerson{};
+            under.wardId = actor.id;
+            underLen2 = -2 - len2;
+        }
+    }
+    if (!out.any() && under.any()) {
+        out = under;
+        bestLen2 = underLen2;
+    }
+    if (out.any()) {
+        // IEEE sqrt is exact-rounded: the same answer on every machine.
+        out.distQ8 = static_cast<std::int32_t>(std::sqrt(static_cast<double>(bestLen2)));
+    }
+    return out;
+}
+
+std::string Session::tooFarToHail() const {
+    if (aimedPerson(kTalkAimReachQ8).any()) {
+        return {};
+    }
+    const AimedPerson far = aimedPerson(kTalkHailReachQ8);
+    if (far.houseId >= 0) {
+        const sim::Actor* who = tavern_->actorById(far.houseId);
+        return who == nullptr ? std::string() : who->name();
+    }
+    if (far.wardId >= 0) {
+        const sim::WardIdentity& who = people_->identity(far.wardId);
+        return who.name.empty() ? std::string("SOMEBODY") : who.name;
+    }
+    return {};
 }
 
 bool Session::leadNamedInReach() const {
@@ -817,7 +947,7 @@ Session::InteractTarget Session::resolveInteract() const {
             // OPEN THE EMBER" stood by the reticle the whole fight while an
             // early press cost half your blood ("TOO SOON, APPRENTICE");
             // before he's open the row says what to do instead, keyless.
-            if (dungeon_.emberWouldCatch()) {
+            if (emberSafeToOpen()) {
                 out.verb = "OPEN THE EMBER";
                 out.note = "NOW -- HE'S OPEN";
             } else {
@@ -1075,13 +1205,19 @@ Session::InteractTarget Session::resolveInteract() const {
     // the body the key would actually speak to -- a prompt that named the
     // wrong one of two people in a doorway would be worse than the bare verb
     // it replaced.
-    if (const sim::Actor* inHouse = tavern_->nearestTo(body_->x(), body_->y(), reach);
-        inHouse != nullptr) {
+    if (const sim::Actor* swinging = tavern_->nearestTo(body_->x(), body_->y(), sim::kReachQ8);
+        !sneaking && swinging != nullptr && fightingPlayer(*tavern_, swinging->id())) {
         // A man in a fight with you offers no verb at all (fightingPlayer):
         // TALK over a fist coming at you is a prompt the key would refuse.
-        if (!sneaking && fightingPlayer(*tavern_, inHouse->id())) {
-            return out;
-        }
+        return out;
+    }
+    // PLAY2: upright, THE PERSON THE EYE IS ON (aimedPerson) -- the one cone
+    // interact() opens the talk through. Crouched, the lift's own nearest.
+    const AimedPerson aimed = sneaking ? AimedPerson{} : aimedPerson(kTalkAimReachQ8);
+    const sim::Actor* inHouse = sneaking ? tavern_->nearestTo(body_->x(), body_->y(), reach)
+                                         : (aimed.houseId >= 0 ? tavern_->actorById(aimed.houseId)
+                                                               : nullptr);
+    if (inHouse != nullptr) {
         // Pickpocketing a WARD actor is not implemented (lift() only ever
         // reached the Tavern's own roster) -- matched here rather than
         // previewing a verb the button cannot actually perform.
@@ -1093,7 +1229,10 @@ Session::InteractTarget Session::resolveInteract() const {
         // distance, so a woman a step off to the side was named over the
         // bottles the eye was on. Off the cone the reticle says nothing.
         out.speaker = inHouse->id();
-        out.offAxis = offAimCone(body_->x(), body_->y(), body_->yaw(), inHouse->x(), inHouse->y());
+        // Upright the cone already decided he's the one under the eye; the
+        // lift's nearest keeps the reticle's own cone.
+        out.offAxis = sneaking && offAimCone(body_->x(), body_->y(), body_->yaw(), inHouse->x(),
+                                             inHouse->y());
         return out;
     }
     // 2b. A THING ON THE GROUND (KIT BUILD), mirrored where interact()
@@ -1106,10 +1245,10 @@ Session::InteractTarget Session::resolveInteract() const {
     // the same read comes after the box (TAKE QUIETLY), where interact()
     // takes it.
     if (!sneaking) {
-        if (InteractTarget thing; groundTargetFor(thing)) {
-            return thing;
-        }
-        if (const sim::WardActor* outside = wardAddressee(); outside != nullptr) {
+        if (const sim::WardActor* outside =
+                aimed.wardId >= 0 ? &people_->actors()[static_cast<std::size_t>(aimed.wardId)]
+                                  : nullptr;
+            outside != nullptr) {
             out.verb = "TALK";
             // #79's own point, on the HUD at last: the ward HAS names. A body
             // the bake never named is "SOMEBODY", which is the ward map's own
@@ -1132,9 +1271,11 @@ Session::InteractTarget Session::resolveInteract() const {
             // wider than the reticle, and the nearest-anyone fallback is
             // never on the reticle at all.
             out.speaker = sim::kWardSpeakerIdBase + outside->id;
-            out.offAxis = offAimCone(body_->x(), body_->y(), body_->yaw(), outside->x * 256 + 128,
-                                     outside->y * 256 + 128);
+            out.offAxis = false;  // PLAY2: the cone picked him; he's under the eye
             return out;
+        }
+        if (InteractTarget thing; groundTargetFor(thing)) {
+            return thing;
         }
     }
 
@@ -1272,6 +1413,17 @@ Session::InteractTarget Session::resolveInteract() const {
         out.note.clear();
         out.kind = AimKind::Nothing;
         return out;
+    }
+    // 5b. PLAY2: SOMEBODY IN THE CONE, OUT OF EARSHOT -- interact()'s 4b.
+    // The prompt names her and says why the word won't carry.
+    if (!sneaking && out.subject.empty()) {
+        if (std::string far = tooFarToHail(); !far.empty()) {
+            out.verb = "TALK";
+            out.subject = std::move(far);
+            out.note = "TOO FAR";
+            out.kind = AimKind::Person;
+            return out;
+        }
     }
     if (out.subject.empty()) {
         // THE DOOR YOU ARE ACTUALLY FACING. The ward map pass built the
