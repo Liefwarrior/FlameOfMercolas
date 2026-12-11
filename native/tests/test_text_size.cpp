@@ -8,6 +8,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -28,7 +30,7 @@ namespace {
 /// A controls file that says LARGE, beside the test's other scratch.
 [[nodiscard]] std::filesystem::path largeControls() {
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-test-text-size";
+        granadad::testing::scratchPath("granadad-test-text-size");
     std::filesystem::create_directories(dir);
     const std::filesystem::path file = dir / "controls.cfg";
     std::ofstream(file) << "set text_size 1\n";

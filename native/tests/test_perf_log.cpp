@@ -7,6 +7,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -103,7 +105,7 @@ TEST_CASE("perf log: the written log names its five worst frames and times the t
     CHECK(log.frames()[7].gpuFrameMs == doctest::Approx(12.5));
     CHECK(log.frames()[6].gpuFrameMs < 0.0F);
     const std::filesystem::path file =
-        std::filesystem::temp_directory_path() / "granadad-test-perf-log.csv";
+        granadad::testing::scratchPath("granadad-test-perf-log.csv");
     REQUIRE(log.write(file, "test"));
     std::ifstream in(file);
     std::string line;

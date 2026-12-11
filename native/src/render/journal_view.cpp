@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <utility>
+#include <vector>
 
 #include "granadad/render/hud.hpp"
 
@@ -55,19 +57,18 @@ void textRight(Framebuffer& t, const NotesLayout& l, int endCell, int row, std::
 /// tab ran into the lit sub-tab under it at LARGE).
 enum class Lit {
     Row,    // the whole row, a unit's lip above
-    Strip,  // the strip on the border row: the glyph box and its lip, no
-            // shadow row (a knockout has none) -- the row under stays clear
-    Under,  // a row right under the strip: half a lip, so the two lit
-            // blocks keep air between them
+    Strip,  // the strip on the border row: the glyph box and a unit of fill
+            // above and below it -- the header row under keeps its gutter
+            // (NotesLayout::headerDrop)
 };
 
 void knockout(Framebuffer& t, int x, int y, int cells, const PanelMetric& m, std::string_view s,
               const Rgb& fill, float alpha, Lit lit = Lit::Row) {
     // WAVE 2: one unit of fill above the cell (its glyphs touch the top
     // row), or every knocked-out capital lost its top stroke to the ground.
-    const int lip = lit == Lit::Under ? std::max(1, m.scale / 2) : std::max(1, m.scale);
+    const int lip = std::max(1, m.scale);
     const int w = m.widthOf(cells);
-    const int bottom = lit == Lit::Strip ? y + m.textDrop() + 6 * m.scale : y + m.cellH();
+    const int bottom = lit == Lit::Strip ? y + m.textDrop() + 7 * m.scale : y + m.cellH();
     if (m.lead > 0) {
         // A leaded row has its air on top already: the fill stays in it.
         t.fillRect(x, y, w, bottom - y, fill, alpha);
@@ -290,6 +291,10 @@ NotesLayout notesLayout(int frameWidth, int frameHeight) noexcept {
     l.cells = cells - 2;
     l.rows = rows - 2;
     l.headerRow = 0;
+    // The lit strip tab's fill ends a unit under its glyphs; the header's lit
+    // filter starts a unit over its own (a leaded row's leading is that unit).
+    // Between them, the plate gutter.
+    l.headerDrop = TextProbe::gutterFor(frameHeight) + (l.metric.lead > 0 ? 0 : l.metric.scale);
     l.bodyRow = 2;
     l.bodyRows = l.rows - 5;
     // LAYOUT PASS (P15+, the round-4 player): the page's note -- "THE COMPASS
@@ -458,7 +463,10 @@ bool readoutOnHeader(const NotesLayout& l, const NotesView& v) {
     return headerUsed(v, l.cells) + 2 + len(v.readout) <= l.cells;
 }
 
-void drawHeader(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a) {
+void drawHeader(Framebuffer& t, const NotesLayout& page, const NotesView& v, float a) {
+    // The header's own grid, dropped its gutter under the strip.
+    NotesLayout l = page;
+    l.interior.y += page.headerDrop;
     const int row = l.headerRow;
     if (!v.filters.empty()) {
         text(t, l, 0, row, v.filterPrevKey, NotesInk::Key, a);
@@ -466,8 +474,7 @@ void drawHeader(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
         walkFilters(v, l.cells, [&](int i, int cell, int w) {
             const std::string& name = v.filters[static_cast<std::size_t>(i)];
             if (i == v.filter) {
-                knockout(t, cellX(l, cell), rowY(l, row), w, l.metric, name, panelInk().accent, a,
-                         row == 0 ? Lit::Under : Lit::Row);
+                knockout(t, cellX(l, cell), rowY(l, row), w, l.metric, name, panelInk().accent, a);
             } else {
                 text(t, l, cell + 1, row, name, NotesInk::Prose, a);
             }
@@ -611,11 +618,22 @@ void drawTable(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a
     if (table.rows.empty()) {
         // AN EMPTY LIST SAYS SO IN ITS OWN WORDS, centred in the list, never a
         // bare frame that reads as a page that failed to load.
-        const int mid = l.bodyRow + l.bodyRows / 3;
-        text(t, l, std::max(0, (cells - len(table.empty)) / 2), mid, table.empty, NotesInk::Prose,
-             a);
-        text(t, l, std::max(0, (cells - len(table.emptyHint)) / 2), mid + 2, table.emptyHint,
-             NotesInk::Dim, a);
+        // ROUND 5: wrapped to the list, centred line by line -- at LARGE the
+        // hint ran across the divider into the subject pane.
+        int row = l.bodyRow + l.bodyRows / 3;
+        const int room = std::max(1, cells - 2);
+        for (const auto& [said, ink] : {std::pair{std::string_view{table.empty}, NotesInk::Prose},
+                                        std::pair{std::string_view{table.emptyHint}, NotesInk::Dim}}) {
+            std::vector<NotesLine> lines;
+            notesWrap(lines, said, room, ink);
+            for (const NotesLine& line : lines) {
+                if (row < l.bodyRow + l.bodyRows) {
+                    text(t, l, std::max(0, (cells - len(line.text)) / 2), row, line.text, ink, a);
+                }
+                ++row;
+            }
+            ++row;
+        }
         return;
     }
     const std::array<int, kNotesMaxColumns + 1> at = columnCells(table, cells);
@@ -779,7 +797,13 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
         ++row;
         // The log keeps its picked entry in view; untouched, it shows the
         // newest, which is the end a reader came for.
-        const int room = std::max(1, last - row);
+        // ROUND 5 (the director, again): the picked entry's fill pads its
+        // words a font unit above and below like every plate, and the rows
+        // under it step down to make that room -- so the list shows a row
+        // fewer while an entry is picked, and never half of one.
+        const bool picking =
+            v.logFocus && d.logCursor >= 0 && d.logCursor < static_cast<int>(d.logRows.size());
+        const int room = std::max(1, last - row - (picking ? 1 : 0));
         const int total = static_cast<int>(d.log.size());
         int first = 0;
         if (total > room) {
@@ -801,24 +825,60 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
         if (first > 0) {
             text(t, l, left + width - 1, row, kGlyphUp, NotesInk::Key, a);
         }
+        const int pad = l.metric.scale;     // a font unit, as the plates have
+        const int glyphH = 6 * l.metric.scale;  // the glyph; its shadow is the unit under
+        // Into the picked entry: what its own leading doesn't already give
+        // above it. Below it the shadow's unit is the pad (a knockout has no
+        // shadow), so the rows after need no more room than that.
+        const int stepIn = std::max(0, pad - l.metric.textDrop());
+        const int floorY = rowY(l, last);
+        int shift = 0;
+        int fillX0 = 0;
+        int fillX1 = 0;
+        int fillY0 = -1;
+        int fillY1 = -1;
+        std::size_t fillAfter = 0;  // the probe's run count at the fill
         for (int i = first; i < total && row < last; ++i) {
             const NotesLine& entry = d.log[static_cast<std::size_t>(i)];
-            if (i >= pickedFirst && i < pickedEnd && v.logFocus) {
-                // LAYOUT PASS: first strokes. ROUND 5 (the director, c13):
-                // and air -- half a cell left of the first letter, and a lip
-                // over the entry's first line, so DAY 1 doesn't sit flush on
-                // the fill's corner.
+            const bool picked = picking && i >= pickedFirst && i < pickedEnd;
+            if (picked && i == pickedFirst) {
+                shift = stepIn;
+            }
+            const int y = textY(l, row) + shift;
+            // Whole lines only: a row whose glyphs and shadow don't fit above
+            // the pane's floor isn't drawn at all.
+            if (y + glyphH + l.metric.scale > floorY) {
+                break;
+            }
+            if (picked) {
+                // Half a cell of air left of the first letter, a unit over the
+                // entry's first line and under its last.
                 const int lip = std::max(std::max(1, l.metric.scale), l.metric.cellW() / 2);
-                const int top = i == pickedFirst ? std::max(1, l.metric.scale) : 0;
-                t.fillRect(cellX(l, left) - lip, rowY(l, row) - top,
-                           l.metric.widthOf(width - 1) + lip, l.metric.cellH() + top,
-                           panelInk().accent, a);
-                drawText(t, cellX(l, left + entry.indent), textY(l, row),
-                         entry.text, panelInk().knockout, a, l.metric.scale, 0.0F);
+                const int y0 = fillY1 >= 0 ? fillY1 : y - pad;
+                const int y1 = y + glyphH + pad;
+                fillX0 = cellX(l, left) - lip;
+                fillX1 = cellX(l, left) + l.metric.widthOf(width - 1);
+                if (fillY0 < 0) {
+                    fillY0 = y0;
+                    if (const TextProbe* probe = textProbe(); probe != nullptr) {
+                        fillAfter = probe->runs.size();
+                    }
+                }
+                fillY1 = y1;
+                t.fillRect(fillX0, y0, fillX1 - fillX0, y1 - y0, panelInk().accent, a);
+                drawText(t, cellX(l, left + entry.indent), y, entry.text, panelInk().knockout, a,
+                         l.metric.scale, 0.0F);
             } else {
-                text(t, l, left + entry.indent, row, entry.text, entry.ink, a);
+                drawText(t, cellX(l, left + entry.indent), y, entry.text, notesInk(entry.ink), a,
+                         l.metric.scale);
             }
             ++row;
+        }
+        if (fillY0 >= 0) {
+            probeHighlight(fillX0, fillY0, fillX1, fillY1, "log entry");
+            if (TextProbe* probe = textProbe(); probe != nullptr && !probe->highlights.empty()) {
+                probe->highlights.back().after = fillAfter;
+            }
         }
         if (first + room < total) {
             text(t, l, left + width - 1, last - 1, kGlyphDown, NotesInk::Key, a);
@@ -902,7 +962,9 @@ NotesHit notesHitAt(const NotesView& view, int px, int py) noexcept {
     }
     const int cell = (px - l.interior.x) / l.metric.cellW();
     const int row = (py - l.interior.y) / l.metric.cellH();
-    if (row == l.headerRow && !view.filters.empty()) {
+    const int headerAt = (py - l.interior.y - l.headerDrop) / l.metric.cellH();
+    if ((row == l.headerRow || headerAt == l.headerRow) && py >= l.interior.y &&
+        !view.filters.empty()) {
         walkFilters(view, l.cells, [&](int i, int at, int w) {
             if (cell >= at && cell < at + w) {
                 hit.kind = NotesHit::Kind::Filter;

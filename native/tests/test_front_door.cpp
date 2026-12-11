@@ -7,6 +7,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -38,7 +40,7 @@ namespace {
 }
 
 [[nodiscard]] std::filesystem::path scratch(const char* name) {
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+    const std::filesystem::path dir = granadad::testing::scratchPath(name);
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     return dir;

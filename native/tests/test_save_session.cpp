@@ -14,6 +14,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -66,7 +68,7 @@ void walk(render::Session& session, int from, int steps) {
 
 /// A fresh folder under the temp dir, emptied.
 [[nodiscard]] std::filesystem::path scratch(const char* name) {
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+    const std::filesystem::path dir = granadad::testing::scratchPath(name);
     std::filesystem::remove_all(dir);
     return dir;
 }
