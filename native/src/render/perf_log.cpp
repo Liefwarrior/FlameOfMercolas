@@ -5,8 +5,14 @@
 #include <functional>
 
 #if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+// libstdc++ on mingw defines NOMINMAX itself (os_defines.h); a bare second define is a
+// redefinition there, and -Werror makes that the build.
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <intrin.h>
 #include <windows.h>
 #else
