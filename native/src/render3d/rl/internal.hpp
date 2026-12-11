@@ -220,6 +220,9 @@ struct RigModel {
         bool gpu = false;
     };
     std::map<std::uint32_t, DressSkin> dressSkins;
+    /// CLIMAX (V5): per dress key, the attachment bones its draw collapses
+    /// (the rig's own hair under another cut, a beard shaved), bit per bone.
+    std::map<std::uint32_t, std::uint64_t> hideMasks;
 };
 
 /// WAVE 3: the clip a pose id names -- the export's clips by index, and the
@@ -698,6 +701,14 @@ struct Backend::Impl {
                          const Matrix* bones, bool onGpu, SceneStats& stats);
     /// The layer's mesh on this rig for the skin shaders (made once).
     RigModel::DressSkin& dressSkinOf(RigModel& rig, DressLayer layer, const Rgba8& cloth, std::uint32_t key);
+    /// CLIMAX (V5): uploads `built` as the rig's dress skin under `key`.
+    RigModel::DressSkin& dressSkinFrom(RigModel& rig, std::uint32_t key, const DressLayerMesh& built);
+    /// CLIMAX (V5): the bones `dressKey` hides on the rig (hideMasks).
+    std::uint64_t dressHideMask(RigModel& rig, std::string_view rigFile, std::uint32_t dressKey);
+    /// CLIMAX (V5): the head's pieces -- the hat and another rig's hair or
+    /// beard -- on the GPU skin path, skinned by the bones just sent.
+    void drawDressHead(RigModel& rig, std::string_view rigFile, const ActorDress& dress, const Matrix& full,
+                       const Rgba8& tint, SceneStats& stats);
     void releaseDress();
     // --- end R3-BODIES ---
 
@@ -856,7 +867,7 @@ struct Backend::Impl {
     const RigModel::GpuPose* skinSceneHolds = nullptr;
     const RigModel::GpuPose* skinDepthHolds = nullptr;
     [[nodiscard]] bool gpuSkinReady(RigModel& rig);
-    [[nodiscard]] const RigModel::GpuPose& gpuPoseOf(RigModel& rig, int clip, int frame);
+    [[nodiscard]] const RigModel::GpuPose& gpuPoseOf(RigModel& rig, int clip, int frame, std::uint64_t hide = 0);
     /// Draws the body and returns true, or returns false (having changed
     /// nothing) for a body in the bind pose, which the old path draws.
     bool drawActorGpu(const ActorInstance& actor, RigModel& rig, SceneStats& stats);

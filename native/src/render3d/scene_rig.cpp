@@ -518,9 +518,12 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     if (sheet == 1 || sheet == 2) {
         scene.actors = figure_sheet(session, sheet);
     // --- R3-BODIES: --sheet=cast (4) and cast-far (5) ---
-    } else if (sheet == 4 || sheet == 5) {
+    } else if (sheet >= 4 && sheet <= 8) {
+        // CLIMAX (V5): 6 is --sheet=cast-gull, the Gull's people; 7 and 8
+        // its two halves, a rank each.
         scene.actors = castLineup(session.camera(), render::bandSurface(session.body().band()),
-                                  sheet == 4 ? 4.0F : 10.0F);
+                                  sheet == 5 ? 10.0F : 4.0F, sheet >= 6 ? sheet - 5 : 0, &session.tiles(),
+                                  session.body().band());
     // --- end R3-BODIES ---
     } else if (sheet == 3) {
         // PHASE 9, --sheet=gear: the player's own figure, dressed in what

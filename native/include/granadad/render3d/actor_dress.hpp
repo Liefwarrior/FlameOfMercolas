@@ -59,13 +59,25 @@ struct ActorDress {
     std::uint8_t girth = 0;
     /// DressLayer bits.
     std::uint8_t layers = 0;
+    // --- CLIMAX (V5): THE HEAD. The licensed rigs share two heads of hair
+    // between five men; these say what each one's own head is. ---
+    /// DressHair: 0 the rig's own hair, else shorn, or another rig's cut
+    /// put on this skull (the rig's own hidden).
+    std::uint8_t cut = 0;
+    /// DressBeard: 0 the rig's own (whatever it has), else none, or a
+    /// beard or chops off another rig.
+    std::uint8_t beard = 0;
+    /// DressHat: 0 bareheaded, else a hat built here.
+    std::uint8_t hat = 0;
 
     [[nodiscard]] constexpr std::uint32_t key() const noexcept {
         return static_cast<std::uint32_t>(coat & 15U) | static_cast<std::uint32_t>(under & 7U) << 4U |
                static_cast<std::uint32_t>(hair & 7U) << 7U | static_cast<std::uint32_t>(skin & 7U) << 10U |
                static_cast<std::uint32_t>(legs & 3U) << 13U | static_cast<std::uint32_t>(girth & 7U) << 15U |
                static_cast<std::uint32_t>(layers & kDressLayerBits) << 18U |
-               static_cast<std::uint32_t>((coat >> 4U) & 1U) << 21U;
+               static_cast<std::uint32_t>((coat >> 4U) & 1U) << 21U |
+               static_cast<std::uint32_t>(cut & 7U) << 22U | static_cast<std::uint32_t>(beard & 3U) << 25U |
+               static_cast<std::uint32_t>(hat & 7U) << 27U | static_cast<std::uint32_t>((hair >> 3U) & 1U) << 30U;
     }
     [[nodiscard]] static constexpr ActorDress fromKey(std::uint32_t k) noexcept {
         ActorDress d;
@@ -73,11 +85,14 @@ struct ActorDress {
         // key packed before it reads back the same.
         d.coat = static_cast<std::uint8_t>((k & 15U) | ((k >> 21U) & 1U) << 4U);
         d.under = static_cast<std::uint8_t>((k >> 4U) & 7U);
-        d.hair = static_cast<std::uint8_t>((k >> 7U) & 7U);
+        d.hair = static_cast<std::uint8_t>(((k >> 7U) & 7U) | ((k >> 30U) & 1U) << 3U);
         d.skin = static_cast<std::uint8_t>((k >> 10U) & 7U);
         d.legs = static_cast<std::uint8_t>((k >> 13U) & 3U);
         d.girth = static_cast<std::uint8_t>((k >> 15U) & 7U);
         d.layers = static_cast<std::uint8_t>((k >> 18U) & kDressLayerBits);
+        d.cut = static_cast<std::uint8_t>((k >> 22U) & 7U);
+        d.beard = static_cast<std::uint8_t>((k >> 25U) & 3U);
+        d.hat = static_cast<std::uint8_t>((k >> 27U) & 7U);
         return d;
     }
     [[nodiscard]] constexpr bool has(DressLayer layer) const noexcept {
@@ -90,7 +105,7 @@ struct ActorDress {
 /// dun, indigo, rust, sage, tar-black, a clerk's grey, tar, sea-grey.
 inline constexpr std::size_t kDressCoatCount = 17;
 inline constexpr std::size_t kDressUnderCount = 8;
-inline constexpr std::size_t kDressHairCount = 8;
+inline constexpr std::size_t kDressHairCount = 12;
 inline constexpr std::size_t kDressSkinCount = 8;
 inline constexpr std::size_t kDressLegCount = 4;
 /// Named coats the story's people wear (indices into the coat table).
@@ -102,6 +117,51 @@ inline constexpr std::uint8_t kCoatWoad = 2;
 inline constexpr std::uint8_t kCoatSlate = 6;
 /// Gabri's white garb (novel L2340, gabri.json). Never in a crowd pool.
 inline constexpr std::uint8_t kCoatFlameWhite = 16;
+/// Named hair (8 and up spill into the key's bit 30). Gabri's is the
+/// novel's own (L2407): "red as flame ... a lighter orange at the base and
+/// darkened the longer it went out".
+inline constexpr std::uint8_t kHairBlack = 1;
+inline constexpr std::uint8_t kHairAuburn = 4;
+inline constexpr std::uint8_t kHairGrey = 6;
+inline constexpr std::uint8_t kHairFlame = 8;
+inline constexpr std::uint8_t kHairChestnut = 9;
+inline constexpr std::uint8_t kHairAsh = 10;
+inline constexpr std::uint8_t kHairSalt = 11;
+
+/// CLIMAX (V5): a head's hair (ActorDress::cut).
+enum class DressHair : std::uint8_t {
+    Own = 0,
+    /// Cropped to the skull: the rig's own hair hidden, nothing put on.
+    Shorn = 1,
+    /// The prisoner's long hair to the shoulders (wastrel.glb's Hair_07).
+    Long = 2,
+    /// The peasant's curls (townsman.glb's Hair_08).
+    Curls = 3,
+};
+/// CLIMAX (V5): a face's beard (ActorDress::beard).
+enum class DressBeard : std::uint8_t {
+    Own = 0,
+    /// Clean-shaven: the rig's own beard and chops hidden.
+    None = 1,
+    /// The prisoner's full beard (wastrel.glb's Beard_01).
+    Full = 2,
+    /// The peasant's side-whiskers (townsman.glb's Chops_01).
+    Chops = 3,
+};
+/// CLIMAX (V5): what's on a head (ActorDress::hat).
+enum class DressHat : std::uint8_t {
+    None = 0,
+    /// A felt hat with a soft brim, worn low.
+    Felt = 1,
+    /// A cloth hood up over the head and down to the shoulders.
+    Hood = 2,
+    /// A clerk's round cap, flat-topped, close to the skull.
+    ClerkCap = 3,
+    /// A tied headscarf, the knot at the nape.
+    Scarf = 4,
+};
+inline constexpr std::uint8_t kDressHatCount = 5;
+
 /// Named girths.
 inline constexpr std::uint8_t kGirthSlight = 1;
 inline constexpr std::uint8_t kGirthBroad = 4;
@@ -147,6 +207,56 @@ struct DressLayerMesh {
     std::vector<std::uint16_t> indices;
     [[nodiscard]] std::size_t vertexCount() const noexcept { return positions.size() / 3; }
 };
+/// CLIMAX (V5): ANOTHER RIG'S HAIR ON THIS SKULL. The licensed people are
+/// one skeleton (the Generic and FantasyHero exports share the head's bind
+/// to the millimetre), and each rig's hair, beard and chops are rigid
+/// attachments: their vertices hang wholly off one `SM_Gen_Chr_Attach_*`
+/// bone. So a cut lifts straight off the rig that has it (`rigFile`, every
+/// vertex on `bone`) and hangs off this one's Head; and the rig's own
+/// attachment is hidden by collapsing its bone for that body's draw.
+struct DressTransplant {
+    std::string_view rigFile;
+    /// The attachment bone's name prefix ("SM_Gen_Chr_Attach_Hair_07").
+    std::string_view bone;
+};
+/// What `dress` puts on a head of `rigFile`: at most two transplants (a cut
+/// and a beard), none when the rig's own already is that cut.
+[[nodiscard]] std::vector<DressTransplant> dressTransplants(std::string_view rigFile, const ActorDress& dress);
+/// The attachment-bone name prefixes `dress` hides on `rigFile` (the rig's
+/// own hair under another cut or shorn; its beard and chops when shaven or
+/// bearded otherwise).
+[[nodiscard]] std::vector<std::string_view> dressHiddenAttachments(std::string_view rigFile,
+                                                                   const ActorDress& dress);
+/// The colour a transplanted cut or beard is drawn in at height `y` (bind
+/// metres): the dress's hair, else the Generic rigs' own brown. Gabri's
+/// flame runs light at the root and dark to the ends.
+[[nodiscard]] Rgba8 dressHairShade(const ActorDress& dress, float y, bool beard) noexcept;
+/// A hat's mesh on the Head bone, in `cloth` (zero alpha: its own felt).
+[[nodiscard]] DressLayerMesh buildDressHat(DressHat hat, Rgba8 cloth);
+/// True when the dress draws anything over the rig (a layer, a hat, a cut
+/// or a beard).
+[[nodiscard]] constexpr bool dressHasPieces(const ActorDress& dress) noexcept {
+    return dress.layers != 0U || dress.hat != 0U || dress.cut > 1U || dress.beard > 1U;
+}
+
+/// CLIMAX (V5): Gabri's garb -- the Flame's white to the shin over black
+/// leather (gabri.json), broad, and the head nobody else in the ward has:
+/// hair red as flame to his shoulders, lighter at the root and darkening
+/// out to the ends, clean-shaven (Lord of Trojia, L2407).
+[[nodiscard]] constexpr ActorDress gabriGarb() noexcept {
+    ActorDress garb;
+    garb.coat = kCoatFlameWhite;
+    garb.under = 6;  // brown-black leather sleeves (the nearest under dye)
+    garb.hair = kHairFlame;
+    garb.skin = 2;  // fair
+    garb.legs = 2;  // near black
+    garb.girth = kGirthBroad;
+    garb.layers = static_cast<std::uint8_t>(DressLayer::LongCoat);
+    garb.cut = static_cast<std::uint8_t>(DressHair::Long);
+    garb.beard = static_cast<std::uint8_t>(DressBeard::None);
+    return garb;
+}
+
 /// The bones a layer is skinned to, by the rigs' own names.
 inline constexpr std::string_view kDressBoneNames[] = {"Hips",       "Spine_02",   "Spine_03",   "Head",
                                                        "UpperLeg_L", "UpperLeg_R", "LowerLeg_L", "LowerLeg_R"};

@@ -197,8 +197,16 @@ RigModel::DressSkin& Backend::Impl::dressSkinOf(RigModel& rig, DressLayer layer,
     if (found != rig.dressSkins.end()) {
         return found->second;
     }
+    return dressSkinFrom(rig, key, buildDressLayer(layer, cloth));
+}
+
+RigModel::DressSkin& Backend::Impl::dressSkinFrom(RigModel& rig, std::uint32_t key, const DressLayerMesh& built) {
+    if (rig.dressBones.empty()) {
+        for (const std::string_view name : kDressBoneNames) {
+            rig.dressBones.push_back(boneNamed(rig.model, name));
+        }
+    }
     RigModel::DressSkin& skin = rig.dressSkins[key];
-    const DressLayerMesh built = buildDressLayer(layer, cloth);
     const std::size_t count = built.vertexCount();
     if (count == 0 || built.indices.empty()) {
         return skin;
@@ -262,7 +270,7 @@ RigModel::DressSkin& Backend::Impl::dressSkinOf(RigModel& rig, DressLayer layer,
 void Backend::Impl::drawDressLayers(RigModel& rig, const ActorDress& dress, const Matrix& full, const Rgba8& tint,
                                     const Matrix* bones, bool onGpu, SceneStats& stats) {
     if (dress.layers == 0U || bones == nullptr) {
-        return;
+        return;  // CLIMAX (V5): the head's pieces draw in drawDressHead
     }
     if (rig.dressBones.empty()) {
         for (const std::string_view name : kDressBoneNames) {
@@ -406,6 +414,183 @@ void Backend::Impl::drawDressLayers(RigModel& rig, const ActorDress& dress, cons
         DrawMesh(gpu.mesh, material, full);
         ++stats.instancesDrawn;
         stats.trianglesDrawn += static_cast<std::size_t>(gpu.mesh.triangleCount);
+    }
+}
+
+// --- CLIMAX (V5): THE HEAD ---------------------------------------------------
+
+namespace {
+
+/// The first bone whose name starts with `prefix`, -1 none.
+[[nodiscard]] int boneStarting(const Model& model, std::string_view prefix) {
+    for (int b = 0; b < model.skeleton.boneCount; ++b) {
+        const std::string_view have(model.skeleton.bones[b].name);
+        if (have.size() >= prefix.size() && have.substr(0, prefix.size()) == prefix) {
+            return b;
+        }
+    }
+    return -1;
+}
+
+/// Every triangle of `source` whose three corners hang (by their heaviest
+/// weight) off `bone`, as a dress mesh on the Head slot, coloured by
+/// `shade` at each vertex's height. Positions are the source's bind pose:
+/// the licensed people share the head's bind, so they sit on any skull.
+[[nodiscard]] DressLayerMesh liftAttachment(const Model& source, int bone, const ActorDress& dress, bool beard) {
+    DressLayerMesh out;
+    for (int m = 0; m < source.meshCount; ++m) {
+        const Mesh& mesh = source.meshes[m];
+        if (mesh.vertices == nullptr || mesh.boneIndices == nullptr || mesh.boneWeights == nullptr) {
+            continue;
+        }
+        const auto n = static_cast<std::size_t>(mesh.vertexCount);
+        std::vector<int> remap(n, -1);
+        for (std::size_t v = 0; v < n; ++v) {
+            float best = 0.0F;
+            int heaviest = -1;
+            for (std::size_t k = 0; k < 4; ++k) {
+                if (mesh.boneWeights[v * 4 + k] > best) {
+                    best = mesh.boneWeights[v * 4 + k];
+                    heaviest = mesh.boneIndices[v * 4 + k];
+                }
+            }
+            if (heaviest != bone || out.vertexCount() >= 65535U) {
+                continue;
+            }
+            remap[v] = static_cast<int>(out.vertexCount());
+            const float y = mesh.vertices[v * 3 + 1];
+            out.positions.insert(out.positions.end(), {mesh.vertices[v * 3], y, mesh.vertices[v * 3 + 2]});
+            if (mesh.normals != nullptr) {
+                out.normals.insert(out.normals.end(),
+                                   {mesh.normals[v * 3], mesh.normals[v * 3 + 1], mesh.normals[v * 3 + 2]});
+            } else {
+                out.normals.insert(out.normals.end(), {0.0F, 1.0F, 0.0F});
+            }
+            const Rgba8 c = dressHairShade(dress, y, beard);
+            out.colours.insert(out.colours.end(), {c.r, c.g, c.b, 255});
+            out.bones.insert(out.bones.end(), {3, 3, 3, 3});  // kDressBoneNames[3] == "Head"
+            out.weights.insert(out.weights.end(), {1.0F, 0.0F, 0.0F, 0.0F});
+        }
+        const auto corner = [&](std::size_t i) -> int {
+            const std::size_t v = mesh.indices != nullptr ? static_cast<std::size_t>(mesh.indices[i]) : i;
+            return v < n ? remap[v] : -1;
+        };
+        const std::size_t corners = static_cast<std::size_t>(mesh.triangleCount) * 3;
+        for (std::size_t i = 0; i + 2 < corners; i += 3) {
+            const int a = corner(i);
+            const int b = corner(i + 1);
+            const int c = corner(i + 2);
+            if (a < 0 || b < 0 || c < 0) {
+                continue;
+            }
+            out.indices.insert(out.indices.end(), {static_cast<std::uint16_t>(a), static_cast<std::uint16_t>(b),
+                                                   static_cast<std::uint16_t>(c)});
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+std::uint64_t Backend::Impl::dressHideMask(RigModel& rig, std::string_view rigFile, std::uint32_t dressKey) {
+    auto found = rig.hideMasks.find(dressKey);
+    if (found != rig.hideMasks.end()) {
+        return found->second;
+    }
+    std::uint64_t mask = 0;
+    for (const std::string_view prefix : dressHiddenAttachments(rigFile, ActorDress::fromKey(dressKey))) {
+        const int bone = boneStarting(rig.model, prefix);
+        if (bone >= 0 && bone < 64) {
+            mask |= std::uint64_t{1} << static_cast<unsigned>(bone);
+        }
+    }
+    rig.hideMasks.emplace(dressKey, mask);
+    return mask;
+}
+
+void Backend::Impl::drawDressHead(RigModel& rig, std::string_view rigFile, const ActorDress& dress,
+                                  const Matrix& full, const Rgba8& tint, SceneStats& stats) {
+    if (dress.hat == 0U && dress.cut <= 1U && dress.beard <= 1U) {
+        return;
+    }
+    const auto drawSkin = [&](RigModel::DressSkin& skin) {
+        if (!skin.ready || !skin.gpu) {
+            return;
+        }
+        Material wearing = material;
+        wearing.shader = depthOverride != nullptr ? skinDepth : skinScene;
+        wearing.maps[MATERIAL_MAP_DIFFUSE].color = colourOf(tint);
+        wearing.maps[MATERIAL_MAP_DIFFUSE].texture = defaultTexture;
+        if (depthOverride == nullptr && skinSceneAtlasCell >= 0) {
+            const float cell[2] = {0.0F, 0.0F};
+            SetShaderValue(skinScene, skinSceneAtlasCell, cell, SHADER_UNIFORM_VEC2);
+        }
+        drawMeshLean(skin.mesh, wearing, full);
+        if (depthOverride == nullptr) {
+            ++stats.instancesDrawn;
+            stats.trianglesDrawn += static_cast<std::size_t>(skin.mesh.triangleCount);
+        }
+    };
+    // The hat, in the coat's cloth taken down for felt and wool (the cap
+    // stays black, the scarf takes the under's colour).
+    if (dress.hat != 0U && dress.hat < kDressHatCount) {
+        Rgba8 cloth{0, 0, 0, 0};
+        const auto hat = static_cast<DressHat>(dress.hat);
+        if (hat == DressHat::Hood && dress.coat != 0U) {
+            const Rgba8 c = dressCoatColour(dress.coat);
+            cloth = Rgba8{static_cast<std::uint8_t>(c.r * 4U / 5U), static_cast<std::uint8_t>(c.g * 4U / 5U),
+                          static_cast<std::uint8_t>(c.b * 4U / 5U), 255};
+        } else if (hat == DressHat::Scarf && dress.coat != 0U) {
+            cloth = dressCoatColour(dress.coat);  // her dress's dye, a shade down (buildDressHat)
+        } else if (hat == DressHat::Felt && dress.legs != 0U) {
+            cloth = dressLegColour(dress.legs);
+        }
+        const std::uint32_t key = (0x10U + dress.hat) << 24U | static_cast<std::uint32_t>(cloth.r) << 16U |
+                                  static_cast<std::uint32_t>(cloth.g) << 8U | cloth.b;
+        auto found = rig.dressSkins.find(key);
+        RigModel::DressSkin& skin =
+            found != rig.dressSkins.end() ? found->second : dressSkinFrom(rig, key, buildDressHat(hat, cloth));
+        drawSkin(skin);
+    }
+    // Another rig's hair or beard, hung off this skull.
+    const std::vector<DressTransplant> lifts = dressTransplants(rigFile, dress);
+    for (std::size_t i = 0; i < lifts.size(); ++i) {
+        const DressTransplant& lift = lifts[i];
+        const bool beard = lift.bone.find("Beard") != std::string_view::npos ||
+                           lift.bone.find("Chops") != std::string_view::npos;
+        std::uint32_t kind = 0;
+        if (lift.bone.find("Hair_08") != std::string_view::npos) {
+            kind = 1;
+        } else if (lift.bone.find("Beard") != std::string_view::npos) {
+            kind = 2;
+        } else if (lift.bone.find("Chops") != std::string_view::npos) {
+            kind = 3;
+        }
+        const std::uint32_t key = (0x20U + kind) << 24U | dress.hair;
+        auto found = rig.dressSkins.find(key);
+        if (found == rig.dressSkins.end()) {
+            const RigModel* source = nullptr;
+            const auto from = rigs.find(std::string(lift.rigFile));
+            // The source rig as the street loaded it (the crowd wears both
+            // the cuts' rigs, so they're in before any body draws).
+            if (from != rigs.end() && from->second != nullptr && from->second->loaded) {
+                source = from->second.get();
+            }
+            DressLayerMesh built;
+            if (source != nullptr && source->loaded) {
+                const int bone = boneStarting(source->model, lift.bone);
+                if (bone >= 0) {
+                    built = liftAttachment(source->model, bone, dress, beard);
+                }
+            }
+            found = rig.dressSkins.find(key);
+            if (found == rig.dressSkins.end()) {
+                RigModel::DressSkin& made = dressSkinFrom(rig, key, built);
+                drawSkin(made);
+                continue;
+            }
+        }
+        drawSkin(found->second);
     }
 }
 

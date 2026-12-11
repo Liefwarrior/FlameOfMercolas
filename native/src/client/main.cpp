@@ -1496,6 +1496,9 @@ void print_usage() {
                             // R3-BODIES: the story's men in a row, near and at 10 m.
                             : std::strcmp(value, "cast") == 0     ? 4
                             : std::strcmp(value, "cast-far") == 0 ? 5
+                            : std::strcmp(value, "cast-gull") == 0 ? 6  // CLIMAX (V5)
+                            : std::strcmp(value, "cast-gull-house") == 0 ? 7
+                            : std::strcmp(value, "cast-gull-room") == 0  ? 8
                                                                   : 0;
             // PHASE 9: looking at your own figure is not aiming at anybody;
             // the crosshair offers no verb under --sheet=gear, and the

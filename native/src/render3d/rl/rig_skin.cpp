@@ -48,8 +48,11 @@ namespace {
 
 /// PHASE 15+ (LANE P): one pose of a rig for the skin shaders, worked out
 /// once and kept: the same bone matrices poseRigModel skins the vertices with.
-const RigModel::GpuPose& Backend::Impl::gpuPoseOf(RigModel& rig, int clip, int frame) {
-    const std::uint64_t key = figurePoseKey(static_cast<std::uint32_t>(clip), static_cast<std::uint32_t>(frame));
+const RigModel::GpuPose& Backend::Impl::gpuPoseOf(RigModel& rig, int clip, int frame, std::uint64_t hide) {
+    // CLIMAX (V5): a pose with bones hidden is its own pose (mixed into the
+    // key; the plain pose's key is unchanged).
+    const std::uint64_t key = figurePoseKey(static_cast<std::uint32_t>(clip), static_cast<std::uint32_t>(frame)) ^
+                              (hide * 0x9E3779B97F4A7C15ULL);
     auto found = rig.gpuPoses.find(key);
     if (found != rig.gpuPoses.end()) {
         return found->second;
@@ -71,7 +74,13 @@ const RigModel::GpuPose& Backend::Impl::gpuPoseOf(RigModel& rig, int clip, int f
     for (int bone = 0; bone < count; ++bone) {
         Transform pose{};
         made.bones[static_cast<std::size_t>(bone)] = boneMatrixOf(model, anim, currentFrame, nextFrame, bone, pose);
-
+        // CLIMAX (V5): a hidden attachment folds to nothing -- every vertex
+        // on it hangs wholly off it, so its triangles all go to one point.
+        if (bone < 64 && ((hide >> static_cast<unsigned>(bone)) & 1U) != 0U) {
+            Matrix zero{};
+            zero.m15 = 1.0F;
+            made.bones[static_cast<std::size_t>(bone)] = zero;
+        }
     }
     return made;
 }
