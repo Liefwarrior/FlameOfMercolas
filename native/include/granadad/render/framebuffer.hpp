@@ -67,7 +67,10 @@ public:
 
     /// Perpendicular distance from the eye, in world tiles. Infinity where
     /// nothing has been drawn.
-    [[nodiscard]] std::vector<float>& depth() noexcept { return depth_; }
+    [[nodiscard]] std::vector<float>& depth() noexcept {
+        depthClear_ = false;  // a writer, as far as a clear can tell
+        return depth_;
+    }
     [[nodiscard]] const std::vector<float>& depth() const noexcept { return depth_; }
 
     [[nodiscard]] std::size_t index(int x, int y) const noexcept {
@@ -95,6 +98,7 @@ public:
         const std::size_t i = index(x, y);
         pixels_[i] = packRgb(colour);
         depth_[i] = depthValue;
+        depthClear_ = false;
     }
 
     /// Blends `colour` over what is there, with no depth write. For the HUD and
@@ -111,6 +115,10 @@ private:
     int height_;
     std::vector<std::uint32_t> pixels_;
     std::vector<float> depth_;
+    /// LAYOUT PASS (P15+): no depth written since the last clear, so the next
+    /// clear need not write it again. The HUD overlay never writes depth, and
+    /// refilling it was half of every frame's clear.
+    bool depthClear_ = true;
 };
 
 /// PHASE 15+ (Lane F). Lays `layer` (a page painted once onto a
@@ -119,5 +127,8 @@ private:
 /// the byte's rounding. A clear layer pixel is skipped and a clear target
 /// pixel is a copy, so a held page costs a pass over memory, not a raster.
 void compositeOver(Framebuffer& target, const Framebuffer& layer) noexcept;
+/// clearTransparent() and then compositeOver, in one pass: `target`'s pixels
+/// are replaced whole, whatever they were (its depth is left alone).
+void copyLayer(Framebuffer& target, const Framebuffer& layer) noexcept;
 
 }  // namespace granadad::render

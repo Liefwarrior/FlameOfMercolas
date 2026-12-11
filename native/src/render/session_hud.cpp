@@ -362,7 +362,16 @@ void Session::syncPanelAnim() noexcept {
     // and the note ride interactCache_'s own visibility so a name cannot
     // outlive the verb it belongs to mid-fade.
     const InteractTarget aim = interactTarget();
-    const bool aimVisible = !conversing && !aim.verb.empty() && !config_.hideInteractPrompt;
+    // LAYOUT PASS (P15+, the director's V16): A PROMPT ONLY FOR A THING WITH
+    // SOMETHING TO SAY. A bare LOOK at a building's wall ("E - LOOK" over
+    // plain planks) promised a look that adds nothing -- the place's own sign
+    // already names it. The key still falls through to LOOK; only the row is
+    // not drawn. A lead under the crosshair is a Clue, and keeps its row.
+    const bool plainWall = aim.verb == "LOOK" && aim.kind == AimKind::Place;
+    const bool aimResolved = !conversing && !aim.verb.empty() && !config_.hideInteractPrompt;
+    const bool aimVisible = aimResolved && !plainWall;
+    // A drive's record (aimSubjectNow) names what the key would act on, the
+    // plain wall included -- the row is hidden, the target is not.
     if (aimVisible) {
         interactCache_ = aim.verb;
         interactSubjectCache_ = aim.subject;
@@ -372,6 +381,7 @@ void Session::syncPanelAnim() noexcept {
         interactOffAxisCache_ = aim.offAxis;
     }
     interactAnim_.setTarget(aimVisible);
+    aimRecord_ = aimResolved && plainWall ? aim.subject : interactSubjectCache_;
     sync(lockAnim_, lockCache_, lockLine());
     sync(rivalAnim_, rivalCache_, rivalLine());
     sync(stealthAnim_, stealthCache_, tavern_->playerInside() ? stealthLine() : std::string());
@@ -948,11 +958,25 @@ void Session::drawFrame(Framebuffer& target) const {
     // same scripted session captures the same frame every time.
     const float phase = static_cast<float>(body_->stepCount()) / 60.0F;
     const Camera view = camera();
+    // LAYOUT PASS (P15+): TEXT SIZE, before any page reads its metric.
+    setPanelTextStep(controls_.textSize);
     // THE WORLD IS THE RAYLIB BACKEND'S FRAME, and this target is the OVERLAY
     // it composites on top: cleared to nothing, then every pass below draws
     // over it. There is no depth under it, which is why the signage is
     // handed a line of sight instead (below).
-    target.clearTransparent();
+    //
+    // LAYOUT PASS (P15+): EXCEPT UNDER A HELD OPTIONS PAGE, which owns every
+    // pixel of the overlay: nothing is drawn under it (no signs, no flash, no
+    // other page), so the page lays itself down as the overlay in one copy
+    // rather than a clear and a composite -- two full passes over the frame.
+    const bool optionsOwnOverlay =
+        optionsOpen_ && config_.hud && !hudStandDown_ && !notesUp() && !districtMapOpen_ &&
+        districtMapAnim_.value() <= 0.0F && !(bouncerWarned() && !awaitingKey_) &&
+        punchLandedPulse_.value() <= 0.0F && punchTakenPulse_.value() <= 0.0F &&
+        blockPulse_.value() <= 0.0F;
+    if (!optionsOwnOverlay) {
+        target.clearTransparent();
+    }
 
     // World content, not interface -- drawn rather than gated behind
     // config_.hud, and BEFORE the HUD/menu/dialogue passes below so none of
@@ -1035,7 +1059,10 @@ void Session::drawFrame(Framebuffer& target) const {
     // PHASE 14: and every front page -- the title, the pause menu, the slot
     // lists and their questions. A full page is the page; the street's signs
     // don't talk through it.
-    if (!hudStandDown_ && !frontPageOpen()) {
+    // LAYOUT PASS (P15+): the options page is a full page too, and the
+    // quick ring dims them as it opens (SignageSettings::fade).
+    signage.fade = 1.0F - radial_.anim.value();
+    if (!hudStandDown_ && !frontPageOpen() && !optionsOpen_ && signage.fade > 0.0F) {
         drawSignage(target, view, signage);
     }
 
@@ -1324,6 +1351,13 @@ void Session::drawFrame(Framebuffer& target) const {
     // panel owns the screen (the partner's lines are the panel's).
     hud.voiceName = std::string_view{voice_.current().name};
     hud.voiceLine = std::string_view{voice_.current().text};
+    // LAYOUT PASS (P15+, the round-4 player): A STAGE DIRECTION HAS NO MOUTH.
+    // "(a small shape, gone before you look)" is the narrator's, so it reads
+    // as narration -- never "PATCH: (A SMALL SHAPE...)".
+    if (hud.voiceLine.size() >= 2 && hud.voiceLine.front() == '(' &&
+        hud.voiceLine.back() == ')') {
+        hud.voiceName = {};
+    }
     // A live line FADES under a panel opening over it rather than cutting
     // to nothing on E: its own toggle is already easing down (the target
     // drops with conversingNow), and the panel's own rise caps it so the
@@ -1335,6 +1369,11 @@ void Session::drawFrame(Framebuffer& target) const {
     // critics' finding). The same weight, on the same fade.
     hud.voiceFade = conversing ? std::min(voiceAnim_.value(), 1.0F - panelAnim_.value())
                                : voiceAnim_.value();
+    // LAYOUT PASS (P15+): the options page's SUBTITLES and SUBTITLE SIZE.
+    if (controls_.subtitles == 0) {
+        hud.voiceFade = 0.0F;
+    }
+    hud.voiceLarge = controls_.subtitleSize != 0;
     hud.voiceInkWeight = alertInkWeightNow();
     // AND ITS OWN STAND-DOWN: the plate's register and the quarter rails
     // while the plate is on screen and for a line capped under it, so a
@@ -1401,6 +1440,13 @@ void Session::drawFrame(Framebuffer& target) const {
         hud.casePlateFade = 0.0F;
         hud.showHealth = false;
         hud.showAlert = false;
+        // LAYOUT PASS (P15+, the round-4 player's SB2): the bottom band's
+        // world rows -- the case, the rival, the guild, the objective -- are
+        // the street's. A page owns the frame; they wait under it.
+        hud.caseFade = 0.0F;
+        hud.rivalFade = 0.0F;
+        hud.guildFade = 0.0F;
+        hud.objectiveFade = 0.0F;
         hud.voiceFade = 0.0F;
         if (warned) {
             // The bouncer's warning outranks a map read -- the same routing
@@ -1467,7 +1513,7 @@ void Session::drawFrame(Framebuffer& target) const {
                 page.revision = 0;
                 drawOptionsPage(target, page);
             } else {
-                drawOptionsPage(target, kept);
+                drawOptionsPage(target, kept, optionsOwnOverlay);
             }
             drawHud(target, hud);
             dipTravelSeam(target, travelFadeAnim_.value());
@@ -1700,6 +1746,9 @@ void Session::drawFrame(Framebuffer& target) const {
     if (containerOpen()) {
         ContainerViewState page = containerView();
         page.openAmount = panelAnim_.value();
+        // LAYOUT PASS (P15+): the crosshair's name and E - TAKE are the
+        // world's; they don't print over the page's own rows.
+        hud.interactFade = 0.0F;
         hud.coin = -1;
         hud.showCompass = false;
         hud.placePlateFade = 0.0F;
@@ -1823,6 +1872,7 @@ void Session::drawFrame(Framebuffer& target) const {
     if (furniture) {
         if (tradeOpen()) {
             drawTrade(target, tradeView());
+            hud.interactFade = 0.0F;  // LAYOUT PASS (P15+): as the chest page
         } else {
             drawDialogue(target, panel);
         }

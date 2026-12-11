@@ -196,7 +196,7 @@ void prepare(KeptOptions& kept, const OptionsPageState& state, int width, int he
         kept.page.assign(all.begin() + kept.slice.first,
                          all.begin() + kept.slice.first + kept.slice.shown);
         if (kept.slice.below > 0) {
-            kept.more = "+" + std::to_string(kept.slice.below);
+            kept.more = std::to_string(kept.slice.below) + " MORE";
         }
         const OptionsPageRow& row =
             state.rows[static_cast<std::size_t>(std::clamp(state.cursor, 0, count - 1))];
@@ -293,7 +293,7 @@ void paintPage(Framebuffer& target, const OptionsPageState& state, KeptOptions& 
         const PanelRect ruleBand{comp.body.master.x,
                                  comp.interior.y + metric.heightOf(comp.ruleRows[1]),
                                  comp.body.master.w, metric.cellH()};
-        drawCellTextRight(target, ruleBand, metric, 0, 0, kept.more, ink.dim, alpha);
+        drawRuleLabelRight(target, ruleBand, metric, 1, kept.more, ink.dim, alpha);
     }
 
     // --- the detail pane ---------------------------------------------------
@@ -349,8 +349,13 @@ void paintPage(Framebuffer& target, const OptionsPageState& state, KeptOptions& 
 
 std::uint64_t optionsPagePaintCount() noexcept { return gOptionsPagePaints; }
 
-void drawOptionsPage(Framebuffer& target, const OptionsPageState& state) {
+void drawOptionsPage(Framebuffer& target, const OptionsPageState& state, bool owns) {
+    // `owns`: the caller left the overlay UNCLEARED for this page to fill. A
+    // held page fills every pixel by its copy; every other path clears first.
     if (!state.open || state.openAmount <= 0.0F) {
+        if (owns) {
+            target.clearTransparent();
+        }
         return;
     }
     static KeptOptions kept;
@@ -359,6 +364,9 @@ void drawOptionsPage(Framebuffer& target, const OptionsPageState& state) {
         prepare(kept, state, target.width(), target.height());
     }
     if (!kept.comp.usable) {
+        if (owns) {
+            target.clearTransparent();
+        }
         return;
     }
     // THE 60 FPS RULE. A page sliding in, pulsing, or carrying a one-frame
@@ -367,6 +375,9 @@ void drawOptionsPage(Framebuffer& target, const OptionsPageState& state) {
     // that -- a copy, not a full-screen raster of frame, stipple and text.
     const bool still = state.revision != 0 && state.openAmount >= 1.0F && state.commitPulse <= 0.0F;
     if (!still) {
+        if (owns) {
+            target.clearTransparent();
+        }
         paintPage(target, state, kept);
         return;
     }
@@ -381,7 +392,15 @@ void drawOptionsPage(Framebuffer& target, const OptionsPageState& state) {
         paintPage(layer, state, kept);
         layerRevision = state.revision;
     }
-    compositeOver(target, layer);
+    // LAYOUT PASS (P15+): THE HELD PAGE THAT OWNS THE OVERLAY IS ONE COPY.
+    // Clear-then-composite was two full passes over the frame and a branch a
+    // pixel (2-3 ms at 1080p); the page laid down AS the overlay is one
+    // pass, the same bytes the clear and the composite gave.
+    if (owns) {
+        copyLayer(target, layer);
+    } else {
+        compositeOver(target, layer);
+    }
 }
 
 int optionsRowAtPixel(const OptionsPageState& state, int frameWidth, int frameHeight, int px,

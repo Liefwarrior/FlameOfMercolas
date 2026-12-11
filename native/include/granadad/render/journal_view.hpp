@@ -62,6 +62,8 @@ inline constexpr int kCaseFilterOpen = 0;
 inline constexpr int kCaseFilterClosed = 1;
 inline constexpr int kCaseFilterLetters = 2;
 [[nodiscard]] std::string_view caseFilterName(int filter) noexcept;
+/// The narrow sheet's sub-tabs, one per column (kSheetWideCells).
+[[nodiscard]] std::string_view sheetPageName(int page) noexcept;
 
 /// How many sub-tabs a tab has. 0 for SHEET and MAP (the map keeps its own).
 [[nodiscard]] int notesFilterCount(NotesTab tab) noexcept;
@@ -118,6 +120,9 @@ struct NotesColumn {
     int cells = 0;
     bool right = false;
     bool sortable = false;
+    /// LAYOUT PASS (P15+): set by notesSettleTable on a table too narrow to
+    /// show it AND its names whole; the detail pane still says it.
+    bool hidden = false;
 };
 
 inline constexpr int kNotesMaxColumns = 5;
@@ -181,6 +186,10 @@ struct NotesSheetRow {
 };
 
 inline constexpr int kSheetColumns = 3;
+/// LAYOUT PASS (P15+): a sheet narrower than this (TEXT SIZE LARGE, the small
+/// windows) cannot set its three columns side by side with their words
+/// whole, so they become three sub-tabs, one column a page, the full width.
+inline constexpr int kSheetWideCells = 64;
 
 /// Everything one open page is drawn from. Built by the session for one
 /// window size and kept until something it reads changes.
@@ -208,6 +217,9 @@ struct NotesView {
 
     /// SHEET: three columns of rows.
     std::array<std::vector<NotesSheetRow>, kSheetColumns> sheet{};
+    /// SHEET, narrow: the one column this page shows across the full width;
+    /// -1 sets all three side by side.
+    int sheetPage = -1;
     /// PACK, GRIMOIRE, CASEBOOK: a list on the left, its subject on the right.
     NotesTable table;
     NotesDetail detail;
@@ -252,10 +264,25 @@ struct NotesLayout {
 };
 
 [[nodiscard]] NotesLayout notesLayout(int frameWidth, int frameHeight) noexcept;
+/// Whether the sheet at this layout goes a column a page (kSheetWideCells).
+[[nodiscard]] bool notesSheetPaged(const NotesLayout& layout) noexcept;
+/// The rectangle a paged sheet's one column fills: the three panes' span.
+[[nodiscard]] PanelRect notesSheetPageRect(const NotesLayout& layout) noexcept;
 
 /// The cells a table's free column gets once the fixed ones are paid for.
 [[nodiscard]] int notesFreeColumnCells(const std::vector<NotesColumn>& columns,
                                        int masterCells) noexcept;
+
+/// LAYOUT PASS (P15+): what a builder passes notesFit for the free column, so
+/// the name stays whole until notesSettleTable has looked at the table.
+inline constexpr int kNotesUncut = 1000;
+
+/// A NARROW TABLE KEEPS ITS NAMES WHOLE (TEXT SIZE LARGE, the smallest
+/// windows). While the free column is narrower than the longest name in it,
+/// the right-most column still showing is hidden -- a number the detail pane
+/// repeats beats a name cut to its stem. Then the names are fitted, which
+/// cuts nothing unless every other column has already gone.
+void notesSettleTable(NotesTable& table, int masterCells);
 /// The detail pane's width in cells (what prose is wrapped to).
 [[nodiscard]] int notesDetailCells(const NotesLayout& layout) noexcept;
 /// How many table rows show under the column heads.

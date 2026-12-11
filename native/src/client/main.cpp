@@ -57,6 +57,7 @@
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/map_view.hpp"
 #include "granadad/render/menu_view.hpp"
+#include "granadad/render/panel.hpp"  // LAYOUT PASS (P15+): TEXT SIZE
 #include "granadad/render/perf_log.hpp"  // PHASE 15+ (LANE P)
 #include "granadad/render/playthrough.hpp"
 #include "granadad/render/session.hpp"
@@ -4829,9 +4830,18 @@ int run_creation_capture(const Options& options) {
     const int width = std::max(64, options.smoke.session.width);
     const int height = std::max(64, options.smoke.session.height);
     render::Framebuffer frame(width, height);
+    render::TextProbe textAudit;  // LAYOUT PASS (P15+): the smoke line's audit
+    render::setTextProbe(&textAudit);
     render::drawCreation(frame, flow);
+    render::setTextProbe(nullptr);
 
-    std::printf("granadad: creation flow captured, step=%s\n", options.creationStep.c_str());
+    std::printf("granadad: creation flow captured, step=%s | text cut=%zu dropped=%d off=%d "
+                "overlap=%d\n",
+                options.creationStep.c_str(), textAudit.cuts.size(), textAudit.droppedRows,
+                textAudit.offFrame, textAudit.overlaps());
+    for (std::size_t i = 0; i < textAudit.cuts.size() && i < 4; ++i) {
+        std::printf("granadad:   cut \"%s\"\n", textAudit.cuts[i].c_str());
+    }
     if (!options.smoke.screenshot.empty()) {
         const render::Framebuffer output = render::upscaleNearest(frame, options.windowScale);
         if (!render::writePng(output, options.smoke.screenshot)) {
@@ -6458,6 +6468,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // PHASE 15+ (Lane F): the picture's edge, and the window mode applied.
     bool thumbWasWanted = false;
     int appliedWindowMode = video.fillScreen() ? 1 : 0;
+    int appliedWindowSize = 0;  // LAYOUT PASS (P15+): 0 = as opened
     /// The demo's next frame deadline. See the throttle at the foot of the loop.
     Uint64 demoDeadlineNs = 0;
     // ---- PHASE 15+ (LANE S): --fps-hold -----------------------------------
@@ -7404,6 +7415,18 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 video.setFillScreen(appliedWindowMode == 1);
             }
             // ==== end PHASE 15+ LANE F ====
+            // ==== LAYOUT PASS (P15+): the VIDEO tab's brightness and window
+            // size. Display only; nothing here reaches the sim. ====
+            video.setBrightness(render::brightnessGamma(session.controls().brightness));
+            if (savesAllowed && session.controls().windowSize != appliedWindowSize) {
+                appliedWindowSize = session.controls().windowSize;
+                if (appliedWindowSize > 0 && appliedWindowSize <= render::kWindowSizeCount) {
+                    const render::WindowSizeChoice& size =
+                        render::kWindowSizes[static_cast<std::size_t>(appliedWindowSize - 1)];
+                    video.setWindowSize(size.width, size.height);
+                }
+            }
+            // ==== end LAYOUT PASS ====
         }
 
         // PACED FOR AN EYE, NOT FOR A BENCHMARK. VSync alone is whatever the
@@ -7544,6 +7567,13 @@ int main(int argc, char** argv) {
     if (stop) {
         return exitCode;
     }
+    // LAYOUT PASS (P15+): TEXT SIZE is read before any page is drawn --
+    // creation comes before there is a session to set it per frame.
+    render::setPanelTextStep(
+        render::loadControls(options.controlsFile.empty()
+                                 ? std::filesystem::path(render::kControlsFileName)
+                                 : options.controlsFile)
+            .textSize);
 
     try {
         if (options.wantsCreation && options.creationHoldSeconds <= 0) {

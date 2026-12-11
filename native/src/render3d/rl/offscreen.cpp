@@ -154,6 +154,7 @@ void Backend::Impl::resolveScene() {
         SetShaderValue(post, postTone, &shadingNow.toneCurve, SHADER_UNIFORM_FLOAT);
         SetShaderValue(post, postSaturation, &shadingNow.saturation, SHADER_UNIFORM_FLOAT);
         SetShaderValue(post, postContrast, &shadingNow.contrast, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(post, postGamma, &gammaInv, SHADER_UNIFORM_FLOAT);
         const float tint[3] = {shadingNow.gradeTint.x, shadingNow.gradeTint.y, shadingNow.gradeTint.z};
         SetShaderValue(post, postTint, tint, SHADER_UNIFORM_VEC3);
         if (bloomed) {

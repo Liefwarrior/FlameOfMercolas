@@ -44,12 +44,18 @@ Framebuffer::Framebuffer(int width, int height)
 
 void Framebuffer::clear(const Rgb& colour) {
     std::fill(pixels_.begin(), pixels_.end(), packRgb(colour));
-    std::fill(depth_.begin(), depth_.end(), std::numeric_limits<float>::infinity());
+    if (!depthClear_) {
+        std::fill(depth_.begin(), depth_.end(), std::numeric_limits<float>::infinity());
+        depthClear_ = true;
+    }
 }
 
 void Framebuffer::clearTransparent() {
     std::fill(pixels_.begin(), pixels_.end(), 0x00000000U);
-    std::fill(depth_.begin(), depth_.end(), std::numeric_limits<float>::infinity());
+    if (!depthClear_) {
+        std::fill(depth_.begin(), depth_.end(), std::numeric_limits<float>::infinity());
+        depthClear_ = true;
+    }
 }
 
 namespace {
@@ -143,29 +149,82 @@ void Framebuffer::fillRect(int x, int y, int w, int h, const Rgb& colour, float 
     }
 }
 
-void compositeOver(Framebuffer& target, const Framebuffer& layer) noexcept {
-    std::vector<std::uint32_t>& out = target.pixels();
-    const std::vector<std::uint32_t>& in = layer.pixels();
-    const std::size_t count = std::min(out.size(), in.size());
+namespace {
+
+/// One pixel of compositeOver, the general case: straight-alpha "over".
+void compositePixel(std::uint32_t& out, std::uint32_t src) noexcept {
+    const std::uint32_t srcA = src >> 24;
+    if (srcA == 0U) {
+        return;
+    }
+    const std::uint32_t under = out;
+    if (srcA == 0xFFU || (under >> 24) == 0U) {
+        out = src;
+        return;
+    }
+    const float a = static_cast<float>(srcA) / 255.0F;
+    const float ua = unpackAlpha(under);
+    const float oa = a + ua * (1.0F - a);
+    const float sw = a / oa;
+    const float uw = ua * (1.0F - a) / oa;
+    const Rgb s = unpackRgb(src);
+    const Rgb u = unpackRgb(under);
+    out = packRgba(Rgb{s.r * sw + u.r * uw, s.g * sw + u.g * uw, s.b * sw + u.b * uw}, oa);
+}
+
+}  // namespace
+
+void copyLayer(Framebuffer& target, const Framebuffer& layer) noexcept {
+    // compositeOver's answer over a clear pixel: the layer's pixel, except an
+    // empty one (alpha 0, whatever its colour bytes) leaves the clear zero.
+    // A select with no read of the target, so it runs at the speed of a copy.
+    std::uint32_t* __restrict out = target.pixels().data();
+    const std::uint32_t* __restrict in = layer.pixels().data();
+    const std::size_t count = std::min(target.pixels().size(), layer.pixels().size());
     for (std::size_t i = 0; i < count; ++i) {
         const std::uint32_t src = in[i];
-        const std::uint32_t srcA = src >> 24;
-        if (srcA == 0U) {
+        out[i] = (src >> 24) == 0U ? 0U : src;
+    }
+}
+
+void compositeOver(Framebuffer& target, const Framebuffer& layer) noexcept {
+    // THE OPTIONS PAGE'S WHOLE COST, HELD (LAYOUT PASS, P15+). A kept page is
+    // laid over a cleared overlay every frame, and nearly every pixel is an
+    // easy case: nothing in the layer, or nothing under it, or a solid layer
+    // pixel. One branchy loop over two million pixels was 2.3 ms at 1080p.
+    // So the pixels go in blocks, and a block is first READ for what it is
+    // (two flags, a reduction the compiler vectorises): every pixel of it the
+    // layer's own, it is a straight copy; every pixel empty in the layer, it
+    // is skipped; anything else takes the per-pixel path. Same bytes.
+    std::uint32_t* __restrict out = target.pixels().data();
+    const std::uint32_t* __restrict in = layer.pixels().data();
+    const std::size_t count = std::min(target.pixels().size(), layer.pixels().size());
+    constexpr std::size_t kBlock = 64;
+    std::size_t i = 0;
+    for (; i + kBlock <= count; i += kBlock) {
+        std::uint32_t taken = 1U;  // every pixel: the layer's, as it is
+        std::uint32_t empty = 1U;  // every pixel: nothing in the layer
+        for (std::size_t k = 0; k < kBlock; ++k) {
+            const std::uint32_t srcA = in[i + k] >> 24;
+            const std::uint32_t underA = out[i + k] >> 24;
+            const std::uint32_t none = static_cast<std::uint32_t>(srcA == 0U);
+            empty &= none;
+            taken &= (none ^ 1U) & (static_cast<std::uint32_t>(srcA == 0xFFU) |
+                                    static_cast<std::uint32_t>(underA == 0U));
+        }
+        if (empty != 0U) {
             continue;
         }
-        const std::uint32_t under = out[i];
-        if (srcA == 0xFFU || (under >> 24) == 0U) {
-            out[i] = src;
+        if (taken != 0U) {
+            std::copy(in + i, in + i + kBlock, out + i);
             continue;
         }
-        const float a = static_cast<float>(srcA) / 255.0F;
-        const float ua = unpackAlpha(under);
-        const float oa = a + ua * (1.0F - a);
-        const float sw = a / oa;
-        const float uw = ua * (1.0F - a) / oa;
-        const Rgb s = unpackRgb(src);
-        const Rgb u = unpackRgb(under);
-        out[i] = packRgba(Rgb{s.r * sw + u.r * uw, s.g * sw + u.g * uw, s.b * sw + u.b * uw}, oa);
+        for (std::size_t k = 0; k < kBlock; ++k) {
+            compositePixel(out[i + k], in[i + k]);
+        }
+    }
+    for (; i < count; ++i) {
+        compositePixel(out[i], in[i]);
     }
 }
 

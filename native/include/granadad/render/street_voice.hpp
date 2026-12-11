@@ -321,6 +321,9 @@ struct VoiceScene {
     /// and runs under the plate: a rope coming through is nobody's news
     /// seven seconds after it has gone.
     bool holdClock = false;
+    /// LAYOUT PASS (P15+, V9): the player is inside a building. The street's
+    /// passers-by are not heard through the walls -- no cart bark in the Gull.
+    bool playerIndoors = false;
     /// Who the alert row is quoting right now ("Watchman Cull" while his
     /// halt stands), or empty. The readback waits for the halt to leave the
     /// row rather than stacking a second line under the same name.

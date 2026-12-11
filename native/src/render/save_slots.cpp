@@ -3,6 +3,7 @@
 #include "granadad/render/save_slots.hpp"
 
 #include <algorithm>
+#include <ctime>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -357,6 +358,39 @@ struct CivilTime {
 }
 
 }  // namespace
+
+std::uint64_t localClockSeconds(std::uint64_t secondsSince1970) {
+    // LAYOUT PASS (P15+, the round-4 player): the browser shows the time on
+    // the wall, not UTC. Presentation only -- the save keeps UTC, and nothing
+    // here is ever read by the sim. The offset is the zone's at that instant,
+    // so a save from before a clock change reads in its own season's time.
+    if (secondsSince1970 == 0) {
+        return 0;
+    }
+    const std::time_t at = static_cast<std::time_t>(secondsSince1970);
+    std::tm local{};
+    std::tm utc{};
+#if defined(_WIN32)
+    if (localtime_s(&local, &at) != 0 || gmtime_s(&utc, &at) != 0) {
+        return secondsSince1970;
+    }
+#else
+    if (localtime_r(&at, &local) == nullptr || gmtime_r(&at, &utc) == nullptr) {
+        return secondsSince1970;
+    }
+#endif
+    // mktime reads both as local; their difference is the zone's offset.
+    local.tm_isdst = 0;
+    utc.tm_isdst = 0;
+    const std::time_t asLocal = std::mktime(&local);
+    const std::time_t asUtc = std::mktime(&utc);
+    if (asLocal == static_cast<std::time_t>(-1) || asUtc == static_cast<std::time_t>(-1)) {
+        return secondsSince1970;
+    }
+    const std::int64_t offset = static_cast<std::int64_t>(asLocal - asUtc);
+    const std::int64_t shifted = static_cast<std::int64_t>(secondsSince1970) + offset;
+    return shifted > 0 ? static_cast<std::uint64_t>(shifted) : secondsSince1970;
+}
 
 std::string realDateWords(std::uint64_t secondsSince1970) {
     if (secondsSince1970 == 0) {

@@ -841,6 +841,29 @@ No LANE-NOTES; see `docs/frames/phase15plus/dress/README.md` ("What's still open
    - `--guise=*-street` lands, but frames whoever made way -- often a wastrel in a doorway.
    - The boathouse post is just close to `--spawn=46,46,8`; move the spawn if the frame matters.
 
+### Lane layout -- text, labels and the band
+The round-4 director's text-and-label pass plus the player's list. Picks you can overrule:
+1. **The map footer always says its words** (the earned-text law had it at bare keycaps). One
+   call in `map_view.cpp` brings the law back.
+2. **Notes and map keep the tight grid at 720p** -- leading would cost the sheet STREETWISE
+   and THE FLAME. 1080p is leaded. Same for the 720p HEARING page and anything at 320x180.
+3. **Street barks stop at the door**, and a passer-by needs a sight line to be heard. Taproom
+   talk untouched.
+4. **The entry line** ("THE BARS ARE SAWN THROUGH") is said at the bars only.
+5. **A plain wall gets no prompt**; `E - LOOK` only over something with a line to give.
+6. **Street names hang under the eye line**, on the street or water they name, never the sky.
+7. **The quiz and YOUR PAST show whole answers** (no stubs). The word ceilings now sit on the
+   counts: quiz 135 (asked 90), past 98 (asked 80). Say if the diet wins instead.
+8. **TEXT SIZE LARGE at 720p:** trade and a chest need 64 columns side by side and get 60, so
+   those two stay at the window's letters at 720p (1080p goes large). The other way is one
+   ledger at a time with TAB between. Want that?
+9. Also in: one ledger row for every page, pages hide the street's rows, creation is one frame
+   on every step, a bracketed line goes up as narration, local save times, VIDEO grew WINDOW
+   SIZE / BRIGHTNESS / SUBTITLES / SUBTITLE SIZE (controls file, never a save), the quick ring
+   fades the street's names, and the held options page is 0.7 ms of HUD (was 3.4-3.8).
+10. Gabri's prompt at the bars is the reticle's (climax's `GabriBeat` target); the place labels
+    are layout's signs. One source each, nothing drawn twice.
+
 ### For the owner when he's back: one 60 fps check only he can run
 Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
 except for one ~22 ms frame in 2 of the runs. The card sits idle through it, and the CPU is

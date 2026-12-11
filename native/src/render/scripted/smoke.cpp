@@ -2539,8 +2539,16 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
     }
     // PHASE 15+ LANE H (end)
+    if (config.settleOverlays) {
+        shot.settleOverlaysForInspection();
+    }
     Framebuffer frame(config.session.width, config.session.height);
+    // LAYOUT PASS (P15+): the words on the frame, audited as it is drawn --
+    // cut lines, rows off a pane's foot, runs off the frame, runs on runs.
+    TextProbe textAudit;
+    setTextProbe(&textAudit);
     shot.drawFrame(frame);
+    setTextProbe(nullptr);
     // PLANNING SPRINT (item #1). THE NUMBERS BESIDE THE PICTURE -- see
     // SmokeRunResult::characterFocusAtCapture's own header. Read AFTER every
     // step() above has already run, so this is the exact value the frame
@@ -3060,6 +3068,29 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << result.scriptedWanted << " beats";
     }
     summary << roundtripNote;
+    {
+        std::string firstOverlap;
+        const int overlaps = textAudit.overlaps(&firstOverlap);
+        result.textRuns = static_cast<int>(textAudit.runs.size());
+        result.textCuts = static_cast<int>(textAudit.cuts.size());
+        result.textDropped = textAudit.droppedRows;
+        result.textOffFrame = textAudit.offFrame;
+        result.textOverlaps = overlaps;
+        result.textFirstCut = textAudit.cuts.empty() ? std::string() : textAudit.cuts.front();
+        result.textFirstOverlap = firstOverlap;
+        result.textFirstOffFrame = textAudit.firstOffFrame;
+        summary << " | text runs=" << textAudit.runs.size() << " cut=" << textAudit.cuts.size() << " dropped=" << textAudit.droppedRows
+                << " off=" << textAudit.offFrame << " overlap=" << overlaps;
+        for (std::size_t i = 0; i < textAudit.cuts.size() && i < 4; ++i) {
+            summary << " cut\"" << textAudit.cuts[i] << '"';
+        }
+        if (overlaps > 0) {
+            summary << " first " << firstOverlap;
+        }
+        if (textAudit.offFrame > 0) {
+            summary << " off " << textAudit.firstOffFrame;
+        }
+    }
     result.summary = summary.str();
 
     // UI-EA (LANE HUD): THE CORNER STAMP IS GONE, from captures too. The

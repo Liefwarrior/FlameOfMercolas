@@ -1226,6 +1226,9 @@ if(GRANADAD_BUILD_TESTS)
         # table, the day length as a clock scale (only a non-default one moves
         # the hash), and the Gull's door heard on a headless engine.
         tests/test_settings.cpp
+        # LAYOUT PASS (P15+) -- TEXT SIZE: one whole step, never past the
+        # 320x180 page, and every page whole at LARGE (the TextProbe audit).
+        tests/test_text_size.cpp
         # PHASE 15 (Lane A) -- THE ENDING AND THE REOPENED OUTFALL. Epilogue
         # variants, credits, continue / new game, SESS v2/v1 saves, and the
         # Drowned Hold reopening the Outfall grate.

@@ -99,6 +99,11 @@ struct FrontPageLine {
     int y = 0;
     /// The glyph scale it's drawn at.
     int scale = 1;
+    /// LAYOUT PASS (P15+): a Keys line's share of the keys -- they turn
+    /// over onto a second line, whole keys only, when one line won't hold
+    /// them.
+    int keyFirst = 0;
+    int keyCount = 0;
 };
 
 struct FrontPageLayout {
@@ -109,6 +114,9 @@ struct FrontPageLayout {
     int bottomY = 0;
     int bottomHeight = 0;
     int columns = 1;
+    /// LAYOUT PASS (P15+): each row's right-hand words sit on a second line
+    /// under its label, when the two will not share one line whole.
+    bool rightBelow = false;
     std::vector<FrontPageLine> lines;
     std::vector<FrontPageRowRect> rows;
     /// Where the key caps start when they share the heading's line (the

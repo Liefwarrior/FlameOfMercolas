@@ -41,10 +41,17 @@ struct SignageSettings {
     /// is not drawn at all. Well inside the fog's reach: fog closes
     /// the WORLD in by then, but a name tag needs to stop being legible well
     /// before the wall it is nailed to disappears into it.
-    float maxDistance = 16.0F;
+    float maxDistance = 14.0F;
     /// Alpha eases from 1 to 0 across this last stretch before maxDistance,
     /// so a sign disappears as you back away rather than popping off.
-    float fadeSpan = 5.0F;
+    /// LAYOUT PASS (P15+): a tile and a half, not five -- a plate at half
+    /// strength for five tiles of street read as a ghost (round 4's TARWALK).
+    float fadeSpan = 1.5F;
+    /// LAYOUT PASS (P15+): THE WHOLE WARD'S STRENGTH, 0..1. The quick ring
+    /// takes the middle of the screen, and a street name through its spokes
+    /// read as one of its choices (round 4's c13): the signs fade out as the
+    /// ring fades in. 1 draws as before.
+    float fade = 1.0F;
     /// A SCREEN RECTANGLE THE INTERFACE HAS ALREADY CLAIMED, which a label
     /// must not land on. Empty by default, so nothing changes for a caller
     /// that does not pass one.

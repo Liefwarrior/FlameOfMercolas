@@ -126,6 +126,9 @@ bool replaceSaveFile(const std::filesystem::path& from, const std::filesystem::p
 /// name can't be read as an in-game day the way "2026-01-01" next to
 /// "DAY 1 20:00" could.
 [[nodiscard]] std::string realDateWords(std::uint64_t secondsSince1970);
+/// The same instant moved onto the player's own wall clock, for display only
+/// (the formatters above read their argument as UTC). 0 stays 0.
+[[nodiscard]] std::uint64_t localClockSeconds(std::uint64_t secondsSince1970);
 /// "DAY 3 21:40" -- the header's day (already 1-based) and second of day.
 [[nodiscard]] std::string gameTimeLabel(std::int32_t day, std::int32_t secondOfDay);
 /// "AUTOSAVE", "SLOT 2" or "OLDER AUTOSAVE".

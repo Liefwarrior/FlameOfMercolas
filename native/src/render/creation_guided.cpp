@@ -1538,6 +1538,7 @@ bool CreationFlow::redrawNeeded(const Framebuffer& target) const {
     putFloat(page.tutor);
     putFloat(page.commitPulse);
     putFloat(page.alpha);
+    putFloat(static_cast<float>(panelTextStep()));  // LAYOUT PASS (P15+): TEXT SIZE
     if (drawnValid_ && drawnTarget_ == &target && drawnWidth_ == target.width() &&
         drawnHeight_ == target.height() && drawnKey_ == keyScratch_) {
         return false;

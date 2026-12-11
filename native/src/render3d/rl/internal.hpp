@@ -436,6 +436,10 @@ struct Backend::Impl {
     int postSaturation = -1;
     int postContrast = -1;
     int postTint = -1;
+    /// LAYOUT PASS (P15+): the options page's BRIGHTNESS, as 1/gamma on the
+    /// post pass's last line. 1 is the picture as graded, and skips the pow.
+    int postGamma = -1;
+    float gammaInv = 1.0F;
     /// PHASE 5. The shadow pass's depth shader, the sky, the water and the
     /// bloom's two small passes.
     Shader depth{};

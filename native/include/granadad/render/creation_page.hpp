@@ -249,6 +249,10 @@ struct CreationPage {
 /// the hit-test read this and nothing else, so they cannot disagree.
 struct CreationLayout {
     PanelMetric metric;
+    /// LAYOUT PASS (P15+): the list's shape as DRAWN -- the page's own, unless
+    /// a Columns list would cut a label at the widest share it may take (TEXT
+    /// SIZE LARGE): then Blocks, every label whole and wrapped.
+    CreationListShape shape = CreationListShape::Columns;
     PanelRect bounds;
     PanelRect interior;
     PanelRect headerBand;

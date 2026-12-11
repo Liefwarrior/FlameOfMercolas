@@ -261,6 +261,11 @@ public:
     /// (window_mode.cpp). No-ops with no window.
     void setFillScreen(bool fill);
     [[nodiscard]] bool fillScreen() const noexcept;
+    /// LAYOUT PASS (P15+). The VIDEO tab's BRIGHTNESS: a gamma on the 3D
+    /// picture's post pass (1 is as graded; the overlay is never touched),
+    /// and its WINDOW SIZE: the client area while windowed, re-centred.
+    void setBrightness(float gamma) noexcept;
+    void setWindowSize(int width, int height);
 
     /// Input since the last poll. Call once per frame, after endFrame().
     [[nodiscard]] InputFrame poll();

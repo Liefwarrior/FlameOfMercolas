@@ -1150,22 +1150,13 @@ namespace creation_detail {
     return (value >= 0 ? "+" : "") + std::to_string(value);
 }
 
-/// THE STUBS LAW (UI-EA-SPEC 1.1). An answer in the master list is a SHORT
-/// STUB -- its opening words and a mark -- and the highlighted answer's full
-/// text lives in the detail pane, whole. Nothing is deleted; it moves behind
-/// the highlight, which is the register's own master/detail prescription. The
-/// stub cuts on a word boundary, never mid-word ("1 YOU TOLD THE." is the
-/// defect this flow was rebuilt to kill, and a diet must not resurrect it).
+/// THE STUBS LAW (UI-EA-SPEC 1.1), RETIRED BY THE LAYOUT PASS (P15+, the
+/// round-4 player): "NO ONE. THE.." beside half a page of empty pane read as a
+/// clipped label, not a stub. The answers are the master list's blocks now,
+/// WHOLE and wrapped (CreationListShape::Blocks), and the pane keeps the full
+/// answer over its costs. This answers the answer's own text, unchanged.
 [[nodiscard]] std::string answerStub(const std::string& text) {
-    constexpr std::size_t kStubGlyphs = 11;
-    if (text.size() <= kStubGlyphs + 2) {
-        return text;
-    }
-    std::size_t cut = text.rfind(' ', kStubGlyphs);
-    if (cut == std::string::npos || cut < 6) {
-        cut = kStubGlyphs;
-    }
-    return text.substr(0, cut) + "..";
+    return text;
 }
 
 /// WHERE YOU ARE IN THE FLOW, as the reference's tab row.
@@ -1651,7 +1642,7 @@ CreationPage CreationFlow::pageClassic() const {
         // pane over its consequence. Nothing deleted; moved behind the
         // highlight. Geometry is stiller than the blocks ever were: three
         // one-row stubs whatever the cursor does.
-        out.shape = CreationListShape::Columns;
+        out.shape = CreationListShape::Blocks;
         out.maxColumns = 1;
         out.masterShare = 40;
         // The detail half's floor: every answer across all ten questions enters
@@ -1701,11 +1692,8 @@ CreationPage CreationFlow::pageClassic() const {
                 std::array<std::int32_t, sim::kChargenAxisCount> after = counts;
                 ++after[static_cast<std::size_t>(picked.axis)];
                 out.detailBadge = pageAxisName(picked.axis);
-                // THE FULL ANSWER, WHOLE -- what the stub in the list stands
-                // for. World words; never cut.
-                PanelLine full;
-                full.body = picked.text;
-                out.lines.push_back(std::move(full));
+                // The answer itself is whole in the list now (LAYOUT PASS,
+                // P15+), so the pane says only what it buys.
                 // THE CONSEQUENCE AS BARS AND A SIGNED DELTA (29 -> 8):
                 // watching the axis bar move IS the consequence; the clauses
                 // and the running verdict are gone, and the verdict step still
@@ -1734,9 +1722,9 @@ CreationPage CreationFlow::pageClassic() const {
         const std::vector<sim::BiographyQuestion>& questions = biography_.questions();
         out.currentTab = 2;
         out.accent = Rgb{0.86F, 0.74F, 0.52F};
-        // THE STUBS LAW, same as the quiz (UI-EA-SPEC 1.1 #5): stubs in the
-        // list, the highlighted answer whole in the pane over its costs.
-        out.shape = CreationListShape::Columns;
+        // The answers whole in the list, the same as the quiz (LAYOUT PASS,
+        // P15+); the pane keeps the highlighted one's flavour and costs.
+        out.shape = CreationListShape::Blocks;
         out.maxColumns = 1;
         out.masterShare = 40;
         out.bodyHoldRows = 14;
@@ -1812,11 +1800,8 @@ CreationPage CreationFlow::pageClassic() const {
                 // WHAT IT COSTS type-label are dead (hint 9 -> 2, sec. 5).
                 out.detailBadge = question.id + " - " + std::to_string(at + 1) + "/" +
                                   std::to_string(questions.size());
-                // THE FULL ANSWER, WHOLE, then flavour, then the costs as
-                // signed numbers (cost list 25 -> 8).
-                PanelLine full;
-                full.body = answer.text;
-                out.lines.push_back(std::move(full));
+                // The answer is whole in the list (LAYOUT PASS, P15+); the
+                // pane carries the flavour, then the costs as signed numbers.
                 if (!answer.note.empty()) {
                     PanelLine note;
                     note.bodyInk = InkRole::Dim;

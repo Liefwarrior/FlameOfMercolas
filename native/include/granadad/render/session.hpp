@@ -1210,7 +1210,7 @@ public:
     /// reticle's ray, refreshed every step by syncPanelAnim. Public so a
     /// drive's summary can say what the frame's prompt names (`aim=`).
     [[nodiscard]] std::string_view aimSubjectNow() const noexcept {
-        return std::string_view{interactSubjectCache_};
+        return std::string_view{aimRecord_};
     }
     /// The announce slot's drawn fades exactly as drawFrame composes them:
     /// ZERO the instant the rung plate is wanted (the slot waits behind the
@@ -1477,7 +1477,15 @@ public:
     static constexpr int kWindowRow = kSliderRows + static_cast<int>(kActionCount);
     static constexpr int kDifficultyRow = kWindowRow + 1;
     static constexpr int kResetKeysRow = kWindowRow + 2;
-    static constexpr int kOptionRowCount = kWindowRow + 3;
+    /// LAYOUT PASS (P15+, the round-4 player): four more on the VIDEO tab,
+    /// appended after RESET KEYS so no row above moves.
+    static constexpr int kBrightnessRow = kWindowRow + 3;
+    static constexpr int kSubtitlesRow = kWindowRow + 4;
+    static constexpr int kSubtitleSizeRow = kWindowRow + 5;
+    static constexpr int kWindowSizeRow = kWindowRow + 6;
+    /// TEXT SIZE, the VIDEO tab's last: the pages' letters, one step up.
+    static constexpr int kTextSizeRow = kWindowRow + 7;
+    static constexpr int kOptionRowCount = kWindowRow + 8;
     enum class OptionTab : std::uint8_t { Controls = 0, Video = 1, Sound = 2, Game = 3 };
     static constexpr int kOptionTabCount = 4;
     /// The flat rows of one tab, in the order the page lists them.
@@ -3327,6 +3335,24 @@ private:
     std::string messageMouth_;
     /// Movement steps the message has left to live.
     std::int32_t messageSteps_ = 0;
+    // ---- LAYOUT PASS (P15+, the director's V9): THE BAND IS SCOPED --------
+    /// Where a line was said: the street, a building, or a room under the
+    /// ward. A line belongs to the room it was spoken in -- the band clears
+    /// on a threshold or a room change, and a street bark never plays in the
+    /// taproom. Presentation only, like message_: unhashed.
+    struct RoomScope {
+        bool any = true;  // a line for anywhere (the opening hint)
+        std::int32_t kind = 0;  // 0 street, 1 indoors, 2 under the ward
+        std::int32_t band = 0;
+        std::string_view room;  // the dungeon room's own name (raws-owned)
+        [[nodiscard]] bool sameAs(const RoomScope& o) const noexcept {
+            return any || o.any || (kind == o.kind && band == o.band && room == o.room);
+        }
+    };
+    [[nodiscard]] RoomScope roomScopeNow() const noexcept;
+    RoomScope messageScope_{};
+    RoomScope lastScope_{};
+    // ---- end LAYOUT PASS ----------------------------------------------------
     /// The line the top band was last asked to speak, and how many movement
     /// steps it has had to arrive. Drives the typewriter reveal in
     /// DialogueViewState::speechRevealChars -- NOT simulation state,
@@ -3967,6 +3993,7 @@ private:
         bool unsaved = false;
         bool saveOn = false;
         bool said = false;
+        std::int32_t textSize = 0;  // LAYOUT PASS (P15+): TEXT SIZE re-lays the page
         bool operator==(const FrontViewKey&) const = default;
     };
     mutable OptionsViewKey optionsViewKey_{};
@@ -4286,6 +4313,9 @@ private:
     /// without the renderer parsing what Session wrote, which is exactly the
     /// kind of second description of a layout the panel pass banned.
     std::string interactSubjectCache_;
+    /// LAYOUT PASS (P15+): what aimSubjectNow reports -- the prompt's subject,
+    /// or a plain wall's, whose row is never drawn.
+    std::string aimRecord_;
     std::string interactNoteCache_;
     AimKind interactKindCache_ = AimKind::Nothing;
     /// The aimed target's speaker and cone, cached with the three strings
@@ -4739,6 +4769,10 @@ private:
     void notesSlotWith(int delta, int direct);
     NotesTab notesRemembered_ = NotesTab::Sheet;
     std::array<int, kNotesTabCount> notesFilter_{};
+    /// LAYOUT PASS (P15+): the last notes page built had its sheet paged
+    /// (journal_view's kSheetWideCells) -- the sheet's sub-tabs live while so.
+    mutable bool notesSheetPaged_ = false;
+    [[nodiscard]] int notesFilterCountNow(NotesTab tab) const noexcept;
     std::array<int, kNotesTabCount> notesCursor_{};
     int notesSortColumn_ = 0;
     bool notesSortDesc_ = false;
@@ -4839,6 +4873,10 @@ struct SmokeRunConfig {
     /// and the census transcribes captures, so it had to leave this path too.
     /// The field stays so every existing caller and capture script parses.
     bool stamp = true;
+    /// LAYOUT PASS (P15+), VERIFICATION ONLY: snap the pages' open eases
+    /// (settleOverlaysForInspection) before the shutter, so the text audit
+    /// reads the page where it comes to rest, not partway down its slide.
+    bool settleOverlays = false;
     /// Walk the scripted route forward. Off holds position, which is what a
     /// capture of a room wants.
     bool walk = true;
@@ -5853,6 +5891,17 @@ struct StreetLineResult {
 struct SmokeRunResult {
     bool ok = false;
     std::string summary;
+    /// LAYOUT PASS (P15+): the shutter frame's words, audited (TextProbe):
+    /// lines cut with the mark, rows off a pane's foot, runs off the frame,
+    /// runs on runs, and the first of each for a failing case to name.
+    int textRuns = 0;
+    int textCuts = 0;
+    int textDropped = 0;
+    int textOffFrame = 0;
+    int textOverlaps = 0;
+    std::string textFirstCut;
+    std::string textFirstOverlap;
+    std::string textFirstOffFrame;
     std::size_t lampCount = 0;
     std::int32_t endTileX = 0;
     std::int32_t endTileY = 0;

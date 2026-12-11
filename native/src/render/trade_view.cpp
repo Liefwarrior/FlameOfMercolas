@@ -51,6 +51,9 @@ constexpr int kMinCells = 64;
     if (cellsOf(text) <= maxCells) {
         return std::string(text);
     }
+    if (TextProbe* probe = textProbe(); probe != nullptr) {
+        probe->cuts.emplace_back(text);  // LAYOUT PASS (P15+): the audit
+    }
     if (maxCells <= 3) {
         return std::string(text.substr(0, static_cast<std::size_t>(maxCells)));
     }
@@ -246,6 +249,11 @@ void drawConfirm(Framebuffer& target, const TradeLayout& layout, const TradeView
     PanelFrame box(target, layout.confirmBox, metric, style);
     box.addRule(1);
     box.draw();
+    if (TextProbe* probe = textProbe(); probe != nullptr) {
+        // The veil and the box's ground together hide the page under it.
+        probe->cover(layout.confirmBox.x, layout.confirmBox.y, layout.confirmBox.right(),
+                     layout.confirmBox.y + layout.confirmBox.h);
+    }
     const PanelRect body = box.interior();
     const std::string title = state.confirmTitle.empty() ? "SELL SHORT?" : state.confirmTitle;
     drawInvertedFill(target, body, metric, 0, 0, cellsOf(title) + 2, kGoldInk, alpha);
@@ -286,15 +294,16 @@ int tradeScroll(int cursor, int rows, int slots) noexcept {
     return std::clamp(c - slots + 1 + lead, 0, rows - slots);
 }
 
-TradeLayout tradeLayout(const TradeViewState& state, int width, int height) {
+namespace {
+
+TradeLayout composeTradeLayout(const TradeViewState& state, int width, int height, const PanelMetric& metric,
+                   bool tight) {
     TradeLayout layout;
-    if (width <= 0 || height <= 0) {
-        return layout;
-    }
-    const PanelMetric metric = panelMetric(width, height);
     layout.metric = metric;
-    const int marginX = std::max(metric.cellW() * 2, width / 16);
-    const int marginY = std::max(metric.cellH() * 2, height / 14);
+    // LAYOUT PASS (P15+): `tight` gives the page the window to a cell of its
+    // edge, which is what the large letters need for the two ledgers.
+    const int marginX = tight ? metric.cellW() : std::max(metric.cellW() * 2, width / 16);
+    const int marginY = tight ? metric.cellH() : std::max(metric.cellH() * 2, height / 14);
     layout.frameBounds = PanelRect{marginX, marginY, width - marginX * 2, height - marginY * 2};
     // PanelFrame's own border spend: one cell in, one row down.
     const PanelRect interior{layout.frameBounds.x + metric.cellW(),
@@ -316,15 +325,19 @@ TradeLayout tradeLayout(const TradeViewState& state, int width, int height) {
     layout.header = band(0, 1);
     layout.modeRow = band(2, 1);
     const int listFirst = 4;
-    const int listCount = rows - 8 - listFirst;
+    // LAYOUT PASS (P15+): at TEXT SIZE LARGE the deal line runs long enough
+    // to turn over, so the detail takes a third row from the list (which
+    // scrolls) rather than cutting the deal.
+    const int extra = panelTextStep() > 0 ? 1 : 0;
+    const int listCount = rows - 8 - extra - listFirst;
     const PanelRect list = band(listFirst, listCount);
     const int divCell = cells / 2;
     layout.leftPane = PanelRect{list.x, list.y, metric.widthOf(divCell - 1), list.h};
     const int rightX = list.x + metric.widthOf(divCell + 1);
     layout.rightPane = PanelRect{rightX, list.y, list.right() - rightX, list.h};
     layout.listSlots = std::max(0, listCount - 2);
-    layout.slideRow = band(rows - 7, 1);
-    layout.detail = band(rows - 5, 2);
+    layout.slideRow = band(rows - 7 - extra, 1);
+    layout.detail = band(rows - 5 - extra, 2 + extra);
     layout.foot = band(rows - 2, 2);
     // The track: after "HAGGLE  100%" and before "REACH 100%  NOT PAST IT" --
     // fixed cells, so it never shifts as the numbers change width.
@@ -363,6 +376,27 @@ TradeLayout tradeLayout(const TradeViewState& state, int width, int height) {
     layout.confirmNo = PanelRect{bx + metric.widthOf(yesCells + 3), by, metric.widthOf(noCells),
                                  metric.cellH()};
     layout.usable = true;
+    return layout;
+}
+
+}  // namespace
+
+TradeLayout tradeLayout(const TradeViewState& state, int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return TradeLayout{};
+    }
+    // LAYOUT PASS (P15+): TEXT SIZE. The page at the letters asked for; then
+    // the same letters with the margins given up; then, only if neither
+    // composes, the window's own letters -- a page at its usual size beats
+    // a blank frame.
+    const PanelMetric asked = panelMetric(width, height);
+    TradeLayout layout = composeTradeLayout(state, width, height, asked, false);
+    if (!layout.usable) {
+        layout = composeTradeLayout(state, width, height, asked, true);
+    }
+    if (!layout.usable && panelTextStep() > 0) {
+        layout = composeTradeLayout(state, width, height, panelMetricAt(width, height, 0), false);
+    }
     return layout;
 }
 
@@ -460,11 +494,12 @@ void drawTrade(Framebuffer& target, const TradeViewState& state) {
     PanelFrame frame(target, layout.frameBounds, metric, style);
     const int rows = frame.rowCount();
     const int cells = metric.cellsIn(frame.interior().w);
+    const int extra = std::max(0, metric.rowsIn(layout.detail.h) - 2);
     frame.addRule(1);
     frame.addRule(3);
-    frame.addDivider(cells / 2, 4, rows - 8 - 4);
-    frame.addRule(rows - 8);
-    frame.addRule(rows - 6);
+    frame.addDivider(cells / 2, 4, rows - 8 - extra - 4);
+    frame.addRule(rows - 8 - extra);
+    frame.addRule(rows - 6 - extra);
     frame.addRule(rows - 3);
     frame.draw();
 
@@ -587,7 +622,33 @@ void drawTrade(Framebuffer& target, const TradeViewState& state) {
             deal += "   -- PAST THEIR REACH";
             dealInk = kAlertInk;
         }
-        drawCellText(target, detail, metric, 1, 0, clipCells(deal, cells - 2), dealInk, alpha);
+        // LAYOUT PASS (P15+): the deal turns over at its words when the
+        // detail has the rows for it; the second line moves down one.
+        const int detailRows = metric.rowsIn(detail.h);
+        int next = 1;
+        if (cellsOf(deal) > cells - 2 && detailRows > 2) {
+            const std::vector<std::string> dealLines =
+                wrapText(deal, static_cast<std::size_t>(cells - 2));
+            for (std::size_t i = 0; i < dealLines.size() && i + 1 < static_cast<std::size_t>(detailRows); ++i) {
+                drawCellText(target, detail, metric, 1, static_cast<int>(i), dealLines[i], dealInk,
+                             alpha);
+                next = static_cast<int>(i) + 1;
+            }
+        } else {
+            drawCellText(target, detail, metric, 1, 0, clipCells(deal, cells - 2), dealInk, alpha);
+        }
+        const auto second = [&](const std::string& line, Rgb lineInk, float lineAlpha) {
+            if (next < detailRows && cellsOf(line) > cells - 2 && next + 1 < detailRows) {
+                const std::vector<std::string> parts =
+                    wrapText(line, static_cast<std::size_t>(cells - 2));
+                for (std::size_t i = 0; i < parts.size() && next < detailRows; ++i, ++next) {
+                    drawCellText(target, detail, metric, 1, next, parts[i], lineInk, lineAlpha);
+                }
+                return;
+            }
+            drawCellText(target, detail, metric, 1, next, clipCells(line, cells - 2), lineInk,
+                         lineAlpha);
+        };
         if (state.haggling) {
             // Phase 10's argument, still reachable (tradeOpenHaggle): the
             // numbers on the detail's second row, the Gull's own words.
@@ -599,14 +660,11 @@ void drawTrade(Framebuffer& target, const TradeViewState& state) {
                                       coinText(state.asking) + "   YOU SAY " +
                                       coinText(state.offer) + "   PATIENCE " +
                                       (stars.empty() ? std::string("GONE") : stars);
-            drawCellText(target, detail, metric, 1, 1, clipCells(argue, cells - 2), kGoldInk,
-                         alpha);
+            second(argue, kGoldInk, alpha);
         } else if (!state.statusLine.empty()) {
-            drawCellText(target, detail, metric, 1, 1, clipCells(state.statusLine, cells - 2),
-                         state.statusError ? kAlertInk : kWarmInk, alpha);
+            second(state.statusLine, state.statusError ? kAlertInk : kWarmInk, alpha);
         } else if (!picked->desc.empty()) {
-            drawCellText(target, detail, metric, 1, 1, clipCells(picked->desc, cells - 2),
-                         ink.prose, 0.9F * alpha);
+            second(picked->desc, ink.prose, 0.9F * alpha);
         }
     } else {
         drawCellText(target, detail, metric, 1, 0,

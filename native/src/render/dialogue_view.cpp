@@ -14,8 +14,8 @@ namespace granadad::render {
 
 namespace {
 
-constexpr Rgb kPanel{0.04F, 0.04F, 0.05F};
-constexpr Rgb kEdge{0.44F, 0.40F, 0.31F};
+constexpr Rgb kPanel{0.095F, 0.068F, 0.048F};  // LAYOUT PASS: the casebook leather
+constexpr Rgb kEdge{0.60F, 0.46F, 0.27F};  // LAYOUT PASS: tooled gilt
 constexpr Rgb kEpithetInk{0.60F, 0.58F, 0.50F};
 constexpr Rgb kSpeechInk{0.88F, 0.86F, 0.80F};
 /// PHASE 15+ (LANE T): the part of a line still arriving, drawn faint, so the
@@ -124,7 +124,11 @@ struct BandGeometry {
 [[nodiscard]] BandGeometry bandGeometryFor(const PanelMetric& metric, int width, int height) {
     const CentreRect centre = hudCentreRect(width, height);
     BandGeometry geometry;
-    geometry.rows = metric.rowsIn(height - (centre.y1 + metric.scale));
+    // LAYOUT PASS (P15+): at TEXT SIZE LARGE the band may rise to two fifths
+    // of the frame, so a whole page of topics (nine and MORE) still fits at
+    // the large letters and MORE only ever turns a real page.
+    const int top = panelTextStep() > 0 ? std::min(centre.y1, height * 3 / 5) : centre.y1;
+    geometry.rows = metric.rowsIn(height - (top + metric.scale));
     geometry.cells = metric.cellsIn(width);
     // Three rows is a border and one content row. Four cells is two edges and
     // two of content. Below either there is no pane to draw.
@@ -557,6 +561,9 @@ std::string clipLabel(const std::string& label, std::size_t room) {
     if (label.size() <= room) {
         return label;
     }
+    if (TextProbe* probe = textProbe(); probe != nullptr) {
+        probe->cuts.push_back(label);  // LAYOUT PASS (P15+): the audit
+    }
     // One glyph of the room is the mark, so the cut label is never wider than
     // the whole label would have been.
     const std::size_t keep = room - 1;
@@ -829,8 +836,15 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     //   2. ROWS ONLY IF THAT IS STILL NOT ENOUGH, back through
     //      topicRowsFor, which forces its last surviving row to be the
     //      MORE row rather than dropping topics in silence.
+    //
+    // LAYOUT PASS (P15+), TEXT SIZE: AND NOW ONLY ON THE SMOKE SIZES. A cut
+    // label is still a cut label; where a page is merely crowded (the large
+    // letters at 720p) it turns over instead -- the MORE row -- and every
+    // topic it shows is whole. The cut stays for windows under 640x360, where
+    // a page of one row would be no page at all.
     const int fits = layout.plan.columns * layout.plan.rows;
-    if (fits < static_cast<int>(printed.size()) && listRowsAvail > 0) {
+    const bool smokeSize = width < 640 || height < 360;
+    if (smokeSize && fits < static_cast<int>(printed.size()) && listRowsAvail > 0) {
         const int need =
             std::min(style.maxColumns,
                      (static_cast<int>(printed.size()) + listRowsAvail - 1) / listRowsAvail);
@@ -847,6 +861,11 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     }
     const int capacity = layout.plan.columns * layout.plan.rows;
     if (capacity >= 1 && capacity < static_cast<int>(printed.size())) {
+        if (TextProbe* probe = textProbe(); probe != nullptr) {
+            // LAYOUT PASS (P15+): the audit -- these topics are off the page
+            // and MORE does not reach them.
+            probe->droppedRows += static_cast<int>(printed.size()) - capacity;
+        }
         printed = topicRowsFor(state.topics, state.page, state.cursor, capacity, state.showDigits);
         layout.options.clear();
         for (std::size_t i = 0; i < printed.size(); ++i) {
@@ -1059,6 +1078,14 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
         if (useHistory) {
             historyLines =
                 wrapDialogueHistory(state.replyHistory, static_cast<std::size_t>(topTextCells));
+            // LAYOUT PASS (P15+): when the history scrolls and its arrows sit
+            // on a speech row (no rule above it), the lines leave the arrows
+            // their cells instead of running under them.
+            if (ruleRows == 0 && static_cast<int>(historyLines.size()) > maxSpeechRows &&
+                topTextCells > 6) {
+                historyLines = wrapDialogueHistory(state.replyHistory,
+                                                   static_cast<std::size_t>(topTextCells - 4));
+            }
             const int total = static_cast<int>(historyLines.size());
             const int maxScroll = std::max(0, total - maxSpeechRows);
             const int scroll = std::clamp(state.replyScroll, 0, maxScroll);
