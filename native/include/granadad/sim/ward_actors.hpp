@@ -1166,7 +1166,8 @@ public:
     [[nodiscard]] std::int64_t forecastTick() const noexcept {
         return forecast_.forecast != nullptr ? forecast_.forecast->tick() : -1;
     }
-    /// Waits for the forecast's worker to finish (tests; the game never waits).
+    /// Waits for the forecast's worker to finish (tests; the game only waits
+    /// inside a tick the worker is already working out).
     void forecastWait() noexcept {
         if (forecast_.forecast != nullptr) {
             forecast_.forecast->join();

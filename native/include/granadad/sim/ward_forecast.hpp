@@ -91,15 +91,15 @@ public:
     /// running -- the real tick just computes for itself until it's free.
     void begin(const WardPopulation& live, const CounterRandomSource& rng, std::int64_t next);
 
-    /// At the start of tick `tick`: the sealed memo, if a finished forecast
-    /// was for exactly this tick; otherwise null. Never waits on a worker
-    /// that hasn't finished.
+    /// At the start of tick `tick`: the sealed memo, if the forecast was for
+    /// exactly this tick (waiting for the worker to finish it if it's still
+    /// at it -- never longer than working it all out again); otherwise null.
     [[nodiscard]] const RouteMemo* take(std::int64_t tick);
 
     /// The tick the last begin() was for (running or finished), or -1.
     [[nodiscard]] std::int64_t tick() const noexcept { return tick_; }
 
-    /// Waits until the worker is idle (tests; the game never waits).
+    /// Waits until the worker is idle (tests and take()).
     void join() noexcept;
 
     /// Searches answered out of the memo, and searches that weren't in it.

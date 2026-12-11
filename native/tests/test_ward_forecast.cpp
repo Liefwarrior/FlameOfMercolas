@@ -90,10 +90,9 @@ void runSideBySide(bool waitForTheForecast, std::int64_t ticks) {
         }
     }
     CHECK(diverged == -1);
-    if (waitForTheForecast) {
-        // It has to have actually been used, or this proves nothing.
-        CHECK(p.forecast->forecastHits() > 0);
-    }
+    // It has to have actually been used, or this proves nothing -- racing
+    // too, since a tick waits for its own forecast.
+    CHECK(p.forecast->forecastHits() > 0);
     MESSAGE("forecast hits " << p.forecast->forecastHits() << ", misses "
                              << p.forecast->forecastMisses());
 }
@@ -105,5 +104,7 @@ TEST_CASE("the forecast, waited for every tick, gives the same ward hash for has
 }
 
 TEST_CASE("the forecast, left to race the ticks, gives the same ward hash for hash") {
+    // A tick that finds its own forecast still running waits for it (round
+    // 5), so racing, every tick still reads the memo.
     runSideBySide(false, 300);
 }

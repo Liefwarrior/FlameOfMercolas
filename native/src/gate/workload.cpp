@@ -946,10 +946,9 @@ public:
     void run_until(std::int64_t until) {
         for (std::int64_t t = engine_->current_tick(); t < until; ++t) {
             // PHASE 15+ (A5): with --forecast the gate WAITS for the worker
-            // before each tick. The game never waits (a tick takes the memo
-            // only if it's ready), and run flat out the gate's ticks always
-            // beat the worker, so without this the memo answers nothing and
-            // --forecast proves nothing. Waiting, every tick reads a finished
+            // before each tick. (Since LANE P round 5 a tick waits for a
+            // forecast of itself that's still running anyway; this keeps
+            // the wait explicit.) Waiting, every tick reads a finished
             // memo, and the hash says the memo's answers are the finder's.
             if (forecastPatient_ && people_ != nullptr) {
                 people_->forecastWait();
