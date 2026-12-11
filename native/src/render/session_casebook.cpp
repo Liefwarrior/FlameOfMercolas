@@ -310,6 +310,59 @@ sim::LeadSite Session::pullAimSite(const sim::Lead& lead) const {
                          static_cast<std::int32_t>(std::lround(place.anchorY)), place.band};
 }
 
+sim::LeadSite Session::pullStepSite(const sim::Lead& lead, std::int32_t* paces) const {
+    // PLAY2: THE COMPASS STRANDED YOU. Followed in a straight line, the
+    // Mission walked you into the Gull and left you nose to its plaster,
+    // four paces from a spot behind a wall. The tick points the way a body
+    // can actually walk: the far end of what you can see down the route.
+    const sim::LeadSite aim = pullAimSite(lead);
+    const std::int32_t px = body_->tileX();
+    const std::int32_t py = body_->tileY();
+    const std::int32_t band = body_->band();
+    PullRouteCache& c = pullRoute_;
+    if (!c.valid || c.px != px || c.py != py || c.pband != band || c.aim.x != aim.x ||
+        c.aim.y != aim.y || c.aim.band != aim.band) {
+        c = PullRouteCache{};
+        c.valid = true;
+        c.px = px;
+        c.py = py;
+        c.pband = band;
+        c.aim = aim;
+        c.step = aim;
+        const double dx = static_cast<double>(aim.x - px);
+        const double dy = static_cast<double>(aim.y - py);
+        c.paces = static_cast<std::int32_t>(std::lround(std::sqrt(dx * dx + dy * dy)));
+        sim::PathFinder router(*tiles_);
+        std::vector<sim::PathStep> route;
+        if (router.find(sim::PathStep{px, py, band}, sim::PathStep{aim.x, aim.y, aim.band}, 0, route) &&
+            !route.empty()) {
+            c.paces = static_cast<std::int32_t>(route.size());
+            // The furthest tile still in sight on this floor, before the
+            // route first changes floor (the stair is the place to head for).
+            constexpr std::size_t kLookAhead = 48;
+            std::size_t best = 0;
+            for (std::size_t i = 0; i < route.size() && i < kLookAhead; ++i) {
+                if (route[i].band != band) {
+                    break;
+                }
+                if (!tiles_->lineOfSight(px, py, route[i].x, route[i].y, band)) {
+                    break;
+                }
+                best = i;
+            }
+            c.step = sim::LeadSite{route[best].x, route[best].y, route[best].band};
+            // The whole way in sight on this floor: the place itself.
+            if (best + 1 == route.size()) {
+                c.step = aim;
+            }
+        }
+    }
+    if (paces != nullptr) {
+        *paces = c.paces;
+    }
+    return c.step;
+}
+
 PullTarget Session::pullTarget() const noexcept {
     return resolvePull(followedLead_, bookSet(), frontedBook());
 }
@@ -336,7 +389,7 @@ bool Session::followLead(CaseBookId book, std::int32_t lead) {
     const sim::Lead& where = raws->leads()[static_cast<std::size_t>(lead)];
     if (followedLead_.chosen() && followedLead_.book == book && followedLead_.lead == lead) {
         // THE ONE VERB IS ITS OWN UNDO: picking the followed lead again lets
-        // it go, and the newest-heard default takes the compass back.
+        // it go, and the compass goes quiet (PLAY2: follow is opt-in).
         followedLead_.clear();
         notePage("THE COMPASS LETS IT GO.");
     } else {
@@ -458,9 +511,21 @@ std::string Session::pullLineNow() const {
     // number, so the ribbon says which way; the book keeps the number.
     // PHASE 15+ FEEL (P7): the bearing and the paces to the DOOR from
     // outside (pullAimSite), not to a floor behind a row of houses.
-    return pullLine(pullBearing(body_->tileX(), body_->tileY(), body_->band(), pullAimSite(lead),
-                                here, BandWord::Relative),
-                    sameSign ? lead.brief : lead.place);
+    // PLAY2: the bearing is the way on foot (pullStepSite), the paces the
+    // walk's own length; the band word is still the place's.
+    std::int32_t paces = 0;
+    const sim::LeadSite aim = pullAimSite(lead);
+    const sim::LeadSite step = here ? aim : pullStepSite(lead, &paces);
+    std::string bearing = pullBearing(body_->tileX(), body_->tileY(), body_->band(), aim, here,
+                                      BandWord::Relative);
+    if (!here && (step.x != body_->tileX() || step.y != body_->tileY())) {
+        const std::size_t tail = bearing.find("  ");
+        const std::string band = tail == std::string::npos ? std::string() : bearing.substr(tail);
+        bearing = std::string(sim::compass_point(
+                      sim::bearingTo(body_->tileX(), body_->tileY(), step.x, step.y))) +
+                  " " + std::to_string(paces) + band;
+    }
+    return pullLine(bearing, sameSign ? lead.brief : lead.place);
 }
 
 int Session::placeIndexOfLead(const sim::Lead& lead) const {
@@ -579,6 +644,22 @@ void Session::syncSkillWatch() {
 }
 
 void Session::stepPull() {
+    // 0. PLAY2: A PICK THAT LAPSES SAYS SO. The followed lead read, or its
+    // case shut: the needle lets go, out loud, and nothing takes its place
+    // until the player picks again -- never a silent swap to another door.
+    if (followedLead_.chosen() && !pullTarget().set) {
+        const sim::CasebookRaws& raws = rawsOf(followedLead_.book);
+        const bool shut = bookOf(followedLead_.book).closed();
+        std::string place;
+        if (static_cast<std::size_t>(followedLead_.lead) < raws.leads().size()) {
+            place = raws.leads()[static_cast<std::size_t>(followedLead_.lead)].place;
+        }
+        followedLead_.clear();
+        pullLineCache_.clear();
+        // In turn: the look that read it says its own clue first.
+        sayInTurn({shut || place.empty() ? std::string("CASE SHUT. THE COMPASS LETS IT GO.")
+                                         : place + " READ. THE COMPASS LETS IT GO."});
+    }
     // 1. THE FRONTED BOOK'S CLOSE EDGE, read before the watcher advances.
     if (caseFront_ >= 0 && caseFront_ < kCaseBookCount &&
         bookClosedThisStep(bookNews_, bookSet(), static_cast<CaseBookId>(caseFront_))) {
@@ -753,7 +834,8 @@ void Session::composePullHud(HudState& hud) const {
         const sim::CasebookRaws& raws = rawsOf(target.book);
         if (static_cast<std::size_t>(target.lead) < raws.leads().size()) {
             const sim::Lead& lead = raws.leads()[static_cast<std::size_t>(target.lead)];
-            const sim::LeadSite aim = pullAimSite(lead);  // PHASE 15+ FEEL (P7): the door
+            // PHASE 15+ FEEL (P7): the door -- PLAY2: by the way on foot.
+            const sim::LeadSite aim = pullStepSite(lead, nullptr);
             if (aim.x != px || aim.y != py) {
                 // THE TRUE BEARING, not the stealth pass's eight-point one:
                 // a notch belongs on the bearing, not under a letter.

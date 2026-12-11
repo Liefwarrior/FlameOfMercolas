@@ -22,16 +22,6 @@ namespace {
     return out;
 }
 
-[[nodiscard]] std::int32_t openLeadOf(const BookSet& books, CaseBookId id) noexcept {
-    // A CLOSED BOOK PULLS NOWHERE: its unread leads are pages, not places --
-    // the case is over. Only a live book's newest lead is somewhere to go.
-    const sim::Casebook* book = books.book(id);
-    if (book == nullptr || !books.live(id)) {
-        return -1;
-    }
-    return newestOpenLead(*book);
-}
-
 }  // namespace
 
 std::int32_t newestOpenLead(const sim::Casebook& book) noexcept {
@@ -96,27 +86,13 @@ PullTarget resolvePull(const FollowedLead& followed, const BookSet& books,
             return out;
         }
     }
-    // THE AUTHORED DEFAULT: the fronted book's next open lead...
-    if (const std::int32_t lead = openLeadOf(books, fronted); lead >= 0) {
-        out.set = true;
-        out.book = fronted;
-        out.lead = lead;
-        return out;
-    }
-    // ...then any begun book's, in the auto order, so a closed courier case
-    // fronted for rereading still leaves the Bloodletter on the street.
-    for (const CaseBookId id :
-         {CaseBookId::Eviction, CaseBookId::Courier, CaseBookId::Bloodletter}) {
-        if (id == fronted) {
-            continue;
-        }
-        if (const std::int32_t lead = openLeadOf(books, id); lead >= 0) {
-            out.set = true;
-            out.book = id;
-            out.lead = lead;
-            return out;
-        }
-    }
+    // PLAY2: FOLLOW IS OPT-IN. Nothing chosen (or a pick that's been read,
+    // or whose case shut) and nothing is set: the owner's ruling is no
+    // quest markers, and a compass that picked the newest lead for you --
+    // and swapped it the moment a letter opened another -- was one. The
+    // casebook's written directions and the case row still say where next;
+    // the needle waits to be asked. stepPull says so when a pick lapses.
+    (void)fronted;
     return out;
 }
 

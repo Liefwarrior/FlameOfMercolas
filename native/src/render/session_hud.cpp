@@ -180,8 +180,13 @@ std::string Session::caseLine() const {
     // here -- what the needle and the ribbon hold -- never a street place.
     sim::LeadSite below;
     std::string room;
-    if (!book.closed() && dungeonNextRoom(below, room)) {
+    // PLAY2: closed or not -- the case shuts in the Parlour with a street
+    // lead still open, and the row read BRANN'S CHANDLERY under the ward.
+    // Down here it's the way on, or nothing.
+    if (dungeonNextRoom(below, room)) {
         line += " > " + room;
+    } else if (inOutfallDungeon()) {
+        // no street place under the ward, ever
     } else if (lead >= 0 && static_cast<std::size_t>(lead) < raws.leads().size()) {
         line += " > " + raws.leads()[static_cast<std::size_t>(lead)].place;
     } else if (book.closed()) {
