@@ -2185,6 +2185,26 @@ void print_usage() {
         return session.routeCourtKey(key);
     }
 
+    // ---- PHASE 15+ (LANE J): THE NOTES -------------------------------------
+    // Tab opens them from the world (owner ruling R6: five tabs on Tab). While
+    // they're up their own router answers first; Pass hands the map its own
+    // keys and the journal index its page, further down.
+    if (session.notesUp()) {
+        const render::Session::NotesKey notes = session.routeNotesKey(key);
+        if (notes == render::Session::NotesKey::Taken) {
+            return true;
+        }
+        if (notes == render::Session::NotesKey::Declined) {
+            return declined();
+        }
+    } else if (key == render::Key::Tab && !session.menuOpen() && !session.pauseOpen() &&
+               !session.optionsOpen() && !session.keysOpen() && !session.talking() &&
+               !session.picking() && !session.waitOpen()) {
+        session.toggleNotesRemembered();
+        return true;
+    }
+    // ---- end PHASE 15+ (LANE J) ---------------------------------------------
+
     if (session.optionsOpen()) {
         // UI-EA-SPEC sec. 4 violation #2: KEYS AND OPTIONS ARE SIBLING TABS,
         // stepped on TAB and the bumpers like every other tabbed pair --
@@ -2823,6 +2843,18 @@ void print_usage() {
 /// "no page wanted this pixel", and the caller then leaves the press alone.
 bool session_pointer(render::Session& session, int frameWidth, int frameHeight, int px, int py,
                      bool click) {
+    // ---- PHASE 15+ (LANE J): the notes' strip and pages; Pass = the map's.
+    if (session.notesUp()) {
+        const render::Session::NotesKey notes =
+            session.notesPointer(frameWidth, frameHeight, px, py, click);
+        if (notes == render::Session::NotesKey::Taken) {
+            return true;
+        }
+        if (notes == render::Session::NotesKey::Declined) {
+            return false;
+        }
+    }
+    // ---- end PHASE 15+ (LANE J) ---------------------------------------------
     if (session.districtMapOpen()) {
         // THE WARD MAP. mapPageLayout() is the same layout drawDistrictMap()
         // composes from -- map_view.hpp exposes it for exactly this reason
@@ -4203,6 +4235,15 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                                    render::Framebuffer* capture) {
     const float aspect = static_cast<float>(std::max(1, video.width())) /
                          static_cast<float>(std::max(1, video.height()));
+    // ---- PHASE 15+ (LANE J): a notes page covers the whole frame, opaque,
+    // so the world under it isn't drawn at all (the 60 fps rule). ----------
+    if (session.notesCoverWorld()) {
+        video.beginFrame(rig.scene.clearColour);
+        video.drawOverlay(overlay);
+        video.endFrame(capture);
+        return render3d::SceneStats{};
+    }
+    // ---- end PHASE 15+ (LANE J) ---------------------------------------------
     rig.refresh(session, aspect);
     video.beginFrame(rig.scene.clearColour);
     const render3d::SceneStats stats = video.drawScene(rig.scene);
@@ -5344,7 +5385,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 // and brackets inside route_menu_key now (the ring), so there
                 // is no PagePrev/PageNext case here any more.
                 case render::Action::Menu:
-                    session.toggleMenu();
+                    session.toggleNotesRemembered();  // PHASE 15+ (LANE J): the notes
                     return;
                 // S13. THE COMBAT PAIR. Cast is an ordinary press, exactly
                 // like Attack; Block is HELD, a plain bool rather than a
@@ -5362,7 +5403,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 // B) closes it through the Pause branch below (districtMapOpen
                 // is part of menuOpen()). A pad reaches it as a page of NOTES.
                 case render::Action::Map:
-                    session.toggleDistrictMap();
+                    session.toggleNotes(render::NotesTab::Map);  // PHASE 15+ (LANE J)
                     return;
                 // WAIT. Oblivion's own T and SELECT; the pause menu's WAIT row
                 // is the same door. toggleWait() closes it when it is up.
@@ -6014,7 +6055,16 @@ int run_client(const Options& options, const render::CreationResult& chosen,
         // declaration: this is the whole of the demo's determinism, and it
         // costs the ordinary game nothing because the branch is never taken.
         // The watch takes the same gate with its 0-or-1 count, above.
-        const std::int32_t steps = demo != nullptr    ? 1
+        // ---- PHASE 15+ (LANE J): THE NOTES HOLD THE WORLD STILL (owner
+        // ruling R6). Their own eases run; the world, its clock and the pump
+        // don't, so closing them doesn't spend the held seconds in a burst.
+        const bool notesHold = demo == nullptr && watch == nullptr && session.notesPausesWorld();
+        if (notesHold) {
+            session.stepNotesPaused();
+        }
+        // ---- end PHASE 15+ (LANE J) -----------------------------------------
+        const std::int32_t steps = notesHold          ? 0
+                                   : demo != nullptr  ? 1
                                    : watch != nullptr ? watchSteps
                                                       : pump.advance(frameSeconds);
         for (std::int32_t i = 0; i < steps; ++i) {

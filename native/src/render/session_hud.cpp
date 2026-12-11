@@ -1341,6 +1341,12 @@ void Session::drawFrame(Framebuffer& target) const {
     // one is open, which is sized from what it draws, so a warning shouted
     // across the room is still read and nothing is drawn on top of anything.
     hud.showAlert = !conversing;
+    // ---- PHASE 15+ (LANE J): THE NOTES take the frame while they're up ----
+    // (all five tabs, the map included; session_notes.cpp's drawNotesPass).
+    if (drawNotesPass(target, hud, furniture, warned)) {
+        return;
+    }
+    // ---- end PHASE 15+ (LANE J) -------------------------------------------
     // THE WARD MAP (core action #13) -- its own full-screen surface, drawn by
     // map_view.hpp's drawDistrictMap, exempt from the centre-clear rule for
     // exactly the reason the tiled Menu is (menu_view.hpp's own header):
