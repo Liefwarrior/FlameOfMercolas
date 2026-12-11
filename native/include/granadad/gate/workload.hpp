@@ -111,6 +111,13 @@ struct RunResult {
     std::uint64_t combined_hash = 0;
     /// The full report text, byte for byte. This is the second comparator.
     std::string report;
+    /// PHASE 15+ (A5): the ward forecast's memo -- route searches answered
+    /// from the worker's forecast, and the ones it didn't have. -1 when the
+    /// run has no population (nothing to forecast). Never in the report or
+    /// the hash: the worker races the tick, so the split can differ run to
+    /// run while the state can't.
+    std::int64_t forecast_hits = -1;
+    std::int64_t forecast_misses = -1;
 };
 
 /// Loads the world, boots an engine, runs `config.ticks` ticks, hashes.

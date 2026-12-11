@@ -971,6 +971,10 @@ public:
         out += "  heartbeat ticks " + dec(heartbeat_->ticks()) + "\n";
         out += std::string(kCombinedHashTag) + content::hexDigits(result.combined_hash, 16) + "\n";
         result.report = std::move(out);
+        if (people_ != nullptr) {
+            result.forecast_hits = people_->forecastHits();
+            result.forecast_misses = people_->forecastMisses();
+        }
         return result;
     }
 

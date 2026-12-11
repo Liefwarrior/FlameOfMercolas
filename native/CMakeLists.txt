@@ -1430,6 +1430,11 @@ if(GRANADAD_BUILD_TESTS)
         # walks home in between.
         add_test(NAME granadad-twin-run-gate-population
             COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200)
+        # PHASE 15+ (A5): the same population run with the forecast worker on.
+        # Same hash as the plain one (the baseline doesn't move), and it fails
+        # if the forecast's memo answered no search at all.
+        add_test(NAME granadad-twin-run-gate-population-forecast
+            COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200 --forecast)
         # RADIANT BUILD: the taproom AND the district's people on one engine,
         # wired together the way the client wires them (Tavern::attachPeople),
         # which is the ONLY live twin run in the build whose radiant board is
