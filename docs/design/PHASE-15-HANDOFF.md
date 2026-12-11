@@ -731,3 +731,10 @@ FIRST`).
 10. **Clock and purse stand down in a conversation**, so the top band runs full width. Purse back?
 11. Shared-file edits for the 60: `framebuffer.cpp` (now one path with lanes C and H) and
     `hud.cpp` (a 256-entry font table).
+
+### For the owner when he's back: one 60 fps check only he can run
+Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
+except for one ~22 ms frame in 2 of the runs. The card sits idle through it, and the CPU is
+blocked in the driver's first flush. Our best guess is the hidden desktop's present path. We
+can't run on your screen, so please run `scripts\perf-check.ps1` yourself, once windowed and
+once fullscreen. If it's clean, the 60 fps box is done. If not, the perf log names the frame.
