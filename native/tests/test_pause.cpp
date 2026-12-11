@@ -87,7 +87,7 @@ TEST_CASE("ESC opens a menu now, not the window's close button") {
     CHECK(view.topics[0] == "RESUME");
     CHECK(view.topics[1] == "WAIT");
     CHECK(view.topics[2] == "CONTROLS");
-    CHECK(view.topics[3] == "SETTINGS");
+    CHECK(view.topics[3] == "OPTIONS");
     CHECK(view.topics[4] == "SAVE");
     CHECK(view.topics[5] == "LOAD");
     CHECK(view.topics[6] == "QUIT GRANADAD");
@@ -148,7 +148,7 @@ TEST_CASE("SETTINGS reaches the controls round's rebinding screen from the menu 
 
     session.togglePause();
     REQUIRE(session.pauseOpen());
-    REQUIRE(session.pauseRows()[3] == "SETTINGS");
+    REQUIRE(session.pauseRows()[3] == "OPTIONS");
 
     session.movePauseCursor(3);  // RESUME -> WAIT -> CONTROLS -> SETTINGS
     session.choosePause();
@@ -589,7 +589,7 @@ TEST_CASE("violation #4: ESC from a page the pause menu opened returns to the pa
     REQUIRE(session.optionsOpen());
     session.closeConversation();
     CHECK(session.pauseOpen());
-    CHECK(session.pauseRows()[3] == "SETTINGS");
+    CHECK(session.pauseRows()[3] == "OPTIONS");
     session.closeConversation();
     CHECK_FALSE(session.pauseOpen());
 
