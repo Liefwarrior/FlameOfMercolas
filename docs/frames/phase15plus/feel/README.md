@@ -28,27 +28,34 @@ The hand sees a change on the screen and acts 250 ms later, plus or minus
 going from WEAR HIM DOWN FIRST to NOW: open the ember. From
 `bak-parlour-door-full.granasav`, 10 tries a row, 1280x720.
 
-| difficulty | dial | won | per `table/dialN/results.txt` |
-|---|---|---|---|
-| Forgiving | -50 | 10 / 10 | |
-| Fair | 0 | 9 / 10 | the one loss never got into the room (the walk stopped in the doorway) |
-| Hard | +50 | 9 / 10 | the one timeout never saw him (an empty parlour) |
+| difficulty | dial | tell | won | per `table/dialN/results.txt` |
+|---|---|---|---|---|
+| Forgiving | -50 | 38 steps | 10 / 10 | |
+| Fair | 0 | 30 steps | 10 / 10 | |
+| Hard | +50 | 19 steps | 4 / 10 | the six losses all ran out of blood in the fight |
 
-So every fight the hand actually got into, it won. That's a hand that never
-misses a guard and never swings early, which no person is. The bot table in
-`test_duel_feel.cpp` (`--no-skip`) adds the slips back: 8% missed guards and a
-5-in-1000 itch to swing gives 100% / 85% / 55%; 12% and 20-in-1000 gives
-100% / 68% / 35%. Mashing loses at Fair and Hard every time.
+Round one's table said 10 / 9 / 9 and it was wrong: every row was really
+FAIR. The save carries its own dial and sets it on load, over the controls
+file, so `set difficulty` never reached the fight. The driver now sets the dial
+on the OPTIONS page's GAME tab like a player would (`dial-page-hard.png` is the
+frame it took), and the table above is with audit1's A4 in.
 
-Hard is too soft for a perfect 250 ms hand. The fix is the tell window
-shrinking with the dial, which is audit1's A4 -- rerun the table when it lands.
+At Hard, A4 alone (26 steps) still let the hand win 10 / 10, so the hard side
+of the tell now has its own steeper curve in `foeTellSteps`: 19 steps at +50,
+15 at +100. The tries that got it there are in `table/hard-tuning/`: 26 steps
+10 / 10, 20 steps 6 / 10, 19 steps 4 / 10, 17 steps 1 / 10. Fair and the gentle
+side are A4's untouched, and 0 is still the identity.
+
+It's still a hand that never misses a guard and never swings early, which no
+person is. The bot table in `test_duel_feel.cpp` (`--no-skip`) adds the slips
+back. Mashing loses at Fair and Hard every time.
 
 ## Commands
 
 From the worktree root, pwsh:
 
 ```
-# the table (about 40 minutes, one dial after another)
+# the table (about 40 minutes, one dial after another; -Dials "50" for one row)
 pwsh -NoProfile -File docs\frames\phase15plus\feel\driver\run-table.ps1 `
   -Exe build-feel-win\bin\granadad.exe `
   -Save C:\repositories\fom-p15-notes\critic-p15p-r1-player\r3saves\bak-parlour-door-full.granasav `

@@ -21,9 +21,13 @@ Things I decided without a ruling, so you can overrule them:
 - **The aim assist only pulls when your hands are off the head.** Any mouse
   motion or arrow owns the view outright. 40 degree cone, a tenth of the error
   a step, capped. Only with a real window (`duelFeel`), never in a demo.
-- **Audit1's A4 tell windows will shift Hard.** My table was taken with the
-  tells as they are on this branch. When A4 lands the Hard row wants a rerun
-  (`driver/run-table.ps1`).
+- **Hard's tell, past A4.** Rebased on audit1 locally and reran the table,
+  and found round one's never left FAIR (a loaded save sets its own dial). At
+  a real Hard, A4's 26-step tell still lost to the 250 ms hand 0 in 10, so the
+  hard side of `foeTellSteps` runs its own curve now: 19 steps at +50 (4 in
+  10 won), 15 at +100. The gentle side and 0 are A4's. `test_dial_fight`'s
+  fair duel is re-pinned to this lane's duel -- worth a look when A4 and
+  this lane meet on main, since both touch it.
 
 Things that need you:
 
