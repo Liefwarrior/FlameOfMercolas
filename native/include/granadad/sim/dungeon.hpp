@@ -118,6 +118,13 @@ inline constexpr std::int32_t kFoeWindUpSteps = 36;
 /// reads OutfallDungeon::tellOf), and the one thing a player can read to get
 /// the guard up in time. Half a second. It sits under kFoeWindUpSteps, so a
 /// foe still closing on you never shows it.
+///
+/// PHASE 15+ (A4): BOTH ARE ON THE DIFFICULTY DIAL, through the same
+/// scaleTellSteps the Gull's wind-ups go through: a harder dial is a shorter
+/// read and a quicker first swing, a gentler one longer. At 0 they're these
+/// numbers exactly (scaleTellSteps is the identity there), and the scaled
+/// tell stays under the scaled wind-up at every stop (difficulty.hpp's two
+/// ends: 45 < 54 gentle, 23 < 27 brutal). See foeTellSteps / foeWindUpSteps.
 inline constexpr std::int32_t kFoeTellSteps = 30;
 /// A HARD blow that lands staggers a foe this long: no swing, no step.
 inline constexpr std::int32_t kStaggerSteps = 36;
@@ -344,7 +351,12 @@ enum class FoeTell : std::uint8_t {
     /// Rocked by a hard blow: no swing, no step.
     Reeling = 4,
 };
-[[nodiscard]] FoeTell foeTellOf(const DungeonFoe& foe) noexcept;
+/// PHASE 15+ (A4): the tell and the wind-up at a dial (kFoeTellSteps and
+/// kFoeWindUpSteps at 0, to the step).
+[[nodiscard]] std::int32_t foeTellSteps(std::int32_t dial) noexcept;
+[[nodiscard]] std::int32_t foeWindUpSteps(std::int32_t dial) noexcept;
+/// The pose at difficulty `dial` (0, the tuned game, unless said).
+[[nodiscard]] FoeTell foeTellOf(const DungeonFoe& foe, std::int32_t dial = 0) noexcept;
 
 /// G3: each kind's own swing clock, in steps. The knives are quick and many,
 /// Merle's cudgel is slow and heavy, the Thin Fellow is quicker than his crew.
@@ -428,8 +440,14 @@ public:
     [[nodiscard]] const std::vector<DungeonFoe>& foes() const noexcept { return foes_; }
     /// R3: foe `foe`'s tell (foeTellOf), Down for an index out of range.
     [[nodiscard]] FoeTell tellOf(std::size_t foe) const noexcept {
-        return foe < foes_.size() ? foeTellOf(foes_[foe]) : FoeTell::Down;
+        return foe < foes_.size() ? foeTellOf(foes_[foe], difficulty_) : FoeTell::Down;
     }
+    /// PHASE 15+ (A4): the difficulty dial the foes' tells and wind-ups are
+    /// read at. The Session keeps it in step with the Tavern's own dial (the
+    /// one the hash folds, so it isn't hashed or saved again here); 0 is the
+    /// tuned fight to the step.
+    void setDifficulty(std::int32_t dial) noexcept;
+    [[nodiscard]] std::int32_t difficulty() const noexcept { return difficulty_; }
     /// The foe on the player's look-ray within `reachQ8` -- WardPopulation::
     /// sightlineTarget's projection exactly (along and perp in Q16 >> 16, half
     /// a cell either side, nearest along wins) -- or -1. Facing decides it.
@@ -528,6 +546,8 @@ private:
     bool exitedThroughMerle_ = false;
     // F2: Gabri's ember -- held from the grate, spent on the Thin Fellow.
     bool emberHeld_ = false;
+    /// PHASE 15+ (A4): see setDifficulty. Never hashed or saved here.
+    std::int32_t difficulty_ = 0;
     bool emberSpent_ = false;
     // F2: the bosses' hit points live on their rows here.
     [[nodiscard]] static std::vector<DungeonFoe> castFoes();

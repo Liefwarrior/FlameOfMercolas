@@ -337,6 +337,8 @@ void Session::interact() {
                 };
                 return;
             case InteractTarget::Act::DungeonUse: {
+                // PHASE 15+ (A4): a duel starts on the room's own dial.
+                dungeon_.setDifficulty(tavern_->difficulty());
                 const sim::DungeonActionResult act =
                     dungeon_.interactAt(body_->tileX(), body_->tileY(), body_->band());
                 if (!act.line.empty()) {

@@ -1269,6 +1269,9 @@ if(GRANADAD_BUILD_TESTS)
         # average, and a Scope that costs nothing with no log active.
         tests/test_perf_log.cpp
         tests/test_r3_play.cpp
+        # PHASE 15+ (AUDIT 1) -- the dial in a real fight under the ward (the
+        # dungeon's tell, the Thin Fellow's duel).
+        tests/test_dial_fight.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
