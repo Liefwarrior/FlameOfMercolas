@@ -133,6 +133,14 @@ struct RigModel {
     /// True while the model holds a skinned pose: the rest pose is put back
     /// once per pass before the unskinned bodies draw.
     bool posed = false;
+    /// PHASE 15 G1: THE HANDS' SLEEVE, DYED. A guise's sleeve on the licensed
+    /// arms: a copy of the arms' own palette texture per guise byte, with
+    /// the cells only the sleeve samples (never the hand's) recoloured --
+    /// the Watch's blue, a priest's white. Built on first use; index 0 is
+    /// the arms' own. Only the hand rigs use these.
+    std::vector<Texture2D> dyed;
+    /// The left hand's bone (the lantern hangs from it), -1 unknown.
+    int handLBone = -1;
 };
 
 /// S LANE. One building piece, loaded once per file. `baseColour` keeps each
@@ -490,6 +498,8 @@ struct Backend::Impl {
 
     /// V LANE. THE HANDS, in their own pass -- see the file header, item 4.
     void drawViewmodel(const ViewmodelInstance& hands, SceneStats& stats);
+    /// PHASE 15 G1: Gabri's lantern on the licensed arms' left hand.
+    void drawLanternFromHand(const ViewmodelInstance& hands, RigModel& rig, const Matrix& rigFull, SceneStats& stats);
 
     /// One body: its rig model, animated when skinned, else its placeholder.
     void drawActor(const ActorInstance& actor, SceneStats& stats);

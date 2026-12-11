@@ -940,7 +940,17 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
     // block over its ease, swung to the cast and back over its window --
     // a one-shot returns to the guard by its own end, so the fall back to
     // Idle lands without a jump), the clip and the frame the policy picks.
+    // PHASE 15 G1: with Gabri's lantern in the left fist the licensed arms
+    // stay up -- you carry a light before you in the dark, and the lantern
+    // hangs from that fist (the adapter's drawLanternFromHand). Lowered,
+    // the light would go under the frame with the hand.
     {
+        ViewmodelPose carried = pose;
+        if (shield == ViewmodelShield::Lantern) {
+            carried.handsUp = true;
+            carried.stanceSteps = ViewmodelMachine::kStanceSteps;
+        }
+        const float rigDown = loweredAmount(carried);
         const ViewmodelRigPlacement guard = viewmodelGuardPlacement(kind);
         ViewmodelRigPlacement at = guard;
         if (pose.state == ViewmodelState::Block) {
@@ -978,16 +988,22 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
             // Down: the rig sinks under the bottom edge with the stance,
             // eased like the clip. Up: the breathing sway, from rest at
             // re-entry.
-            at.offset.y -= (kind == ViewmodelKind::Fists ? kLoweredDrop : kLoweredDropArmed) * down;
+            at.offset.y -= (kind == ViewmodelKind::Fists ? kLoweredDrop : kLoweredDropArmed) * rigDown;
             const float t = static_cast<float>(pose.stateSteps);
-            at.offset.y += (1.0F - down) * 0.006F * std::sin(t * (2.0F * kPi / 96.0F));
-            at.offset.x += (1.0F - down) * 0.003F * std::sin(t * (2.0F * kPi / 192.0F));
+            at.offset.y += (1.0F - rigDown) * 0.006F * std::sin(t * (2.0F * kPi / 96.0F));
+            at.offset.x += (1.0F - rigDown) * 0.003F * std::sin(t * (2.0F * kPi / 192.0F));
+        }
+        if (shield == ViewmodelShield::Lantern) {
+            // G1: and a hand's height higher, so the light hangs in the
+            // lower left of the frame and not under it.
+            constexpr float kLanternLift = 0.20F;
+            at.offset.y += kLanternLift;
         }
         out.rigOffset = at.offset;
         out.rigYaw = at.yaw;
         out.rigPitch = at.pitch;
         out.rigScale = 1.0F;
-        const ViewmodelRigClip clip = viewmodelRigClip(kind, pose, hardHoldSteps);
+        const ViewmodelRigClip clip = viewmodelRigClip(kind, carried, hardHoldSteps);
         out.rigClip = clip.clip;
         out.rigFrame = clip.frame;
     }

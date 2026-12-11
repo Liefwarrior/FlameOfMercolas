@@ -1,5 +1,7 @@
 #include "internal.hpp"
 
+#include "granadad/render3d/viewmodel.hpp"
+
 // V LANE: THE PLAYER'S OWN HANDS.
 
 namespace granadad::render3d {
@@ -57,6 +59,105 @@ static void lightViewmodelPart(CachedMesh& cached, const Matrix& transform, floa
     UpdateMeshBuffer(mesh, 3, scratch.data(), static_cast<int>(count * 4), 0);
 }
 
+namespace {
+
+/// PHASE 15 G1: the cloth a guise's sleeve is dyed -- sim::Guise as a
+/// byte: 1 tarred dock canvas, 2 the Watch's blue, 3 the Flame's white, 4
+/// ledger green. Alpha 0 keeps the arms' own.
+[[nodiscard]] Color sleeveDyeOf(std::uint8_t guise) noexcept {
+    switch (guise) {
+        case 1: return Color{104, 80, 56, 255};
+        case 2: return Color{58, 78, 140, 255};
+        case 3: return Color{226, 222, 208, 255};
+        case 4: return Color{66, 100, 72, 255};
+        default: return Color{0, 0, 0, 0};
+    }
+}
+
+/// The fingers and thumbs: the colours they sample are the hand's (skin,
+/// glove) and never dyed. The wrist bone carries the cuff and the cloth
+/// over it as well as the back of the hand, so it is not one of them.
+[[nodiscard]] bool fingerBoneName(const char* name) noexcept {
+    const std::string_view n(name);
+    return n.find("Finger") != std::string_view::npos || n.find("Thumb") != std::string_view::npos;
+}
+
+[[nodiscard]] std::uint32_t packed(Color c) noexcept {
+    return (static_cast<std::uint32_t>(c.r) << 16U) | (static_cast<std::uint32_t>(c.g) << 8U) | c.b;
+}
+
+/// The arms' texture with `guise`'s sleeve, built once per guise: every
+/// palette colour the sleeve's vertices sample and the hand's never do is
+/// painted the dye, kept as light or dark as it was (the cuff band lighter
+/// than the cloth). The texture's own cells are flat, so the colour match
+/// is exact and the hand's cells are untouched.
+[[nodiscard]] Texture2D sleeveTexture(RigModel& rig, std::uint8_t guise) {
+    const Color dye = sleeveDyeOf(guise);
+    if (dye.a == 0 || rig.model.meshCount <= 0 || rig.model.materialCount <= 0) {
+        return Texture2D{};
+    }
+    if (rig.dyed.size() < 5) {
+        rig.dyed.resize(5);
+    }
+    const std::size_t slot = std::min<std::size_t>(guise, 4);
+    if (rig.dyed[slot].id != 0U) {
+        return rig.dyed[slot];
+    }
+    const Mesh& mesh = rig.model.meshes[0];
+    const int m = rig.model.meshMaterial[0];
+    const Texture2D own = rig.model.materials[m].maps[MATERIAL_MAP_DIFFUSE].texture;
+    if (mesh.texcoords == nullptr || mesh.boneIndices == nullptr || mesh.boneWeights == nullptr ||
+        rig.model.skeleton.bones == nullptr || own.id == 0U) {
+        return Texture2D{};
+    }
+    Image image = LoadImageFromTexture(own);
+    ImageFormat(&image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    auto* pixels = static_cast<Color*>(image.data);
+    const auto texel = [&](float u, float v) -> Color {
+        const int x = std::clamp(static_cast<int>(u * static_cast<float>(image.width)), 0, image.width - 1);
+        const int y = std::clamp(static_cast<int>(v * static_cast<float>(image.height)), 0, image.height - 1);
+        return pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) + static_cast<std::size_t>(x)];
+    };
+    std::vector<std::uint32_t> sleeve;
+    std::vector<std::uint32_t> hand;
+    for (int v = 0; v < mesh.vertexCount; ++v) {
+        const auto at = static_cast<std::size_t>(v);
+        int strongest = -1;
+        float weight = 0.0F;
+        for (std::size_t k = 0; k < 4; ++k) {
+            if (mesh.boneWeights[at * 4 + k] > weight) {
+                weight = mesh.boneWeights[at * 4 + k];
+                strongest = mesh.boneIndices[at * 4 + k];
+            }
+        }
+        const bool ofHand = strongest >= 0 && strongest < rig.model.skeleton.boneCount &&
+                            fingerBoneName(rig.model.skeleton.bones[strongest].name);
+        (ofHand ? hand : sleeve).push_back(packed(texel(mesh.texcoords[at * 2], mesh.texcoords[at * 2 + 1])));
+    }
+    std::sort(sleeve.begin(), sleeve.end());
+    sleeve.erase(std::unique(sleeve.begin(), sleeve.end()), sleeve.end());
+    std::sort(hand.begin(), hand.end());
+    const std::size_t total = static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height);
+    for (std::size_t i = 0; i < total; ++i) {
+        const std::uint32_t c = packed(pixels[i]);
+        if (!std::binary_search(sleeve.begin(), sleeve.end(), c) || std::binary_search(hand.begin(), hand.end(), c)) {
+            continue;
+        }
+        const float lum = (0.30F * pixels[i].r + 0.59F * pixels[i].g + 0.11F * pixels[i].b) / 255.0F;
+        const float k = 0.62F + 0.75F * lum;
+        pixels[i].r = static_cast<unsigned char>(std::clamp(dye.r * k + 0.5F, 0.0F, 255.0F));
+        pixels[i].g = static_cast<unsigned char>(std::clamp(dye.g * k + 0.5F, 0.0F, 255.0F));
+        pixels[i].b = static_cast<unsigned char>(std::clamp(dye.b * k + 0.5F, 0.0F, 255.0F));
+    }
+    Texture2D made = LoadTextureFromImage(image);
+    UnloadImage(image);
+    SetTextureFilter(made, TEXTURE_FILTER_POINT);
+    rig.dyed[slot] = made;
+    return made;
+}
+
+}  // namespace
+
 void Backend::Impl::drawViewmodel(const ViewmodelInstance& hands, SceneStats& stats) {
     if (!hands.visible) {
         return;
@@ -91,8 +192,14 @@ void Backend::Impl::drawViewmodel(const ViewmodelInstance& hands, SceneStats& st
     // (ROUND 3: a kind with anything in the hand has no arms file at all --
     // viewmodelRigFile -- so only bare fists reach the licensed arms.)
     // PHASE 15 (F3): and under a guise, so the sleeve shows the uniform.
-    RigModel* rig = (hands.shield != 0U || hands.guise != 0U) ? nullptr : handRigFor(hands.kind);
+    // PHASE 15 G1: no longer. Under a guise the licensed arms wear its
+    // sleeve (sleeveTexture), and Gabri's lantern hangs from their left hand --
+    // a lantern is carried by its bail, so the fist that holds it is the
+    // clips' own. A shield proper still takes the placeholder arms.
+    const bool lantern = hands.shield == static_cast<std::uint8_t>(ViewmodelShield::Lantern);
+    RigModel* rig = (hands.shield != 0U && !lantern) ? nullptr : handRigFor(hands.kind);
     if (rig != nullptr && rig->loaded) {
+        const Texture2D sleeve = sleeveTexture(*rig, hands.guise);
         // THE CLIP AND THE FRAME are the description's (viewmodel.cpp's
         // policy: a guard held on the block clip's guard frame, a swing
         // from its cock), never the raw state.
@@ -122,11 +229,18 @@ void Backend::Impl::drawViewmodel(const ViewmodelInstance& hands, SceneStats& st
                 continue;
             }
             rig->model.materials[m].maps[MATERIAL_MAP_DIFFUSE].color = colourOf(hands.tint);
-            DrawMesh(rig->model.meshes[i], rig->model.materials[m], rigFull);
+            Material worn = rig->model.materials[m];
+            if (sleeve.id != 0U) {
+                worn.maps[MATERIAL_MAP_DIFFUSE].texture = sleeve;  // the guise's sleeve, the hand's own skin
+            }
+            DrawMesh(rig->model.meshes[i], worn, rigFull);
             stats.trianglesDrawn += static_cast<std::size_t>(rig->model.meshes[i].triangleCount);
         }
         ++stats.instancesDrawn;
         stats.viewmodelSkinned = true;
+        if (lantern) {
+            drawLanternFromHand(hands, *rig, rigFull, stats);
+        }
     } else {
         std::vector<unsigned char> lit;
         for (const ViewmodelPart& part : hands.parts) {
@@ -142,6 +256,68 @@ void Backend::Impl::drawViewmodel(const ViewmodelInstance& hands, SceneStats& st
         }
     }
     EndMode3D();
+}
+
+void Backend::Impl::drawLanternFromHand(const ViewmodelInstance& hands, RigModel& rig, const Matrix& rigFull,
+                                        SceneStats& stats) {
+    // PHASE 15 G1: GABRI'S LANTERN, HUNG FROM THE HAND THAT HOLDS IT. The
+    // lantern part is posed for the placeholder's carry; here it keeps that
+    // turn and is moved so its bail (kViewmodelShieldGrip, the mesh's own
+    // grip point) sits at the licensed left hand -- the clip's posed bone,
+    // or the bind pose's -- and hangs below the fist.
+    const ViewmodelPart* found = nullptr;
+    for (const ViewmodelPart& part : hands.parts) {
+        if (isViewmodelShieldMeshId(part.meshId)) {
+            found = &part;
+            break;
+        }
+    }
+    if (found == nullptr) {
+        return;
+    }
+    if (rig.handLBone < 0 && rig.model.skeleton.bones != nullptr) {
+        for (int b = 0; b < rig.model.skeleton.boneCount; ++b) {
+            if (std::string_view(rig.model.skeleton.bones[b].name) == "Hand_L") {
+                rig.handLBone = b;
+                break;
+            }
+        }
+    }
+    if (rig.handLBone < 0) {
+        return;
+    }
+    // The palm: the wrist bone and the roots of the fingers it carries,
+    // averaged -- the bail sits in the closed fist, not at the cuff.
+    const Transform* pose = rig.model.currentPose != nullptr ? rig.model.currentPose : rig.model.skeleton.bindPose;
+    Vector3 palm = pose[rig.handLBone].translation;
+    float joints = 1.0F;
+    for (int b = 0; b < rig.model.skeleton.boneCount; ++b) {
+        if (rig.model.skeleton.bones[b].parent == rig.handLBone) {
+            palm = Vector3Add(palm, pose[b].translation);
+            joints += 1.0F;
+        }
+    }
+    const Vector3 hand = Vector3Transform(Vector3Scale(palm, 1.0F / joints), rigFull);
+    ViewmodelPart hung = *found;
+    hung.rotation = Vec3{0.0F, found->rotation.y, 0.0F};  // it hangs plumb from the bail
+    const Vector3 bail = Vector3Transform(Vector3{kViewmodelShieldGrip.x, kViewmodelShieldGrip.y, kViewmodelShieldGrip.z},
+                                          partTransform(hung));
+    // The skin of the closed fist sits up and out of its bones' roots (the
+    // licensed arms' knuckles are thick): the bail goes into the curl of
+    // the fingers, where you see it, not at the joint centres.
+    constexpr float kFistRight = 0.03F;
+    constexpr float kFistUp = 0.045F;
+    hung.position = Vec3{hung.position.x + (hand.x - bail.x) + kFistRight, hung.position.y + (hand.y - bail.y) + kFistUp,
+                         hung.position.z + (hand.z - bail.z)};
+    const Matrix transform = partTransform(hung);
+    std::vector<unsigned char> lit;
+    const auto cached = meshes.find(hung.meshId);
+    if (cached != meshes.end()) {
+        lightViewmodelPart(cached->second, transform, 0.96F, lit);
+    }
+    if (drawMeshWith(hung.meshId, 0, hung.tint, transform, stats, kSurfaceLit, true)) {
+        ++stats.viewmodelPartsDrawn;
+    }
 }
 
 }  // namespace granadad::render3d

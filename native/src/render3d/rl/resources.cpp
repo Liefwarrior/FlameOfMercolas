@@ -117,6 +117,11 @@ void Backend::Impl::release() {
                 if (rig->clips != nullptr) {
                     UnloadModelAnimations(rig->clips, rig->clipCount);
                 }
+                for (std::size_t d = 1; d < rig->dyed.size(); ++d) {
+                    if (rig->dyed[d].id != 0U) {
+                        UnloadTexture(rig->dyed[d]);
+                    }
+                }
                 UnloadModel(rig->model);
             }
         }
