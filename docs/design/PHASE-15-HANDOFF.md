@@ -631,3 +631,82 @@ FIRST`).
 5. **Underground level names:** LEVEL ONE / LEVEL TWO. A canon name for the outfall's runs?
 6. **Walk-time TRAVEL** is unbound (T/X are passage); its code stays for its tests. Delete it in a
    follow-up?
+
+### R3 bodies -- viewmodel, dress, crowd looks
+
+1. **Merle's "burn and all"** (DUNGEON-DRAFT 8) read as how deep he's in, so no burn scar on him.
+   If it's a real burn, where?
+2. **Brann's look:** broad, moss-green coat over linen, no apron or cap, so he never reads as Merle
+   or the Thin Fellow. Overrule?
+3. **The smuggler:** the prisoner's sacking dyed sea-grey under a knit cap (no licensed sailor's
+   shirt without the bear hood). A sailor's smock rig from the asset lane would be better.
+4. Seen on the way: the Outfall entry's plank stack still half-reads as a hand (r3-stage); the
+   Gull-wall queue is still single file (crowd-flow); `--guise=dockhand-street` and
+   `shopkeeper-street` never land -- `--guise=dockhand --hands-up` is the sleeves' frame.
+
+### Lane H -- the HUD
+
+1. **Weapon wear isn't in the sim.** The plate's wear bar is built but fed -1, so it never draws.
+   Its own sim lane (it'd move the twins)?
+2. **Lock tiers:** PLAIN / WARDED / STOUT / MASTER'S LOCK off the wards. Or HASP / BOX / STRONGBOX?
+3. **No locked doors exist** -- the only locks are the Gull's strongboxes, so the "locked door"
+   reticle frame is a strongbox. `lockTierName` is ready when doors get locks.
+4. **The quick wheel shows all ten slots**, held on Q or D-pad down, new action `QuickRadial`
+   ("quick_ring", appended). OK?
+5. **The wheel doesn't pause the world** -- it dims it, the ward keeps moving. Slow or pause?
+6. **Vitals auto-fade** is on by default (`--hud-fade=off` pins them). Wants an OPTIONS row and a
+   saved setting -- lane F's page.
+7. **An effect's ring length isn't stored** (only `expiresAt`); exact in play, approximate across
+   a load unless the hold gets a `laidAt` (sim change).
+8. **The readied link moved to the weapon plate**, dimmed while it cools. OK?
+9. **Effect names show on the pause card** (no pointer on the HUD). OK?
+10. **The compass place walk** (`composePullHud`) still pushes a vector every frame before lane H
+    clears it -- lane J can drop it once `compassTicks` is in.
+11. **The fast GPU:** lane H added the `NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance`
+    exports (this laptop gave the exe the iGPU). Every lane's fps number moves with it.
+12. **E can still start a talk the reticle didn't name** (people are named inside 24 degrees; the
+    resolver doesn't ask for facing). Should the resolver need facing?
+13. **The HUD's `clearTransparent()` also clears an unread depth buffer**, ~0.9 ms at 1080p. Owner
+    of the overlay: drop it?
+14. **Tiny windows (320x180):** the bottom band can run out and the voice line falls back to "..".
+15. **`Session::flashHit(HitSide)`** lights the struck edge red for 24 steps; nothing calls it yet
+    -- r3-play should, wherever a blow lands.
+16. Words: LIFT on the crosshair for a steal (the sim's own); no Magicka, no third bar, no levels,
+    no quest markers; the compass shows place ticks and the one followed bearing only.
+
+### Lane J -- the notes
+
+1. **COND %** reads 100% on anything wearable (no wear in the sim yet). Hide the column until then?
+2. **MAJOR / MINOR** on the SHEET is read back from levels (six best = MAJOR), since the save keeps
+   levels, not tiers. Fixed for life wants an optional `SKTR` section. Say the word?
+3. **Tab opens the notes**, and J (the Menu binding) still does. Move the default back to Tab?
+4. **E flips tabs inside the notes**; ENTER / A confirms. OK?
+5. **HOLDING NOW** for active effects (MAGIC-CANON's "a hold"). Or ACTIVE?
+6. **Letters live under CASEBOOK** as its third sub-tab.
+7. **A new game opens on the CASEBOOK tab** and the world isn't held there (walking puts it down);
+   everywhere else the world waits under the notes.
+8. **START over the notes** opens the pause menu on top. Should it close the notes first?
+9. **The map's foot prints TAB** for its views, but Tab closes the notes; on the MAP tab the views
+   are on 1-4 and LT/RT. Drop TAB from the map foot, or let Tab page views on that tab?
+10. **No world under any notes tab** (~13 ms a frame saved); the margin is page-black now.
+
+### Lane T -- talk and trade
+
+1. **No mend or recharge service exists** -- the service row shows only what's real (WARES, PAWN,
+   LEARN, COMPOSE, HAGGLE, BUY, SELL WHAT YOU TOOK). A mender, and who?
+2. **Nothing goes back into a container** (no slot in the sim). A put-back, and saved?
+3. **A strongbox empties at once** (`crackStrongbox`), so its button says EMPTY IT. One at a time
+   is a burglary sim change.
+4. **No dungeon stashes**; the page serves a searched body and a picked strongbox. Stashes?
+5. **"A LODGER'S STRONGBOX" / "NOT YOUR ROOM"** -- a novel word for the boxes?
+6. **Asked topics dim for the visit, not the save.** Keep them across a load (optional SESS
+   section)?
+7. **Haggle reach:** attitude (Hostile 0 .. Kin 100) plus half the Streetwise gap (-30..+20),
+   clamped; pushing past half the reach is HaggledHard. Tuning is yours.
+8. **The old H-key argument is gone from the page** (still in the sim and its tests). Keep or
+   retire?
+9. **`--shop=oversell` drains Fenner's till first** (capture plumbing); the confirm is the real
+   path.
+10. **Clock and purse stand down in a conversation**, so the top band runs full width. Purse back?
+11. Shared-file edits for the 60: `framebuffer.cpp` (now one path with lanes C and H) and
+    `hud.cpp` (a 256-entry font table).
