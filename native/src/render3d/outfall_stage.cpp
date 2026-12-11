@@ -311,6 +311,7 @@ struct Stage {
     void ember();
     void props();
     void quayGrate();
+    void underground();
 };
 
 /// GABRI AT THE BARS. Behind the sawn grate in the culvert up to the quay,
@@ -450,6 +451,48 @@ void Stage::ember() {
 
 /// THE CLUES' LIGHTS. Each room's evidence lit where the stage reads it from
 /// (the prompts sit on the same points, session_outfall_stage.cpp).
+/// UNDER THE WARD THE HOUR DOESN'T REACH. The world pass lights every scene
+/// off the surface clock, so the Outfall went black at night and showed
+/// stars through any gap. Down here: no sun, no moon, no sky -- a low
+/// warm-grey fill off the brick so a room reads by its shapes, the lamps
+/// and the glowstone doing the real work, and the light you carry: Gabri's
+/// shuttered lantern leaking warm while it's in your hand, a dim fill off
+/// your own eyes once it's spent. Moody, but you can see a rat at arm's
+/// length and a man at fighting range.
+void Stage::underground() {
+    if (!perPixel) {
+        return;
+    }
+    SceneShading& sh = scene.shading;
+    sh.sunColour = Vec3{0.0F, 0.0F, 0.0F};
+    sh.sunDirection = Vec3{0.0F, 1.0F, 0.0F};
+    // The shader takes the ambient at 0.18 of itself where no sky reaches
+    // (litColour's `vis`), and down here no sky reaches anywhere: these are
+    // the fill a room gets, divided by that 0.18.
+    constexpr float kSkyless = 1.0F / 0.18F;
+    sh.ambientColour = Vec3{0.20F * kSkyless, 0.175F * kSkyless, 0.15F * kSkyless};
+    sh.ambientGround = Vec3{0.13F * kSkyless, 0.115F * kSkyless, 0.10F * kSkyless};
+    sh.shadowStrength = 0.0F;
+    sh.fogDensity = 0.03F;
+    sh.fogColour = Vec3{0.018F, 0.016F, 0.014F};
+    sh.skyZenith = Vec3{0.0F, 0.0F, 0.0F};
+    sh.skyHorizon = Vec3{0.0F, 0.0F, 0.0F};
+    sh.sunDisc = Vec3{0.0F, 0.0F, 0.0F};
+    sh.moonDisc = Vec3{0.0F, 0.0F, 0.0F};
+    sh.stars = 0.0F;
+    sh.cloudCover = 0.0F;
+    // The carried light, off the left hand, a little ahead and below the eye.
+    const float yaw = view.yaw;
+    const float fx = std::sin(yaw);
+    const float fy = -std::cos(yaw);
+    const Vec3 hand = toScene(view.x + 0.45F * fx + 0.22F * fy, view.y + 0.45F * fy - 0.22F * fx, view.z - 0.45F);
+    if (session.emberInHand()) {
+        light(hand, Vec3{1.0F, 0.8F, 0.54F}, 7.5F, 1.2F, 0x5A3DU, 0.05F);
+    } else {
+        light(hand, Vec3{0.8F, 0.74F, 0.66F}, 7.0F, 0.8F);
+    }
+}
+
 /// The sawn grate in the quay (static_pieces.cpp quayOutfall): lit from the
 /// drop, a cold glimmer coming up between the sawn bars, and a warm spill
 /// off the quay so the irons read against the black.
@@ -556,6 +599,7 @@ void putOutfallStage(SceneDescription& scene, const render::Session& session, co
         stage.quayGrate();
         return;
     }
+    stage.underground();
     stage.gabri();
     stage.ember();
     stage.props();
