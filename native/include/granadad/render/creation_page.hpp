@@ -54,6 +54,7 @@
 #include <string>
 #include <vector>
 
+#include "granadad/render/creation_portrait.hpp"
 #include "granadad/render/panel.hpp"
 
 namespace granadad::render {
@@ -223,6 +224,10 @@ struct CreationPage {
     /// detail pane's empty tail -- the LOOK, seen. Owned by a long-lived
     /// ActorSheet (CreationFlow's), never by the page.
     const ActorSprite* figure = nullptr;
+    /// CLIMAX (V11): YOUR bust instead of `figure` -- the look, the
+    /// homeland, the calling and the omen, the hovered one live.
+    bool hasPortrait = false;
+    CreationPortrait portrait;
 
     /// Global nav, below its own rule. Entry 0 is the way back, and is the one
     /// entry a pointer may click. Built in the RAISED (tutor) form; at rest
