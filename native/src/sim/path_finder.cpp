@@ -62,58 +62,27 @@ std::int32_t PathFinder::indexOf(const Box& box, std::int32_t x, std::int32_t y,
 }
 
 void PathFinder::heapPush(std::int32_t f, std::int32_t node) {
-    heapF_.push_back(f);
-    heapSeq_.push_back(sequence_++);
-    heapNode_.push_back(node);
-    std::size_t i = heapF_.size() - 1;
-    while (i > 0) {
-        const std::size_t parent = (i - 1) / 2;
-        const bool higher = heapF_[i] < heapF_[parent] ||
-                            (heapF_[i] == heapF_[parent] && heapSeq_[i] < heapSeq_[parent]);
-        if (!higher) {
-            break;
-        }
-        std::swap(heapF_[i], heapF_[parent]);
-        std::swap(heapSeq_[i], heapSeq_[parent]);
-        std::swap(heapNode_[i], heapNode_[parent]);
-        i = parent;
+    const auto at = static_cast<std::size_t>(f);
+    if (at >= bucket_.size()) {
+        bucket_.resize(std::max(at + 1, bucket_.size() * 2));
+        bucketHead_.resize(bucket_.size(), 0);
     }
+    std::vector<std::int32_t>& bucket = bucket_[at];
+    if (bucket.empty()) {
+        bucketsTouched_.push_back(f);
+    }
+    bucket.push_back(node);
+    ++queued_;
+    lowestF_ = std::min(lowestF_, at);
 }
 
 std::int32_t PathFinder::heapPop() {
-    const std::int32_t top = heapNode_.front();
-    const std::size_t last = heapF_.size() - 1;
-    heapF_[0] = heapF_[last];
-    heapSeq_[0] = heapSeq_[last];
-    heapNode_[0] = heapNode_[last];
-    heapF_.pop_back();
-    heapSeq_.pop_back();
-    heapNode_.pop_back();
-    std::size_t i = 0;
-    const std::size_t size = heapF_.size();
-    while (true) {
-        const std::size_t left = 2 * i + 1;
-        const std::size_t right = left + 1;
-        std::size_t best = i;
-        if (left < size && (heapF_[left] < heapF_[best] ||
-                            (heapF_[left] == heapF_[best] && heapSeq_[left] < heapSeq_[best]))) {
-            best = left;
-        }
-        if (right < size && (heapF_[right] < heapF_[best] ||
-                             (heapF_[right] == heapF_[best] && heapSeq_[right] < heapSeq_[best]))) {
-            best = right;
-        }
-        if (best == i) {
-            break;
-        }
-        std::swap(heapF_[i], heapF_[best]);
-        std::swap(heapSeq_[i], heapSeq_[best]);
-        std::swap(heapNode_[i], heapNode_[best]);
-        i = best;
+    while (bucketHead_[lowestF_] == bucket_[lowestF_].size()) {
+        ++lowestF_;
     }
-    return top;
+    --queued_;
+    return bucket_[lowestF_][bucketHead_[lowestF_]++];
 }
-
 namespace {
 
 /// The vertical half of a neighbour resolution: which band a body ends up on
@@ -132,9 +101,9 @@ struct Move {
 
 [[nodiscard]] Move resolveMove(const TileQuery& tiles, std::int32_t cx, std::int32_t cy,
                                std::int32_t cz, std::int32_t nx, std::int32_t ny, Gait gait,
-                               bool diagonal) noexcept {
+                               bool diagonal, std::int32_t stepped) noexcept {
     Move move;
-    move.band = tiles.stepBand(cx, cy, cz, nx, ny);
+    move.band = stepped;  // PHASE 15+ (LANE P): tiles.stepBand(cx, cy, cz, nx, ny), cached
     if (move.band != TileQuery::kNoBand || gait != Gait::Climb) {
         return move;
     }
@@ -166,6 +135,62 @@ struct Move {
 
 }  // namespace
 
+namespace {
+
+constexpr std::uint8_t kCellKnown = 1;
+constexpr std::uint8_t kCellStandable = 2;
+constexpr std::uint8_t kCellSolid = 4;
+constexpr std::uint8_t kCellClimbable = 8;
+
+[[nodiscard]] std::uint8_t askCell(const TileQuery& tiles, std::int32_t x, std::int32_t y,
+                                   std::int32_t z) noexcept {
+    const TileQuery::Traits traits = tiles.traits(x, y, z);
+    std::uint8_t bits = kCellKnown;
+    if (traits.standable) {
+        bits |= kCellStandable;
+    }
+    if (traits.solid) {
+        bits |= kCellSolid;
+    }
+    if (traits.climbable) {
+        bits |= kCellClimbable;
+    }
+    return bits;
+}
+
+}  // namespace
+
+std::uint8_t PathFinder::cellBits(std::int32_t x, std::int32_t y, std::int32_t z) {
+    if (!cellBox_.contains(x, y, z)) {
+        return askCell(*tiles_, x, y, z);
+    }
+    const auto at = static_cast<std::size_t>(
+        ((z - cellBox_.z0) * cellBox_.height() + (y - cellBox_.y0)) * cellBox_.width() + (x - cellBox_.x0));
+    CellInfo& info = cellInfo_[at];
+    if (info.stamp != generation_) {
+        info.stamp = generation_;
+        info.bits = askCell(*tiles_, x, y, z);
+    }
+    return info.bits;
+}
+
+/// TileQuery::stepBand, clause for clause, over the cached answers.
+std::int32_t PathFinder::stepBandOf(std::int32_t fromX, std::int32_t fromY, std::int32_t fromZ,
+                                    std::int32_t x, std::int32_t y) {
+    const std::uint8_t here = cellBits(x, y, fromZ);
+    if ((here & kCellStandable) != 0) {
+        return fromZ;
+    }
+    if ((here & kCellSolid) == 0 && (cellBits(x, y, fromZ - 1) & kCellStandable) != 0) {
+        return fromZ - 1;
+    }
+    if ((cellBits(x, y, fromZ + 1) & kCellStandable) != 0 &&
+        ((cellBits(fromX, fromY, fromZ) & kCellClimbable) != 0 ||
+         (cellBits(x, y, fromZ + 1) & kCellClimbable) != 0)) {
+        return fromZ + 1;
+    }
+    return TileQuery::kNoBand;
+}
 bool PathFinder::find(const PathStep& from, const PathStep& to, std::uint32_t salt,
                       std::vector<PathStep>& out, Gait gait) {
     out.clear();
@@ -188,45 +213,64 @@ bool PathFinder::find(const PathStep& from, const PathStep& to, std::uint32_t sa
     const std::size_t cells = static_cast<std::size_t>(box.width()) *
                               static_cast<std::size_t>(box.height()) *
                               static_cast<std::size_t>(box.levels());
-    if (stamp_.size() < cells) {
-        stamp_.assign(cells, 0);
-        came_.assign(cells, -1);
-        gScore_.assign(cells, 0);
-        closed_.assign(cells, 0);
+    if (cell_.size() < cells) {
+        cell_.assign(cells, Cell{});
         generation_ = 0;
     }
     ++generation_;
     if (generation_ == 0) {
         // Wrapped: the only moment the scratch has to be cleared, and it
         // happens once every four billion searches.
-        std::fill(stamp_.begin(), stamp_.end(), 0);
+        for (Cell& c : cell_) {
+            c.stamp = 0;
+        }
         generation_ = 1;
     }
 
-    heapF_.clear();
-    heapSeq_.clear();
-    heapNode_.clear();
-    sequence_ = 0;
+    // PHASE 15+ (LANE P): the cell cache's box -- the search box, a band
+    // below and two above (stepBand reads fromZ - 1 and fromZ + 1, and
+    // standable reads the headroom over that).
+    cellBox_ = box;
+    cellBox_.z0 = box.z0 - 1;
+    cellBox_.z1 = box.z1 + 2;
+    const std::size_t cellCount = static_cast<std::size_t>(cellBox_.width()) *
+                                  static_cast<std::size_t>(cellBox_.height()) *
+                                  static_cast<std::size_t>(cellBox_.levels());
+    if (cellInfo_.size() < cellCount) {
+        cellInfo_.assign(cellCount, CellInfo{});
+    }
+    if (generation_ == 1) {
+        for (CellInfo& info : cellInfo_) {
+            info.stamp = 0;
+        }
+    }
+    for (const std::int32_t f : bucketsTouched_) {
+        bucket_[static_cast<std::size_t>(f)].clear();
+        bucketHead_[static_cast<std::size_t>(f)] = 0;
+    }
+    bucketsTouched_.clear();
+    queued_ = 0;
+    lowestF_ = bucket_.size();
 
     const std::int32_t start = indexOf(box, from.x, from.y, from.band);
     const std::int32_t goal = indexOf(box, to.x, to.y, to.band);
-    stamp_[static_cast<std::size_t>(start)] = generation_;
-    came_[static_cast<std::size_t>(start)] = -2;
-    gScore_[static_cast<std::size_t>(start)] = 0;
-    closed_[static_cast<std::size_t>(start)] = 0;
+    cell_[static_cast<std::size_t>(start)].stamp = generation_;
+    cell_[static_cast<std::size_t>(start)].came = -2;
+    cell_[static_cast<std::size_t>(start)].g = 0;
+    cell_[static_cast<std::size_t>(start)].closed = 0;
     heapPush(octile(from.x, from.y, from.band, to.x, to.y, to.band), start);
 
     const std::int32_t width = box.width();
     const std::int32_t height = box.height();
     bool found = false;
 
-    while (!heapF_.empty()) {
+    while (queued_ > 0) {
         const std::int32_t node = heapPop();
         const std::size_t at = static_cast<std::size_t>(node);
-        if (closed_[at] != 0) {
+        if (cell_[at].closed != 0) {
             continue;  // lazy deletion: a stale copy of a cell already expanded
         }
-        closed_[at] = 1;
+        cell_[at].closed = 1;
         if (node == goal) {
             found = true;
             break;
@@ -239,7 +283,7 @@ bool PathFinder::find(const PathStep& from, const PathStep& to, std::uint32_t sa
         const std::int32_t rest = node % (width * height);
         const std::int32_t cy = box.y0 + rest / width;
         const std::int32_t cx = box.x0 + rest % width;
-        const std::int32_t g = gScore_[at];
+        const std::int32_t g = cell_[at].g;
 
         for (int n = 0; n < 8; ++n) {
             const std::int32_t nx = cx + kNeighbourDx[n];
@@ -248,7 +292,8 @@ bool PathFinder::find(const PathStep& from, const PathStep& to, std::uint32_t sa
                 continue;
             }
             const bool diagonal = n >= 4;
-            const Move move = resolveMove(*tiles_, cx, cy, cz, nx, ny, gait, diagonal);
+            const Move move =
+                resolveMove(*tiles_, cx, cy, cz, nx, ny, gait, diagonal, stepBandOf(cx, cy, cz, nx, ny));
             const std::int32_t nz = move.band;
             if (nz == TileQuery::kNoBand || !box.contains(nx, ny, nz)) {
                 continue;
@@ -261,14 +306,14 @@ bool PathFinder::find(const PathStep& from, const PathStep& to, std::uint32_t sa
                 // this search refuses to plan, so the actor is sealed in for
                 // good. The same rule lives in Actor::tryStep and in
                 // RegionPath; all three must agree.
-                if (tiles_->stepBand(cx, cy, cz, nx, cy) == TileQuery::kNoBand ||
-                    tiles_->stepBand(cx, cy, cz, cx, ny) == TileQuery::kNoBand) {
+                if (stepBandOf(cx, cy, cz, nx, cy) == TileQuery::kNoBand ||
+                    stepBandOf(cx, cy, cz, cx, ny) == TileQuery::kNoBand) {
                     continue;
                 }
             }
             const std::int32_t neighbour = indexOf(box, nx, ny, nz);
             const std::size_t nAt = static_cast<std::size_t>(neighbour);
-            if (stamp_[nAt] == generation_ && closed_[nAt] != 0) {
+            if (cell_[nAt].stamp == generation_ && cell_[nAt].closed != 0) {
                 continue;
             }
             // The jitter. Non-negative and small, so the heuristic stays
@@ -281,13 +326,13 @@ bool PathFinder::find(const PathStep& from, const PathStep& to, std::uint32_t sa
             const std::int32_t step =
                 (diagonal ? kStepCostDiagonal : kStepCostOrthogonal) + jitter + move.extraCost;
             const std::int32_t tentative = g + step;
-            if (stamp_[nAt] == generation_ && gScore_[nAt] <= tentative) {
+            if (cell_[nAt].stamp == generation_ && cell_[nAt].g <= tentative) {
                 continue;
             }
-            stamp_[nAt] = generation_;
-            closed_[nAt] = 0;
-            gScore_[nAt] = tentative;
-            came_[nAt] = node;
+            cell_[nAt].stamp = generation_;
+            cell_[nAt].closed = 0;
+            cell_[nAt].g = tentative;
+            cell_[nAt].came = node;
             heapPush(tentative + octile(nx, ny, nz, to.x, to.y, to.band), neighbour);
         }
     }
@@ -303,7 +348,7 @@ bool PathFinder::find(const PathStep& from, const PathStep& to, std::uint32_t sa
         const std::int32_t z = box.z0 + node / (width * height);
         const std::int32_t rest = node % (width * height);
         out.push_back(PathStep{box.x0 + rest % width, box.y0 + rest / width, z});
-        node = came_[static_cast<std::size_t>(node)];
+        node = cell_[static_cast<std::size_t>(node)].came;
     }
     std::reverse(out.begin(), out.end());
     return true;

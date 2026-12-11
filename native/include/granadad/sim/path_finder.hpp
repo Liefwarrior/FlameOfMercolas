@@ -198,19 +198,50 @@ private:
     const TileQuery* tiles_;
 
     // Per-cell scratch, generation-stamped so a search never clears it.
-    std::vector<std::uint32_t> stamp_;
-    std::vector<std::int32_t> came_;
-    std::vector<std::int32_t> gScore_;
-    std::vector<std::uint8_t> closed_;
+    // PHASE 15+ (LANE P): one record per cell rather than four parallel
+    // arrays -- a neighbour's stamp, score and closed flag are read together,
+    // and in four arrays that was four cache misses instead of one.
+    struct Cell {
+        std::uint32_t stamp = 0;
+        std::int32_t came = -1;
+        std::int32_t g = 0;
+        std::uint8_t closed = 0;
+    };
+    std::vector<Cell> cell_;
     std::uint32_t generation_ = 0;
 
-    // The open heap, as three parallel arrays.
-    std::vector<std::int32_t> heapF_;
-    std::vector<std::int32_t> heapSeq_;
-    std::vector<std::int32_t> heapNode_;
-    std::int32_t sequence_ = 0;
+    // The open set, popped lowest f first and, within one f, in the order
+    // pushed. PHASE 15+ (LANE P): that order is exactly the old binary heap's
+    // (f, then insertion sequence), kept as one FIFO bucket per f -- f is a
+    // small non-negative integer -- so a push is an append and a pop walks
+    // up from the lowest live f, instead of a sift through a heap thousands
+    // deep (lazy deletion pushes up to eight entries per expansion).
+    std::vector<std::vector<std::int32_t>> bucket_;
+    std::vector<std::size_t> bucketHead_;
+    std::vector<std::int32_t> bucketsTouched_;
+    std::size_t queued_ = 0;
+    std::size_t lowestF_ = 0;
 
     std::int32_t expansions_ = 0;
+
+    // PHASE 15+ (LANE P). WHAT A CELL IS, ASKED ONCE A SEARCH. An expansion
+    // asks stepBand of eight neighbours, and of the two orthogonal cells
+    // beside every diagonal -- and every cell is a neighbour of up to eight
+    // expanded cells, so the same three questions (standable, solid,
+    // climbable) were asked of the same cell over and over. The answers are
+    // the TileQuery's own, kept for the length of one find() under the same
+    // generation stamp; the tiles cannot change inside a find, so the route
+    // is the one it always was, found with a fraction of the tile reads.
+    // Cells outside the cached box are asked of the TileQuery directly.
+    [[nodiscard]] std::uint8_t cellBits(std::int32_t x, std::int32_t y, std::int32_t z);
+    [[nodiscard]] std::int32_t stepBandOf(std::int32_t fromX, std::int32_t fromY, std::int32_t fromZ,
+                                          std::int32_t x, std::int32_t y);
+    Box cellBox_{};
+    struct CellInfo {
+        std::uint32_t stamp = 0;
+        std::uint8_t bits = 0;
+    };
+    std::vector<CellInfo> cellInfo_;
 };
 
 /// The avalanche the route jitter is drawn from: murmur3's fmix32 over the
