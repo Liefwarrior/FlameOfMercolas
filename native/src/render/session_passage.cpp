@@ -282,11 +282,14 @@ LocalMapState Session::localMapState() const {
 
     const bool below = inOutfallDungeon();
     if (below) {
-        // THE OUTFALL, a level at a time. The rooms are the dungeon's own
-        // names (quests/dungeon_outfall.json), printed in the room.
+        // THE OUTFALL, a floor at a time. The rooms are the dungeon's own
+        // names (quests/dungeon_outfall.json), printed in the room. A floor,
+        // never a "level": the game has no levels (owner ruling), and the
+        // word on screen shouldn't hint at one. UPPER is the Grate Arm's
+        // floor, LOWER the one down the stair.
         state.title = "THE OUTFALL";
-        state.level = body_->band() == sim::outfall::kLevel1Band   ? "LEVEL ONE"
-                      : body_->band() == sim::outfall::kLevel2Band ? "LEVEL TWO"
+        state.level = body_->band() == sim::outfall::kLevel1Band   ? "UPPER"
+                      : body_->band() == sim::outfall::kLevel2Band ? "LOWER"
                                                                    : "";
         for (const sim::DungeonRoomDef& room : dungeonRaws_.rooms()) {
             if (room.band != body_->band()) {
