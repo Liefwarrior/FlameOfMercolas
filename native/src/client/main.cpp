@@ -76,6 +76,8 @@
 #include "granadad/sim/build_info.hpp"
 #include "granadad/sim/chargen_raws.hpp"  // PHASE 15+ (Lane F): calling_word_for
 #include "granadad/sim/docks.hpp"
+#include "granadad/sim/dungeon.hpp"  // PHASE 15+ (A2): the perf fight drive
+#include "granadad/sim/stealth.hpp"  // PHASE 15+ (A2): bearingTo
 #include "granadad/sim/engine.hpp"
 #include "granadad/sim/fixed.hpp"
 #include "granadad/sim/player.hpp"
@@ -419,6 +421,14 @@ struct Options {
     /// untimed second that pays the loads.
     std::filesystem::path perfLog;
     int perfSeconds = 15;
+    // ---- PHASE 15+ (A2): what the hold DOES. `--perf-page=journal` opens the
+    // Tab notes before the clock starts (a page over the live world).
+    // `--perf-drive=walk` walks and turns the whole hold (the camera never
+    // still); `--perf-drive=fight` faces the nearest foe under the ward,
+    // guards on his tell and swings when he's open, and counts the blows
+    // both ways into the log. Empty = the idle hold, as before.
+    std::string perfPage;
+    std::string perfDrive;
     // ---- end PHASE 15+ (LANE P) -------------------------------------------
     /// THE LOT PASS: --music-off. The MusicDirector loads and plays nothing;
     /// every other sound stays. Audio-side only, never in the settings file
@@ -905,6 +915,11 @@ void print_usage() {
         "                       by system, to FILE; prints min / 1%% low / avg fps\n"
         "  --perf-seconds=N     the timed length of that hold (default 15), after\n"
         "                       one untimed second for the loads\n"
+        "  --perf-page=journal  VERIFICATION ONLY: the hold runs with the Tab\n"
+        "                       notes open over the world\n"
+        "  --perf-drive=MODE    VERIFICATION ONLY: walk (walk and turn the whole\n"
+        "                       hold) or fight (face the nearest foe, guard his\n"
+        "                       tell, swing when he's open; blows counted)\n"
         "  --flat-light         the 3D world lit as it was before the lighting\n"
         "                       phase (vertex colour): no per-pixel lamps, shadows,\n"
         "                       sky shader or bloom\n"
@@ -1521,6 +1536,11 @@ void print_usage() {
             options.wantsSmoke = true;
         } else if (starts_with(arg, "--perf-seconds=", &value)) {
             options.perfSeconds = std::clamp(std::atoi(value), 1, 600);
+        // PHASE 15+ (A2): the hold's page and drive.
+        } else if (starts_with(arg, "--perf-page=", &value)) {
+            options.perfPage = value;
+        } else if (starts_with(arg, "--perf-drive=", &value)) {
+            options.perfDrive = value;
         } else if (starts_with(arg, "--hands=", &value)) {
             // The hand models' own names (viewmodelKindName), so a kind
             // appended to the table is a name here the same day.
@@ -5177,6 +5197,113 @@ namespace {
 /// vsync off, so the number is what a frame COSTS this machine rather than
 /// what the panel paces it to. Render-side only: it steps the same session
 /// the same way the window would, and never feeds anything back.
+// ---- PHASE 15+ (A2): the hold's drives ----------------------------------
+/// One step's input for `--perf-drive`, and the tally that proves it did
+/// something: tiles walked and turns made, blows landed each way. Reads the
+/// sim, never writes it except through the verbs a player has.
+struct PerfDrive {
+    std::string mode;
+    std::int64_t step = 0;
+    std::int32_t lastX = 0;
+    std::int32_t lastY = 0;
+    std::int64_t tilesMoved = 0;
+    std::int64_t yawTurned = 0;
+    std::int32_t lastHp = -1;
+    std::vector<std::int32_t> foeHp;
+    std::int64_t blowsTaken = 0;
+    std::int64_t blowsLanded = 0;
+    std::int64_t swings = 0;
+    std::int32_t pressHeld = 0;
+    bool putDown = false;
+
+    [[nodiscard]] sim::MoveInput next(render::Session& session) {
+        sim::MoveInput move;
+        ++step;
+        if (mode == "walk") {
+            // Four seconds ahead, then a quarter turn over one, walking on:
+            // a square through the street, the view swinging every corner.
+            move.forward = 1;
+            if (step % 300 >= 240) {
+                move.yawDelta = sim::kTurnQuarter / 60;
+                yawTurned += move.yawDelta;
+            }
+            return move;
+        }
+        if (mode != "fight" || !session.inOutfallDungeon()) {
+            return move;
+        }
+        const sim::PlayerBody& body = session.body();
+        const auto& foes = session.dungeon().foes();
+        std::size_t best = foes.size();
+        std::int32_t bestApart = 1 << 30;
+        for (std::size_t i = 0; i < foes.size(); ++i) {
+            if (foes[i].band != body.band() || foes[i].hp <= 0 ||
+                session.dungeon().tellOf(i) == sim::FoeTell::Down) {
+                continue;
+            }
+            const std::int32_t apart = std::max(std::abs(foes[i].x - body.tileX()),
+                                                std::abs(foes[i].y - body.tileY()));
+            if (apart < bestApart) {
+                bestApart = apart;
+                best = i;
+            }
+        }
+        if (best == foes.size()) {
+            return move;
+        }
+        const sim::DungeonFoe& foe = foes[best];
+        session.body().setYaw(sim::bearingTo(body.tileX(), body.tileY(), foe.x, foe.y));
+        if (pressHeld > 0) {
+            if (++pressHeld > 2) {
+                session.attackUp();
+                pressHeld = 0;
+            }
+            return move;
+        }
+        const bool windUp = session.dungeon().tellOf(best) == sim::FoeTell::WindUp;
+        session.setBlocking(windUp && bestApart <= 1);
+        if (bestApart > 1) {
+            return move;  // let him come
+        }
+        if (!windUp && session.tavern().playerCombatIdle()) {
+            session.attackDown();
+            pressHeld = 1;
+            ++swings;
+        }
+        return move;
+    }
+
+    /// After each step: what moved.
+    void tally(const render::Session& session) {
+        const std::int32_t x = session.body().tileX();
+        const std::int32_t y = session.body().tileY();
+        if (step > 1 && (x != lastX || y != lastY)) {
+            ++tilesMoved;
+        }
+        lastX = x;
+        lastY = y;
+        const std::int32_t hp = session.tavern().playerHp();
+        if (lastHp >= 0 && hp < lastHp) {
+            ++blowsTaken;
+        }
+        if (lastHp >= 0 && hp > lastHp + 10) {
+            putDown = true;  // up whole from nowhere: the revive
+        }
+        lastHp = hp;
+        if (session.inOutfallDungeon()) {
+            const auto& foes = session.dungeon().foes();
+            foeHp.resize(foes.size(), -1);
+            for (std::size_t i = 0; i < foes.size(); ++i) {
+                if (foeHp[i] >= 0 && foes[i].hp < foeHp[i]) {
+                    ++blowsLanded;
+                }
+                foeHp[i] = foes[i].hp;
+            }
+        }
+    }
+};
+// ---- end PHASE 15+ (A2) ---------------------------------------------------
+
 [[nodiscard]] bool perf_hold(const Options& options, render::Session& session) {
     render3d::BackendConfig config;
     config.width = session.config().width;
@@ -5203,6 +5330,12 @@ namespace {
     render::perf::FrameLog log(static_cast<std::size_t>(options.perfSeconds) * 4000U);
     render::perf::setActive(&log);
     granadad::client::raisePerfPriority();
+    // PHASE 15+ (A2): the page up and the drive set, before the clock.
+    PerfDrive drive;
+    drive.mode = options.perfDrive;
+    if (options.perfPage == "journal" && !session.notesUp()) {
+        session.toggleNotesRemembered();
+    }
     using Clock = std::chrono::steady_clock;
     const Clock::time_point start = Clock::now();
     // The untimed lead-in: at least a second AND at least 60 frames, since
@@ -5233,7 +5366,8 @@ namespace {
             const render::perf::Scope timed(render::perf::Section::Sim);
             const std::int32_t steps = pump.advance(frameSeconds);
             for (std::int32_t i = 0; i < steps; ++i) {
-                session.step(pump.nextStepInput(sim::MoveInput{}));
+                session.step(pump.nextStepInput(drive.next(session)));
+                drive.tally(session);
             }
         }
         {
@@ -5269,6 +5403,30 @@ namespace {
         return false;
     }
     std::printf("granadad: perf -- wrote %s\n", options.perfLog.string().c_str());
+    // PHASE 15+ (A2): the drive's own proof, after the frames, as # lines.
+    if (!drive.mode.empty() || !options.perfPage.empty()) {
+        const bool pageUp = options.perfPage != "journal" || session.notesUp();
+        std::FILE* tail = std::fopen(options.perfLog.string().c_str(), "a");
+        if (tail != nullptr) {
+            std::fprintf(tail,
+                         "# drive %s\n# page_up %d\n# tiles_moved %lld\n# yaw_turned %lld\n"
+                         "# swings %lld\n# blows_landed %lld\n# blows_taken %lld\n# put_down %d\n",
+                         drive.mode.empty() ? "idle" : drive.mode.c_str(), pageUp ? 1 : 0,
+                         static_cast<long long>(drive.tilesMoved),
+                         static_cast<long long>(drive.yawTurned),
+                         static_cast<long long>(drive.swings),
+                         static_cast<long long>(drive.blowsLanded),
+                         static_cast<long long>(drive.blowsTaken), drive.putDown ? 1 : 0);
+            (void)std::fclose(tail);
+        }
+        std::printf("granadad: perf -- drive %s: page up %d, %lld tile(s) walked, %lld BAM turned, "
+                    "%lld swing(s), %lld blow(s) landed, %lld taken%s\n",
+                    drive.mode.empty() ? "idle" : drive.mode.c_str(), pageUp ? 1 : 0,
+                    static_cast<long long>(drive.tilesMoved),
+                    static_cast<long long>(drive.yawTurned), static_cast<long long>(drive.swings),
+                    static_cast<long long>(drive.blowsLanded),
+                    static_cast<long long>(drive.blowsTaken), drive.putDown ? ", PUT DOWN" : "");
+    }
     return true;
 }
 // ---- end PHASE 15+ (LANE P) -----------------------------------------------

@@ -6705,11 +6705,8 @@ std::vector<Tavern::CorpseRow> Tavern::corpseRows(std::int32_t actorId) const {
         return rows;
     }
     const CorpseKit* kit = corpseKitFor(*actor);
-    if (kit == nullptr) {
-        return rows;
-    }
     const std::uint32_t taken = corpseTaken(actorId);
-    for (std::size_t i = 0; i < kit->items.size() && i < 32; ++i) {
+    for (std::size_t i = 0; kit != nullptr && i < kit->items.size() && i < 32; ++i) {
         if ((taken & (1U << i)) != 0) {
             continue;
         }
@@ -6722,13 +6719,134 @@ std::vector<Tavern::CorpseRow> Tavern::corpseRows(std::int32_t actorId) const {
         row.kitRow = static_cast<std::int32_t>(i);
         rows.push_back(row);
     }
+    // PHASE 15+ (A3): then what was put on him, a row per unit, in the order
+    // it was put there.
+    for (std::size_t s = 0; s < corpseStash_.size(); ++s) {
+        const CorpseStash& stack = corpseStash_[s];
+        if (stack.actorId != actorId || items_.at(stack.item) == nullptr) {
+            continue;
+        }
+        for (std::int32_t n = 0; n < stack.count; ++n) {
+            CorpseRow row;
+            row.item = stack.item;
+            row.kitRow = kCorpseStashRow + static_cast<std::int32_t>(s);
+            rows.push_back(row);
+        }
+    }
     return rows;
+}
+
+Tavern::StealResult Tavern::putOnCorpse(std::int32_t actorId, std::int32_t index) {
+    StealResult out;
+    out.result = ServiceResult::Refused;
+    const Actor* actor = actorById(actorId);
+    const ItemDef* item = items_.at(index);
+    if (actor == nullptr || actor->activity() != Activity::Dead) {
+        out.result = ServiceResult::TooFar;
+        out.line = "NOBODY THERE.";
+        return out;
+    }
+    if (item == nullptr || kit_.count(index) <= 0) {
+        out.line = "NOTHING TO PUT THERE.";
+        return out;
+    }
+    if (!item->contraband.empty() || index == picksItem_ || index == baleItem_ || item->fixed) {
+        // dropItem's own rule: the sack, the picks and the bale stay on you.
+        out.line = "THAT STAYS ON YOU.";
+        return out;
+    }
+    if (kit_.isWorn(index) && kit_.count(index) <= 1) {
+        out.line = "YOU'RE WEARING IT. TAKE IT OFF FIRST.";
+        return out;
+    }
+    // Which unit goes: the clean ones leave first (Kit::take's own rule), so
+    // a THEIRS unit only goes in when it's all you've got of the thing.
+    const std::int32_t stolenBefore = kit_.stolen(index);
+    if (kit_.take(index, 1) != 1) {
+        out.line = "NOTHING TO PUT THERE.";
+        return out;
+    }
+    const bool theirs = kit_.stolen(index) < stolenBefore;
+    out.result = ServiceResult::Served;
+    out.line = "PUT BACK - " + item->name + ". " + loadWord() + ".";
+    // BACK WHERE IT CAME FROM: a clean unit of a thing this body's kit
+    // carried, and that row's been taken -- the bit clears, and it's in its
+    // authored place again.
+    if (!theirs) {
+        const CorpseKit* kit = corpseKitFor(*actor);
+        for (CorpseLoot& loot : corpseLoot_) {
+            if (loot.actorId != actorId || kit == nullptr) {
+                continue;
+            }
+            for (std::size_t i = 0; i < kit->items.size() && i < 32; ++i) {
+                const std::uint32_t bit = 1U << static_cast<std::uint32_t>(i);
+                if ((loot.takenMask & bit) != 0 && kit->items[i] == item->id) {
+                    loot.takenMask &= ~bit;
+                    return out;
+                }
+            }
+        }
+    }
+    // Otherwise it's on the body as itself: onto its stack, or a new one.
+    for (CorpseStash& stack : corpseStash_) {
+        if (stack.actorId == actorId && stack.item == index) {
+            stack.count += 1;
+            stack.stolen += theirs ? 1 : 0;
+            return out;
+        }
+    }
+    CorpseStash stack;
+    stack.actorId = actorId;
+    stack.item = index;
+    stack.count = 1;
+    stack.stolen = theirs ? 1 : 0;
+    corpseStash_.push_back(stack);
+    return out;
 }
 
 Tavern::StealResult Tavern::takeFromCorpse(std::int32_t actorId, std::int32_t kitRow) {
     StealResult out;
     const Actor* actor = actorById(actorId);
     const CorpseKit* kit = actor != nullptr ? corpseKitFor(*actor) : nullptr;
+    if (actor != nullptr && actor->activity() == Activity::Dead && kitRow >= kCorpseStashRow) {
+        // PHASE 15+ (A3): one of the things put on him.
+        const auto s = static_cast<std::size_t>(kitRow - kCorpseStashRow);
+        if (s >= corpseStash_.size() || corpseStash_[s].actorId != actorId ||
+            corpseStash_[s].count <= 0) {
+            out.result = ServiceResult::TooFar;
+            out.line = "NOTHING THERE.";
+            return out;
+        }
+        CorpseStash& stack = corpseStash_[s];
+        const ItemDef* item = items_.at(stack.item);
+        if (item == nullptr) {
+            out.result = ServiceResult::TooFar;
+            out.line = "NOTHING THERE.";
+            return out;
+        }
+        if (loadRefuses(item->drams)) {
+            out.result = ServiceResult::Refused;
+            out.line = "TOO MUCH ON YOU ALREADY. " + std::to_string(loadDrams()) + " OF " +
+                       std::to_string(loadBudget()) + " DRAMS.";
+            return out;
+        }
+        if (!giveItem(item->id, 1)) {
+            out.result = ServiceResult::Refused;
+            out.line = "THE SACK IS FULL.";
+            return out;
+        }
+        // The clean ones come back first; a THEIRS one comes back THEIRS.
+        if (stack.count <= stack.stolen) {
+            kit_.markStolen(stack.item, 1);
+            stack.stolen -= 1;
+        }
+        // An emptied stack keeps its place (count 0, listed as nothing): a
+        // list a caller read before this take still names the right rows.
+        stack.count -= 1;
+        out.result = ServiceResult::Served;
+        out.line = "TAKEN - " + item->name + ". " + dramsWord(item->drams) + ". " + loadWord() + ".";
+        return out;
+    }
     if (actor == nullptr || actor->activity() != Activity::Dead || kit == nullptr || kitRow < 0 ||
         static_cast<std::size_t>(kitRow) >= kit->items.size() || kitRow >= 32) {
         out.result = ServiceResult::TooFar;
@@ -7043,6 +7161,18 @@ void Tavern::hash_into(HashSink& sink) const {
     if (difficulty_ != 0) {
         sink.put_int(kDifficultyHashMarker);
         sink.put_int(static_cast<std::uint32_t>(difficulty_));
+    }
+    // PHASE 15+ (A3): what's been put on bodies, behind its own marker and
+    // only once there is any -- the default game writes nothing here.
+    if (!corpseStash_.empty()) {
+        sink.put_int(kCorpseStashHashMarker);
+        sink.put_int(static_cast<std::uint32_t>(corpseStash_.size()));
+        for (const CorpseStash& stack : corpseStash_) {
+            sink.put_int(static_cast<std::uint32_t>(stack.actorId));
+            sink.put_int(static_cast<std::uint32_t>(stack.item));
+            sink.put_int(static_cast<std::uint32_t>(stack.count));
+            sink.put_int(static_cast<std::uint32_t>(stack.stolen));
+        }
     }
 }
 

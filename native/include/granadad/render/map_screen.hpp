@@ -100,6 +100,8 @@ struct LocalMapState {
     /// you're in (the badge), and the clock.
     std::string title;
     std::string where;
+    /// The floor you're on below ("UPPER", "LOWER"), printed as FLOOR. Never
+    /// a "level": there are none in this game.
     std::string level;
     std::string readout;
     std::string alert;

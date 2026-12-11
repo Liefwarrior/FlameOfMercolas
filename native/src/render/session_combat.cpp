@@ -711,6 +711,8 @@ void Session::stepDungeonFoes() {
     if (!inOutfallDungeon() || deathCeremonySteps_ > 0 || pageHoldsTheFight()) {
         return;
     }
+    // PHASE 15+ (A4): the tells on the room's own dial, whatever set it.
+    dungeon_.setDifficulty(tavern_->difficulty());
     // G3: crouched, the MC's steps make no sound (only sight wakes a post).
     const bool sneaking = stance() == sim::Stance::Crouched;
     for (const sim::DungeonFoeSwing& thrown :

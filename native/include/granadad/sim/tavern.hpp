@@ -2197,7 +2197,48 @@ public:
     /// TAKE row `kitRow` off a corpse. Refused past the load and for a row
     /// already taken. Never a crime: the dead do not witness and nothing in
     /// the ward's law names the taking (v1; the ceiling says so).
+    /// A row at kCorpseStashRow or above is one of the things PUT on the body
+    /// (putOnCorpse), taken back the same way.
     StealResult takeFromCorpse(std::int32_t actorId, std::int32_t kitRow);
+
+    // --- PHASE 15+ (A3): PUTTING THINGS BACK ON A BODY ----------------------
+    //
+    // The container page's other half. A thing put on a body goes back into
+    // the row it came out of, if it came off this body (the taken bit
+    // clears, and it's in its authored place again); anything else lands in
+    // the body's STASH, a stack per item. Either way it's on the body now:
+    // corpseRows lists it, takeFromCorpse takes it back. A THEIRS unit stays
+    // THEIRS in the stash and comes back THEIRS -- a body is not a fence.
+    // Never a crime either way. Hashed only once a stash exists (behind its
+    // own marker, the dial's shape), so the default game and both twin
+    // baselines write no new byte; saved in the session's optional STSH.
+
+    /// The first kitRow a stash row is given (32 + its index in the stash):
+    /// past every bit of the authored mask.
+    static constexpr std::int32_t kCorpseStashRow = 32;
+    /// One stack on one body that wasn't in its kit. A stack taken empty
+    /// keeps its place at count 0, so a kitRow read before a take stays good.
+    struct CorpseStash {
+        std::int32_t actorId = -1;
+        /// Registry index.
+        std::int32_t item = -1;
+        std::int32_t count = 0;
+        /// Of `count`, the THEIRS ones.
+        std::int32_t stolen = 0;
+    };
+    [[nodiscard]] const std::vector<CorpseStash>& corpseStash() const noexcept {
+        return corpseStash_;
+    }
+    /// PUT one of Kit row `index` on dead body `actorId`. Refused for the
+    /// living, a row you don't carry, the last of a worn row (take it off
+    /// first), and the things that stay on you (the sack, the picks, a bale).
+    StealResult putOnCorpse(std::int32_t actorId, std::int32_t index);
+    /// The stash as bytes ("CS" v1: by item id), and back. decode is atomic:
+    /// false and untouched on anything it doesn't recognise.
+    void encodeCorpseStash(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeCorpseStash(std::span<const std::uint8_t> in);
+    /// The marker the stash is hashed behind ("CS15").
+    static constexpr std::uint32_t kCorpseStashHashMarker = 0x43533135U;
 
     /// Binds a Kit row to a quick slot as "item:<id>". False for a slot out
     /// of range, a row not carried, or a row with no slot -- a slot can
@@ -2235,6 +2276,8 @@ private:
     Kit kit_;
     std::vector<GroundItem> ground_;
     std::vector<CorpseLoot> corpseLoot_;
+    /// PHASE 15+ (A3): what's been put on bodies (putOnCorpse).
+    std::vector<CorpseStash> corpseStash_;
     /// The registry rows the composed views read by name, resolved once.
     std::int32_t picksItem_ = -1;
     std::int32_t baleItem_ = -1;

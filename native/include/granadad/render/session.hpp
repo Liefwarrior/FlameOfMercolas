@@ -1740,6 +1740,10 @@ public:
     /// (`[` `]`, LB RB) and wrapping; the rows stay CONTINUE and NEW GAME.
     void pageCredits(int delta);
     [[nodiscard]] int creditsPage() const noexcept { return creditsPage_; }
+    /// PHASE 15+ (A8): CREDITS on the title opens the same cards, and BACK
+    /// (or its one row) comes home to the title -- the ending's own state
+    /// (epilogueSeen) untouched.
+    [[nodiscard]] bool creditsFromTitle() const noexcept { return creditsFromTitle_; }
 
     // --- PHASE 15 (Lane R): Ring of Illusion guise picker ---
     void openGuiseMenu();
@@ -2779,12 +2783,17 @@ public:
     void containerPickRow(int column, int index);
     void containerCycleFilter(int delta);
     void containerSetFilter(int filter);
-    /// TAKE: one thing, or the quantity prompt for a stack.
+    /// TAKE: one thing, or the quantity prompt for a stack. On the pack
+    /// side it's PUT IN (a body only): one thing, or "PUT IN HOW MANY?".
     void containerTake();
     void containerTakeAll();
     [[nodiscard]] bool containerQuantityOpen() const noexcept { return containerQtyOpen_; }
     void containerQuantityStep(int delta);
     void containerQuantityAnswer(bool yes);
+    /// PHASE 15+ (A3): PUT IN the pack row under the cursor (a body only):
+    /// one thing, or "PUT IN HOW MANY?" for a stack. containerTake on the
+    /// pack side comes here.
+    void containerPutIn();
     // --- end PHASE 15+ (LANE T) ---------------------------------------------
 
     /// UI-EA-SPEC 1.7 (LANE PAGES, strip->card): true while one of the four
@@ -3403,6 +3412,10 @@ private:
     int containerPackCursor_ = 0;
     int containerFilter_ = 0;
     bool containerQtyOpen_ = false;
+    /// PHASE 15+ (A3): which side the quantity prompt is for (0 take, 1 put).
+    int containerQtyColumn_ = 0;
+    /// PHASE 15+ (A3): the PUT IN HOW MANY? answer, carried out.
+    void containerPutAnswer();
     int containerQty_ = 1;
     std::string containerStatus_;
     bool containerStatusError_ = false;
@@ -3974,6 +3987,9 @@ private:
     bool epilogueSeen_ = false;
     int epilogueCard_ = 0;
     int creditsPage_ = 0;
+    /// PHASE 15+ (A8): the credits were opened off the title. UI only.
+    bool creditsFromTitle_ = false;
+    void creditsBackToTitle();
     std::vector<std::string> epilogueLines_;
     [[nodiscard]] std::vector<std::string> epilogueRows() const;
     [[nodiscard]] std::vector<std::string> creditsRows() const;

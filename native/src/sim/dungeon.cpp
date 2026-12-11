@@ -2,6 +2,8 @@
 
 #include "granadad/sim/dungeon.hpp"
 
+#include "granadad/sim/difficulty.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -57,13 +59,13 @@ constexpr std::uint32_t kDungeonHashMarker = 0x4F443135U;  // "OD15"
 /// R3-PLAY (D5): the talk is over and the fight is on. Up, and his beat to
 /// turn and draw before the first step or swing -- the same beat a knife
 /// who's just seen you takes.
-void wakeForDuel(DungeonFoe& foe) noexcept {
+void wakeForDuel(DungeonFoe& foe, std::int32_t dial) noexcept {
     if (foe.down || foe.awake) {
         return;
     }
     foe.awake = true;
     foe.rallyIn = 0;
-    foe.swingIn = std::max(foe.swingIn, outfall::kFoeWindUpSteps);
+    foe.swingIn = std::max(foe.swingIn, foeWindUpSteps(dial));
     foe.stepIn = std::max(foe.stepIn, outfall::kFoeNoticeSteps);
 }
 
@@ -283,7 +285,7 @@ DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, s
             // comes. Mid-fight the key is the ember's (Session::openEmber) or
             // nothing.
             thinFellow_ = DungeonBossState::Fighting;
-            wakeForDuel(foes_[outfall::kThinFellowFoe]);
+            wakeForDuel(foes_[outfall::kThinFellowFoe], difficulty_);
             out.handled = true;
             out.line = raws_->thinFellowOpen();
             return out;
@@ -309,7 +311,7 @@ DungeonActionResult OutfallDungeon::interactAt(std::int32_t x, std::int32_t y, s
             // Room 9: Merle confronts the MC at his floor -- once, and it
             // starts it (R3-PLAY, the Thin Fellow's rule above).
             merle_ = DungeonBossState::Fighting;
-            wakeForDuel(foes_[outfall::kMerleFoe]);
+            wakeForDuel(foes_[outfall::kMerleFoe], difficulty_);
             out.handled = true;
             out.line = raws_->merleOpen();
             return out;
@@ -643,7 +645,7 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
     if (!f.awake) {
         f.awake = true;
         f.rallyIn = 0;
-        f.swingIn = std::max(f.swingIn, outfall::kFoeWindUpSteps);
+        f.swingIn = std::max(f.swingIn, foeWindUpSteps(difficulty_));
         f.stepIn = std::max(f.stepIn, outfall::kFoeNoticeSteps);
     }
     // G3: a HARD blow that lands rocks him back: no swing, no step.
@@ -663,7 +665,7 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
     if (staggers) {
         f.staggerIn = f.kind == DungeonFoeKind::ThinFellow ? outfall::kGuardBrokenSteps
                                                             : outfall::kStaggerSteps;
-        f.swingIn = std::max(f.swingIn, outfall::kFoeWindUpSteps);
+        f.swingIn = std::max(f.swingIn, foeWindUpSteps(difficulty_));
     }
     // A link is the Source, and the Source never kills (MAGIC-CANON, the
     // vitality floor every link already holds to on the surface).
@@ -758,8 +760,27 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
 
 static_assert(outfall::kFoeTellSteps < outfall::kFoeWindUpSteps,
               "a foe still closing must never show the tell");
+// And at either end of the dial (difficulty.hpp's two Q8 factors).
+static_assert((outfall::kFoeTellSteps * kTellAtGentleQ8 + 128) / 256 <
+                  (outfall::kFoeWindUpSteps * kTellAtGentleQ8) / 256,
+              "the gentle tell must stay under the gentle wind-up");
+static_assert((outfall::kFoeTellSteps * kTellAtBrutalQ8 + 128) / 256 <
+                  (outfall::kFoeWindUpSteps * kTellAtBrutalQ8) / 256,
+              "the brutal tell must stay under the brutal wind-up");
 
-FoeTell foeTellOf(const DungeonFoe& foe) noexcept {
+std::int32_t foeTellSteps(std::int32_t dial) noexcept {
+    return scaleTellSteps(outfall::kFoeTellSteps, dial);
+}
+
+std::int32_t foeWindUpSteps(std::int32_t dial) noexcept {
+    return scaleTellSteps(outfall::kFoeWindUpSteps, dial);
+}
+
+void OutfallDungeon::setDifficulty(std::int32_t dial) noexcept {
+    difficulty_ = clampDifficulty(dial);
+}
+
+FoeTell foeTellOf(const DungeonFoe& foe, std::int32_t dial) noexcept {
     if (foe.down) {
         return FoeTell::Down;
     }
@@ -772,7 +793,7 @@ FoeTell foeTellOf(const DungeonFoe& foe) noexcept {
     // In reach his clock counts down to the blow; out of it stepFoes holds it
     // at kFoeWindUpSteps or more, so this only ever lights up a foe who's
     // about to swing at you.
-    if (foe.swingIn > 0 && foe.swingIn <= outfall::kFoeTellSteps) {
+    if (foe.swingIn > 0 && foe.swingIn <= foeTellSteps(dial)) {
         return FoeTell::WindUp;
     }
     return FoeTell::Ready;
@@ -853,7 +874,7 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
                     continue;
                 }
                 f.awake = true;
-                f.swingIn = outfall::kFoeWindUpSteps;
+                f.swingIn = foeWindUpSteps(difficulty_);
                 f.stepIn = outfall::kFoeStepEvery;
             } else {
                 if (!provoked || !sameBand) {
@@ -883,7 +904,7 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
                     continue;
                 }
                 f.awake = true;
-                f.swingIn = outfall::kFoeWindUpSteps;
+                f.swingIn = foeWindUpSteps(difficulty_);
                 f.stepIn = outfall::kFoeNoticeSteps;
                 if (f.kind == DungeonFoeKind::SleeveKnife) {
                     ++coming;
@@ -942,7 +963,7 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
         }
         // CLOSING: one tile at a time on his clock, the long axis first,
         // never off his band, onto a body, or past the leash.
-        f.swingIn = std::max(f.swingIn, outfall::kFoeWindUpSteps);
+        f.swingIn = std::max(f.swingIn, foeWindUpSteps(difficulty_));
         if (--f.stepIn > 0) {
             continue;
         }

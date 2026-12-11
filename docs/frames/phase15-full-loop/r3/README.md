@@ -11,7 +11,7 @@ to throw a punch. This folder is before and after for each.
 
 - **before/** -- the director's round-3 frames (`5baa1a0d`), plus `sheet-clips.png`, `dng-escape-knife.png`, `std-talk.png` and
   `std-street-08-swing.png` shot off the same commit.
-- **after/** -- `lane/p15-r3-bodies`.
+- **after/** -- `lane/p15-r3-bodies` at `90395862` (merged to main in `bb66cce5`).
 
 Every shot is 1280x720 on the hidden desktop, `GRANADAD_CONTENT_DIR` at the tree's own `content`,
 licensed art in. Each line below is the flags; the shots add
@@ -109,7 +109,8 @@ people waiting now, not one woman stamped five times.
 
 # r3 -- staging the Outfall
 
-`before/` is the build the director scored 4/10. `after/` is this lane. Same drives, same
+`before/` is the build the director scored 4/10. `after/` is this lane, `lane/p15-r3-stage` at
+`eaffb3f1` (merged to main in `1b26f30c`). Same drives, same
 names, 1280x720. Every frame comes from a real scripted drive, nothing posed by hand -- the
 command line for each is at the bottom of its `.log`.
 

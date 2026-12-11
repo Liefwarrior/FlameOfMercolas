@@ -217,6 +217,25 @@ foreach ($hour in 1, 8, 16, 22) {
     if ($LASTEXITCODE -ne 0) { Fail "the save-load gate failed on Windows at hour $hour (exit $LASTEXITCODE) -- a save the engine wrote did not load back into the same world." }
 }
 
+Write-Host ''
+Write-Host '--- 1c3. the population twin, plain and with the forecast worker on'
+# PHASE 15+ (A5). The forecast works out next second's routes on a worker
+# thread; the tick must come out the same either way. Both runs are held to
+# the population baseline, and the forecast run prints its memo's hits and
+# misses and fails if it answered nothing -- so a pass here proves the worker
+# actually did the work, not just that it was switched on.
+$popBaseline = '0x499B2D62A49840B5'
+foreach ($extra in @(@(), @('--forecast'))) {
+    $popArgs = @('--population', '--population-hour', '16', '--ticks', '7200') + $extra
+    $popLog = & $gateExe @popArgs
+    $popExit = $LASTEXITCODE
+    $popLog | Select-String -Pattern 'run A|hits|IDENTICAL|PASS|FAIL' | ForEach-Object { Write-Host "    $_" }
+    if ($popExit -ne 0) { Fail "the population twin ($($popArgs -join ' ')) failed on Windows (exit $popExit)." }
+    if (-not ($popLog -match [regex]::Escape($popBaseline))) {
+        Fail "the population twin ($($popArgs -join ' ')) did not reach the baseline $popBaseline."
+    }
+}
+
 # --- 1d. the SHIPPED game, with nothing set --------------------------------
 #
 # S1 published a dist\granadad.exe that could not start here. It resolved its

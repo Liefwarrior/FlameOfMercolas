@@ -748,7 +748,7 @@ void drawLocalMap(Framebuffer& target, const LocalMapState& state, MapLayer laye
                                  metric.heightOf(std::max(0, paneRows - 3))};
         std::vector<PanelFact> facts;
         if (!state.level.empty()) {
-            facts.push_back(PanelFact{"LEVEL", shoutText(state.level), InkRole::Prose});
+            facts.push_back(PanelFact{"FLOOR", shoutText(state.level), InkRole::Prose});
         }
         if (state.exploredPercent >= 0) {
             facts.push_back(PanelFact{"SEEN", std::to_string(state.exploredPercent) + "%",

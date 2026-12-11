@@ -902,6 +902,7 @@ public:
             people_ = people.get();
             // PHASE 15+ (LANE P): --forecast.
             people_->setForecast(config.population_forecast);
+            forecastPatient_ = config.population_forecast;
             engine_->register_system(std::move(people));
             // STREET SENSES, the violence leg: the scripted assault, registered
             // right after the people it frightens. TickBegin, so it lands the
@@ -944,6 +945,15 @@ public:
     /// Ticks until the engine's clock reads `until`, sampling on the way.
     void run_until(std::int64_t until) {
         for (std::int64_t t = engine_->current_tick(); t < until; ++t) {
+            // PHASE 15+ (A5): with --forecast the gate WAITS for the worker
+            // before each tick. The game never waits (a tick takes the memo
+            // only if it's ready), and run flat out the gate's ticks always
+            // beat the worker, so without this the memo answers nothing and
+            // --forecast proves nothing. Waiting, every tick reads a finished
+            // memo, and the hash says the memo's answers are the finder's.
+            if (forecastPatient_ && people_ != nullptr) {
+                people_->forecastWait();
+            }
             engine_->tick();
             const std::int64_t tick = engine_->current_tick();
             if (tick % config_.sample_every == 0 || t + 1 == config_.ticks) {
@@ -971,6 +981,10 @@ public:
         out += "  heartbeat ticks " + dec(heartbeat_->ticks()) + "\n";
         out += std::string(kCombinedHashTag) + content::hexDigits(result.combined_hash, 16) + "\n";
         result.report = std::move(out);
+        if (people_ != nullptr) {
+            result.forecast_hits = people_->forecastHits();
+            result.forecast_misses = people_->forecastMisses();
+        }
         return result;
     }
 
@@ -1219,6 +1233,8 @@ private:
     LedgerSystem* ledger_ = nullptr;
     sim::Ward* ward_ = nullptr;
     sim::WardPopulation* people_ = nullptr;
+    /// PHASE 15+ (A5): wait for the forecast before each tick (--forecast).
+    bool forecastPatient_ = false;
     StreetAssaultDriver* assault_ = nullptr;
     sim::Tavern* tavern_ = nullptr;
     TavernDriverSystem* driver_ = nullptr;

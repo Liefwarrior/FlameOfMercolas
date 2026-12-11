@@ -1269,6 +1269,11 @@ if(GRANADAD_BUILD_TESTS)
         # average, and a Scope that costs nothing with no log active.
         tests/test_perf_log.cpp
         tests/test_r3_play.cpp
+        # PHASE 15+ (AUDIT 1) -- the dial in a real fight under the ward (the
+        # dungeon's tell, the Thin Fellow's duel), and the container and
+        # barter pages driven through the Session.
+        tests/test_dial_fight.cpp
+        tests/test_container_barter.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
@@ -1430,6 +1435,11 @@ if(GRANADAD_BUILD_TESTS)
         # walks home in between.
         add_test(NAME granadad-twin-run-gate-population
             COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200)
+        # PHASE 15+ (A5): the same population run with the forecast worker on.
+        # Same hash as the plain one (the baseline doesn't move), and it fails
+        # if the forecast's memo answered no search at all.
+        add_test(NAME granadad-twin-run-gate-population-forecast
+            COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200 --forecast)
         # RADIANT BUILD: the taproom AND the district's people on one engine,
         # wired together the way the client wires them (Tavern::attachPeople),
         # which is the ONLY live twin run in the build whose radiant board is

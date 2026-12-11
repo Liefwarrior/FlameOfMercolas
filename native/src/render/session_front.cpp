@@ -385,6 +385,8 @@ OptionsPageState Session::optionsPageView() const {
 
 void Session::setDifficulty(std::int32_t dial) {
     tavern_->setDifficulty(dial);
+    // PHASE 15+ (A4): the dungeon's foes read their tells off the same dial.
+    dungeon_.setDifficulty(tavern_->difficulty());
     // The machine remembers the last dial set, as the seed for a new game.
     controls_.difficulty = tavern_->difficulty();
 }

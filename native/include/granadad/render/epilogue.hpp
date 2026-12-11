@@ -118,6 +118,10 @@ inline constexpr std::string_view kEpilogueBigCaseLine =
         // THE SOUND MAP: CC-BY 3.0 asks for the credit where the credits are.
         {"SOUND EFFECTS IN PART BY LITTLE ROBOT SOUND FACTORY.",
          "WWW.LITTLEROBOTSOUNDFACTORY.COM -- CC-BY 3.0."},
+        // PHASE 15+ (A8): the licence named in full, and where to read it.
+        {"THOSE SOUNDS ARE UNDER CREATIVE COMMONS ATTRIBUTION 3.0.",
+         // Lower case here so it reads right copied out; the font shouts it.
+         "creativecommons.org/licenses/by/3.0/"},
         {"THE OUTFALL CASE IS SHUT. SALTGATE RISE ISN'T.", "THANKS FOR WALKING THE DOCKS."},
     };
 }

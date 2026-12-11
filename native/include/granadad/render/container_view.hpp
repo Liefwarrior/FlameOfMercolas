@@ -19,7 +19,9 @@
 //   DETAIL      the item's words, or the last thing that happened.
 //   FOOT        TAKE ALL as a button, the load bar, then the keys.
 //   QUANTITY    a stack of more than one asks "TAKE HOW MANY?" in a box over
-//               the page: left/right to choose, ENTER to take.
+//               the page: left/right to choose, ENTER to take. The pack side
+//               asks "PUT IN HOW MANY?" the same way (PHASE 15+ A3: a body
+//               takes things back).
 //
 // Pure render view: holds no simulation state. Every word arrives worded.
 
@@ -75,9 +77,13 @@ struct ContainerViewState {
 
     std::int32_t loadDrams = 0;
     std::int32_t loadBudget = 0;
-    /// The pack side can't be put back yet (the world has no slot for it);
-    /// the honest line the pane wears instead of a verb that does nothing.
+    /// When the pack side can't go in (a strongbox gives up everything at
+    /// once and is shut after), the honest line the pane wears instead of a
+    /// verb that does nothing. Empty on a body.
     std::string packNote;
+    /// PHASE 15+ (A3): the pack side's verb is PUT IN (a body takes things
+    /// back); false, it's LOOK.
+    bool packCanPut = false;
     /// The box gives up everything at once (a strongbox): TAKE is TAKE ALL.
     bool allAtOnce = false;
 
@@ -86,6 +92,8 @@ struct ContainerViewState {
 
     // --- the quantity prompt ------------------------------------------------
     bool quantityOpen = false;
+    /// "TAKE HOW MANY?" or "PUT IN HOW MANY?".
+    std::string quantityTitle = "TAKE HOW MANY?";
     std::string quantityItem;
     int quantity = 1;
     int quantityMax = 1;

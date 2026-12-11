@@ -13,6 +13,7 @@
 #include "granadad/render/session.hpp"
 #include "granadad/sim/human_scale.hpp"
 #include "granadad/sim/passage.hpp"
+#include "granadad/sim/tavern.hpp"
 #include "granadad/sim/tile_query.hpp"
 
 using namespace granadad::render;
@@ -238,6 +239,40 @@ TEST_CASE("broke, a Watch face, or under the ward: the hand says no and nothing 
         // And the page's own row says so, where the verb would be.
         CHECK(session.districtMapState().travelRefusal ==
               "THE WATERMAN WANTS COIN YOU HAVEN'T GOT.");
+    }
+    SUBCASE("a Watch face: no waterman rows the Watch") {
+        Session session(stageConfig(10));
+        const sim::PassageRaws& raws = session.passageRaws();
+        const int from = raws.stageAtPlace("Merle's Boats");
+        REQUIRE(from >= 0);
+        standAt(session, raws.stages()[static_cast<std::size_t>(from)]);
+        sim::Tavern& tavern = session.tavern();
+        REQUIRE(tavern.grantItem("ring_of_illusion"));
+        const std::int32_t ring = tavern.items().indexOf("ring_of_illusion");
+        REQUIRE(ring >= 0);
+        (void)tavern.wearItem(ring);
+        REQUIRE(tavern.setGuise(sim::Guise::Watchman));
+        REQUIRE(tavern.presentedWatchKin());
+        tavern.setPlayerCoin(500);
+        const std::int32_t coin = tavern.playerCoin();
+        const int clock = session.timeOfDay();
+        const std::int32_t x = session.body().tileX();
+        const std::int32_t y = session.body().tileY();
+        // Money in hand and standing at the boats: it's the face that's refused.
+        CHECK_FALSE(session.askPassageTo("The Long Quay"));
+        CHECK(session.passagePlan().refusal == sim::PassageRefusal::Guise);
+        CHECK(session.lastMessage() == "NO WATERMAN ROWS THE WATCH.");
+        CHECK(session.districtMapState().travelRefusal == "NO WATERMAN ROWS THE WATCH.");
+        session.askPassage();
+        CHECK_FALSE(session.passageConfirmOpen());
+        CHECK(tavern.playerCoin() == coin);
+        CHECK(session.timeOfDay() == clock);
+        CHECK(session.body().tileX() == x);
+        CHECK(session.body().tileY() == y);
+        // Drop the face and the same hand will row you.
+        REQUIRE(tavern.setGuise(sim::Guise::None));
+        CHECK(session.askPassageTo("The Long Quay"));
+        CHECK(session.passagePlan().refusal == sim::PassageRefusal::None);
     }
     SUBCASE("not at a stage: told where the boats leave from") {
         Session session(stageConfig(10));
