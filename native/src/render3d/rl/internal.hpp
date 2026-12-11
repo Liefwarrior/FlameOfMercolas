@@ -493,6 +493,12 @@ struct Backend::Impl {
     int overlayWidth = 0;
     int overlayHeight = 0;
     bool relativeMouse = false;
+    /// P15+ FEEL (P2): polls left whose mouse delta is thrown away -- the
+    /// cursor's recentre when relative mode comes on or the window takes
+    /// focus is a jump, not a look, and it used to turn the opening's head.
+    int skipMouseDeltaPolls = 0;
+    /// P15+ FEEL (P2): the focus the last poll saw.
+    bool wasFocused = false;
     void ensureMaterial();
 
     /// Loads the scene and post shaders the first time (shaders.cpp).

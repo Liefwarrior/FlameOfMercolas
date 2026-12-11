@@ -5937,6 +5937,7 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
         }
     } else {
         start.openingPage = true;
+        start.duelFeel = !options.demo;  // PHASE 15+ FEEL (P4)
         // COURIER CASE (lane: case). The windowed game gets the courier; the
         // demo does NOT -- its route and its committed frames predate the
         // sheet, and a hail landing mid-reel would move street frames the ship
@@ -6449,9 +6450,33 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     std::int64_t fpsHoldFrames = 0;
     int fpsHoldVoicesPeak = 0;
     // ---- end PHASE 15+ (LANE S) -------------------------------------------
+    // ==== PHASE 15+ FEEL (P1/P2): A KEY BELONGS TO THE SCREEN IT WAS PRESSED
+    // ON. For a few frames after any screen change -- the world coming up off
+    // the character screen or a load, a page opening or closing -- fresh
+    // presses and the mouse's look are dropped, so BEGIN's Enter can't talk
+    // to Petra and a cursor recentre can't turn the opening's head. The
+    // title is the one first screen with nothing before it: never eaten.
+    // A plain run only; the scripted drives are committed lines. ====
+    const bool swallowLive = plainInteractive(options);
+    constexpr int kSwallowBootFrames = 20;
+    constexpr int kSwallowPageFrames = 8;
+    int swallowFrames = (swallowLive && !titleRun) ? kSwallowBootFrames : 0;
+    bool swallowPageWas = pointer_page_open(session);
+    // ==== end PHASE 15+ FEEL ====
     while (running) {
         sim::MoveInput held;
         SDL_Event event;
+        // ==== PHASE 15+ FEEL (P1): the page edge starts the swallow. ====
+        {
+            const bool pageNow = pointer_page_open(session);
+            if (pageNow != swallowPageWas) {
+                swallowPageWas = pageNow;
+                if (swallowLive && swallowFrames < kSwallowPageFrames) {
+                    swallowFrames = kSwallowPageFrames;
+                }
+            }
+        }
+        // ==== end PHASE 15+ FEEL ====
         // WHICH MOUSE THE WINDOW HAS, decided once, before a single event is
         // read. Ahead of the pump on purpose: the page this pointer will click
         // on is the page that was DRAWN last frame, so the hit-tests and the
@@ -6675,6 +6700,17 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 }
                 continue;
             }
+            // ==== PHASE 15+ FEEL (P1/P2): eaten while the screen settles.
+            // Ups still pass -- every release handler is a no-op for a key it
+            // never saw go down. ====
+            if (swallowFrames > 0 &&
+                ((event.type == SDL_EVENT_KEY_DOWN && event.key.scancode != SDL_SCANCODE_F12) ||
+                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                 event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+                 (event.type == SDL_EVENT_MOUSE_MOTION && !pointerLive))) {
+                continue;
+            }
+            // ==== end PHASE 15+ FEEL ====
             switch (event.type) {
                 case SDL_EVENT_QUIT:
                     running = false;
@@ -6878,6 +6914,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
             }
         }
 
+        if (swallowFrames > 0) {
+            --swallowFrames;  // PHASE 15+ FEEL (P1/P2)
+        }
         // THE HOVER, ONCE, off the last position of whatever batch of motion
         // events this frame brought in. See the MOUSE_MOTION case.
         if (pointerMoved) {
@@ -6958,6 +6997,17 @@ int run_client(const Options& options, const render::CreationResult& chosen,
             if (down(render::Action::TurnLeft)) {
                 held.turn -= 1;
             }
+            // ==== PHASE 15+ FEEL (P7): keyboard pitch, at half the pad's
+            // full-push look rate, through the same pump the mouse feeds. ====
+            {
+                const int tilt = (down(render::Action::LookUp) ? 1 : 0) -
+                                 (down(render::Action::LookDown) ? 1 : 0);
+                if (tilt != 0) {
+                    pump.addLook(0, render::padLook(tilt * render::kStickMax,
+                                                    controls_now.pad.lookBamPerSecond / 2, 1));
+                }
+            }
+            // ==== end PHASE 15+ FEEL ====
             // NINE AND THE STICKS: PACE IS A HOLD. Down is sprinting, up is
             // the ordinary jog; the tap-to-walk toggle is cut (see
             // sprintHeld's own note). A pad still picks its gait off the
@@ -6965,6 +7015,13 @@ int run_client(const Options& options, const render::CreationResult& chosen,
             // a controller.
             held.walk = false;
             held.sprint = sprintHeld;
+            // ==== PHASE 15+ FEEL (P7): a plain walk into a wall is a walk
+            // into a wall. Climbing is JUMP's (Session::vertical tries the
+            // haul first), never something the legs do on their own. ====
+            if (swallowLive) {
+                held.autoTraverse = false;
+            }
+            // ==== end PHASE 15+ FEEL ====
         }
 
         // --- the pad --------------------------------------------------------

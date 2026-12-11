@@ -84,6 +84,8 @@ namespace {
         case Action::StrafeRight:
         case Action::TurnLeft:
         case Action::TurnRight:
+        case Action::LookUp:    // PHASE 15+ FEEL (P7)
+        case Action::LookDown:
             return kKeysGroupMove;
         case Action::Menu:
         case Action::Pause:
@@ -269,7 +271,8 @@ std::vector<KeysPageRow> Session::keyPageRows() const {
                                    "PAGE.",
                                    false, "MOUSE  LOOK", kKeysGroupMove});
         for (const Action action : {Action::Forward, Action::Back, Action::StrafeLeft,
-                                    Action::StrafeRight, Action::TurnLeft, Action::TurnRight}) {
+                                    Action::StrafeRight, Action::TurnLeft, Action::TurnRight,
+                                    Action::LookUp, Action::LookDown}) {  // FEEL (P7)
             rows.push_back(bound(action));
         }
     }

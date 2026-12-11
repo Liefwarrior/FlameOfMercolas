@@ -192,6 +192,12 @@ enum class Action : std::uint8_t {
     /// it up. A view of the slots the digits already reach (owner ruling R9).
     /// Appended after Screenshot: the enum is append-only.
     QuickRadial,
+    /// PHASE 15+ FEEL (P7). KEYBOARD PITCH -- tilt the head up and down for
+    /// whoever plays without a mouse, the partner of TurnLeft/TurnRight (a
+    /// rat at your boots is below the arrows' reach otherwise). Appended:
+    /// the enum is append-only.
+    LookUp,
+    LookDown,
     Count
 };
 
