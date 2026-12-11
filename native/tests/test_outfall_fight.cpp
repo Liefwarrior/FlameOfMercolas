@@ -248,7 +248,11 @@ TEST_CASE("PLAY2: safe-to-open is exactly when E takes him, and the first too-so
     render::Session d(dungeonConfig());
     confrontThinFellow(d);
     // Fresh: in reach, the ember in hand, and NOT safe -- E would slap shut.
-    REQUIRE(d.interactTarget().verb == "OPEN THE EMBER");
+    // The row says what to do instead and offers no key, but the ember is
+    // still what E reaches for: a too-soon is a choice, not a locked door.
+    REQUIRE(d.interactTarget().act == render::Session::InteractTarget::Act::Ember);
+    CHECK(d.interactTarget().verb == "WEAR HIM DOWN FIRST");
+    CHECK(d.interactTarget().keyless);
     CHECK_FALSE(d.emberSafeToOpen());
     CHECK(d.emberSafeToOpen() == d.dungeon().emberWouldCatch());
     const auto heard = [&d](int steps) {
@@ -266,7 +270,7 @@ TEST_CASE("PLAY2: safe-to-open is exactly when E takes him, and the first too-so
     d.placeBodyAt(outfall::kThinFellowX + 1, outfall::kThinFellowY, outfall::kLevel2Band);
     d.body().setYaw(sim::kFacingWest);
     d.stepMany(sim::MoveInput{}, 1);
-    if (d.interactTarget().verb == "OPEN THE EMBER" && !d.emberSafeToOpen()) {
+    if (d.interactTarget().act == render::Session::InteractTarget::Act::Ember && !d.emberSafeToOpen()) {
         d.interact();
         CHECK_FALSE(heard(6 * sim::kStepsPerSecond));
     }
