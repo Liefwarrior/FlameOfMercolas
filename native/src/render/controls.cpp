@@ -119,6 +119,10 @@ constexpr ActionNames kActions[] = {
      "STEPS THE QUICK BAR BACK."},
     {Action::Screenshot, "screenshot", "SCREENSHOT",
      "WRITES A PNG BESIDE THE GAME. A CAPTURE TOOL, NOT A GAMEPLAY CONTROL."},
+    // PHASE 15+ LANE H (begin)
+    {Action::QuickRadial, "quick_ring", "QUICK RING",
+     "HOLD FOR THE QUICK SLOTS IN A RING. LEAN THE MOUSE OR THE STICK TOWARD ONE; LET GO TO TAKE IT UP."},
+    // PHASE 15+ LANE H (end)
 };
 static_assert(sizeof(kActions) / sizeof(kActions[0]) == kActionCount,
               "every action needs a name and a label, or the keys page lies");
@@ -719,6 +723,9 @@ ControlSettings ControlSettings::defaults() noexcept {
     set(Action::QuickNext, Key::WheelDown, Key::PadRight);
     set(Action::QuickPrev, Key::WheelUp, Key::PadLeft);
     set(Action::Screenshot, Key::F12);
+    // PHASE 15+ LANE H: the wheel on the two keys the world never used --
+    // Q by the movement hand, and the D-pad's down (up is NOTES).
+    set(Action::QuickRadial, Key::Q, Key::PadDown);
     return out;
 }
 

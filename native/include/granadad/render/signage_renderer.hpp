@@ -63,6 +63,10 @@ struct SignageSettings {
     /// right half of the centre band; excluding all of it would drop signs that
     /// were never in the prompt's way.
     CentreRect exclusion{0, 0, 0, 0};
+    /// PHASE 15+ LANE H (round 3): THE COMPASS BLOCK -- the tape and the
+    /// bearing label under it. A second box already on the screen, so a sign
+    /// never lays its name over the bearing's. Empty draws as before.
+    CentreRect topExclusion{0, 0, 0, 0};
     /// THE BUILDING THE CROSSHAIR IS ALREADY NAMING, so the ward does not name
     /// it twice in the same breath.
     ///

@@ -2005,6 +2005,22 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.settleStepsRun = steps;
     }
 
+    // PHASE 15+ LANE H (begin): --radial holds the quick wheel open at the
+    // shutter, through the same openRadial()/radialStickAt() the key and the
+    // stick reach, and steps it past its own ease.
+    if (config.radialSlot != 0 && !config.screenshot.empty()) {
+        shot.openRadial();
+        if (config.radialSlot > 0) {
+            const float angle = 6.2831853F * static_cast<float>(config.radialSlot - 1) /
+                                static_cast<float>(kRadialSlots);
+            shot.radialStickAt(std::sin(angle), -std::cos(angle));
+        }
+        const sim::MoveInput still{};
+        for (int i = 0; i < 12; ++i) {
+            shot.step(still);
+        }
+    }
+    // PHASE 15+ LANE H (end)
     Framebuffer frame(config.session.width, config.session.height);
     shot.drawFrame(frame);
     // PLANNING SPRINT (item #1). THE NUMBERS BESIDE THE PICTURE -- see

@@ -414,6 +414,7 @@ void Session::step(const sim::MoveInput& input) {
     // set it eagerly) is what catches a conversation the SIMULATION closed --
     // a bouncer walking somebody out, say -- and not only one a keypress did.
     syncPanelAnim();
+    stepHudFeel();  // PHASE 15+ LANE H: the HUD's once-a-step memory (session_hud.cpp)
     panelAnim_.advance();
     alertAnim_.advance();
     // HARDENING PASS. THE SAME PER-STEP ADVANCE, ONE PER ROW.

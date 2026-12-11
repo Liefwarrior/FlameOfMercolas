@@ -80,6 +80,20 @@
 #include "granadad/sim/tile_query.hpp"
 #include "granadad/sim/ward_actors.hpp"
 
+// PHASE 15+ (begin): THE FAST GPU, NOT THE BATTERY ONE. On a laptop with two
+// GPUs Windows hands an unknown exe the integrated one, and the game ran the
+// Tarwalk at 9 fps on it with a discrete card sitting idle beside it. These
+// two exported symbols are the drivers' own documented opt-in (NVIDIA
+// Optimus, AMD PowerXpress) -- the exe asks for the high-performance GPU and
+// the driver gives it. Nothing changes on a one-GPU machine or on Linux.
+#if defined(_WIN32)
+extern "C" {
+__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+// PHASE 15+ (end)
+
 namespace {
 
 namespace render = granadad::render;
@@ -384,6 +398,14 @@ struct Options {
     /// one thing the Linux gate can never say (OBLIVION-PLAN 10.1 item 2).
     /// 0 = off. Reads nothing back into the session.
     int benchFrames = 0;
+    // PHASE 15+ LANE H (begin): `--bench-hud` makes every bench frame redraw
+    // the session's own overlay (the HUD, the signs, the washes) the way the
+    // live loop does, instead of re-presenting the shutter's -- so HUD on vs
+    // --nohud is the HUD's whole per-frame price. `--hud-fade=off` pins the
+    // vitals up. `--radial[=SLOT]` holds the quick wheel open at the shutter,
+    // leaned toward SLOT (1-10).
+    bool benchHud = false;
+    // PHASE 15+ LANE H (end)
     /// THE LOT PASS: --music-off. The MusicDirector loads and plays nothing;
     /// every other sound stays. Audio-side only, never in the settings file
     /// (a launch flag, like --nohud).
@@ -830,6 +852,12 @@ void print_usage() {
         "  --bench-frames=N     VERIFICATION ONLY: after the --screenshot, draw the\n"
         "                       same frame N more times (vsync off) and print the\n"
         "                       milliseconds per frame and the frame rate\n"
+        "  --bench-hud          ...and redraw the overlay (HUD, signs, washes) on\n"
+        "                       every bench frame, as the live loop does -- pair\n"
+        "                       with and without --nohud for the HUD's own price\n"
+        "  --hud-fade=off       keep the health and wind bars up when calm\n"
+        "  --radial[=SLOT]      VERIFICATION ONLY: hold the quick wheel open at\n"
+        "                       the shutter, leaned toward SLOT (1-10)\n"
         "  --flat-light         the 3D world lit as it was before the lighting\n"
         "                       phase (vertex colour): no per-pixel lamps, shadows,\n"
         "                       sky shader or bloom\n"
@@ -1411,6 +1439,16 @@ void print_usage() {
             // headless capture only (render::applyCaptureStaging).
         } else if (starts_with(arg, "--bench-frames=", &value)) {
             options.benchFrames = std::max(0, std::atoi(value));
+        // PHASE 15+ LANE H (begin)
+        } else if (std::strcmp(arg, "--bench-hud") == 0) {
+            options.benchHud = true;
+        } else if (std::strcmp(arg, "--hud-fade=off") == 0) {
+            options.smoke.session.hudAutoFade = false;
+        } else if (std::strcmp(arg, "--radial") == 0) {
+            options.smoke.radialSlot = -1;
+        } else if (starts_with(arg, "--radial=", &value)) {
+            options.smoke.radialSlot = std::clamp(std::atoi(value), 1, 10);
+        // PHASE 15+ LANE H (end)
         } else if (starts_with(arg, "--hands=", &value)) {
             // The hand models' own names (viewmodelKindName), so a kind
             // appended to the table is a name here the same day.
@@ -4257,9 +4295,21 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
         using Clock = std::chrono::steady_clock;
         double worstMs = 0.0;
         const Clock::time_point start = Clock::now();
+        // PHASE 15+ LANE H: --bench-hud redraws the overlay every frame, as
+        // the live loop does; the framebuffer is made once, outside the loop.
+        render::Framebuffer live(software.width(), software.height());
+        double worstHudMs = 0.0;
+        double totalHudMs = 0.0;
         for (int i = 0; i < options.benchFrames; ++i) {
             const Clock::time_point t0 = Clock::now();
-            (void)present_frame(*video, rig, session, software, nullptr);
+            if (options.benchHud) {
+                session.drawFrame(live);
+                const double hudMs =
+                    std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+                worstHudMs = std::max(worstHudMs, hudMs);
+                totalHudMs += hudMs;
+            }
+            (void)present_frame(*video, rig, session, options.benchHud ? live : software, nullptr);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
             worstMs = std::max(worstMs, ms);
         }
@@ -4271,6 +4321,15 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                     options.benchFrames, video->width(), video->height(),
                     video->rendererName().c_str(), avgMs, worstMs,
                     avgMs > 0.0 ? 1000.0 / avgMs : 0.0);
+        // PHASE 15+ LANE H: the min fps is the worst frame's, and the overlay's
+        // own share of the frame is printed beside it.
+        std::printf("granadad: bench -- min %.1f fps (worst frame), avg %.1f fps",
+                    worstMs > 0.0 ? 1000.0 / worstMs : 0.0, avgMs > 0.0 ? 1000.0 / avgMs : 0.0);
+        if (options.benchHud) {
+            std::printf(", overlay redraw %.3f ms avg, %.3f ms worst",
+                        totalHudMs / static_cast<double>(options.benchFrames), worstHudMs);
+        }
+        std::printf("\n");
     }
     // THE SCENE HASH IS PRINTED ON PURPOSE: it is the whole SceneDescription
     // (chunks, sky, the crowd, the hands, the camera) folded to one number,
@@ -5412,6 +5471,11 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                     }
                     session.togglePause();
                     return;
+                // PHASE 15+ LANE H (begin): THE QUICK WHEEL opens on the press.
+                case render::Action::QuickRadial:
+                    session.openRadial();
+                    return;
+                // PHASE 15+ LANE H (end)
                 default:
                     break;
             }
@@ -5458,6 +5522,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 // S13. LOWERS THE GUARD. Held means blocking, up means not,
                 // no latch -- see the press side's own note.
                 session.setBlocking(false);
+            } else if (action == render::Action::QuickRadial) {
+                // PHASE 15+ LANE H: letting go takes up the leaned-toward slot.
+                session.closeRadial(true);
             }
         };
 
@@ -5655,6 +5722,13 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                         pointerMoved = true;
                         break;
                     }
+                    // PHASE 15+ LANE H (begin): while the quick wheel is held
+                    // the mouse leans the pick instead of turning the head.
+                    if (session.radialOpen()) {
+                        session.radialPoint(event.motion.xrel, event.motion.yrel);
+                        break;
+                    }
+                    // PHASE 15+ LANE H (end)
                     if (mouseLook && !session.awaitingKey()) {
                         // THROUGH THE SETTINGS, AND RAW. Sensitivity and
                         // invert-Y are applied once, here, by
@@ -5789,6 +5863,13 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 render::Stick{SDL_GetGamepadAxis(livePad, SDL_GAMEPAD_AXIS_RIGHTX),
                               SDL_GetGamepadAxis(livePad, SDL_GAMEPAD_AXIS_RIGHTY)},
                 padTuning);
+            // PHASE 15+ LANE H (begin): the right stick leans the quick
+            // wheel while it is held, and turns nothing.
+            if (session.radialOpen()) {
+                session.radialStickAt(static_cast<float>(look.x) / static_cast<float>(render::kStickMax),
+                                      static_cast<float>(look.y) / static_cast<float>(render::kStickMax));
+            } else
+            // PHASE 15+ LANE H (end)
             if (look.x != 0 || look.y != 0) {
                 pump.addLook(render::padLook(look.x, padTuning.lookBamPerSecond, 1),
                              render::padLook(controls_now.mouse.invertY ? look.y : -look.y,

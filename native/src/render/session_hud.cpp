@@ -122,6 +122,9 @@ namespace {
     return text;
 }
 
+/// PHASE 15+ LANE H: defined with the rest of the lane's session code below.
+void applyReticleFeel(HudState& hud, const HudFeel& feel);
+
 }  // namespace
 
 std::string Session::guildLine() const {
@@ -992,7 +995,11 @@ void Session::drawFrame(Framebuffer& target) const {
         aim.aimSubject = std::string_view{interactSubjectCache_};
         aim.aimNote = std::string_view{interactNoteCache_};
         aim.interactFade = interactAnim_.value();
+        applyReticleFeel(aim, hudFeel_);  // PHASE 15+ LANE H: the prompt as drawn
         signage.exclusion = hudAimPromptRect(aim, target.width(), target.height());
+        // PHASE 15+ LANE H (round 3): the compass block is on the screen
+        // too -- a sign's name laid over the bearing label read as one line.
+        signage.topExclusion = hudCompassRect(target.width(), target.height(), true);
         // ...AND THE NAME IT IS ALREADY SAYING. See
         // SignageSettings::namedByPrompt: the prompt carries the verb and the
         // key, so where the two would say the same building the SIGN yields.
@@ -1274,6 +1281,7 @@ void Session::drawFrame(Framebuffer& target) const {
     if (!inOutfallDungeon()) {
         composePullHud(hud);  // THE PULL PACK: the one draw hook (render/pull.hpp).
     }
+    composeHudFeel(hud);  // PHASE 15+ LANE H: the trail, the plate, the rings, the 360 tape
     // THE SIGN COMES OFF THE TOGGLE'S OWN TARGET, so the plate rises THROUGH
     // its settled row rather than sliding back down the way it came -- see
     // HudState::placePlateDrift. Rising (target true): still below, closing on
@@ -1628,6 +1636,18 @@ void Session::drawFrame(Framebuffer& target) const {
         // read the hour, and HUD's own earned-text logic already wakes the
         // clock for it. The purse still has nothing to say here.
         hud.coin = -1;
+        // PHASE 15+ LANE H: THE EFFECTS NAME THEMSELVES on the pause stack's
+        // cards (the wait, the options, the grimoire) -- the tooltip, for a
+        // HUD with no pointer to hover with. Live holds only, at the card's
+        // own ease.
+        {
+            const std::size_t live = std::min<std::size_t>(tavern_->heldEffects().size(),
+                                                           hud.effectIcons.size());
+            hud.effectNamesShown = true;
+            for (std::size_t slot = 0; slot < live; ++slot) {
+                hud.effectIcons[slot].fade = card.alpha;
+            }
+        }
         if (furniture) {
             drawCreationPage(target, card);
             drawHud(target, hud);
@@ -1712,6 +1732,17 @@ void Session::drawFrame(Framebuffer& target) const {
             drawDialogue(target, panel);
         }
         drawHud(target, hud);
+        // PHASE 15+ LANE H: THE QUICK WHEEL, over the HUD it dims.
+        if (radial_.anim.value() > 0.0F) {
+            RadialViewState wheel;
+            for (std::size_t slot = 0; slot < wheel.names.size(); ++slot) {
+                wheel.names[slot] = std::string_view{radial_.names[slot]};
+            }
+            wheel.hovered = radial_.hovered;
+            wheel.equipped = equippedQuickSlot();
+            wheel.fade = radial_.anim.value();
+            drawRadialView(target, wheel);
+        }
         // THE RUNG PLATE: over the HUD, under the travel seam, the ceremonies
         // and the court's own plate -- everything below outranks it by being
         // painted after it. Only on THIS path, the world's: every composed
@@ -1722,6 +1753,405 @@ void Session::drawFrame(Framebuffer& target) const {
         composeDeathCeremony(target);
         composeRopeCeremony(target);
         composeTakenPlate(target);
+    }
+}
+
+// ===========================================================================
+// PHASE 15+ LANE H: THE OBLIVION-FEEL HUD, Session's half.
+//
+// stepHudFeel() runs once a step (session_step.cpp, beside syncPanelAnim) and
+// does every piece of work that has a cost -- the string building, the place
+// walk for the compass, the person lookup for the attitude. composeHudFeel()
+// runs every frame and only copies numbers and views into the HudState, so
+// the per-frame price of this lane is a handful of stores. Render state
+// throughout: nothing here is read by the simulation.
+// ===========================================================================
+
+namespace {
+
+/// The weapon's own word off the sheet, the handsLine() way: everything up
+/// to the sheet's span, STEEL for a blade a sheet armed directly.
+[[nodiscard]] std::string plateWeaponWord(sim::Weapon weapon) {
+    if (weapon == sim::Weapon::Fists) {
+        return "FISTS";
+    }
+    if (weapon == sim::Weapon::Edged) {
+        return "STEEL";
+    }
+    std::string sheet = sim::weaponSheetLine(weapon);
+    std::size_t span = 0;
+    while (span < sheet.size() && (sheet[span] < '0' || sheet[span] > '9')) {
+        ++span;
+    }
+    std::string name = sheet.substr(0, span);
+    while (!name.empty() && name.back() == ' ') {
+        name.pop_back();
+    }
+    return upperAscii(name);
+}
+
+/// ROUND 3: how far off the eye's line a person may stand and still be
+/// named on the reticle -- twenty-four degrees either side, about the inner
+/// third of the frame at the game's field of view.
+constexpr std::int32_t kAimConeBam = 24 * 65536 / 360;
+
+/// ROUND 3 (the director): THE RETICLE IS SILENT UNLESS IT NAMES A THING.
+/// "E - LOOK" over open cobbles and "E - LOWER HANDS" over a skin were a verb
+/// with nothing to be about; the key still does what it did, the crosshair
+/// just stops announcing it. A swing's charge still draws the ticks on its own
+/// (drawAim's own rule). Then the game's words, red for a crime, the person's
+/// mark. ONE function, asked by the HUD and by the signage's step-around, so
+/// a sign never makes room for a prompt of another width than the one drawn.
+void applyReticleFeel(HudState& hud, const HudFeel& feel) {
+    if (hud.aimSubject.empty() || feel.aimOffAxis) {
+        hud.aimVerb = {};
+        hud.aimSubject = {};
+        hud.aimNote = {};
+    }
+    if (!hud.aimVerb.empty()) {
+        hud.aimVerb = std::string_view{feel.aimVerb};
+        hud.aimCrime = feel.aimCrime;
+        hud.aimAttitude = feel.aimAttitude;
+        if (feel.aimNoteOverride) {
+            hud.aimNote = std::string_view{feel.aimNote};
+        }
+    }
+}
+
+/// How near a place is, 1 (here) .. 0 (across the ward): the tick's ink.
+/// A hundred and forty tiles is the ward's long reach (the Tarwalk end to
+/// end); past it a place is a ghost on the tape, never gone.
+[[nodiscard]] float tickNearness(std::int32_t px, std::int32_t py, std::int32_t ax,
+                                 std::int32_t ay) noexcept {
+    const float dx = static_cast<float>(ax - px);
+    const float dy = static_cast<float>(ay - py);
+    const float dist = std::sqrt(dx * dx + dy * dy);
+    return std::clamp(1.0F - dist / 140.0F, 0.0F, 1.0F);
+}
+
+}  // namespace
+
+void Session::stepHudFeel() {
+    HudFeel& feel = hudFeel_;
+
+    // --- THE VITALS --------------------------------------------------------
+    // Awake whatever the pools say while there is a fight on: the hands up, a
+    // brawl with the player in it, a swing winding. Anything else is calm
+    // once both pools are full.
+    {
+        const sim::PlayerFatigue& wind = tavern_->playerFatigue();
+        const bool alert = tavern_->playerHandsUp() || tavern_->playerInBrawl() ||
+                           tavern_->playerChargeSteps() > 0;
+        stepVitals(feel.vitals, tavern_->playerHp(), tavern_->playerHpMax(),
+                   wind.currentPoints(), wind.maxPoints(), alert, config_.hudAutoFade);
+    }
+
+    // --- THE WEAPON PLATE ------------------------------------------------
+    // Rebuilt only when what the hand holds changes, so a step pays for a
+    // compare, not a string.
+    {
+        const sim::ItemDef* item = tavern_->heldItem();
+        const sim::Weapon weapon = tavern_->playerHeldWeapon();
+        const int lo = tavern_->playerDamageLo();
+        const int hi = tavern_->playerDamageHi();
+        if (feel.plateItem != static_cast<const void*>(item) ||
+            feel.plateWeapon != static_cast<int>(weapon) || feel.plateLo != lo ||
+            feel.plateHi != hi) {
+            feel.plateItem = item;
+            feel.plateWeapon = static_cast<int>(weapon);
+            feel.plateLo = lo;
+            feel.plateHi = hi;
+            feel.weaponName = item != nullptr ? upperAscii(item->name) : plateWeaponWord(weapon);
+            feel.weaponNote = std::to_string(lo) + "-" + std::to_string(hi);
+        }
+        const sim::Spell* link = tavern_->equippedSpell();
+        const std::string_view linkId = link != nullptr ? std::string_view{link->id} : std::string_view{};
+        if (linkId != feel.plateSpellId) {
+            feel.plateSpellId = std::string(linkId);
+            feel.linkName = link != nullptr ? upperAscii(link->displayName) : std::string();
+            feel.linkCoolMost = 0;
+        }
+        const std::int64_t cool = link != nullptr ? tavern_->castCooldownLeft() : 0;
+        if (cool > feel.linkCoolMost) {
+            feel.linkCoolMost = cool;
+        }
+        if (cool <= 0) {
+            feel.linkCoolMost = 0;
+            feel.linkCooling = 0.0F;
+        } else {
+            feel.linkCooling = static_cast<float>(cool) /
+                               static_cast<float>(std::max<std::int64_t>(1, feel.linkCoolMost));
+        }
+    }
+
+    // --- THE TIMED EFFECTS -----------------------------------------------
+    // Slot for slot with the old text rows (effectAnims_ is still each one's
+    // fade): a lapsed slot keeps its name and monogram so it can finish
+    // fading, exactly as effectCaches_ keeps the words.
+    {
+        const std::vector<sim::Tavern::ActiveHold>& holds = tavern_->heldEffects();
+        for (std::size_t slot = 0; slot < feel.effects.size(); ++slot) {
+            if (slot >= holds.size()) {
+                continue;
+            }
+            const sim::Tavern::ActiveHold& hold = holds[slot];
+            EffectFeel& effect = feel.effects[slot];
+            if (effect.id != hold.spellId) {
+                const sim::Spell* spell = tavern_->dialogue().grimoire().find(hold.spellId);
+                effect.name =
+                    spell != nullptr ? upperAscii(spell->displayName) : upperAscii(hold.spellId);
+                effect.monogram = effectMonogram(effect.name);
+            }
+            stepEffect(effect, hold.spellId, tavern_->holdSecondsLeft(hold));
+            if (effect.id != hold.spellId) {
+                effect.id = hold.spellId;
+            }
+        }
+    }
+
+    // --- THE COMPASS TICKS -----------------------------------------------
+    // composePullHud's own walk (session_casebook.cpp), with the one split it
+    // does not make: STOOD IN (filled) against only HEARD OF (hollow). Redone
+    // when the body crosses a tile, and every half second for a book moving.
+    ++feel.tickAge;
+    const std::int32_t px = body_->tileX();
+    const std::int32_t py = body_->tileY();
+    if (inOutfallDungeon()) {
+        feel.tickCount = 0;
+    } else if (px != feel.tickTileX || py != feel.tickTileY || feel.tickAge >= 30) {
+        feel.tickTileX = px;
+        feel.tickTileY = py;
+        feel.tickAge = 0;
+        feel.tickCount = 0;
+        int amberPlace = -1;
+        if (const PullTarget target = pullTarget(); target.set) {
+            const sim::CasebookRaws& raws = rawsOf(target.book);
+            if (static_cast<std::size_t>(target.lead) < raws.leads().size()) {
+                amberPlace = placeIndexOfLead(raws.leads()[static_cast<std::size_t>(target.lead)]);
+            }
+        }
+        const std::vector<MapPlace>& places = mapPlaces();
+        // 0 unknown, 1 heard of, 2 stood in. A fixed table off the stack
+        // would need a bound on the ward's places; this vector is the step's
+        // one allocation, not the frame's.
+        std::vector<std::uint8_t> known(places.size(), 0);
+        for (std::size_t i = 0; i < placesStood_.size() && i < known.size(); ++i) {
+            if (placesStood_[i] != 0) {
+                known[i] = 2;
+            }
+        }
+        for (int b = 0; b < kCaseBookCount; ++b) {
+            const CaseBookId id = static_cast<CaseBookId>(b);
+            const sim::Casebook& book = bookOf(id);
+            const sim::CasebookRaws& raws = rawsOf(id);
+            if (!book.active() || !raws.loaded()) {
+                continue;
+            }
+            for (const std::int32_t index : book.known()) {
+                const int at = placeIndexOfLead(raws.leads()[static_cast<std::size_t>(index)]);
+                if (at >= 0 && static_cast<std::size_t>(at) < known.size() &&
+                    known[static_cast<std::size_t>(at)] == 0) {
+                    known[static_cast<std::size_t>(at)] = 1;
+                }
+            }
+        }
+        for (std::size_t i = 0; i < known.size(); ++i) {
+            if (known[i] == 0 || places[i].way || static_cast<int>(i) == amberPlace) {
+                continue;
+            }
+            std::int32_t ax = 0;
+            std::int32_t ay = 0;
+            mapAimPoint(places[i], px, py, ax, ay);
+            if (ax == px && ay == py) {
+                continue;
+            }
+            HudState::CompassTick tick;
+            tick.bam = pullTickBam(px, py, ax, ay);
+            tick.visited = known[i] == 2;
+            tick.nearness = tickNearness(px, py, ax, ay);
+            if (feel.tickCount < static_cast<int>(HudState::kCompassTickMax)) {
+                feel.ticks[static_cast<std::size_t>(feel.tickCount++)] = tick;
+                continue;
+            }
+            // Full: the farthest tick gives way to a nearer one.
+            std::size_t far = 0;
+            for (std::size_t k = 1; k < HudState::kCompassTickMax; ++k) {
+                if (feel.ticks[k].nearness < feel.ticks[far].nearness) {
+                    far = k;
+                }
+            }
+            if (tick.nearness > feel.ticks[far].nearness) {
+                feel.ticks[far] = tick;
+            }
+        }
+    }
+
+    // --- THE RETICLE'S EXTRAS --------------------------------------------
+    // Off the caches syncPanelAnim() just filled, so the reticle can never
+    // name a different target than the verb it decorates.
+    {
+        const bool aimLive = interactAnim_.target();
+        bool strangersBox = false;
+        std::int32_t room = -1;
+        if (interactSubjectCache_ == "THE STRONGBOX" && body_->band() == sim::gull::kUpperBand) {
+            room = sim::gull::roomAtStand(body_->tileX(), body_->tileY());
+            strangersBox = room >= 0 && room != tavern_->rentedRoom();
+        }
+        if (aimLive) {
+            feel.aimCrime = aimIsCrime(interactCache_, static_cast<int>(interactKindCache_),
+                                       strangersBox);
+            const std::string_view shown = displayVerb(interactCache_, feel.aimCrime);
+            if (feel.aimVerb != shown) {
+                feel.aimVerb.assign(shown.data(), shown.size());
+            }
+            // THE LOCK'S TIER, in place of the bare LOCKED: the lock is the
+            // same lock crackStrongbox() picks (Tavern::strongboxLock).
+            feel.aimNoteOverride = false;
+            if (interactCache_ == "PICK LOCK" && room >= 0) {
+                feel.aimNote = "ROOM " + std::to_string(room + 1) + "  " +
+                               std::string(sim::lockTierName(sim::Tavern::strongboxLock(room)));
+                feel.aimNoteOverride = true;
+            }
+            // THE ATTITUDE: whoever interactTarget() named, found the way it
+            // found them -- the house's roster first, then the street.
+            feel.aimAttitude = -1;
+            feel.aimOffAxis = false;
+            if (interactKindCache_ == AimKind::Person) {
+                const bool sneaking = stance() == sim::Stance::Crouched;
+                const std::int32_t reach = sneaking ? sim::kLiftReachQ8 : sim::kReachQ8;
+                std::int32_t speaker = -1;
+                if (const sim::Actor* inHouse = tavern_->nearestTo(body_->x(), body_->y(), reach);
+                    inHouse != nullptr) {
+                    speaker = inHouse->id();
+                    // ROUND 3 (the director, std-taproom): the name goes on
+                    // the reticle only when the body is IN FRONT of it. The
+                    // house's roster answers by distance, so a woman a step
+                    // off to the side was named over the bottles the eye was
+                    // actually on. Off the reticle's cone, the reticle is
+                    // silent -- it never names what it is not pointing at.
+                    const std::int32_t bearing =
+                        pullTickBam(body_->x(), body_->y(), inHouse->x(), inHouse->y());
+                    std::int32_t off = (bearing - (body_->yaw() & 65535)) & 65535;
+                    if (off > 32768) {
+                        off = 65536 - off;
+                    }
+                    feel.aimOffAxis = off > kAimConeBam;
+                } else if (const sim::WardActor* outside = wardAddressee(); outside != nullptr) {
+                    speaker = sim::kWardSpeakerIdBase + outside->id;
+                    // The same cone as the house's: the street's own
+                    // inFrontOf is wider than the reticle (a woman at the
+                    // frame's bottom corner was named), and the nearest-
+                    // anyone fallback is never on the reticle at all.
+                    const std::int32_t bearing = pullTickBam(body_->x(), body_->y(),
+                                                             outside->x * 256 + 128,
+                                                             outside->y * 256 + 128);
+                    std::int32_t off = (bearing - (body_->yaw() & 65535)) & 65535;
+                    if (off > 32768) {
+                        off = 65536 - off;
+                    }
+                    feel.aimOffAxis = off > kAimConeBam;
+                }
+                if (speaker >= 0) {
+                    feel.aimAttitude = static_cast<int>(
+                        attitudeToward(tavern_->dialogue().ledger(), speaker));
+                }
+            }
+        }
+    }
+
+    // --- THE WHEEL -------------------------------------------------------
+    radial_.anim.setTarget(radial_.open && !conversingNow());
+    radial_.anim.advance();
+}
+
+void Session::composeHudFeel(HudState& hud) const {
+    const HudFeel& feel = hudFeel_;
+    const float vitals = feel.vitals.anim.value();
+    hud.vitalsFade = vitals;
+    hud.healthTrail = feel.vitals.trailHp;
+    hud.healthFill = feel.vitals.fillHp;
+
+    // THE PLATE rides the vitals: one corner instrument, asleep together.
+    hud.weaponName = std::string_view{feel.weaponName};
+    hud.weaponNote = std::string_view{feel.weaponNote};
+    hud.weaponWear = -1;  // no wear in the sim yet -- see LANE-NOTES.md
+    hud.linkName = std::string_view{feel.linkName};
+    hud.linkCooling = feel.linkCooling;
+    hud.plateFade = vitals;
+    // THE HANDS UP live in the plate now: the name goes gold, the note says
+    // UP, and the band's FISTS UP row stands down.
+    hud.handsLabel = {};
+    if (tavern_->playerHandsUp()) {
+        hud.weaponRaised = true;
+        hud.weaponNote = "UP";
+    }
+    // The readied link now lives on the plate; the top-right CAST row would
+    // say it twice.
+    if (!feel.linkName.empty()) {
+        hud.spellLabel = {};
+    }
+
+    // THE EFFECTS as rings, in place of their text rows.
+    bool anyIcon = false;
+    for (std::size_t slot = 0; slot < feel.effects.size() && slot < kEffectRows; ++slot) {
+        const EffectFeel& effect = feel.effects[slot];
+        HudState::EffectIcon& icon = hud.effectIcons[slot];
+        icon.name = std::string_view{effect.name};
+        icon.monogram = std::string_view{effect.monogram};
+        icon.remaining = effect.remaining;
+        icon.fade = effectAnims_[slot].value();
+        if (!effect.monogram.empty() && icon.fade > 0.0F) {
+            anyIcon = true;
+        }
+    }
+    if (anyIcon) {
+        for (std::size_t slot = 0; slot < kEffectRows; ++slot) {
+            hud.effectLabels[slot] = {};
+        }
+    }
+
+    // THE 360 COMPASS, hollow and filled.
+    hud.compass360 = true;
+    hud.compassTickCount = feel.tickCount;
+    for (int i = 0; i < feel.tickCount; ++i) {
+        hud.compassTicks[static_cast<std::size_t>(i)] = feel.ticks[static_cast<std::size_t>(i)];
+    }
+    hud.placeTickBams.clear();
+
+    applyReticleFeel(hud, feel);
+}
+
+void Session::openRadial() {
+    if (radial_.open || conversingNow()) {
+        return;
+    }
+    radial_.open = true;
+    radial_.leanX = 0.0F;
+    radial_.leanY = 0.0F;
+    // The pointer starts on the slot the hand already holds, so a tap of the
+    // key with no lean puts back what was there.
+    radial_.hovered = equippedQuickSlot();
+    // The names, read once: the slots cannot change while the key is held.
+    for (std::int32_t slot = 0; slot < sim::Tavern::kQuickSlotCount && slot < kRadialSlots;
+         ++slot) {
+        std::string& name = radial_.names[static_cast<std::size_t>(slot)];
+        name.clear();
+        if (const sim::Spell* bound = tavern_->slotSpell(slot); bound != nullptr) {
+            name = upperAscii(bound->displayName);
+        } else if (const sim::ItemDef* thing = tavern_->slotItem(slot); thing != nullptr) {
+            name = upperAscii(thing->name);
+        }
+    }
+}
+
+void Session::closeRadial(bool commit) {
+    if (!radial_.open) {
+        return;
+    }
+    radial_.open = false;
+    const int pick = radial_.hovered;
+    if (commit && pick >= 0 && pick != equippedQuickSlot()) {
+        selectQuickSlot(pick);
     }
 }
 
