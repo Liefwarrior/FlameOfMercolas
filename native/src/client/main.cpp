@@ -2000,7 +2000,11 @@ void print_usage() {
 /// press as an ordinary game verb -- every one of which puts the page away
 /// first (Session::dismissOverlays). A player who presses a game key with their
 /// notes up gets the game.
-[[nodiscard]] bool route_menu_key(render::Session& session, render::Key key) {
+// R3-PLAY (begin): `repeat` -- a HELD key's auto-repeat walks a list and
+// commits nothing. The E that opened the epilogue (Merle's lift) kept
+// repeating into it and turned the first card with no key pressed.
+[[nodiscard]] bool route_menu_key(render::Session& session, render::Key key, bool repeat = false) {
+// R3-PLAY (end)
     if (key == render::Key::None) {
         return false;
     }
@@ -2075,7 +2079,8 @@ void print_usage() {
                           action == render::Action::StrafeLeft;
     const bool rightward = key == render::Key::Right || key == render::Key::PadRight ||
                            action == render::Action::StrafeRight;
-    const bool confirm = key == render::Key::Enter || action == render::Action::Interact;
+    const bool confirm =
+        !repeat && (key == render::Key::Enter || action == render::Action::Interact);  // R3-PLAY
     // NINE AND THE STICKS: the two sideways steps of the page grammar, RAW,
     // ahead of any binding -- LB/RB and `[` `]` turn the PAGE (the six pages
     // of NOTES), LT/RT and TAB step the SUB-TABS inside one page. Read here
@@ -5560,7 +5565,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                         // A held key is not a stream of presses. The one place
                         // repeat is wanted is walking a long list, and the menu
                         // router below takes it.
-                        (void)route_menu_key(session, key);
+                        (void)route_menu_key(session, key, /*repeat=*/true);  // R3-PLAY
                         break;
                     }
                     // NINE AND THE STICKS: NOTHING IS HARD-CODED HERE ANY
