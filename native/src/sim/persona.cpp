@@ -23,7 +23,8 @@ constexpr std::uint32_t kPersonaHashMarker = 0x5052534EU;  // "PRSN"
 constexpr std::string_view kGuiseSymbols[kGuiseCount] = {"none", "dockhand", "watchman",
                                                          "priest", "shopkeeper"};
 constexpr std::string_view kActSymbols[kGuiseActCount] = {
-    "lift", "burgle", "smuggle", "fence", "extort", "roofrun", "brawl", "steel", "killing"};
+    "lift", "burgle", "smuggle", "fence", "extort", "roofrun", "brawl", "steel", "killing",
+    "pick"};
 constexpr std::string_view kPostureSymbols[] = {"none", "part", "revere"};
 
 [[nodiscard]] std::string stringOr(const nlohmann::json& node, const char* key) {

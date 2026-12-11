@@ -3700,6 +3700,10 @@ Tavern::PickResult Tavern::beginPick() {
     }
     picking_.begin(strongboxLock(room), worldSeed_, dialogue_.skills().level(kThieverySkill));
     pickingRoom_ = room;
+    // R3: the wire going in is the act. Somebody in the room watching a
+    // dockhand -- or a watchman, a priest, a shopkeeper -- kneel at a strange
+    // box with a pick drops the face (the owner's own example).
+    notePickUnderPersona(witnessCount(kPlayerActorId) > 0);
     // STANCE (lower rule 3): the wire is in; the fists come down.
     lowerPlayerHands();
     out.result = ServiceResult::Served;
@@ -3777,6 +3781,8 @@ Tavern::PickResult Tavern::probeLock() {
     // still in it is a different act from probing one at four in the morning,
     // and it is the same rule that decides both.
     out.seen = witnessCount(kPlayerActorId) > 0;
+    // R3: and every probe after it, read against the face.
+    notePickUnderPersona(out.seen);
     if (out.seen) {
         spreadWitness(kPlayerActorId, Deed::Robbed);
         reportOffence(Offence::Stole);
@@ -7133,6 +7139,18 @@ void Tavern::noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exc
         recordGuiseBreak(verdict.breaks);
     }
     dialogue_.noteCrime(crime, true);
+}
+
+void Tavern::notePickUnderPersona(bool seen) {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None || !seen) {
+        return;
+    }
+    const ActVerdict verdict =
+        judgeAct(guise, guises_, GuiseAct::Pick, true, witnessSeer(kPlayerActorId));
+    if (verdict.breaks != GuiseBreak::None) {
+        recordGuiseBreak(verdict.breaks);
+    }
 }
 
 void Tavern::noteStreetCrime(Crime crime, bool witnessed, Seer seer) {
