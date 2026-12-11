@@ -34,6 +34,9 @@ constexpr const char* kDungeonTag = "DUNG";
 constexpr const char* kPersonaTag = "PRSN";
 constexpr const char* kStreetGuiseTag = "WPRS";
 constexpr const char* kSurfaceTag = "SURF";
+// PHASE 15+ LANE M: the map's memory -- the fog of war and the passage stops
+// a hand has called. Optional; written only once there's something in it.
+constexpr const char* kMapMemoryTag = "FOGM";
 
 /// Every section is version 1 in this build. A section's own layout moving
 /// bumps its byte, never the container's.
@@ -320,6 +323,13 @@ std::vector<std::uint8_t> Session::encodeSaveBytes(std::uint64_t realTimeSeconds
     if (!surfaceStash_.empty()) {
         sections.push_back(section(kSurfaceTag, surfaceStash_));
     }
+    // ===== PHASE 15+ LANE M =====
+    if (!mapFog_.empty() || !stagesHeard_.empty()) {
+        std::vector<std::uint8_t> bytes;
+        encodeMapMemory(bytes);
+        sections.push_back(section(kMapMemoryTag, std::move(bytes)));
+    }
+    // ===== END PHASE 15+ LANE M =====
     return sim::encodeSaveFile(header, sections);
 }
 
@@ -573,6 +583,16 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
             return refuse("SAVE IS MALFORMED");
         }
     }
+    // ===== PHASE 15+ LANE M: the map's memory (optional) =====
+    if (const sim::SaveSection* fog = file.find(kMapMemoryTag); fog != nullptr) {
+        if (fog->version > kSectionVersion) {
+            return refuse("SAVED BY A NEWER BUILD");
+        }
+        if (!out->decodeMapMemory(fog->bytes)) {
+            return refuse("SAVE IS MALFORMED");
+        }
+    }
+    // ===== END PHASE 15+ LANE M =====
     out->timeOfDay_ = timeOfDay;
     out->elapsedSeconds_ = elapsed;
     out->stepsThisSecond_ = stepsThisSecond;
@@ -1377,6 +1397,9 @@ void Session::carryRunTo(Session& next) const {
     next.quickSlot_ = quickSlot_;
     next.wheelHintShows_ = wheelHintShows_;
     next.epilogueSeen_ = epilogueSeen_;
+    // PHASE 15+ LANE M: the map remembers both sides of the grate.
+    next.mapFog_ = mapFog_;
+    next.stagesHeard_ = stagesHeard_;
     // THE CLOCK KEEPS RUNNING. Time spent under the ward is time gone up top.
     next.engine_->restore_tick(engine_->current_tick());
     next.timeOfDay_ = timeOfDay_;

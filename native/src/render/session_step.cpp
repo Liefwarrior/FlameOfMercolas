@@ -569,6 +569,7 @@ void Session::step(const sim::MoveInput& input) {
     // resolve with the plate up and the toast waiting behind it.
     stepRungPlate();
     stepPull();  // THE PULL PACK: the one step hook (render/pull.hpp).
+    stepMapFog();  // PHASE 15+ LANE M: the local map's fog -- looks round from a new tile.
     // INNOVATION SPRINT ITEM #2. THE SAME PER-STEP ADVANCE, ONE PER TILE.
     characterFocusAnim_.advance();
     mapFocusAnim_.advance();

@@ -48,6 +48,7 @@
 #include "granadad/render/lamps.hpp"
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/map_view.hpp"
+#include "granadad/render/map_screen.hpp"  // PHASE 15+ LANE M
 #include "granadad/render/menu_view.hpp"
 #include "granadad/render/street_voice.hpp"
 #include "granadad/render/pull.hpp"
@@ -62,6 +63,8 @@
 #include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/engine.hpp"
 #include "granadad/sim/legend.hpp"
+#include "granadad/sim/map_fog.hpp"  // PHASE 15+ LANE M
+#include "granadad/sim/passage.hpp"  // PHASE 15+ LANE M
 #include "granadad/sim/letters.hpp"
 #include "granadad/sim/notables.hpp"
 #include "granadad/sim/player.hpp"
@@ -2029,6 +2032,81 @@ public:
     /// because it is the same shape keysPageState() already has.
     [[nodiscard]] DistrictMapState districtMapState() const;
 
+    // ===== PHASE 15+ LANE M: the map screen, the local map, paid passage =====
+    // (session_passage.cpp; one block here, one in the private members.)
+
+    /// Which map the page shows. Under the ward it's always Local.
+    [[nodiscard]] MapScreenView mapView() const noexcept {
+        return inOutfallDungeon() ? MapScreenView::Local : mapView_;
+    }
+    /// L / Y on the map: the ward map <-> the local map. Under the ward
+    /// there is no ward map to swap to, and the page says so.
+    void toggleMapView();
+    void setMapView(MapScreenView view);
+    /// Pans the local map a quarter of the plan per press; zoom steps its
+    /// ladder; centre puts the view back on you.
+    void panLocalMap(int dx, int dy);
+    void adjustLocalMapZoom(int delta);
+    void centreLocalMap();
+    [[nodiscard]] int localMapZoom() const noexcept { return localMapZoom_; }
+    [[nodiscard]] std::int32_t localMapPanX() const noexcept { return localPanX_; }
+    [[nodiscard]] std::int32_t localMapPanY() const noexcept { return localPanY_; }
+    [[nodiscard]] LocalMapState localMapState() const;
+    /// The whole map screen, ready for drawMapScreen -- ward or local, and
+    /// the passage confirm when it's up.
+    [[nodiscard]] MapScreenState mapScreenState() const;
+    /// Draws it, through the session's own layer cache.
+    void drawMapScreenInto(Framebuffer& target) const;
+    [[nodiscard]] const MapScreenCache& mapScreenCache() const noexcept { return mapScreenCache_; }
+    /// The map screen owns the whole frame: open, faded all the way in, the
+    /// furniture up. Nothing of the world can be seen under it, so the
+    /// presenter may skip drawing the world (the 60 fps bar).
+    [[nodiscard]] bool mapCoversFrame() const noexcept {
+        return config_.hud && !hudStandDown_ && districtMapOpen_ &&
+               districtMapAnim_.value() >= 1.0F;
+    }
+
+    /// What you know of every ward place (map_view's kMapPlace*): stood in,
+    /// heard of (a lead, or a stop a hand has called), or neither.
+    [[nodiscard]] std::vector<std::uint8_t> mapKnowledge() const;
+
+    /// The ground you've seen. Not simulation state: it hashes nothing.
+    [[nodiscard]] const sim::MapFog& mapFog() const noexcept { return mapFog_; }
+    /// The fog's layer for where the body is now, made if new.
+    [[nodiscard]] const sim::MapFogLayer* mapFogHere() const;
+    /// Called every step (session_step.cpp): looks round from a new tile.
+    void stepMapFog();
+
+    /// PAID PASSAGE -- the only fast travel (owner ruling). Boat or cart, between
+    /// stages you know, for a fare in coin and hours on the clock.
+    [[nodiscard]] const sim::PassageRaws& passageRaws() const;
+    struct PassagePlan {
+        /// The ward map's selection is a stage.
+        bool offered = false;
+        int from = -1;
+        int to = -1;
+        sim::PassageQuote quote;
+        sim::PassageRefusal refusal = sim::PassageRefusal::NotAStage;
+        /// The one line, for the pane's verb row and the press alike.
+        std::string line;
+    };
+    [[nodiscard]] PassagePlan passagePlan() const;
+    /// T / X on the ward map: opens the confirm, or says why not.
+    void askPassage();
+    [[nodiscard]] bool passageConfirmOpen() const noexcept { return passageConfirmOpen_; }
+    /// ENTER on the confirm: pays, the hours pass, you're put ashore.
+    void confirmPassage();
+    /// ESC on the confirm.
+    void cancelPassage();
+    /// Drives: the ward map opened, the stage selected and asked for. Returns
+    /// whether the confirm is up.
+    bool askPassageTo(std::string_view placeName);
+    /// Whether a stage's whole round has been called to you (index by stage).
+    [[nodiscard]] const std::vector<std::uint8_t>& passageStagesHeard() const noexcept {
+        return stagesHeard_;
+    }
+    // ===== END PHASE 15+ LANE M (public) =====
+
     /// A STANDING JUMP. Half a metre, and it gets you onto nothing -- see
     /// sim::PlayerBody::jump. Bound to space, which is where a jump goes.
     ///
@@ -3586,6 +3664,36 @@ private:
     /// The named place nearest the body, for a stand that is on none of them.
     [[nodiscard]] int nearestDistrictMapPlace() const;
 
+    // ===== PHASE 15+ LANE M (private) =====
+    // UI state and the map's memory. None of it is hashed; the fog and the
+    // stages heard ride the save in their own optional section (FOGM).
+    MapScreenView mapView_ = MapScreenView::Ward;
+    int localMapZoom_ = 3;
+    std::int32_t localPanX_ = 0;
+    std::int32_t localPanY_ = 0;
+    sim::MapFog mapFog_;
+    std::int32_t fogTileX_ = INT32_MIN;
+    std::int32_t fogTileY_ = INT32_MIN;
+    std::int32_t fogBand_ = INT32_MIN;
+    std::vector<std::uint8_t> stagesHeard_;
+    bool passageConfirmOpen_ = false;
+    int passageConfirmTo_ = -1;
+    mutable std::unique_ptr<sim::PassageRaws> passageRaws_;
+    mutable MapScreenCache mapScreenCache_;
+    /// The SEEN percentage, recounted only when the fog or the band moves --
+    /// a scan of the level, never a per-frame one.
+    mutable std::uint32_t exploredRevision_ = UINT32_MAX;
+    mutable std::int32_t exploredBand_ = INT32_MIN;
+    mutable std::int32_t exploredPercent_ = -1;
+    [[nodiscard]] std::string fogWorld() const;
+    [[nodiscard]] std::int32_t fogKey() const noexcept;
+    [[nodiscard]] MapBounds fogBounds() const;
+    void encodeMapMemory(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeMapMemory(std::span<const std::uint8_t> in);
+    void hearStagesAround();
+    [[nodiscard]] PassageConfirmState passageConfirmState() const;
+    // ===== END PHASE 15+ LANE M (private) =====
+
     /// Task #83. The panel widget's own open/close ease -- see
     /// conversingNow()/syncPanelAnim() -- and the HUD alert row's fade in and
     /// out. Render-adjacent bookkeeping and deliberately NOT simulation state:
@@ -4794,6 +4902,25 @@ struct SmokeRunConfig {
     /// to the byte, which is the twin-run check for a session-scripted
     /// feature (test_case_line's own discipline).
     std::string travelTo;
+
+    // ===== PHASE 15+ LANE M: the map screen and paid passage, VERIFICATION ONLY =====
+    /// `--map-walk=X,Y,B;X,Y,B...`: the body walks these tiles in order on its
+    /// own legs (walkBodyTo -- nothing is placed) before any page opens, so a
+    /// local map is photographed with the fog the walk honestly lifted.
+    std::string mapWalk;
+    /// `--map-view=local|ward`: the view the map opens on, through the same
+    /// setMapView the L key's toggle lands. Implies the map.
+    std::string mapView;
+    /// `--map-local-zoom=N` rungs from the widest; `--map-pan=DX,DY` presses.
+    int mapLocalZoom = -1;
+    int mapPanX = 0;
+    int mapPanY = 0;
+    /// `--passage=NAME`: the ward map opened, the stage selected and PASSAGE
+    /// asked for (askPassageTo) -- the confirm left up for the shutter.
+    /// `--passage-go` then presses ENTER on it (confirmPassage).
+    std::string passageTo;
+    bool passageGo = false;
+    // ===== END PHASE 15+ LANE M =====
 
     /// THE CROSSHAIR PASS, VERIFICATION ONLY: TURN THE BODY TOWARD AN AUTHORED
     /// PLACE and leave it standing there, with no page open.

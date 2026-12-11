@@ -52,6 +52,36 @@ void Session::toggleDistrictMap() {
         }
         districtMapSelected_ = here >= 0 ? here : nearestDistrictMapPlace();
         districtMapDetailFirst_ = 0;
+        // PHASE 15+ LANE M: the page opens on ground you've seen and a place
+        // you know -- a cursor on a place you've never heard of would be a
+        // box round nothing. The local map opens on you, and no confirm is
+        // left over from the last time.
+        stepMapFog();
+        {
+            const std::vector<std::uint8_t> known = mapKnowledge();
+            const std::vector<MapPlace>& places = mapPlaces();
+            if (static_cast<std::size_t>(districtMapSelected_) < known.size() &&
+                known[static_cast<std::size_t>(districtMapSelected_)] == kMapPlaceUnknown) {
+                std::int64_t bestD = -1;
+                for (std::size_t i = 0; i < places.size() && i < known.size(); ++i) {
+                    if (known[i] == kMapPlaceUnknown) {
+                        continue;
+                    }
+                    const std::int64_t dx = static_cast<std::int64_t>(places[i].anchorX) -
+                                            body_->tileX();
+                    const std::int64_t dy = static_cast<std::int64_t>(places[i].anchorY) -
+                                            body_->tileY();
+                    if (bestD < 0 || dx * dx + dy * dy < bestD) {
+                        bestD = dx * dx + dy * dy;
+                        districtMapSelected_ = static_cast<int>(i);
+                    }
+                }
+            }
+        }
+        passageConfirmOpen_ = false;
+        passageConfirmTo_ = -1;
+        localPanX_ = 0;
+        localPanY_ = 0;
     }
     firstRun_ = false;
     syncPanelAnim();
@@ -89,17 +119,32 @@ void Session::moveDistrictMapCursor(MapStep step) {
     }
     const int count = static_cast<int>(places.size());
     districtMapSelected_ = std::clamp(districtMapSelected_, 0, count - 1);
+    // LANE M: the cursor walks the places you know.
+    const std::vector<std::uint8_t> known = mapKnowledge();
     if (districtMapTab_ == MapTab::Index &&
         (step == MapStep::North || step == MapStep::South)) {
         // ON A LIST, AN ARROW WALKS THE LIST. The Index is the same selection
         // the plan shows, read alphabetically, and a reader arrowing down it
         // means "the next name", not "the next place northward". Left and right
         // still step the ward, so the geographic cursor is never out of reach.
-        districtMapSelected_ =
-            std::clamp(districtMapSelected_ + (step == MapStep::North ? -1 : 1), 0, count - 1);
+        DistrictMapState probe;
+        probe.knowledge = known;
+        const std::vector<int> rows = mapIndexRows(probe);
+        if (rows.empty()) {
+            return;
+        }
+        int at = 0;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i] == districtMapSelected_) {
+                at = static_cast<int>(i);
+            }
+        }
+        at = std::clamp(at + (step == MapStep::North ? -1 : 1), 0,
+                        static_cast<int>(rows.size()) - 1);
+        districtMapSelected_ = rows[static_cast<std::size_t>(at)];
         return;
     }
-    districtMapSelected_ = mapPlaceToward(districtMapSelected_, step);
+    districtMapSelected_ = mapPlaceTowardKnown(districtMapSelected_, step, known);
 }
 
 void Session::cycleDistrictMapTab(int delta) {
@@ -464,14 +509,39 @@ DistrictMapState Session::districtMapState() const {
     // and refusal come off the SAME plan the commit spends, so the row and
     // the press can never name different doors.
     plan.travelKey = std::string(promptAltCommitKey(promptDevice_));
-    const TravelPlan travel = districtMapTravelPlan();
-    if (!travel.standingIn) {
-        if (!travel.refusal.empty()) {
-            plan.travelRefusal = travel.refusal;
-        } else if (travel.available) {
-            plan.travelCost = travelCostLabel(travel.minutes);
+    // ===== PHASE 15+ LANE M =====
+    // PAID PASSAGE is the only fast travel (owner ruling): the second commit
+    // is the passage verb now, offered only on a stage, its fare and hours
+    // restated in the row. The walk-time travel this row used to sell is left
+    // unbound (districtMapTravelPlan still answers for its tests).
+    plan.travelVerb = "PASSAGE";
+    {
+        const PassagePlan passage = passagePlan();
+        if (passage.offered) {
+            if (passage.refusal != sim::PassageRefusal::None) {
+                plan.travelRefusal = passage.line;
+            } else {
+                plan.travelCost = sim::passageFareText(passage.quote.fare) + ", " +
+                                  sim::passageHoursText(passage.quote.hours);
+            }
         }
     }
+    plan.knowledge = mapKnowledge();
+    {
+        const sim::PassageRaws& raws = passageRaws();
+        for (std::size_t i = 0; i < raws.stages().size(); ++i) {
+            const sim::PassageStage& stage = raws.stages()[i];
+            const int at = mapPlaceIndex(stage.place);
+            const bool heard = i < stagesHeard_.size() && stagesHeard_[i] != 0;
+            if (heard || (at >= 0 && static_cast<std::size_t>(at) < plan.knowledge.size() &&
+                          plan.knowledge[static_cast<std::size_t>(at)] != kMapPlaceUnknown)) {
+                plan.stages.push_back(DistrictMapState::StageMark{
+                    stage.x, stage.y, stage.mode == sim::PassageMode::Boat});
+            }
+        }
+    }
+    plan.navViewKey = promptDevice_ == InputDevice::Pad ? "Y" : "L";
+    // ===== END PHASE 15+ LANE M =====
 
     // WHO IS IN THERE RIGHT NOW -- the People view, and the direct answer to
     // "finding the person or thing I want at that place". A const walk over the

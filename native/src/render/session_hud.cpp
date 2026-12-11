@@ -1385,7 +1385,22 @@ void Session::drawFrame(Framebuffer& target) const {
             plan.alert = tavern_->lastWarning();
         }
         if (furniture) {
-            drawDistrictMap(target, plan);
+            // ===== PHASE 15+ LANE M: the map screen -- ward or local, and the
+            // passage confirm -- through the session's layer cache. =====
+            MapScreenState screen;
+            screen.view = mapView();
+            if (screen.view == MapScreenView::Ward) {
+                screen.ward = std::move(plan);
+            } else {
+                screen.local = localMapState();
+                screen.local.tutor = mapTutor_.value();
+                if (warned) {
+                    screen.local.alert = tavern_->lastWarning();
+                }
+            }
+            screen.confirm = passageConfirmState();
+            drawMapScreen(target, screen, &mapScreenCache_);
+            // ===== END PHASE 15+ LANE M =====
             drawHud(target, hud);
             dipTravelSeam(target, travelFadeAnim_.value());
             composeDeathCeremony(target);
