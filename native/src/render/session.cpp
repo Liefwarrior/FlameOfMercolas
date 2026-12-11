@@ -391,9 +391,9 @@ std::uint64_t Session::simHash() const {
 namespace {
 // PHASE 15 G1 -- the ending's eye: the old quay exit F3 tuned the vista on,
 // facing the cranes, lit at eight in the evening whatever the clock says.
-constexpr std::int32_t kEndingVistaX = sim::outfall::kSurfaceMerleExitX;
-constexpr std::int32_t kEndingVistaY = sim::outfall::kSurfaceMerleExitY;
-constexpr std::int32_t kEndingVistaBand = sim::outfall::kSurfaceMerleExitBand;
+constexpr std::int32_t kEndingVistaX = sim::outfall::kEndingVistaCameraX;
+constexpr std::int32_t kEndingVistaY = sim::outfall::kEndingVistaCameraY;
+constexpr std::int32_t kEndingVistaBand = sim::outfall::kEndingVistaCameraBand;
 constexpr int kEndingVistaYawDegrees = 295;
 constexpr std::int32_t kEndingVistaHour = 20;
 }  // namespace

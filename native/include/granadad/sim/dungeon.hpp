@@ -61,9 +61,9 @@ inline constexpr std::int32_t kMerleFloorBand = 19;
 inline constexpr std::int32_t kMerleFloorYaw = 0;  // north, up the boathouse
 // The open quay apron along the Tarwalk the --epilogue/--credits captures stand on
 // (piers, sunset, lanterns). A camera spot, not the exit.
-inline constexpr std::int32_t kSurfaceMerleExitX = 152;
-inline constexpr std::int32_t kSurfaceMerleExitY = 59;
-inline constexpr std::int32_t kSurfaceMerleExitBand = 19;
+inline constexpr std::int32_t kEndingVistaCameraX = 152;
+inline constexpr std::int32_t kEndingVistaCameraY = 59;
+inline constexpr std::int32_t kEndingVistaCameraBand = 19;
 
 // G3: 36 -> 48. He's the ward's nemesis and the ember needs him worn to a
 // third: two cutlass blows used to do it. Now it's a duel -- four or five
@@ -107,6 +107,12 @@ inline constexpr std::int32_t kFoeNoticeSteps = 30;
 /// Steps from coming into reach to the first swing -- the beat you get to
 /// raise a guard or step back. Each kind's own cadence is foeSwingEvery().
 inline constexpr std::int32_t kFoeWindUpSteps = 36;
+/// R3: THE TELL. For the last this-many steps before his swing a foe is
+/// visibly drawn back -- the pose the renderer draws for him (actor_instances
+/// reads OutfallDungeon::tellOf), and the one thing a player can read to get
+/// the guard up in time. Half a second. It sits under kFoeWindUpSteps, so a
+/// foe still closing on you never shows it.
+inline constexpr std::int32_t kFoeTellSteps = 30;
 /// A HARD blow that lands staggers a foe this long: no swing, no step.
 inline constexpr std::int32_t kStaggerSteps = 36;
 /// THE THIN FELLOW'S GUARD BROKEN: a hard blow staggers him this long, and in
@@ -145,7 +151,7 @@ inline constexpr std::size_t kMerleFoe = 1;
 inline constexpr std::string_view kGabriEmberBeat =
     "GABRI'S AT THE BARS. HE PUTS A SHUTTERED LANTERN IN YOUR HAND, LIT OFF THE "
     "FLAME.";
-inline constexpr std::string_view kGabriEmberLine = "FOR THE THIN ONE. OPEN IT IN HIS FACE.";
+inline constexpr std::string_view kGabriEmberLine = "FOR THE THIN FELLOW. OPEN IT IN HIS FACE.";
 
 }  // namespace outfall
 
@@ -276,6 +282,23 @@ struct DungeonFoe {
     std::int32_t rallyIn = 0;
 };
 
+/// R3: what a foe LOOKS like he's doing -- the player-visible half of his
+/// state, all a player (or a bot playing fair) gets to read. Not hashed, not
+/// saved: it's a pure function of DungeonFoe. Append-only.
+enum class FoeTell : std::uint8_t {
+    /// Down for good, or gone through the gap.
+    Down = 0,
+    /// Asleep on his post.
+    Posted = 1,
+    /// Up, guard up, closing or circling -- no swing coming yet.
+    Ready = 2,
+    /// Drawn back for the blow (kFoeTellSteps before it lands).
+    WindUp = 3,
+    /// Rocked by a hard blow: no swing, no step.
+    Reeling = 4,
+};
+[[nodiscard]] FoeTell foeTellOf(const DungeonFoe& foe) noexcept;
+
 /// G3: each kind's own swing clock, in steps. The knives are quick and many,
 /// Merle's cudgel is slow and heavy, the Thin Fellow is quicker than his crew.
 [[nodiscard]] constexpr std::int32_t foeSwingEvery(DungeonFoeKind kind) noexcept {
@@ -326,6 +349,10 @@ public:
     [[nodiscard]] DungeonActionResult interactAt(std::int32_t x, std::int32_t y, std::int32_t band);
     // --- F2: the fight ---
     [[nodiscard]] const std::vector<DungeonFoe>& foes() const noexcept { return foes_; }
+    /// R3: foe `foe`'s tell (foeTellOf), Down for an index out of range.
+    [[nodiscard]] FoeTell tellOf(std::size_t foe) const noexcept {
+        return foe < foes_.size() ? foeTellOf(foes_[foe]) : FoeTell::Down;
+    }
     /// The foe on the player's look-ray within `reachQ8` -- WardPopulation::
     /// sightlineTarget's projection exactly (along and perp in Q16 >> 16, half
     /// a cell either side, nearest along wins) -- or -1. Facing decides it.

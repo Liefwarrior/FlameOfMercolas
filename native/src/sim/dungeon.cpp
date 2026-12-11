@@ -547,6 +547,28 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
     return out;
 }
 
+static_assert(outfall::kFoeTellSteps < outfall::kFoeWindUpSteps,
+              "a foe still closing must never show the tell");
+
+FoeTell foeTellOf(const DungeonFoe& foe) noexcept {
+    if (foe.down) {
+        return FoeTell::Down;
+    }
+    if (!foe.awake) {
+        return FoeTell::Posted;
+    }
+    if (foe.staggerIn > 0) {
+        return FoeTell::Reeling;
+    }
+    // In reach his clock counts down to the blow; out of it stepFoes holds it
+    // at kFoeWindUpSteps or more, so this only ever lights up a foe who's
+    // about to swing at you.
+    if (foe.swingIn > 0 && foe.swingIn <= outfall::kFoeTellSteps) {
+        return FoeTell::WindUp;
+    }
+    return FoeTell::Ready;
+}
+
 bool OutfallDungeon::emberWouldCatch() const noexcept {
     const DungeonFoe& f = foes_[outfall::kThinFellowFoe];
     return emberHeld_ && !f.down && thinFellow_ == DungeonBossState::Fighting &&
