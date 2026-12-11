@@ -1,8 +1,7 @@
 // PHASE 15 R3-PLAY: the player critic's fixes that wanted a home of their own
 // rather than a fifth block in somebody else's file -- where the surface is
 // reckoned from under the ward (D6), the face slipping through what you DO
-// (D4), one row one mouth for the Session's own barks (D12) and the wounds a
-// wait binds (D17). Presentation and the ward's own verbs only: nothing here
+// (D4) and one row one mouth for the Session's own barks (D12). Presentation and the ward's own verbs only: nothing here
 // is hashed, nothing is saved.
 
 #include "session_internal.hpp"
@@ -160,14 +159,6 @@ std::string Session::ownedBarkLine(const std::string& key, const std::string& fa
         }
     }
     return {};
-}
-
-// ---------------------------------------------------------------------------
-// D17: a wait binds wounds
-// ---------------------------------------------------------------------------
-
-std::int32_t Session::bindWoundsOverWait(std::int32_t hours) {
-    return tavern_->bindWounds(hours);
 }
 
 }  // namespace granadad::render

@@ -84,15 +84,23 @@ Beats `beats\title.txt`, no save.
 | `after\d15-title-blurb.png` | NEW GAME: GABRI'S APPRENTICE, OFF THE BOAT AT DAWN. No Wielder. | `shot:00-title` |
 | `after\title-01-first-tap-lands.png` | the first DOWN lands (skips the greyed CONTINUE to LOAD) -- couldn't get it to drop a key | `shot:01-one-tap` |
 
-## D17 -- waiting binds your cuts
+## D17 -- the sack in the Grate Arm mends you
 
-Beats `beats\wait.txt`, save `bak-merle-down.granasav` (11 HP, level 2, nobody awake near).
+Waiting still mends nothing -- that's the SLEEP/WAIT ruling and a test pins it. So the fix is a
+mend point: the pile of sacking in the first room, by the bars. Lie up an hour, get up whole,
+before you ever reach the Thin Fellow.
+
+Beats `beats\sack.txt`, save `bak-respawned.granasav` (full HP at the bars, level 1).
 
 | frame | what it shows | beat |
 |---|---|---|
 | `before\d17-c21-wait-heals-nothing.png` | critic c21: WAITED UNTIL 00:00, the bar where it was | `r3b\s21.txt`, `shot:wait2` |
-| `after\d17-00-wait-page.png` | the wait page at 04:33, first row five o'clock | `shot:01-wait` |
-| `after\d17-01-cuts-bound.png` | WAITED UNTIL 05:00. YOU BIND YOUR CUTS. -- and the bar's up | `shot:02-bound` |
+| `after\d17-00-grate-arm-sacking.png` | the Grate Arm, sacking on the floor ahead | `shot:00-grate-arm` |
+| `after\d17-01-lie-up.png` | THE SACKING -- AN HOUR. MENDS YOU / E - LIE UP; pressed at full HP it says YOU'RE WHOLE. THE SACKING CAN WAIT. | `shot:02-lie-up` |
+
+The save's at full HP so the frame only shows the prompt and the refusal. The actual mend
+(40 HP up to whole, clock moves an hour, and a plain WAIT still leaves you at 40) is the
+`R3-PLAY D17` test.
 
 ## Not in frames
 

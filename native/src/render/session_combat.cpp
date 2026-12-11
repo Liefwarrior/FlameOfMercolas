@@ -207,7 +207,10 @@ bool Session::restBelow() {
     const std::int32_t x = body_->tileX();
     const std::int32_t y = body_->tileY();
     const std::int32_t band = body_->band();
-    const bool bedroll = sim::OutfallDungeon::atBedroll(x, y, band);
+    // R3-PLAY (D17): and the Grate Arm's sacking, before the first fight --
+    // an hour, the bedroll's own terms.
+    const bool sacking = sim::OutfallDungeon::atSacking(x, y, band);
+    const bool bedroll = sacking || sim::OutfallDungeon::atBedroll(x, y, band);
     if (!bedroll && !sim::OutfallDungeon::atBasin(x, y, band)) {
         return false;
     }
@@ -222,15 +225,18 @@ bool Session::restBelow() {
         return true;
     }
     if (tavern_->playerHp() >= tavern_->playerHpMax()) {
-        say(bedroll ? "YOU'RE WHOLE. THE BEDROLL CAN WAIT." : "YOU'RE WHOLE. THE WATER'S COLD.");
+        say(sacking   ? "YOU'RE WHOLE. THE SACKING CAN WAIT."
+            : bedroll ? "YOU'RE WHOLE. THE BEDROLL CAN WAIT."
+                      : "YOU'RE WHOLE. THE WATER'S COLD.");
         return true;
     }
     // The mend is total, sleep's own rule (Tavern::sleepUntil), and the clock
     // pays for it the way a wait does.
     tavern_->setPlayerHealth(tavern_->playerHpMax(), tavern_->playerHpMax());
     skipSeconds(bedroll ? sim::outfall::kBedrollSeconds : sim::outfall::kBasinSeconds);
-    say(bedroll ? "AN HOUR ON A STRANGER'S BEDROLL. YOU GET UP WHOLE."
-                : "COLD WATER, A CLEAN RAG, TWENTY MINUTES. YOU'RE WHOLE.");
+    say(sacking   ? "AN HOUR ON THE SACKING BY THE BARS. YOU GET UP WHOLE."
+        : bedroll ? "AN HOUR ON A STRANGER'S BEDROLL. YOU GET UP WHOLE."
+                  : "COLD WATER, A CLEAN RAG, TWENTY MINUTES. YOU'RE WHOLE.");
     return true;
 }
 

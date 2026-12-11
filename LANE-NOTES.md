@@ -110,17 +110,19 @@
   - The thin tables got more rows. Claims don't survive a reload -- a reloaded street is a
     fresh street.
 - **D15.** The NEW GAME line is "GABRI'S APPRENTICE, OFF THE BOAT AT DAWN."
-- **D17. Waiting binds wounds, rather than a mend point.** An hour waited gives back 10 HP
-  (`kWoundsBoundPerHour`). It works anywhere the wait page already calls safe, which means no
-  knife within six tiles. Why this and not a mend point: it's the MC tying off his own cuts,
-  it needs no new prop or place, and the bedroll and basin keep their jobs as the full mend.
+- **D17. A mend point, not a healing wait.** The owner's SLEEP/WAIT line is in the code
+  (`Tavern::sleepUntil`: a wait "touches no hit point"), so wait stays as it was. The mend
+  goes before the first fight instead: the sack in the Grate Arm (already set
+  dressed at 43.6, 48.6) is somewhere to LIE UP, the bedroll's own hour and terms, nobody
+  awake near. The Junction's rats were the first thing biting, and the bedroll was past them.
 - **Minor.**
   - A held key's auto-repeat no longer confirms a page. The E that opened the epilogue was
     turning its first card.
 
 ## Questions for the owner
 
-- Ten HP an hour for a wait: too generous? A full mend from a bad fight is most of a night.
+- The Grate Arm's sack as a lie-up spot: fine as set dressing doing a job, or would you
+  rather the first mend be something you write?
 - Should a shopkeeper's face survive a punch? The table says no (fits: fence, smuggle). I left
   the table alone.
 - The duel on real input (fists, no tell-reading driver) still kills a careless player: he

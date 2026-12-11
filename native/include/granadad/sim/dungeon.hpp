@@ -149,6 +149,13 @@ inline constexpr std::int32_t kBedrollX = 95;
 inline constexpr std::int32_t kBedrollY = 64;
 inline constexpr std::int32_t kBasinX = 55;
 inline constexpr std::int32_t kBasinY = 54;
+/// R3-PLAY (D17): A MEND BEFORE THE FIRST FIGHT. The Junction's rats are the
+/// first thing that bites, and the bedroll is past them. The sack
+/// in the Grate Arm (set dressed at 43.6, 48.6) is somewhere to lie up the
+/// same hour the bedroll gives -- a wait still mends nothing (the owner's
+/// SLEEP/WAIT ruling, Tavern::sleepUntil).
+inline constexpr std::int32_t kSackingX = 43;
+inline constexpr std::int32_t kSackingY = 48;
 inline constexpr std::int32_t kRestReachTiles = 2;
 /// Nobody awake within this of you, or you don't lie down.
 inline constexpr std::int32_t kRestClearTiles = 8;
@@ -480,6 +487,9 @@ public:
     [[nodiscard]] static bool atBedroll(std::int32_t x, std::int32_t y,
                                         std::int32_t band) noexcept;
     [[nodiscard]] static bool atBasin(std::int32_t x, std::int32_t y, std::int32_t band) noexcept;
+    /// R3-PLAY (D17): the Grate Arm's sacking (level 1) is at hand.
+    [[nodiscard]] static bool atSacking(std::int32_t x, std::int32_t y,
+                                        std::int32_t band) noexcept;
 
     [[nodiscard]] bool entered() const noexcept { return entered_; }
     [[nodiscard]] std::uint32_t roomsSeenMask() const noexcept { return roomsSeenMask_; }

@@ -1041,6 +1041,12 @@ bool OutfallDungeon::atBedroll(std::int32_t x, std::int32_t y, std::int32_t band
                outfall::kRestReachTiles;
 }
 
+bool OutfallDungeon::atSacking(std::int32_t x, std::int32_t y, std::int32_t band) noexcept {
+    return band == outfall::kLevel1Band &&
+           chebyshevTiles(x, y, outfall::kSackingX, outfall::kSackingY) <=
+               outfall::kRestReachTiles;
+}
+
 bool OutfallDungeon::atBasin(std::int32_t x, std::int32_t y, std::int32_t band) noexcept {
     return band == outfall::kLevel2Band &&
            chebyshevTiles(x, y, outfall::kBasinX, outfall::kBasinY) <= outfall::kRestReachTiles;

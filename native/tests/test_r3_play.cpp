@@ -2,8 +2,8 @@
 // swing's reach is the foe's (D1), the Thin Fellow comes round his table and
 // is started by the confront (D5), a level-2 death wakes on level 2 (D9),
 // the face slips through what you do (D4), the street map isn't read off the
-// dungeon's tile numbers (D6), one row one mouth (D12) and a wait binds
-// wounds (D17).
+// dungeon's tile numbers (D6), one row one mouth (D12) and a mend before
+// the first fight (D17).
 
 #include <doctest/doctest.h>
 
@@ -414,27 +414,30 @@ TEST_CASE("R3-PLAY: you land facing into the Grate Arm") {
 }
 
 // ---------------------------------------------------------------------------
-// D17: a wait binds wounds
+// D17: a mend point before the first fight
 // ---------------------------------------------------------------------------
 
-TEST_CASE("R3-PLAY D17: an hour's wait out of the fight binds ten points of cuts") {
+TEST_CASE("R3-PLAY D17: the Grate Arm's sacking mends you before the first fight") {
     render::Session d(dungeonConfig());
-    d.placeBodyAt(outfall::kEntryTileX, outfall::kEntryTileY, outfall::kLevel1Band);
-    d.stepMany(sim::MoveInput{}, 2);
+    // Before the Junction's rats: the first room, a stand by the sack.
+    d.placeBodyAt(outfall::kSackingX + 1, outfall::kSackingY, outfall::kLevel1Band);
+    REQUIRE(d.tiles().standable(outfall::kSackingX + 1, outfall::kSackingY, outfall::kLevel1Band));
+    d.tavern().setPlayerHealth(40, d.tavern().playerHpMax());
+    const render::Session::InteractTarget aim = d.interactTarget();
+    CHECK(aim.verb == "LIE UP");
+    CHECK(aim.subject == "THE SACKING");
+    const int before = d.timeOfDay();
+    d.interact();
+    CHECK(d.tavern().playerHp() == d.tavern().playerHpMax());
+    CHECK(d.timeOfDay() != before);
+    CHECK(contains(d.lastMessage(), "SACKING"));
+    // A wait still mends nothing -- the owner's SLEEP/WAIT line holds.
     d.tavern().setPlayerHealth(40, d.tavern().playerHpMax());
     d.openWait(false);
+    REQUIRE(d.waitOpen());
     d.chooseWaitRow(0);
-    CHECK(d.tavern().playerHp() == 40 + sim::kWoundsBoundPerHour);
-    CHECK(contains(d.lastMessage(), "BIND YOUR CUTS"));
-    // Never past whole.
-    d.openWait(false);
-    d.chooseWaitRow(8);
-    CHECK(d.tavern().playerHp() == d.tavern().playerHpMax());
+    CHECK(d.tavern().playerHp() == 40);
 }
-
-// ---------------------------------------------------------------------------
-// D12: one row, one mouth
-// ---------------------------------------------------------------------------
 
 TEST_CASE("R3-PLAY D12: a bark row said by one speaker is never said by another") {
     render::Session s(streetConfig(16));

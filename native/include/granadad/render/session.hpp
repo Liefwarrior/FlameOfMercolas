@@ -3189,9 +3189,6 @@ private:
     /// D4: a guise just broke (takeGuiseBreakLine said it): the street sees
     /// the true man now. Unhashed presentation plus the ward's own alarm.
     void answerGuiseSlip();
-    /// D17: the wounds bound over a wait of `hours` -- the hit points back,
-    /// 0 when none came back.
-    std::int32_t bindWoundsOverWait(std::int32_t hours);
     std::int32_t guiseSteelSteps_ = 0;
     /// R3-PLAY (D4): steps the slip line keeps the row; street barks queue.
     static constexpr std::int32_t kSlipHoldSteps = 150;

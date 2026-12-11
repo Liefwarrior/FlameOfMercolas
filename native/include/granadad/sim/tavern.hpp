@@ -344,9 +344,6 @@ inline constexpr std::int32_t kEjectionShove = 160;
 /// The reserved actor id the player answers to inside this room. Zero, so no
 /// staff or patron can ever collide with it.
 inline constexpr std::int32_t kPlayerActorId = 0;
-/// R3-PLAY (D17): hit points a waited hour binds back (Tavern::bindWounds).
-/// Ten of a hundred: a bad fight is most of a night's wait, a scratch an hour.
-inline constexpr std::int32_t kWoundsBoundPerHour = 10;
 
 /// How close a body has to be to a strongbox or a bale to put hands on it, Q8.
 inline constexpr std::int32_t kReachQ8 = 2 * kSubOne;
@@ -1442,13 +1439,6 @@ public:
     /// one caller is a landing off a roof that was higher than the legs allow,
     /// and it lives here because this is where the player's hit points live.
     void injurePlayer(std::int32_t amount);
-    /// R3-PLAY (D17): WAITING BINDS WOUNDS. An hour sat somewhere quiet is an
-    /// hour to tear a strip off the shirt and tie off what's bleeding:
-    /// kWoundsBoundPerHour back per hour waited, never past the ceiling, and
-    /// nothing at all from the floor (reviveAfterDefeat owns that). Returns
-    /// the points that came back. The wait page's one caller re-checks
-    /// waitRefusal first, so a fight is never a wait.
-    std::int32_t bindWounds(std::int32_t hours) noexcept;
 
     // --- the sheet and the wind (fatigue build) ------------------------------
     //

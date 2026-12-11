@@ -776,11 +776,14 @@ Session::InteractTarget Session::resolveInteract() const {
         }
         // G3: the rest spots, mirrored where interact() lies you down.
         {
+            // R3-PLAY (D17): the Grate Arm's sacking lies up like the bedroll.
+            const bool sacking =
+                sim::OutfallDungeon::atSacking(body_->tileX(), body_->tileY(), b);
             const bool bedroll =
-                sim::OutfallDungeon::atBedroll(body_->tileX(), body_->tileY(), b);
+                sacking || sim::OutfallDungeon::atBedroll(body_->tileX(), body_->tileY(), b);
             if (bedroll || sim::OutfallDungeon::atBasin(body_->tileX(), body_->tileY(), b)) {
                 out.verb = bedroll ? "LIE UP" : "WASH AND REST";
-                out.subject = bedroll ? "A CREW BEDROLL" : "THE BASIN";
+                out.subject = sacking ? "THE SACKING" : (bedroll ? "A CREW BEDROLL" : "THE BASIN");
                 const bool hisFight =
                     !bedroll && dungeon_.thinFellowState() == sim::DungeonBossState::Fighting;
                 out.note = dungeon_.foeAwakeNear(body_->tileX(), body_->tileY(), b,

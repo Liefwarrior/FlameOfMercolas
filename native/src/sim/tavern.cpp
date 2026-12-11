@@ -7191,17 +7191,6 @@ ActVerdict Tavern::noteStreetAct(GuiseAct act, std::int32_t heatDelta, bool witn
     return verdict;
 }
 
-std::int32_t Tavern::bindWounds(std::int32_t hours) noexcept {
-    if (hours <= 0 || playerFloored_ || playerHp_ <= 0 || playerHp_ >= playerHpMax_) {
-        return 0;
-    }
-    const std::int32_t before = playerHp_;
-    const std::int64_t mended = static_cast<std::int64_t>(playerHp_) +
-                                static_cast<std::int64_t>(hours) * kWoundsBoundPerHour;
-    playerHp_ = static_cast<std::int32_t>(std::min<std::int64_t>(mended, playerHpMax_));
-    return playerHp_ - before;
-}
-
 bool Tavern::noteSeenActUnderPersona(GuiseAct act) {
     const Guise guise = presentedGuise();
     if (guise == Guise::None) {
