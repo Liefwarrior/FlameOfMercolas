@@ -51,7 +51,7 @@
     "roof_edge":   { "pack": "PolygonGeneric", "file": "SM_Bld_Base_Wall_Trim_01.gltf",        "width": 2.5, "height": 0.0, "standoff": 0.114, "lift": -0.2347, "front": "+z" },
     "parapet":     { "pack": "PolygonGeneric", "file": "SM_Bld_Base_Wall_Half_01.gltf",        "width": 2.5, "height": 1.5057, "thickness": 0.225, "front": "-z", "maxDistance": 80 },
     "floor_plank": { "pack": "PolygonGeneric", "file": "SM_Bld_Base_Floor_01.gltf",       "extent": [0.0, 0.0, 2.5, 2.5],                "minBlock": 1, "maxBlock": 4,  "lift": 0.012 },
-    "floor_cobble":{ "pack": "PolygonKnights", "files": ["SM_Env_Path_Cobble_01.gltf", "SM_Env_Path_Cobble_02.gltf"], "extent": [-0.0071, -2.9878, 2.9993, -0.0195], "minBlock": 2, "maxBlock": 2,  "lift": 0.006 },
+    "floor_cobble":{ "pack": "PolygonKnights", "files": ["SM_Env_Path_Cobble_01.gltf", "SM_Env_Path_Cobble_02.gltf"], "extent": [-0.0071, -2.9878, 2.9993, -0.0195], "minBlock": 1, "maxBlock": 1,  "lift": 0.006 },
     "floor_flag":  { "pack": "PolygonKnights", "file": "SM_Env_Path_Stone_01.gltf",       "extent": [0.0495, -2.9646, 2.962, -0.0704],   "minBlock": 2, "maxBlock": 3,  "lift": 0.006 },
     "floor_fill":  { "pack": "PolygonGeneric", "file": "SM_Bld_Base_Ceiling_01.gltf",     "extent": [0.0, 0.0, 2.5, 2.5],                "minBlock": 1, "maxBlock": 4,  "lift": 0.004, "flipY": true },
     "wall_cap":    { "pack": "PolygonGeneric", "file": "SM_Bld_Base_Ceiling_01.gltf",     "extent": [0.0, 0.0, 2.5, 2.5],                "minBlock": 1, "maxBlock": 8,  "lift": 0.004, "flipY": true },

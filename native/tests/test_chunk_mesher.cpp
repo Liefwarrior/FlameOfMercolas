@@ -539,7 +539,8 @@ TEST_CASE("the shipped piece catalogue loads and names a piece for every rule") 
     CHECK(catalogue.materialByName("thatch")->floorRole == PieceRole::FloorFlag);
     CHECK(catalogue.materialByName("thatch")->fillRole == PieceRole::FloorFill);
     CHECK(catalogue.piece(PieceRole::FloorFill)->flipY);
-    CHECK(catalogue.piece(PieceRole::FloorCobble)->minBlock == 2);
+    // P15+ DRESS: a cobble patch to a cell (setts a hand across).
+    CHECK(catalogue.piece(PieceRole::FloorCobble)->minBlock == 1);
     CHECK(catalogue.material(materialId("granite")) == catalogue.materialByName("granite"));
     CHECK(catalogue.minBand() == 18);
     CHECK(catalogue.digest() != 0U);
@@ -2757,10 +2758,12 @@ TEST_CASE("the one-wide cobble leftovers along a frontage wear setts") {
             CHECK(p.bilinear);
         }
     }
-    CHECK(cobbles > 0);
-    // Three wide, twenty-four long: the 2 x 2 merge leaves one row of
-    // singles (or more where the merge could not pair), every one dressed.
-    CHECK(strips >= 12);
+    // P15+ DRESS: three wide, twenty-four long, and the cobble patch is laid
+    // a cell at a time now: far more patches than a 2 x 2 merge could ever
+    // lay there (a quarter of the cells), and no single left over for a strip
+    // (the strip stays for any patterned floor laid in bigger blocks).
+    CHECK(cobbles > 3U * 24U / 4U);
+    CHECK(strips == 0U);
     // No strip in the sky, and none where a block already stands: a cell
     // carries a cobble block or a strip, never both.
     std::set<std::pair<std::int32_t, std::int32_t>> stripCells;

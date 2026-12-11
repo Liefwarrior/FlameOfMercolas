@@ -2906,14 +2906,18 @@ private:
                         [&](std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
                             const PieceSpec* pick = spec;
                             int turns = 0;
-                            if (variants > 1 || spec->minBlock > 1) {
+                            // P15+ DRESS: the cobbles are laid a patch to a
+                            // cell now (setts a hand across, not paving
+                            // slabs), and still turn by the cell's hash.
+                            const bool patterned = spec->minBlock > 1 || role == PieceRole::FloorCobble;
+                            if (variants > 1 || patterned) {
                                 const std::uint32_t hash = cellHash(x, y, z, kSaltCobble);
                                 if (variants > 1) {
                                     pick = catalogue_.piece(role, static_cast<std::uint8_t>(hash % variants));
                                 }
                                 // A square block turns; a patterned piece
                                 // only (a plain quad is the same any way).
-                                if (w == h && spec->minBlock > 1) {
+                                if (w == h && patterned) {
                                     turns = static_cast<int>((hash >> 8) & 3U);
                                 }
                             }
