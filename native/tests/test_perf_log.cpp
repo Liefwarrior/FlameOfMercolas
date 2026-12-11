@@ -7,6 +7,9 @@
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
+#include <fstream>
+#include <string>
 #include <vector>
 
 #include "granadad/render/perf_log.hpp"
@@ -82,4 +85,36 @@ TEST_CASE("perf log: past its reservation the log drops a frame rather than allo
         log.endFrame(true);
     }
     CHECK(log.frames().size() == 2);
+}
+
+TEST_CASE("perf log: the written log names its five worst frames and times the tick apart") {
+    CHECK(perf::sectionName(perf::Section::Tick) == "tick");
+    perf::FrameLog log(8);
+    for (int i = 0; i < 8; ++i) {
+        log.beginFrame();
+        log.add(perf::Section::Tick, static_cast<float>(i));
+        log.endFrame(true);
+    }
+    const std::filesystem::path file =
+        std::filesystem::temp_directory_path() / "granadad-test-perf-log.csv";
+    REQUIRE(log.write(file, "test"));
+    std::ifstream in(file);
+    std::string line;
+    std::size_t worst = 0;
+    bool table = false;
+    bool tickColumn = false;
+    while (std::getline(in, line)) {
+        if (line == "# worst frames") {
+            table = true;
+        } else if (table && line.rfind("#   frame ", 0) == 0) {
+            ++worst;
+        } else if (line.rfind("frame,ms,", 0) == 0) {
+            table = false;
+            tickColumn = line.size() >= 5 && line.compare(line.size() - 5, 5, ",tick") == 0;
+        }
+    }
+    in.close();
+    std::filesystem::remove(file);
+    CHECK(worst == 5);
+    CHECK(tickColumn);
 }

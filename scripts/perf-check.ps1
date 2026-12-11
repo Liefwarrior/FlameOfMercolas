@@ -119,6 +119,7 @@ foreach ($name in $scenes.Keys) {
         Frames = [int]$vals['frames']
         Verdict = if ($ok) { 'ok' } else { 'UNDER' }
         Renderer = $renderer
+        Worst = @(Get-Content -LiteralPath $log | Where-Object { $_ -like '#   frame *' } | Select-Object -First 3)
     }
 }
 
@@ -127,6 +128,9 @@ Write-Host '  scene        min   1%low     avg  frames  verdict  renderer'
 foreach ($r in $rows) {
     $line = '  {0,-10} {1,6} {2,7} {3,7} {4,7}  {5,-7}  {6}' -f $r.Scene, $r.Min, $r.Low1, $r.Avg, $r.Frames, $r.Verdict, $r.Renderer
     if ($r.Verdict -eq 'ok') { Write-Host $line } else { Write-Host $line -ForegroundColor Red }
+    # The slowest frames and what ate them. Run it again: a stall at the same
+    # frame every time is ours, one that moves is the machine.
+    if ($r.Verdict -ne 'ok') { foreach ($w in $r.Worst) { Write-Host ('               ' + $w.TrimStart('#').Trim()) } }
 }
 Write-Host ''
 if ($rows.Count -eq 0) { $failed = $true }

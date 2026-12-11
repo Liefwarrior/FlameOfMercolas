@@ -43,6 +43,7 @@ enum class Section : std::uint8_t {
     Hands,     ///< the viewmodel pass
     Overlay,   ///< scene resolve + HUD texture upload + blit
     Present,   ///< endFrame: the swap (and the GPU's wait, if any)
+    Tick,      ///< the world's once-a-second engine tick -- INSIDE Sim, not beside it
     Count
 };
 
@@ -93,8 +94,9 @@ public:
     /// The summary as one line, the way the hold prints it.
     [[nodiscard]] static std::string describe(const Summary& summary);
 
-    /// Writes the header, the summary, the per-section table and then one
-    /// CSV row per frame. `label` is the command line or scene name.
+    /// Writes the header, the summary, the per-section table, the five
+    /// slowest frames with the sections that ate them, and then one CSV row
+    /// per frame. `label` is the command line or scene name.
     [[nodiscard]] bool write(const std::filesystem::path& file, std::string_view label) const;
 
 private:

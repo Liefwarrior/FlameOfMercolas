@@ -14,7 +14,7 @@ FrameLog* g_active = nullptr;
 
 constexpr std::array<std::string_view, kSectionCount> kNames{
     "sim", "hud", "rig", "uploads", "shadows", "world",
-    "pieces", "people", "late", "hands", "overlay", "present"};
+    "pieces", "people", "late", "hands", "overlay", "present", "tick"};
 
 [[nodiscard]] double rate(double ms) noexcept { return ms > 0.0 ? 1000.0 / ms : 0.0; }
 
@@ -112,7 +112,33 @@ bool FrameLog::write(const std::filesystem::path& file, std::string_view label) 
         std::fprintf(out, "#   %-8.*s %8.3f %8.3f\n", static_cast<int>(kNames[i].size()),
                      kNames[i].data(), s.sectionAvgMs[i], s.sectionWorstMs[i]);
     }
-    std::fprintf(out, "frame,ms");
+    // The five slowest frames, each with its three biggest sections: a stall
+    // that repeats at the same frame across runs is ours, one that wanders
+    // is the machine.
+    std::vector<std::size_t> order(frames_.size());
+    for (std::size_t f = 0; f < order.size(); ++f) {
+        order[f] = f;
+    }
+    const std::size_t worst = std::min<std::size_t>(5, order.size());
+    std::partial_sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(worst), order.end(),
+                      [this](std::size_t a, std::size_t b) { return frames_[a].ms > frames_[b].ms; });
+    std::fprintf(out, "# worst frames\n");
+    for (std::size_t w = 0; w < worst; ++w) {
+        const FrameSample& frame = frames_[order[w]];
+        std::array<std::size_t, kSectionCount> by{};
+        for (std::size_t i = 0; i < kSectionCount; ++i) {
+            by[i] = i;
+        }
+        std::partial_sort(by.begin(), by.begin() + 3, by.end(), [&frame](std::size_t a, std::size_t b) {
+            return frame.sections[a] > frame.sections[b];
+        });
+        std::fprintf(out, "#   frame %zu %.3f ms --", order[w], static_cast<double>(frame.ms));
+        for (std::size_t k = 0; k < 3; ++k) {
+            std::fprintf(out, " %.*s %.3f", static_cast<int>(kNames[by[k]].size()), kNames[by[k]].data(),
+                         static_cast<double>(frame.sections[by[k]]));
+        }
+        std::fprintf(out, "\n");
+    }    std::fprintf(out, "frame,ms");
     for (const std::string_view name : kNames) {
         std::fprintf(out, ",%.*s", static_cast<int>(name.size()), name.data());
     }

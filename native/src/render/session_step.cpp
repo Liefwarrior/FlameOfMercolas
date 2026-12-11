@@ -4,6 +4,7 @@
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
+#include "granadad/render/perf_log.hpp"  // PHASE 15+ (LANE P)
 
 namespace granadad::render {
 
@@ -874,6 +875,8 @@ void Session::step(const sim::MoveInput& input) {
     // hour without simulating the whole afternoon.
     if (++stepsThisSecond_ >= sim::kStepsPerSecond) {
         stepsThisSecond_ = 0;
+        // PHASE 15+ (LANE P): timed apart from the step around it (--perf-log).
+        const perf::Scope timedTick(perf::Section::Tick);
         for (int i = 0; i < config_.clockScale; ++i) {
             engine_->tick();
             ++elapsedSeconds_;
