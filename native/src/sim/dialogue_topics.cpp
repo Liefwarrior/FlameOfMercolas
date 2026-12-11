@@ -823,8 +823,10 @@ std::vector<DialogueLintIssue> lintDialogueCatalog(const TopicCatalog& catalog,
         return false;
     };
 
-    constexpr std::array<std::string_view, 6> kForbiddenTerms = {
-        "seventh", "seven powers", "seven systems", "y'marr", "zradist", "bledhreft"};
+    // asmodeus: the hidden eighth (Eli, 2026-12-11, docs/lore/MAGIC-CANON.md §5.0). Nobody in
+    // the ward knows the name, so no in-world line may say it.
+    constexpr std::array<std::string_view, 7> kForbiddenTerms = {
+        "seventh", "seven powers", "seven systems", "y'marr", "zradist", "bledhreft", "asmodeus"};
 
     auto checkProse = [&](std::string_view file, std::string_view subject,
                           std::string_view rawText, bool allowMarkers,
