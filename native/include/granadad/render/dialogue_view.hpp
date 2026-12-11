@@ -82,6 +82,16 @@ struct WrappedDialogueLine {
     bool blank = false;
 };
 
+/// One SERVICE button on the conversation overlay (PHASE 15+, LANE T).
+struct DialogueService {
+    /// The key it answers to, worded for the device ("F1", "Y") -- may be empty.
+    std::string key;
+    std::string label;
+    bool picked = false;
+    /// The GOODBYE button: drawn right-aligned, apart from the services.
+    bool goodbye = false;
+};
+
 /// Everything the surface draws. Nothing here is authoritative: the simulation
 /// owns all of it and this only puts it on the screen.
 struct DialogueViewState {
@@ -337,6 +347,25 @@ struct DialogueViewState {
     /// the dim ink, digit and all, never filled; the caller's cursor walks
     /// past them. Empty on every other page, which draws as it always did.
     std::vector<int> dimRows;
+
+    // --- PHASE 15+ (LANE T): the conversation overlay -------------------------
+    /// The ATTITUDE meter beside the standing word in the top band: 0..100,
+    /// the ledger's -100..100 disposition halved up. -1 (every other page)
+    /// draws no meter.
+    int attitudeScore = -1;
+    /// PHASE 15+ (LANE T): the top-right corner is the band's. A live
+    /// conversation stands the clock and purse down (Session zeroes them), so
+    /// the top band runs the full width instead of stopping short of an empty
+    /// corner -- which photographed as a header clipped on the right.
+    bool cornerClear = false;
+    /// Indices into `topics` already ASKED of this person: drawn in the dim
+    /// ink like a dimRow, but still SELECTABLE -- the cursor lands on them and
+    /// the fill lights them, you just know you've had that answer.
+    std::vector<int> askedRows;
+    /// The SERVICE buttons -- trade, teaching, the bench -- and GOODBYE, a
+    /// button row at the foot of the bottom band, under the topics. Only what
+    /// this person actually offers; empty on every other page.
+    std::vector<DialogueService> services;
 };
 
 /// The topic grid, AS IT WAS AUTHORED AND AS IT IS NO LONGER DRAWN.
@@ -595,5 +624,30 @@ struct DialogueTopicHit {
 /// lives beside the layout.
 [[nodiscard]] DialogueTopicHit dialogueTopicAtPixel(const DialogueViewState& state, int width,
                                                     int height, int px, int py);
+
+// ---------------------------------------------------------------------------
+// PHASE 15+ (LANE T): the attitude meter and the service row
+// ---------------------------------------------------------------------------
+
+/// The standing colour drawDialogue gives an attitude word -- exported so the
+/// barter screen and the container page wear the same keeper's colour.
+[[nodiscard]] Rgb dialogueAttitudeInk(const std::string& attitude) noexcept;
+
+/// Cells the attitude meter takes: ten segments and "100".
+inline constexpr int kAttitudeMeterCells = 15;
+
+/// Draws a ten-segment meter at (`cell`, `row`) of `rect` filled to `score`
+/// (0..100) in `ink`, then the number. Returns the cells used.
+int drawAttitudeMeter(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
+                      int cell, int row, int score, const Rgb& ink, float alpha);
+
+/// Where each service button sits on the drawn band, in pixels, in
+/// `state.services` order. Empty when there is no service row.
+[[nodiscard]] std::vector<PanelRect> dialogueServiceRects(const DialogueViewState& state,
+                                                          int width, int height);
+
+/// Which service button a pixel lands on: an index into `state.services`, or -1.
+[[nodiscard]] int dialogueServiceAtPixel(const DialogueViewState& state, int width, int height,
+                                         int px, int py);
 
 }  // namespace granadad::render
