@@ -384,6 +384,10 @@ struct Options {
     /// one thing the Linux gate can never say (OBLIVION-PLAN 10.1 item 2).
     /// 0 = off. Reads nothing back into the session.
     int benchFrames = 0;
+    /// PHASE 15+ LANE M: `--bench-redraw` makes every bench frame redraw the
+    /// session's own overlay (Session::drawFrame) before presenting it, so the
+    /// number includes the CPU-drawn pages, not just the GPU's.
+    bool benchRedraw = false;
     /// THE LOT PASS: --music-off. The MusicDirector loads and plays nothing;
     /// every other sound stays. Audio-side only, never in the settings file
     /// (a launch flag, like --nohud).
@@ -909,6 +913,12 @@ void print_usage() {
         "                       PASS; implies --map-overlay\n"
         "  --map-tab=VIEW       overview, people, index or legend\n"
         "  --map-zoom=N         rungs in from the whole ward, 0..3\n"
+        "  --map-walk=X,Y,B;..  walk these tiles on the body's own legs first\n"
+        "  --map-view=local     open the map on the local view (or ward)\n"
+        "  --map-local-zoom=N   local map rung, 0 (widest) up\n"
+        "  --map-pan=DX,DY      pan presses on the local map\n"
+        "  --passage=NAME       ask the ward map for PASSAGE to a stage\n"
+        "  --passage-go         ...and pay the fare\n"
         "  --travel=NAME        press the ward map's TRAVEL verb on an\n"
         "                       authored place: the clock advances by the\n"
         "                       walk's real cost and the body arrives -- or\n"
@@ -1409,6 +1419,8 @@ void print_usage() {
             // the crosshair offers no verb under --sheet=gear, and the
             // street's voice band is held -- set after the parse, for a
             // headless capture only (render::applyCaptureStaging).
+        } else if (std::strcmp(arg, "--bench-redraw") == 0) {
+            options.benchRedraw = true;  // PHASE 15+ LANE M
         } else if (starts_with(arg, "--bench-frames=", &value)) {
             options.benchFrames = std::max(0, std::atoi(value));
         } else if (starts_with(arg, "--hands=", &value)) {
@@ -1529,6 +1541,29 @@ void print_usage() {
             options.smoke.mapZoom = std::atoi(value);
             options.smoke.mapOverlay = true;
             options.wantsSmoke = true;
+        // ===== PHASE 15+ LANE M: the map screen and paid passage =====
+        } else if (starts_with(arg, "--map-walk=", &value)) {
+            options.smoke.mapWalk = value;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--map-view=", &value)) {
+            options.smoke.mapView = value;
+            options.smoke.mapOverlay = true;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--map-local-zoom=", &value)) {
+            options.smoke.mapLocalZoom = std::atoi(value);
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--map-pan=", &value)) {
+            options.smoke.mapPanX = std::atoi(value);
+            const char* comma = std::strchr(value, ',');
+            options.smoke.mapPanY = comma != nullptr ? std::atoi(comma + 1) : 0;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--passage=", &value)) {
+            options.smoke.passageTo = value;
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--passage-go") == 0) {
+            options.smoke.passageGo = true;
+            options.wantsSmoke = true;
+        // ===== END PHASE 15+ LANE M =====
         } else if (starts_with(arg, "--travel=", &value)) {
             // FAST TRAVEL (TRAVEL lane). See SmokeRunConfig::travelTo: the
             // ward map's TRAVEL verb pressed on an authored place, the
@@ -2328,6 +2363,55 @@ void print_usage() {
     }
 
     if (session.districtMapOpen()) {
+        // ===== PHASE 15+ LANE M: the passage confirm, the view swap, the
+        // local map. =====
+        if (session.passageConfirmOpen()) {
+            // The modal owns every key: ENTER / A pays, ESC / B steps back.
+            if (confirm) {
+                session.armCommitPulse();
+                session.confirmPassage();
+            } else if (key == render::Key::Escape) {
+                session.cancelPassage();
+            }
+            return true;
+        }
+        if (key == render::Key::L || key == render::Key::PadNorth) {
+            session.toggleMapView();
+            return true;
+        }
+        if (session.mapView() == render::MapScreenView::Local) {
+            if (up || downward || leftward || rightward) {
+                session.panLocalMap(leftward ? -1 : rightward ? 1 : 0,
+                                    up ? -1 : downward ? 1 : 0);
+                return true;
+            }
+            if (key == render::Key::Equals) {
+                session.adjustLocalMapZoom(1);
+                return true;
+            }
+            if (key == render::Key::Minus) {
+                session.adjustLocalMapZoom(-1);
+                return true;
+            }
+            if (key == render::Key::C || confirm) {
+                session.centreLocalMap();
+                return true;
+            }
+            if (page != 0) {
+                session.armCommitPulse();
+                if (page > 0) {
+                    session.menuPageNext();
+                } else {
+                    session.menuPagePrev();
+                }
+                return true;
+            }
+            if (tab != 0 || numbered || render::isAltCommitKey(key)) {
+                return true;  // the ward page's verbs sleep under the local map
+            }
+            return declined();
+        }
+        // ===== END PHASE 15+ LANE M =====
         // THE MAP PASS. THE WARD MAP IS DRIVEN NOW. It was a static picture
         // (v1: no pan, no zoom, digits swallowed) and the owner's complaint
         // about it -- "Makes it hard to figure out where the place you're
@@ -2398,7 +2482,10 @@ void print_usage() {
         if (render::isAltCommitKey(key)) {
             // Contract (b): the commit beat, armed at commit routing.
             session.armCommitPulse();
-            session.travelDistrictMapSelection();
+            // PHASE 15+ LANE M: PAID PASSAGE is the second commit now -- the
+            // only fast travel (owner ruling). Opens the confirm, or says why
+            // not; the walk-time travel is left unbound.
+            session.askPassage();
             return true;
         }
         if (confirm) {
@@ -2824,6 +2911,12 @@ void print_usage() {
 bool session_pointer(render::Session& session, int frameWidth, int frameHeight, int px, int py,
                      bool click) {
     if (session.districtMapOpen()) {
+        // PHASE 15+ LANE M: the local map and the passage confirm take no
+        // clicks; the pointer only drives the ward page.
+        if (session.passageConfirmOpen() ||
+            session.mapView() == render::MapScreenView::Local) {
+            return true;
+        }
         // THE WARD MAP. mapPageLayout() is the same layout drawDistrictMap()
         // composes from -- map_view.hpp exposes it for exactly this reason
         // ("a mouse, a test and the scrolling arithmetic all need the same
@@ -4203,9 +4296,16 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                                    render::Framebuffer* capture) {
     const float aspect = static_cast<float>(std::max(1, video.width())) /
                          static_cast<float>(std::max(1, video.height()));
-    rig.refresh(session, aspect);
+    // ===== PHASE 15+ LANE M: a map that owns the whole frame hides the world
+    // entirely, so the world isn't drawn under it -- the 60 fps bar. =====
+    const bool hidden = session.mapCoversFrame();
+    if (!hidden) {
+        rig.refresh(session, aspect);
+    }
     video.beginFrame(rig.scene.clearColour);
-    const render3d::SceneStats stats = video.drawScene(rig.scene);
+    const render3d::SceneStats stats =
+        hidden ? render3d::SceneStats{} : video.drawScene(rig.scene);
+    // ===== END PHASE 15+ LANE M =====
     video.drawOverlay(overlay);
     video.endFrame(capture);
     return stats;
@@ -4256,12 +4356,28 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     if (options.benchFrames > 0) {
         using Clock = std::chrono::steady_clock;
         double worstMs = 0.0;
+        int worstAt = -1;  // PHASE 15+ LANE M: which frame was slowest
+        int over16 = 0;    // PHASE 15+ LANE M: frames slower than 1/60 s
+        std::vector<double> frameMs;  // PHASE 15+ LANE M: for the 99th percentile
+        frameMs.reserve(static_cast<std::size_t>(options.benchFrames));
         const Clock::time_point start = Clock::now();
+        // PHASE 15+ LANE M: --bench-redraw draws the overlay afresh each frame.
+        render::Framebuffer redraw(options.benchRedraw ? software.width() : 1,
+                                   options.benchRedraw ? software.height() : 1);
         for (int i = 0; i < options.benchFrames; ++i) {
             const Clock::time_point t0 = Clock::now();
-            (void)present_frame(*video, rig, session, software, nullptr);
+            if (options.benchRedraw) {
+                session.drawFrame(redraw);
+            }
+            (void)present_frame(*video, rig, session, options.benchRedraw ? redraw : software,
+                                nullptr);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+            if (ms > worstMs) {
+                worstAt = i;  // PHASE 15+ LANE M
+            }
             worstMs = std::max(worstMs, ms);
+            over16 += ms > 1000.0 / 60.0 ? 1 : 0;  // PHASE 15+ LANE M
+            frameMs.push_back(ms);
         }
         const double totalMs =
             std::chrono::duration<double, std::milli>(Clock::now() - start).count();
@@ -4271,6 +4387,17 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                     options.benchFrames, video->width(), video->height(),
                     video->rendererName().c_str(), avgMs, worstMs,
                     avgMs > 0.0 ? 1000.0 / avgMs : 0.0);
+        // PHASE 15+ LANE M: the floor too -- the slowest frame as a rate, and
+        // whether the overlay was redrawn each frame.
+        const std::size_t p99 = frameMs.size() * 99 / 100;
+        std::nth_element(frameMs.begin(), frameMs.begin() + static_cast<std::ptrdiff_t>(p99),
+                         frameMs.end());
+        const double p99Ms = frameMs.empty() ? 0.0 : frameMs[p99];
+        std::printf("granadad: bench fps -- min %.1f, avg %.1f, 99%% of frames at %.1f or better, "
+                    "over %.2f s, slowest frame #%d, %d frame(s) over 16.7 ms%s\n",
+                    worstMs > 0.0 ? 1000.0 / worstMs : 0.0, avgMs > 0.0 ? 1000.0 / avgMs : 0.0,
+                    p99Ms > 0.0 ? 1000.0 / p99Ms : 0.0, totalMs / 1000.0, worstAt, over16,
+                    options.benchRedraw ? " (overlay redrawn each frame)" : "");
     }
     // THE SCENE HASH IS PRINTED ON PURPOSE: it is the whole SceneDescription
     // (chunks, sky, the crowd, the hands, the camera) folded to one number,

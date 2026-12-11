@@ -1,6 +1,8 @@
 // Scripted capture drivers: smoke.
 #include "scripted.hpp"
 
+#include "granadad/render/playthrough.hpp"  // PHASE 15+ LANE M: --map-walk
+
 namespace granadad::render {
 
 namespace {
@@ -1467,6 +1469,32 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
     }
 
+    // ===== PHASE 15+ LANE M: a real walk before the map, for the fog =====
+    if (!config.mapWalk.empty()) {
+        std::string rest = config.mapWalk;
+        while (!rest.empty()) {
+            const std::size_t semi = rest.find(';');
+            const std::string leg = rest.substr(0, semi);
+            rest = semi == std::string::npos ? std::string() : rest.substr(semi + 1);
+            std::int32_t wx = 0;
+            std::int32_t wy = 0;
+            std::int32_t wb = session.body().band();
+            const std::size_t c1 = leg.find(',');
+            if (c1 == std::string::npos) {
+                continue;
+            }
+            wx = std::atoi(leg.c_str());
+            wy = std::atoi(leg.c_str() + c1 + 1);
+            const std::size_t c2 = leg.find(',', c1 + 1);
+            if (c2 != std::string::npos) {
+                wb = std::atoi(leg.c_str() + c2 + 1);
+            }
+            result.scriptedWanted += 1;
+            result.scriptedLanded += walkBodyTo(session, wx, wy, wb, 1) ? 1 : 0;
+        }
+    }
+    // ===== END PHASE 15+ LANE M =====
+
     if (config.mapOverlay) {
         // THE WARD MAP -- THE SAME CALL `M` MAKES. See
         // SmokeRunConfig::mapOverlay's own header.
@@ -1506,6 +1534,44 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             result.scriptedLanded += session.districtMapZoom() == config.mapZoom ? 1 : 0;
         }
     }
+
+    // ===== PHASE 15+ LANE M: the map's view, the local map, paid passage =====
+    if (session.districtMapOpen() && !config.mapView.empty()) {
+        result.scriptedWanted += 1;
+        if (config.mapView == "local") {
+            session.setMapView(MapScreenView::Local);
+            result.scriptedLanded += session.mapView() == MapScreenView::Local ? 1 : 0;
+        } else if (config.mapView == "ward") {
+            session.setMapView(MapScreenView::Ward);
+            result.scriptedLanded += session.mapView() == MapScreenView::Ward ? 1 : 0;
+        }
+    }
+    if (session.districtMapOpen() && config.mapLocalZoom >= 0) {
+        session.adjustLocalMapZoom(config.mapLocalZoom - session.localMapZoom());
+    }
+    if (session.districtMapOpen() && (config.mapPanX != 0 || config.mapPanY != 0)) {
+        for (int i = 0; i < std::abs(config.mapPanX); ++i) {
+            session.panLocalMap(config.mapPanX > 0 ? 1 : -1, 0);
+        }
+        for (int i = 0; i < std::abs(config.mapPanY); ++i) {
+            session.panLocalMap(0, config.mapPanY > 0 ? 1 : -1);
+        }
+    }
+    if (!config.passageTo.empty()) {
+        result.scriptedWanted += 1;
+        const bool asked = session.askPassageTo(config.passageTo);
+        if (config.passageGo) {
+            const std::int32_t coinBefore = session.tavern().playerCoin();
+            session.confirmPassage();
+            result.scriptedLanded +=
+                asked && !session.districtMapOpen() && session.tavern().playerCoin() < coinBefore
+                    ? 1
+                    : 0;
+        } else {
+            result.scriptedLanded += asked ? 1 : 0;
+        }
+    }
+    // ===== END PHASE 15+ LANE M =====
 
     // FAST TRAVEL (TRAVEL lane). The probe: cursor onto the named place and
     // the TRAVEL verb pressed, through the same public methods the T key
