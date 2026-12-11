@@ -2,13 +2,7 @@
 
 Things this lane hit that nobody has ruled on. Nothing here is canon.
 
-- **The workbench exe has no discrete-GPU export.** `granadad.exe` now
-  exports `NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance`
-  (`native/src/client/gpu_preference.cpp`), so a laptop with Optimus runs it
-  on the NVIDIA card instead of the Intel one that drives the panel -- that
-  alone was 3x. Any other windowed exe (the workbench, the tools) still lands
-  on the iGPU. Worth the same two lines if they ever need speed.
-- **`run-hidden.ps1` isn't on this branch.** `scripts/perf-check.ps1` looks
+- **Every windowed exe now asks for the discrete GPU** (`granadad.exe` and`n  `granadad-workbench.exe`). The tools that open no window don't need it.`n- **`run-hidden.ps1` isn't on this branch.** `scripts/perf-check.ps1` looks
   for it beside itself first, then at `C:\repositories\fom-s1\scripts\`. When
   sprint/s1 lands the launcher, the fallback can go.
 - **Still under 60 on the 5090 laptop: the street and the taproom.** What's
