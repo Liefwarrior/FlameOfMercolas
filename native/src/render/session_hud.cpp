@@ -534,6 +534,15 @@ void Session::syncPanelAnim() noexcept {
     // a guard going up.
     sync(spellAnim_, spellCache_, spellLine());
     sync(blockAnim_, blockCache_, blockLine());
+    // PHASE 15+ FEEL (P4), the second go: blockLine() going empty under the
+    // duel's lesson plate only asked the row to EASE out, and for those few
+    // frames its cached GUARD UP printed through the plate's body line (the
+    // auditor's round-5 frame). Under the plate the row is gone at once, no
+    // fade and no cached words left to fade back.
+    if (duelTeachStage() == 1 || duelTeachStage() == 2) {
+        blockAnim_.snapTo(false);
+        blockCache_.clear();
+    }
     // ACTION-COMBAT BUILD. THE SAME sync() SHAPE for the HELD HARD charge row,
     // on its own toggle: a swing charging hard has nothing to do with a guard
     // going up, and the two are mutually exclusive anyway (the guard drops the
@@ -1198,6 +1207,12 @@ void Session::drawFrame(Framebuffer& target) const {
     hud.spellFade = spellAnim_.value();
     hud.blockLabel = std::string_view{blockCache_};
     hud.blockFade = blockAnim_.value();
+    if (duelTeachStage() == 1 || duelTeachStage() == 2) {
+        // The lesson plate went up between the sync and this frame: the row
+        // still stands down at once (the sync's own note above).
+        hud.blockLabel = {};
+        hud.blockFade = 0.0F;
+    }
     // ACTION-COMBAT BUILD (section 5, channel 2). The HELD HARD charge row,
     // its own cache and fade the identical shape the guard row just used.
     hud.chargeLabel = std::string_view{chargeCache_};

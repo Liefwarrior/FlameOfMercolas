@@ -18,19 +18,24 @@
 
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "granadad/content/content_dir.hpp"
+#include "granadad/render/framebuffer.hpp"
+#include "granadad/render/hud.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render/street_voice.hpp"
 #include "granadad/sim/barks.hpp"
 #include "granadad/sim/shops.hpp"
 #include "granadad/sim/ward_actors.hpp"
 #include "granadad/sim/angle.hpp"
+#include "granadad/sim/docks_signs_generated.hpp"
 #include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/stealth.hpp"
+#include "granadad/sim/savefile.hpp"
 
 namespace {
 
@@ -364,6 +369,34 @@ TEST_CASE("FEEL P4: a careful hand at 250 ms wins at Fair more often than not") 
     CHECK(forgiving.won * 4 >= forgiving.of * 3);
 }
 
+TEST_CASE("FEEL R2: Hard at 250 ms -- a quick clean hand wins it some, not all, and a slipping one rarely") {
+    // AUDIT ROUND 5 (A20): the README's Hard row (4 in 10) came off ten real
+    // window tries with no SHA beside it, and the bot's Hard row was skipped.
+    // This gates it, seeded, so it's the same forty duels on every run and
+    // toolchain, at a real Hard (+50):
+    //   - the screen driver's own hand -- 250 ms late with -40..+60 ms of
+    //     jitter, never misses a guard, never swings early (Hand{0, 0})
+    //   - the bot's default slipping hand (a missed guard one wind-up in
+    //     eight, now and then a swing at a set guard)
+    // Measured at the lane's HEAD: the clean hand wins 28 / 40 here, NOT the
+    // 4 / 10 the real window gave -- the bot sees the sim's tell the step it
+    // turns, the window driver sees a frame of it a frame or two later. The
+    // band is the bot's own number with room either side; a Hard the clean
+    // hand always wins (A4's 26 steps did) or never wins is a regression.
+    gHand = Hand{0, 0};
+    const Rate clean = rateOf(50, Style::Careful, 40);
+    const Rate cleanFair = rateOf(0, Style::Careful, 12);
+    gHand = Hand{};
+    const Rate slipping = rateOf(50, Style::Careful, 40);
+    MESSAGE("hard, the clean hand: " << clean.won << "/" << clean.of << "; the slipping hand: "
+                                     << slipping.won << "/" << slipping.of);
+    CHECK(clean.won * 100 >= clean.of * 50);
+    CHECK(clean.won * 100 <= clean.of * 85);
+    CHECK(slipping.won * 100 <= slipping.of * 25);
+    // And Hard is harder than Fair for the same hand.
+    CHECK(cleanFair.won * clean.of > clean.won * cleanFair.of);
+}
+
 TEST_CASE("FEEL R2: the counters say open or shut, and the opening points at one") {
     render::SessionConfig cfg;
     cfg.contentDir = content::contentDir();
@@ -432,4 +465,251 @@ TEST_CASE("FEEL R2: the three serfs on the Tarwalk have mouths of their own") {
     for (const std::string& row : *serf) {
         CHECK(row.find("Quarter-day's Kingsday") == std::string::npos);
     }
+}
+
+namespace {
+
+/// Inside a building's footprint -- the street voice's own "indoors"
+/// (Session::roomScopeNow's door signs).
+[[nodiscard]] bool underADoorSign(std::int32_t x, std::int32_t y) {
+    for (const sim::docks::Sign& sign : sim::docks::kSigns) {
+        if (sign.kind == sim::docks::SignKind::Door && x >= sign.x0 && x <= sign.x1 &&
+            y >= sign.y0 && y <= sign.y1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("FEEL R2: on the Tarwalk Petra, Jorun and Joss each SAY a line of their own") {
+    // AUDIT ROUND 5 (A20): the case above proves the cells exist; this one
+    // proves the street's voice reaches them. Stand by each of the three in
+    // the four o'clock crowd and wait: the first pass line said in that name
+    // is off that body's own cell, word for word.
+    for (const char* who : {"Petra Barnacre", "Jorun Yardarm", "Joss Ashenpier"}) {
+        render::SessionConfig cfg;
+        cfg.contentDir = content::contentDir();
+        cfg.timeOfDay = 16 * 3600;
+        render::Session session(cfg);
+        const std::string key = render::personalVoiceKey("pass", who);
+        const std::vector<std::string>* own = session.tavern().dialogue().barks().rows(key);
+        REQUIRE(own != nullptr);
+        const sim::WardActor* body = nullptr;
+        for (const sim::WardActor& actor : session.people().actors()) {
+            if (session.people().identity(actor.id).name == who) {
+                body = &actor;
+                break;
+            }
+        }
+        INFO(std::string(who));
+        REQUIRE(body != nullptr);
+        const std::int32_t id = body->id;
+        std::string said;
+        std::string saidKey;
+        for (int i = 0; i < 90 * 60 && said.empty(); ++i) {
+            const sim::WardActor& her = session.people().actors()[static_cast<std::size_t>(id)];
+            REQUIRE(session.people().identity(her.id).name == who);
+            if (i % 120 == 0 && !underADoorSign(her.x, her.y)) {
+                // Beside her on the street (a door's footprint is indoors,
+                // where the street's mouths don't reach), facing her.
+                for (const auto& [dx, dy] : {std::pair{0, 1}, std::pair{0, -1}, std::pair{1, 0},
+                                             std::pair{-1, 0}, std::pair{1, 1}, std::pair{-1, -1},
+                                             std::pair{1, -1}, std::pair{-1, 1}}) {
+                    if (!underADoorSign(her.x + dx, her.y + dy)) {
+                        session.placeBodyAt(her.x + dx, her.y + dy, her.band);
+                        if (session.body().tileX() == her.x + dx &&
+                            session.body().tileY() == her.y + dy) {
+                            break;
+                        }
+                    }
+                }
+                session.body().setYaw(
+                    sim::bearingTo(session.body().tileX(), session.body().tileY(), her.x, her.y));
+            }
+            session.step(sim::MoveInput{});
+            const render::VoiceLine& line = session.voice().current();
+            if (!line.empty() && line.name == who) {
+                said = line.text;
+                saidKey = line.key;
+            }
+        }
+        REQUIRE_FALSE(said.empty());
+        CHECK(saidKey == key);
+        bool theirs = false;
+        for (const std::string& row : *own) {
+            theirs = theirs || row == said;
+        }
+        INFO("said: ", said);
+        CHECK(theirs);
+    }
+}
+
+namespace {
+
+/// How far the head is off him, in BAM, signed and shortest.
+[[nodiscard]] std::int32_t offHim(const render::Session& session) {
+    const sim::DungeonFoe& tf = session.dungeon().foes()[outfall::kThinFellowFoe];
+    const std::int32_t want = render::pullTickBam(session.body().x(), session.body().y(),
+                                                  sim::q8_tile_centre(tf.x),
+                                                  sim::q8_tile_centre(tf.y));
+    std::int32_t d = (want - static_cast<std::int32_t>(session.body().yaw())) & (sim::kTurnFull - 1);
+    if (d >= sim::kTurnHalf) {
+        d -= sim::kTurnFull;
+    }
+    return d < 0 ? -d : d;
+}
+
+}  // namespace
+
+TEST_CASE("FEEL P4: the duel turns your head onto him as it starts -- eased, and only with the feel on") {
+    // AUDIT ROUND 5 (A20): `03-duel-centred-on-start.png` was the only proof.
+    // Sixty degrees off him (past the assist's forty-degree cone, so only the
+    // start-of-fight turn can fix it), hands off the mouse.
+    const sim::Angle away = sim::kFacingWest + sim::angle_from_degrees(60);
+    {
+        render::Session d(duelConfig(true));
+        confront(d);
+        d.body().setYaw(away);
+        const std::int32_t before = offHim(d);
+        REQUIRE(before > sim::angle_from_degrees(45));
+        d.step(sim::MoveInput{});
+        const std::int32_t first = offHim(d);
+        // Eased, not snapped: one step in, still most of the way off.
+        CHECK(first < before);
+        CHECK(first > before / 2);
+        d.stepMany(sim::MoveInput{}, render::kDuelTurnSteps);
+        // All the way round by the turn's last step: inside a couple of degrees.
+        CHECK(offHim(d) <= sim::angle_from_degrees(3));
+    }
+    {
+        // A hand on the mouse owns the head: the turn doesn't fight it.
+        render::Session d(duelConfig(true));
+        confront(d);
+        d.body().setYaw(away);
+        sim::MoveInput mouse;
+        mouse.yawDelta = 1;
+        d.step(mouse);
+        CHECK(offHim(d) >= sim::angle_from_degrees(55));
+    }
+    {
+        // Without the feel (the twins, the old fight) nothing turns you.
+        render::Session d(duelConfig(false));
+        confront(d);
+        d.body().setYaw(away);
+        d.stepMany(sim::MoveInput{}, render::kDuelTurnSteps + 1);
+        CHECK(offHim(d) >= sim::angle_from_degrees(55));
+    }
+}
+
+namespace {
+
+/// Runs the lesson through to taught: guard, catch, answer.
+void teachTheLesson(render::Session& d) {
+    confront(d);
+    REQUIRE(stepUntilTell(d, sim::FoeTell::WindUp, 400));
+    d.step(sim::MoveInput{});
+    REQUIRE(d.duelTeachStage() == 1);
+    d.setBlocking(true);
+    REQUIRE(stepUntilTell(d, sim::FoeTell::Open, 120));
+    d.setBlocking(false);
+    d.step(sim::MoveInput{});
+    REQUIRE(d.duelTeachStage() == 2);
+    faceHim(d);
+    d.attackDown();
+    d.stepMany(sim::MoveInput{}, 2);
+    d.attackUp();
+    REQUIRE(d.duelTeachStage() == 3);
+}
+
+}  // namespace
+
+namespace {
+
+/// Whether GUARD UP is among the words the frame draws (TextProbe).
+[[nodiscard]] bool guardUpOnFrame(const render::Session& d) {
+    render::Framebuffer frame(640, 360);
+    render::TextProbe probe;
+    render::setTextProbe(&probe);
+    d.drawFrame(frame);
+    render::setTextProbe(nullptr);
+    for (const render::TextProbe::Run& run : probe.runs) {
+        if (run.text.find("GUARD UP") != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("FEEL P4: GUARD UP is gone the instant the lesson plate is up -- no fade under it") {
+    // AUDIT ROUND 5 (A16): blockLine() went empty under the plate, but the
+    // row is an eased toggle with a cache, so GUARD UP faded out OVER the
+    // plate's body line for a few frames (feel/02-teach-now-swing.png).
+    // Read off the drawn frame, the way the auditor saw it.
+    render::Session d(duelConfig(true));
+    confront(d);
+    // The guard up before the lesson asks for it: the row's on the frame --
+    // the check can see it.
+    d.setBlocking(true);
+    for (int i = 0; i < 30 && d.duelTeachStage() == 0; ++i) {
+        faceHim(d);
+        d.step(sim::MoveInput{});
+    }
+    if (d.duelTeachStage() == 0) {
+        CHECK(guardUpOnFrame(d));
+    }
+    // Held up into his wind-up: the plate rises with the guard already lit,
+    // the case the fade leaked in. From the plate's first frame, nothing.
+    for (int i = 0; i < 400 && d.duelTeachStage() == 0; ++i) {
+        faceHim(d);
+        d.step(sim::MoveInput{});
+    }
+    REQUIRE(d.duelTeachStage() >= 1);
+    int framesUnderPlate = 0;
+    for (int i = 0; i < 12 && (d.duelTeachStage() == 1 || d.duelTeachStage() == 2); ++i) {
+        INFO("frame ", i, " under the plate, stage ", d.duelTeachStage());
+        CHECK_FALSE(guardUpOnFrame(d));
+        ++framesUnderPlate;
+        faceHim(d);
+        d.step(sim::MoveInput{});
+    }
+    CHECK(framesUnderPlate > 0);
+}
+
+TEST_CASE("FEEL P4: the lesson, taught, stays taught across a save and a load") {
+    // AUDIT ROUND 5 (A22). LESN is optional: a save that never saw the
+    // lesson carries no LESN (so its bytes are what they always were), and
+    // one that did loads with the lesson done.
+    {
+        render::Session fresh(duelConfig(true));
+        std::string why;
+        const std::vector<std::uint8_t> bytes = fresh.encodeSave(1, &why);
+        REQUIRE_MESSAGE(!bytes.empty(), why);
+        const sim::SaveDecodeResult file = sim::decodeSaveFile(bytes);
+        REQUIRE(file.ok());
+        CHECK(file.find("LESN") == nullptr);
+    }
+    render::Session d(duelConfig(true));
+    teachTheLesson(d);
+    // Out of the fight before saving, the way a player can: he's settled or
+    // you've stepped off; save whenever the game lets you.
+    std::string why;
+    std::vector<std::uint8_t> bytes = d.encodeSave(1, &why);
+    for (int i = 0; i < 60 * 60 && bytes.empty(); ++i) {
+        d.setBlocking(true);
+        d.step(sim::MoveInput{});
+        bytes = d.encodeSave(1, &why);
+    }
+    REQUIRE_MESSAGE(!bytes.empty(), why);
+    const sim::SaveDecodeResult file = sim::decodeSaveFile(bytes);
+    REQUIRE(file.ok());
+    CHECK(file.find("LESN") != nullptr);
+    std::string problem;
+    const std::unique_ptr<render::Session> back =
+        render::Session::loadSave(duelConfig(true), bytes, &problem);
+    REQUIRE_MESSAGE(back != nullptr, problem);
+    CHECK(back->duelTeachStage() == 3);
 }

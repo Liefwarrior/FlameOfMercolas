@@ -273,4 +273,16 @@ struct DialogueLintIssue {
     const FactionRegistry& factions, const CasebookRaws& casebook,
     const LetterRaws& letters);
 
+/// THE LORE NOBODY IN THE WARD SAYS: the first forbidden canon term in
+/// `text` (case folded), or empty when it's clean. The lint's own list,
+/// public so the copy test can hold every other in-world string to it too
+/// (barks, letters, notables, the casebook, items).
+///
+/// `dialogue` keeps the rule's old scope for the bare word "seventh": in a
+/// conversation it can only be the lore's number, so a dialogue row may not
+/// say it at all. Everywhere else it's an ordinary ordinal -- THE SEVENTH
+/// SLOT, the seventh night -- and only the phrases ("seven powers", "seven
+/// systems") and the names count.
+[[nodiscard]] std::string_view forbiddenCanonTerm(std::string_view text, bool dialogue);
+
 }  // namespace granadad::sim

@@ -202,9 +202,10 @@ TEST_CASE("A4: the Thin Fellow's duel plays differently off the dial, and exactl
     say("fair", fair);
     say("hard", hard);
 
-    // AT 0, TODAY'S DUEL. These are the numbers the game produced before the
-    // dial reached the dungeon (79a7a26c), pinned: the identity, not an
-    // approximation of one.
+    // AT 0, TODAY'S DUEL. Pinned at the numbers the feel lane re-measured
+    // after guard-then-answer changed the fight (see the constants' own note
+    // up top -- 79a7a26c's 3 swings / 11 hp are history). The dial at 0 is
+    // still the identity: the same numbers with and without the dial wired.
     CHECK(fair.duel.won);
     CHECK(fair.settled);
     CHECK(fair.duel.swings == kFairSwings);

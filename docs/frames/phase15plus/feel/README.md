@@ -6,13 +6,25 @@ it. Nothing else: no sim peeking, no test hooks.
 
 ## The frames
 
+01-04 re-shot at audit round 5 off lane/p15p-audit2, 1280x720: `try01` of
+`feel-duel.ps1 ... -Dial 0 -Tries 3` (the table command below, one dial).
+Three of three won at Fair.
+
 - `01-teach-guard.png` -- first tell of the first Thin Fellow fight. Red ring,
   the GUARD plate, and he holds his swing till your guard's up.
 - `02-teach-now-swing.png` -- his blade turned on yours, the ring's gold, NOW
-  -- SWING.
-- `03-duel-centred-on-start.png` -- the first frame of the fight. He's on the
-  reticle without anybody touching the mouse.
-- `04-duel-mid.png` -- the middle of a fight.
+  -- SWING. The guard's still held, and GUARD UP is nowhere on the frame: it
+  drops the instant the plate's up (round 5's A16 -- the old shot had it
+  printed through the plate's body line). The plate sits above the bottom
+  band now, so the street line under it is whole.
+- `02-subtitle-720-zoom.png` -- the street line's plate from 02, 4x: the
+  letters and their shadows inside both rails with air (A15; the old frame
+  had the rails touching the caps and every shadow breaking the bottom rail).
+- `03-duel-centred-on-start.png` -- frame 7 of the fight: his head's on the
+  ring without anybody touching the mouse, and the lesson's already up.
+- `04-duel-mid.png` -- the middle of a fight, the lesson taught and going.
+- Lit sleeves and fists in all four: the black arms in round 4's frames
+  were that build, not this one.
 - `05-rat-telegraph.png` -- the Grate Arm, nose to the bars, a rat gathering
   to bite from behind: amber along the bottom and up both lower flanks, and
   the squeak with it. Standing still, no hands (`-Walk grate`, from the

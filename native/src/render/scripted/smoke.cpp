@@ -1,6 +1,7 @@
 // Scripted capture drivers: smoke.
 #include "scripted.hpp"
 
+#include <map>
 #include <algorithm>  // CLIMAX (V18): std::max
 #include <cctype>  // R3-BODIES: std::toupper
 #include <cstdlib>  // CLIMAX (V18): std::abs
@@ -3076,11 +3077,26 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.textDropped = textAudit.droppedRows;
         result.textOffFrame = textAudit.offFrame;
         result.textOverlaps = overlaps;
+        result.textBorderHits = textAudit.borderHits(&result.textFirstBorderHit);
+        {
+            std::map<int, int> heights;
+            for (const TextProbe::Run& run : textAudit.runs) {
+                ++heights[run.y1 - run.y0];
+            }
+            int most = 0;
+            for (const auto& [height, count] : heights) {
+                if (count >= most) {
+                    most = count;
+                    result.textCommonHeight = height;
+                }
+            }
+        }
         result.textFirstCut = textAudit.cuts.empty() ? std::string() : textAudit.cuts.front();
         result.textFirstOverlap = firstOverlap;
         result.textFirstOffFrame = textAudit.firstOffFrame;
         summary << " | text runs=" << textAudit.runs.size() << " cut=" << textAudit.cuts.size() << " dropped=" << textAudit.droppedRows
-                << " off=" << textAudit.offFrame << " overlap=" << overlaps;
+                << " off=" << textAudit.offFrame << " overlap=" << overlaps
+                << " rail=" << result.textBorderHits;
         for (std::size_t i = 0; i < textAudit.cuts.size() && i < 4; ++i) {
             summary << " cut\"" << textAudit.cuts[i] << '"';
         }
@@ -3089,6 +3105,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
         if (textAudit.offFrame > 0) {
             summary << " off " << textAudit.firstOffFrame;
+        }
+        if (result.textBorderHits > 0) {
+            summary << " rail " << result.textFirstBorderHit;
         }
     }
     result.summary = summary.str();

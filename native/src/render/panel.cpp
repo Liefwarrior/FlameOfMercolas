@@ -807,7 +807,7 @@ int drawCellTextKnockout(Framebuffer& target, const PanelRect& rect, const Panel
     const int originY = rect.y + row * metric.cellH() + metric.textDrop();
     if (probe != nullptr) {
         probe->runs.push_back(TextProbe::Run{originX, originY, originX + w - 2 * scale,
-                                             originY + 6 * scale, cut});
+                                             originY + 6 * scale, cut, scale});
     }
     for (int py = 0; py < h; ++py) {
         for (int px = 0; px < w; ++px) {

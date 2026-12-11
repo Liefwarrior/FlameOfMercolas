@@ -45,6 +45,11 @@ constexpr const char* kMapMemoryTag = "FOGM";
 // PHASE 15+ (A3): what's been put on bodies (Tavern::putOnCorpse). Optional;
 // written only once something has been.
 constexpr const char* kCorpseStashTag = "STSH";
+// AUDIT ROUND 5 (A22): the duel's lesson, taught -- one byte, written only
+// once it has been, so a save that never saw the lesson is the same bytes
+// it always was. Presentation, never hashed: the lesson's hold is the
+// Session's, not the dungeon's.
+constexpr const char* kDuelLessonTag = "LESN";
 
 /// Every section is version 1 in this build. A section's own layout moving
 /// bumps its byte, never the container's.
@@ -349,6 +354,10 @@ std::vector<std::uint8_t> Session::encodeSaveBytes(std::uint64_t realTimeSeconds
         tavern_->encodeCorpseStash(bytes);
         sections.push_back(section(kCorpseStashTag, std::move(bytes)));
     }
+    // AUDIT ROUND 5 (A22): LESN, only once the lesson's been taught.
+    if (duelFeel_.teachStage >= 3) {
+        sections.push_back(section(kDuelLessonTag, std::vector<std::uint8_t>{1}));
+    }
     // ===== PHASE 15+ LANE M =====
     if (!mapFog_.empty() || !stagesHeard_.empty()) {
         std::vector<std::uint8_t> bytes;
@@ -602,6 +611,16 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
         if (!out->tavern_->decodeCorpseStash(stash->bytes)) {
             return refuse("SAVE IS MALFORMED");
         }
+    }
+    // AUDIT ROUND 5 (A22): the lesson, taught, stays taught across a load.
+    if (const sim::SaveSection* lesson = file.find(kDuelLessonTag); lesson != nullptr) {
+        if (lesson->version > kSectionVersion) {
+            return refuse("SAVED BY A NEWER BUILD");
+        }
+        if (lesson->bytes.size() != 1 || lesson->bytes[0] != 1) {
+            return refuse("SAVE IS MALFORMED");
+        }
+        out->duelFeel_.teachStage = 3;
     }
     for (const char* tag : {kPersonaTag, kStreetGuiseTag, kSurfaceTag}) {
         const sim::SaveSection* one = file.find(tag);
@@ -1581,6 +1600,10 @@ void Session::carryRunTo(Session& next) const {
     // PHASE 15+ LANE M: the map remembers both sides of the grate.
     next.mapFog_ = mapFog_;
     next.stagesHeard_ = stagesHeard_;
+    // AUDIT ROUND 5 (A22): a lesson taught is taught on the far side too.
+    if (duelFeel_.teachStage >= 3) {
+        next.duelFeel_.teachStage = 3;
+    }
     // THE CLOCK KEEPS RUNNING. Time spent under the ward is time gone up top.
     next.engine_->restore_tick(engine_->current_tick());
     next.timeOfDay_ = timeOfDay_;

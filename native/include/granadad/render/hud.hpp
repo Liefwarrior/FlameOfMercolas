@@ -968,8 +968,22 @@ struct TextProbe {
         int x1 = 0;
         int y1 = 0;
         std::string text;
+        /// The drop shadow's reach past the ink box, down and right (the
+        /// font's one unit at the run's scale; 0 for a run drawn without).
+        int shadow = 0;
+    };
+    /// A plate (drawTextPlate): its outer edge, its rail's thickness, and the
+    /// first run drawn after it -- the runs that can be ON it.
+    struct Plate {
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        int border = 1;
+        std::size_t firstRun = 0;
     };
     std::vector<Run> runs;
+    std::vector<Plate> plates;
     std::vector<std::string> cuts;
     int droppedRows = 0;
     int offFrame = 0;
@@ -977,6 +991,12 @@ struct TextProbe {
     /// Pairs of runs whose boxes share a pixel, the same words in the same
     /// place (a pulse drawn twice) excepted.
     [[nodiscard]] int overlaps(std::string* first = nullptr) const;
+    /// AUDIT ROUND 5 (A15): runs on a plate whose ink OR drop shadow touches
+    /// or crosses the plate's own rail -- no pixel of air between the words
+    /// and the box they sit in. The 720p street line filled its box edge to
+    /// edge and every letter's shadow broke the bottom rail, and overlaps()
+    /// said 0, because a rail is not a run.
+    [[nodiscard]] int borderHits(std::string* first = nullptr) const;
     /// An opaque ground laid over this rectangle: the runs it hides go.
     void cover(int x0, int y0, int x1, int y1);
 };

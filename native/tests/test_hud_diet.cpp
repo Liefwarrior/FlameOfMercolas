@@ -540,9 +540,16 @@ TEST_CASE("the quick bar strip is never the row the band drops, and its four cel
         // dropped rather than drawn under its own rail (BottomBand::take's
         // clearance; the player critic read "FAIHER HAELL" off the clamped
         // rail this replaced).
+        //
+        // AUDIT ROUND 5 (A15): and at 2560x1440, where the shout drawn at
+        // scale 7 spends two slots, the strip and the line both hold their
+        // letters AND their shadows inside their rails now, with the band's
+        // air between the plates -- the three no longer fit, and the line,
+        // last in priority, is the row that goes whole. Every other size
+        // seats all three.
         HudState noVoice = lit;
         noVoice.voiceFade = 0.0F;
-        if (h > 180) {
+        if (h > 180 && h != 1440) {
             CHECK(frameDiff(all, drawn(w, h, noVoice), w, h).pixels > 0);
         } else {
             CHECK(frameDiff(all, drawn(w, h, noVoice), w, h).pixels == 0);
