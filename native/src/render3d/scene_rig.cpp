@@ -290,7 +290,7 @@ void putSpellEffects(SceneDescription& scene, const render::Session& session,
                              static_cast<float>(colour.b) / 255.0F};
             pl.radius = 2.6F;
             pl.peak = 0.85F;
-            pl.flicker = static_cast<std::uint32_t>(seedId * 2654435761U);
+            pl.flicker = static_cast<std::uint32_t>(seedId) * 2654435761U;
             pl.flickerDepth = 0.05F;
             scene.lights.push_back(pl);
         }
