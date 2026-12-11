@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "granadad/content/content_dir.hpp"
+#include "granadad/render/character_build.hpp"
 #include "granadad/render/creation.hpp"
 #include "granadad/render/save_slots.hpp"
 #include "granadad/sim/angle.hpp"
@@ -635,53 +636,6 @@ bool fightBoss(Session& session, bool tf, std::string* note, std::vector<WalkTil
 
 // --- R3: the first hour, played through the paths a player uses ---------------
 
-void applyCreationResult(Session& session, const CreationResult& chosen) {
-    // client/main.cpp's run_client, its #84 block: the sheet...
-    sim::SkillTrack& playerSkills = session.tavern().dialogue().skills();
-    sim::AttributeBlock sheet;
-    if (chosen.companion.loaded()) {
-        (void)chosen.companion.applyStartingSkills(playerSkills);
-        for (std::size_t i = 0; i < sim::kAttributeCount; ++i) {
-            const auto attribute = static_cast<sim::AttributeId>(i);
-            sheet.setValue(attribute, chosen.companion.derivedAttribute(attribute));
-        }
-    } else {
-        sheet = chosen.chargen.apply(playerSkills);
-    }
-    session.applyPlayerAttributes(sheet);
-    // ...and its #92 block: everything the biography did beyond it.
-    const sim::ChargenEffects& fx = chosen.effects;
-    sim::DialogueDirector& talk = session.tavern().dialogue();
-    (void)sim::applySkillDeltas(playerSkills, fx);
-    playerSkills.setAdvanceMultiplierQ8(sim::daggerMultiplierQ8ForPoints(fx.daggerPoints));
-    if (fx.coinDelta != 0) {
-        session.tavern().setPlayerCoin(std::max(0, session.tavern().playerCoin() + fx.coinDelta));
-    }
-    if (!fx.factionStandings.empty() && talk.standings().registry() != nullptr) {
-        for (const auto& [factionId, delta] : fx.factionStandings) {
-            const std::int32_t index = talk.standings().registry()->indexOf(factionId);
-            if (index >= 0 && delta != 0) {
-                talk.standings().seedStanding(index, delta);
-            }
-        }
-    }
-    for (const auto& [notableId, disposition] : fx.dispositionSeeds) {
-        for (const sim::WardActor& actor : session.people().actors()) {
-            if (session.people().identity(actor.id).notableId == notableId) {
-                talk.ledger().seed(actor.id, disposition);
-                break;
-            }
-        }
-    }
-    if (fx.heat != 0) {
-        talk.crimes().addHeat(fx.heat);
-    }
-    if (fx.hpMaxDelta != 0) {
-        const std::int32_t hpMax = std::max(1, session.tavern().playerHpMax() + fx.hpMaxDelta);
-        session.tavern().setPlayerHealth(hpMax, hpMax);
-    }
-}
-
 bool pressThroughCreation(const std::filesystem::path& contentDir, std::string_view origin,
                           CreationResult& out, std::string* note) {
     CreationFlow flow(contentDir);
@@ -1054,13 +1008,14 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
 
     // R3: THE CREATION SCREEN, PRESSED THROUGH. The DEVIN quick start's card,
     // ENTER, BEGIN -- CreationFlow, the screen a new game opens on -- and its
-    // confirmed result handed to the Session the way run_client hands it.
+    // confirmed result handed to the Session through onCharacterCreated, the
+    // one hand-off run_client uses too.
     CreationResult chosen;
     std::string createWhy;
     const bool created = pressThroughCreation(surfaceCfg.contentDir, "devin", chosen, &createWhy);
     Session session(surfaceCfg);
     if (created) {
-        applyCreationResult(session, chosen);
+        onCharacterCreated(session, chosen);
         // The Character tile up, so 01-creation.png shows the sheet BEGIN made.
         session.toggleCharacter();
     }

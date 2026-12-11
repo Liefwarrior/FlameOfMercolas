@@ -23,6 +23,7 @@
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/content/world_reader.hpp"
+#include "granadad/render/character_build.hpp"
 #include "granadad/render/playthrough.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/sim/angle.hpp"
@@ -258,7 +259,7 @@ TEST_CASE("R3: creation is pressed through CreationFlow, for both quick starts")
         cfg.world = "docks_surface";
         render::Session session(cfg);
         const sim::AttributeBlock before = session.tavern().playerAttributes();
-        render::applyCreationResult(session, chosen);
+        render::onCharacterCreated(session, chosen);
         // The sheet BEGIN made is the sheet the room fights and talks with.
         bool moved = false;
         for (std::size_t i = 0; i < sim::kAttributeCount; ++i) {
@@ -285,7 +286,7 @@ TEST_CASE("R3: the cutlass is bought off Fenner's shelf with Devin's own coin") 
     render::Session session(cfg);
     render::CreationResult chosen;
     REQUIRE(render::pressThroughCreation(cfg.contentDir, "devin", chosen));
-    render::applyCreationResult(session, chosen);
+    render::onCharacterCreated(session, chosen);
     const std::int32_t purse = session.tavern().playerCoin();
     std::string why;
     const render::ShopLineResult shop =
@@ -317,7 +318,7 @@ TEST_CASE("R3: the surface hour -- a blow lands on a rat, the link opens, a let 
     render::Session session(cfg);
     render::CreationResult chosen;
     REQUIRE(render::pressThroughCreation(cfg.contentDir, "devin", chosen));
-    render::applyCreationResult(session, chosen);
+    render::onCharacterCreated(session, chosen);
     // The playthrough's own buy: Brann's knife, the room's price held back.
     std::string why;
     REQUIRE_MESSAGE(render::buyAtCounter(session, "brann", "branns", "knife", &why,

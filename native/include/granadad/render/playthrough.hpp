@@ -112,11 +112,9 @@ struct DuelOutcome {
 
 // --- R3: the first hour's beats, through the paths a player presses -----------
 
-/// R3. client/main.cpp's run_client applies a confirmed CreationResult to the
-/// new Session in two blocks (#84: the fixed or point-bought sheet and its
-/// attributes; #92: the biography's effects). This is those two blocks, for
-/// the playthrough and the suite; run_client should call it too.
-void applyCreationResult(Session& session, const CreationResult& chosen);
+/// R3. A confirmed CreationResult (= CharacterBuildSpec) reaches the new
+/// Session through render::onCharacterCreated (character_build.hpp) -- the
+/// one hand-off run_client and beat 01 both use.
 /// R3 BEAT 01. The creation screen pressed through: DOWN the origin cards to
 /// `origin` ("devin" or "hesk"), ENTER, END onto BEGIN, ENTER. True with
 /// `out` the flow's own confirmed result.
