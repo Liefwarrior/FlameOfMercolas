@@ -3,6 +3,7 @@
 // section that remembers it, the levels of the outfall kept apart.
 #include <doctest/doctest.h>
 
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -242,6 +243,26 @@ TEST_CASE("under the ward each level keeps its own fog") {
     CHECK(local.band == band);
     CHECK(local.title == "THE OUTFALL");
     CHECK_FALSE(local.marks.empty());
-    CHECK(local.exploredPercent >= 0);
-    CHECK(local.exploredPercent <= 100);
+    // SEEN is the share of this floor's ground you've revealed, counted here
+    // by hand off the same layer: two steps in, some of it and not all.
+    REQUIRE(local.fog != nullptr);
+    const sim::MapFogLayer& layer = *local.fog;
+    std::int64_t ground = 0;
+    std::int64_t seen = 0;
+    for (std::int32_t y = layer.y0; y < layer.y0 + layer.h; ++y) {
+        for (std::int32_t x = layer.x0; x < layer.x0 + layer.w; ++x) {
+            if (mapCellAt(session.tiles(), x, y, band) == MapCell::Void) {
+                continue;
+            }
+            ++ground;
+            seen += layer.revealed(x, y) ? 1 : 0;
+        }
+    }
+    REQUIRE(ground > 0);
+    MESSAGE("seen " << seen << " of " << ground << " cells: " << local.exploredPercent << "%");
+    CHECK(seen > 0);
+    CHECK(seen < ground);
+    CHECK(local.exploredPercent == static_cast<std::int32_t>(seen * 100 / ground));
+    CHECK(local.exploredPercent > 0);
+    CHECK(local.exploredPercent < 100);
 }

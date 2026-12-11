@@ -221,14 +221,22 @@ TEST_CASE("R3-PLAY D5: he comes round the table instead of jamming behind it") {
     REQUIRE(d.tiles().standable(sx, sy, outfall::kLevel2Band));
     d.placeBodyAt(sx, sy, outfall::kLevel2Band);
     d.body().setYaw(sim::kFacingWest);
+    // No refills: the walk round the table is his to make on the blood you
+    // brought. A man still jammed behind it can't reach you to cut you, so
+    // you're on your feet when he arrives, or he never came round at all.
+    const std::int32_t hpAtStart = d.tavern().playerHp();
     bool reached = false;
-    for (int i = 0; i < 600 && !reached; ++i) {
-        d.tavern().setPlayerHealth(d.tavern().playerHpMax(), d.tavern().playerHpMax());
+    int steps = 0;
+    for (; steps < 600 && !reached && !d.deathCeremonyUp(); ++steps) {
         d.stepMany(sim::MoveInput{}, 1);
         const sim::DungeonFoe& tf = d.dungeon().foes()[outfall::kThinFellowFoe];
         reached = std::max(std::abs(tf.x - sx), std::abs(tf.y - sy)) <= 1;
     }
+    MESSAGE("round the table in " << steps << " steps; hp " << hpAtStart << " -> "
+                                  << d.tavern().playerHp());
     CHECK(reached);
+    CHECK_FALSE(d.deathCeremonyUp());
+    CHECK(d.tavern().playerHp() > 0);
 }
 
 // ---------------------------------------------------------------------------

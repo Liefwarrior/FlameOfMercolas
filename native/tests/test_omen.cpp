@@ -21,7 +21,9 @@
 #include "granadad/render/session.hpp"
 #include "granadad/sim/chargen_origin.hpp"
 #include "granadad/sim/faction.hpp"
+#include "granadad/sim/fatigue.hpp"
 #include "granadad/sim/omen.hpp"
+#include "granadad/sim/savefile.hpp"
 #include "granadad/sim/social.hpp"
 #include "granadad/sim/world_hash.hpp"
 
@@ -369,9 +371,24 @@ TEST_CASE("THE ALMIGHTY: an emptied wind comes back whole, once a day") {
     };
     runDry();
     REQUIRE(tavern.playerFatigue().currentFine() == 0);
-    tavern.stepPlayerFatigue(true, true);  // the step that reads the empty wind
-    CHECK(tavern.playerFatigue().currentFine() > tavern.playerFatigue().maxFine() / 2);
+    // The step that reads the empty wind, standing: WHOLE means the top of
+    // the bar, not most of it.
+    tavern.stepPlayerFatigue(false, false);
+    CHECK(tavern.playerFatigue().currentFine() == tavern.playerFatigue().maxFine());
     CHECK(tavern.takeFiredOmen() == sim::Omen::Almighty);
+    // Read on a sprinting step instead, it's whole less that one step's drain.
+    {
+        render::Session other(docks());
+        sim::Tavern& sprinter = other.tavern();
+        sprinter.origin().bestow("trojian", sim::Omen::Almighty);
+        for (int n = 0; n < 100000 && sprinter.playerFatigue().currentFine() > 0; ++n) {
+            sprinter.stepPlayerFatigue(true, true);
+        }
+        REQUIRE(sprinter.playerFatigue().currentFine() == 0);
+        sprinter.stepPlayerFatigue(true, true);
+        CHECK(sprinter.playerFatigue().currentFine() ==
+              sprinter.playerFatigue().maxFine() - sim::kSprintDrainFinePerStep);
+    }
     // Spent today: dry again and it stays dry.
     runDry();
     tavern.stepPlayerFatigue(true, true);
@@ -445,10 +462,28 @@ TEST_CASE("the BORN section rides the save, and a quick start's save has none") 
     render::Session plain(docks());
     const std::vector<std::uint8_t> plainBytes = plain.encodeSave(1, &refusal);
     REQUIRE_FALSE(plainBytes.empty());
-    const std::string born4(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    const std::string plain4(reinterpret_cast<const char*>(plainBytes.data()), plainBytes.size());
-    CHECK(born4.find("BORN") != std::string::npos);
-    CHECK(plain4.find("BORN") == std::string::npos);
+    // Read the files as files: the container parsed, BORN found by its tag in
+    // the section table (not a byte search that any string could fool), its
+    // payload decoded on its own into exactly the origin that was saved.
+    const sim::SaveDecodeResult bornFile = sim::decodeSaveFile(bytes);
+    REQUIRE(bornFile.ok());
+    const sim::SaveSection* bornSection = bornFile.find("BORN");
+    REQUIRE(bornSection != nullptr);
+    CHECK(bornSection->version == 1);
+    int bornCount = 0;
+    for (const sim::SaveSection& section : bornFile.sections) {
+        bornCount += section.tag == sim::saveTag("BORN") ? 1 : 0;
+    }
+    CHECK(bornCount == 1);
+    sim::PlayerOrigin decoded;
+    REQUIRE(decoded.decodeSave(bornSection->bytes));
+    CHECK(decoded == born.tavern().origin());
+    CHECK(decoded.homelandId() == "reman");
+    CHECK(decoded.omen() == sim::Omen::OfferingNight);
+    const sim::SaveDecodeResult plainFile = sim::decodeSaveFile(plainBytes);
+    REQUIRE(plainFile.ok());
+    CHECK(plainFile.find("BORN") == nullptr);
+    CHECK(plainFile.sections.size() + 1 == bornFile.sections.size());
     const std::unique_ptr<render::Session> plainBack =
         render::Session::loadSave(docks(), plainBytes, &problem);
     REQUIRE(plainBack != nullptr);
