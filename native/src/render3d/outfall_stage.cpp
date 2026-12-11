@@ -363,7 +363,10 @@ void Stage::gabri() {
     // P15+ STAGE: the Flame's white in a culvert, not in the noon sun --
     // round 5's gabri-bars had him burnt out to paper. A notch down, and
     // the quay's wash under him halved: the lantern he holds lights him.
-    body(sim::WardType::PriestOfTheFlame, gx, gy, band, leaving < 0 ? kPi : 0.0F, Rgba8{206, 200, 190, 255}, clip,
+    // Round 2: still the brightest thing beside the lantern glass, so the
+    // robe is a culvert's white now -- smoke and damp in it -- and sits
+    // under the glass it carries.
+    body(sim::WardType::PriestOfTheFlame, gx, gy, band, leaving < 0 ? kPi : 0.0F, Rgba8{126, 116, 102, 255}, clip,
          holding && leaving < 0 ? kReachFrame : frame, actorInstanceScale(sim::WardType::PriestOfTheFlame),
          garb.key());
     // A grey wash down the culvert from the quay above him, going as he goes.
@@ -380,7 +383,7 @@ void Stage::gabri() {
         // and the white robe took the whole of it (round 5's gabri-bars).
         // Lit a little in front, toward you, and a notch less: it lights
         // your side of the bars and his face, not a paper cut-out of him.
-        light(Vec3{hand.x, hand.y - 0.08F, hand.z + 0.35F}, Vec3{1.0F, 0.84F, 0.58F}, 5.5F, 0.85F, 0x9AB1U, 0.05F);
+        light(Vec3{hand.x, hand.y - 0.08F, hand.z + 0.45F}, Vec3{1.0F, 0.84F, 0.58F}, 5.5F, 0.72F, 0x9AB1U, 0.05F);
     }
 }
 

@@ -10,6 +10,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -529,7 +531,11 @@ TEST_CASE("the HUD costs a fraction of the frame, and the fraction is pinned") {
     // stand on a dark plate now ("SEEN LIT 99 QUIET" was yellow on cream and
     // read as nothing), and a plate is a diff like any glyph. Same rows as
     // before, no new ones -- the ceiling still catches the twelfth.
-    CHECK(fraction < 0.09);
+    // Then 9% to 10%: the case, the rival, the guild and the errand rows
+    // stand on the stack's plate as well (a case row naming a room under the
+    // ward read as painted on the stone), and the name and key under the
+    // reticle are one plate a unit wider. Still no new rows.
+    CHECK(fraction < 0.10);
 }
 
 TEST_CASE("the HUD's health bar tracks the number it is given") {
@@ -659,7 +665,7 @@ TEST_CASE("the capture path produces a PNG with no window anywhere in sight") {
     config.steps = 45;
     config.captureScale = 1;
     config.screenshot =
-        std::filesystem::temp_directory_path() / "granadad-test-capture.png";
+        granadad::testing::scratchPath("granadad-test-capture.png");
     std::filesystem::remove(config.screenshot);
 
     const SmokeRunResult result = runSmoke(config);

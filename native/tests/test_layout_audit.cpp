@@ -14,6 +14,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -34,7 +36,7 @@ namespace {
 
 [[nodiscard]] std::filesystem::path controlsFile(bool large) {
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-test-layout-audit";
+        granadad::testing::scratchPath("granadad-test-layout-audit");
     std::filesystem::create_directories(dir);
     const std::filesystem::path file = dir / (large ? "large.cfg" : "normal.cfg");
     std::ofstream(file) << (large ? "set text_size 1\n" : "set text_size 0\n");
@@ -56,6 +58,7 @@ struct Drive {
         out.push_back({std::string("front ") + page, run});
     };
     front("title");
+    front("save");
     front("load");
     front("options-controls");
     front("options-video");
@@ -84,6 +87,20 @@ struct Drive {
     }
     (void)notes("notes map", "notes:map");
     notes("notes casebook", "notes:casebook:0:0:0:log").trail = true;
+    // ROUND 5 (the director, again): every scrolling pane, scrolled and
+    // picked -- the casebook's picked entry ate the line above it.
+    notes("notes casebook closed", "notes:casebook:1:0:0:log").trail = true;
+    notes("notes casebook letters", "notes:casebook:2:0:0:log").trail = true;
+    {
+        render::SmokeRunConfig& r = notes("notes pack stocked", "notes:pack:0:14:0:stock");
+        r.pack = true;
+        r.packEnd = "load";
+    }
+    {
+        render::SmokeRunConfig& r = notes("notes grimoire picked", "notes:grimoire:0:3");
+        r.flame = true;
+        r.flameEnd = "away";
+    }
     const auto add = [&out](const char* name) -> render::SmokeRunConfig& {
         out.push_back({name, {}});
         return out.back().run;
@@ -278,4 +295,99 @@ TEST_CASE("layout audit: every page and HUD state at 1920x1080, NORMAL and LARGE
 
 TEST_CASE("layout audit: every page and HUD state at 2560x1440, NORMAL and LARGE") {
     auditAt(2560, 1440);
+}
+
+// ROUND 5 (the director, again): the casebook's picked log entry ate the
+// bottom of "UNDERCELLAR." over it and sat its own DAY 1 flush on the fill's
+// top -- and the audit said zero. A fill is the row's plate now: a row drawn
+// before it and under it is half a line, and the words on it keep a unit of
+// fill above, below and left.
+TEST_CASE("layout audit: a selection fill pads its words and eats no row") {
+    namespace r = granadad::render;
+    const auto probeOf = [](auto draw) {
+        r::TextProbe probe;
+        probe.width = 1280;
+        probe.height = 720;
+        r::Framebuffer frame(1280, 720);
+        r::setTextProbe(&probe);
+        draw(frame);
+        r::setTextProbe(nullptr);
+        std::string first;
+        const int hits = probe.fillHits(&first);
+        return std::pair{hits, first};
+    };
+    // A row of text, then the next row's fill laid a unit up into it.
+    const auto [eaten, eatenWhy] = probeOf([](r::Framebuffer& f) {
+        (void)r::drawText(f, 100, 100, "UNDERCELLAR.", r::Rgb{1, 1, 1}, 1.0F, 3);
+        f.fillRect(97, 115, 300, 27, r::Rgb{1, 0.8F, 0.3F}, 1.0F);
+        r::probeHighlight(97, 115, 397, 142, "log entry");
+        (void)r::drawText(f, 100, 118, "DAY 1", r::Rgb{0, 0, 0}, 1.0F, 3, 0.0F);
+    });
+    CHECK(eaten >= 1);
+    CHECK(eatenWhy.find("half a line") != std::string::npos);
+    // Words flush on the fill's top.
+    const auto [flush, flushWhy] = probeOf([](r::Framebuffer& f) {
+        f.fillRect(97, 118, 300, 24, r::Rgb{1, 0.8F, 0.3F}, 1.0F);
+        r::probeHighlight(97, 118, 397, 142, "log entry");
+        (void)r::drawText(f, 100, 118, "DAY 1", r::Rgb{0, 0, 0}, 1.0F, 3, 0.0F);
+    });
+    CHECK(flush == 1);
+    CHECK(flushWhy.find("fill pad") != std::string::npos);
+    // A unit of fill all round: clean.
+    const auto [clean, cleanWhy] = probeOf([](r::Framebuffer& f) {
+        f.fillRect(97, 115, 300, 24, r::Rgb{1, 0.8F, 0.3F}, 1.0F);
+        r::probeHighlight(97, 115, 397, 139, "log entry");
+        (void)r::drawText(f, 100, 118, "DAY 1", r::Rgb{0, 0, 0}, 1.0F, 3, 0.0F);
+    });
+    INFO(cleanWhy);
+    CHECK(clean == 0);
+}
+
+// ROUND 5 (play2's new words): "TOO FAR" on the reticle, "<NAME> WON'T HEAR
+// YOU FROM HERE." on the band, and a case row that names a room under the
+// ward. Each stands on its plate and clears the audit at every size.
+TEST_CASE("layout audit: the far hail, its line and a dungeon case row, at every size") {
+    namespace r = granadad::render;
+    for (const auto& [w, h] : {std::pair{1280, 720}, std::pair{1600, 900}, std::pair{1920, 1080},
+                               std::pair{2560, 1440}}) {
+        r::HudState hud;
+        hud.health = 80;
+        hud.aimKey = "E";
+        hud.aimVerb = "TALK";
+        hud.aimSubject = "WILLA BRACKENRIDGE";
+        hud.aimNote = "TOO FAR";
+        hud.alert = "WILLA BRACKENRIDGE WON'T HEAR YOU FROM HERE.";
+        hud.caseLabel = "CASE 4/6 > THE HANGING HALL, UNDER THE WARD";
+        r::TextProbe probe;
+        probe.width = w;
+        probe.height = h;
+        r::Framebuffer frame(w, h);
+        frame.clear(r::Rgb{0.55F, 0.50F, 0.44F});  // lit plaster: the worst ground
+        r::setTextProbe(&probe);
+        r::drawHud(frame, hud);
+        r::setTextProbe(nullptr);
+        std::string first;
+        const int hits = probe.layoutHits(&first);
+        INFO(w, "x", h, " -- ", first);
+        CHECK(hits == 0);
+        // Each of the three is drawn, and drawn on a plate.
+        for (const std::string_view said : {std::string_view{"TOO FAR"}, std::string_view{"HEAR YOU"},
+                                            std::string_view{"HANGING HALL"}}) {
+            bool drawn = false;
+            bool plated = false;
+            for (const r::TextProbe::Run& run : probe.runs) {
+                if (run.text.find(said) == std::string::npos) {
+                    continue;
+                }
+                drawn = true;
+                for (const r::TextProbe::Plate& p : probe.plates) {
+                    plated = plated || (run.x0 >= p.x0 && run.x1 <= p.x1 && run.y0 >= p.y0 &&
+                                        run.y1 <= p.y1);
+                }
+            }
+            INFO(said);
+            CHECK(drawn);
+            CHECK(plated);
+        }
+    }
 }

@@ -18,6 +18,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -895,7 +897,7 @@ TEST_CASE("phase 14: the front pages -- menu, title, SAVE, LOAD and their questi
     // question drawn as well. And no row pokes out of the frame or into the
     // band's edge line.
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-hud-diet-p14";
+        granadad::testing::scratchPath("granadad-hud-diet-p14");
     std::filesystem::remove_all(dir);
     SessionConfig cfg;
     cfg.contentDir = granadad::content::contentDir();

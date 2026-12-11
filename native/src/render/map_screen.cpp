@@ -29,7 +29,6 @@ constexpr Rgb kFogTone{0.075F, 0.07F, 0.08F};
 constexpr Rgb kFogTick{0.20F, 0.18F, 0.15F};
 /// People you know -- the dialogue ledger's -- in a cool ink no building has.
 constexpr Rgb kPersonTone{0.62F, 0.82F, 0.92F};
-constexpr Rgb kBearingTone{0.98F, 0.86F, 0.42F};
 
 /// Pixels a tile at each rung, at 1080 lines. Rung 0 sees a whole level of the
 /// outfall; rung 3 is a room you can count the flagstones of.
@@ -663,53 +662,10 @@ void drawLocalMap(Framebuffer& target, const LocalMapState& state, MapLayer laye
                           playerPy >= static_cast<float>(plan.y) &&
                           playerPy < static_cast<float>(plan.bottom());
 
-    // --- THE FOLLOWED BEARING (D8) ----------------------------------------
-    // The compass's one bearing, laid on the plan: a dashed ray from you to
-    // the plan's edge. It says which way, never where -- the same promise
-    // the compass makes, and no marker at the end of it.
-    // The plan's own box on screen: the ray and its name stay on the level.
-    const PanelRect levelPx = clipTo(
-        PanelRect{view.pxOfX(static_cast<float>(state.bounds.minX)),
-                  view.pxOfY(static_cast<float>(state.bounds.minY)),
-                  view.pxOfX(static_cast<float>(state.bounds.maxX) + 1.0F) -
-                      view.pxOfX(static_cast<float>(state.bounds.minX)),
-                  view.pxOfY(static_cast<float>(state.bounds.maxY) + 1.0F) -
-                      view.pxOfY(static_cast<float>(state.bounds.minY))},
-        plan);
-    if (state.hasBearing && playerOn && !levelPx.empty()) {
-        const float rad = static_cast<float>(state.bearingBam) *
-                          (6.28318530718F / static_cast<float>(sim::kTurnFull));
-        const float fx = std::sin(rad);
-        const float fy = -std::cos(rad);
-        const int dash = std::max(3, view.scale);
-        const int thick = std::max(1, metric.scale / 2);
-        int lastX = 0;
-        int lastY = 0;
-        for (int step = view.scale + 6;; ++step) {
-            const float t = static_cast<float>(step);
-            const int x = static_cast<int>(playerPx + fx * t);
-            const int y = static_cast<int>(playerPy + fy * t);
-            if (x < levelPx.x || y < levelPx.y || x >= levelPx.right() || y >= levelPx.bottom()) {
-                break;
-            }
-            lastX = x;
-            lastY = y;
-            if ((step / dash) % 2 == 0) {
-                target.fillRect(x - thick / 2, y - thick / 2, thick, thick, kBearingTone,
-                                0.85F * alpha);
-            }
-        }
-        if (!state.bearingName.empty() && (lastX != 0 || lastY != 0)) {
-            std::vector<LabelBox> none;
-            const std::string name = shoutText(state.bearingName);
-            const int w = textWidth(name, labelScale);
-            const int h = 7 * labelScale;
-            const int tx = std::clamp(lastX - w / 2, levelPx.x + 2, std::max(levelPx.x + 2, levelPx.right() - w - 2));
-            const int ty = std::clamp(lastY - h / 2, levelPx.y + 2, std::max(levelPx.y + 2, levelPx.bottom() - h - 2));
-            (void)placeLabel(target, plan, none, tx, ty, name, kBearingTone, labelScale, alpha);
-        }
-    }
-
+    // --- THE FOLLOWED BEARING (D8) -- taken off the plan ------------------
+    // A dashed ray from you to the plan's edge, the crow's line. The compass
+    // and the case line read the walking route now, so a straight ray said
+    // something they didn't; the lead's name stays in the pane (FOLLOWING).
     // --- people you know, where they stand ---------------------------------
     {
         std::vector<LabelBox> taken;

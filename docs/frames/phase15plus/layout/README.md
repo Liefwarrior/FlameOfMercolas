@@ -4,7 +4,10 @@ Round 4's director capped the build at 5 for overlapping and clipped text, and
 the player found the rest. This is the pass that fixes the words: where they
 sit, what they sit on, and what they never sit on again.
 
-Every pair is `<name>-before.png` and `<name>-after.png`. The befores are the
+Every pair is `<name>-before.png` and `<name>-after.png`. The afters and the
+`-large` frames were re-shot on the ui2 follow-up with wave 4 merged (gutters, padded fills, the
+header off the strip), so they match the game as it is now -- see
+`../ui2/` for what that round changed and why. The befores are the
 critics' own frames off 79a7a26c (round 4), the afters are this lane's exe with
 the same flags plus `--scale=1 --screenshot=<file>`, shot on a hidden desktop
 with `GRANADAD_CONTENT_DIR` on this tree's `content`. Names ending `-720` are

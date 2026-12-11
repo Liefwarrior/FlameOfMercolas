@@ -24,3 +24,22 @@ pwsh -NoProfile -File docs\frames\phase15plus\stage2\shoot.ps1 -Exe <granadad.ex
 | aim-npc | 6. the loiterers by the Gull | `--spawn=153,64,19 --yaw=240 --time=8` |
 
 The three lit goldens (`native/tests/golden/lit-*.png`) were reblessed for item 3: `golden-lit-before-after.png` is old on the left, new on the right, morning / dusk / night. Blessed under WSL GCC on llvmpipe with `GRANADAD_BLESS_GOLDEN=1 ./granadad-tests --source-file=*test_light_model.cpp`.
+
+## round 2
+
+Shot from the merged wave-4 build (`*-before.png`, 6a53a2f2) and this branch (`*-after.png`), the `r2-` frames, list in `shots2.txt`:
+
+```
+pwsh -NoProfile -File docs\frames\phase15plus\stage2\shoot.ps1 -Exe <granadad.exe> -List docs\frames\phase15plus\stage2\shots2.txt -Out <dir> -Suffix after
+```
+
+| shot | what to look at | command |
+| --- | --- | --- |
+| r2-taproom-720 | 1. the Gull's plaster is a warm mid tone, darker at the ceiling and the wainscot (back wall p95 luma 187 -> 172, clean patch 157 -> 143) | `--smoke=0 --hold --threshold=gull --time=20 --width=1280 --height=720` |
+| r2-st-19-720 | 2. no GILDED GULL plate pinned to the screen edge; a name near the edge is dropped | `--smoke=0 --hold --time=19 --width=1280 --height=720` |
+| r2-gull-door, r2-gull-street-door | 3. an open door hangs swung back against the room wall, not shut in the frame | `--smoke=0 --hold --time=12 --spawn=153,62,19 --yaw=180 --width=1280 --height=720`, and the st-19 line |
+| r2-piers, r2-pier-east | 4. a kerb and a dark skirt where the deck meets the water, soft shadows on the boat, the shed has a door, a hatch, posts and a stain band | `--threshold=piers --time=9 --width=1920 --height=1080`, `--smoke=0 --hold --time=9 --spawn=156,55,19 --yaw=100 --width=1280 --height=720` |
+| r2-gabri-bars | 5. Gabri's robe sits under the lantern glass (robe p95 198 -> 178) | `--smoke=0 --hold --dungeon=entry-gabri --width=1920 --height=1080` |
+| r2-st-22-720 | 6/V14. the setts bed in grit, no black holes between them | `--smoke=0 --hold --time=22 --width=1280 --height=720` |
+| r2-tiderun | 6/V8. the Tide-run has water down its middle | `--smoke=0 --hold --dungeon=entry --spawn=46,60,8 --yaw=0 --width=1920 --height=1080` |
+| r2-mission-door | 6/V5. the man in the hat and Father Maell are two faces | `--flame --quickbar --radial=3 --width=1280 --height=720` |

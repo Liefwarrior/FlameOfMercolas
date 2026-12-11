@@ -6,9 +6,13 @@ it. Nothing else: no sim peeking, no test hooks.
 
 ## The frames
 
-01-04 re-shot at audit round 5 off lane/p15p-audit2, 1280x720: `try01` of
-`feel-duel.ps1 ... -Dial 0 -Tries 2` (the table command below, one dial).
-Two of two won at Fair. Frames 30, 37, 7 and 120.
+01-04 re-shot again after audit round 5, on lane/p15p-audit2 with wave 4
+merged in (stage2 + play2), 1280x720: `try01` of `feel-duel.ps1 ... -Dial 0
+-Tries 2` (the table command below, one dial). Frames 30, 34, 7 and 120.
+This run lost both tries -- it's here for the HUD, not the score: the
+reticle's name and its ember row ("WEAR HIM DOWN FIRST", play2's
+keyless row) now stand on one plate, and FISTS / GUARD UP bottom right is
+the quickbar's cell, not a band row.
 
 No "THE LONG QUAY" over the bar any more. That was a quay post off the
 street's sign table drawn through the rock -- the dungeon's tiles share
@@ -24,9 +28,9 @@ name and prompt or the case / place plate (test_plate_rail pins it).
 - `01-teach-guard.png` -- first tell of the first Thin Fellow fight. Red ring,
   the GUARD plate, and he holds his swing till your guard's up.
 - `02-teach-now-swing.png` -- his blade turned on yours, the ring's gold, NOW
-  -- SWING. The guard's still held, and GUARD UP is nowhere on the frame: it
-  drops the instant the plate's up (round 5's A16 -- the old shot had it
-  printed through the plate's body line). The plate's up under the compass,
+  -- SWING. The guard's still held, and the GUARD UP band row is gone while
+  the plate's up (round 5's A16 -- the old shot had it printed through the
+  plate's body line); the quickbar cell bottom right still says it. The plate's up under the compass,
   so he's whole under the ring and the street line's whole at the bottom.
 - `02-subtitle-720-zoom.png` -- the street line's plate from 02, 4x: the
   letters and their shadows inside both rails with air (A15; the old frame

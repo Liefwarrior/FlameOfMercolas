@@ -11,6 +11,11 @@ wave) and `<name>-after.png` (this lane's exe, same flags plus
 this tree's `content`). `-720` is 1280x720, `-large` is TEXT SIZE LARGE, the
 rest are 1920x1080.
 
+The afters were re-shot on the follow-up with wave 4 merged in: whole lines
+and a padded fill in the casebook, the header's gutter at LARGE, no
+straight bearing ray on the local map, the far hail's TOO FAR on the
+reticle's plate, and the case / rival / guild / errand rows on plates.
+
 ## What the probe checks now
 
 `test_layout_audit.cpp` draws every page and HUD state at 1280x720,
