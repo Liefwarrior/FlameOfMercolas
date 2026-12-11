@@ -124,7 +124,11 @@ struct BandGeometry {
 [[nodiscard]] BandGeometry bandGeometryFor(const PanelMetric& metric, int width, int height) {
     const CentreRect centre = hudCentreRect(width, height);
     BandGeometry geometry;
-    geometry.rows = metric.rowsIn(height - (centre.y1 + metric.scale));
+    // LAYOUT PASS (P15+): at TEXT SIZE LARGE the band may rise to two fifths
+    // of the frame, so a whole page of topics (nine and MORE) still fits at
+    // the large letters and MORE only ever turns a real page.
+    const int top = panelTextStep() > 0 ? std::min(centre.y1, height * 3 / 5) : centre.y1;
+    geometry.rows = metric.rowsIn(height - (top + metric.scale));
     geometry.cells = metric.cellsIn(width);
     // Three rows is a border and one content row. Four cells is two edges and
     // two of content. Below either there is no pane to draw.
@@ -857,6 +861,11 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     }
     const int capacity = layout.plan.columns * layout.plan.rows;
     if (capacity >= 1 && capacity < static_cast<int>(printed.size())) {
+        if (TextProbe* probe = textProbe(); probe != nullptr) {
+            // LAYOUT PASS (P15+): the audit -- these topics are off the page
+            // and MORE does not reach them.
+            probe->droppedRows += static_cast<int>(printed.size()) - capacity;
+        }
         printed = topicRowsFor(state.topics, state.page, state.cursor, capacity, state.showDigits);
         layout.options.clear();
         for (std::size_t i = 0; i < printed.size(); ++i) {
@@ -1069,6 +1078,14 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
         if (useHistory) {
             historyLines =
                 wrapDialogueHistory(state.replyHistory, static_cast<std::size_t>(topTextCells));
+            // LAYOUT PASS (P15+): when the history scrolls and its arrows sit
+            // on a speech row (no rule above it), the lines leave the arrows
+            // their cells instead of running under them.
+            if (ruleRows == 0 && static_cast<int>(historyLines.size()) > maxSpeechRows &&
+                topTextCells > 6) {
+                historyLines = wrapDialogueHistory(state.replyHistory,
+                                                   static_cast<std::size_t>(topTextCells - 4));
+            }
             const int total = static_cast<int>(historyLines.size());
             const int maxScroll = std::max(0, total - maxSpeechRows);
             const int scroll = std::clamp(state.replyScroll, 0, maxScroll);

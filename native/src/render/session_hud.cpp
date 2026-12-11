@@ -1060,10 +1060,8 @@ void Session::drawFrame(Framebuffer& target) const {
     // lists and their questions. A full page is the page; the street's signs
     // don't talk through it.
     // LAYOUT PASS (P15+): the options page is a full page too, and the
-    // quick ring dims them as it opens (SignageSettings::fade), and so does
-    // every page that rides panelAnim_ (the notes, talk, trade, a chest):
-    // a name in the street must not read through a page's words.
-    signage.fade = (1.0F - radial_.anim.value()) * (1.0F - panelAnim_.value());
+    // quick ring dims them as it opens (SignageSettings::fade).
+    signage.fade = 1.0F - radial_.anim.value();
     if (!hudStandDown_ && !frontPageOpen() && !optionsOpen_ && signage.fade > 0.0F) {
         drawSignage(target, view, signage);
     }
