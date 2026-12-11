@@ -96,6 +96,23 @@ TEST_CASE("the crowd's dress is the id's own, and a street of them varies") {
     CHECK(actorCrowdDress("", 7).key() == 0U);
 }
 
+TEST_CASE("a white-haired woman of the crowd never wears white under it") {
+    // P15+ DRESS: white hair, pale skin, linen -- she washed out to the
+    // plaster under the Gull's lamp. White hair takes the brown under.
+    std::int32_t whiteHaired = 0;
+    for (std::int32_t id = 1; id < 400; ++id) {
+        const ActorDress d = actorCrowdDress("townswoman.glb", id);
+        if (d.hair != 7U) {
+            continue;
+        }
+        ++whiteHaired;
+        CHECK(d.under != 0U);
+        CHECK(d.under != 1U);
+        CHECK(d.under != 7U);
+    }
+    CHECK(whiteHaired > 0);
+}
+
 TEST_CASE("a dye swaps the role's swatches and keeps each fold a fold") {
     ActorDress d;
     d.coat = 2;  // woad
