@@ -16,6 +16,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -95,6 +96,9 @@ enum class Style { Careful, Masher };
 struct Hand {
     int missPercent = 12;
     int itchPer1000 = 20;
+    int react = 15;
+    int jitterLo = -4;
+    int jitterHi = 6;
 };
 Hand gHand;
 
@@ -155,7 +159,7 @@ struct DuelEnd {
         const render::Session::InteractTarget aim = d.interactTarget();
         const bool ember = aim.verb == "OPEN THE EMBER" && aim.note == "NOW -- HE'S OPEN";
         if (truth != lastTrue || ember != lastEmber) {
-            pending.push_back(Seen{n + 15 + dice.range(-4, 6), truth, ember});
+            pending.push_back(Seen{n + gHand.react + dice.range(gHand.jitterLo, gHand.jitterHi), truth, ember});
             lastTrue = truth;
             lastEmber = ember;
         }
@@ -369,32 +373,36 @@ TEST_CASE("FEEL P4: a careful hand at 250 ms wins at Fair more often than not") 
     CHECK(forgiving.won * 4 >= forgiving.of * 3);
 }
 
-TEST_CASE("FEEL R2: Hard at 250 ms -- a quick clean hand wins it some, not all, and a slipping one rarely") {
-    // AUDIT ROUND 5 (A20): the README's Hard row (4 in 10) came off ten real
-    // window tries with no SHA beside it, and the bot's Hard row was skipped.
-    // This gates it, seeded, so it's the same forty duels on every run and
-    // toolchain, at a real Hard (+50):
-    //   - the screen driver's own hand -- 250 ms late with -40..+60 ms of
-    //     jitter, never misses a guard, never swings early (Hand{0, 0})
-    //   - the bot's default slipping hand (a missed guard one wind-up in
-    //     eight, now and then a swing at a set guard)
-    // Measured at the lane's HEAD: the clean hand wins 28 / 40 here, NOT the
-    // 4 / 10 the real window gave -- the bot sees the sim's tell the step it
-    // turns, the window driver sees a frame of it a frame or two later. The
-    // band is the bot's own number with room either side; a Hard the clean
-    // hand always wins (A4's 26 steps did) or never wins is a regression.
+TEST_CASE("FEEL R2: Hard at 250 ms -- a hand at a real window wins it some, not all, and a slipping one rarely") {
+    // AUDIT ROUND 5 (A20): the README's Hard row came off ten real window
+    // tries with no SHA beside it. This gates it, seeded, so it's the same
+    // duels on every run and toolchain, at a real Hard (+50).
+    // PLAY2: R2 gated it on the bot's own 250 ms hand, which sees the sim's
+    // tell the step it turns -- and tuned the tell (19) until that hand won
+    // about half. A person at the window sees a frame of it a frame or two
+    // later and lands the key a frame after that: the critic's screen hand
+    // lost every Hard duel at 19. So the hand that counts is the WINDOW's:
+    // 250 ms plus about 80 ms of frames (20 steps late, -3..+4 of jitter),
+    // never misses a guard, never swings early. At the 22-step floor it
+    // wins about half; the bot's quick hand wins nearly all, and the
+    // slipping hand (a missed guard one wind-up in eight, the odd swing at
+    // a set guard) still mostly loses.
+    gHand = Hand{0, 0, 20, -3, 4};
+    const Rate window = rateOf(50, Style::Careful, 40);
+    const Rate windowFair = rateOf(0, Style::Careful, 12);
     gHand = Hand{0, 0};
-    const Rate clean = rateOf(50, Style::Careful, 40);
-    const Rate cleanFair = rateOf(0, Style::Careful, 12);
+    const Rate quick = rateOf(50, Style::Careful, 40);
     gHand = Hand{};
     const Rate slipping = rateOf(50, Style::Careful, 40);
-    MESSAGE("hard, the clean hand: " << clean.won << "/" << clean.of << "; the slipping hand: "
-                                     << slipping.won << "/" << slipping.of);
-    CHECK(clean.won * 100 >= clean.of * 50);
-    CHECK(clean.won * 100 <= clean.of * 85);
-    CHECK(slipping.won * 100 <= slipping.of * 25);
+    MESSAGE("hard, the window hand: " << window.won << "/" << window.of << "; the quick hand: "
+                                      << quick.won << "/" << quick.of << "; the slipping hand: "
+                                      << slipping.won << "/" << slipping.of);
+    CHECK(window.won * 100 >= window.of * 35);
+    CHECK(window.won * 100 <= window.of * 65);
+    CHECK(quick.won >= window.won);
+    CHECK(slipping.won * 100 <= slipping.of * 40);
     // And Hard is harder than Fair for the same hand.
-    CHECK(cleanFair.won * clean.of > clean.won * cleanFair.of);
+    CHECK(windowFair.won * window.of > window.won * windowFair.of);
 }
 
 TEST_CASE("FEEL R2: the counters say open or shut, and the opening points at one") {
@@ -459,6 +467,52 @@ TEST_CASE("FEEL R2: the three serfs on the Tarwalk have mouths of their own") {
         }
         CHECK(barks.rows(std::string("farewell.who.") + who) != nullptr);
     }
+    // PLAY2: and EVERY named mouth, every table it owns (pass, farewell,
+    // whatever comes next): a row in a .who. table is that one person's and
+    // sits in no other table at all -- not another named speaker's, and not
+    // a family table some other body draws from. Jessa, a serf, said Jorun's
+    // own goodbye off farewell.serf.
+    std::size_t named = 0;
+    for (const sim::BarkTables::Table& mine : barks.tables()) {
+        if (mine.key.find(".who.") == std::string::npos) {
+            continue;
+        }
+        ++named;
+        for (const std::string& row : mine.rows) {
+            for (const sim::BarkTables::Table& other : barks.tables()) {
+                if (&other == &mine) {
+                    continue;
+                }
+                for (const std::string& theirs : other.rows) {
+                    INFO(mine.key, " shares a row with ", other.key, ": ", row);
+                    CHECK(theirs != row);
+                }
+            }
+        }
+    }
+    CHECK(named >= 6U);
+    // PLAY2: and no two bodies in the district answer to the same name --
+    // two ASHes and two CADGEs walked the Tarwalk at once.
+    std::vector<std::string> names;
+    for (const sim::WardActor& actor : session.people().actors()) {
+        if (!sim::isPerson(actor.type)) {
+            continue;
+        }
+        std::string upper = session.people().identity(actor.id).name;
+        for (char& c : upper) {
+            c = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+        }
+        names.push_back(upper);
+    }
+    REQUIRE(names.size() > 100U);
+    std::sort(names.begin(), names.end());
+    const auto twin = std::adjacent_find(names.begin(), names.end());
+    INFO("two bodies called ", twin == names.end() ? std::string("nobody") : *twin);
+    CHECK(twin == names.end());
+    // The Tarwalk's three keep their own names (their tables hang off them).
+    CHECK(std::find(names.begin(), names.end(), "PETRA BARNACRE") != names.end());
+    CHECK(std::find(names.begin(), names.end(), "JORUN YARDARM") != names.end());
+    CHECK(std::find(names.begin(), names.end(), "JOSS ASHENPIER") != names.end());
     // The Kingsday row is Petra's now, not every serf's.
     const std::vector<std::string>* serf = barks.rows("pass.serf");
     REQUIRE(serf != nullptr);
@@ -713,3 +767,4 @@ TEST_CASE("FEEL P4: the lesson, taught, stays taught across a save and a load") 
     REQUIRE_MESSAGE(back != nullptr, problem);
     CHECK(back->duelTeachStage() == 3);
 }
+
