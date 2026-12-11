@@ -388,6 +388,7 @@ add_library(granadad-render STATIC
     src/render/session_cases.cpp
     src/render/session_combat.cpp
     src/render/session_duel.cpp
+    src/render/session_trade.cpp
     src/render/session_outfall_stage.cpp
     src/render/session_r3_play.cpp
     src/render/session_court.cpp

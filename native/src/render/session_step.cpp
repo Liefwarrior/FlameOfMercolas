@@ -239,6 +239,7 @@ void Session::step(const sim::MoveInput& input) {
         stepDungeonFoes();
     }
     stepDuelFeel(moved);  // PHASE 15+ FEEL (P4, c23): the lesson, the edges, the head
+    stepTradeHint();      // PHASE 15+ FEEL R2: the nearest open counter, once
     if (inOutfallDungeon()) {
         // PHASE 15 F1. THE CASE CLOSES IN THE PARLOUR (DUNGEON-DRAFT room 8):
         // the moment the Thin Fellow is settled -- marked and gone through the

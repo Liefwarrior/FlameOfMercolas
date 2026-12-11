@@ -3472,6 +3472,26 @@ private:
                         bool landed);
     /// The frame's ring, plate and edge.
     void composeDuelCue(HudState& hud) const;
+    /// FEEL R2 (first hour): the counters' hours, read off the ward and
+    /// never written. A place's counter: its keeper's roster id and the
+    /// place index the keeper's post stands in. Built once, lazily.
+    struct TradeSite {
+        int place = -1;
+        std::int32_t keeperId = -1;
+        std::string name;
+    };
+    mutable std::vector<TradeSite> tradeSites_;
+    mutable bool tradeSitesBuilt_ = false;
+    bool tradeHintSaid_ = false;
+    const std::vector<TradeSite>& tradeSites() const;
+    /// A named body's own goodbye (farewell.who.<name>) in place of the
+    /// family's, on the voice row only -- the director's farewell is the
+    /// sim's and stays as it is. `line` back when nobody wrote them one.
+    [[nodiscard]] std::string ownFarewell(const std::string& name, std::string line,
+                                          std::int32_t actorId) const;
+    /// Once, the first quiet moment in the street: the nearest counter open
+    /// now and the way to it.
+    void stepTradeHint();
     /// P9: under the ward, the way on down there (the ribbon's own room) --
     /// false on the street or with nothing to say.
     [[nodiscard]] bool dungeonNextRoom(sim::LeadSite& site, std::string& name) const;
@@ -3483,6 +3503,12 @@ private:
 public:
     /// The lesson's stage (0 not yet, 1 guard asked, 2 answer asked, 3
     /// taught) -- for the cases.
+    /// The open/shut word for the counter at this place ("OPEN TILL SIX
+    /// BELL", "SHUT TILL SEVEN BELL", "KEEPER'S OFF THE COUNTER"), or empty
+    /// when no counter stands there.
+    [[nodiscard]] std::string tradeWordAt(int place) const;
+    /// The same word for a ward body who keeps a counter, or empty.
+    [[nodiscard]] std::string tradeWordFor(std::int32_t wardActorId) const;
     [[nodiscard]] int duelTeachStage() const noexcept { return duelFeel_.teachStage; }
     /// True while the lesson holds the fight still.
     [[nodiscard]] bool duelTeachHolding() const noexcept { return duelFeel_.teachHold > 0; }

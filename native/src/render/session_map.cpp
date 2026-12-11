@@ -488,6 +488,7 @@ DistrictMapState Session::districtMapState() const {
     plan.zoom = districtMapZoom_;
     plan.tab = districtMapTab_;
     plan.detailFirst = districtMapDetailFirst_;
+    plan.trade = tradeWordAt(districtMapSelected_);  // PHASE 15+ FEEL R2
     // THE READOUT: the clock and the band, right-aligned and permanent. The
     // two facts a map reader wants on screen the whole time -- and the clock
     // prints its LIVE MINUTE (UI-EA-SPEC sec. 4 #10): the HUD says 08:01 and a

@@ -500,6 +500,9 @@ struct DistrictMapState {
 
     /// Who is standing inside the selection, gathered by the caller.
     std::vector<MapPersonRow> people;
+    /// PHASE 15+ FEEL R2: the selected place's counter, open or shut now
+    /// ("OPEN TILL SIX BELL"), or empty when no counter stands there.
+    std::string trade;
     /// Right-aligned in the tab row. The clock and the band -- the two facts a
     /// map reader wants permanently on screen.
     std::string readout;

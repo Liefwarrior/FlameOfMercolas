@@ -1086,6 +1086,10 @@ Session::InteractTarget Session::resolveInteract() const {
             const sim::WardIdentity& who = people_->identity(outside->id);
             out.subject = who.name.empty() ? std::string("SOMEBODY") : who.name;
             out.note = std::string(sim::wardTypeName(outside->type));
+            // PHASE 15+ FEEL R2: a keeper says whether his counter's open.
+            if (std::string trade = tradeWordFor(outside->id); !trade.empty()) {
+                out.note = std::move(trade);
+            }
             // R3-PLAY (D4): THE STREET IS HITTABLE. STREET SENSES landed the
             // street pick (attackUp -> WardPopulation::sightlineTarget ->
             // playerAttackUpStreet), so the old "NO BLOW REACHES THEM" note
@@ -1261,6 +1265,7 @@ Session::InteractTarget Session::resolveInteract() const {
             }
             out.subject = named.name;
             out.kind = AimKind::Place;
+            out.note = tradeWordAt(place);  // PHASE 15+ FEEL R2: the counter's hours
             break;
         }
     }

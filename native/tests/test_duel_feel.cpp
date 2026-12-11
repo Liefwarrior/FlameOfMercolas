@@ -24,6 +24,10 @@
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/session.hpp"
+#include "granadad/render/street_voice.hpp"
+#include "granadad/sim/barks.hpp"
+#include "granadad/sim/shops.hpp"
+#include "granadad/sim/ward_actors.hpp"
 #include "granadad/sim/angle.hpp"
 #include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/stealth.hpp"
@@ -358,4 +362,63 @@ TEST_CASE("FEEL P4: a careful hand at 250 ms wins at Fair more often than not") 
     const Rate forgiving = rateOf(-50, Style::Careful, 12);
     MESSAGE("forgiving, careful: " << forgiving.won << "/" << forgiving.of);
     CHECK(forgiving.won * 4 >= forgiving.of * 3);
+}
+
+TEST_CASE("FEEL R2: the counters say open or shut, and the opening points at one") {
+    render::SessionConfig cfg;
+    cfg.contentDir = content::contentDir();
+    cfg.timeOfDay = 8 * 3600;
+    render::Session session(cfg);
+    // Eight in the morning: every keeper is at his post, and his counter's
+    // place says so. Harl's Yard is the nearest to the Tarwalk.
+    int open = 0;
+    for (const sim::ShopCounter& c : session.tavern().shops().counters()) {
+        for (const sim::WardActor& a : session.people().actors()) {
+            if (session.people().identity(a.id).notableId == c.keeper) {
+                INFO(c.id);
+                CHECK(session.tradeWordFor(a.id) == "OPEN TILL SIX BELL");
+                open += session.wardAtCounterNow(a) ? 1 : 0;
+            }
+        }
+    }
+    CHECK(open == 7);
+    // Three in the morning: shut, and it says till when.
+    render::SessionConfig night = cfg;
+    night.timeOfDay = 3 * 3600;
+    render::Session late(night);
+    for (const sim::WardActor& a : late.people().actors()) {
+        if (late.people().identity(a.id).notableId == "harl") {
+            CHECK(late.tradeWordFor(a.id) == "SHUT TILL SEVEN BELL");
+        }
+    }
+    // Nobody who keeps no counter gets a word.
+    CHECK(session.tradeWordAt(-1).empty());
+}
+
+TEST_CASE("FEEL R2: the three serfs on the Tarwalk have mouths of their own") {
+    CHECK(render::personalVoiceKey("pass", "Petra Barnacre") == "pass.who.petra_barnacre");
+    CHECK(render::personalVoiceKey("pass", "").empty());
+    render::SessionConfig cfg;
+    cfg.contentDir = content::contentDir();
+    render::Session session(cfg);
+    const sim::BarkTables& barks = session.tavern().dialogue().barks();
+    std::vector<std::string> seen;
+    for (const char* who : {"petra_barnacre", "jorun_yardarm", "joss_ashenpier"}) {
+        const std::vector<std::string>* own = barks.rows(std::string("pass.who.") + who);
+        REQUIRE(own != nullptr);
+        CHECK(own->size() >= 4U);
+        for (const std::string& row : *own) {
+            for (const std::string& had : seen) {
+                CHECK(had != row);  // nobody's line is another's
+            }
+            seen.push_back(row);
+        }
+        CHECK(barks.rows(std::string("farewell.who.") + who) != nullptr);
+    }
+    // The Kingsday row is Petra's now, not every serf's.
+    const std::vector<std::string>* serf = barks.rows("pass.serf");
+    REQUIRE(serf != nullptr);
+    for (const std::string& row : *serf) {
+        CHECK(row.find("Quarter-day's Kingsday") == std::string::npos);
+    }
 }

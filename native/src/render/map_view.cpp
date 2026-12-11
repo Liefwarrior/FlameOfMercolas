@@ -1577,6 +1577,12 @@ void drawDistrictMapLayer(Framebuffer& target, const DistrictMapState& state, Ma
                                                    : std::to_string(state.people.size()),
                               state.people.empty() ? InkRole::Dim : InkRole::Number},
                 };
+                if (!state.trade.empty()) {
+                    // PHASE 15+ FEEL R2: a counter says whether it's open now.
+                    facts.push_back(PanelFact{"TRADE", state.trade,
+                                              state.trade.rfind("OPEN", 0) == 0 ? InkRole::Prose
+                                                                                : InkRole::Dim});
+                }
                 drawFacts(target, bodyPane, metric, facts, -1, alpha);
                 const int used = static_cast<int>(facts.size());
                 const PanelRect proseRect{bodyPane.x, bodyPane.y + metric.heightOf(used + 1),
