@@ -91,9 +91,28 @@ void Framebuffer::fillRect(int x, int y, int w, int h, const Rgb& colour, float 
     const int y0 = std::max(0, y);
     const int x1 = std::min(width_, x + w);
     const int y1 = std::min(height_, y + h);
+    if (x0 >= x1 || y0 >= y1 || alpha <= 0.0F) {
+        return;
+    }
+    // 60 FPS (phase 15+): a blend is a pure function of the pixel under it,
+    // so a run of equal pixels -- which is nearly every pixel a rect covers --
+    // reuses the last answer instead of redoing the float lerp. Byte-identical
+    // to calling blend() on each pixel; only faster.
+    bool have = false;
+    std::uint32_t lastUnder = 0;
+    std::uint32_t lastOut = 0;
     for (int py = y0; py < y1; ++py) {
+        std::uint32_t* row = pixels_.data() + index(x0, py);
         for (int px = x0; px < x1; ++px) {
+            std::uint32_t& pixel = row[px - x0];
+            if (have && pixel == lastUnder) {
+                pixel = lastOut;
+                continue;
+            }
+            lastUnder = pixel;
             blend(px, py, colour, alpha);
+            lastOut = pixel;
+            have = true;
         }
     }
 }

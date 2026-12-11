@@ -226,7 +226,10 @@ public:
     SceneStats drawScene(const SceneDescription& scene);
     /// Draws `overlay` over the frame. Its pixels are render::Framebuffer's
     /// 0xAABBGGRR (R,G,B,A in memory), straight alpha.
-    void drawOverlay(const render::Framebuffer& overlay);
+    /// `pixelsChanged` false (PHASE 15+ LANE C, 60 FPS): the caller vouches
+    /// the pixels are the ones last drawn at this size, so the texture upload
+    /// is skipped and the held texture is drawn again.
+    void drawOverlay(const render::Framebuffer& overlay, bool pixelsChanged = true);
     /// Flushes and presents. When `capture` is given it receives the finished
     /// frame at window size, top row first, BEFORE the swap -- the only
     /// moment a double-buffered GPU frame is defined.
