@@ -4,18 +4,18 @@
   "world": "outfall_dungeon",
   "source": "maps/src/outfall_dungeon.tmx",
   "lamps": [
-    {"name": "lamp_room_06", "x": 98, "y": 56, "z": 8, "luminance": 24, "warmth": "lantern"},
-    {"name": "lamp_room_07a", "x": 82, "y": 59, "z": 8, "luminance": 22, "warmth": "lantern"},
-    {"name": "lamp_room_07b", "x": 75, "y": 59, "z": 8, "luminance": 20, "warmth": "lantern"},
-    {"name": "lamp_room_08", "x": 62, "y": 59, "z": 8, "luminance": 26, "warmth": "lantern"},
-    {"name": "lamp_room_09a", "x": 46, "y": 58, "z": 8, "luminance": 20, "warmth": "lantern"},
-    {"name": "lamp_room_09b", "x": 46, "y": 46, "z": 8, "luminance": 24, "warmth": "lantern"},
-    {"name": "lamp_room_01", "x": 47, "y": 43, "z": 9, "luminance": 22, "warmth": "lantern"},
-    {"name": "lamp_room_02", "x": 49, "y": 57, "z": 9, "luminance": 20, "warmth": "lantern"},
-    {"name": "lamp_room_03a", "x": 66, "y": 58, "z": 9, "luminance": 22, "warmth": "lantern"},
-    {"name": "lamp_room_03b", "x": 75, "y": 58, "z": 9, "luminance": 20, "warmth": "lantern"},
-    {"name": "lamp_room_04", "x": 69, "y": 46, "z": 9, "luminance": 20, "warmth": "lantern"},
-    {"name": "lamp_room_05a", "x": 92, "y": 59, "z": 9, "luminance": 22, "warmth": "lantern"},
-    {"name": "lamp_room_05b", "x": 102, "y": 60, "z": 9, "luminance": 22, "warmth": "lantern"}
+    {"name": "lamp_room_06", "x": 96, "y": 54, "z": 8, "luminance": 24, "warmth": "lantern"},
+    {"name": "lamp_room_07a", "x": 73, "y": 56, "z": 8, "luminance": 22, "warmth": "lantern"},
+    {"name": "lamp_room_07b", "x": 90, "y": 62, "z": 8, "luminance": 20, "warmth": "lantern"},
+    {"name": "lamp_room_08", "x": 63, "y": 55, "z": 8, "luminance": 26, "warmth": "lantern"},
+    {"name": "lamp_room_09a", "x": 41, "y": 59, "z": 8, "luminance": 20, "warmth": "lantern"},
+    {"name": "lamp_room_09b", "x": 49, "y": 49, "z": 8, "luminance": 24, "warmth": "lantern"},
+    {"name": "lamp_room_01", "x": 43, "y": 45, "z": 9, "luminance": 22, "warmth": "lantern"},
+    {"name": "lamp_room_02", "x": 53, "y": 63, "z": 9, "luminance": 20, "warmth": "lantern"},
+    {"name": "lamp_room_03a", "x": 66, "y": 53, "z": 9, "luminance": 22, "warmth": "lantern"},
+    {"name": "lamp_room_03b", "x": 72, "y": 63, "z": 9, "luminance": 20, "warmth": "lantern"},
+    {"name": "lamp_room_04", "x": 63, "y": 46, "z": 9, "luminance": 20, "warmth": "lantern"},
+    {"name": "lamp_room_05a", "x": 91, "y": 53, "z": 9, "luminance": 22, "warmth": "lantern"},
+    {"name": "lamp_room_05b", "x": 105, "y": 56, "z": 9, "luminance": 22, "warmth": "lantern"}
   ]
 }
