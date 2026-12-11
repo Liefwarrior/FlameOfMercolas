@@ -1283,6 +1283,10 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                     return ActorClip::PunchRight;
                 case sim::FoeTell::Reeling:
                     return ActorClip::Hit;
+                case sim::FoeTell::Open:
+                    // P15+ FEEL: his blade turned on your guard -- caught
+                    // off balance, recovering, chest open for the answer.
+                    return ActorClip::Recover;
             }
             return calm;
         };

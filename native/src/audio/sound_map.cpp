@@ -86,7 +86,8 @@ constexpr std::string_view kSoundIdNames[] = {
     "LockForced",
     "CastFizzle",
     "EmberOpen",
-    "BoltMorale"
+    "BoltMorale",
+    "RatSqueak"
 };
 
 static_assert(sizeof(kSoundIdNames) / sizeof(kSoundIdNames[0]) == kSoundIdCount,

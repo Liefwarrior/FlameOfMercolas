@@ -631,6 +631,7 @@ std::span<const std::string_view> soundPaths(SoundId id) noexcept {
         case SoundId::CastFizzle: return asSpan(kClothRustle);
         case SoundId::EmberOpen: return asSpan(kMetalLatch);
         case SoundId::BoltMorale: return asSpan(kWhoosh);
+        case SoundId::RatSqueak: return asSpan(kCreak);  // P15+ FEEL: pitched up by the map
         case SoundId::PlayerHurt:
         case SoundId::PlayerDown:
         case SoundId::AmbienceCoastal:
@@ -780,6 +781,7 @@ Bus busFor(SoundId id) noexcept {
         case SoundId::CastFizzle:
         case SoundId::EmberOpen:
         case SoundId::BoltMorale:
+        case SoundId::RatSqueak:
             return Bus::Combat;
     }
     return Bus::Master;

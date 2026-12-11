@@ -20,7 +20,10 @@ using namespace savebytes;
 
 namespace {
 
-constexpr std::uint8_t kDungeonVersion = 4;  // G3: + the stagger and rally clocks
+constexpr std::uint8_t kDungeonVersion = 5;  // P15+ FEEL: + the answer's open window
+// Version 4 (the stagger and rally clocks, no open window) still loads: nobody
+// open.
+constexpr std::uint8_t kDungeonVersionNoOpen = 4;  // G3: + the stagger and rally clocks
 // Version 3 (the roster and the ember, no clocks) still loads: nobody reeling,
 // nobody coming.
 constexpr std::uint8_t kDungeonVersionNoClocks = 3;  // F2: the fight roster, then Gabri's ember
@@ -587,14 +590,25 @@ std::int32_t OutfallDungeon::foeInSwing(std::int32_t xQ8, std::int32_t yQ8, std:
         if ((dx < 0 ? -dx : dx) > reach || (dy < 0 ? -dy : dy) > reach) {
             continue;
         }
-        const std::int64_t along = (fx * dx + fy * dy) >> 16;
-        if (along <= 0) {
-            continue;
-        }
+        std::int64_t along = (fx * dx + fy * dy) >> 16;
         std::int64_t perp = (-fy * dx + fx * dy) >> 16;
         perp = perp < 0 ? -perp : perp;
-        if (perp * kSwingConeDen > along * kSwingConeNum) {
-            continue;
+        // P15+ FEEL (c23): AT YOUR FEET. A rat under the frame, a hand's
+        // breadth off, is in reach whatever the cone says -- the swing goes
+        // down to it -- so long as it isn't behind you. It ranks after
+        // anything the cone holds.
+        const std::int64_t near = std::max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy);
+        if (near <= kAtFeetQ8 && along > -kAtFeetBehindQ8 &&
+            (along <= 0 || perp * kSwingConeDen > along * kSwingConeNum)) {
+            along = 1;
+            perp = kAtFeetQ8 + near;
+        } else {
+            if (along <= 0) {
+                continue;
+            }
+            if (perp * kSwingConeDen > along * kSwingConeNum) {
+                continue;
+            }
         }
         // perp / along < bestPerp / bestAlong, cross-multiplied.
         if (best < 0 || perp * bestAlong < bestPerp * along ||
@@ -624,6 +638,7 @@ Fighter OutfallDungeon::foeSheet(std::size_t foe) const noexcept {
 DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAfter,
                                               DungeonHit hit, bool hard) {
     DungeonActionResult out;
+    lastBlowAnswered_ = false;
     if (foe >= foes_.size() || foes_[foe].down) {
         return out;
     }
@@ -632,6 +647,17 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
     const bool wasAwake = f.awake || f.rallyIn > 0;
     const bool boss = f.kind == DungeonFoeKind::ThinFellow || f.kind == DungeonFoeKind::Merle;
     hpAfter = std::clamp(hpAfter, 0, f.hpMax);
+    // P15+ FEEL: THE ANSWER. His blow turned on your guard and he's open: a
+    // hand that lands now lands double, and it rocks him. A whiff in the open
+    // is still a whiff (the window stays, if there's time for another).
+    const bool answered = f.openIn > 0 && hit == DungeonHit::Hand && hpAfter < f.hp;
+    if (answered) {
+        const std::int64_t dealt =
+            (static_cast<std::int64_t>(f.hp - hpAfter) * answerScaleQ8_ + 128) >> 8;
+        hpAfter = static_cast<std::int32_t>(std::max<std::int64_t>(0, f.hp - dealt));
+        f.openIn = 0;
+        lastBlowAnswered_ = true;
+    }
     // G3: A BLOW HE NEVER SAW COMING. Steel or fists on a knife or a rat
     // still on his post, back turned -- the creep-up the posts are laid out
     // for -- lands twice over. Not on the two the case is about: both of
@@ -649,13 +675,17 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
         f.stepIn = std::max(f.stepIn, outfall::kFoeNoticeSteps);
     }
     // G3: a HARD blow that lands rocks him back: no swing, no step.
-    bool staggers = hard && hit == DungeonHit::Hand && hpAfter < f.hp;
+    // P15+ FEEL: and so does an answer, hard or not.
+    bool staggers = (hard || answered) && hit == DungeonHit::Hand && hpAfter < f.hp;
     // R3-PLAY (D5): not the Thin Fellow while he's still got his blood -- he
     // takes it on the blade (it still cuts) and his guard holds, so the
     // ember's window isn't one hard swing away at the top of the fight.
+    // P15+ FEEL: ANY blow on him while he's SET -- not open, not reeling --
+    // above half his blood: mashing at a guard that's up is the blade's
+    // business, not yours. Catch his swing first, then answer.
     bool guardHeld = false;
-    if (staggers && f.kind == DungeonFoeKind::ThinFellow &&
-        !thinFellowGuardBreaks(f.hp, f.hpMax)) {
+    if (f.kind == DungeonFoeKind::ThinFellow && !answered && f.staggerIn == 0 &&
+        hit == DungeonHit::Hand && hpAfter < f.hp && !thinFellowGuardBreaks(f.hp, f.hpMax)) {
         staggers = false;
         guardHeld = true;
         // On the blade, so it only half lands: a duel of several exchanges,
@@ -663,8 +693,16 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
         hpAfter = f.hp - (f.hp - hpAfter + 1) / 2;
     }
     if (staggers) {
-        f.staggerIn = f.kind == DungeonFoeKind::ThinFellow ? outfall::kGuardBrokenSteps
-                                                            : outfall::kStaggerSteps;
+        if (f.kind == DungeonFoeKind::ThinFellow) {
+            // A hard blow at half his blood or under breaks his guard (the
+            // ember's window); an answer does too once it takes him there.
+            // Above half an answer only rocks him.
+            const bool breaks = answered ? thinFellowGuardBreaks(hpAfter, f.hpMax)
+                                         : thinFellowGuardBreaks(f.hp, f.hpMax);
+            f.staggerIn = breaks ? outfall::kGuardBrokenSteps : outfall::kAnswerReelSteps;
+        } else {
+            f.staggerIn = hard ? outfall::kStaggerSteps : outfall::kAnswerReelSteps;
+        }
         f.swingIn = std::max(f.swingIn, foeWindUpSteps(difficulty_));
     }
     // A link is the Source, and the Source never kills (MAGIC-CANON, the
@@ -717,9 +755,12 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
             } else if (!wornBefore && thinFellowWorn(f.hp, f.hpMax)) {
                 // G3: the cue. He's worn down: the ember will take him now.
                 out.line = "HE STAGGERS, BLEEDING BLACK. NOW THE EMBER.";
-            } else if (staggers && emberHeld_) {
+            } else if (staggers && emberHeld_ && f.staggerIn == outfall::kGuardBrokenSteps) {
                 // G3: or a hard blow broke his guard, and for a breath he's open.
                 out.line = "HIS GUARD BREAKS. THE EMBER -- NOW.";
+            } else if (answered) {
+                // P15+ FEEL: the answer, in under the blade he'd just thrown.
+                out.line = "IN UNDER HIS BLADE. HE REELS.";
             } else if (guardHeld) {
                 // R3-PLAY (D5): the readable half of the rule -- the held blow
                 // was right, he just isn't bled enough for it yet.
@@ -790,6 +831,10 @@ FoeTell foeTellOf(const DungeonFoe& foe, std::int32_t dial) noexcept {
     if (foe.staggerIn > 0) {
         return FoeTell::Reeling;
     }
+    // P15+ FEEL: his blow turned on your guard -- open, for the answer.
+    if (foe.openIn > 0) {
+        return FoeTell::Open;
+    }
     // In reach his clock counts down to the blow; out of it stepFoes holds it
     // at kFoeWindUpSteps or more, so this only ever lights up a foe who's
     // about to swing at you.
@@ -801,8 +846,23 @@ FoeTell foeTellOf(const DungeonFoe& foe, std::int32_t dial) noexcept {
 
 bool OutfallDungeon::emberWouldCatch() const noexcept {
     const DungeonFoe& f = foes_[outfall::kThinFellowFoe];
+    // P15+ FEEL: a reel is the ember's window only once he's bled to half --
+    // an answer above half rocks him and nothing more.
     return emberHeld_ && !f.down && thinFellow_ == DungeonBossState::Fighting &&
-           (thinFellowWorn(f.hp, f.hpMax) || f.staggerIn > 0);
+           (thinFellowWorn(f.hp, f.hpMax) ||
+            (f.staggerIn > 0 && thinFellowGuardBreaks(f.hp, f.hpMax)));
+}
+
+bool OutfallDungeon::openFoe(std::size_t foe, std::int32_t steps) noexcept {
+    if (foe >= foes_.size() || steps <= 0) {
+        return false;
+    }
+    DungeonFoe& f = foes_[foe];
+    if (f.down || !f.awake || f.kind == DungeonFoeKind::Rat || f.staggerIn > 0) {
+        return false;
+    }
+    f.openIn = std::min(steps, 2 * outfall::kAnswerOpenSteps);
+    return true;
 }
 
 DungeonActionResult OutfallDungeon::openEmberOn(std::size_t foe) {
@@ -916,6 +976,16 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
             --f.staggerIn;
             continue;
         }
+        // P15+ FEEL: OPEN. His blow turned on your guard; he's off balance for
+        // the answer's window -- no step, and his next swing can't start
+        // winding till it's shut (his clock runs on, short of the tell).
+        if (f.openIn > 0) {
+            --f.openIn;
+            if (f.swingIn > foeTellSteps(difficulty_) + 1) {
+                --f.swingIn;
+            }
+            continue;
+        }
         // Off his band, or beyond the leash's reach: he loses the MC and
         // walks back to his post.
         const bool chasing =
@@ -928,6 +998,7 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
             f.awake = false;
             f.swingIn = 0;
             f.stepIn = 0;
+            f.openIn = 0;
             f.facing = posted[i].facing;
             // G3: a boss you ran from gets his breath back and waits for you
             // to come and talk again -- a duel isn't won by wounding him,
@@ -1032,6 +1103,7 @@ void OutfallDungeon::foesStandDown() noexcept {
         f.stepIn = 0;
         f.staggerIn = 0;
         f.rallyIn = 0;
+        f.openIn = 0;
     }
     // G3: the duels start again from the top -- full blood, and they talk
     // first. A death at either of them buys nothing.
@@ -1116,6 +1188,17 @@ void OutfallDungeon::hashInto(HashSink& sink) const {
         sink.put_int(static_cast<std::uint32_t>(f.staggerIn));
         sink.put_int(static_cast<std::uint32_t>(f.rallyIn));
     }
+    // P15+ FEEL: who's open, only while somebody is -- a duel nobody has
+    // opened hashes exactly as it did before the answer existed.
+    bool anyOpen = false;
+    for (const DungeonFoe& f : foes_) {
+        anyOpen = anyOpen || f.openIn != 0;
+    }
+    if (anyOpen) {
+        for (const DungeonFoe& f : foes_) {
+            sink.put_int(static_cast<std::uint32_t>(f.openIn));
+        }
+    }
 }
 
 void OutfallDungeon::encodeSave(std::vector<std::uint8_t>& out) const {
@@ -1151,6 +1234,10 @@ void OutfallDungeon::encodeSave(std::vector<std::uint8_t>& out) const {
         putI32(out, f.staggerIn);
         putI32(out, f.rallyIn);
     }
+    // P15+ FEEL: the answer's open window, roster order (version 5).
+    for (const DungeonFoe& f : foes_) {
+        putI32(out, f.openIn);
+    }
 }
 
 bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
@@ -1158,8 +1245,13 @@ bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
     // before the ember (no ember fields either).
     bool withEmber = true;
     bool withClocks = true;
+    bool withOpen = true;
     Reader r(in);
     if (!r.head('O', 'D', kDungeonVersion)) {
+        withOpen = false;
+        r = Reader(in);
+    }
+    if (!withOpen && !r.head('O', 'D', kDungeonVersionNoOpen)) {
         withClocks = false;
         r = Reader(in);
         if (!r.head('O', 'D', kDungeonVersionNoClocks)) {
@@ -1226,6 +1318,14 @@ bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
             if (!r.ok() || f.staggerIn < 0 || f.staggerIn > outfall::kGuardBrokenSteps ||
                 f.rallyIn < 0 ||
                 f.rallyIn > outfall::kRallyDelaySteps * static_cast<std::int32_t>(foes.size())) {
+                return false;
+            }
+        }
+    }
+    if (withOpen) {
+        for (DungeonFoe& f : foes) {
+            f.openIn = r.i32();
+            if (!r.ok() || f.openIn < 0 || f.openIn > 2 * outfall::kAnswerOpenSteps) {
                 return false;
             }
         }

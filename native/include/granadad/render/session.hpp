@@ -147,6 +147,12 @@ struct SessionConfig {
     /// and drives the same code, which is the pattern SmokeRunConfig already
     /// uses for --talk and --burgle.
     bool openingPage = false;
+    /// PHASE 15+ FEEL (P4): THE DUEL FOR A HUMAN -- the lesson that holds the
+    /// fight still the first time the Thin Fellow winds up, the turn toward
+    /// him when the duel starts, and the gentle hand on the head near a foe.
+    /// main.cpp sets it for a plain run; the bots and the cases fight without
+    /// it, as they always have.
+    bool duelFeel = false;
     /// COURIER CASE. RUN THE COURIER BEAT: a few seconds after the player's
     /// first world verb, Onna presses the mission sheet into their hand --
     /// the sheet lands in the Letters, the errand lands in the book, and the
@@ -3454,6 +3460,35 @@ private:
     /// Roster index of the last foe whose blow landed on the MC, for the
     /// epitaph if it was the last one. Presentation only: never hashed.
     std::int32_t dungeonLastHitBy_ = -1;
+    // --- PHASE 15+ FEEL (begin): the duel for a human, the first rats -------
+    // render/duel_feel.hpp; session_duel.cpp. Render-only, never hashed.
+    DuelFeel duelFeel_;
+    /// One step of the duel's feel, after the foes: the lesson's stages, the
+    /// rat's squeak and edge, the turn toward him and the gentle assist.
+    void stepDuelFeel(const sim::MoveInput& input);
+    /// A foe's swing met the raised guard (or missed it): open him for the
+    /// answer, clash. `landed` is what takeStreetBlow said.
+    void noteGuardCatch(std::size_t foe, bool guardWasUp, std::int32_t blockedBefore,
+                        bool landed);
+    /// The frame's ring, plate and edge.
+    void composeDuelCue(HudState& hud) const;
+
+public:
+    /// The lesson's stage (0 not yet, 1 guard asked, 2 answer asked, 3
+    /// taught) -- for the cases.
+    [[nodiscard]] int duelTeachStage() const noexcept { return duelFeel_.teachStage; }
+    /// True while the lesson holds the fight still.
+    [[nodiscard]] bool duelTeachHolding() const noexcept { return duelFeel_.teachHold > 0; }
+    /// The duel's own HUD fields on an otherwise default HudState, exactly as
+    /// drawFrame composes them (pullHud()'s shape).
+    [[nodiscard]] HudState duelHud() const {
+        HudState hud;
+        composeDuelCue(hud);
+        return hud;
+    }
+
+private:
+    // --- PHASE 15+ FEEL (end) ---------------------------------------------------
     // --- R3-PLAY (begin): D1's hit-direction cue ------------------------------
     /// A blow landed on the MC from (xQ8, yQ8): which side of the eye it came
     /// from, handed to flashHit. Render-only, never hashed.

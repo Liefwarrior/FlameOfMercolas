@@ -1290,6 +1290,7 @@ void Session::drawFrame(Framebuffer& target) const {
         composePullHud(hud);  // THE PULL PACK: the one draw hook (render/pull.hpp).
     }
     composeHudFeel(hud);  // PHASE 15+ LANE H: the trail, the plate, the rings, the 360 tape
+    composeDuelCue(hud);  // PHASE 15+ FEEL: the duel's ring and lesson, the rat's edge
     // THE SIGN COMES OFF THE TOGGLE'S OWN TARGET, so the plate rises THROUGH
     // its settled row rather than sliding back down the way it came -- see
     // HudState::placePlateDrift. Rising (target true): still below, closing on

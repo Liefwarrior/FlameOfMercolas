@@ -2844,6 +2844,7 @@ static void drawHitFlash(Framebuffer& target, const HudState& state) {
 
 void drawHud(Framebuffer& target, const HudState& state) {
     drawHitFlash(target, state);
+    drawDuelCue(target, state.duel);  // PHASE 15+ FEEL: ring, lesson, rat's edge
     BottomBand band(target.width(), target.height());
     if (state.showHealth) {
         drawHealth(target, state, band);

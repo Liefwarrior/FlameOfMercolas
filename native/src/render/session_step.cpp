@@ -237,6 +237,9 @@ void Session::step(const sim::MoveInput& input) {
         (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
         // PHASE 15 F2: and whoever down there is awake closes, faces you, swings.
         stepDungeonFoes();
+    }
+    stepDuelFeel(moved);  // PHASE 15+ FEEL (P4, c23): the lesson, the edges, the head
+    if (inOutfallDungeon()) {
         // PHASE 15 F1. THE CASE CLOSES IN THE PARLOUR (DUNGEON-DRAFT room 8):
         // the moment the Thin Fellow is settled -- marked and gone through the
         // gap -- whatever settled him. Not at the Drowned Hold, not on the way out.

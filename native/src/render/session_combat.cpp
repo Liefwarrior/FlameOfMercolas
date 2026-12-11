@@ -377,8 +377,27 @@ void Session::attackUp() {
             dungeon_.landOnFoe(static_cast<std::size_t>(foe), sheet.hp, sim::DungeonHit::Hand,
                                swing.hard && swing.blow.landed);
         settleDungeonHit(hit);
+        // ---- PHASE 15+ FEEL (P4): THE ANSWER LANDS. In under the blade he'd
+        // just thrown: the heavy sound, the ring's flash, the head's dip --
+        // and the lesson, if this was it, closes. ----
+        const bool answered = dungeon_.lastBlowAnswered();
+        if (answered) {
+            duelFeel_.clashSteps = kDuelClashSteps;
+            hardSwingDipPulse_.trigger();
+            if (duelFeel_.teachStage == 2) {
+                duelFeel_.teachStage = 3;
+                duelFeel_.teachHold = 0;
+                duelFeel_.teachShow = kDuelTeachShowSteps;
+                duelFeel_.teachHead = "GUARD, THEN ANSWER";
+                duelFeel_.teachBody = "THAT'S THE WHOLE OF IT. BLEED HIM AND THE EMBER TAKES HIM.";
+            }
+        }
+        if (duelFeel_.teachStage == 2) {
+            duelFeel_.teachHold = 0;  // a swing thrown lets the fight go on
+        }
+        // ---- end PHASE 15+ FEEL ----
         if (audio_ != nullptr) {
-            if (swing.blow.downed || sheet.hp <= 0) {
+            if (answered || swing.blow.downed || sheet.hp <= 0) {
                 audio_->playOneShot(audio::SoundId::PunchHeavy);
             } else if (swing.blow.blocked) {
                 audio_->playOneShot(audio::SoundId::SwordClash);
@@ -713,13 +732,23 @@ void Session::stepDungeonFoes() {
     }
     // PHASE 15+ (A4): the tells on the room's own dial, whatever set it.
     dungeon_.setDifficulty(tavern_->difficulty());
+    // PHASE 15+ FEEL (P4): the lesson holds the fight still while it asks.
+    if (duelFeel_.teachHold > 0) {
+        return;
+    }
     // G3: crouched, the MC's steps make no sound (only sight wakes a post).
     const bool sneaking = stance() == sim::Stance::Crouched;
     for (const sim::DungeonFoeSwing& thrown :
          dungeon_.stepFoes(*tiles_, body_->x(), body_->y(), body_->band(), sneaking)) {
+        // PHASE 15+ FEEL (P4): was the guard up and whole when he threw?
+        const bool guardWasUp =
+            tavern_->playerBlocking() && tavern_->playerBlockStaggerSteps() <= 0;
+        const std::int32_t blockedBefore = tavern_->blowsBlocked();
         // The roll is spent either way; a player who stepped back since is
         // swung at and missed (stepFoes only throws in reach, this step).
-        if (tavern_->takeStreetBlow(dungeon_.foeSheet(thrown.foe), thrown.roll)) {
+        const bool landed = tavern_->takeStreetBlow(dungeon_.foeSheet(thrown.foe), thrown.roll);
+        noteGuardCatch(thrown.foe, guardWasUp, blockedBefore, landed);  // PHASE 15+ FEEL
+        if (landed) {
             dungeonLastHitBy_ = static_cast<std::int32_t>(thrown.foe);
             // R3-PLAY (D1): which side it came from, for the edge flash.
             const sim::DungeonFoe& from = dungeon_.foes()[thrown.foe];

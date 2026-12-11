@@ -1775,6 +1775,24 @@
           ]
         }
       ]
+    },
+    "RatSqueak": {
+      "note": "a rat gathering to bite: a hinge's creak pitched up to a squeak, the ear's tell for what the eye can't see",
+      "gain": 0.7,
+      "pitch": [
+        1.9,
+        2.3
+      ],
+      "tiers": [
+        {
+          "root": "kenney",
+          "files": [
+            "RPG Audio/Audio/creak1.ogg",
+            "RPG Audio/Audio/creak2.ogg",
+            "RPG Audio/Audio/creak3.ogg"
+          ]
+        }
+      ]
     }
   }
 }
