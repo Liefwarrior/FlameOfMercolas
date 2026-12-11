@@ -177,8 +177,10 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
         INFO("quiz, worst of nine states: ", worst);
         // LAYOUT PASS (P15+, the round-4 player): the stubs are gone -- the
         // three answers are whole in the list, and the pane no longer prints
-        // the picked one twice. Still under the census, no longer half of it.
-        CHECK(worst <= 140);
+        // the picked one twice. Still under the census, no longer half of it:
+        // the words added are the player's own answers, not chrome, and the
+        // ceiling sits on the count so any new chrome trips it.
+        CHECK(worst <= 135);
         CHECK(worst < 148);
     }
     // YOUR OWN PAST (census 123): same stubs law, costs as signed numbers.
@@ -198,7 +200,7 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
             worst = std::max(worst, pageWords(flow.page()));
         }
         INFO("past, worst answer state: ", worst);
-        CHECK(worst <= 100);  // whole answers in the list (LAYOUT PASS, P15+)
+        CHECK(worst <= 98);  // whole answers in the list (LAYOUT PASS, P15+), snug
         CHECK(worst < 123);
     }
     // THE SHEET, cursor on BEGIN (census 112): the 47-word sheet is the
