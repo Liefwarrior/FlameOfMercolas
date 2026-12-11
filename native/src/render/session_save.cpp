@@ -1417,11 +1417,14 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
     if (restored) {
         // The ward didn't stop while you were under it: wind it on by the time
         // spent below, the way a wait does (skipSeconds), before the run's own
-        // ledgers go on top.
-        const std::int64_t below = elapsedSeconds_ - next->elapsedSeconds_;
-        if (below > 0) {
-            next->skipSeconds(static_cast<int>(
-                below < sim::kSecondsPerDay ? below : sim::kSecondsPerDay - 1));
+        // ledgers go on top. A skip is less than a day round the clock face,
+        // so a long stay below goes on a day at a time: the ward's calendar
+        // and its hour end up where the run's clock says, however long it was.
+        std::int64_t below = elapsedSeconds_ - next->elapsedSeconds_;
+        while (below > 0) {
+            const std::int64_t leg = below < sim::kSecondsPerDay ? below : sim::kSecondsPerDay - 1;
+            next->skipSeconds(static_cast<int>(leg));
+            below -= leg;
         }
     } else {
         next = std::make_unique<Session>(nextCfg);

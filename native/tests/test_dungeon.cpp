@@ -87,7 +87,9 @@ TEST_CASE("OutfallDungeon baked world is dry, lit, and all nine rooms connect on
     CHECK(roleCount(render3d::PieceRole::Bench) == 0);
     CHECK(roleCount(render3d::PieceRole::Mug) == 1);
     CHECK(roleCount(render3d::PieceRole::Shelf) == 1);
-    CHECK(roleCount(render3d::PieceRole::Bottle) <= 4);
+    // The jug by the basin and three on the Parlour's shelf. Exactly that: a
+    // taproom's bottles leaking down here would read as more.
+    CHECK(roleCount(render3d::PieceRole::Bottle) == 4);
     const std::size_t dungeonStores =
         roleCount(render3d::PieceRole::Post) + roleCount(render3d::PieceRole::GatePost) +
         roleCount(render3d::PieceRole::PropCrate) + roleCount(render3d::PieceRole::PropBarrel) +

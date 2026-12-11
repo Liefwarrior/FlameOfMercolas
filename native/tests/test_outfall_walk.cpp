@@ -354,6 +354,46 @@ TEST_CASE("F1: the sawn bars go both ways, and the dungeon keeps while you're up
     CHECK(again->hasSurfaceStash());
 }
 
+TEST_CASE("G2: more than a day below, and the ward up top keeps step with the clock") {
+    render::Session surface(surfaceConfig());
+    openTheSeam(surface);
+    surface.placeBodyAt(outfall::kSurfaceOutfallX, outfall::kSurfaceOutfallY,
+                        sim::docks::kBandQuayside);
+    const std::int64_t dayDown = surface.tavern().dayNumber();
+    const std::int64_t hourDown = surface.tavern().timeOfDay();
+    surface.interact();
+    auto down = surface.executeWorldTransition(surfaceConfig());
+    REQUIRE(down != nullptr);
+    REQUIRE(down->inOutfallDungeon());
+
+    // A day and a few hours down there: the DAY LENGTH knob at an hour a
+    // second, so the test doesn't simulate them one by one.
+    const std::int64_t wentDown = down->elapsedSeconds();
+    down->setClockScale(3600);
+    for (int s = 0; s < 27; ++s) {
+        down->tavern().setPlayerHealth(400, 400);
+        down->stepMany(sim::MoveInput{}, sim::kStepsPerSecond);
+    }
+    down->setClockScale(1);
+    const std::int64_t below = down->elapsedSeconds() - wentDown;
+    REQUIRE(below > sim::kSecondsPerDay);
+
+    // Back up through the bars.
+    down->placeBodyAt(outfall::kEntryTileX, outfall::kEntryTileY, outfall::kLevel1Band);
+    down->interact();
+    REQUIRE(down->hasWorldTransition());
+    auto up = down->executeWorldTransition(surfaceConfig());
+    REQUIRE(up != nullptr);
+    REQUIRE_FALSE(up->inOutfallDungeon());
+    CHECK(up->elapsedSeconds() == down->elapsedSeconds());
+    // The ward was wound on by ALL of it, not capped at a day: its hour is the
+    // run's hour and its calendar turned every midnight that went by below.
+    CHECK(up->tavern().timeOfDay() == up->timeOfDay());
+    CHECK(up->timeOfDay() == (hourDown + below) % sim::kSecondsPerDay);
+    CHECK(static_cast<std::int64_t>(up->tavern().dayNumber()) ==
+          dayDown + (hourDown + below) / sim::kSecondsPerDay);
+}
+
 TEST_CASE("F1: level 1 has a roof, and the stair is the only way between the levels") {
     render::Session d(dungeonConfig());
     const sim::TileQuery& tiles = d.tiles();
