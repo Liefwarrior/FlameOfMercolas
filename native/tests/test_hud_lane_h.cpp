@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -361,6 +362,14 @@ TEST_CASE("lane H: the wheel picks the slot the pointer leans toward") {
             CHECK(cell.cx + cell.w / 2 <= size.first);
             CHECK(cell.cy - cell.h / 2 >= 0);
             CHECK(cell.cy + cell.h / 2 <= size.second);
+            // ...and no two cells touch (wave 2: 1 sat on 0 and 2, 6 on 5 and 7).
+            for (int other = slot + 1; other < kRadialSlots; ++other) {
+                const RadialCell b = radialCell(size.first, size.second, other);
+                const bool apartX = std::abs(cell.cx - b.cx) >= cell.w;
+                const bool apartY = std::abs(cell.cy - b.cy) >= cell.h;
+                CHECK_MESSAGE((apartX || apartY), size.first, "x", size.second, " slots ", slot,
+                              " and ", other);
+            }
         }
     }
 }

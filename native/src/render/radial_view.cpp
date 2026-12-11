@@ -53,11 +53,26 @@ RadialCell radialCell(int width, int height, int slot) noexcept {
     // The ring: a third of the height tall, half as wide again -- the frame is
     // wider than it is tall and the names run sideways. Pulled in on a narrow
     // frame so no cell ever crosses the edge.
+    // WAVE 2: AND WIDE ENOUGH THAT NO TWO CELLS TOUCH. At a third of the
+    // height the top and bottom cells sat over their neighbours' corners
+    // (1 on 0 and 2, 6 on 5 and 7, at 1280x720 and 1920x1080); a tenth of a
+    // turn apart, the ring needs its cell's width and a gap per sin(36deg).
     const float ry = static_cast<float>(height) * 0.33F;
-    const float rx = std::min(ry * 1.5F, static_cast<float>(width / 2 - cell.w / 2 - 6 * minor));
-    const float angle = kTwoPi * static_cast<float>(slot) / static_cast<float>(kRadialSlots);
+    const float step = kTwoPi / static_cast<float>(kRadialSlots);
+    const float clear = static_cast<float>(cell.w + 2 * minor) / std::sin(step);
+    const float edge = static_cast<float>(width / 2 - cell.w / 2 - 6 * minor);
+    const float rx = std::min(std::max(ry * 1.5F, clear), edge);
+    const float angle = step * static_cast<float>(slot);
     cell.cx = width / 2 + static_cast<int>(std::lround(rx * std::sin(angle)));
     cell.cy = height / 2 - static_cast<int>(std::lround(ry * std::cos(angle)));
+    // A frame too narrow for that (320x180) lifts the top and bottom cells
+    // clear of their neighbours instead, inside the frame.
+    if (rx < clear && slot % (kRadialSlots / 2) == 0) {
+        const int side = slot == 0 ? -1 : 1;
+        const int beside = static_cast<int>(std::lround(ry * std::cos(step)));
+        const int out = beside + cell.h + minor;
+        cell.cy = std::clamp(height / 2 + side * out, cell.h / 2, height - cell.h / 2);
+    }
     return cell;
 }
 
