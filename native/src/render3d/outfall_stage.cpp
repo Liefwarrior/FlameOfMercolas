@@ -390,7 +390,7 @@ void Stage::ember() {
     const float flare = t < 3 ? (ft + 1.0F) / 3.0F : std::exp(-(ft - 3.0F) / 30.0F);
     const Vec3 face = toScene(cx, cy, floor + 1.58F);
     if (flare > 0.01F) {
-        light(face, Vec3{1.0F, 0.9F, 0.66F}, 6.0F + 7.0F * flare, 3.4F * flare);
+        light(face, Vec3{1.0F, 0.9F, 0.66F}, 5.0F + 4.5F * flare, 3.4F * flare);
         // The bloom burns out fast (flare squared) so he's a dark shape
         // against a lit room by the time he moves; the light lasts longer.
         const float burst = flare * flare;
