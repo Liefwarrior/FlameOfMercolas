@@ -644,6 +644,25 @@ FIRST`).
    Gull-wall queue is still single file (crowd-flow); `--guise=dockhand-street` and
    `shopkeeper-street` never land -- `--guise=dockhand --hands-up` is the sleeves' frame.
 
+### R3 stage -- the Outfall
+
+1. **Gabri's body:** R3-stage stood him on the townsman rig; at the merge he took R3-bodies' dress
+   -- the Flame's white to the shin over black leather -- so he no longer shares a tunic with the
+   Thin Fellow and Merle. A robed rig (`knight.glb` is mapped to nobody) would still be better.
+2. **The prompt is aimed, the key isn't.** CLIMB / GO DOWN / EXAMINE and the clue prompts show only
+   when you look at the thing, but `interact()` / `examine()` act on whatever's in reach. Key
+   follows the reticle too?
+3. **You arrive facing south**, back to the bars. Facing the bars is a DUNG facing (save) change.
+4. **The culvert behind the bars** is new geometry with no canon name.
+5. **Moved, no canon touched:** the Old Stone's glowstone to 101,57; the 13 lamps off the walk
+   lines, half scale, 0.02 under the vault (sidecar rebaked).
+6. **The quay checker** in `docks_surface.trojsav` is paved over render-only (the population twin
+   walks that map). Fix it in `gen_docks_surface.py` on any rebake and drop `floorMaterial()`.
+7. **No sky underground** now (own fill, carried light). A critic who still sees a hole sees black
+   -- send the spot.
+8. **The journal still names surface places underground** (`journalPlaceAt` has no world on an
+   entry). Lane J's fix.
+
 ### Lane H -- the HUD
 
 1. **Weapon wear isn't in the sim.** The plate's wear bar is built but fed -1, so it never draws.
