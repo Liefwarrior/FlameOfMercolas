@@ -1952,8 +1952,9 @@ bool Tavern::takeStreetBlow(const Fighter& attacker, std::uint64_t roll) {
         }
     }
     // PHASE 15+ (Lane F): the difficulty dial, last -- it argues what the
-    // blow that got through is worth. The identity at 0.
-    dmg = scaleDamageTaken(dmg, difficulty_);
+    // blow that got through is worth. The identity at 0. PLAY2: a blow the
+    // guard caught walks to the Hard Guard table's end on the hard side.
+    dmg = guardHeld ? scaleDamageCaught(dmg, difficulty_, hard) : scaleDamageTaken(dmg, difficulty_);
     playerHp_ = std::max(floor, playerHp_ - dmg);
     // PHASE 15+ LANE C: the OFFERING NIGHT's gift, on a killing blow only.
     if (lethal) {
@@ -2111,7 +2112,10 @@ void Tavern::stepBrawl() noexcept {
                 blowsTurned_ = wrap_add(blowsTurned_, 1);
                 dialogue_.skills().use(kHarnessSkill);
             }
-            dmg = scaleDamageTaken(dmg, difficulty_);  // PHASE 15+ (Lane F): identity at 0
+            // PHASE 15+ (Lane F): identity at 0. PLAY2: a caught blow reads
+            // the Hard Guard table, the same rule takeStreetBlow keeps.
+            dmg = guardHeld ? scaleDamageCaught(dmg, difficulty_, hard)
+                            : scaleDamageTaken(dmg, difficulty_);
             playerHp_ = std::max(floor, playerHp_ - dmg);
             // PHASE 15+ LANE C: the OFFERING NIGHT's gift, on a killing blow.
             if (lethal) {

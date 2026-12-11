@@ -41,6 +41,17 @@ std::int32_t scaleDamageTaken(std::int32_t amount, std::int32_t dial) noexcept {
     return applyQ8(amount, difficultyQ8(dial, kTakenAtGentleQ8, kTakenAtBrutalQ8));
 }
 
+std::int32_t scaleDamageCaught(std::int32_t amount, std::int32_t dial, bool hardBand) noexcept {
+    if (clampDifficulty(dial) <= 0) {
+        return scaleDamageTaken(amount, dial);
+    }
+    if (amount <= 0) {
+        return amount;
+    }
+    const std::int32_t end = hardBand ? kCaughtHardAtBrutalQ8 : kCaughtAtBrutalQ8;
+    return applyQ8(amount, difficultyQ8(dial, kTakenAtGentleQ8, end));
+}
+
 std::int32_t scaleDamageDealt(std::int32_t amount, std::int32_t dial) noexcept {
     if (dial == 0 || amount <= 0) {
         return amount;
