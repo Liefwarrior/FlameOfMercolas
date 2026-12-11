@@ -298,6 +298,16 @@ void Backend::Impl::drawStaticMesh(StaticModel& model, int i, const Matrix& tran
         stats.trianglesDrawn += static_cast<std::size_t>(model.model.meshes[i].triangleCount);
         return;
     }
+    if (blended && !glass && instLive) {
+        // PHASE 15+ (LANE P): queued, and drawn with its own kind in one
+        // instanced draw (instanced_pieces.cpp).
+        queueInstanced(model, i, transform, tints, mirrored, material.maps[MATERIAL_MAP_DIFFUSE].color);
+        if (mirrored) {
+            rlEnableBackfaceCulling();
+        }
+        stats.trianglesDrawn += static_cast<std::size_t>(model.model.meshes[i].triangleCount);
+        return;
+    }
     if (blended && !glass) {
         // The material's own colour factor stays in colDiffuse; the
         // four lit tints go through the shader's own slots. An empty

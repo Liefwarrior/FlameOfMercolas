@@ -160,6 +160,7 @@ void Backend::Impl::release() {
         paneRamp = Mesh{};
         paneRampReady = false;
     }
+    releaseInstanced();  // PHASE 15+ (LANE P)
     if (blend.id != 0) {
         UnloadShader(blend);
         blend = Shader{};

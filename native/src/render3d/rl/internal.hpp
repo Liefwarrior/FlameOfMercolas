@@ -460,6 +460,47 @@ struct Backend::Impl {
     void applyShadows();
     /// The point lights that reach a box, nearest first, to a shader's arrays.
     void setDrawLights(const Shader& shader, const LitLocs& locs, const Vec3& lo, const Vec3& hi);
+    /// PHASE 15+ (LANE P): setDrawLights' choice alone (shaders.cpp).
+    int pickDrawLights(const Vec3& lo, const Vec3& hi, const ScenePointLight** out) const;
+    /// PHASE 15+ (LANE P): THE INSTANCED PIECES (instanced_pieces.cpp). While
+    /// `instLive` (the colour pass's opaque pieces), a blended mesh is queued
+    /// rather than drawn; flushInstanced draws each run of one mesh in one
+    /// paint as one instanced draw through `blendInst`, every piece's own values
+    /// a row of the instance table, the frame's lights the light table.
+    static constexpr int kInstLights = 4096;  // the picks pack two indices to a float
+    static constexpr int kLightTableSlot = 12;
+    static constexpr int kInstTableSlot = 13;
+    static constexpr int kInstFloats = 72;  // per instance: 18 texels of the instance table
+    Shader blendInst{};
+    bool instTried = false;
+    LitLocs blendInstLit;
+    int blendInstLights = -1;  // the sampler locations, and the run's first row
+    int blendInstRows = -1;
+    int blendInstBase = -1;
+    unsigned int lightTable = 0;
+    int lightTableWidth = 0;
+    std::vector<float> lightTableData;
+    std::vector<float> lightTableSent;
+    struct InstRec {
+        StaticModel* model = nullptr;
+        int mesh = 0;
+        std::uint32_t colour = 0;
+        bool mirrored = false;
+        std::uint32_t at = 0;
+    };
+    bool instLive = false;
+    std::vector<InstRec> instRecs;
+    std::vector<float> instData;
+    std::vector<float> instSorted;
+    unsigned int instTable = 0;
+    int instTableWidth = 0;
+    int instTableHeight = 0;
+    void ensureInstShader();
+    [[nodiscard]] bool beginInstanced();
+    void queueInstanced(StaticModel& model, int mesh, const Matrix& transform, const PieceTints& tints,
+                        bool mirrored, Color colour);
+    void flushInstanced();
+    void releaseInstanced();
     /// The shadow pass (lighting.cpp): sets shadowsOn and lightViewProj.
     void renderShadows(const SceneDescription& scene);
     void ensureShadowMap();
@@ -641,6 +682,18 @@ struct Backend::Impl {
         float radius = 0.0F;
     };
     std::vector<PreparedStatic> prepared;
+    /// PHASE 15+ (LANE P): the description's room (scene.hpp SceneRoom)
+    /// made ready for the colour pass (room_cull.cpp): its box, and four
+    /// planes (nx, ny, nz, d; inward) per portal through the eye.
+    struct RoomCull {
+        bool live = false;
+        Vector3 lo{};
+        Vector3 hi{};
+        std::vector<float> planes;
+    };
+    RoomCull roomCull;
+    void prepareRoomCull(const SceneDescription& sc);
+    [[nodiscard]] bool roomSees(const Vector3& centre, float radius) const noexcept;
     const StaticInstance* preparedFrom = nullptr;
     StaticModel* staticForRow(const SceneDescription& sc, std::size_t row);
     void ensureBounds(StaticModel& model);
@@ -673,18 +726,6 @@ struct Backend::Impl {
     std::uint32_t shadowFrame = 0;
     void drawStaticCasters(const SceneDescription& sc, const Vec3& eye, float reachSq);
     bool buildShadowCell(ShadowCell& cell, const SceneDescription& sc,
-    /// PHASE 15+ (LANE P): the description's room (scene.hpp SceneRoom)
-    /// made ready for the colour pass (room_cull.cpp): its box, and four
-    /// planes (nx, ny, nz, d; inward) per portal through the eye.
-    struct RoomCull {
-        bool live = false;
-        Vector3 lo{};
-        Vector3 hi{};
-        std::vector<float> planes;
-    };
-    RoomCull roomCull;
-    void prepareRoomCull(const SceneDescription& sc);
-    [[nodiscard]] bool roomSees(const Vector3& centre, float radius) const noexcept;
                          const std::pair<std::int64_t, std::uint32_t>* group, std::size_t count);
     void releaseShadowCell(ShadowCell& cell);
     void releaseShadowCells();

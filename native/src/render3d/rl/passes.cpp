@@ -442,14 +442,17 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     impl.deferred.clear();
     impl.halos.clear();
     impl.lateGlass.clear();
+    impl.instLive = impl.beginInstanced();  // PHASE 15+ (LANE P)
     for (const StaticInstance& piece : scene.statics) {
         impl.drawStatic(piece, scene, stats);
     }
+    impl.flushInstanced();
+    impl.instLive = false;
     impl.frustumLive = false;
+    impl.roomCull.live = false;
     timed.reset();
     timed.emplace(render::perf::Section::People);
     // The people, after the world: the skinned (near) bodies first so a
-    impl.roomCull.live = false;
     // rig's one shared model is posed per body and then put back to rest
     // ONCE for every far body of its kind. Draw order within each set is
     // the description's own -- the depth buffer sorts the picture.
