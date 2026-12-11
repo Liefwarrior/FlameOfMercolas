@@ -312,11 +312,20 @@ public:
     [[nodiscard]] const std::string& detailText(std::int32_t lead) const noexcept;
     /// THE DUNGEON'S HOOK. True once a lead carrying `seam` has been
     /// reopened AND read again -- the player has stood at the cut grate
-    /// knowing it was cut. Nothing reads it yet; the dungeon lane does.
+    /// knowing it was cut. Session::canEnterOutfall() reads it: it's what
+    /// lets the sawn bars take you down.
     [[nodiscard]] bool seamOpen(std::string_view seam) const noexcept;
     /// PHASE 15 (Lane D seam): marks the case closed when the dungeon's
     /// Parlour settles it directly.
     void markClosed() noexcept { closed_ = true; }
+    /// PHASE 15. A PHASE 14 SAVE COMES BACK WITH THE CASE OPEN. Back then the
+    /// Drowned Hold was `close`, so a finished trail saved closed_; now it only
+    /// `endsTrail`, and the case closes in the Parlour. Called by the session's
+    /// load once the DUNG section's in: when no `close` lead has been read, an
+    /// `endsTrail` one has, and the dungeon hasn't settled the case
+    /// (`settledBelow` false), the old close is cleared. Never closes anything,
+    /// and it's a no-op on any save this build wrote. True when it cleared.
+    bool reopenOldTrailClose(bool settledBelow) noexcept;
 
     void hashInto(HashSink& sink) const;
 

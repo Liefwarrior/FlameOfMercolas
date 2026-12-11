@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,7 @@
 #include "granadad/sim/docks.hpp"
 #include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/persona.hpp"
+#include "granadad/sim/save_bytes.hpp"
 #include "granadad/sim/savefile.hpp"
 #include "granadad/sim/stealth.hpp"
 
@@ -498,11 +500,48 @@ TEST_CASE("F1: a real Phase 14 save still loads") {
     CHECK_FALSE(loaded->inOutfallDungeon());
     CHECK_FALSE(loaded->epilogueSeen());
     CHECK(loaded->casebook().readCount() >= 9);
+
+    // THE CASE COMES BACK OPEN. At 383b1018 the Drowned Hold closed it, and
+    // the file says so -- read straight off its CK image. It closes in the
+    // Parlour now, so the load clears it: the trail's ended, the outfall's
+    // turned around, and the dungeon's ahead.
+    const sim::CasebookRaws* raws = loaded->casebook().raws();
+    REQUIRE(raws != nullptr);
+    {
+        const sim::SaveSection* books = file.find("CASE");
+        REQUIRE(books != nullptr);
+        sim::savebytes::Reader r(books->bytes);
+        REQUIRE(r.head('C', 'S', 1));
+        const std::span<const std::uint8_t> ck = r.blob();
+        sim::Casebook asSaved;
+        asSaved.begin(*raws);
+        REQUIRE(asSaved.decodeSave(ck));
+        CHECK(asSaved.closed());
+    }
+    const std::int32_t hold = raws->indexOf("drowned-hold");
+    const std::int32_t outfallLead = raws->indexOf("the-outfall");
+    REQUIRE(hold >= 0);
+    REQUIRE(outfallLead >= 0);
+    CHECK_FALSE(loaded->casebook().closed());
+    CHECK(loaded->casebook().state(hold) == sim::LeadState::Cold);
+    CHECK(loaded->casebook().state(outfallLead) == sim::LeadState::Open);
+    CHECK(loaded->casebook().reopened(outfallLead));
+    CHECK_FALSE(loaded->canEnterOutfall());
+
     // It reads like any other save from here: round trip, same hash.
     const std::vector<std::uint8_t> again = loaded->encodeSave(1767268800, &why);
     REQUIRE(!again.empty());
     auto reloaded = render::Session::loadSave(surfaceConfig(), again, &why);
     REQUIRE_MESSAGE(reloaded != nullptr, why);
     CHECK(reloaded->simHash() == loaded->simHash());
+    CHECK_FALSE(reloaded->casebook().closed());
+
+    // And the grate's there to go down: one more look at the outfall, the way
+    // the walk takes it, and the sawn bars open. The case is still open.
+    const sim::Lead& outLead = raws->leads()[static_cast<std::size_t>(outfallLead)];
+    (void)reloaded->casebook().look(outLead.site.x, outLead.site.y, outLead.site.band,
+                                    reloaded->elapsedSeconds());
+    CHECK(reloaded->canEnterOutfall());
+    CHECK_FALSE(reloaded->casebook().closed());
 }
 

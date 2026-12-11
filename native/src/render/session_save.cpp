@@ -541,6 +541,12 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
             return refuse("SAVE IS MALFORMED");
         }
     }
+    // PHASE 15. A Phase 14 save that finished the trail read the Drowned Hold
+    // when it still closed the case. The case closes in the Parlour now, so it
+    // comes back open, the outfall turned around and the dungeon ahead. CK
+    // can't see the dungeon, so it's settled here, once DUNG is in.
+    (void)out->casebook_.reopenOldTrailClose(out->dungeon_.thinFellowState() ==
+                                             sim::DungeonBossState::Settled);
     // PHASE 15 F1: the optional sections, each after the one it rides on.
     for (const char* tag : {kPersonaTag, kStreetGuiseTag, kSurfaceTag}) {
         const sim::SaveSection* one = file.find(tag);

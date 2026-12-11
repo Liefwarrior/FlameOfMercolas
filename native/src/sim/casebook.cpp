@@ -390,6 +390,28 @@ std::int32_t Casebook::settleReopens() {
     return moved;
 }
 
+bool Casebook::reopenOldTrailClose(bool settledBelow) noexcept {
+    if (!closed_ || settledBelow || raws_ == nullptr) {
+        return false;
+    }
+    bool trailEnded = false;
+    for (std::size_t i = 0; i < state_.size() && i < raws_->leads().size(); ++i) {
+        const LeadState s = static_cast<LeadState>(state_[i]);
+        if (s != LeadState::Cold && s != LeadState::Followed) {
+            continue;
+        }
+        if (raws_->leads()[i].close) {
+            return false;  // a lead that still closes it was read: it stays shut
+        }
+        trailEnded = trailEnded || raws_->leads()[i].endsTrail;
+    }
+    if (!trailEnded) {
+        return false;
+    }
+    closed_ = false;
+    return true;
+}
+
 bool Casebook::reopened(std::int32_t lead) const noexcept {
     if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
         return false;
