@@ -571,6 +571,17 @@ are one frame each, at a different moment every time (frame 1762, 3513,
 machine, not the game. A stall that comes back at the same frame every run
 is ours; those don't.
 
+Then five more 20 s runs each of street-19 and -22 (min / 1% low): 19 went
+119 / 162, 115 / 170, 39 / 156, 120 / 176, 113 / 155; 22 went 113 / 152,
+116 / 157, 114 / 145, 36 / 136, 83 / 145. The two misses are one frame each
+(26 and 28 ms). The perf log now has the card's own times per frame too
+(`gpu`, `gpu_shadows`, `gpu_idle` columns, and on the worst-frames lines),
+and on those two frames the card did ~2.5 ms of work and sat idle ~24 ms
+before it -- it was waiting on the CPU, which was stuck in the driver
+before the frame got to the card. Take the shadow pass out and the stall
+just moves to the next pass. Not the drawing, not the card; most likely the
+present path on a desktop nobody's looking at. See LANE-NOTES.
+
 The world's once-a-second tick used to be the stall (17-42 ms right after a
 load, the whole ward routing at once). Now the next second's routes get
 worked out on a worker thread while this second plays, and the tick takes

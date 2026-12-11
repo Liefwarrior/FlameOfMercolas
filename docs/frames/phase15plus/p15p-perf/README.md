@@ -82,3 +82,12 @@ Three 20 s runs each, min fps: street-08 122 / 81 / 96, street-16 81 / 80 /
 different moment every run (frame 1762, 3513, 100), in `shadows` or in no
 section at all -- the card or the machine, not us. The tick's gone from the
 five worst everywhere.
+
+## Round four -- the card's own clock
+
+No new pictures, because nothing on screen changed: the perf log now asks
+the card for its own timestamps, and street-16 / 22 and the taproom come
+out byte-identical to round three's (0 pixels differ). Five more runs each
+of street-19 and -22, and the two misses (26 and 28 ms, one frame each)
+show the card did ~2.5 ms of work on that frame and sat idle ~24 ms before
+it. The drawing isn't what's slow there. Numbers in PLAY.md 7b.
