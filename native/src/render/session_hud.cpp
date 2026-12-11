@@ -1077,6 +1077,8 @@ void Session::drawFrame(Framebuffer& target) const {
                                 static_cast<std::int32_t>(std::lround(anchorY * 256.0F)), band,
                                 false);
     };
+    // P15+ STAGE: and what a name is nailed to -- SignageSettings::solidAt.
+    signage.solidAt = [this](int x, int y, int band) { return tiles_->solid(x, y, band); };
     // PHASE 14: and every front page -- the title, the pause menu, the slot
     // lists and their questions. A full page is the page; the street's signs
     // don't talk through it.
