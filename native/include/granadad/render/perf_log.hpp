@@ -65,7 +65,17 @@ struct FrameSample {
     float gpuFrameMs = -1.0F;
     float gpuShadowsMs = -1.0F;
     float gpuIdleMs = -1.0F;
+    /// PHASE 15+ (LANE P, round 5): the CPU time this thread actually got
+    /// in the frame. Wall time well over it is a frame spent waiting -- on
+    /// another program for a core (a busy machine), or blocked in a driver;
+    /// gpuIdleMs and the machine's load tell those apart. Negative when the
+    /// platform can't say.
+    float cpuMs = -1.0F;
 };
+
+/// The calling thread's CPU time so far, in nanoseconds; negative when the
+/// platform can't say (perf_log.cpp).
+[[nodiscard]] double threadCpuNs() noexcept;
 
 /// What a hold came to. "1% low" is the frame rate of the slowest 1% of
 /// frames, averaged (the mean of their times, as a rate); "min" is the
@@ -119,6 +129,7 @@ private:
     std::vector<FrameSample> frames_;
     FrameSample current_{};
     Clock::time_point frameStart_{};
+    double cpuStart_ = -1.0;
 };
 
 /// The log the scoped timers report to. Null -- the default, and every
