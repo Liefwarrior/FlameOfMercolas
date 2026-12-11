@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -117,11 +118,11 @@ TEST_CASE("perf log: the written log names its five worst frames and times the t
         } else if (table && line.rfind("#   frame ", 0) == 0) {
             ++worst;
         } else if (line.rfind("7,", 0) == 0) {
-            gpuRow = line.size() >= 19 && line.compare(line.size() - 19, 19, ",12.500,3.000,0.500") == 0;
+            gpuRow = line.find(",12.500,3.000,0.500,") != std::string::npos;
         } else if (line.rfind("frame,ms,", 0) == 0) {
             table = false;
             tickColumn = line.find(",tick,") != std::string::npos;
-            gpuColumns = line.size() >= 25 && line.compare(line.size() - 25, 25, ",gpu,gpu_shadows,gpu_idle") == 0;
+            gpuColumns = line.size() >= 29 && line.compare(line.size() - 29, 29, ",gpu,gpu_shadows,gpu_idle,cpu") == 0;
         }
     }
     in.close();
@@ -130,4 +131,23 @@ TEST_CASE("perf log: the written log names its five worst frames and times the t
     CHECK(tickColumn);
     CHECK(gpuColumns);
     CHECK(gpuRow);
+}
+
+TEST_CASE("perf log: the thread's own CPU clock moves with work and a frame keeps it") {
+    const double from = perf::threadCpuNs();
+    if (from < 0.0) {
+        MESSAGE("no thread CPU clock on this platform");
+        return;
+    }
+    volatile std::uint64_t sink = 0;
+    for (std::uint64_t i = 0; i < 20'000'000ULL; ++i) {
+        sink = sink + i * 2654435761ULL;
+    }
+    const double to = perf::threadCpuNs();
+    CHECK(to > from);
+    perf::FrameLog log(1);
+    log.beginFrame();
+    log.endFrame(true);
+    REQUIRE(log.frames().size() == 1);
+    CHECK(log.frames()[0].cpuMs >= 0.0F);
 }

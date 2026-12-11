@@ -110,10 +110,19 @@ void WardForecast::begin(const WardPopulation& live, const CounterRandomSource& 
 }
 
 const RouteMemo* WardForecast::take(std::int64_t tick) {
-    if (busy_.load(std::memory_order_acquire) || !done_.load(std::memory_order_acquire)) {
-        return nullptr;  // never begun, or still working: compute for yourself
+    // tick_ is only ever written on this thread (begin), so it's safe to read.
+    if (tick_ != tick) {
+        return nullptr;  // never begun, or begun for another tick
     }
-    return tick_ == tick ? &memo_ : nullptr;
+    // PHASE 15+ (LANE P, round 5): still working on THIS tick -- a load or a
+    // scripted run stepping ticks back to back can get here first. Its
+    // answers are part done: waiting for the rest is never longer than
+    // working all of them out again here (it was 8.5 ms on the barter page's
+    // first tick).
+    if (busy_.load(std::memory_order_acquire)) {
+        join();
+    }
+    return done_.load(std::memory_order_acquire) ? &memo_ : nullptr;
 }
 
 }  // namespace granadad::sim

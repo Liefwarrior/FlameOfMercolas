@@ -840,7 +840,14 @@ struct Backend::Impl {
         unsigned int ebo = 0;
         int indexCount = 0;
     };
+    /// PHASE 15+ (LANE P, round 5): a member keeps its piece's model and
+    /// world transform and a key hashed from both, so a frame can find the
+    /// pieces it still holds while it waits for a rebuild.
     struct ShadowMember {
+        std::uint64_t key = 0;
+        StaticModel* model = nullptr;
+        Matrix full{};
+        bool mirrored = false;
         int batch = 0;  // -1: drawn on its own
         int firstIndex = 0;
         int indexCount = 0;
@@ -850,16 +857,28 @@ struct Backend::Impl {
         std::uint64_t signature = 0;
         std::uint32_t lastFrame = 0;
         std::vector<ShadowBatch> batches;
+        /// In the description's order; found by key through `byKey`
+        /// (key, member), sorted.
         std::vector<ShadowMember> members;
+        std::vector<std::pair<std::uint64_t, std::uint32_t>> byKey;
+    };
+    /// One run of a batch to draw: which batch, where in it, how many.
+    struct ShadowRun {
+        int batch = 0;
+        int firstIndex = 0;
+        int indexCount = 0;
     };
     std::map<std::int64_t, ShadowCell> shadowCells;
     std::vector<std::pair<std::int64_t, std::uint32_t>> shadowCasters;
     std::vector<float> shadowVerts;
     std::vector<unsigned short> shadowIndices;
+    std::vector<ShadowMember> shadowWanted;  ///< a rebuild's members (scratch)
+    std::vector<ShadowRun> shadowRuns;       ///< a cell's runs this frame (scratch)
     std::uint32_t shadowFrame = 0;
     void drawStaticCasters(const SceneDescription& sc, const Vec3& eye, float reachSq);
-    bool buildShadowCell(ShadowCell& cell, const SceneDescription& sc,
-                         const std::pair<std::int64_t, std::uint32_t>* group, std::size_t count);
+    /// Rebuilds the cell's buffers from `wanted` (the description's order),
+    /// which becomes its members.
+    bool buildShadowCell(ShadowCell& cell, std::vector<ShadowMember>& wanted);
     void releaseShadowCell(ShadowCell& cell);
     void releaseShadowCells();
     /// PHASE 15+ (LANE P): raylib's UpdateModelAnimation for a whole-numbered

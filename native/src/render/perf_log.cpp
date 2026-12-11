@@ -4,6 +4,15 @@
 #include <cstdio>
 #include <functional>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <intrin.h>
+#include <windows.h>
+#else
+#include <time.h>
+#endif
+
 // PHASE 15+ (LANE P). THE FRAME CLOCK -- see the header.
 
 namespace granadad::render::perf {
@@ -19,6 +28,42 @@ constexpr std::array<std::string_view, kSectionCount> kNames{
 [[nodiscard]] double rate(double ms) noexcept { return ms > 0.0 ? 1000.0 / ms : 0.0; }
 
 }  // namespace
+
+double threadCpuNs() noexcept {
+#if defined(_WIN32)
+    // The thread's cycle count is kept in the processor's time-stamp ticks
+    // (GetThreadTimes only moves every 15.6 ms -- no use for a frame), so
+    // the ticks a nanosecond are measured once against the performance
+    // counter, which no scheduling can stretch.
+    static const double ticksPerNs = [] {
+        LARGE_INTEGER frequency{};
+        LARGE_INTEGER from{};
+        LARGE_INTEGER to{};
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&from);
+        const unsigned long long tscFrom = __rdtsc();
+        do {
+            QueryPerformanceCounter(&to);
+        } while (static_cast<double>(to.QuadPart - from.QuadPart) <
+                 static_cast<double>(frequency.QuadPart) * 0.01);
+        const unsigned long long tscTo = __rdtsc();
+        const double ns = static_cast<double>(to.QuadPart - from.QuadPart) * 1.0e9 /
+                          static_cast<double>(frequency.QuadPart);
+        return ns > 0.0 ? static_cast<double>(tscTo - tscFrom) / ns : 0.0;
+    }();
+    ULONG64 cycles = 0;
+    if (ticksPerNs <= 0.0 || QueryThreadCycleTime(GetCurrentThread(), &cycles) == 0) {
+        return -1.0;
+    }
+    return static_cast<double>(cycles) / ticksPerNs;
+#else
+    timespec now{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) != 0) {
+        return -1.0;
+    }
+    return static_cast<double>(now.tv_sec) * 1.0e9 + static_cast<double>(now.tv_nsec);
+#endif
+}
 
 std::string_view sectionName(Section section) noexcept {
     const auto i = static_cast<std::size_t>(section);
@@ -67,10 +112,13 @@ FrameLog::FrameLog(std::size_t expectedFrames) { frames_.reserve(expectedFrames)
 void FrameLog::beginFrame() noexcept {
     current_ = FrameSample{};
     frameStart_ = Clock::now();
+    cpuStart_ = threadCpuNs();
 }
 
 void FrameLog::endFrame(bool recording) noexcept {
     current_.ms = std::chrono::duration<float, std::milli>(Clock::now() - frameStart_).count();
+    const double cpuNow = cpuStart_ >= 0.0 ? threadCpuNs() : -1.0;
+    current_.cpuMs = cpuNow >= 0.0 ? static_cast<float>((cpuNow - cpuStart_) / 1.0e6) : -1.0F;
     // Past the reservation a sample is dropped rather than allocated for:
     // the hold sized the buffer for several thousand frames a second.
     if (recording && frames_.size() < frames_.capacity()) {
@@ -149,20 +197,24 @@ bool FrameLog::write(const std::filesystem::path& file, std::string_view label) 
             std::fprintf(out, " | gpu %.3f shadows %.3f idle-before %.3f", static_cast<double>(frame.gpuFrameMs),
                          static_cast<double>(frame.gpuShadowsMs), static_cast<double>(frame.gpuIdleMs));
         }
+        if (frame.cpuMs >= 0.0F) {
+            std::fprintf(out, " | cpu %.3f", static_cast<double>(frame.cpuMs));
+        }
         std::fprintf(out, "\n");
     }
     std::fprintf(out, "frame,ms");
     for (const std::string_view name : kNames) {
         std::fprintf(out, ",%.*s", static_cast<int>(name.size()), name.data());
     }
-    std::fprintf(out, ",gpu,gpu_shadows,gpu_idle\n");
+    std::fprintf(out, ",gpu,gpu_shadows,gpu_idle,cpu\n");
     for (std::size_t f = 0; f < frames_.size(); ++f) {
         std::fprintf(out, "%zu,%.3f", f, static_cast<double>(frames_[f].ms));
         for (const float ms : frames_[f].sections) {
             std::fprintf(out, ",%.3f", static_cast<double>(ms));
         }
-        std::fprintf(out, ",%.3f,%.3f,%.3f\n", static_cast<double>(frames_[f].gpuFrameMs),
-                     static_cast<double>(frames_[f].gpuShadowsMs), static_cast<double>(frames_[f].gpuIdleMs));
+        std::fprintf(out, ",%.3f,%.3f,%.3f,%.3f\n", static_cast<double>(frames_[f].gpuFrameMs),
+                     static_cast<double>(frames_[f].gpuShadowsMs), static_cast<double>(frames_[f].gpuIdleMs),
+                     static_cast<double>(frames_[f].cpuMs));
     }
     return std::fclose(out) == 0;
 }
