@@ -170,6 +170,14 @@ inline constexpr int kNotesPageRows = 33;
 [[nodiscard]] PanelMetric panelMetricFitting(int frameWidth, int frameHeight,
                                              int rowsWanted) noexcept;
 
+/// ROUND 5 (the director): THE AIR A WHOLE-WINDOW PAGE KEEPS OFF THE FRAME'S
+/// EDGE. The notes' strip sits on the page's top border row, its lit tab a
+/// lip above it -- seated on the window's whole cell grid the SHEET tab was
+/// lit on the screen's first pixel row. The page seats in the window less
+/// this much on every side: the layout audit's edge (TextProbe::edgeFor)
+/// and the knockout's lip.
+[[nodiscard]] int panelEdgeInset(int frameHeight, const PanelMetric& metric) noexcept;
+
 /// WHERE A PAGE THAT ENDED AFTER ITS CONTENT SITS IN THE WINDOW.
 ///
 /// The pages that size to content (creation_page.cpp, casebook_page.cpp) learnt

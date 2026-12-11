@@ -2,6 +2,8 @@
 // READ off the ward (the keeper at his post, the clock, the Anchor job's own
 // window) and nothing is written back: the schedule is the population's and
 // the population is hashed.
+#include <algorithm>
+
 #include "session_internal.hpp"
 
 #include "granadad/render/pull.hpp"
@@ -49,6 +51,15 @@ const std::vector<Session::TradeSite>& Session::tradeSites() const {
 std::string Session::tradeWordFor(std::int32_t wardActorId) const {
     const sim::WardActor* keeper = people_->byId(wardActorId);
     if (keeper == nullptr) {
+        return {};
+    }
+    // ROUND 5 (the player): HOURS BELONG TO KEEPERS. Asked about anybody,
+    // this answered for everybody -- a dog on the Tarwalk read "HEMP  OPEN
+    // TILL SIX BELL". Only a body that keeps one of the ward's counters has
+    // a counter to be open.
+    const std::vector<TradeSite>& sites = tradeSites();
+    if (std::none_of(sites.begin(), sites.end(),
+                     [wardActorId](const TradeSite& site) { return site.keeperId == wardActorId; })) {
         return {};
     }
     const sim::JobParams& job = sim::wardJobParams(sim::WardJob::Anchor);

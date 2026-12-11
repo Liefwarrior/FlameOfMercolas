@@ -628,55 +628,83 @@ void teachTheLesson(render::Session& d) {
 namespace {
 
 /// Whether GUARD UP is among the words the frame draws (TextProbe).
-[[nodiscard]] bool guardUpOnFrame(const render::Session& d) {
-    render::Framebuffer frame(640, 360);
+/// ROUND 5 (the director, the player): WHAT'S WRITTEN IN THE MIDDLE THIRD.
+/// The runs of a drawn duel frame whose middle falls in the screen's middle
+/// third, across, under the compass's band -- that aren't the reticle's own
+/// rows, the lesson plate's words or the line being said (the subtitle).
+/// GUARD UP was a centred band row there, dark grey on the Thin Fellow's
+/// white robe, sat on the subtitle.
+[[nodiscard]] std::vector<std::string> strayMiddleText(const render::Session& d) {
+    constexpr int kW = 1280;
+    constexpr int kH = 720;
+    render::Framebuffer frame(kW, kH);
     render::TextProbe probe;
     render::setTextProbe(&probe);
     d.drawFrame(frame);
     render::setTextProbe(nullptr);
+    const render::Session::InteractTarget aim = d.interactTarget();
+    const render::HudState hud = d.duelHud();
+    const std::string lesson =
+        std::string(hud.duel.teachHead) + " " + std::string(hud.duel.teachBody);
+    const std::string said = d.lastMessage();
+    const auto part = [](const std::string& whole, const std::string& text) {
+        return !text.empty() && whole.find(text) != std::string::npos;
+    };
+    std::vector<std::string> out;
     for (const render::TextProbe::Run& run : probe.runs) {
-        if (run.text.find("GUARD UP") != std::string::npos) {
-            return true;
+        const int mid = (run.x0 + run.x1) / 2;
+        if (run.world || mid < kW / 3 || mid > 2 * kW / 3 || run.y0 < kH / 8) {
+            continue;
         }
+        std::string text = run.text;
+        while (!text.empty() && text.back() == ' ') {
+            text.pop_back();
+        }
+        if (text.empty() || part(said, text) || part(lesson, text) || part(aim.subject, text) ||
+            part(aim.verb, text) || part(aim.note, text) || text.find(" - ") != std::string::npos ||
+            text.size() <= 2) {
+            continue;
+        }
+        out.push_back(text);
     }
-    return false;
+    return out;
 }
 
 }  // namespace
 
-TEST_CASE("FEEL P4: GUARD UP is gone the instant the lesson plate is up -- no fade under it") {
-    // AUDIT ROUND 5 (A16): blockLine() went empty under the plate, but the
-    // row is an eased toggle with a cache, so GUARD UP faded out OVER the
-    // plate's body line for a few frames (feel/02-teach-now-swing.png).
-    // Read off the drawn frame, the way the auditor saw it.
+TEST_CASE("FEEL P4: no HUD text in the duel's middle third but the reticle's, the lesson's and the line said") {
     render::Session d(duelConfig(true));
     confront(d);
-    // The guard up before the lesson asks for it: the row's on the frame --
-    // the check can see it.
+    // The guard held: the plate in the corner says so, nothing mid-screen.
     d.setBlocking(true);
-    for (int i = 0; i < 30 && d.duelTeachStage() == 0; ++i) {
+    int frames = 0;
+    for (int i = 0; i < 500; ++i) {
         faceHim(d);
         d.step(sim::MoveInput{});
+        if (i % 10 != 0) {
+            continue;
+        }
+        ++frames;
+        const std::vector<std::string> stray = strayMiddleText(d);
+        INFO("step ", i, " lesson stage ", d.duelTeachStage(), " first stray: ",
+             stray.empty() ? std::string() : stray.front());
+        CHECK(stray.empty());
     }
-    if (d.duelTeachStage() == 0) {
-        CHECK(guardUpOnFrame(d));
+    CHECK(frames > 0);
+    // And the guard's own state did land: on the weapon plate, bottom right.
+    if (d.tavern().playerBlocking()) {
+        render::Framebuffer frame(1280, 720);
+        render::TextProbe probe;
+        render::setTextProbe(&probe);
+        d.drawFrame(frame);
+        render::setTextProbe(nullptr);
+        bool onPlate = false;
+        for (const render::TextProbe::Run& run : probe.runs) {
+            onPlate = onPlate || (run.text.find("GUARD UP") != std::string::npos &&
+                                  run.x0 > 2 * 1280 / 3 && run.y0 > 2 * 720 / 3);
+        }
+        CHECK(onPlate);
     }
-    // Held up into his wind-up: the plate rises with the guard already lit,
-    // the case the fade leaked in. From the plate's first frame, nothing.
-    for (int i = 0; i < 400 && d.duelTeachStage() == 0; ++i) {
-        faceHim(d);
-        d.step(sim::MoveInput{});
-    }
-    REQUIRE(d.duelTeachStage() >= 1);
-    int framesUnderPlate = 0;
-    for (int i = 0; i < 12 && (d.duelTeachStage() == 1 || d.duelTeachStage() == 2); ++i) {
-        INFO("frame ", i, " under the plate, stage ", d.duelTeachStage());
-        CHECK_FALSE(guardUpOnFrame(d));
-        ++framesUnderPlate;
-        faceHim(d);
-        d.step(sim::MoveInput{});
-    }
-    CHECK(framesUnderPlate > 0);
 }
 
 TEST_CASE("FEEL P4: the lesson, taught, stays taught across a save and a load") {

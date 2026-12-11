@@ -71,7 +71,11 @@ TEST_CASE("the notes lay out on the map page's own bounds at every size the game
         const NotesLayout l = notesLayout(w, h);
         REQUIRE(l.usable);
         CHECK(l.metric.scale == panelMetric(w, h).scale);
-        CHECK(l.bounds.w == l.metric.widthOf(l.metric.cellsIn(w)));
+        // ROUND 5: inset off the frame's edge (panelEdgeInset), so the strip
+        // on the top border never sits on the screen's own edge.
+        const int inset = panelEdgeInset(h, l.metric);
+        CHECK(l.bounds.w == l.metric.widthOf(l.metric.cellsIn(w - 2 * inset)));
+        CHECK(l.bounds.y >= inset);
         CHECK(l.bodyRows >= 12);
         CHECK(l.dividerCell > 30);
         CHECK(notesDetailCells(l) >= 28);

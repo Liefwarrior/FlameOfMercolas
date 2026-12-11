@@ -219,9 +219,12 @@ TEST_CASE("G3: the ember on a fresh Thin Fellow is a wasted moment, not a win") 
     const std::int32_t tfFull = d.dungeon().thinFellowHp();
     REQUIRE(tfFull == outfall::kThinFellowMaxHp);
     {
+        // ROUND 5: no key offered while it would be wasted -- the row says
+        // what to do instead, and the press still does what it did.
         const auto prompt = d.interactTarget();
-        CHECK(prompt.verb == "OPEN THE EMBER");
-        CHECK(prompt.note == "WEAR HIM DOWN FIRST");
+        CHECK(prompt.verb == "WEAR HIM DOWN FIRST");
+        CHECK(prompt.keyless);
+        CHECK(prompt.subject == "THE THIN FELLOW");
     }
     const std::uint32_t seq = d.dungeon().foes()[outfall::kThinFellowFoe].swingSeq;
     d.interact();

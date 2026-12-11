@@ -524,7 +524,12 @@ TEST_CASE("the HUD costs a fraction of the frame, and the fraction is pinned") {
     MESSAGE("a fully lit HUD at 960x540 is " << ink << " pixels, " << fraction * 100.0
                                              << "% of the frame");
     CHECK(ink > 2000);         // it drew, so the ceiling is not vacuous
-    CHECK(fraction < 0.065);   // and every row it has fits in a sixteenth of the screen
+    // ROUND 5 (the director): the bar moved from 6.5% to 9%, and only for
+    // plates. The top-right stack, the room line and the band's rows each
+    // stand on a dark plate now ("SEEN LIT 99 QUIET" was yellow on cream and
+    // read as nothing), and a plate is a diff like any glyph. Same rows as
+    // before, no new ones -- the ceiling still catches the twelfth.
+    CHECK(fraction < 0.09);
 }
 
 TEST_CASE("the HUD's health bar tracks the number it is given") {

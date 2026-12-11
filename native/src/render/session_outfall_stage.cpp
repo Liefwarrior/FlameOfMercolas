@@ -203,7 +203,8 @@ bool Session::takeGabriBeat() {
     return true;
 }
 
-bool Session::aimsAtPoint(float x, float y, float z, float reach, float slack) const {
+bool Session::aimsAtPoint(float x, float y, float z, float reach, float slack,
+                          float pitchSlack) const {
     const Camera eye = camera();
     const float dx = x - eye.x;
     const float dy = y - eye.y;
@@ -222,7 +223,7 @@ bool Session::aimsAtPoint(float x, float y, float z, float reach, float slack) c
     // when the thing's on the floor (the crate-beds under a ceiling lamp).
     const float eyeOver = eye.z - render::bandSurface(body_->band());
     const float elevation = std::atan2(z - eyeOver, std::max(0.05F, flat));
-    const float allowed = 0.45F + std::atan2(slack, std::max(0.05F, flat));
+    const float allowed = pitchSlack + std::atan2(slack, std::max(0.05F, flat));
     return std::fabs(elevation - eye.pitch) <= allowed;
 }
 

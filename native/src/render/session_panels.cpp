@@ -75,13 +75,13 @@ std::vector<std::string> Session::grimoireRows() const {
     std::vector<std::string> rows;
     const sim::Grimoire& book = tavern_->dialogue().grimoire();
     const sim::Spell* held = tavern_->equippedSpell();
-    const std::int32_t wit = tavern_->effectiveAttributes().value(sim::AttributeId::Wit);
     rows.reserve(book.spells().size());
     for (const sim::Spell& spell : book.spells()) {
         std::string row = upperAscii(spell.displayName);
-        row += "  D" + std::to_string(sim::spellDifficulty(spell));
-        row += "  W" + std::to_string(sim::spellWindCost(spell));
-        row += "  " + std::to_string(sim::witScaledCooldown(spell.cooldownTicks, wit)) + "S";
+        // ROUND 5 (the director): words, not "D3 W5 400S" (and the 400 was
+        // ticks, never seconds).
+        row += "  HARD " + std::to_string(sim::spellDifficulty(spell));
+        row += "  " + std::to_string(sim::spellWindCost(spell)) + " WIND";
         if (spell.id.rfind("forged.", 0) == 0) {
             row += "  FORGED";
         }

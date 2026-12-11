@@ -168,7 +168,6 @@ struct KeptOptions {
     std::vector<PanelFact> facts;
     std::vector<PanelLine> help;
     std::vector<PanelOption> nav;
-    OptionListPlan navPlan;
     std::string more;
     std::vector<PanelRect> panes;
     std::vector<PanelBar> bars{PanelBar{}};
@@ -196,7 +195,9 @@ void prepare(KeptOptions& kept, const OptionsPageState& state, int width, int he
         kept.page.assign(all.begin() + kept.slice.first,
                          all.begin() + kept.slice.first + kept.slice.shown);
         if (kept.slice.below > 0) {
-            kept.more = std::to_string(kept.slice.below) + " MORE";
+            // ROUND 5 (the director): "BELOW" -- on the rule over the
+            // foot, "14 MORE" read on down into the TABS key under it.
+            kept.more = std::to_string(kept.slice.below) + " MORE BELOW";
         }
         const OptionsPageRow& row =
             state.rows[static_cast<std::size_t>(std::clamp(state.cursor, 0, count - 1))];
@@ -235,12 +236,6 @@ void prepare(KeptOptions& kept, const OptionsPageState& state, int width, int he
         PanelOption{state.navChangeKeys, "CHANGE", "", panelInk().accent, InkRole::Dim, false},
         PanelOption{state.navBackKey, "BACK", "", panelInk().accent, InkRole::Dim, false},
     };
-    OptionListStyle navStyle;
-    navStyle.showKeys = true;
-    navStyle.maxColumns = static_cast<int>(kept.nav.size());
-    navStyle.gutterCells = 2;
-    navStyle.minRows = 1;
-    kept.navPlan = planOptionList(kept.nav, kept.comp.navBand, metric, navStyle);
 }
 
 /// Everything the page paints, into `target` (the frame, or the kept layer).
@@ -342,7 +337,27 @@ void paintPage(Framebuffer& target, const OptionsPageState& state, KeptOptions& 
     }
 
     // --- the foot ------------------------------------------------------------
-    drawOptionListPlanned(target, comp.navBand, metric, kept.nav, -1, kept.navPlan, alpha);
+    // ROUND 5 (the director): EACH KEY BESIDE ITS WORD. Planned as four
+    // columns, the keys sat at their columns' left and the words at a shared
+    // value column ("TAB" a long way from "TABS"), and at TEXT SIZE LARGE the
+    // fourth column -- ESC BACK -- was the one that didn't fit. Laid in a
+    // line now, a key, its word, three cells, the next; the line holds all
+    // four at every size and text size (test_layout_audit.cpp).
+    {
+        const int room = metric.cellsIn(comp.navBand.w);
+        int need = 0;
+        for (const PanelOption& o : kept.nav) {
+            need += (need > 0 ? 3 : 0) + static_cast<int>(o.key.size()) + 1 + static_cast<int>(o.label.size());
+        }
+        const int gap = need <= room ? 3 : 2;
+        int cell = 0;
+        for (const PanelOption& o : kept.nav) {
+            cell += drawCellText(target, comp.navBand, metric, cell, 0, o.key, ink.accent, alpha);
+            cell += 1;
+            cell += drawCellText(target, comp.navBand, metric, cell, 0, o.label, ink.dim, alpha);
+            cell += gap;
+        }
+    }
 }
 
 }  // namespace

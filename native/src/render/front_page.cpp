@@ -140,10 +140,35 @@ void drawFrontPicture(Framebuffer& target, const FrontPageLayout& layout,
             target.fillRect(x0, y, w, std::max(1, m / 2), kEdge, 0.18F * fade);
         }
         if (!state.pictureNote.empty()) {
-            const std::string note = clipToWidth(state.pictureNote, w - 2 * metric.cellW(), m);
-            const int tw = textWidth(note, m);
-            drawText(target, x0 + (w - tw) / 2, y0 + (h - 7 * m) / 2, note, kSubInk, 0.9F * fade,
-                     m);
+            // ROUND 5 (the player): NEVER "NO PIC..". The note turns over at
+            // its words when the card is narrow, and steps down a size only
+            // when a word alone won't fit.
+            const int room = w - 2 * metric.cellW();
+            int scale = m;
+            std::vector<std::string> lines = wrapToWidth(state.pictureNote, room, scale);
+            const auto fits = [&]() {
+                if (static_cast<int>(lines.size()) * 7 * scale > h - 2 * scale) {
+                    return false;
+                }
+                for (const std::string& line : lines) {
+                    if (textWidth(line, scale) > room) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            while (!fits() && scale > 1) {
+                --scale;
+                lines = wrapToWidth(state.pictureNote, room, scale);
+            }
+            const int block = static_cast<int>(lines.size()) * 7 * scale;
+            int y = y0 + (h - block) / 2;
+            for (const std::string& line : lines) {
+                const std::string shown = clipToWidth(line, room, scale);
+                const int tw = textWidth(shown, scale);
+                drawText(target, x0 + (w - tw) / 2, y, shown, kSubInk, 0.9F * fade, scale);
+                y += 7 * scale;
+            }
         }
         return;
     }
@@ -350,8 +375,13 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
         if (dropLast(FrontPageLine::Kind::Epigraph)) {
             continue;
         }
-        if (dropLast(FrontPageLine::Kind::Detail) || dropLast(FrontPageLine::Kind::Keys) ||
-            dropLast(FrontPageLine::Kind::Subheading)) {
+        const bool dropped =
+            state.holdDetail
+                ? (dropLast(FrontPageLine::Kind::Subheading) || dropLast(FrontPageLine::Kind::Keys) ||
+                   dropLast(FrontPageLine::Kind::Detail))
+                : (dropLast(FrontPageLine::Kind::Detail) || dropLast(FrontPageLine::Kind::Keys) ||
+                   dropLast(FrontPageLine::Kind::Subheading));
+        if (dropped) {
             if (TextProbe* probe = textProbe(); probe != nullptr) {
                 ++probe->droppedRows;  // LAYOUT PASS (P15+): the audit
             }

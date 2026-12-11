@@ -269,6 +269,18 @@ void Session::settleOverlaysForInspection() noexcept {
     syncPanelAnim();
     panelAnim_.snapTo(panelAnim_.target());
     alertAnim_.snapTo(alertAnim_.target());
+    // ROUND 5: a page owns the screen, so every row the page stands down is
+    // already gone in the frame a player looks at -- not mid-fade over the
+    // page's own frame (the kit search at 1440 had SEEN LIT 99 QUIET fading
+    // out across the page's top rule in the inspection shot).
+    if (conversingNow()) {
+        for (EasedToggle* row : {&lockAnim_, &caseAnim_, &roomAnim_, &rivalAnim_, &guildAnim_,
+                                 &objectiveAnim_, &stealthAnim_, &standingAnim_, &heatAnim_,
+                                 &stashAnim_, &spellAnim_, &blockAnim_, &chargeAnim_, &handsAnim_,
+                                 &turnAnim_}) {
+            row->snapTo(false);
+        }
+    }
     if (tavern_->dialogue().isOpen()) {
         lastSpokenLine_ = tavern_->dialogue().lastLine();
         speechAgeSteps_ = kSpeechRevealSteps;
@@ -385,6 +397,7 @@ void Session::syncPanelAnim() noexcept {
         interactKindCache_ = aim.kind;
         interactSpeakerCache_ = aim.speaker;
         interactOffAxisCache_ = aim.offAxis;
+        interactKeylessCache_ = aim.keyless;
     }
     interactAnim_.setTarget(aimVisible);
     aimRecord_ = aimResolved && plainWall ? aim.subject : interactSubjectCache_;
@@ -576,8 +589,6 @@ void Session::syncPanelAnim() noexcept {
     // so the strip finishes its fade with its labels still on it.
     const bool barWanted = !conversing && quickBarShowSteps_ > 0;
     if (barWanted) {
-        const std::int32_t wit =
-            tavern_->effectiveAttributes().value(sim::AttributeId::Wit);
         for (std::int32_t slot = 0; slot < sim::Tavern::kQuickSlotCount; ++slot) {
             const sim::Spell* bound = tavern_->slotSpell(slot);
             // KIT BUILD: a slot is a spell OR an item; the strip prints
@@ -586,15 +597,12 @@ void Session::syncPanelAnim() noexcept {
             // cooldown (or remaining cooldown while cooling) beside bound spells.
             const sim::ItemDef* thing = tavern_->slotItem(slot);
             if (bound != nullptr) {
-                const std::int64_t cd =
-                    tavern_->castCooldownLeft() > 0
-                        ? tavern_->castCooldownLeft()
-                        : sim::witScaledCooldown(bound->cooldownTicks, wit);
+                // ROUND 5 (the director): plain words, not "D3 W5 400S" --
+                // what it costs in wind, and whether it is ready.
                 quickBarNames_[static_cast<std::size_t>(slot)] =
-                    upperAscii(bound->displayName) + " D" +
-                    std::to_string(sim::spellDifficulty(*bound)) + " W" +
-                    std::to_string(sim::spellWindCost(*bound)) + " " +
-                    std::to_string(cd) + "S";
+                    upperAscii(bound->displayName) + " -- " +
+                    std::to_string(sim::spellWindCost(*bound)) + " WIND" +
+                    (tavern_->castCooldownLeft() > 0 ? ", RESTING" : "");
             } else {
                 quickBarNames_[static_cast<std::size_t>(slot)] =
                     thing != nullptr ? thing->name : std::string();
@@ -1084,7 +1092,15 @@ void Session::drawFrame(Framebuffer& target) const {
     // quick ring dims them as it opens (SignageSettings::fade).
     signage.fade = 1.0F - radial_.anim.value();
     if (!hudStandDown_ && !frontPageOpen() && !optionsOpen_ && signage.fade > 0.0F) {
-        drawSignage(target, view, signage);
+        // The world's plates, marked so the interface's audit leaves them to
+        // the signage pass's own (TextProbe::world).
+        if (TextProbe* probe = textProbe(); probe != nullptr) {
+            probe->world = true;
+            drawSignage(target, view, signage);
+            probe->world = false;
+        } else {
+            drawSignage(target, view, signage);
+        }
     }
 
     // INNOVATION SPRINT ITEM #3. A BRAWL FINALLY HAS SOME PHYSICAL WEIGHT.
@@ -1264,7 +1280,9 @@ void Session::drawFrame(Framebuffer& target) const {
     // act of being rebound -- and SHIP NOTE MOVE 3 made it the half of that
     // row belonging to the device that last spoke: "E - TALK" with a
     // keyboard in hand, "A - TALK" the moment a pad button lands, live.
-    hud.aimKey = promptKeyName(promptKey(controls_, Action::Interact, promptDevice_));
+    hud.aimKey = interactKeylessCache_
+                     ? std::string_view{}
+                     : promptKeyName(promptKey(controls_, Action::Interact, promptDevice_));
     hud.aimVerb = std::string_view{interactCache_};
     hud.aimSubject = std::string_view{interactSubjectCache_};
     hud.aimNote = std::string_view{interactNoteCache_};
@@ -2191,6 +2209,10 @@ void Session::stepHudFeel() {
             // street body's).
             feel.aimAttitude = -1;
             feel.aimOffAxis = false;
+            // ROUND 5: a clue's off-the-look too (the skin after the ember).
+            if (interactKindCache_ == AimKind::Clue) {
+                feel.aimOffAxis = interactOffAxisCache_;
+            }
             if (interactKindCache_ == AimKind::Person) {
                 feel.aimOffAxis = interactOffAxisCache_;
                 if (interactSpeakerCache_ >= 0) {
@@ -2226,6 +2248,19 @@ void Session::composeHudFeel(HudState& hud) const {
     if (tavern_->playerHandsUp()) {
         hud.weaponRaised = true;
         hud.weaponNote = "UP";
+    }
+    // ROUND 5 (the director, the player): AND THE GUARD. "GUARD UP" was a
+    // centred band row, and in a duel the band sits on the foe's chest --
+    // dark grey on the Thin Fellow's white robe, over the lesson's own line.
+    // The plate names the hand; held up in a guard it says so, and the
+    // band's row stands down for good while the plate is up.
+    if (hud.plateFade > 0.0F && (!feel.weaponName.empty() || !feel.linkName.empty())) {
+        if (tavern_->playerBlocking()) {
+            hud.weaponRaised = true;
+            hud.weaponNote = "GUARD UP";
+        }
+        hud.blockLabel = {};
+        hud.blockFade = 0.0F;
     }
     // The readied link now lives on the plate; the top-right CAST row would
     // say it twice.

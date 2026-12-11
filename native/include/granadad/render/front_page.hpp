@@ -55,6 +55,10 @@ struct FrontPageState {
     /// rather than cutting it -- the epilogue's lines are sentences, not
     /// readouts. Off on every other face.
     bool wrapDetail = false;
+    /// ROUND 5 (the director): the detail is the last thing given up for
+    /// room -- the subheading and then the keys go first. The credits' CC-BY
+    /// line is a licence term, and at 720 it was the line dropped.
+    bool holdDetail = false;
     /// A refusal or an answer ("CAN'T SAVE IN CUSTODY.", "SAVED -- SLOT 2.").
     /// Drawn in the alert ink, and it outranks the detail for room.
     std::string note;

@@ -2569,7 +2569,13 @@ void print_usage() {
         // printed number or ENTER passes them (or is refused out loud), 0
         // pages the list. ESC falls through, so the key that closes every
         // page closes this one.
-        if (tab != 0 || page != 0) {
+        // ROUND 5 (the player): LEFT/RIGHT and the page keys turn the list
+        // too -- 21:00 and on sat behind the "+12" with only 0 to reach them.
+        if (leftward || rightward || page != 0) {
+            session.nextWaitPage();
+            return true;
+        }
+        if (tab != 0) {
             return true;  // no sub-tabs, not a page of NOTES -- swallowed, see the pause branch
         }
         if (up) {

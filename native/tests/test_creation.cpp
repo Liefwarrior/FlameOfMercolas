@@ -962,7 +962,7 @@ TEST_CASE("the biography offers A PAST AT RANDOM on its first question only, and
     const std::size_t b1Answers = flow.biography().questions()[0].answers.size();
     REQUIRE(b1.topics.size() == b1Answers + 1);
     CHECK(b1.topics.back() == "A PAST AT RANDOM");
-    CHECK(b1.epithet == "B1 - 1 OF 12");
+    CHECK(b1.epithet == "YOUR PAST -- 1 OF 12");
     mustReadAsEnglish("biography prompt", b1.line);
     for (const std::string& topic : b1.topics) {
         mustReadAsEnglish("biography answer", topic);
