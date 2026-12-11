@@ -17,7 +17,10 @@ using namespace savebytes;
 
 namespace {
 
-constexpr std::uint8_t kDungeonVersion = 3;  // F2: the fight roster, then Gabri's ember
+constexpr std::uint8_t kDungeonVersion = 4;  // G3: + the stagger and rally clocks
+// Version 3 (the roster and the ember, no clocks) still loads: nobody reeling,
+// nobody coming.
+constexpr std::uint8_t kDungeonVersionNoClocks = 3;  // F2: the fight roster, then Gabri's ember
 // Version 2 (the roster, no ember) still loads: the ember's held if the Thin
 // Fellow's still down there, spent if he's gone.
 constexpr std::uint8_t kDungeonVersionNoEmber = 2;
@@ -330,20 +333,27 @@ std::vector<DungeonFoe> OutfallDungeon::castFoes() {
     out.push_back(makeFoe(DungeonFoeKind::Merle, "MERLE", outfall::kMerleX, outfall::kMerleY,
                           kLevel2Band, kFacingSouth, outfall::kMerleMaxHp, Weapon::Blunt,
                           Intent::Harm));
-    // The Old Stone: the agent's people at the foot of the stair. One scar,
-    // two. None has five.
-    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A ONE-SCAR KNIFE", 98, 58, kLevel2Band,
+    // The Old Stone: the agent's people. One scar, two. None has five.
+    // G3: POSTED IN THE FAR HALF, NOT AT THE STAIR'S FOOT. They used to stand
+    // three to six tiles from the last tread, all of them waking the moment
+    // you landed. Now one keeps the west door, eight tiles off, watching the
+    // stair -- you see him before he sees you, and he comes alone if you
+    // take him at the stair end. The other two are warming their hands at
+    // the cracked glowstone with their backs to the room: walk wide and
+    // they never turn, creep up and take one from behind, or fight near
+    // them and they come in one after the other.
+    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A ONE-SCAR KNIFE", 96, 60, kLevel2Band,
                           kFacingEast, 16, Weapon::Edged, Intent::Kill));
-    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A TWO-SCAR KNIFE", 96, 62, kLevel2Band,
-                          kFacingEast, 20, Weapon::Edged, Intent::Kill));
-    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A ONE-SCAR KNIFE", 101, 63, kLevel2Band,
+    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A TWO-SCAR KNIFE", 97, 55, kLevel2Band,
+                          kFacingNorth, 20, Weapon::Edged, Intent::Kill));
+    out.push_back(makeFoe(DungeonFoeKind::SleeveKnife, "A ONE-SCAR KNIFE", 99, 55, kLevel2Band,
                           kFacingNorth, 16, Weapon::Edged, Intent::Kill));
-    // Rats: the Junction's nest, and one in the Old Stone's corner.
+    // Rats: the Junction's nest, and one in the Old Stone's far corner.
     out.push_back(makeFoe(DungeonFoeKind::Rat, "A RAT", 44, 62, kLevel1Band, kFacingNorth, 4,
                           Weapon::Fists, Intent::Subdue));
     out.push_back(makeFoe(DungeonFoeKind::Rat, "A RAT", 47, 60, kLevel1Band, kFacingWest, 4,
                           Weapon::Fists, Intent::Subdue));
-    out.push_back(makeFoe(DungeonFoeKind::Rat, "A RAT", 106, 55, kLevel2Band, kFacingWest, 4,
+    out.push_back(makeFoe(DungeonFoeKind::Rat, "A RAT", 107, 53, kLevel2Band, kFacingWest, 4,
                           Weapon::Fists, Intent::Subdue));
     return out;
 }
@@ -357,7 +367,8 @@ bool OutfallDungeon::foesStirred() const noexcept {
         const DungeonFoe& a = foes_[i];
         const DungeonFoe& b = fresh[i];
         if (a.x != b.x || a.y != b.y || a.facing != b.facing || a.hp != b.hp || a.awake ||
-            a.down || a.swingIn != 0 || a.stepIn != 0 || a.swingSeq != 0) {
+            a.down || a.swingIn != 0 || a.stepIn != 0 || a.swingSeq != 0 ||
+            a.staggerIn != 0 || a.rallyIn != 0) {
             return true;
         }
     }
@@ -413,15 +424,39 @@ Fighter OutfallDungeon::foeSheet(std::size_t foe) const noexcept {
 }
 
 DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAfter,
-                                              DungeonHit hit) {
+                                              DungeonHit hit, bool hard) {
     DungeonActionResult out;
     if (foe >= foes_.size() || foes_[foe].down) {
         return out;
     }
     DungeonFoe& f = foes_[foe];
     out.handled = true;
-    f.awake = true;
+    const bool wasAwake = f.awake || f.rallyIn > 0;
+    const bool boss = f.kind == DungeonFoeKind::ThinFellow || f.kind == DungeonFoeKind::Merle;
     hpAfter = std::clamp(hpAfter, 0, f.hpMax);
+    // G3: A BLOW HE NEVER SAW COMING. Steel or fists on a knife or a rat
+    // still on his post, back turned -- the creep-up the posts are laid out
+    // for -- lands twice over. Not on the two the case is about: both of
+    // them are talking to you when it starts.
+    bool fromBehind = false;
+    if (hit == DungeonHit::Hand && !wasAwake && !boss && hpAfter < f.hp) {
+        hpAfter = std::max(0, f.hp - 2 * (f.hp - hpAfter));
+        fromBehind = true;
+    }
+    // Whoever's hit is up now, and takes his beat to turn before he answers.
+    if (!f.awake) {
+        f.awake = true;
+        f.rallyIn = 0;
+        f.swingIn = std::max(f.swingIn, outfall::kFoeWindUpSteps);
+        f.stepIn = std::max(f.stepIn, outfall::kFoeNoticeSteps);
+    }
+    // G3: a HARD blow that lands rocks him back: no swing, no step.
+    const bool staggers = hard && hit == DungeonHit::Hand && hpAfter < f.hp;
+    if (staggers) {
+        f.staggerIn = f.kind == DungeonFoeKind::ThinFellow ? outfall::kGuardBrokenSteps
+                                                            : outfall::kStaggerSteps;
+        f.swingIn = std::max(f.swingIn, outfall::kFoeWindUpSteps);
+    }
     // A link is the Source, and the Source never kills (MAGIC-CANON, the
     // vitality floor every link already holds to on the surface).
     if (hit != DungeonHit::Hand) {
@@ -443,6 +478,7 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
                 f.hp = std::max(1, f.hp);
                 f.down = true;
                 f.awake = false;
+                f.staggerIn = 0;
                 thinFellow_ = DungeonBossState::Settled;
                 sleeveKnifeDropped_ = true;
                 out.grantItemId = "sleeve_knife";
@@ -452,6 +488,7 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
                 }
                 return out;
             }
+            const bool wornBefore = thinFellowWorn(f.hp, f.hpMax);
             if (hit == DungeonHit::Link) {
                 f.hp = hpAfter;
                 if (f.hp == 1) {
@@ -467,6 +504,12 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
             f.hp = hpAfter;
             if (floored) {
                 out.line = "STEEL AND FISTS WON'T FINISH IT. IT JUST GRINS.";
+            } else if (!wornBefore && thinFellowWorn(f.hp, f.hpMax)) {
+                // G3: the cue. He's worn down: the ember will take him now.
+                out.line = "HE STAGGERS, BLEEDING BLACK. NOW THE EMBER.";
+            } else if (staggers && emberHeld_) {
+                // G3: or a hard blow broke his guard, and for a breath he's open.
+                out.line = "HIS GUARD BREAKS. THE EMBER -- NOW.";
             }
             return out;
         }
@@ -476,6 +519,7 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
             if (f.hp <= 0) {
                 f.down = true;
                 f.awake = false;
+                f.staggerIn = 0;
                 merle_ = DungeonBossState::Settled;
                 ringDropped_ = true;
                 out.grantItemId = "ring_of_illusion";
@@ -490,11 +534,20 @@ DungeonActionResult OutfallDungeon::landOnFoe(std::size_t foe, std::int32_t hpAf
             if (f.hp <= 0) {
                 f.down = true;
                 f.awake = false;
+                f.staggerIn = 0;
                 out.line = f.name + " GOES DOWN.";
+            } else if (fromBehind) {
+                out.line = "FROM BEHIND. HE NEVER SAW IT.";
             }
             return out;
     }
     return out;
+}
+
+bool OutfallDungeon::emberWouldCatch() const noexcept {
+    const DungeonFoe& f = foes_[outfall::kThinFellowFoe];
+    return emberHeld_ && !f.down && thinFellow_ == DungeonBossState::Fighting &&
+           (thinFellowWorn(f.hp, f.hpMax) || f.staggerIn > 0);
 }
 
 DungeonActionResult OutfallDungeon::openEmberOn(std::size_t foe) {
@@ -502,15 +555,46 @@ DungeonActionResult OutfallDungeon::openEmberOn(std::size_t foe) {
         foes_[foe].down || thinFellow_ != DungeonBossState::Fighting) {
         return {};
     }
+    if (!emberWouldCatch()) {
+        // G3: TOO SOON. Fresh, he sees the shutter coming and knocks it to:
+        // the ember's still held, still lit, and the moment's his -- his next
+        // swing comes now.
+        DungeonFoe& f = foes_[foe];
+        f.awake = true;
+        f.swingIn = 0;
+        DungeonActionResult out;
+        out.handled = true;
+        out.line = "HE SLAPS THE SHUTTER SHUT. \"TOO SOON, APPRENTICE.\"";
+        return out;
+    }
     return landOnFoe(foe, foes_[foe].hp, DungeonHit::Flame);
 }
 
 std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
                                                       std::int32_t playerXQ8,
-                                                      std::int32_t playerYQ8, std::int32_t band) {
+                                                      std::int32_t playerYQ8, std::int32_t band,
+                                                      bool sneaking) {
     std::vector<DungeonFoeSwing> swings;
     const std::int32_t px = q8_tile(playerXQ8);
     const std::int32_t py = q8_tile(playerYQ8);
+    // G3: IS A FIGHT ON, AND WHO'S ALREADY IN IT. A fight is anybody awake
+    // and after the MC on his band; the ones coming are counted so the pack
+    // arrives one at a time, not all at once.
+    bool fightOn = false;
+    std::int32_t coming = 0;
+    for (const DungeonFoe& f : foes_) {
+        if (f.down || f.band != band) {
+            continue;
+        }
+        if (f.awake) {
+            fightOn = fightOn ||
+                      chebyshevTiles(f.postX, f.postY, px, py) <= outfall::kLeashTiles + 1;
+        }
+        if ((f.awake || f.rallyIn > 0) && f.kind == DungeonFoeKind::SleeveKnife) {
+            ++coming;
+        }
+    }
+    const std::vector<DungeonFoe> posted = castFoes();
     for (std::size_t i = 0; i < foes_.size(); ++i) {
         DungeonFoe& f = foes_[i];
         if (f.down) {
@@ -519,22 +603,63 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
         const bool sameBand = f.band == band;
         const std::int32_t gap = chebyshevTiles(f.x, f.y, px, py);
         // WAKING. The bosses talk first: they're up once interactAt or a
-        // blow has started their fight, and not before. Everybody else wakes
-        // on sight of the MC on their band.
+        // blow has started their fight, and not before.
         bool provoked = true;
+        const bool boss =
+            f.kind == DungeonFoeKind::ThinFellow || f.kind == DungeonFoeKind::Merle;
         if (f.kind == DungeonFoeKind::ThinFellow) {
             provoked = thinFellow_ == DungeonBossState::Fighting;
         } else if (f.kind == DungeonFoeKind::Merle) {
             provoked = merle_ == DungeonBossState::Fighting;
         }
         if (!f.awake) {
-            if (!provoked || !sameBand || gap > outfall::kWakeTiles ||
-                !tiles.lineOfSight(f.x, f.y, px, py, f.band)) {
-                continue;
+            if (f.rallyIn > 0) {
+                // He heard it, and he's on his way.
+                if (--f.rallyIn > 0) {
+                    continue;
+                }
+                f.awake = true;
+                f.swingIn = outfall::kFoeWindUpSteps;
+                f.stepIn = outfall::kFoeStepEvery;
+            } else {
+                if (!provoked || !sameBand) {
+                    continue;
+                }
+                // G3: SEEN -- in the half of the room he's facing (a boss in
+                // the middle of a talk sees all of it) -- or HEARD, close,
+                // whichever way he faces. A crouched step makes no sound.
+                const std::int64_t ahead =
+                    static_cast<std::int64_t>(forward_x_q16(f.facing)) * (px - f.x) +
+                    static_cast<std::int64_t>(forward_y_q16(f.facing)) * (py - f.y);
+                const bool seen = gap <= outfall::kWakeTiles && (boss || ahead > 0);
+                const bool heard = gap <= (sneaking ? 0 : outfall::kHearTiles);
+                const bool rallied = !boss && f.kind != DungeonFoeKind::Rat && fightOn &&
+                                     gap <= outfall::kRallyTiles;
+                if (!seen && !heard && !rallied) {
+                    continue;
+                }
+                if (!tiles.lineOfSight(f.x, f.y, px, py, f.band)) {
+                    continue;
+                }
+                if (!seen && !heard) {
+                    // The fight's a few tiles off: he comes, a beat behind
+                    // whoever's already in it.
+                    ++coming;
+                    f.rallyIn = outfall::kRallyDelaySteps * coming;
+                    continue;
+                }
+                f.awake = true;
+                f.swingIn = outfall::kFoeWindUpSteps;
+                f.stepIn = outfall::kFoeNoticeSteps;
+                if (f.kind == DungeonFoeKind::SleeveKnife) {
+                    ++coming;
+                }
             }
-            f.awake = true;
-            f.swingIn = outfall::kFoeWindUpSteps;
-            f.stepIn = outfall::kFoeStepEvery;
+        }
+        // G3: REELING. A hard blow rocked him: he stands there and takes it.
+        if (f.staggerIn > 0) {
+            --f.staggerIn;
+            continue;
         }
         // Off his band, or beyond the leash's reach: he loses the MC and
         // walks back to his post.
@@ -544,9 +669,22 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
         const std::int32_t goalY = chasing ? py : f.postY;
         f.facing = facingToward(goalX - f.x, goalY - f.y, f.facing);
         if (!chasing && f.x == f.postX && f.y == f.postY) {
+            // Back on his post, and back to the way he was looking.
             f.awake = false;
             f.swingIn = 0;
             f.stepIn = 0;
+            f.facing = posted[i].facing;
+            // G3: a boss you ran from gets his breath back and waits for you
+            // to come and talk again -- a duel isn't won by wounding him,
+            // running off to mend and coming back for another go.
+            if (f.kind == DungeonFoeKind::ThinFellow &&
+                thinFellow_ == DungeonBossState::Fighting) {
+                thinFellow_ = DungeonBossState::Waiting;
+                f.hp = f.hpMax;
+            } else if (f.kind == DungeonFoeKind::Merle && merle_ == DungeonBossState::Fighting) {
+                merle_ = DungeonBossState::Waiting;
+                f.hp = f.hpMax;
+            }
             continue;
         }
         // IN REACH: the street's own check (Q8 Chebyshev from his tile centre
@@ -564,7 +702,7 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
                     kFoeRollSalt ^ (static_cast<std::uint64_t>(i) << 40) ^ f.swingSeq;
                 swings.push_back(DungeonFoeSwing{i, mix64(key)});
                 f.swingSeq += 1U;
-                f.swingIn = outfall::kFoeSwingEvery;
+                f.swingIn = foeSwingEvery(f.kind);
             }
             continue;
         }
@@ -611,16 +749,53 @@ std::vector<DungeonFoeSwing> OutfallDungeon::stepFoes(const TileQuery& tiles,
 }
 
 void OutfallDungeon::foesStandDown() noexcept {
-    for (DungeonFoe& f : foes_) {
+    const std::vector<DungeonFoe> posted = castFoes();
+    for (std::size_t i = 0; i < foes_.size(); ++i) {
+        DungeonFoe& f = foes_[i];
         if (f.down) {
             continue;
         }
         f.x = f.postX;
         f.y = f.postY;
+        f.facing = posted[i].facing;
         f.awake = false;
         f.swingIn = 0;
         f.stepIn = 0;
+        f.staggerIn = 0;
+        f.rallyIn = 0;
     }
+    // G3: the duels start again from the top -- full blood, and they talk
+    // first. A death at either of them buys nothing.
+    if (thinFellow_ == DungeonBossState::Fighting) {
+        thinFellow_ = DungeonBossState::Waiting;
+        foes_[outfall::kThinFellowFoe].hp = foes_[outfall::kThinFellowFoe].hpMax;
+    }
+    if (merle_ == DungeonBossState::Fighting) {
+        merle_ = DungeonBossState::Waiting;
+        foes_[outfall::kMerleFoe].hp = foes_[outfall::kMerleFoe].hpMax;
+    }
+}
+
+bool OutfallDungeon::foeAwakeNear(std::int32_t x, std::int32_t y, std::int32_t band,
+                                  std::int32_t tiles) const noexcept {
+    for (const DungeonFoe& f : foes_) {
+        if (!f.down && f.band == band && (f.awake || f.rallyIn > 0) &&
+            chebyshevTiles(f.x, f.y, x, y) <= tiles) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool OutfallDungeon::atBedroll(std::int32_t x, std::int32_t y, std::int32_t band) noexcept {
+    return band == outfall::kLevel1Band &&
+           chebyshevTiles(x, y, outfall::kBedrollX, outfall::kBedrollY) <=
+               outfall::kRestReachTiles;
+}
+
+bool OutfallDungeon::atBasin(std::int32_t x, std::int32_t y, std::int32_t band) noexcept {
+    return band == outfall::kLevel2Band &&
+           chebyshevTiles(x, y, outfall::kBasinX, outfall::kBasinY) <= outfall::kRestReachTiles;
 }
 
 bool OutfallDungeon::active() const noexcept {
@@ -661,6 +836,11 @@ void OutfallDungeon::hashInto(HashSink& sink) const {
     // F2: Gabri's ember.
     sink.put_byte(emberHeld_ ? 1U : 0U);
     sink.put_byte(emberSpent_ ? 1U : 0U);
+    // G3: who's reeling and who's coming, in roster order.
+    for (const DungeonFoe& f : foes_) {
+        sink.put_int(static_cast<std::uint32_t>(f.staggerIn));
+        sink.put_int(static_cast<std::uint32_t>(f.rallyIn));
+    }
 }
 
 void OutfallDungeon::encodeSave(std::vector<std::uint8_t>& out) const {
@@ -691,18 +871,29 @@ void OutfallDungeon::encodeSave(std::vector<std::uint8_t>& out) const {
     // F2: Gabri's ember (version 3).
     putBool(out, emberHeld_);
     putBool(out, emberSpent_);
+    // G3: the stagger and the rally clocks, roster order (version 4).
+    for (const DungeonFoe& f : foes_) {
+        putI32(out, f.staggerIn);
+        putI32(out, f.rallyIn);
+    }
 }
 
 bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
-    // Version 3, or version 2 from before the ember (no ember fields).
+    // Version 4; or 3 from before the stagger and rally clocks; or 2 from
+    // before the ember (no ember fields either).
     bool withEmber = true;
+    bool withClocks = true;
     Reader r(in);
     if (!r.head('O', 'D', kDungeonVersion)) {
+        withClocks = false;
         r = Reader(in);
-        if (!r.head('O', 'D', kDungeonVersionNoEmber)) {
-            return false;
+        if (!r.head('O', 'D', kDungeonVersionNoClocks)) {
+            r = Reader(in);
+            if (!r.head('O', 'D', kDungeonVersionNoEmber)) {
+                return false;
+            }
+            withEmber = false;
         }
-        withEmber = false;
     }
     const bool entered = r.boolean();
     const std::uint32_t rooms = r.u32();
@@ -715,6 +906,7 @@ bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
     const bool ring = r.boolean();
     const bool exited = r.boolean();
     std::vector<DungeonFoe> foes = castFoes();
+    const std::vector<DungeonFoe> posted = foes;
     const std::uint32_t count = r.u32();
     if (!r.ok() || count != foes.size()) {
         return false;
@@ -730,17 +922,38 @@ bool OutfallDungeon::decodeSave(std::span<const std::uint8_t> in) {
         f.stepIn = r.i32();
         f.swingSeq = r.u32();
         if (!r.ok() || f.hp < 0 || f.hp > f.hpMax || facing < 0 || facing >= kTurnFull ||
-            f.swingIn < 0 || f.stepIn < 0 ||
-            chebyshevTiles(f.x, f.y, f.postX, f.postY) > outfall::kLeashTiles) {
+            f.swingIn < 0 || f.stepIn < 0) {
             return false;
         }
         f.facing = static_cast<Angle>(facing);
+        // G3 moved the Old Stone's posts. A body from an older section that
+        // stands past his new post's leash goes back to it and settles,
+        // rather than refusing the whole save.
+        if (chebyshevTiles(f.x, f.y, f.postX, f.postY) > outfall::kLeashTiles) {
+            f.x = f.postX;
+            f.y = f.postY;
+            f.facing = posted[static_cast<std::size_t>(&f - foes.data())].facing;
+            f.awake = false;
+            f.swingIn = 0;
+            f.stepIn = 0;
+        }
     }
     bool emberHeld = tfState != static_cast<std::uint8_t>(DungeonBossState::Settled);
     bool emberSpent = !emberHeld;
     if (withEmber) {
         emberHeld = r.boolean();
         emberSpent = r.boolean();
+    }
+    if (withClocks) {
+        for (DungeonFoe& f : foes) {
+            f.staggerIn = r.i32();
+            f.rallyIn = r.i32();
+            if (!r.ok() || f.staggerIn < 0 || f.staggerIn > outfall::kGuardBrokenSteps ||
+                f.rallyIn < 0 ||
+                f.rallyIn > outfall::kRallyDelaySteps * static_cast<std::int32_t>(foes.size())) {
+                return false;
+            }
+        }
     }
     if (!r.done() || tfState > 2U || merleState > 2U || (emberHeld && emberSpent)) {
         return false;

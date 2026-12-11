@@ -2281,6 +2281,12 @@ public:
     /// a weapon word off his hand, and the place it happened. Called by
     /// settleDefeat only on an escalated (lethal) defeat.
     void armDeathCeremony();
+    /// PHASE 15 G3: the veil is up, and the two epitaph lines it holds.
+    [[nodiscard]] bool deathCeremonyUp() const noexcept { return deathCeremonySteps_ > 0; }
+    [[nodiscard]] const std::string& deathEpitaphTop() const noexcept { return deathEpitaphTop_; }
+    [[nodiscard]] const std::string& deathEpitaphBottom() const noexcept {
+        return deathEpitaphBottom_;
+    }
 
     /// What the last roof move did, in words. Exposed so a test can assert on
     /// the REPORT and not only on where the body ended up.
@@ -3070,6 +3076,23 @@ private:
     /// One step of everybody awake down there; their swings land on the MC
     /// through the room's own player-side rules (Tavern::takeStreetBlow).
     void stepDungeonFoes();
+    // --- PHASE 15 G3: the fight's fairness under the ward ---------------------
+    /// Roster index of the last foe whose blow landed on the MC, for the
+    /// epitaph if it was the last one. Presentation only: never hashed.
+    std::int32_t dungeonLastHitBy_ = -1;
+    /// Put down under the ward: the occasion the surface gets (the veil, the
+    /// epitaph naming the room, the foe and his weapon), then waking somewhere
+    /// fair -- the crew's bedroll if it happened below the stair, the sawn
+    /// bars if above it -- and a line that says where you are.
+    void settleDungeonDefeat();
+    /// The crew's bedroll or the Thin Fellow's basin, at hand, nobody awake
+    /// near: lie up, mend, the clock moves on. True when the use key was
+    /// spent on it (lain up, or refused out loud).
+    bool restBelow();
+    /// A page owns the keys (notes, journal, map, keys, options, pause, the
+    /// wait list, a talk): the fight under the ward holds still under it.
+    [[nodiscard]] bool pageHoldsTheFight() const noexcept;
+    // --- end PHASE 15 G3 ------------------------------------------------------
     // --- PHASE 15 F1: the round trip under the ward ---------------------------
     /// The surface's own save, taken at the grate and handed back at Merle's
     /// floor, so the ward, the Gull, the rented room and the dead stay as they

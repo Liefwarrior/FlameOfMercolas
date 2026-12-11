@@ -207,9 +207,11 @@ TEST_CASE("F1: the real body walks from the grate to the Parlour, to Merle and o
     CHECK(d.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
 
     // Steel first -- it won't finish him -- then the ember in his face.
+    // G3: the ember takes him only worn down (or his guard broken), so the
+    // steel runs till then. The real-HP duel is test_outfall_fight.cpp's.
     const std::size_t tf = outfall::kThinFellowFoe;
     const std::int32_t tfFull = d.dungeon().thinFellowHp();
-    for (int i = 0; i < 20 && d.dungeon().thinFellowHp() == tfFull; ++i) {
+    for (int i = 0; i < 60 && !d.dungeon().emberWouldCatch(); ++i) {
         d.tavern().setPlayerHealth(400, 400);
         closeAndHit(d, tf, false, &trace);
     }

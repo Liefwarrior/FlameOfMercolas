@@ -277,6 +277,10 @@ void Session::interact() {
             (tryDropDown().ok() || tryClimb().ok())) {
             return;
         }
+        // G3: the crew's bedroll, the Parlour's basin -- lie up and mend.
+        if (restBelow()) {
+            return;
+        }
         // F1: the sawn bars go both ways. Back up onto the quay, the dungeon
         // as you left it -- so a player who came down without the means to
         // finish the Parlour isn't shut in under the ward.
@@ -739,7 +743,9 @@ Session::InteractTarget Session::resolveInteract() const {
         if (emberTargetReady()) {
             out.verb = "OPEN THE EMBER";
             out.subject = "THE THIN FELLOW";
-            out.note = "GABRI'S LANTERN";
+            // G3: the ember only takes him worn down or with his guard broken;
+            // the note says which it is, so the wasted try is a choice.
+            out.note = dungeon_.emberWouldCatch() ? "NOW -- HE'S OPEN" : "WEAR HIM DOWN FIRST";
             out.kind = AimKind::Person;
             return out;
         }
@@ -750,6 +756,25 @@ Session::InteractTarget Session::resolveInteract() const {
             out.subject = "THE STAIR";
             out.kind = AimKind::Place;
             return out;
+        }
+        // G3: the rest spots, mirrored where interact() lies you down.
+        {
+            const bool bedroll =
+                sim::OutfallDungeon::atBedroll(body_->tileX(), body_->tileY(), b);
+            if (bedroll || sim::OutfallDungeon::atBasin(body_->tileX(), body_->tileY(), b)) {
+                out.verb = bedroll ? "LIE UP" : "WASH AND REST";
+                out.subject = bedroll ? "A CREW BEDROLL" : "THE BASIN";
+                const bool hisFight =
+                    !bedroll && dungeon_.thinFellowState() == sim::DungeonBossState::Fighting;
+                out.note = dungeon_.foeAwakeNear(body_->tileX(), body_->tileY(), b,
+                                                 sim::outfall::kRestClearTiles)
+                               ? "NOT WITH A KNIFE THIS CLOSE"
+                               : (hisFight ? "NOT WITH HIM IN THE ROOM"
+                                           : (bedroll ? "AN HOUR. MENDS YOU"
+                                                      : "A WHILE. MENDS YOU"));
+                out.kind = AimKind::Place;
+                return out;
+            }
         }
         if (b == sim::outfall::kLevel1Band &&
             manhattanTo(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY) <=

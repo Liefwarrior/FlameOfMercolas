@@ -1060,6 +1060,11 @@ std::string Session::waitRefusal() const {
             return "NOT WITH AN ENEMY THIS CLOSE.";
         }
     }
+    // PHASE 15 G3: and under the ward, anybody down there awake and coming.
+    if (inOutfallDungeon() &&
+        dungeon_.foeAwakeNear(body_->tileX(), body_->tileY(), body_->band(), 6)) {
+        return "NOT WITH A KNIFE THIS CLOSE.";
+    }
     if (body_->airborne()) {
         return "NOT IN MID-AIR.";
     }

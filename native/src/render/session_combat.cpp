@@ -19,6 +19,13 @@ void Session::settleDefeat() {
     // WHAT IT DOES NOT DO IS UNDO ANYTHING. The rung, the founded house, the
     // toll on every price and the name on the roll all survive this call. That
     // is the design.
+    // PHASE 15 G3: put down under the ward is its own settle -- no rise was
+    // recorded down there (takeStreetBlow has no roster winner), so the
+    // surface's taunt would be a stale one from the last street fight.
+    if (inOutfallDungeon()) {
+        settleDungeonDefeat();
+        return;
+    }
     const sim::Rise& rise = tavern_->lastDefeat();
     // ACTION-COMBAT BUILD (section 4.5). A DEFEAT UNDER LETHAL RULES (steel was
     // out -- tavern_->escalated()) is not a plain brawl KO: it earns the
@@ -45,15 +52,8 @@ void Session::settleDefeat() {
     tavern_->reviveAfterDefeat();
     // Through placeBodyAt: waking on the quay apron is a relocation like any
     // other, and the room you were beaten in must not ghost over the street.
-    // PHASE 15 F2: put down under the ward, you come to where you came in,
-    // by the sawn bars, and whoever did it has gone back to their post.
-    if (inOutfallDungeon()) {
-        dungeon_.foesStandDown();
-        placeBodyAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
-                    sim::outfall::kLevel1Band);
-    } else {
-        placeBodyAt(sim::gull::kStreetX, sim::gull::kStreetY, sim::gull::kGroundBand);
-    }
+    // (Under the ward it's settleDungeonDefeat, above.)
+    placeBodyAt(sim::gull::kStreetX, sim::gull::kStreetY, sim::gull::kGroundBand);
     awaitingLanding_ = false;
     syncTavernToBody();
     timeOfDay_ = tavern_->timeOfDay();
@@ -114,6 +114,110 @@ void Session::armDeathCeremony() {
     deathEpitaphTop_ = "PUT DOWN IN " + place + ".";
     deathEpitaphBottom_ = "BY " + killer + ". BY " + weaponWord + ".";
     deathCeremonySteps_ = kDeathDipInSteps + sim::kDeathHoldSteps + kDeathFadeOutSteps;
+}
+
+void Session::settleDungeonDefeat() {
+    // PHASE 15 G3. PUT DOWN UNDER THE WARD. It used to be a silent cut to the
+    // sawn bars. Now it's the surface's occasion: the veil, the epitaph --
+    // the room, the one whose blow was last, his weapon -- the hush, then
+    // waking somewhere fair and being told where.
+    const std::int32_t band = body_->band();
+    std::string killer = "THE DARK";
+    std::string weaponWord = "STEEL";
+    if (dungeonLastHitBy_ >= 0 &&
+        static_cast<std::size_t>(dungeonLastHitBy_) < dungeon_.foes().size()) {
+        const sim::DungeonFoe& foe = dungeon_.foes()[static_cast<std::size_t>(dungeonLastHitBy_)];
+        killer = upperAscii(foe.name);
+        switch (foe.kind) {
+            case sim::DungeonFoeKind::Rat:
+                weaponWord = "TEETH";
+                break;
+            case sim::DungeonFoeKind::Merle:
+                weaponWord = "THE CUDGEL";
+                break;
+            case sim::DungeonFoeKind::ThinFellow:
+            case sim::DungeonFoeKind::SleeveKnife:
+                weaponWord = "STEEL";
+                break;
+        }
+    }
+    deathEpitaphTop_ = "PUT DOWN IN " + placeLabel() + ".";
+    deathEpitaphBottom_ = "BY " + killer + ". BY " + weaponWord + ".";
+    deathCeremonySteps_ = kDeathDipInSteps + sim::kDeathHoldSteps + kDeathFadeOutSteps;
+    if (audio_ != nullptr) {
+        audio_->playOneShot(audio::SoundId::ThudHeavy);
+        audio_->playOneShot(audio::SoundId::PlayerDown);
+    }
+    tavern_->reviveAfterDefeat();
+    // WHAT A DEATH KEEPS. The dead stay dead and the knives keep their
+    // wounds -- a room you cleared stays cleared, and no death is a reset
+    // to farm. The two bosses get their breath back and start from the talk
+    // again, so neither duel is won by dying at it (foesStandDown).
+    dungeon_.foesStandDown();
+    dungeonLastHitBy_ = -1;
+    // WHERE YOU WAKE. Below the stair, the crew's bedroll at its head -- one
+    // flight from where you fell, and the bedroll mends you again if you lie
+    // on it. Above it, by the sawn bars where you came in.
+    std::string line;
+    if (band == sim::outfall::kLevel2Band) {
+        placeBodyAt(sim::outfall::kBedrollX, sim::outfall::kBedrollY, sim::outfall::kLevel1Band);
+        line = "YOU COME TO ON A CREW BEDROLL. SOMEBODY DRAGGED YOU UP THE STAIR.";
+    } else {
+        placeBodyAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
+                    sim::outfall::kLevel1Band);
+        line = "YOU COME TO BY THE SAWN BARS. THE RATS LEFT YOU THE BOOTS.";
+    }
+    awaitingLanding_ = false;
+    syncTavernToBody();
+    timeOfDay_ = tavern_->timeOfDay();
+    say(line);
+    // The veil covers the row: the line outlasts it, four seconds in the light.
+    messageSteps_ = std::max(messageSteps_, deathCeremonySteps_ + 60 * 4);
+    syncWardToCalendar();
+}
+
+bool Session::pageHoldsTheFight() const noexcept {
+    // PHASE 15 G3. Notes, the journal, the map, the keys, the options, the
+    // front page, the wait list, a talk: whatever owns the keys owns the
+    // clock down there too. The knives don't get free swings at a reader.
+    return menuOpen() || pauseOpen() || waitOpen() || talking() || picking();
+}
+
+bool Session::restBelow() {
+    // PHASE 15 G3. A FAIR WAY BACK UP. Wait mends nothing and Knit the Skin
+    // is four points over four seconds, so below the grate a bad fight used
+    // to be a slow death. Two places to lie up now, both already set dressed:
+    // the crew's bedrolls behind the Holdout's barricade (an hour, at the
+    // head of the stair) and the Thin Fellow's own basin in the Parlour
+    // (twenty minutes, before the duel). Not with anybody awake and close.
+    const std::int32_t x = body_->tileX();
+    const std::int32_t y = body_->tileY();
+    const std::int32_t band = body_->band();
+    const bool bedroll = sim::OutfallDungeon::atBedroll(x, y, band);
+    if (!bedroll && !sim::OutfallDungeon::atBasin(x, y, band)) {
+        return false;
+    }
+    if (dungeon_.foeAwakeNear(x, y, band, sim::outfall::kRestClearTiles) ||
+        tavern_->playerFloored()) {
+        say("NOT WITH A KNIFE THIS CLOSE.");
+        return true;
+    }
+    // His own basin, with him in the middle of killing you: no.
+    if (!bedroll && dungeon_.thinFellowState() == sim::DungeonBossState::Fighting) {
+        say("NOT WITH HIM IN THE ROOM.");
+        return true;
+    }
+    if (tavern_->playerHp() >= tavern_->playerHpMax()) {
+        say(bedroll ? "YOU'RE WHOLE. THE BEDROLL CAN WAIT." : "YOU'RE WHOLE. THE WATER'S COLD.");
+        return true;
+    }
+    // The mend is total, sleep's own rule (Tavern::sleepUntil), and the clock
+    // pays for it the way a wait does.
+    tavern_->setPlayerHealth(tavern_->playerHpMax(), tavern_->playerHpMax());
+    skipSeconds(bedroll ? sim::outfall::kBedrollSeconds : sim::outfall::kBasinSeconds);
+    say(bedroll ? "AN HOUR ON A STRANGER'S BEDROLL. YOU GET UP WHOLE."
+                : "COLD WATER, A CLEAN RAG, TWENTY MINUTES. YOU'RE WHOLE.");
+    return true;
 }
 
 void Session::composeDeathCeremony(Framebuffer& target) const {
@@ -246,8 +350,11 @@ void Session::attackUp() {
             }
             return;
         }
+        // G3: the held swing that lands rocks him (and breaks the Thin
+        // Fellow's guard) -- landOnFoe's `hard`.
         const sim::DungeonActionResult hit =
-            dungeon_.landOnFoe(static_cast<std::size_t>(foe), sheet.hp, sim::DungeonHit::Hand);
+            dungeon_.landOnFoe(static_cast<std::size_t>(foe), sheet.hp, sim::DungeonHit::Hand,
+                               swing.hard && swing.blow.landed);
         settleDungeonHit(hit);
         if (audio_ != nullptr) {
             if (swing.blow.downed || sheet.hp <= 0) {
@@ -564,14 +671,18 @@ void Session::settleDungeonHit(const sim::DungeonActionResult& hit) {
 }
 
 void Session::stepDungeonFoes() {
-    if (!inOutfallDungeon() || deathCeremonySteps_ > 0) {
+    if (!inOutfallDungeon() || deathCeremonySteps_ > 0 || pageHoldsTheFight()) {
         return;
     }
+    // G3: crouched, the MC's steps make no sound (only sight wakes a post).
+    const bool sneaking = stance() == sim::Stance::Crouched;
     for (const sim::DungeonFoeSwing& thrown :
-         dungeon_.stepFoes(*tiles_, body_->x(), body_->y(), body_->band())) {
+         dungeon_.stepFoes(*tiles_, body_->x(), body_->y(), body_->band(), sneaking)) {
         // The roll is spent either way; a player who stepped back since is
         // swung at and missed (stepFoes only throws in reach, this step).
-        (void)tavern_->takeStreetBlow(dungeon_.foeSheet(thrown.foe), thrown.roll);
+        if (tavern_->takeStreetBlow(dungeon_.foeSheet(thrown.foe), thrown.roll)) {
+            dungeonLastHitBy_ = static_cast<std::int32_t>(thrown.foe);
+        }
     }
 }
 

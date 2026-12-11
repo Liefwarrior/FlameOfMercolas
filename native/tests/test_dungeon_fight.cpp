@@ -15,6 +15,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -64,6 +65,21 @@ void startThinFellow(render::Session& session) {
     standByThinFellow(session, sim::kFacingWest);
     session.interact();
     REQUIRE(session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
+}
+
+/// G3: steel on him until the ember would take him (worn to a third, or his
+/// guard broken by a hard blow). These cases are about the ember, not the
+/// duel -- test_outfall_fight.cpp plays the duel on the real hit points.
+void wearDown(render::Session& session) {
+    for (int i = 0; i < 80 && !session.dungeon().emberWouldCatch(); ++i) {
+        session.tavern().setPlayerHealth(400, 400);
+        standByThinFellow(session, sim::kFacingWest);
+        swing(session);
+        session.stepMany(sim::MoveInput{}, 35);
+    }
+    session.tavern().setPlayerHealth(400, 400);
+    standByThinFellow(session, sim::kFacingWest);
+    REQUIRE(session.dungeon().emberWouldCatch());
 }
 
 /// The outfall lead run to its end on the book, so the grate takes you.
@@ -159,11 +175,22 @@ TEST_CASE("F2: the Thin Fellow and Merle hit back") {
 }
 
 TEST_CASE("F2: the Old Stone's knives wake and close") {
+    // G3: the foot of the stair is no longer a trap. You land, you look, you
+    // choose: nobody's woken by the landing itself.
     render::Session session(dungeonConfig());
-    session.tavern().setPlayerHealth(400, 400);
-    // The foot of the stair down from the Holdout.
+    const std::int32_t full = session.tavern().playerHp();
     session.placeBodyAt(sim::outfall::kStairTileX - 1, sim::outfall::kStairTileY,
                         sim::outfall::kLevel2Band);
+    session.body().setYaw(sim::kFacingWest);
+    session.stepMany(sim::MoveInput{}, 600);
+    for (const sim::DungeonFoe& foe : session.dungeon().foes()) {
+        CHECK_FALSE(foe.awake);
+        CHECK(foe.rallyIn == 0);
+    }
+    CHECK(session.tavern().playerHp() == full);
+    // Walk into the door-keeper's sight: he wakes and closes, and it costs.
+    session.tavern().setPlayerHealth(400, 400);
+    session.placeBodyAt(100, 60, sim::outfall::kLevel2Band);
     session.stepMany(sim::MoveInput{}, 600);
     bool woke = false;
     for (const sim::DungeonFoe& foe : session.dungeon().foes()) {
@@ -204,6 +231,7 @@ TEST_CASE("F2: Gabri's ember is in your hand before you're under") {
     SUBCASE("and it isn't handed twice") {
         render::Session session(dungeonConfig());
         startThinFellow(session);
+        wearDown(session);
         REQUIRE(session.interactTarget().verb == "OPEN THE EMBER");
         session.interact();
         REQUIRE(session.dungeon().emberSpent());
@@ -243,6 +271,7 @@ TEST_CASE("F2: steel and links can't finish the Thin Fellow; only the ember does
     for (int i = 0; i < 20; ++i) {
         session.tavern().setPlayerHealth(400, 400);
         for (int wait = 0; wait < 200 && session.tavern().castCooldownLeft() > 0; ++wait) {
+            session.tavern().setPlayerHealth(400, 400);
             session.stepMany(sim::MoveInput{}, 10);
         }
         session.stepMany(sim::MoveInput{}, 120);  // wind back
@@ -329,6 +358,7 @@ TEST_CASE("F2: Gabri's ember rides the save, held or spent") {
         CHECK(reloaded->simHash() == session.simHash());
     }
     startThinFellow(session);
+    wearDown(session);
     session.interact();
     REQUIRE(session.dungeon().emberSpent());
     {
@@ -342,9 +372,23 @@ TEST_CASE("F2: Gabri's ember rides the save, held or spent") {
     }
     // A section from before the ember (version 2) still loads: held while
     // he's down there, spent once he's gone.
-    std::vector<std::uint8_t> v3;
-    session.dungeon().encodeSave(v3);
-    REQUIRE(v3.size() > 5U);
+    // G3: version 4 is version 3 plus two i32 clocks a body at the end.
+    std::vector<std::uint8_t> v4;
+    session.dungeon().encodeSave(v4);
+    const std::size_t clocks = session.dungeon().foes().size() * 8U;
+    REQUIRE(v4.size() > 5U + clocks);
+    CHECK(v4[2] == 4U);
+    std::vector<std::uint8_t> v3(v4.begin(), v4.end() - static_cast<std::ptrdiff_t>(clocks));
+    v3[2] = 3U;
+    {
+        sim::OutfallDungeon three;
+        REQUIRE(three.decodeSave(v3));
+        CHECK(three.emberSpent());
+        for (const sim::DungeonFoe& foe : three.foes()) {
+            CHECK(foe.staggerIn == 0);
+            CHECK(foe.rallyIn == 0);
+        }
+    }
     std::vector<std::uint8_t> v2(v3.begin(), v3.end() - 2);
     v2[2] = 2U;
     sim::OutfallDungeon old;

@@ -65,24 +65,73 @@ inline constexpr std::int32_t kSurfaceMerleExitX = 152;
 inline constexpr std::int32_t kSurfaceMerleExitY = 59;
 inline constexpr std::int32_t kSurfaceMerleExitBand = 19;
 
-inline constexpr std::int32_t kThinFellowMaxHp = 36;
-inline constexpr std::int32_t kMerleMaxHp = 30;
+// G3: 36 -> 48. He's the ward's nemesis and the ember needs him worn to a
+// third: two cutlass blows used to do it. Now it's a duel -- four or five
+// clean blows under his quicker swing, or a held blow that breaks his guard.
+inline constexpr std::int32_t kThinFellowMaxHp = 48;
+// G3: 30 -> 40. He's the last door out and he's crew, burn and all; with
+// his slower, heavier swing (foeSwingEvery) that's a hard fight, not an
+// execution.
+inline constexpr std::int32_t kMerleMaxHp = 40;
 inline constexpr std::int32_t kReachTiles = 4;
 
 // F2 -- THE FIGHT. Everybody down here who means you harm is a body on a tile:
 // it wakes, closes, faces you and swings on its own clock, and it takes the
 // player's real blow off the look-ray (VETO 1) at the held grip's reach. Steps
 // are the session's 60-a-second movement steps.
-/// A foe on its post wakes when you're this close on its band (Chebyshev).
+//
+// G3 -- THE FOOT OF THE STAIR WAS A DEATH TRAP: three knives and a rat woke on
+// the stair's last tread, all at once, from every side, and swung every 0.9 s
+// each -- a full bar gone in 2.5 s standing still. Now a foe SEES you only in
+// front of him (kWakeTiles, the half of the room he's facing), HEARS you only
+// close (kHearTiles), and a fight a few tiles off brings the rest in one at a
+// time, each a beat behind the last (kRallyTiles, kRallyDelaySteps). He takes
+// a beat to turn when he wakes (kFoeNoticeSteps), winds up before his first
+// swing (the tell), and swings on his own kind's clock.
+/// A foe on its post wakes when he can see you this close on his band
+/// (Chebyshev), in the half of the room he's facing.
 inline constexpr std::int32_t kWakeTiles = 6;
+/// Or hears you this close, whichever way he's facing.
+inline constexpr std::int32_t kHearTiles = 2;
+/// A fight this close to a foe still on his post brings him in...
+inline constexpr std::int32_t kRallyTiles = 4;
+/// ...this many steps later, plus the same again for every one already
+/// coming, so the pack arrives one at a time.
+inline constexpr std::int32_t kRallyDelaySteps = 90;
 /// And won't be drawn further than this from its post.
 inline constexpr std::int32_t kLeashTiles = 8;
 /// Steps between a closing foe's tile moves (a walk, not a sprint).
 inline constexpr std::int32_t kFoeStepEvery = 16;
+/// The beat a foe takes to turn and draw when he wakes, before his first move.
+inline constexpr std::int32_t kFoeNoticeSteps = 30;
 /// Steps from coming into reach to the first swing -- the beat you get to
-/// raise a guard or step back -- and between swings after that.
-inline constexpr std::int32_t kFoeWindUpSteps = 24;
-inline constexpr std::int32_t kFoeSwingEvery = 54;
+/// raise a guard or step back. Each kind's own cadence is foeSwingEvery().
+inline constexpr std::int32_t kFoeWindUpSteps = 36;
+/// A HARD blow that lands staggers a foe this long: no swing, no step.
+inline constexpr std::int32_t kStaggerSteps = 36;
+/// THE THIN FELLOW'S GUARD BROKEN: a hard blow staggers him this long, and in
+/// that window Gabri's ember catches him whatever he's got left.
+inline constexpr std::int32_t kGuardBrokenSteps = 90;
+/// WORN DOWN: at or under this share of his blood (hp * den <= hpMax * num)
+/// the ember catches him any time. Steel and fists take him to 1 and no
+/// further (he grins); the ember needs a third.
+inline constexpr std::int32_t kWornNumerator = 1;
+inline constexpr std::int32_t kWornDenominator = 3;
+
+// G3 -- RECOVERY BELOW. Two places to lie up while nobody's awake near you:
+// a crew bedroll in the Holdout (level 1, up the stair from the Old Stone)
+// and the Thin Fellow's own basin in the Parlour. Each mends the sheet and
+// costs the clock. A fight on below puts you down at the bedroll, not the
+// grate.
+inline constexpr std::int32_t kBedrollX = 95;
+inline constexpr std::int32_t kBedrollY = 64;
+inline constexpr std::int32_t kBasinX = 55;
+inline constexpr std::int32_t kBasinY = 54;
+inline constexpr std::int32_t kRestReachTiles = 2;
+/// Nobody awake within this of you, or you don't lie down.
+inline constexpr std::int32_t kRestClearTiles = 8;
+inline constexpr std::int32_t kBedrollSeconds = 3600;
+inline constexpr std::int32_t kBasinSeconds = 1200;
 /// The roster's fixed order: the two bosses first, then the Old Stone's
 /// sleeve-knives, then the rats.
 inline constexpr std::size_t kThinFellowFoe = 0;
@@ -218,7 +267,34 @@ struct DungeonFoe {
     std::int32_t swingIn = 0;
     std::int32_t stepIn = 0;
     std::uint32_t swingSeq = 0;
+    /// G3: steps left reeling from a hard blow -- no swing, no step. On the
+    /// Thin Fellow it's his guard broken, the ember's window.
+    std::int32_t staggerIn = 0;
+    /// G3: asleep on his post but he's heard the fight; he comes when this
+    /// runs out (0 = he hasn't).
+    std::int32_t rallyIn = 0;
 };
+
+/// G3: each kind's own swing clock, in steps. The knives are quick and many,
+/// Merle's cudgel is slow and heavy, the Thin Fellow is quicker than his crew.
+[[nodiscard]] constexpr std::int32_t foeSwingEvery(DungeonFoeKind kind) noexcept {
+    switch (kind) {
+        case DungeonFoeKind::ThinFellow:
+            return 72;
+        case DungeonFoeKind::Merle:
+            return 96;
+        case DungeonFoeKind::SleeveKnife:
+            return 90;
+        case DungeonFoeKind::Rat:
+            return 66;
+    }
+    return 90;
+}
+
+/// G3: the Thin Fellow is worn down -- the ember catches him any time now.
+[[nodiscard]] constexpr bool thinFellowWorn(std::int32_t hp, std::int32_t hpMax) noexcept {
+    return hp * outfall::kWornDenominator <= hpMax * outfall::kWornNumerator;
+}
 
 /// A swing a foe threw this step; the roll is its own, and the client lands
 /// it on the player's sheet (Tavern::takeStreetBlow) -- the guard, the floor,
@@ -258,22 +334,42 @@ public:
     /// Fellow; a link never kills anybody (MAGIC-CANON); Merle down frees the
     /// lift and drops the ring. DungeonHit::Flame here is openEmberOn's.
     /// Returns the event line, the drop and the case close, if any.
+    /// G3: `hard` is the player's held swing -- if it lands it staggers him
+    /// (kStaggerSteps; on the Thin Fellow it breaks his guard, the ember's
+    /// window). A blow on a foe who never saw you coming lands twice over.
     [[nodiscard]] DungeonActionResult landOnFoe(std::size_t foe, std::int32_t hpAfter,
-                                                DungeonHit hit);
+                                                DungeonHit hit, bool hard = false);
     /// Gabri's ember opened on foe `foe`. On the Thin Fellow in the fight
     /// that IS the Flame catching him: the ember's spent, he sheds Tam Sedge
     /// and goes through the gap south, marked, and the case closes. Not held,
     /// not him, or not fighting yet: nothing happens (handled false).
+    /// G3: and only once he's WORN DOWN (thinFellowWorn) or his guard's
+    /// broken (staggerIn). Fresh, he knocks the shutter to: a line, his free
+    /// swing, and the ember stays held (handled, nothing spent).
     [[nodiscard]] DungeonActionResult openEmberOn(std::size_t foe);
+    /// G3: the ember would catch him right now (worn down or guard broken).
+    [[nodiscard]] bool emberWouldCatch() const noexcept;
     /// One movement step of everybody awake: wake, face, close, swing. The
-    /// swings thrown come back for the client to land.
+    /// swings thrown come back for the client to land. G3: `sneaking` is the
+    /// MC crouched -- a crouched step makes no sound, so only sight wakes.
     [[nodiscard]] std::vector<DungeonFoeSwing> stepFoes(const TileQuery& tiles,
                                                         std::int32_t playerXQ8,
                                                         std::int32_t playerYQ8,
-                                                        std::int32_t band);
+                                                        std::int32_t band,
+                                                        bool sneaking = false);
     /// The MC went down: everybody still up goes back to their post and
-    /// settles. Wounds stay.
+    /// settles. G3: the dead stay dead and the knives keep their wounds, so a
+    /// death never undoes a room you cleared; the two bosses get their breath
+    /// back (full blood, back to talking first), so neither duel can be won by
+    /// dying at it.
     void foesStandDown() noexcept;
+    /// G3: somebody awake down here within `tiles` of (x, y) on `band`.
+    [[nodiscard]] bool foeAwakeNear(std::int32_t x, std::int32_t y, std::int32_t band,
+                                    std::int32_t tiles) const noexcept;
+    /// G3: the bedroll (level 1) or the basin (level 2) is at hand.
+    [[nodiscard]] static bool atBedroll(std::int32_t x, std::int32_t y,
+                                        std::int32_t band) noexcept;
+    [[nodiscard]] static bool atBasin(std::int32_t x, std::int32_t y, std::int32_t band) noexcept;
 
     [[nodiscard]] bool entered() const noexcept { return entered_; }
     [[nodiscard]] std::uint32_t roomsSeenMask() const noexcept { return roomsSeenMask_; }
