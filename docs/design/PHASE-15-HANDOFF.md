@@ -878,9 +878,16 @@ The round-4 director's text-and-label pass plus the player's list. Picks you can
    (`DressSkin` keeps its bind pose, bones and weights for it). Six built a frame after the
    first two frames; until one's built, it skins on the card like before. Near (animated)
    bodies and the colour pass don't change.
-3. **The look doesn't move.** 1080p shots of every perf-check scene plus piers at dusk, the grate
+3. **The walk's hitches were the shadow cells' rebuilds.** Pieces come and go at the view's
+   edge as you walk, so cells rebuild, and with V14's cobbles (2,600 vertices apiece, four times
+   as many) four rebuilds a frame was 9-15 ms. Rebuilds now stop at 120k vertices a frame
+   (`kCellBuildVertexBudget`, `shadow_batch.cpp`); a cell that waits draws what it holds from its
+   batches and the newcomers one by one, same depth. Walk-19's frames over 12 ms went 70 -> 2.
+   Dropping the cobbles from the shadow map instead was tried and turned down: 0.85% of the
+   16:00 street changes (the cobbles shade each other at a low sun).
+4. **The look doesn't move.** 1080p shots of every perf-check scene plus piers at dusk, the grate
    and a crowd-facing street came out byte-identical to the wave 4 exe. No golden re-blessed.
-4. **How it was measured, so you can do it again:**
+5. **How it was measured, so you can do it again:**
    - Interleaved A/B (A, B, B, A ...) on the hidden desktop, same content dir for both, worst of
      three per scene, the machine's CPU % logged beside every run. `scripts\perf-check.ps1`
      runs one exe; for an A/B run it once per exe per round with `-Exe` swapped.

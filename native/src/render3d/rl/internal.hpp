@@ -876,6 +876,7 @@ struct Backend::Impl {
     std::map<std::int64_t, ShadowCell> shadowCells;
     std::vector<std::pair<std::int64_t, std::uint32_t>> shadowCasters;
     std::vector<float> shadowVerts;
+    std::size_t shadowBuiltVerts = 0;  ///< PERF3: vertices carried into cells this frame
     std::vector<unsigned short> shadowIndices;
     std::vector<ShadowMember> shadowWanted;  ///< a rebuild's members (scratch)
     std::vector<ShadowRun> shadowRuns;       ///< a cell's runs this frame (scratch)
