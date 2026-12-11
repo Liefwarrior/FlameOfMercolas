@@ -51,7 +51,10 @@ void textRight(Framebuffer& t, const NotesLayout& l, int endCell, int row, std::
 /// alpha is the same answer without the allocation.
 void knockout(Framebuffer& t, int x, int y, int cells, const PanelMetric& m, std::string_view s,
               const Rgb& fill, float alpha) {
-    t.fillRect(x, y, m.widthOf(cells), m.cellH(), fill, alpha);
+    // WAVE 2: one unit of fill above the cell (its glyphs touch the top
+    // row), or every knocked-out capital lost its top stroke to the ground.
+    const int lip = std::max(1, m.scale);
+    t.fillRect(x, y - lip, m.widthOf(cells), m.cellH() + lip, fill, alpha);
     drawText(t, x + m.cellW(), y, s, panelInk().knockout, alpha, m.scale, 0.0F);
 }
 

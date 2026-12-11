@@ -660,13 +660,20 @@ void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMet
     const int lip = std::max(1, metric.scale);
     const float halo = alpha * 0.20F;
     if (halo > 0.0F) {
-        target.fillRect(x, y - lip, w, lip, accent, halo);
         target.fillRect(x, y + metric.cellH(), w, lip, accent, halo);
     }
     // The fill covers the glyph box and the row of shadow under it, so a
     // knocked-out row is a solid block rather than a block with a dark seam
     // along the bottom of every glyph.
-    target.fillRect(x, y, w, metric.cellH(), accent, alpha);
+    //
+    // WAVE 2: AND THE UNIT ABOVE AND TO THE LEFT AT FULL STRENGTH (what
+    // drawInvertedFillPadded does). The glyphs touch the cell's top row and
+    // first column, so with the top edge at a fifth every knocked-out capital
+    // lost its top stroke into the dark -- the notes' tabs and rows, the
+    // trade and container headings, the map's badge all read as noise. The
+    // unit above is the row above's shadow row and the unit left a cell's air
+    // column, so no neighbour's ink is ever covered.
+    target.fillRect(x - lip, y - lip, w + lip, metric.cellH() + lip, accent, alpha);
 }
 
 void drawInvertedFillPadded(Framebuffer& target, const PanelRect& rect,
