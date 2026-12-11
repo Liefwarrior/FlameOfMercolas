@@ -207,6 +207,11 @@ COPY ["content/art/kenney-all-in-1/Audio/Foley Sounds", "/src/content/art/kenney
 COPY ["content/art/kenney-all-in-1/Audio/Interface Sounds", "/src/content/art/kenney-all-in-1/Audio/Interface Sounds"]
 COPY ["content/art/kenney-all-in-1/Audio/RPG Audio", "/src/content/art/kenney-all-in-1/Audio/RPG Audio"]
 
+# The COMMITTED audio (Phase 15+): the Little Robot Sound Factory subset the
+# sound map names, ~0.6 MB, CC-BY 3.0 with CREDITS.txt beside it. The
+# sound-map suite checks every file the map names is here.
+COPY content/audio /src/content/audio
+
 # Only native/ is copied besides that. content/art and .claude/worktrees
 # (1.6 GB of parallel checkouts) are excluded by .dockerignore — the compiler
 # has no use for either, and the rest of content is read at runtime straight
