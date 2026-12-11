@@ -806,6 +806,12 @@ struct HudState {
 /// hour is unreadable and looks like a bug.
 [[nodiscard]] int hudTopRightReserve(int width, int height) noexcept;
 
+/// The lowest pixel row the case / place plate under the compass can ever
+/// paint (its whole rise included, at its largest letters), exclusive. A
+/// plate that wants the top of the frame under the compass without ever
+/// meeting that one starts here (the duel's lesson plate).
+[[nodiscard]] int hudAnnounceFloor(int width, int height) noexcept;
+
 /// The fraction of the screen, on each axis, that the HUD may occupy from an
 /// edge. Anything between these on both axes is play space and must stay clear.
 inline constexpr float kHudEdgeFraction = 0.22F;

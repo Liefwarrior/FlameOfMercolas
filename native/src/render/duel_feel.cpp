@@ -97,16 +97,16 @@ void drawDuelCue(Framebuffer& target, const DuelCue& cue) {
         const int plateW = std::min(w - 4 * scale, innerW + 2 * pad);
         const int plateH = rowHead + rowBody + 2 * pad;
         const int x0 = (w - plateW) / 2;
-        // Under the reticle, clear of the ring and the verb row: two fifths
-        // of the way down from the centre.
-        // AUDIT ROUND 5 (A15 sweep): and wholly above the bottom band's floor
-        // (hudCentreRect's), which it reached at every 16:9 size -- the
-        // strip, the street's line and the guard row printed through its
-        // foot. The ring stays clear: its outer edge is 13 units under the
-        // centre, the plate's top never above that.
-        const int floorY = hudCentreRect(w, h).y1 - scale;
-        const int y0 = std::max(h / 2 + 14 * unit,
-                                std::min(h / 2 + (h / 2) * 2 / 5, floorY - plateH));
+        // AUDIT ROUND 5: AT THE TOP, UNDER THE COMPASS. Under the reticle
+        // it sat on the bottom band (the strip, the street line and GUARD UP
+        // printed through its foot); lifted clear of the band it covered his
+        // torso at 720p while telling you to read him. Up here his whole
+        // body and your hands are clear. It starts under the case / place
+        // plate's lowest reach (hudAnnounceFloor -- walking into the Parlour
+        // can put a place plate up on the fight's first frame), a unit of
+        // air below it, and ends well above the reticle's name label
+        // (test_duel_feel pins both).
+        const int y0 = hudAnnounceFloor(w, h) + scale;
         drawTextPlate(target, x0, y0, x0 + plateW, y0 + plateH, std::max(1, scale / 2), fade);
         const Rgb headColour = cue.ring == 2 ? kOpenGold : (cue.ring == 1 ? kGuardRed : kInk);
         (void)drawText(target, (w - headW) / 2, y0 + pad, cue.teachHead, headColour, fade,

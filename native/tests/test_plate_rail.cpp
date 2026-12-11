@@ -179,3 +179,102 @@ TEST_CASE("every plated row in the band keeps its words off its own rail, at eve
         }
     }
 }
+
+// AUDIT ROUND 5, FOLLOW-UP: THE LESSON SITS UNDER THE COMPASS. Under the
+// reticle it covered the Thin Fellow's torso at 720p while telling you to
+// read him. Now it's at the top: wholly above the centre (the foe and your
+// hands below it are clear), and nothing else drawn -- the compass, the case
+// or place plate at either end of its rise, the reticle's name and prompt --
+// shares a pixel with it.
+TEST_CASE("the duel lesson sits under the compass, clear of the foe, the reticle label and the "
+          "case plate") {
+    constexpr std::array<std::pair<int, int>, 4> kSizes{
+        {{1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}}};
+    for (const bool large : {false, true}) {
+        for (const auto& [w, h] : kSizes) {
+            for (const float drift : {-1.0F, 0.0F, 1.0F}) {
+                for (const bool place : {false, true}) {
+                    HudState s;
+                    s.voiceLarge = large;
+                    s.aimKey = "E";
+                    s.aimVerb = "OPEN THE EMBER";
+                    s.aimSubject = "THE THIN FELLOW";
+                    s.aimNote = "WEAR HIM DOWN FIRST";
+                    if (place) {
+                        s.placePlate = "THE GILDED GULL - THE PARLOUR";
+                        s.placePlateFade = 1.0F;
+                        s.placePlateDrift = drift;
+                    } else {
+                        s.casePlate = "A LEAD OPENS: THE GULL'S CELLAR";
+                        s.casePlateFade = 1.0F;
+                        s.casePlateDrift = drift;
+                    }
+                    s.duel.teachHead = "GUARD";
+                    s.duel.teachBody = "HE'S DRAWN BACK. HOLD RMB. TAKE IT ON YOURS.";
+                    s.duel.teachFade = 1.0F;
+
+                    Framebuffer frame(w, h);
+                    frame.clear(Rgb{0.20F, 0.18F, 0.16F});
+                    TextProbe probe;
+                    setTextProbe(&probe);
+                    drawHud(frame, s);
+                    setTextProbe(nullptr);
+                    INFO(w, "x", h, large ? " LARGE" : " SMALL", place ? " place" : " case",
+                         " drift ", drift);
+
+                    const TextProbe::Plate* lesson = nullptr;
+                    for (const TextProbe::Plate& p : probe.plates) {
+                        if (p.firstRun < probe.runs.size() &&
+                            probe.runs[p.firstRun].text == "GUARD") {
+                            lesson = &p;
+                        }
+                    }
+                    REQUIRE(lesson != nullptr);
+                    // Above the centre with the ring's reach and a margin to
+                    // spare: his head and shoulders are below this line.
+                    CHECK(lesson->y1 < h / 2 - h / 10);
+                    // Under the compass, not on it: the ribbon's runs and
+                    // the plates are held off it below.
+                    CHECK(lesson->y0 > 0);
+
+                    bool sawLabel = false;
+                    bool sawAnnounce = false;
+                    for (std::size_t i = 0; i < probe.runs.size(); ++i) {
+                        const TextProbe::Run& r = probe.runs[i];
+                        if (r.text == "THE THIN FELLOW") {
+                            sawLabel = true;
+                        }
+                        if (r.text.find("GULL") != std::string::npos) {
+                            sawAnnounce = true;
+                        }
+                        const bool own = i >= lesson->firstRun &&
+                                         (r.text == s.duel.teachHead ||
+                                          s.duel.teachBody.find(r.text) != std::string_view::npos);
+                        if (own) {
+                            continue;
+                        }
+                        const bool meets = r.x0 < lesson->x1 && r.x1 + r.shadow > lesson->x0 &&
+                                           r.y0 < lesson->y1 && r.y1 + r.shadow > lesson->y0;
+                        INFO("run '", r.text, "' at y ", r.y0, "-", r.y1, " against the lesson ",
+                             lesson->y0, "-", lesson->y1);
+                        CHECK_FALSE(meets);
+                    }
+                    for (const TextProbe::Plate& p : probe.plates) {
+                        if (&p == lesson) {
+                            continue;
+                        }
+                        const bool meets = p.x0 < lesson->x1 && p.x1 > lesson->x0 &&
+                                           p.y0 < lesson->y1 && p.y1 > lesson->y0;
+                        INFO("plate at y ", p.y0, "-", p.y1, " against the lesson ", lesson->y0,
+                             "-", lesson->y1);
+                        CHECK_FALSE(meets);
+                    }
+                    CHECK(sawLabel);
+                    CHECK(sawAnnounce);
+                    CHECK(probe.borderHits() == 0);
+                    CHECK(probe.overlaps() == 0);
+                }
+            }
+        }
+    }
+}

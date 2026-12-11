@@ -7,16 +7,21 @@ it. Nothing else: no sim peeking, no test hooks.
 ## The frames
 
 01-04 re-shot at audit round 5 off lane/p15p-audit2, 1280x720: `try01` of
-`feel-duel.ps1 ... -Dial 0 -Tries 3` (the table command below, one dial).
-Three of three won at Fair.
+`feel-duel.ps1 ... -Dial 0 -Tries 2` (the table command below, one dial).
+Two of two won at Fair. Frames 30, 36, 7 and 120.
+
+The lesson plate lives under the compass now, at every size. Down by the
+reticle it covered his torso at 720p while telling you to read him; up top
+his whole body and your hands are clear, and it never meets the reticle's
+name and prompt or the case / place plate (test_plate_rail pins it).
 
 - `01-teach-guard.png` -- first tell of the first Thin Fellow fight. Red ring,
   the GUARD plate, and he holds his swing till your guard's up.
 - `02-teach-now-swing.png` -- his blade turned on yours, the ring's gold, NOW
   -- SWING. The guard's still held, and GUARD UP is nowhere on the frame: it
   drops the instant the plate's up (round 5's A16 -- the old shot had it
-  printed through the plate's body line). The plate sits above the bottom
-  band now, so the street line under it is whole.
+  printed through the plate's body line). The plate's up under the compass,
+  so he's whole under the ring and the street line's whole at the bottom.
 - `02-subtitle-720-zoom.png` -- the street line's plate from 02, 4x: the
   letters and their shadows inside both rails with air (A15; the old frame
   had the rails touching the caps and every shadow breaking the bottom rail).
