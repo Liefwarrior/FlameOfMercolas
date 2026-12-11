@@ -536,8 +536,10 @@ Gull's taproom at 20, the piers at 9, the outfall dungeon, and a fight under
 the ward -- holds each one live for 15 s, and fails if the worst frame or the
 1% low (the slowest hundredth of frames, averaged) drops under 60. Each scene
 leaves `dist\perf\<scene>.log`: the summary up top, ms per system (sim, hud,
-rig, uploads, shadows, world, pieces, people, late, hands, overlay, present),
-then one CSV row per frame. When something's slow, that's where you look.
+rig, uploads, shadows, world, pieces, people, late, hands, overlay, present,
+and `tick` -- the sim's once-a-second tick, inside `sim`), the five worst
+frames and what ate them, then one CSV row per frame. When something's slow,
+that's where you look.
 
 The same log on any run you like: `--perf-log=<file>` (and `--perf-seconds=N`)
 on top of any scripted line. Off by default, costs nothing when off.
@@ -552,26 +554,27 @@ Two things worth knowing:
   the game on the same GPU shows up as `present` spikes of 100 ms+ and
   wrecks the min. Rerun before you believe a bad number.
 
-Where it stands (RTX 5090 laptop, Core Ultra 9 275HX, 15 s holds), fps as
-min / 1% low / average:
+Where it stands (RTX 5090 laptop, Core Ultra 9 275HX, 1920x1080), fps as
+min / 1% low / average. "Now" is the middle of three 20 s runs:
 
-| scene | before (Intel iGPU) | now (RTX 5090) | |
+| scene | first cut (RTX 5090) | now: instanced, GPU-skinned, rooms culled | |
 |---|---|---|---|
-| street-08 | 6.9 / 7.0 / 8.1 | 28.9 / 29.4 / 57.9 | under |
-| street-16 | 5.3 / 5.3 / 6.3 | 21.7 / 23.3 / 45.4 | under |
-| street-19 | 8.7 / 8.7 / 11.2 | 27.5 / 29.7 / 54.1 | under |
-| street-22 | 6.7 / 7.4 / 11.1 | 21.4 / 23.5 / 47.8 | under |
-| taproom | 4.7 / 4.7 / 6.4 | 19.3 / 19.5 / 34.9 | under |
-| piers | 9.2 / 9.4 / 11.5 | 51.7 / 58.4 / 97.6 | nearly |
-| dungeon | 30.5 / 37.0 / 48.8 | 88.3 / 99.1 / 182 | ok |
-| fight | 3.4 / 10.5 / 38.6 | 74.9 / 81.4 / 177.8 | ok |
+| street-08 | 28.9 / 29.4 / 57.9 | 56.9 / 137.5 / 181.2 | one stall |
+| street-16 | 21.7 / 23.3 / 45.4 | 58.6 / 131.7 / 163.2 | one stall |
+| street-19 | 27.5 / 29.7 / 54.1 | 36.5 / 93.8 / 157.1 | one stall |
+| street-22 | 21.4 / 23.5 / 47.8 | 26.8 / 103.4 / 173.0 | one stall |
+| taproom | 19.3 / 19.5 / 34.9 | 103.2 / 139.2 / 205.1 | ok |
+| piers | 51.7 / 58.4 / 97.6 | (not rerun) | |
+| dungeon | 88.3 / 99.1 / 182 | (not rerun) | |
+| fight | 74.9 / 81.4 / 177.8 | (not rerun) | |
 
-The street and the Gull still miss. A quiet street frame is ~18.5 ms (54
-fps); the 1% low is lower because the machine had other builds on it. What's
-left is CPU, not the card: one draw call per placed piece (~4,000 round the
-eye, each with its own paint and lamps) and the near crowd skinned on the
-CPU. The fix for those is instancing and GPU skinning -- see LANE-NOTES.md.
-
+The drawing's done: a street frame is ~6 ms now, the 1% low is way over 60
+everywhere, and the taproom doesn't draw the street behind its walls any
+more (looking out the open door still does). What still drops the min under
+60 is one frame, the same one every run: the world's once-a-second tick
+right after load, when the whole ward works out its routes at once (17-42
+ms), plus a few 8-14 ms ones at night. The log's `# worst frames` block
+shows it as `tick`. Fixing that is a sim job -- see LANE-NOTES.md.
 ---
 
 ## 8. An honest assessment: what is fun, what is not yet, what to try first
