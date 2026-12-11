@@ -1,0 +1,800 @@
+#include "granadad/render/journal_view.hpp"
+
+#include <algorithm>
+#include <cctype>
+
+#include "granadad/render/hud.hpp"
+
+namespace granadad::render {
+
+namespace {
+
+constexpr std::string_view kTabNames[kNotesTabCount] = {"SHEET", "PACK", "GRIMOIRE", "MAP",
+                                                        "CASEBOOK"};
+constexpr std::string_view kPackFilters[kPackFilterCount] = {"ALL", "ARMS", "WEAR", "REMEDIES",
+                                                             "ODDS"};
+constexpr std::string_view kGrimoireFilters[kGrimoireFilterCount] = {
+    "ALL", "AT A TARGET", "BY TOUCH", "ON YOURSELF", "HOLDING NOW"};
+constexpr std::string_view kCaseFilters[kCaseFilterCount] = {"OPEN", "CLOSED", "LETTERS"};
+
+/// Air between the strip's tabs, and between a keycap and the first tab.
+constexpr int kStripGap = 1;
+constexpr int kStripKeyGap = 2;
+
+int len(std::string_view s) noexcept { return static_cast<int>(s.size()); }
+
+/// Pixel x / y of an interior cell / row.
+int cellX(const NotesLayout& l, int cell) noexcept {
+    return l.interior.x + l.metric.widthOf(cell);
+}
+int rowY(const NotesLayout& l, int row) noexcept { return l.interior.y + l.metric.heightOf(row); }
+
+/// Plain text at an interior cell. drawText is the font itself: no strings
+/// are built here, which is the point of building them all up front.
+void text(Framebuffer& t, const NotesLayout& l, int cell, int row, std::string_view s,
+          NotesInk ink, float alpha) {
+    if (s.empty() || alpha <= 0.0F) {
+        return;
+    }
+    drawText(t, cellX(l, cell), rowY(l, row), s, notesInk(ink), alpha, l.metric.scale);
+}
+
+/// Right-aligned so the last glyph sits in cell `endCell - 1`.
+void textRight(Framebuffer& t, const NotesLayout& l, int endCell, int row, std::string_view s,
+               NotesInk ink, float alpha) {
+    text(t, l, endCell - len(s), row, s, ink, alpha);
+}
+
+/// The inverted fill and its knocked-out text: the selection idiom. No drop
+/// shadow under knocked-out glyphs (panel.hpp's drawCellTextKnockout says
+/// why), and none of that function's scratch surface either -- a zero shadow
+/// alpha is the same answer without the allocation.
+void knockout(Framebuffer& t, int x, int y, int cells, const PanelMetric& m, std::string_view s,
+              const Rgb& fill, float alpha) {
+    t.fillRect(x, y, m.widthOf(cells), m.cellH(), fill, alpha);
+    drawText(t, x + m.cellW(), y, s, panelInk().knockout, alpha, m.scale, 0.0F);
+}
+
+/// Ground under a run of cells on a border row, so a rule doesn't cross text.
+void groundUnder(Framebuffer& t, int x, int y, int cells, const PanelMetric& m, float alpha) {
+    t.fillRect(x, y, m.widthOf(cells), m.cellH(), panelInk().ground, alpha);
+}
+
+/// The total cells the strip spends, keycaps and air included.
+int stripCells(std::string_view prevKey, std::string_view nextKey) noexcept {
+    int total = len(prevKey) + kStripKeyGap + kStripKeyGap + len(nextKey);
+    for (int i = 0; i < kNotesTabCount; ++i) {
+        total += len(kTabNames[i]) + 2;
+    }
+    return total + kStripGap * (kNotesTabCount - 1);
+}
+
+int stripStartCell(const PanelRect& bounds, const PanelMetric& m, std::string_view prevKey,
+                   std::string_view nextKey) noexcept {
+    return std::max(2, (m.cellsIn(bounds.w) - stripCells(prevKey, nextKey)) / 2);
+}
+
+/// The x cell of every tab's left edge (its fill starts here).
+std::array<int, kNotesTabCount> stripTabCells(int start, std::string_view prevKey) noexcept {
+    std::array<int, kNotesTabCount> at{};
+    int cell = start + len(prevKey) + kStripKeyGap;
+    for (int i = 0; i < kNotesTabCount; ++i) {
+        at[static_cast<std::size_t>(i)] = cell;
+        cell += len(kTabNames[i]) + 2 + kStripGap;
+    }
+    return at;
+}
+
+/// The header row's sub-tabs, walked the same way by draw and mouse.
+template <typename Fn>
+void walkFilters(const NotesView& v, Fn&& fn) {
+    int cell = len(v.filterPrevKey) + kStripKeyGap;
+    for (int i = 0; i < static_cast<int>(v.filters.size()); ++i) {
+        const int w = len(v.filters[static_cast<std::size_t>(i)]) + 2;
+        fn(i, cell, w);
+        cell += w + kStripGap;
+    }
+}
+
+/// The left cell of each table column, the free one sized from what's left.
+std::array<int, kNotesMaxColumns + 1> columnCells(const NotesTable& table,
+                                                 int masterCells) noexcept {
+    std::array<int, kNotesMaxColumns + 1> at{};
+    const int free = notesFreeColumnCells(table.columns, masterCells);
+    int cell = 2;  // the mark's own two cells
+    const int n = std::min(static_cast<int>(table.columns.size()), kNotesMaxColumns);
+    for (int i = 0; i < n; ++i) {
+        at[static_cast<std::size_t>(i)] = cell;
+        const NotesColumn& c = table.columns[static_cast<std::size_t>(i)];
+        cell += (c.cells > 0 ? c.cells : free) + 1;
+    }
+    at[static_cast<std::size_t>(n)] = cell;
+    return at;
+}
+
+int masterCells(const NotesLayout& l) noexcept { return std::max(0, l.dividerCell - 1); }
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// names
+// ---------------------------------------------------------------------------
+
+std::string_view notesTabName(NotesTab tab) noexcept {
+    const auto i = static_cast<std::size_t>(tab);
+    return i < static_cast<std::size_t>(kNotesTabCount) ? kTabNames[i] : std::string_view{};
+}
+
+std::string_view packFilterName(int filter) noexcept {
+    return filter >= 0 && filter < kPackFilterCount ? kPackFilters[filter] : std::string_view{};
+}
+
+std::string_view grimoireFilterName(int filter) noexcept {
+    return filter >= 0 && filter < kGrimoireFilterCount ? kGrimoireFilters[filter]
+                                                         : std::string_view{};
+}
+
+std::string_view caseFilterName(int filter) noexcept {
+    return filter >= 0 && filter < kCaseFilterCount ? kCaseFilters[filter] : std::string_view{};
+}
+
+int notesFilterCount(NotesTab tab) noexcept {
+    switch (tab) {
+        case NotesTab::Pack:
+            return kPackFilterCount;
+        case NotesTab::Grimoire:
+            return kGrimoireFilterCount;
+        case NotesTab::Casebook:
+            return kCaseFilterCount;
+        case NotesTab::Sheet:
+        case NotesTab::Map:
+            break;
+    }
+    return 0;
+}
+
+Rgb notesInk(NotesInk ink) noexcept {
+    const PanelInk& p = panelInk();
+    switch (ink) {
+        case NotesInk::Prose:
+            return p.prose;
+        case NotesInk::Dim:
+            return p.dim;
+        case NotesInk::Key:
+            return p.key;
+        case NotesInk::Number:
+            return p.number;
+        case NotesInk::Accent:
+            return p.accent;
+        case NotesInk::Better:
+            return p.number;
+        case NotesInk::Worse:
+            // The alert ink every page shares (menu_view.cpp's kAlertInk).
+            return Rgb{0.90F, 0.52F, 0.30F};
+        case NotesInk::Parchment:
+            // The letters' ink (dialogue_view.cpp's kParchmentInk).
+            return Rgb{0.86F, 0.74F, 0.52F};
+        case NotesInk::Rule:
+            return p.rule;
+    }
+    return p.prose;
+}
+
+// ---------------------------------------------------------------------------
+// layout
+// ---------------------------------------------------------------------------
+
+NotesLayout notesLayout(int frameWidth, int frameHeight) noexcept {
+    NotesLayout l;
+    l.metric = panelMetric(frameWidth, frameHeight);
+    const int cells = l.metric.cellsIn(frameWidth);
+    const int rows = l.metric.rowsIn(frameHeight);
+    if (cells < 48 || rows < 18) {
+        return l;
+    }
+    // The map page's bounds exactly (mapPageLayout): the whole window on the
+    // cell grid, centred. The strip sits on the same border row on all five.
+    l.bounds = PanelRect{(frameWidth - l.metric.widthOf(cells)) / 2,
+                         (frameHeight - l.metric.heightOf(rows)) / 2, l.metric.widthOf(cells),
+                         l.metric.heightOf(rows)};
+    l.interior = PanelRect{l.bounds.x + l.metric.cellW(), l.bounds.y + l.metric.cellH(),
+                           l.metric.widthOf(cells - 2), l.metric.heightOf(rows - 2)};
+    l.cells = cells - 2;
+    l.rows = rows - 2;
+    l.headerRow = 0;
+    l.bodyRow = 2;
+    l.bodyRows = l.rows - 5;
+    l.noteRow = l.rows - 2;
+    l.footRow = l.rows - 1;
+    // The list gets a little over half: names are the long thing on a list,
+    // and the subject pane's prose wraps.
+    l.dividerCell = l.cells * 56 / 100;
+    const auto rect = [&l](int cell, int width, int row, int height) {
+        return PanelRect{cellX(l, cell), rowY(l, row), l.metric.widthOf(width),
+                         l.metric.heightOf(height)};
+    };
+    l.master = rect(0, masterCells(l), l.bodyRow, l.bodyRows);
+    l.detail = rect(l.dividerCell + 2, std::max(0, l.cells - l.dividerCell - 2), l.bodyRow,
+                    l.bodyRows);
+    // The skills column is the widest: its names are the longest and its
+    // bars the ones you watch.
+    const int first = l.cells * 30 / 100;
+    const int second = l.cells * 66 / 100;
+    l.sheetDividers = {first, second};
+    l.sheet[0] = rect(0, first - 1, l.bodyRow, l.bodyRows);
+    l.sheet[1] = rect(first + 2, second - first - 3, l.bodyRow, l.bodyRows);
+    l.sheet[2] = rect(second + 2, l.cells - second - 2, l.bodyRow, l.bodyRows);
+    l.usable = true;
+    return l;
+}
+
+int notesFreeColumnCells(const std::vector<NotesColumn>& columns, int masterCellsWide) noexcept {
+    int fixed = 2;  // the mark
+    int frees = 0;
+    for (const NotesColumn& c : columns) {
+        fixed += c.cells + 1;
+        frees += c.cells > 0 ? 0 : 1;
+    }
+    // One cell kept at the right for the scroll marks.
+    return frees > 0 ? std::max(4, masterCellsWide - fixed - 1) : 0;
+}
+
+int notesDetailCells(const NotesLayout& layout) noexcept {
+    return std::max(0, layout.cells - layout.dividerCell - 2);
+}
+
+int notesVisibleRows(const NotesLayout& layout) noexcept { return std::max(0, layout.bodyRows - 1); }
+
+int notesScrollFor(int cursor, int count, int visible) noexcept {
+    if (visible <= 0 || count <= visible) {
+        return 0;
+    }
+    return std::clamp(cursor - visible / 2, 0, count - visible);
+}
+
+// ---------------------------------------------------------------------------
+// the strip
+// ---------------------------------------------------------------------------
+
+void drawNotesStrip(Framebuffer& target, const PanelRect& bounds, const PanelMetric& m,
+                    NotesTab current, std::string_view prevKey, std::string_view nextKey,
+                    std::string_view readout, float alpha) {
+    if (alpha <= 0.0F || bounds.empty()) {
+        return;
+    }
+    const PanelInk& ink = panelInk();
+    const int start = stripStartCell(bounds, m, prevKey, nextKey);
+    const int total = stripCells(prevKey, nextKey);
+    const int y = bounds.y;
+    const auto x = [&bounds, &m](int cell) { return bounds.x + m.widthOf(cell); };
+    // A cell of ground either side, so the border rule stops short of the
+    // keycaps rather than running into them.
+    groundUnder(target, x(start - 1), y, total + 2, m, alpha);
+    drawText(target, x(start), y, prevKey, ink.key, alpha, m.scale);
+    const std::array<int, kNotesTabCount> at = stripTabCells(start, prevKey);
+    for (int i = 0; i < kNotesTabCount; ++i) {
+        const std::string_view name = kTabNames[i];
+        const int cell = at[static_cast<std::size_t>(i)];
+        if (static_cast<int>(current) == i) {
+            knockout(target, x(cell), y, len(name) + 2, m, name, ink.accent, alpha);
+        } else {
+            drawText(target, x(cell + 1), y, name, ink.dim, alpha, m.scale);
+        }
+    }
+    const int nextCell = start + total - len(nextKey);
+    drawText(target, x(nextCell), y, nextKey, ink.key, alpha, m.scale);
+    if (!readout.empty()) {
+        const int across = m.cellsIn(bounds.w);
+        const int cell = across - 3 - len(readout);
+        if (cell > start + total + 2) {
+            groundUnder(target, x(cell - 1), y, len(readout) + 2, m, alpha);
+            drawText(target, x(cell), y, readout, ink.dim, alpha, m.scale);
+        }
+    }
+}
+
+int notesStripTabAt(const PanelRect& bounds, const PanelMetric& m, std::string_view prevKey,
+                    std::string_view nextKey, int px, int py) noexcept {
+    if (bounds.empty() || py < bounds.y || py >= bounds.y + m.cellH()) {
+        return -1;
+    }
+    const int start = stripStartCell(bounds, m, prevKey, nextKey);
+    const std::array<int, kNotesTabCount> at = stripTabCells(start, prevKey);
+    for (int i = 0; i < kNotesTabCount; ++i) {
+        const int x0 = bounds.x + m.widthOf(at[static_cast<std::size_t>(i)]);
+        const int x1 = x0 + m.widthOf(len(kTabNames[i]) + 2);
+        if (px >= x0 && px < x1) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// ---------------------------------------------------------------------------
+// the page
+// ---------------------------------------------------------------------------
+
+namespace {
+
+void drawHeader(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a) {
+    const int row = l.headerRow;
+    if (!v.filters.empty()) {
+        text(t, l, 0, row, v.filterPrevKey, NotesInk::Key, a);
+        int last = 0;
+        walkFilters(v, [&](int i, int cell, int w) {
+            const std::string& name = v.filters[static_cast<std::size_t>(i)];
+            if (i == v.filter) {
+                knockout(t, cellX(l, cell), rowY(l, row), w, l.metric, name, panelInk().accent, a);
+            } else {
+                text(t, l, cell + 1, row, name, NotesInk::Prose, a);
+            }
+            last = cell + w;
+        });
+        text(t, l, last + kStripKeyGap - 1, row, v.filterNextKey, NotesInk::Key, a);
+    } else {
+        text(t, l, 0, row, v.heading, NotesInk::Accent, a);
+    }
+    textRight(t, l, l.cells, row, v.readout, NotesInk::Dim, a);
+}
+
+void drawFoot(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a,
+              std::string_view warning) {
+    if (warning.empty()) {
+        text(t, l, 0, l.noteRow, v.note, v.noteInk, a);
+    } else {
+        text(t, l, 0, l.noteRow, warning.substr(0, static_cast<std::size_t>(l.cells)),
+             NotesInk::Worse, a);
+    }
+    int cell = 0;
+    for (const NotesVerb& verb : v.foot) {
+        text(t, l, cell, l.footRow, verb.key, NotesInk::Key, a);
+        cell += len(verb.key) + 1;
+        text(t, l, cell, l.footRow, verb.label, NotesInk::Dim, a);
+        cell += len(verb.label) + 3;
+    }
+    const int closeCells = len(v.close.key) + 1 + len(v.close.label);
+    if (closeCells > 1 && l.cells - closeCells > cell) {
+        text(t, l, l.cells - closeCells, l.footRow, v.close.key, NotesInk::Key, a);
+        textRight(t, l, l.cells, l.footRow, v.close.label, NotesInk::Dim, a);
+    }
+}
+
+void drawBar(Framebuffer& t, const NotesLayout& l, int cell, int row, int cells,
+             std::int32_t filled, std::int32_t total, NotesInk ink, float a) {
+    if (cells <= 0) {
+        return;
+    }
+    const PanelMetric& m = l.metric;
+    const std::int32_t whole = std::max<std::int32_t>(1, total);
+    const int lit = std::clamp(
+        static_cast<int>((static_cast<std::int64_t>(std::max<std::int32_t>(0, filled)) * cells) /
+                         whole),
+        0, cells);
+    const int y = rowY(l, row);
+    const Rgb colour = notesInk(ink);
+    // Lit blocks in the bar's ink; the rest of the run as the same blocks in
+    // the rule's ink, faint, so an empty bar still reads as a bar to fill.
+    const Rgb unlit = panelInk().rule;
+    for (int i = 0; i < cells; ++i) {
+        t.fillRect(cellX(l, cell + i), y + m.scale, m.cellW() - m.scale, m.cellH() - 3 * m.scale,
+                   i < lit ? colour : unlit, i < lit ? a : a * 0.45F);
+    }
+}
+
+void drawSheet(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a) {
+    for (int c = 0; c < kSheetColumns; ++c) {
+        const PanelRect& pane = l.sheet[static_cast<std::size_t>(c)];
+        const int left = (pane.x - l.interior.x) / l.metric.cellW();
+        const int width = l.metric.cellsIn(pane.w);
+        const std::vector<NotesSheetRow>& rows = v.sheet[static_cast<std::size_t>(c)];
+        // The bar starts after the longest label in its column, so every bar
+        // in a block lines up under the one above.
+        // The value and note columns are as wide as the widest in the column.
+        int labelCells = 0;
+        int valueCells = 3;
+        int noteCells = 0;
+        for (const NotesSheetRow& r : rows) {
+            if (r.kind == NotesSheetRow::Kind::Bar) {
+                labelCells = std::max(labelCells, len(r.label));
+                valueCells = std::max(valueCells, len(r.value));
+                noteCells = std::max(noteCells, len(r.note));
+            }
+        }
+        labelCells = std::min(labelCells + 1, width * 55 / 100);
+        const int kValueCells = valueCells;
+        const int kNoteCells = noteCells > 0 ? noteCells + 1 : 0;
+        int row = l.bodyRow;
+        for (const NotesSheetRow& r : rows) {
+            if (row >= l.bodyRow + l.bodyRows) {
+                break;
+            }
+            switch (r.kind) {
+                case NotesSheetRow::Kind::Title: {
+                    text(t, l, left, row, r.label, NotesInk::Accent, a);
+                    const int after = len(r.label) + 1;
+                    const int runEnd = width - (r.note.empty() ? 0 : len(r.note) + 1);
+                    if (runEnd > after) {
+                        drawStipple(t,
+                                    PanelRect{cellX(l, left + after), rowY(l, row),
+                                              l.metric.widthOf(runEnd - after), l.metric.cellH()},
+                                    l.metric, panelInk().rule, kPaneStippleAlpha * a);
+                    }
+                    textRight(t, l, left + width, row, r.note, NotesInk::Dim, a);
+                    break;
+                }
+                case NotesSheetRow::Kind::Bar: {
+                    text(t, l, left, row, r.label, r.labelInk, a);
+                    const int barCells = width - labelCells - kValueCells - kNoteCells - 1;
+                    drawBar(t, l, left + labelCells, row, barCells, r.filled, r.total, r.barInk,
+                            a);
+                    textRight(t, l, left + width - kNoteCells, row, r.value, r.valueInk, a);
+                    text(t, l, left + width - kNoteCells + 1, row, r.note, NotesInk::Dim, a);
+                    break;
+                }
+                case NotesSheetRow::Kind::Fact:
+                    text(t, l, left, row, r.label, r.labelInk, a);
+                    textRight(t, l, left + width, row, r.value, r.valueInk, a);
+                    if (!r.note.empty()) {
+                        textRight(t, l, left + width - len(r.value) - 1, row, r.note,
+                                  NotesInk::Dim, a);
+                    }
+                    break;
+                case NotesSheetRow::Kind::Line:
+                    text(t, l, left, row, r.label, r.labelInk, a);
+                    break;
+                case NotesSheetRow::Kind::Gap:
+                    break;
+            }
+            ++row;
+        }
+    }
+}
+
+void drawTable(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a) {
+    const NotesTable& table = v.table;
+    const int cells = masterCells(l);
+    const int head = l.bodyRow;
+    const PanelInk& ink = panelInk();
+    if (table.rows.empty()) {
+        // AN EMPTY LIST SAYS SO IN ITS OWN WORDS, centred in the list, never a
+        // bare frame that reads as a page that failed to load.
+        const int mid = l.bodyRow + l.bodyRows / 3;
+        text(t, l, std::max(0, (cells - len(table.empty)) / 2), mid, table.empty, NotesInk::Prose,
+             a);
+        text(t, l, std::max(0, (cells - len(table.emptyHint)) / 2), mid + 2, table.emptyHint,
+             NotesInk::Dim, a);
+        return;
+    }
+    const std::array<int, kNotesMaxColumns + 1> at = columnCells(table, cells);
+    const int ncol = std::min(static_cast<int>(table.columns.size()), kNotesMaxColumns);
+    const int free = notesFreeColumnCells(table.columns, cells);
+    for (int c = 0; c < ncol; ++c) {
+        const NotesColumn& col = table.columns[static_cast<std::size_t>(c)];
+        const int w = col.cells > 0 ? col.cells : free;
+        const int x = at[static_cast<std::size_t>(c)];
+        const bool sorted = c == table.sortColumn;
+        const NotesInk headInk = sorted ? NotesInk::Key : NotesInk::Dim;
+        if (col.right) {
+            textRight(t, l, x + w, head, col.title, headInk, a);
+            if (sorted) {
+                text(t, l, x + w - len(col.title) - 1, head,
+                     table.sortDescending ? kGlyphDown : kGlyphUp, NotesInk::Key, a);
+            }
+        } else {
+            text(t, l, x, head, col.title, headInk, a);
+            if (sorted) {
+                text(t, l, x + len(col.title) + 1, head,
+                     table.sortDescending ? kGlyphDown : kGlyphUp, NotesInk::Key, a);
+            }
+        }
+    }
+    const int visible = notesVisibleRows(l);
+    const int count = static_cast<int>(table.rows.size());
+    const int scroll = notesScrollFor(table.cursor, count, visible);
+    const bool focused = !v.logFocus;
+    for (int i = 0; i < visible && scroll + i < count; ++i) {
+        const NotesRow& r = table.rows[static_cast<std::size_t>(scroll + i)];
+        const int row = head + 1 + i;
+        const bool chosen = scroll + i == table.cursor;
+        if (chosen) {
+            t.fillRect(cellX(l, 0), rowY(l, row), l.metric.widthOf(cells),
+                       l.metric.cellH(), focused ? ink.accent : ink.rule, a);
+        }
+        if (r.marked) {
+            drawMotif(t, cellX(l, 0), rowY(l, row),
+                      Motif::Diamond, chosen ? ink.knockout : ink.accent, a, l.metric.scale,
+                      chosen ? 0.0F : a * 0.75F);
+        }
+        for (int c = 0; c < ncol; ++c) {
+            const NotesColumn& col = table.columns[static_cast<std::size_t>(c)];
+            const std::string& s = r.cells[static_cast<std::size_t>(c)];
+            if (s.empty()) {
+                continue;
+            }
+            const int w = col.cells > 0 ? col.cells : free;
+            const int x = col.right ? at[static_cast<std::size_t>(c)] + w - len(s)
+                                    : at[static_cast<std::size_t>(c)];
+            if (chosen) {
+                drawText(t, cellX(l, x), rowY(l, row), s,
+                         focused ? ink.knockout : ink.prose, a, l.metric.scale, 0.0F);
+            } else {
+                text(t, l, x, row, s, r.inks[static_cast<std::size_t>(c)], a);
+            }
+        }
+    }
+    // More above, more below: the arrows in the list's own last column.
+    if (scroll > 0) {
+        text(t, l, cells, head + 1, kGlyphUp, NotesInk::Key, a);
+    }
+    if (scroll + visible < count) {
+        text(t, l, cells, head + visible, kGlyphDown, NotesInk::Key, a);
+    }
+}
+
+void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a) {
+    const NotesDetail& d = v.detail;
+    const int left = l.dividerCell + 2;
+    const int width = notesDetailCells(l);
+    const int last = l.bodyRow + l.bodyRows - (d.verbs.empty() ? 0 : 2);
+    int row = l.bodyRow;
+    const auto line = [&](std::string_view s, NotesInk ink, int indent) {
+        if (row < last) {
+            text(t, l, left + indent, row, s, ink, a);
+        }
+        ++row;
+    };
+    if (!d.title.empty()) {
+        line(d.title, NotesInk::Accent, 0);
+    }
+    if (!d.kind.empty()) {
+        line(d.kind, NotesInk::Dim, 0);
+    }
+    if (!d.alert.empty()) {
+        line(d.alert, NotesInk::Worse, 0);
+    }
+    if (!d.prose.empty()) {
+        ++row;
+        for (const NotesLine& p : d.prose) {
+            line(p.text, p.ink, p.indent);
+        }
+    }
+    if (!d.facts.empty()) {
+        ++row;
+        int labelCells = 0;
+        for (const NotesFact& f : d.facts) {
+            labelCells = std::max(labelCells, len(f.label));
+        }
+        labelCells = std::min(labelCells + 2, width / 2);
+        for (const NotesFact& f : d.facts) {
+            if (row < last) {
+                text(t, l, left, row, f.label, NotesInk::Dim, a);
+                text(t, l, left + labelCells, row, f.value, f.ink, a);
+            }
+            ++row;
+        }
+    }
+    if (!d.compare.empty()) {
+        ++row;
+        line(d.compareTitle, NotesInk::Dim, 0);
+        for (const NotesLine& c : d.compare) {
+            line(c.text, c.ink, c.indent);
+        }
+    }
+    if (!d.log.empty()) {
+        ++row;
+        // The log keeps its picked entry in view; untouched, it shows the
+        // newest, which is the end a reader came for.
+        const int room = std::max(1, last - row);
+        const int total = static_cast<int>(d.log.size());
+        int first = 0;
+        if (total > room) {
+            if (d.logCursor >= 0 && d.logCursor < static_cast<int>(d.logRows.size())) {
+                first = std::clamp(d.logRows[static_cast<std::size_t>(d.logCursor)] - room / 3, 0,
+                                   total - room);
+            } else {
+                first = total - room;
+            }
+        }
+        int pickedFirst = -1;
+        int pickedEnd = -1;
+        if (d.logCursor >= 0 && d.logCursor < static_cast<int>(d.logRows.size())) {
+            pickedFirst = d.logRows[static_cast<std::size_t>(d.logCursor)];
+            pickedEnd = d.logCursor + 1 < static_cast<int>(d.logRows.size())
+                            ? d.logRows[static_cast<std::size_t>(d.logCursor + 1)]
+                            : total;
+        }
+        if (first > 0) {
+            text(t, l, left + width - 1, row, kGlyphUp, NotesInk::Key, a);
+        }
+        for (int i = first; i < total && row < last; ++i) {
+            const NotesLine& entry = d.log[static_cast<std::size_t>(i)];
+            if (i >= pickedFirst && i < pickedEnd && v.logFocus) {
+                t.fillRect(cellX(l, left), rowY(l, row), l.metric.widthOf(width - 1),
+                           l.metric.cellH(), panelInk().accent, a);
+                drawText(t, cellX(l, left + entry.indent), rowY(l, row),
+                         entry.text, panelInk().knockout, a, l.metric.scale, 0.0F);
+            } else {
+                text(t, l, left + entry.indent, row, entry.text, entry.ink, a);
+            }
+            ++row;
+        }
+        if (first + room < total) {
+            text(t, l, left + width - 1, last - 1, kGlyphDown, NotesInk::Key, a);
+        }
+    }
+    if (!d.verbs.empty()) {
+        int cell = left;
+        const int vrow = l.bodyRow + l.bodyRows - 1;
+        for (const NotesVerb& verb : d.verbs) {
+            if (cell + len(verb.key) + len(verb.label) + 1 > left + width) {
+                break;
+            }
+            text(t, l, cell, vrow, verb.key, NotesInk::Key, a);
+            cell += len(verb.key) + 1;
+            text(t, l, cell, vrow, verb.label, NotesInk::Prose, a);
+            cell += len(verb.label) + 3;
+        }
+    }
+}
+
+}  // namespace
+
+void drawNotesPage(Framebuffer& target, const NotesView& view, std::string_view warning) {
+    if (!view.open || view.alpha <= 0.0F) {
+        return;
+    }
+    const NotesLayout l = notesLayout(target.width(), target.height());
+    if (!l.usable) {
+        return;
+    }
+    const float a = view.alpha;
+    FrameStyle style;
+    style.junction = Motif::Diamond;
+    style.alpha = a;
+    style.groundAlpha = kPageGroundAlpha;
+    PanelFrame frame(target, l.bounds, l.metric, style);
+    frame.addRule(1);
+    frame.addRule(l.rows - 3);
+    if (view.tab == NotesTab::Sheet) {
+        frame.addDivider(l.sheetDividers[0], l.bodyRow, l.bodyRows);
+        frame.addDivider(l.sheetDividers[1], l.bodyRow, l.bodyRows);
+    } else {
+        frame.addDivider(l.dividerCell, l.bodyRow, l.bodyRows);
+    }
+    frame.draw();
+    drawNotesStrip(target, l.bounds, l.metric, view.tab, view.prevKey, view.nextKey,
+                   view.stripReadout, a);
+    drawHeader(target, l, view, a);
+    if (view.tab == NotesTab::Sheet) {
+        drawSheet(target, l, view, a);
+    } else {
+        drawTable(target, l, view, a);
+        drawDetail(target, l, view, a);
+    }
+    drawFoot(target, l, view, a, warning);
+}
+
+// ---------------------------------------------------------------------------
+// the mouse
+// ---------------------------------------------------------------------------
+
+NotesHit notesHitAt(const NotesView& view, int px, int py) noexcept {
+    NotesHit hit;
+    const NotesLayout l = notesLayout(view.width, view.height);
+    if (!view.open || !l.usable) {
+        return hit;
+    }
+    if (const int tab = notesStripTabAt(l.bounds, l.metric, view.prevKey, view.nextKey, px, py);
+        tab >= 0) {
+        hit.kind = NotesHit::Kind::Tab;
+        hit.index = tab;
+        return hit;
+    }
+    if (view.tab == NotesTab::Map || px < l.interior.x || py < l.interior.y) {
+        return hit;
+    }
+    const int cell = (px - l.interior.x) / l.metric.cellW();
+    const int row = (py - l.interior.y) / l.metric.cellH();
+    if (row == l.headerRow && !view.filters.empty()) {
+        walkFilters(view, [&](int i, int at, int w) {
+            if (cell >= at && cell < at + w) {
+                hit.kind = NotesHit::Kind::Filter;
+                hit.index = i;
+            }
+        });
+        return hit;
+    }
+    if (view.tab == NotesTab::Sheet || row < l.bodyRow || row >= l.bodyRow + l.bodyRows) {
+        return hit;
+    }
+    const int cells = masterCells(l);
+    if (cell < cells && !view.table.rows.empty()) {
+        if (row == l.bodyRow) {
+            const std::array<int, kNotesMaxColumns + 1> at = columnCells(view.table, cells);
+            const int ncol =
+                std::min(static_cast<int>(view.table.columns.size()), kNotesMaxColumns);
+            for (int c = 0; c < ncol; ++c) {
+                if (cell >= at[static_cast<std::size_t>(c)] &&
+                    cell < at[static_cast<std::size_t>(c + 1)] &&
+                    view.table.columns[static_cast<std::size_t>(c)].sortable) {
+                    hit.kind = NotesHit::Kind::Column;
+                    hit.index = c;
+                }
+            }
+            return hit;
+        }
+        const int visible = notesVisibleRows(l);
+        const int count = static_cast<int>(view.table.rows.size());
+        const int index = notesScrollFor(view.table.cursor, count, visible) + row - l.bodyRow - 1;
+        if (index >= 0 && index < count) {
+            hit.kind = NotesHit::Kind::Row;
+            hit.index = index;
+        }
+    }
+    return hit;
+}
+
+// ---------------------------------------------------------------------------
+// building helpers
+// ---------------------------------------------------------------------------
+
+std::string notesFit(std::string_view text, int cells) {
+    std::string out;
+    out.reserve(text.size());
+    for (const char c : text) {
+        out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+    }
+    if (cells <= 0) {
+        out.clear();
+    } else if (static_cast<int>(out.size()) > cells) {
+        out.resize(static_cast<std::size_t>(std::max(0, cells - 2)));
+        while (!out.empty() && out.back() == ' ') {
+            out.pop_back();
+        }
+        out += "..";
+    }
+    return out;
+}
+
+void notesWrap(std::vector<NotesLine>& out, std::string_view text, int cells, NotesInk ink,
+               int indent) {
+    const int width = std::max(8, cells - indent);
+    std::string line;
+    std::size_t i = 0;
+    const auto flush = [&]() {
+        while (!line.empty() && line.back() == ' ') {
+            line.pop_back();
+        }
+        out.push_back(NotesLine{notesFit(line, width), ink, indent});
+        line.clear();
+    };
+    while (i < text.size()) {
+        if (text[i] == '\n') {
+            flush();
+            ++i;
+            continue;
+        }
+        std::size_t end = i;
+        while (end < text.size() && text[end] != ' ' && text[end] != '\n') {
+            ++end;
+        }
+        const std::string_view word = text.substr(i, end - i);
+        const int need = static_cast<int>(line.size() + (line.empty() ? 0 : 1) + word.size());
+        if (!line.empty() && need > width) {
+            flush();
+        }
+        if (!line.empty()) {
+            line.push_back(' ');
+        }
+        line.append(word);
+        i = end;
+        while (i < text.size() && text[i] == ' ') {
+            ++i;
+        }
+    }
+    if (!line.empty()) {
+        flush();
+    }
+}
+
+}  // namespace granadad::render
