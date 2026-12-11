@@ -23,3 +23,14 @@ Open questions this lane couldn't rule on. Nothing here is canon; it's what's wa
    checker in `docks_surface.trojsav`. It's paved over render-only because the population twin
    walks that map. If the map's ever rebaked, fix it in `gen_docks_surface.py` and drop
    `floorMaterial()` in static_pieces.cpp.
+7. **Sky in the rooms.** The Holdout and Tide-Run stars came from the world pass lighting the
+   Outfall off the surface clock -- at night, ambient near zero and a starry sky shader behind
+   anything the eye didn't reach. outfall_stage.cpp now gives the Outfall its own light (no sky,
+   fixed fill, carried light). The generator's ceilings and walls are closed (z+2 is solid
+   rock, every carve sits inside the 96x64 brick block); I couldn't find a real hole. If a
+   critic still sees one, it'll now show as black, so send me the spot.
+8. **Surface names underground.** The district plate (`session_hud.cpp`, placeNameAt on the
+   body's tiles) read the Docks gazetteer with Outfall coordinates. Fixed: no plate below.
+   Still the same in `session_journal.cpp` `journalPlaceAt` -- a journal entry written down
+   there gets whatever docks place is at those numbers. The entries don't carry which world
+   they were written in, so that's a journal-lane fix.
