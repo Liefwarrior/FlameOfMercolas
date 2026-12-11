@@ -610,9 +610,8 @@ CreationPage CreationFlow::pageGuided() const {
 }
 
 void CreationFlow::putPortrait(CreationPage& out) const {
-    if (step_ == CreationStep::Name) {
-        return;
-    }
+    // CLIMAX (P12): the NAME step too -- LOOK is its second row, and the
+    // bust is what LOOK changes.
     const sim::WardType mine = sim::appearanceOptions()[static_cast<std::size_t>(appearanceIndex_)].type;
     // Someone else's door (HESK's, a companion's) shows them, not you.
     if (!out.hasPortrait && out.figure != nullptr && out.figure != &actors_->forType(mine, 0)) {

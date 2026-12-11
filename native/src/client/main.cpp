@@ -4634,6 +4634,21 @@ bool walk_creation(render::CreationFlow& flow, const std::string& step, int w, i
         creation_type(flow, "MARL");
         return true;
     }
+    // CLIMAX (P12): "look-N" -- the NAME step, the cursor on LOOK, stepped
+    // N looks along (N 0..10), so the bust can be shot changing with it.
+    if (step.size() > 5 && step.compare(0, 5, "look-") == 0) {
+        const int steps = std::atoi(step.c_str() + 5);
+        if (steps < 0 || steps > 10) {
+            return false;
+        }
+        creation_walk_named(flow);  // homeland and omen on the bust
+        flow.jumpToStage(render::GuidedStage::Name);
+        flow.setGuidedCursor(1);
+        for (int i = 0; i < steps; ++i) {
+            flow.adjustGuided(1);
+        }
+        return true;
+    }
     if (step == "osk") {
         // THE ON-SCREEN KEYBOARD on the NAME step, walked by the pad's own
         // calls: the cursor moved and committed, never the name assigned.
@@ -4785,7 +4800,7 @@ int run_creation_capture(const Options& options) {
     if (!walk_creation(flow, options.creationStep, walkW, walkH)) {
         std::printf(
             "granadad: --creation wants origin, name, osk, homeland, omen, calling, "
-            "calling-own, custom, custom-mid, custom-take, quiz, verdict, background, "
+            "calling-own, custom, custom-mid, custom-take, look-0..look-10, quiz, verdict, background, "
             "review, review-own, review-missing, input-keyboard, input-pad, input-mouse, "
             "devin or hesk\n");
         return 2;
