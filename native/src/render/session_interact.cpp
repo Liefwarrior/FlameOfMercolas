@@ -724,6 +724,19 @@ Session::InteractTarget Session::interactTarget() const {
     if (saysTheSame(out.subject, out.note)) {
         out.note.clear();
     }
+    // PHASE 15 R3-STAGE: under the ward every prompt names its thing. The
+    // walk's two bare fall-throughs -- LOOK at nothing, LOWER HANDS over the
+    // boards -- say nothing down there (the key still does what it did).
+    // Nor on the quay round the sawn grate, where the only thing to name is
+    // the grate.
+    const bool bare = out.subject.empty() && (out.verb == "LOOK" || out.verb == "LOWER HANDS");
+    const std::int32_t gx = body_->tileX() - sim::outfall::kSurfaceOutfallX;
+    const std::int32_t gy = body_->tileY() - sim::outfall::kSurfaceOutfallY;
+    const bool byTheGrate = !inOutfallDungeon() && body_->band() == sim::docks::kBandQuayside &&
+                            gx * gx + gy * gy <= 8 * 8;
+    if ((inOutfallDungeon() && (out.verb == "LOOK" || out.verb == "LOWER HANDS")) || (byTheGrate && bare)) {
+        out = InteractTarget{};
+    }
     return out;
 }
 
@@ -798,9 +811,12 @@ Session::InteractTarget Session::resolveInteract() const {
                 return out;
             }
         }
+        // R3-STAGE: the prompt sits on the bars -- looking at them, not with
+        // your back to them down the arm.
         if (b == sim::outfall::kLevel1Band &&
             manhattanTo(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY) <=
-                kGrateReachTiles) {
+                kGrateReachTiles &&
+            aimsAtPoint(47.5F, 39.6F, 1.1F, 6.0F, 1.5F)) {
             out.verb = "CLIMB";
             out.subject = "THE SAWN BARS";
             out.note = "BACK UP TO THE QUAY";
@@ -866,7 +882,11 @@ Session::InteractTarget Session::resolveInteract() const {
         if (b == sim::outfall::kLevel2Band &&
             dungeon_.thinFellowState() == sim::DungeonBossState::Settled &&
             manhattanTo(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY) <=
-                sim::outfall::kReachTiles) {
+                sim::outfall::kReachTiles &&
+            // R3-STAGE: on the skin, where he shed it (the stage draws it there).
+            aimsAtPoint(static_cast<float>(dungeon_.foes()[sim::outfall::kThinFellowFoe].x) + 0.5F,
+                        static_cast<float>(dungeon_.foes()[sim::outfall::kThinFellowFoe].y) + 0.5F, 0.05F,
+                        5.0F, 0.9F)) {
             out.verb = "EXAMINE";
             out.subject = "TAM SEDGE'S SKIN";
             out.note = "THE PARLOUR";
@@ -876,7 +896,8 @@ Session::InteractTarget Session::resolveInteract() const {
         const auto& clues = dungeonRaws_.clues();
         for (std::size_t i = 0; i < clues.size(); ++i) {
             const sim::DungeonClueDef& clue = clues[i];
-            if (clue.band == b && manhattanTo(clue.x, clue.y) <= sim::outfall::kReachTiles) {
+            if (clue.band == b && manhattanTo(clue.x, clue.y) <= sim::outfall::kReachTiles &&
+                aimsAtOutfallClue(clue.id)) {  // R3-STAGE: on its prop
                 out.verb = "EXAMINE";
                 if (clue.id == "clue_d1") {
                     out.subject = "THE SAWN BARS";
@@ -912,10 +933,14 @@ Session::InteractTarget Session::resolveInteract() const {
     } else if (canEnterOutfall() &&
                manhattanTo(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY) <=
                    sim::outfall::kReachTiles) {
-        out.verb = "ENTER";
-        out.subject = "THE OUTFALL GRATE";
-        out.note = "SAWN BARS";
-        out.kind = AimKind::Place;
+        // R3-STAGE: named where it is, on the sawn bars down at the quay's
+        // edge -- and nothing at all while you're looking elsewhere.
+        if (body_->band() == sim::docks::kBandQuayside &&
+            aimsAtPoint(203.9F, 57.6F, -1.6F, 6.0F, 1.6F)) {
+            out.verb = "GO DOWN";
+            out.subject = "THE SAWN GRATE";
+            out.kind = AimKind::Place;
+        }
         return out;
     }
 

@@ -1194,6 +1194,8 @@ void Session::step(const sim::MoveInput& input) {
     // EVICTION CASE, alongside the courier's for the identical reason: the
     // door nudge and the scripted delivery read the step just finished.
     stepEvictCase();
+    // PHASE 15 R3-STAGE: the Outfall's staged moments (render clocks only).
+    stepOutfallStage();
 }
 
 void Session::stepMany(const sim::MoveInput& input, int steps) {

@@ -12,6 +12,7 @@
 #include "granadad/render3d/gear_look.hpp"
 #include "granadad/render3d/ground_items.hpp"
 #include "granadad/render3d/light_model.hpp"
+#include "granadad/render3d/outfall_stage.hpp"
 #include "granadad/render3d/viewmodel.hpp"
 
 namespace granadad::render3d {
@@ -502,6 +503,9 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     actorParams.spill = &world->spill();
     actorParams.perPixel = perPixel;
     scene.actors = actorInstances(session, session.camera(), actorParams);
+    // PHASE 15 R3-STAGE: the Outfall's staged moments -- Gabri at the bars,
+    // the ember in the Thin Fellow's face, the clue props' lights.
+    putOutfallStage(scene, session, catalogue, perPixel);
     // PHASE 15 G1: the ending's quay is a set. Nobody walks through the
     // cards -- no backs to the camera, no bear pelt over the last line.
     if (session.endingVistaUp()) {

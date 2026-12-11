@@ -203,8 +203,11 @@ std::vector<std::string> Session::rowBeats(std::string_view line) {
 }
 
 std::vector<std::string> Session::gabriBeats() {
-    return rowBeats(std::string(sim::outfall::kGabriEmberBeat) + " \"" +
-                    std::string(sim::outfall::kGabriEmberLine) + "\"");
+    // PHASE 15 R3-STAGE: the narration a beat at a time, then his own words
+    // on a row of their own in his own name -- he's there, he says it.
+    std::vector<std::string> out = rowBeats(sim::outfall::kGabriEmberBeat);
+    out.push_back("GABRI: " + std::string(sim::outfall::kGabriEmberLine));
+    return out;
 }
 
 void Session::sayBeats(std::string_view line) {

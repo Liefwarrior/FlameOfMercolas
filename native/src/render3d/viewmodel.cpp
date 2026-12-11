@@ -1392,7 +1392,8 @@ ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKin
     }
     // PHASE 15 (F3): under the ward with Gabri's ember unspent, the left hand
     // carries it, whatever else the off hand had.
-    const bool ember = session.inOutfallDungeon() && session.dungeon().emberHeld() && !session.dungeon().emberSpent();
+    // R3-STAGE: and only once Gabri's put it there (Session::emberInHand).
+    const bool ember = session.emberInHand();
     // R3-BODIES: and once it is spent the lantern stays in that hand,
     // shuttered and dark, unless the off hand has something else to hold --
     // the hands never just go (with nothing carried, the lowered fists sit

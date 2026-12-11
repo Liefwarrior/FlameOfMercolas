@@ -1315,34 +1315,8 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                              9130 + static_cast<std::int32_t>(i), foe.name,
                              foeClip(i, ActorClip::Idle), foe.weapon);
         }
-        // PHASE 15 (F3): what the Thin Fellow leaves when he goes through
-        // the Parlour's gap -- Tam Sedge's skin, empty, on the floor by it.
-        // Read off Gabri's ember spent (F2's one escape flag): the Flame
-        // caught him, and nothing else sends him through.
-        // G1: not a body -- he isn't dead, he got away. A man-shaped sheet
-        // of hide on the boards, empty, split, no face (buildShedSkin).
-        if (dung.emberSpent()) {
-            constexpr std::int32_t kSkinX = 62;
-            constexpr std::int32_t kSkinY = 65;
-            const float px = static_cast<float>(kSkinX) + 0.5F;
-            const float py = static_cast<float>(kSkinY) + 0.2F;
-            if (planarDistance(view, px, py) <= params.maxDistance) {
-                ActorInstance skin;
-                skin.rig = kActorRigProcedural;
-                skin.instance.meshId = kShedSkinMeshId;
-                skin.instance.position =
-                    toScene(px, py, render::bandSurface(sim::outfall::kLevel2Band) + 0.004F);
-                skin.instance.yaw = 0.35F;
-                skin.instance.scale = 1.0F;
-                const Rgba8 lit =
-                    params.perPixel ? Rgba8{255, 255, 255, 255}
-                                    : bodyTint(sky, params.pool, params.spill, glow, live, kSkinX, kSkinY,
-                                               sim::outfall::kLevel2Band);
-                skin.instance.tint = lit;
-                skin.clip = ActorClip::Idle;
-                out.push_back(skin);
-            }
-        }
+        // PHASE 15 R3-STAGE: Tam Sedge's skin, where he shed it, is the
+        // stage's now (render3d/outfall_stage.cpp), with the ember's moment.
         // The Hanging Hall: the ward's unreported missing, hung by the feet
         // from the vault on the ropes static_pieces lays (dungeonProps).
         struct Hung {

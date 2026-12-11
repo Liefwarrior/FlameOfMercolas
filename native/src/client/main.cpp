@@ -1589,7 +1589,10 @@ void print_usage() {
         // --- end R3-BODIES ---------------------------------------------------
         // PHASE 15 (Lane D): Outfall Dungeon capture.
         } else if (starts_with(arg, "--dungeon=", &value)) {
-            options.smoke.session.world = "outfall_dungeon";
+            // R3-STAGE: "grate" is the quay's end of it, up top.
+            if (std::strcmp(value, "grate") != 0) {
+                options.smoke.session.world = "outfall_dungeon";
+            }
             options.smoke.dungeonCapture = value;
             options.wantsSmoke = true;
         // PHASE 15 (Lane C): Full end-to-end playthrough with optional beat PNG dir.
@@ -5004,6 +5007,9 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
         int over16 = 0;    // PHASE 15+ LANE M: frames slower than 1/60 s
         std::vector<double> frameMs;  // PHASE 15+ LANE M: for the 99th percentile
         frameMs.reserve(static_cast<std::size_t>(options.benchFrames));
+        // R3-STAGE: the worst frame after the first -- the first redraw
+        // pays a one-off hitch every scene shares, which hid the real min.
+        double steadyWorstMs = 0.0;
         const Clock::time_point start = Clock::now();
         // ==== PHASE 15+ LANE F: the HUD and its page are drawn again every
         // counted frame too, as the live loop draws them -- a page's own cost
@@ -5030,6 +5036,9 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
             worstMs = std::max(worstMs, ms);
             over16 += ms > 1000.0 / 60.0 ? 1 : 0;  // PHASE 15+ LANE M
             frameMs.push_back(ms);
+            if (i > 0) {
+                steadyWorstMs = std::max(steadyWorstMs, ms);
+            }
         }
         const double totalMs =
             std::chrono::duration<double, std::milli>(Clock::now() - start).count();
@@ -5053,6 +5062,10 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
         // PHASE 15+ LANE H: the overlay's own share of the frame.
         std::printf("granadad: bench overlay redraw -- %.3f ms avg, %.3f ms worst\n",
                     totalHudMs / static_cast<double>(options.benchFrames), worstHudMs);
+        // R3-STAGE: the worst frame after the first -- the first redraw pays a
+        // one-off hitch every scene shares, which hid the real min.
+        std::printf("granadad: bench steady -- min %.1f fps after the first frame\n",
+                    steadyWorstMs > 0.0 ? 1000.0 / steadyWorstMs : 0.0);
     }
     // THE SCENE HASH IS PRINTED ON PURPOSE: it is the whole SceneDescription
     // (chunks, sky, the crowd, the hands, the camera) folded to one number,

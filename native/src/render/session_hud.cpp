@@ -610,8 +610,12 @@ void Session::syncPanelAnim() noexcept {
     // one would re-announce TARWALK every time the player stepped into an
     // alley and back out, and re-announce SALTGATE RISE at every seam between
     // the three rectangles that road is authored as.
+    // PHASE 15 R3-STAGE: under the ward the body's tiles are the Outfall's,
+    // not the Docks' -- the docks gazetteer would name the street overhead
+    // (or a building a mile off) in the dark. No plate down there.
     const std::string_view here =
-        sim::docks::placeNameAt(body_->tileX(), body_->tileY(), body_->band());
+        inOutfallDungeon() ? std::string_view{}
+                           : sim::docks::placeNameAt(body_->tileX(), body_->tileY(), body_->band());
     // THE STAND-DOWN, and it is the same list every other overlay stands down
     // for. A panel owns the screen: the plate does not draw over the topic
     // list, the tiled Menu, the ward map, the keys page or the pause menu, and

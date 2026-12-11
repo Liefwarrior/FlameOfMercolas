@@ -2265,35 +2265,56 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.scriptedLanded += landed ? 1 : 0;
     }
     // PHASE 15 (Lane D): --dungeon=<entry|parlour|escape|merle>.
+    // R3-STAGE: the duels and the ember are shot ON the moment (the drive
+    // steps its own beat; no four-second settle walks him into your face),
+    // and Gabri, the knife and the skin each have a beat of their own.
     if (!config.dungeonCapture.empty()) {
         result.scriptedWanted += 1;
         bool landed = false;
+        // The eye turned onto a tile point, a float bearing (the sim's own
+        // bearingTo is eighths), `pitch` in BAM.
+        const auto lookAt = [&session](float tx, float ty, std::int32_t pitch) {
+            const render::Camera eye = session.camera();
+            const double dx = static_cast<double>(tx - eye.x);
+            const double dy = static_cast<double>(ty - eye.y);
+            const double turn = std::atan2(dx, -dy) / (2.0 * 3.14159265358979323846);
+            const auto bam = static_cast<std::int32_t>(std::lround((turn < 0.0 ? turn + 1.0 : turn) * 65536.0));
+            session.body().setYaw(static_cast<sim::Angle>(bam & 0xFFFF));
+            session.body().setPitch(pitch);
+        };
         if (session.inOutfallDungeon()) {
             if (config.dungeonCapture == "entry") {
                 // G1: the first view down is the one play gives you -- off
                 // the bars at the grate, facing down the arm into the outfall
                 // (the session's own arrival), not the bars and the brick.
                 landed = session.dungeon().entered() && !session.lastMessage().empty();
-            } else if (config.dungeonCapture == "entry-gabri") {
+            } else if (config.dungeonCapture == "entry-gabri" || config.dungeonCapture == "entry-hand") {
                 // G1: and Gabri's own moment after it, the ruled line said.
-                for (int i = 0; i < 40 * 60 && session.lastMessage().find("GABRI") == std::string::npos;
-                     ++i) {
+                // R3-STAGE: "GABRI'S AT THE BARS." -- and you turn round to
+                // the bars, as anyone would, and there he is, the lantern
+                // lit in his hand. "entry-hand": on to his own words, the
+                // lantern in yours.
+                const std::string_view cue =
+                    config.dungeonCapture == "entry-hand" ? std::string_view("GABRI:") : std::string_view("GABRI'S");
+                for (int i = 0; i < 40 * 60 && session.lastMessage().find(cue) == std::string::npos; ++i) {
                     session.stepMany(sim::MoveInput{}, 1);
                 }
-                landed = session.lastMessage().find("GABRI") != std::string::npos;
+                lookAt(47.5F, 39.0F, -900);
+                landed = session.lastMessage().find(cue) != std::string::npos && session.gabriAtBars();
             } else if (config.dungeonCapture == "parlour") {
-                session.placeBodyAt(62, 58, sim::outfall::kLevel2Band);
-                session.body().setYaw(sim::kFacingWest);
+                // R3-STAGE: the duel opens at three tiles, eye level, south
+                // of the table, and is shot on its first second.
+                session.placeBodyAt(63, 59, sim::outfall::kLevel2Band);
+                lookAt(60.5F, 58.5F, -200);
                 session.stepMany(sim::MoveInput{}, 4);
                 session.interact();
+                session.stepMany(sim::MoveInput{}, 20);
                 landed = session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting &&
                          !session.lastMessage().empty();
             } else if (config.dungeonCapture == "escape" || config.dungeonCapture == "escape-knife" ||
                        config.dungeonCapture == "escape-skin") {
                 // PHASE 15 (F3): the escape staged -- the parlour's fight
-                // started, Gabri's ember opened in his face, then the eye
-                // turned south on the gap he went through and the skin he
-                // left by it.
+                // started, Gabri's ember opened in his face.
                 session.placeBodyAt(62, 58, sim::outfall::kLevel2Band);
                 session.body().setYaw(sim::kFacingWest);
                 session.stepMany(sim::MoveInput{}, 4);
@@ -2316,34 +2337,51 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 session.placeBodyAt(thin.x + 1, thin.y, thin.band);
                 session.body().setYaw(sim::bearingTo(thin.x + 1, thin.y, thin.x, thin.y));
                 session.interact();  // the use key, facing him: the shutter opens
-                session.placeBodyAt(62, 61, sim::outfall::kLevel2Band);
-                session.body().setYaw(sim::kFacingSouth);
-                session.body().setPitch(-700);
-                // G1: "escape-knife" stands still until the row says the
-                // knife's beat (the escape read whole, a beat at a time);
-                // "escape-skin" turns the eye down onto what he left.
-                if (config.dungeonCapture == "escape-knife") {
+                const float cx = static_cast<float>(thin.x) + 0.5F;
+                const float cy = static_cast<float>(thin.y) + 0.5F;
+                if (config.dungeonCapture == "escape") {
+                    // R3-STAGE: THE MOMENT, in one frame -- a step back and
+                    // up the room from him, the flare still on his face, the
+                    // skin dropping, him going for the gap south.
+                    session.placeBodyAt(thin.x - 1, thin.y - 3, thin.band);
+                    lookAt(cx + 0.6F, cy + 2.4F, -1700);
+                    session.stepMany(sim::MoveInput{}, 15);
+                } else if (config.dungeonCapture == "escape-knife") {
+                    // G1: stands still until the row says the knife's beat
+                    // (the escape read whole, a beat at a time), looking at
+                    // where it fell.
+                    session.placeBodyAt(thin.x - 1, thin.y - 2, thin.band);
+                    lookAt(cx + 0.3F, cy + 0.2F, -4200);
                     for (int i = 0; i < 30 * 60 && session.lastMessage().find("SLEEVE-KNIFE") == std::string::npos;
                          ++i) {
                         session.stepMany(sim::MoveInput{}, 1);
                     }
-                } else if (config.dungeonCapture == "escape-skin") {
-                    session.placeBodyAt(62, 62, sim::outfall::kLevel2Band);
-                    session.body().setPitch(-5200);
+                } else {
+                    // "escape-skin": what he left, from a step off it.
+                    session.placeBodyAt(thin.x, thin.y - 2, thin.band);
+                    lookAt(cx, cy + 0.2F, -5200);
                 }
                 landed = session.dungeon().emberSpent();
             } else if (config.dungeonCapture == "merle") {
-                // Step one tile east of x=46 so the hanging lantern at (46,46)
-                // frames off Merle's left shoulder rather than tangent to his head.
+                // R3-STAGE: three tiles off him down the run, level, lit,
+                // shot on the duel's first second.
                 session.placeBodyAt(47, 50, sim::outfall::kLevel2Band);
-                session.body().setYaw(
-                    sim::bearingTo(47, 50, sim::outfall::kMerleX, sim::outfall::kMerleY));
-                session.body().setPitch(-1200);
+                lookAt(static_cast<float>(sim::outfall::kMerleX) + 0.5F,
+                       static_cast<float>(sim::outfall::kMerleY) + 0.5F, -200);
                 session.stepMany(sim::MoveInput{}, 4);
                 session.interact();
+                session.stepMany(sim::MoveInput{}, 20);
                 landed = session.dungeon().merleState() == sim::DungeonBossState::Fighting &&
                          !session.lastMessage().empty();
             }
+        } else if (config.dungeonCapture == "grate") {
+            // R3-STAGE: up top, at the quay's edge over the sawn grate (the
+            // trail walked first, --trail=outfall, so the seam's open).
+            session.placeBodyAt(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY + 2,
+                                sim::docks::kBandQuayside);
+            lookAt(204.0F, 57.5F, -4200);
+            session.stepMany(sim::MoveInput{}, 4);
+            landed = session.canEnterOutfall();
         }
         result.scriptedLanded += landed ? 1 : 0;
     }
@@ -2417,7 +2455,10 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // (gGearShutterNow), not four seconds of the fight later.
         const bool onTheBlow = (config.gear && gGearShutterNow) || config.spell ||
                                config.dialoguePage || config.journal ||
-                               config.savePage == "autosave-toast";
+                               config.savePage == "autosave-toast" ||
+                               // R3-STAGE: the duels' first second, the ember's moment.
+                               config.dungeonCapture == "parlour" || config.dungeonCapture == "merle" ||
+                               config.dungeonCapture == "escape";
         // --- R3-BODIES: a street bark is shot while its speaker is still
         // there. The ward walks on through four seconds of settle -- the
         // one who made way was out of frame behind a post by the shutter --

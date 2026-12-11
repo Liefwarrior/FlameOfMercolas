@@ -74,11 +74,14 @@ fill_solid(2, GRANITE_WALL)
 carve(1, 10, 8, 20, 18, BRICK_FLOOR)
 for x in range(14, 17):
     prop(1, x, 7, STEEL_WALL)  # sawn grate bars in rust-paste
+# R3-STAGE: the culvert behind the bars, up toward the quay -- where Gabri
+# stands to hand the lantern through (shut off by the steel; nobody walks it).
+carve(1, 13, 3, 17, 6, BRICK_FLOOR)
 mk(1, "script_anchor", "dungeon_seam_outfall", 15, 10)
 mk(1, "script_anchor", "dungeon_room_01_anchor", 15, 13)
 mk(1, "script_anchor", "clue_d1", 15, 14)
 mk(1, "script_anchor", "vermin_nest_01", 12, 16)
-mk(1, "light_source", "lamp_room_01", 15, 11, luminance=22)
+mk(1, "light_source", "lamp_room_01", 11, 13, luminance=22)
 
 # Doorway Room 1 -> Room 2
 carve(1, 14, 19, 16, 19, BRICK_FLOOR)
@@ -90,7 +93,7 @@ for x in range(15, 19):
 mk(1, "script_anchor", "dungeon_room_02_anchor", 17, 26)
 mk(1, "script_anchor", "clue_d2", 17, 27)
 mk(1, "script_anchor", "vermin_nest_02", 12, 30)
-mk(1, "light_source", "lamp_room_02", 17, 25, luminance=20)
+mk(1, "light_source", "lamp_room_02", 21, 31, luminance=20)
 
 # Doorway Room 2 -> Room 3
 carve(1, 25, 25, 25, 27, BRICK_FLOOR)
@@ -104,8 +107,8 @@ mk(1, "script_anchor", "dungeon_room_03_anchor", 37, 26)
 mk(1, "script_anchor", "smuggler_01", 34, 26)
 mk(1, "script_anchor", "smuggler_02", 40, 26)
 mk(1, "script_anchor", "clue_d3", 34, 24)
-mk(1, "light_source", "lamp_room_03a", 34, 26, luminance=22)
-mk(1, "light_source", "lamp_room_03b", 43, 26, luminance=20)
+mk(1, "light_source", "lamp_room_03a", 34, 21, luminance=22)
+mk(1, "light_source", "lamp_room_03b", 40, 31, luminance=20)
 
 # Doorway Room 3 -> Room 4 (north)
 carve(1, 36, 19, 38, 19, BRICK_FLOOR)
@@ -116,7 +119,7 @@ prop(1, 33, 11, OAK_WALL)  # crate-bed 1 (remaining)
 prop(1, 41, 11, OAK_WALL)  # crate-bed 2 frame
 mk(1, "script_anchor", "dungeon_room_04_anchor", 37, 13)
 mk(1, "script_anchor", "clue_d4", 37, 12)
-mk(1, "light_source", "lamp_room_04", 37, 14, luminance=20)
+mk(1, "light_source", "lamp_room_04", 31, 14, luminance=20)
 
 # Doorway Room 3 -> Room 5 (east)
 carve(1, 49, 25, 49, 27, BRICK_FLOOR)
@@ -130,8 +133,8 @@ for bx in (60, 62, 64, 66):
 mk(1, "script_anchor", "dungeon_room_05_anchor", 62, 27)
 mk(1, "script_anchor", "holdout_anchor", 62, 26)
 mk(1, "script_anchor", "clue_d5", 65, 25)
-mk(1, "light_source", "lamp_room_05a", 60, 27, luminance=22)
-mk(1, "light_source", "lamp_room_05b", 70, 28, luminance=22)
+mk(1, "light_source", "lamp_room_05a", 59, 21, luminance=22)
+mk(1, "light_source", "lamp_room_05b", 73, 24, luminance=22)
 
 # Paired stair down at (72, 28): z:+1 STAIR_DOWN over z:+0 STAIR_UP
 T[1][28][72] = GRANITE_STAIR_DOWN
@@ -145,11 +148,11 @@ F[1][28][72] = 0
 carve(0, 62, 20, 76, 34, REMAN_FLOOR)
 T[0][28][72] = GRANITE_STAIR_UP
 F[0][28][72] = 0
-prop(0, 66, 22, GLOWSTONE_WALL)  # cracked glowstone pillar
+prop(0, 69, 25, GLOWSTONE_WALL)  # cracked glowstone pillar, in sight of the door
 mk(0, "script_anchor", "dungeon_room_06_anchor", 67, 27)
 mk(0, "script_anchor", "agent_people_01", 66, 26)
 mk(0, "script_anchor", "agent_people_02", 64, 30)
-mk(0, "light_source", "lamp_room_06", 66, 24, luminance=24)
+mk(0, "light_source", "lamp_room_06", 64, 22, luminance=24)
 
 # Doorway Room 6 -> Room 7 (west)
 carve(0, 61, 26, 61, 28, REMAN_FLOOR)
@@ -163,8 +166,8 @@ mk(0, "script_anchor", "dungeon_room_07_anchor", 50, 27)
 mk(0, "script_anchor", "hung_01", 50, 24)
 mk(0, "script_anchor", "hung_02", 48, 30)
 mk(0, "script_anchor", "clue_d6", 49, 27)
-mk(0, "light_source", "lamp_room_07a", 50, 27, luminance=22)
-mk(0, "light_source", "lamp_room_07b", 43, 27, luminance=20)
+mk(0, "light_source", "lamp_room_07a", 41, 24, luminance=22)
+mk(0, "light_source", "lamp_room_07b", 58, 30, luminance=20)
 
 # Doorway Room 7 -> Room 8 (west)
 carve(0, 39, 26, 39, 28, REMAN_FLOOR)
@@ -176,7 +179,7 @@ prop(0, 30, 24, OAK_WALL)       # chair
 mk(0, "script_anchor", "dungeon_room_08_anchor", 28, 27)
 mk(0, "script_anchor", "agent_docks_anchor", 28, 26)
 mk(0, "script_anchor", "agent_escape_gap", 30, 33)
-mk(0, "light_source", "lamp_room_08", 30, 27, luminance=26)
+mk(0, "light_source", "lamp_room_08", 31, 23, luminance=26)
 
 # Doorway Room 8 -> Room 9 (west)
 carve(0, 21, 26, 21, 28, BRICK_FLOOR)
@@ -188,8 +191,8 @@ prop(0, 17, 20, OAK_WALL)
 mk(0, "script_anchor", "dungeon_room_09_anchor", 14, 22)
 mk(0, "script_anchor", "merle_liftfloor_anchor", 14, 15)
 mk(0, "script_anchor", "dungeon_seam_merles_floor", 14, 12)
-mk(0, "light_source", "lamp_room_09a", 14, 26, luminance=20)
-mk(0, "light_source", "lamp_room_09b", 14, 14, luminance=24)
+mk(0, "light_source", "lamp_room_09a", 9, 27, luminance=20)
+mk(0, "light_source", "lamp_room_09b", 17, 17, luminance=24)
 
 
 # ======================================================================
