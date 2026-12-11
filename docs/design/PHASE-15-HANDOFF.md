@@ -282,6 +282,18 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-10 21:50 local: **G1: the big moments.** Commits 14ebf0e4, 32fa5bea, 4bc55496, 0d56bcac (not pushed).
+  - The ruled line lands alone at full size (split at its sentences: "...RUST-PASTE." then "NOT A GRATE. A DOOR."), then GABRI'S AT THE BARS as its own beat, once. Back down the grate he isn't there again. Pinned in test_dungeon_fight.
+  - The ending is the dusk quay vista (152,59, yaw 295, 20h), empty, in play and in `--epilogue`/`--credits`; playthrough 09 shows it.
+  - Flame rung 3 is GABRI'S RIGHT HAND. Rung and crowd plates wait out the dungeon and the ending's pages.
+  - Climax lines go a sentence at a time; the escape reads whole. Tam Sedge's skin is a flat, empty hide.
+  - Level 2: no slab beams or cornice trim, so it's stone all through. The dungeon cast wear the licensed rigs, Merle bareheaded.
+  - Skinned hands under every guise and with the ember; the sleeve is dyed per face; the lantern hangs from the left fist.
+  - Sheet rows drop their note whole instead of cutting it ("42 TO.."). `--guise=<face>-street` shoots the deference bark.
+  - Twins unmoved (tavern 900 0x8C76EB3C5DA2BEB8, population 16/7200 0x499B2D62A49840B5). The 7 standard shots are byte-identical. Linux -Werror build green.
+  - Left for G2: `test_dungeon.cpp:195` wants `lastMessage() == "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE."` and `queuedLines().front() == "NOT A GRATE. A DOOR."`. `native/README.md:106` still says `called=WIELDER OF THE FLAME`.
+  - Still open: playthrough 02's green pair are figures in kit (a gear key forces the placeholder), not twins of a rig. The grate view behind the bars is still dark.
+
 - 2026-12-10 21:20 local: **G2: old saves, the clock, tests, hygiene, docs.** Commits 26407804, a748012d, ea9a0ede, bc5aff33 (not pushed).
   - A Phase 14 save that finished the trail loads with the case open: `Session::loadSave` calls `Casebook::reopenOldTrailClose` once DUNG is in. Pinned on the real 383b1018 fixture (its CK says closed; the load says open, the Outfall Open, then one look opens the bars).
   - More than a day below winds the ward on a day at a time (new G2 case in test_outfall_walk: 27 hours down, the ward's hour and day match the run's).
