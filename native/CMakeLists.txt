@@ -339,6 +339,8 @@ add_library(granadad-render STATIC
     src/render/signage_renderer.cpp
     src/render/controls.cpp
     src/render/hud.cpp
+    src/render/hud_feel.cpp
+    src/render/radial_view.cpp
     src/render/dialogue_view.cpp
     src/render/trade_view.cpp
     # PANES PASS -- the terminal-panel drawing vocabulary every later UI phase
@@ -964,6 +966,7 @@ if(GRANADAD_BUILD_TESTS)
         # session actually settles into, and the Q-hold tutor toast's
         # two-showings-then-retired life. The diet cannot regress silently.
         tests/test_hud_diet.cpp
+        tests/test_hud_lane_h.cpp
         # THE PULL PACK -- the followed lead is provably outside every hash
         # (tavern and world byte-identical with and without one), the ribbon
         # line reads the page's own bearing, the toast fires on a real level

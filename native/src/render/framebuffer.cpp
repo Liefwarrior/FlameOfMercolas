@@ -70,6 +70,15 @@ void Framebuffer::blend(int x, int y, const Rgb& colour, float alpha) noexcept {
         pixels_[i] = packRgb(lerp(unpackRgb(under), colour, alpha));
         return;
     }
+    // PHASE 15+ LANE H (60 fps): AN EMPTY PIXEL TAKES THE COLOUR AS IT IS.
+    // The general "over" below gives exactly this when the pixel under has no
+    // coverage (out alpha = alpha, source weight = alpha / alpha = 1, under
+    // weight 0), so the bytes are identical -- minus two divides a pixel on
+    // the HUD overlay, where nearly every plate lands on cleared ground.
+    if ((under >> 24) == 0U) {
+        pixels_[i] = packRgba(colour, alpha);
+        return;
+    }
     // A transparent or partial pixel: straight-alpha "over" with coverage.
     // Only reachable after clearTransparent(), i.e. on the HUD overlay.
     const float underAlpha = unpackAlpha(under);
@@ -91,28 +100,35 @@ void Framebuffer::fillRect(int x, int y, int w, int h, const Rgb& colour, float 
     const int y0 = std::max(0, y);
     const int x1 = std::min(width_, x + w);
     const int y1 = std::min(height_, y + h);
-    if (x0 >= x1 || y0 >= y1 || alpha <= 0.0F) {
+    if (alpha <= 0.0F || x1 <= x0 || y1 <= y0) {
         return;
     }
-    // 60 FPS (phase 15+): a blend is a pure function of the pixel under it,
-    // so a run of equal pixels -- which is nearly every pixel a rect covers --
-    // reuses the last answer instead of redoing the float lerp. Byte-identical
-    // to calling blend() on each pixel; only faster.
+    // 60 FPS (phase 15+), two lanes' worth. LANE H: the two packed values a
+    // pixel can take without arithmetic -- solid paint, or paint over an
+    // empty pixel -- worked out once per rect. LANE C: a real blend is a pure
+    // function of the pixel under it, so a run of equal pixels reuses the
+    // last answer instead of redoing the float lerp. Every pixel still lands
+    // on exactly the bytes blend() would write.
+    const std::uint32_t solid = packRgb(colour);
+    const std::uint32_t onEmpty = packRgba(colour, alpha);
     bool have = false;
     std::uint32_t lastUnder = 0;
     std::uint32_t lastOut = 0;
     for (int py = y0; py < y1; ++py) {
         std::uint32_t* row = pixels_.data() + index(x0, py);
-        for (int px = x0; px < x1; ++px) {
-            std::uint32_t& pixel = row[px - x0];
-            if (have && pixel == lastUnder) {
-                pixel = lastOut;
-                continue;
+        for (int px = x0; px < x1; ++px, ++row) {
+            if (alpha >= 1.0F) {
+                *row = solid;
+            } else if ((*row >> 24) == 0U) {
+                *row = onEmpty;
+            } else if (have && *row == lastUnder) {
+                *row = lastOut;
+            } else {
+                lastUnder = *row;
+                blend(px, py, colour, alpha);
+                lastOut = *row;
+                have = true;
             }
-            lastUnder = pixel;
-            blend(px, py, colour, alpha);
-            lastOut = pixel;
-            have = true;
         }
     }
 }

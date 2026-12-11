@@ -87,7 +87,7 @@ void drawSignage(Framebuffer& target, const Camera& camera, const SignageSetting
     const int glyphH = 6 * scale;
 
     std::vector<ScreenRect> drawn;
-    drawn.reserve(candidates.size() + 1);
+    drawn.reserve(candidates.size() + 2);
     // THE INTERFACE GOES IN FIRST, as just another box already on the screen.
     // Everything below it is the rule this file already had; it simply could
     // not see the HUD before. See SignageSettings::exclusion.
@@ -95,6 +95,11 @@ void drawSignage(Framebuffer& target, const Camera& camera, const SignageSetting
         settings.exclusion.y1 > settings.exclusion.y0) {
         drawn.push_back(ScreenRect{settings.exclusion.x0, settings.exclusion.y0,
                                    settings.exclusion.x1, settings.exclusion.y1});
+    }
+    if (settings.topExclusion.x1 > settings.topExclusion.x0 &&
+        settings.topExclusion.y1 > settings.topExclusion.y0) {
+        drawn.push_back(ScreenRect{settings.topExclusion.x0, settings.topExclusion.y0,
+                                   settings.topExclusion.x1, settings.topExclusion.y1});
     }
 
     for (const Candidate& candidate : candidates) {

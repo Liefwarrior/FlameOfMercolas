@@ -44,6 +44,10 @@
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/hearing_page.hpp"
 #include "granadad/render/hud.hpp"
+// PHASE 15+ LANE H (begin)
+#include "granadad/render/hud_feel.hpp"
+#include "granadad/render/radial_view.hpp"
+// PHASE 15+ LANE H (end)
 #include "granadad/render/keys_page.hpp"
 #include "granadad/render/lamps.hpp"
 #include "granadad/render/lighting.hpp"
@@ -165,6 +169,11 @@ struct SessionConfig {
     /// is interface -- no estimating, no counting glyphs by hand, and the
     /// answer is checkable by anybody who runs the two commands.
     bool hud = true;
+    // PHASE 15+ LANE H (begin). THE VITALS SLEEP when the ward is calm and
+    // both pools are full, and wake on any change -- on by default. False
+    // pins the two bars up (--hud-fade=off; an OPTIONS row is Lane F's).
+    bool hudAutoFade = true;
+    // PHASE 15+ LANE H (end)
     /// PHASE 9. The crosshair names nothing and offers no verb: the
     /// `--sheet=gear` verification view puts the player's own figure in front
     /// of the eye, and a TALK prompt for whoever stands behind it is a verb
@@ -2245,6 +2254,31 @@ public:
     /// so a case can pin it without a screenshot.
     [[nodiscard]] int equippedQuickSlot() const noexcept;
 
+    // --- PHASE 15+ LANE H (begin): the quick wheel and the HUD's memory -----
+    /// Hold to open: the ten quick slots in a ring over a dimmed world.
+    /// Refused while a page owns the screen (conversingNow).
+    /// PHASE 15+ LANE H: light the edge of the frame a blow came from. The
+    /// fight code calls it with the side relative to the eye; the HUD eases
+    /// it out over kHitFlashSteps. A second blow restarts it on its own side.
+    void flashHit(HitSide side) noexcept {
+        hudFeel_.hitSide = static_cast<int>(side);
+        hudFeel_.hitSteps = kHitFlashSteps;
+    }
+    void openRadial();
+    /// Let go: `commit` takes up the leaned-toward slot through
+    /// selectQuickSlot (the number row's own path); false just closes.
+    void closeRadial(bool commit);
+    [[nodiscard]] bool radialOpen() const noexcept { return radial_.open; }
+    [[nodiscard]] int radialHovered() const noexcept { return radial_.hovered; }
+    /// A mouse movement while the wheel is open leans the pick (and does not
+    /// turn the head -- main.cpp routes it here instead of to the look).
+    void radialPoint(float dx, float dy) noexcept { radialLean(radial_, dx, dy); }
+    /// The right stick while the wheel is open, -1..1 each axis.
+    void radialStickAt(float x, float y) noexcept { radialStick(radial_, x, y); }
+    /// The vitals' memory, for a case to pin the trail and the fade on.
+    [[nodiscard]] const HudFeel& hudFeel() const noexcept { return hudFeel_; }
+    // --- PHASE 15+ LANE H (end) --------------------------------------------
+
     // --- the Law of Earned Text (UI-EA-SPEC sec. 2, LANE HUD) ----------------
     //
     // TEXT PRINTS WHEN IT CHANGES, WHEN IT IS AIMED AT, OR WHEN THE PLAYER
@@ -3488,6 +3522,14 @@ private:
     /// The one draw hook: the ribbon line, the ticks and the toast onto the
     /// HudState drawFrame is assembling.
     void composePullHud(HudState& hud) const;
+    // PHASE 15+ LANE H (begin). Once a step: the trail, the fade, the plate's
+    // words, the effect rings, the compass ticks, the reticle's extras.
+    void stepHudFeel();
+    /// Every frame: HudFeel into the HudState (no allocation).
+    void composeHudFeel(HudState& hud) const;
+    HudFeel hudFeel_;
+    RadialFeel radial_;
+    // PHASE 15+ LANE H (end)
     /// The book whose leads the page lists, by id -- activeCasebook() reads
     /// through this.
     [[nodiscard]] const sim::Casebook& bookOf(CaseBookId id) const noexcept;
@@ -4749,6 +4791,11 @@ struct SmokeRunConfig {
     /// CAST row can be photographed agreeing with each other. Pair with
     /// --flame for the same reason as --grimoire.
     bool quickbar = false;
+    // PHASE 15+ LANE H (begin). VERIFICATION ONLY: hold the quick wheel open
+    // at the shutter -- 0 off, -1 open with no lean, 1..10 leaned toward that
+    // slot (the number row's own numbering, 10 for the 0 key).
+    int radialSlot = 0;
+    // PHASE 15+ LANE H (end)
     /// S5. Climb onto the Gilded Gull's roof and look down at the ward: in at
     /// the door, up the stair, out over the north wall, and turn round. WHERE
     /// is "roof" (standing on the lead), "leap" (across the alley onto the next

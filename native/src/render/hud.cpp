@@ -222,15 +222,32 @@ class BottomBand {
     /// on the line's first glyph row and the player critic read "FAIHER
     /// HAELL". A row that cannot be seated whole is dropped; nothing is
     /// drawn under a rail.
+    ///
+    /// ROUND 3 (the director): THE LAYOUT PASS. Every row's PAINTED extent
+    /// -- its glyphs and their shadow, or its plate when the row is plated
+    /// (`clearance` stands for the plate's overhang above AND below the glyph
+    /// box) -- clears the row under it by kRowAir() pixels, whatever the slot
+    /// grid alone would have given. The grid's one unit of glyph-to-glyph air
+    /// was spent twice over by two plates' rails, and "FISTS UP" read as
+    /// butting onto the voice plate, the voice plate onto the alert's. The air
+    /// is bought in pixels (pad), so it lifts every row above with it, and a
+    /// row whose air would cross the floor is refused whole, never squeezed.
     [[nodiscard]] int take(int scale, int clearance = 0) noexcept {
-        const int span = std::max(1, (rowHeight(scale) + step_ - 1) / step_);
-        const int top = base_ - pad_ - (taken_ + span) * step_;
-        if (top - std::max(0, clearance) < floor_) {
-            return -1;
-        }
-        taken_ += span;
-        return top;
+        return takeImpl(scale, clearance, false);
     }
+
+    /// take() for the SECOND line of a row already taken -- the same plate,
+    /// so no air between the two (the voice's wrapped turn).
+    [[nodiscard]] int takeJoined(int scale, int clearance = 0) noexcept {
+        return takeImpl(scale, clearance, true);
+    }
+
+    /// A row that took its slot bare and draws a plate past it says where
+    /// the plate's top really is (the alert).
+    void notePaintedTop(int y) noexcept { lastPaintedTop_ = std::min(lastPaintedTop_, y); }
+
+    /// The least clear air between two rows' painted extents.
+    [[nodiscard]] int rowAir() const noexcept { return minor_ + std::max(1, minor_ / 2); }
 
     /// KIT POLISH. Lifts every slot handed out from here on by `px` pixels
     /// -- PIXELS, not a slot. A row that draws a plate past its own glyph
@@ -274,6 +291,27 @@ class BottomBand {
 
 
   private:
+    [[nodiscard]] int takeImpl(int scale, int clearance, bool joined) noexcept {
+        clearance = std::max(0, clearance);
+        const int span = std::max(1, (rowHeight(scale) + step_ - 1) / step_);
+        int top = base_ - pad_ - (taken_ + span) * step_;
+        int extra = 0;
+        if (!joined && lastPaintedTop_ != kNoRow) {
+            const int paintedBottom =
+                top + std::max(rowHeight(scale), kGlyphH * scale + clearance);
+            extra = std::max(0, paintedBottom + rowAir() - lastPaintedTop_);
+            top -= extra;
+        }
+        if (top - clearance < floor_) {
+            return -1;
+        }
+        pad_ += extra;
+        taken_ += span;
+        lastPaintedTop_ = top - clearance;
+        return top;
+    }
+
+    static constexpr int kNoRow = 1 << 30;
     int scale_;
     int minor_;
     int step_;
@@ -282,6 +320,9 @@ class BottomBand {
     int base_ = 0;
     int taken_ = 0;
     int pad_ = 0;
+    /// The painted top of the last row handed out (its plate's rail, or its
+    /// glyphs' cap line): the line the next row up must keep its air off.
+    int lastPaintedTop_ = kNoRow;
 };
 
 }  // namespace
@@ -336,11 +377,19 @@ struct AimBox {
     box.gap = box.unit;
     box.arm = 2 * box.unit;
     box.reach = box.gap + box.arm;
-    box.rowStep = rowHeight(box.unit);
+    // ROUND 3 (the director, std-taproom): A UNIT OF AIR BETWEEN THE TWO
+    // ROWS. At rowHeight alone the subject's drop shadow sat on the verb's
+    // cap line and "HEMP CAT / E - TALK" read as one smeared block.
+    // At the one-pixel unit (the 320x180 window) the frame has no row to
+    // spare between the rung plate's floor and the fence, and a pixel of air
+    // is under the shadow anyway: the old step stands there.
+    box.rowStep = rowHeight(box.unit) + (box.unit > 1 ? box.unit : 0);
     // Two units of air past the tick, so the prompt reads as ATTACHED to the
     // reticle without touching it. Chosen off captures at 320x180, 960x540 and
     // 1920x1080, not from a constant that looked right in one of them.
-    box.textX = box.cx + box.reach + 2 * box.unit;
+    // ROUND 3: three units, not two -- the right tick's drop shadow and the
+    // verb's first glyph read as touching at two.
+    box.textX = box.cx + box.reach + 3 * box.unit;
     box.verbY = box.cy - 2 * box.unit - box.rowStep;
     box.subjectY = box.verbY - box.rowStep;
     box.rightEdge = width - 6 * hudScale(height);
@@ -367,10 +416,51 @@ struct AimRows {
     int subjectW = 0;
     int noteW = 0;
     int verbW = 0;
-    std::string subject;
-    std::string note;
-    std::string verbRow;
+    // LANE H: THE ROWS LIVE IN FIXED BUFFERS, NOT STRINGS. The prompt is laid
+    // out every frame something is under the reticle -- which is most frames
+    // -- and three heap strings a frame is exactly the per-frame allocation
+    // the 60 fps rule bans. Lengths, not views, so a copy of this struct can
+    // never point into the buffers of the one it was copied from.
+    static constexpr std::size_t kRowMax = 96;
+    std::array<char, kRowMax> subjectBuf{};
+    std::array<char, kRowMax> noteBuf{};
+    std::array<char, kRowMax> verbBuf{};
+    std::size_t subjectLen = 0;
+    std::size_t noteLen = 0;
+    std::size_t verbLen = 0;
+    [[nodiscard]] std::string_view subject() const noexcept { return {subjectBuf.data(), subjectLen}; }
+    [[nodiscard]] std::string_view note() const noexcept { return {noteBuf.data(), noteLen}; }
+    [[nodiscard]] std::string_view verbRow() const noexcept { return {verbBuf.data(), verbLen}; }
 };
+
+/// clipToWidth's own rule, into a fixed buffer: the whole text when it fits,
+/// else cut two glyphs short with its trailing spaces dropped and ".." on the
+/// end. Returns the length written. No allocation.
+std::size_t clipInto(std::array<char, AimRows::kRowMax>& out, std::string_view text, int pixels,
+                     int scale) noexcept {
+    const int step = kGlyphAdvance * std::max(1, scale);
+    int room = pixels / step;
+    room = std::min(room, static_cast<int>(out.size()));
+    if (room <= 0) {
+        return 0;
+    }
+    if (static_cast<int>(text.size()) <= room) {
+        text.copy(out.data(), text.size());
+        return text.size();
+    }
+    if (room <= 2) {
+        text.copy(out.data(), static_cast<std::size_t>(room));
+        return static_cast<std::size_t>(room);
+    }
+    std::size_t n = static_cast<std::size_t>(room - 2);
+    text.copy(out.data(), n);
+    while (n > 0 && out[n - 1] == ' ') {
+        --n;
+    }
+    out[n] = '.';
+    out[n + 1] = '.';
+    return n + 2;
+}
 
 [[nodiscard]] AimRows aimRows(const HudState& state, int width, int height) {
     AimRows out;
@@ -399,30 +489,51 @@ struct AimRows {
     // talking rather than the ward.
     out.gutter = 2 * kGlyphAdvance * box.unit;
     if (!state.aimSubject.empty()) {
-        out.subject = clipToWidth(state.aimSubject, budget, box.unit);
-        out.subjectW = textWidth(out.subject, box.unit);
+        // LANE H: the attitude glyph stands in front of a person's name, so
+        // the name's budget pays for it.
+        const int glyphRoom = state.aimAttitude >= 0 ? 2 * kGlyphAdvance * box.unit : 0;
+        out.subjectLen = clipInto(out.subjectBuf, state.aimSubject, budget - glyphRoom, box.unit);
+        out.subjectW = textWidth(out.subject(), box.unit) + (out.subjectLen > 0 ? glyphRoom : 0);
         // The note takes what is left after the subject and a gutter of two
         // glyph advances, and is DROPPED WHOLE rather than cut to a stub: a
         // qualifier reading "ALREADY R.." qualifies nothing.
+        // ROUND 3 (the player, D14): NEVER CUT. "WATCH - NO BLOW REACHE.." was
+        // a note clipped mid-word; now the note goes whole, or only its last
+        // clause (the part after the last " - ", which is the one that
+        // changes what the press does), or not at all.
         const int left = budget - out.subjectW - out.gutter;
-        if (!state.aimNote.empty() && left >= 6 * kGlyphAdvance * box.unit) {
-            out.note = clipToWidth(state.aimNote, left, box.unit);
+        if (!state.aimNote.empty() && left > 0) {
+            std::string_view note = state.aimNote;
+            if (textWidth(note, box.unit) > left) {
+                const std::size_t dash = note.rfind(" - ");
+                note = dash == std::string_view::npos ? std::string_view{} : note.substr(dash + 3);
+            }
+            if (!note.empty() && textWidth(note, box.unit) <= left) {
+                out.noteLen = clipInto(out.noteBuf, note, left, box.unit);
+            }
         }
     }
-    out.noteW = out.note.empty() ? 0 : textWidth(out.note, box.unit);
+    out.noteW = out.noteLen == 0 ? 0 : textWidth(out.note(), box.unit);
 
     // THE VERB ROW, AND IT IS THE ANCHOR. "E - TALK", the reference's own key
     // grammar (`e - Establish`, `0 - Back`), in the key colour. Its y never
     // moves: the subject row grows upward off it, so sweeping the crosshair
     // across a doorway does not make the verb jump a row under the player's
     // eye. That is "panes hold their height" on the smallest surface here.
-    std::string verb(state.aimKey);
-    if (!verb.empty()) {
-        verb += " - ";
+    std::array<char, AimRows::kRowMax> joined{};
+    std::size_t n = 0;
+    const auto put = [&](std::string_view part) {
+        const std::size_t take = std::min(part.size(), joined.size() - n);
+        part.copy(joined.data() + n, take);
+        n += take;
+    };
+    put(state.aimKey);
+    if (!state.aimKey.empty()) {
+        put(" - ");
     }
-    verb += std::string(state.aimVerb);
-    out.verbRow = clipToWidth(verb, budget, box.unit);
-    out.verbW = textWidth(out.verbRow, box.unit);
+    put(state.aimVerb);
+    out.verbLen = clipInto(out.verbBuf, std::string_view(joined.data(), n), budget, box.unit);
+    out.verbW = textWidth(out.verbRow(), box.unit);
     return out;
 }
 
@@ -437,9 +548,9 @@ CentreRect hudAimPromptRect(const HudState& state, int width, int height) {
     // every side, which is what scrim() adds. A caller keeping clear of this
     // keeps clear of what is actually painted, not of the glyph boxes alone.
     const int subjectRowW =
-        rows.subject.empty() ? 0 : rows.subjectW + (rows.note.empty() ? 0 : rows.gutter + rows.noteW);
+        rows.subjectLen == 0 ? 0 : rows.subjectW + (rows.noteLen == 0 ? 0 : rows.gutter + rows.noteW);
     const int widest = std::max(subjectRowW, rows.verbW);
-    const int top = rows.subject.empty() ? rows.verbY : rows.subjectY;
+    const int top = rows.subjectLen == 0 ? rows.verbY : rows.subjectY;
     return CentreRect{rows.textX - rows.unit, top - rows.unit,
                       rows.textX + widest + rows.unit,
                       rows.verbY + kGlyphH * rows.unit + rows.unit};
@@ -573,15 +684,59 @@ namespace {
 /// quarter of its width and a seventh of its height with it: 48 scale units
 /// divide by sixteen segments EXACTLY, where 62 left ten units of dead track on
 /// the end of every full bar.
+/// One span of a sixteen-segment bar, in the bar's own units: paints every
+/// segment interior the half-open range [from, to) of `maxValue` covers, part
+/// segments included (at least a pixel of each one touched). The solid fill,
+/// the catch-up trail and the heal fill all go through it, so the three can
+/// never disagree about where a hit point sits on the bar -- and a lone solid
+/// span from zero is exactly the pixels the bar always drew.
+void fillBarSpan(Framebuffer& target, int x, int y, int barW, int barH, int maxValue, int from,
+                 int to, const Rgb& colour, float alpha) {
+    constexpr int kSegments = 16;
+    from = std::max(0, from);
+    to = std::min(maxValue, to);
+    if (to <= from || maxValue <= 0) {
+        return;
+    }
+    const int segW = barW / kSegments;
+    const int inner = segW - 1;
+    for (int i = 0; i < kSegments; ++i) {
+        const int lo = i * maxValue;
+        const int hi = (i + 1) * maxValue;
+        const int a = std::max(lo, from * kSegments);
+        const int b = std::min(hi, to * kSegments);
+        if (b <= a) {
+            continue;
+        }
+        const int px0 = ((a - lo) * inner) / maxValue;
+        int px1 = ((b - lo) * inner) / maxValue;
+        if (px1 <= px0) {
+            px1 = px0 + 1;
+        }
+        target.fillRect(x + i * segW + 1 + px0, y + 1, px1 - px0, barH - 2, colour, alpha);
+    }
+}
+
+/// The trail's wash: a pale warm bone, the colour of a bruise not yet coloured
+/// in. Bright enough to read as "that was there a moment ago" over the dark
+/// track, quiet enough never to read as health still held.
+constexpr Rgb kHealthTrail{0.94F, 0.86F, 0.68F};
+
 void drawHealth(Framebuffer& target, const HudState& state, const BottomBand& band) {
+    // LANE H: THE VITALS' FADE. Both bars ease out together at rest; a caller
+    // that never set it draws at 1, which multiplies nothing.
+    const float fade = std::clamp(state.vitalsFade, 0.0F, 1.0F);
+    if (fade <= 0.0F) {
+        return;
+    }
     const int scale = band.scale();
     const int barW = band.barWidth();
     const int barH = band.barHeight();
     const int x = band.margin();
     const int y = target.height() - band.margin() - barH;
 
-    target.fillRect(x - scale, y - scale, barW + 2 * scale, barH + 2 * scale, kFrame, 0.55F);
-    target.fillRect(x, y, barW, barH, kHealthBack, 0.85F);
+    target.fillRect(x - scale, y - scale, barW + 2 * scale, barH + 2 * scale, kFrame, 0.55F * fade);
+    target.fillRect(x, y, barW, barH, kHealthBack, 0.85F * fade);
 
     const int maxHealth = std::max(1, state.healthMax);
     const int clamped = std::clamp(state.health, 0, maxHealth);
@@ -599,16 +754,23 @@ void drawHealth(Framebuffer& target, const HudState& state, const BottomBand& ba
     // now round DOWN, and the remainder fills the next segment part-way (at
     // least a pixel of it while any health is left), so the bar's last
     // segment shortens on the first point lost and empties on the last.
-    const int segments = 16;
-    const int whole = (clamped * segments) / maxHealth;
-    const int remainder = clamped * segments - whole * maxHealth;
-    const int segW = barW / segments;
-    for (int i = 0; i < whole; ++i) {
-        target.fillRect(x + i * segW + 1, y + 1, segW - 1, barH - 2, colour, 0.95F);
+    //
+    // LANE H: THE SAME RULE, THREE SPANS. Solid up to the heal fill's edge,
+    // the heal still arriving from there to the true value, and the pale
+    // trail from the true value up to where the bar stood before the blow.
+    const int solidTop =
+        (state.healthFill >= 0 && state.healthFill < clamped) ? state.healthFill : clamped;
+    fillBarSpan(target, x, y, barW, barH, maxHealth, 0, solidTop, colour, 0.95F * fade);
+    if (solidTop < clamped) {
+        // THE HEAL FILL: the bar's own colour lifted toward white, so the
+        // span reads as the same health arriving rather than a second gauge.
+        const Rgb glow{colour.r + (1.0F - colour.r) * 0.45F, colour.g + (1.0F - colour.g) * 0.45F,
+                       colour.b + (1.0F - colour.b) * 0.45F};
+        fillBarSpan(target, x, y, barW, barH, maxHealth, solidTop, clamped, glow, 0.95F * fade);
     }
-    if (remainder > 0 && whole < segments) {
-        const int partW = std::max(1, ((segW - 1) * remainder) / maxHealth);
-        target.fillRect(x + whole * segW + 1, y + 1, partW, barH - 2, colour, 0.95F);
+    if (state.healthTrail > clamped) {
+        fillBarSpan(target, x, y, barW, barH, maxHealth, clamped,
+                    std::min(state.healthTrail, maxHealth), kHealthTrail, 0.72F * fade);
     }
 }
 
@@ -646,7 +808,10 @@ void drawFatigue(Framebuffer& target, const HudState& state, const BottomBand& b
     if (state.fatigueMax <= 0) {
         return;
     }
-    const float fade = std::clamp(state.fatigueFade, 0.0F, 1.0F);
+    // LANE H: the wind rides the vitals' fade too -- the two bars are one
+    // instrument and sleep together.
+    const float fade = std::clamp(state.fatigueFade, 0.0F, 1.0F) *
+                       std::clamp(state.vitalsFade, 0.0F, 1.0F);
     if (fade <= 0.0F) {
         return;
     }
@@ -708,6 +873,70 @@ struct TopBand {
     return band;
 }
 
+/// The ribbon's width, in one place: the compass draws it and the skill toast
+/// budgets against its left edge, so the two cannot disagree.
+///
+/// LANE H: THE 360 STRIP IS WIDER, AND NOT BY MUCH. Twice the arc on half as
+/// much again of the frame: at 1920x1080 that is 720 pixels, two to a degree,
+/// the cardinals 180 apart -- room for a hollow tick and a filled one to sit a
+/// few degrees apart and still read as two places.
+[[nodiscard]] int compassStripWidth(int width, int height, bool full360) noexcept {
+    const int scale = hudScale(height);
+    return full360 ? std::min(width * 3 / 8, 160 * scale) : std::min(width / 4, 120 * scale);
+}
+
+/// LANE H: ONE PLACE TICK, its shape saying what the player knows. FILLED is
+/// a place the body has stood in; HOLLOW is a place only heard of -- a name in
+/// the casebook, a direction, no more. Both sit on the strip's top rail,
+/// where no letter reaches (the letters start a scale unit down), and both
+/// fade with distance: the near ground is bright, the far end of the ward is
+/// a ghost.
+void drawPlaceTick(Framebuffer& target, int px, int baseY, int scale, int clipX0, int clipX1,
+                   bool visited, float alpha) {
+    // ROUND 3: five units, not three. At three a hollow tick's hole was one
+    // pixel and the two kinds read as the same dot; at five the ring and the
+    // block part before the colour does. The tick STANDS ON the rail (its
+    // foot at baseY, the tape's own top), above the letters, never on them.
+    const int u = std::max(1, scale / 2);
+    const int w = 5 * u;
+    const int h = 5 * u;
+    const int railY = baseY - h;
+    const int x0 = std::max(clipX0, px - w / 2);
+    const int x1 = std::min(clipX1, px - w / 2 + w);
+    if (x1 <= x0 || alpha <= 0.0F) {
+        return;
+    }
+    const Rgb bone{0.90F, 0.87F, 0.78F};
+    // The tick's own shadow, a unit down and right: a hollow tick over a pale
+    // sky lost its ring without it.
+    target.fillRect(std::min(x0 + u, x1), railY + u, std::max(0, x1 - x0), h, kShadow,
+                    0.55F * alpha);
+    if (visited) {
+        target.fillRect(x0, railY, x1 - x0, h, bone, alpha);
+        return;
+    }
+    // HOLLOW: the ring of the same box, a unit thick, the inside left dark so
+    // the two shapes read apart before the colour does.
+    const int left = px - w / 2;
+    const auto clipped = [&](int rx, int ry, int rw, int rh) {
+        const int a = std::max(clipX0, rx);
+        const int b = std::min(clipX1, rx + rw);
+        if (b > a) {
+            target.fillRect(a, ry, b - a, rh, bone, alpha);
+        }
+    };
+    clipped(left, railY, w, u);
+    clipped(left, railY + h - u, w, u);
+    clipped(left, railY, u, h);
+    clipped(left + w - u, railY, u, h);
+    const int inX0 = std::max(clipX0, left + u);
+    const int inX1 = std::min(clipX1, left + w - u);
+    if (inX1 > inX0 && h > 2 * u) {
+        target.fillRect(inX0, railY + u, inX1 - inX0, h - 2 * u, Rgb{0.05F, 0.05F, 0.07F},
+                        0.85F * alpha);
+    }
+}
+
 void drawCompass(Framebuffer& target, const HudState& state) {
     const int scale = hudScale(target.height());
     // NARROWER, SHALLOWER, AND HARD AGAINST THE EDGE. The ribbon took a third
@@ -715,7 +944,110 @@ void drawCompass(Framebuffer& target, const HudState& state) {
     // at 960x540 is a 320x27 black block hanging in the middle of the sky with
     // a place name under it. A quarter of the width still shows a hundred and
     // eighty degrees of arc with every point on it legible.
-    const int stripW = std::min(target.width() / 4, 120 * scale);
+    const int stripW = compassStripWidth(target.width(), target.height(), state.compass360);
+    if (state.compass360) {
+        // LANE H: THE WHOLE CIRCLE ON ONE TAPE. See drawCompass360.
+        const TopBand band = topBand(target.width(), target.height());
+        const int x = (target.width() - stripW) / 2;
+        const int y = band.stripY;
+        const int stripH = band.stripH;
+        // ROUND 3 (the director): THE TAPE IS A SOLID OBJECT. A lantern hung
+        // low behind a 70% strip read as poking INTO the box; at near-opaque
+        // with a solid rail round it the tape reads as one thing laid over
+        // the world, whatever hangs behind it. The rail stays dark: the place
+        // ticks stand on it, and a bone tick needs a dark ground to read.
+        target.fillRect(x - scale, y - scale, stripW + 2 * scale, stripH + 2 * scale, kFrame,
+                        0.85F);
+        target.fillRect(x, y, stripW, stripH, Rgb{0.05F, 0.05F, 0.07F}, 0.90F);
+        // THE WINDOW: two hundred and forty degrees of the circle on the tape
+        // at once, the tape turning with the head. The whole circle at once
+        // put eight letters and every place into a third of the frame and
+        // read as a row of type; two-thirds of it reads as a compass -- ahead
+        // in the middle, the flanks at the ends, astern off the tape.
+        constexpr std::int32_t kSpanBam = 65536 * 240 / 360;
+        constexpr std::int32_t kHalfSpan = kSpanBam / 2;
+        const float pixelsPerBam = static_cast<float>(stripW) / static_cast<float>(kSpanBam);
+        const auto deltaOf = [&](std::int32_t bam) -> std::int32_t {
+            const std::int32_t delta = (bam & 65535) - (state.yawBam & 65535);
+            return ((delta + 32768) & 65535) - 32768;  // to [-32768, 32768)
+        };
+        const auto xOf = [&](std::int32_t delta) -> int {
+            return x + stripW / 2 + static_cast<int>(static_cast<float>(delta) * pixelsPerBam);
+        };
+        // PROJECTION BY YAW: what is ahead is bright, the flanks are the same
+        // ink at half -- the eye reads the middle of the tape first.
+        const auto aheadAlpha = [&](std::int32_t delta) -> float {
+            const float off = static_cast<float>(delta < 0 ? -delta : delta) /
+                              static_cast<float>(kHalfSpan);
+            return 1.0F - 0.5F * std::min(1.0F, off);
+        };
+        struct Point {
+            const char* label;
+            std::int32_t bam;
+        };
+        const Point points[8] = {
+            {"N", 0},     {"NE", 8192},  {"E", 16384}, {"SE", 24576},
+            {"S", 32768}, {"SW", 40960}, {"W", 49152}, {"NW", 57344},
+        };
+        for (const Point& point : points) {
+            const std::int32_t delta = deltaOf(point.bam);
+            const int px = xOf(delta);
+            const int labelWidth = textWidth(point.label, scale);
+            if (px - labelWidth / 2 < x || px + labelWidth / 2 > x + stripW) {
+                continue;
+            }
+            const bool cardinal = (point.bam & 16383) == 0;
+            drawText(target, px - labelWidth / 2, y + scale, point.label,
+                     cardinal ? kInk : Rgb{0.62F, 0.60F, 0.54F},
+                     (cardinal ? 0.95F : 0.7F) * aheadAlpha(delta), scale);
+        }
+        const int railY = y;  // the ticks' foot: the tape's own top edge
+        if (state.compassTickCount > 0) {
+            const int count =
+                std::min(state.compassTickCount, static_cast<int>(HudState::kCompassTickMax));
+            for (int i = 0; i < count; ++i) {
+                const HudState::CompassTick& tick = state.compassTicks[static_cast<std::size_t>(i)];
+                const std::int32_t delta = deltaOf(tick.bam);
+                if (delta < -kHalfSpan || delta > kHalfSpan) {
+                    continue;  // astern: off the tape
+                }
+                const float near = std::clamp(tick.nearness, 0.0F, 1.0F);
+                drawPlaceTick(target, xOf(delta), railY, scale, x, x + stripW, tick.visited,
+                              (0.40F + 0.55F * near) * aheadAlpha(delta));
+            }
+        } else {
+            for (const std::int32_t bam : state.placeTickBams) {
+                const std::int32_t delta = deltaOf(bam);
+                if (delta < -kHalfSpan || delta > kHalfSpan) {
+                    continue;
+                }
+                drawPlaceTick(target, xOf(delta), railY, scale, x, x + stripW, true,
+                              0.95F * aheadAlpha(delta));
+            }
+        }
+        if (state.pullTickBam >= 0) {
+            // THE ONE FOLLOWED BEARING (D8): amber, the fixed mark's own ink,
+            // wider and taller than any place tick and never faded. Astern,
+            // it is pegged to the end of the tape on the side to turn toward,
+            // so the one bearing being followed is never off the compass.
+            const int px = xOf(std::clamp(deltaOf(state.pullTickBam), -kHalfSpan, kHalfSpan));
+            const int x0 = std::max(x, px - scale);
+            const int x1 = std::min(x + stripW, px + 2 * scale);
+            if (x1 > x0) {
+                // Stands on the rail beside the place ticks, a unit taller.
+                const int top = y - 3 * scale;
+                target.fillRect(x0 + std::max(1, scale / 2), top + std::max(1, scale / 2),
+                                x1 - x0, 3 * scale, kShadow, 0.6F);
+                target.fillRect(x0, top, x1 - x0, 3 * scale, Rgb{0.95F, 0.80F, 0.35F}, 1.0F);
+            }
+        }
+        // THE CENTRE MARK lives IN THE RAIL now: a notch down into the tape
+        // sat on the cap of the heading's own letter (round 3: nothing on the
+        // HUD touches text).
+        target.fillRect(x + stripW / 2 - scale, y - scale, 3 * scale, scale,
+                        Rgb{0.95F, 0.80F, 0.35F}, 1.0F);
+        return;
+    }
     // DISTRICT PHASE D: OFF topBand(), NOT re-derived here. Identical values,
     // one owner -- see the struct's own header on which defect that is about.
     const TopBand band = topBand(target.width(), target.height());
@@ -786,6 +1118,18 @@ void drawCompass(Framebuffer& target, const HudState& state) {
             continue;  // outside the arc: a place has no peg, only the pull does
         }
         notch(tickX(delta), scale / 2, Rgb{0.90F, 0.87F, 0.78F}, 0.95F);
+    }
+    // LANE H: the stated ticks on the half ribbon too, for a caller that
+    // hands them over without asking for the whole circle.
+    for (int i = 0; i < std::min(state.compassTickCount, static_cast<int>(HudState::kCompassTickMax));
+         ++i) {
+        const HudState::CompassTick& tick = state.compassTicks[static_cast<std::size_t>(i)];
+        const std::int32_t delta = tickDelta(tick.bam);
+        if (delta < -16384 || delta > 16384) {
+            continue;
+        }
+        drawPlaceTick(target, tickX(delta), y, scale, x, x + stripW, tick.visited,
+                      0.40F + 0.55F * std::clamp(tick.nearness, 0.0F, 1.0F));
     }
     if (state.pullTickBam >= 0) {
         // BEHIND YOU THE PULL DOES NOT VANISH: it pegs at the nearer rail,
@@ -933,11 +1277,14 @@ void drawSkillToast(Framebuffer& target, const HudState& state) {
     const int height = target.height();
     const int scale = hudScale(height);
     const int margin = 6 * scale;
-    const int stripW = std::min(width / 4, 120 * scale);
+    const int stripW = compassStripWidth(width, height, state.compass360);
     const int stripX = (width - stripW) / 2;
     // Two scale units of air off the ribbon's frame, and the plate's own
     // padding inside the budget (the announce plate's rule).
-    const int budget = stripX - scale - margin - 2 * scale - 2 * scale;
+    // ROUND 3: the plate's whole overhang counted -- the pad both sides and
+    // the shadow's unit (2 + 2 + 1), not one side of it. The short count let
+    // "HARNESS RISES TO 1" lay its right rail on the 360 tape's frame.
+    const int budget = stripX - scale - margin - 2 * scale - 5 * scale;
     if (budget <= 0) {
         return;
     }
@@ -1023,6 +1370,82 @@ void drawSkillToast(Framebuffer& target, const HudState& state) {
 /// lock row through the guild row. This is the measurement, not an estimate:
 /// the widest row this call really drew, after the rank-order drops, in pixels.
 /// 0 when the corner drew nothing at all.
+/// LANE H: ONE TIMED EFFECT AS AN ICON. A dark disc, a ring around it whose
+/// lit arc drains clockwise from twelve o'clock as the effect runs down, and
+/// the effect's two-letter monogram in the middle. No icon art exists in the
+/// content tree, so the icon is drawn rather than loaded -- and a monogram is
+/// what a ledger would write, which is this HUD's register.
+///
+/// Per pixel across one small square, no allocation: at 1920x1080 the ring
+/// is 52 pixels across, under three thousand tests a frame for four of them.
+void drawEffectIcon(Framebuffer& target, int x0, int y0, int d, int unit,
+                    const HudState::EffectIcon& icon) {
+    const float fade = std::clamp(icon.fade, 0.0F, 1.0F);
+    if (fade <= 0.0F || d <= 2) {
+        return;
+    }
+    const float remaining = std::clamp(icon.remaining, 0.0F, 1.0F);
+    const float r = static_cast<float>(d) * 0.5F;
+    const float thick = static_cast<float>(std::max(1, unit + unit / 2));
+    // The last fifth runs warm: an effect about to lapse is the one fact in
+    // this corner worth noticing without reading.
+    const Rgb lit = remaining < 0.2F ? Rgb{0.94F, 0.70F, 0.36F} : Rgb{0.68F, 0.74F, 0.94F};
+    const Rgb spent{0.32F, 0.32F, 0.38F};
+    constexpr float kTwoPi = 6.2831853F;
+    for (int py = 0; py < d; ++py) {
+        const float dy = static_cast<float>(py) + 0.5F - r;
+        int runStart = -1;
+        int runKind = 0;  // 0 none, 1 disc, 2 lit ring, 3 spent ring
+        const auto flush = [&](int end) {
+            if (runStart < 0 || runKind == 0) {
+                return;
+            }
+            const int w = end - runStart;
+            if (runKind == 1) {
+                target.fillRect(x0 + runStart, y0 + py, w, 1, kPlateBlack, 0.62F * fade);
+            } else {
+                target.fillRect(x0 + runStart, y0 + py, w, 1, runKind == 2 ? lit : spent,
+                                (runKind == 2 ? 0.95F : 0.70F) * fade);
+            }
+        };
+        for (int px = 0; px <= d; ++px) {
+            int kind = 0;
+            if (px < d) {
+                const float dx = static_cast<float>(px) + 0.5F - r;
+                const float dist = std::sqrt(dx * dx + dy * dy);
+                if (dist <= r) {
+                    if (dist >= r - thick) {
+                        float a = std::atan2(dx, -dy);
+                        if (a < 0.0F) {
+                            a += kTwoPi;
+                        }
+                        kind = (a / kTwoPi) >= 1.0F - remaining ? 2 : 3;
+                    } else {
+                        kind = 1;
+                    }
+                }
+            }
+            if (kind != runKind) {
+                flush(px);
+                runStart = px;
+                runKind = kind;
+            }
+        }
+    }
+    if (!icon.monogram.empty()) {
+        const std::string_view mono = icon.monogram.substr(0, std::min<std::size_t>(2, icon.monogram.size()));
+        const int w = textWidth(mono, unit);
+        drawText(target, x0 + (d - w) / 2, y0 + (d - kGlyphH * unit) / 2, mono,
+                 Rgb{0.90F, 0.88F, 0.82F}, 0.95F * fade, unit);
+    }
+}
+
+/// The icon's diameter at this frame: two glyphs and two units of air a side
+/// at the reading register.
+[[nodiscard]] int effectIconDiameter(int minor) noexcept {
+    return (2 * kGlyphAdvance + 3) * minor;
+}
+
 int drawTopRight(Framebuffer& target, const HudState& state) {
     const int scale = hudScale(target.height());
     const int minor = hudMinorScale(target.width(), target.height());
@@ -1036,6 +1459,74 @@ int drawTopRight(Framebuffer& target, const HudState& state) {
     // guessed. Every drawText below feeds it, so a row added later cannot
     // forget to.
     int claimed = 0;
+
+    // LANE H: THE TIMED EFFECTS, FIRST, ON THE TOP LINE. Icons, oldest at the
+    // edge, newest inboard -- the corner's most-read fact in a fight is how
+    // long the hold has left, and a ring says it without a number. While a
+    // menu owns the frame they stand in a column, each named beside its ring
+    // (the tooltip). Nothing at all when none is live, so the corner is the
+    // corner it always was.
+    {
+        const int d = effectIconDiameter(minor);
+        const int gap = 2 * minor;
+        int live = 0;
+        for (const HudState::EffectIcon& icon : state.effectIcons) {
+            if (!icon.monogram.empty() && icon.fade > 0.0F) {
+                ++live;
+            }
+        }
+        if (live > 0 && y + d <= ceiling) {
+            if (!state.effectNamesShown) {
+                int cursor = target.width() - margin;
+                for (const HudState::EffectIcon& icon : state.effectIcons) {
+                    if (icon.monogram.empty() || icon.fade <= 0.0F) {
+                        continue;
+                    }
+                    drawEffectIcon(target, cursor - d, y, d, minor, icon);
+                    cursor -= d + gap;
+                }
+                claimed = std::max(claimed, target.width() - margin - (cursor + gap));
+                y += d + 2 * minor;
+            } else {
+                const int rowBudget =
+                    std::max(0, target.width() - 2 * margin - d - gap - kGlyphAdvance * minor);
+                for (const HudState::EffectIcon& icon : state.effectIcons) {
+                    if (icon.monogram.empty() || icon.fade <= 0.0F) {
+                        continue;
+                    }
+                    if (y + d > ceiling) {
+                        break;
+                    }
+                    const int iconX = target.width() - margin - d;
+                    drawEffectIcon(target, iconX, y, d, minor, icon);
+                    // The name in a word, never a stub: clipToWidth marks a
+                    // cut, and a name that must be cut is still a name.
+                    char line[64];
+                    const std::size_t n = std::min(icon.name.size(), sizeof(line) - 1);
+                    icon.name.copy(line, n);
+                    line[n] = '\0';
+                    std::string_view text(line, n);
+                    int w = textWidth(text, minor);
+                    while (w > rowBudget && !text.empty()) {
+                        text.remove_suffix(1);
+                        w = textWidth(text, minor);
+                    }
+                    // A glyph of air between the name's scrim and the ring
+                    // (round 3: the name's last letter sat on the ring).
+                    const int tx = iconX - gap - kGlyphAdvance * minor - w;
+                    const int ty = y + (d - kGlyphH * minor) / 2;
+                    target.fillRect(tx - minor, ty - minor, w + 2 * minor,
+                                    (kGlyphH + 2) * minor, kPlateBlack,
+                                    0.55F * std::clamp(icon.fade, 0.0F, 1.0F));
+                    drawText(target, tx, ty, text, Rgb{0.80F, 0.84F, 0.94F},
+                             0.95F * std::clamp(icon.fade, 0.0F, 1.0F), minor);
+                    claimed = std::max(claimed, d + gap + w + minor);
+                    y += d + minor;
+                }
+                y += minor;
+            }
+        }
+    }
 
     // UI-EA (LANE HUD): THE CLOCK IS EARNED TEXT. clockFade is Session's own
     // EasedToggle -- up on an hour tick, a time charge or the wait page,
@@ -1337,6 +1828,76 @@ constexpr Rgb kAimNote{0.82F, 0.80F, 0.74F};
     }
 }
 
+/// LANE H: HOW THIS PERSON TAKES YOU, as one small mark in front of their
+/// name -- the disposition the ledger already keeps (sim::Attitude), never a
+/// number. Chevrons, because a chevron has a direction before it has a
+/// colour: down is against you, up is toward you, a dash is nothing either
+/// way. Hostile and kin get a second mark, so the ends of the scale read
+/// apart from the middle at a glance. Five units wide, six tall: one glyph.
+void drawAttitudeGlyph(Framebuffer& target, int x, int y, int unit, int attitude, float alpha,
+                       const CentreRect& fence) {
+    struct Look {
+        Rgb ink;
+        int chevrons;  // signed: + up (toward you), - down (against you), 0 dash
+        bool dot;
+    };
+    Look look{Rgb{0.80F, 0.78F, 0.70F}, 0, false};
+    switch (attitude) {
+        case 0: look = {Rgb{0.92F, 0.38F, 0.34F}, -2, false}; break;  // hostile
+        case 1: look = {Rgb{0.62F, 0.70F, 0.82F}, -1, false}; break;  // cold
+        case 2: look = {Rgb{0.80F, 0.78F, 0.70F}, 0, false}; break;   // neutral
+        case 3: look = {Rgb{0.92F, 0.76F, 0.40F}, 1, false}; break;   // warm
+        case 4: look = {Rgb{0.56F, 0.84F, 0.52F}, 2, false}; break;   // friend
+        case 5: look = {Rgb{0.95F, 0.82F, 0.42F}, 2, true}; break;    // kin
+        default: return;
+    }
+    const auto dot = [&](int gx, int gy, const Rgb& colour, float a) {
+        const int px = x + gx * unit;
+        const int py = y + gy * unit;
+        const int x0 = std::max(px, fence.x0);
+        const int y0 = std::max(py, fence.y0);
+        const int x1 = std::min(px + unit, fence.x1);
+        const int y1 = std::min(py + unit, fence.y1);
+        if (x1 > x0 && y1 > y0) {
+            target.fillRect(x0, y0, x1 - x0, y1 - y0, colour, a);
+        }
+    };
+    // Each mark is laid twice, shadow then ink, the font's own one-unit drop.
+    for (int pass = 0; pass < 2; ++pass) {
+        const int off = pass == 0 ? 1 : 0;
+        const Rgb& colour = pass == 0 ? kShadow : look.ink;
+        const float a = pass == 0 ? alpha * 0.75F : alpha;
+        const auto at = [&](int gx, int gy) { dot(gx + off, gy + off, colour, a); };
+        if (look.chevrons == 0) {
+            for (int gx = 0; gx < 4; ++gx) {
+                at(gx, 3);
+            }
+            continue;
+        }
+        const int count = look.chevrons < 0 ? -look.chevrons : look.chevrons;
+        const bool up = look.chevrons > 0;
+        // One chevron is three rows: the point, then the two arms opening.
+        const int top = count == 2 ? 0 : 1;
+        for (int c = 0; c < count; ++c) {
+            const int base = top + c * 3;
+            for (int r = 0; r < 3; ++r) {
+                const int row = up ? base + r : base + 2 - r;
+                if (r == 0) {
+                    at(2, row);
+                } else {
+                    at(2 - r, row);
+                    at(2 + r, row);
+                }
+            }
+        }
+        if (look.dot) {
+            // KIN: the two arms of the top chevron capped, a crown of it.
+            at(0, 0);
+            at(4, 0);
+        }
+    }
+}
+
 /// The reticle, and the two rows up and to the right of it.
 ///
 /// NOT A FRAMED PANE, on purpose and per the spec: no border motif, no rule,
@@ -1470,7 +2031,7 @@ void drawAim(Framebuffer& target, const HudState& state) {
         // ground depend on whether the upper one drew, which is the same
         // stability bug from the other direction. The glyph's own drop shadow
         // is the air below.
-        const int sh = kGlyphH * box.unit + box.unit;
+        const int sh = kGlyphH * box.unit + 2 * box.unit;
         const float luma = groundLuma(sx, sy, sw, sh);
         // BOTH NUMBERS CAME OFF THE CAPTURES, NOT OFF TASTE. Measured under
         // this exact rectangle in the --nohud control: the ward's lamplit
@@ -1478,11 +2039,13 @@ void drawAim(Framebuffer& target, const HudState& state) {
         // unaided, so nothing is spent there; the noon sea off the rooftops
         // reads 0.67 and the row is unreadable without help, so it gets all
         // of it. Full weight by 0.46, which is a bright wall in daylight.
+        // ROUND 3 (the director): A FLOOR UNDER THE RAMP. With the reticle
+        // silent unless it names a thing the prompt is rare, and a name laid
+        // bare over bottles, a lit wall or the hands' own sleeve read as
+        // text painted onto the world. A quiet plate always stands behind
+        // it now, and the ground's brightness still buys the rest.
         const float need = std::clamp((luma - 0.26F) / 0.20F, 0.0F, 1.0F);
-        if (need <= 0.0F) {
-            return;
-        }
-        fill(sx, sy, sw, sh, kPlateBlack, 0.55F * need * alpha);
+        fill(sx, sy, sw, sh, kPlateBlack, (0.42F + 0.28F * need) * alpha);
     };
 
     // LAY BOTH ROWS OUT FIRST, THEN PAINT -- and lay them out THROUGH THE SAME
@@ -1494,11 +2057,19 @@ void drawAim(Framebuffer& target, const HudState& state) {
         return;
     }
     const int gutter = rows.gutter;
-    const std::string& subject = rows.subject;
-    const std::string& note = rows.note;
+    const std::string_view subject = rows.subject();
+    const std::string_view note = rows.note();
     const int subjectW = rows.subjectW;
     const int noteW = rows.noteW;
-    const std::string& verbRow = rows.verbRow;
+    const std::string_view verbRow = rows.verbRow();
+    // LANE H: THE CRIME IS READ BEFORE THE PRESS. Taking what is somebody's,
+    // a lift, a stranger's lock: the subject and the verb both go to the
+    // owned red, so the act is named a crime in the one place the eye is.
+    const Rgb crimeRed = aimAccent(static_cast<int>(AimKind::Owned));
+    const Rgb subjectInk = state.aimCrime ? crimeRed : accent;
+    const Rgb verbInk = state.aimCrime ? crimeRed : kAimVerb;
+    const int glyphRoom =
+        (state.aimAttitude >= 0 && !subject.empty()) ? 2 * kGlyphAdvance * box.unit : 0;
 
     if (!subject.empty()) {
         scrim(box.textX, box.subjectY, subjectW + (note.empty() ? 0 : gutter + noteW));
@@ -1506,19 +2077,118 @@ void drawAim(Framebuffer& target, const HudState& state) {
     scrim(box.textX, box.verbY, textWidth(verbRow, box.unit));
 
     if (!subject.empty()) {
-        drawText(target, box.textX, box.subjectY, subject, accent, 0.95F * alpha, box.unit);
+        if (glyphRoom > 0) {
+            drawAttitudeGlyph(target, box.textX, box.subjectY, box.unit, state.aimAttitude,
+                              0.95F * alpha, fence);
+        }
+        drawText(target, box.textX + glyphRoom, box.subjectY, subject, subjectInk, 0.95F * alpha,
+                 box.unit);
         if (!note.empty()) {
             drawText(target, box.textX + subjectW + gutter, box.subjectY, note, kAimNote,
                      0.90F * alpha, box.unit);
         }
     }
-    drawText(target, box.textX, box.verbY, verbRow, kAimVerb, 0.95F * alpha, box.unit);
+    drawText(target, box.textX, box.verbY, verbRow, verbInk, 0.95F * alpha, box.unit);
+}
+
+/// LANE H: THE WEAPON PLATE, bottom right, on the vitals' own two rows --
+/// what the hand holds and what it can do, the corner Oblivion keeps for it.
+///
+/// Upper row (level with the health bar): the weapon's name and its span.
+/// A slim wear bar under the name when the thing has wear to show. Lower row
+/// (level with the wind): the readied link, its letters lighting left to
+/// right as its cooling runs out, so "ready" reads as the whole name lit.
+///
+/// Returns the pixels it claimed from the right margin inward (0 for no
+/// plate), so the room line on the same row can stand clear of it.
+int drawWeaponPlate(Framebuffer& target, const HudState& state, const BottomBand& band) {
+    const float fade = std::clamp(state.plateFade, 0.0F, 1.0F);
+    if (fade <= 0.0F || (state.weaponName.empty() && state.linkName.empty())) {
+        return 0;
+    }
+    const int minor = band.minor();
+    const int margin = band.margin();
+    const int width = target.width();
+    const int height = target.height();
+    const int right = width - margin;
+    // Half the row the vitals leave: a plate wider than this would push the
+    // room line off a 4:3 frame.
+    const int budget = std::max(0, (width - 2 * margin - band.barWidth()) / 2);
+    const int y0 = height - margin - band.barHeight();
+    const int rowB = y0 + 9 * minor;
+    const bool lowerFits = rowB + kGlyphH * minor + minor <= height;
+
+    const std::string_view name = state.weaponName;
+    const std::string_view note = state.weaponNote;
+    const int gutter = 2 * kGlyphAdvance * minor;
+    // Clip by whole glyphs, no allocation: the name is cut before the span
+    // is dropped, because the name is what the plate is for.
+    const auto fit = [&](std::string_view text, int room) {
+        const int step = kGlyphAdvance * minor;
+        const std::size_t most = static_cast<std::size_t>(std::max(0, (room + minor) / step));
+        return text.substr(0, std::min(text.size(), most));
+    };
+    std::string_view nameShown = fit(name, budget);
+    const int nameW = textWidth(nameShown, minor);
+    std::string_view noteShown =
+        (!note.empty() && budget - nameW - gutter >= textWidth(note, minor)) ? note : std::string_view{};
+    const int rowAW = nameW + (noteShown.empty() ? 0 : gutter + textWidth(noteShown, minor));
+    std::string_view linkShown = lowerFits ? fit(state.linkName, budget) : std::string_view{};
+    const int rowBW = textWidth(linkShown, minor);
+    const int plateW = std::max(rowAW, rowBW);
+    if (plateW <= 0) {
+        return 0;
+    }
+    // A quiet scrim, no border: the plate is a place on the frame, not a pane.
+    const int plateBottom = lowerFits && !linkShown.empty() ? rowB + kGlyphH * minor + minor
+                                                            : y0 + 8 * minor;
+    target.fillRect(right - plateW - 2 * minor, y0 - minor, plateW + 3 * minor,
+                    std::min(height, plateBottom) - (y0 - minor), kPlateBlack, 0.38F * fade);
+    if (!nameShown.empty()) {
+        const int x = right - rowAW;
+        // RAISED: the name in the verb's gold -- the FISTS UP row, moved
+        // into the corner that names the hand (the band no longer carries
+        // it, so it cannot butt onto the voice or the alert plates).
+        drawText(target, x, y0, nameShown,
+                 state.weaponRaised ? kAimVerb : Rgb{0.90F, 0.87F, 0.78F}, 0.95F * fade, minor);
+        if (!noteShown.empty()) {
+            drawText(target, x + nameW + gutter, y0, noteShown, Rgb{0.66F, 0.64F, 0.58F},
+                     0.90F * fade, minor);
+        }
+        if (state.weaponWear >= 0 && nameW > 0) {
+            const int wear = std::clamp(state.weaponWear, 0, 100);
+            const int barY = y0 + kGlyphH * minor + minor;
+            const int lit = (nameW * wear) / 100;
+            target.fillRect(x, barY, nameW, minor, Rgb{0.18F, 0.16F, 0.14F}, 0.85F * fade);
+            if (lit > 0) {
+                target.fillRect(x, barY, lit, minor,
+                                healthColor(static_cast<float>(wear) / 100.0F), 0.95F * fade);
+            }
+        }
+    }
+    if (!linkShown.empty()) {
+        const int x = right - rowBW;
+        const float cooling = std::clamp(state.linkCooling, 0.0F, 1.0F);
+        const Rgb linkInk{0.66F, 0.74F, 0.96F};
+        // Ready: the whole name lit. Cooling: dim, with the lit part growing
+        // from the left as the cooling runs out -- whole glyphs, one draw each.
+        const std::size_t litGlyphs = static_cast<std::size_t>(
+            std::lround((1.0F - cooling) * static_cast<float>(linkShown.size())));
+        drawText(target, x, rowB, linkShown, linkInk, (cooling > 0.0F ? 0.38F : 0.95F) * fade,
+                 minor);
+        if (cooling > 0.0F && litGlyphs > 0) {
+            drawText(target, x, rowB, linkShown.substr(0, litGlyphs), linkInk, 0.95F * fade,
+                     minor, 0.0F);
+        }
+    }
+    return plateW + 2 * minor;
 }
 
 /// The bottom band: the room you are standing in, and then every row that is
 /// about you, each one handed a slot out of the space between the health bar
 /// and the exclusion rectangle.
-void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band) {
+void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band,
+                    int plateClaim) {
     const int scale = band.scale();
     const int minor = band.minor();
     const int margin = band.margin();
@@ -1529,9 +2199,13 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
     // is what PROVES they cannot meet in the middle rather than a hope that
     // they will not.
     if (!state.roomLabel.empty()) {
-        const int room = width - 2 * margin - band.barWidth() - kGlyphAdvance * minor;
+        // LANE H: the weapon plate holds the corner; the room line stands
+        // just inboard of it, the same right anchor moved by what the plate
+        // claimed (0 when there is no plate -- the old pixels exactly).
+        const int inboard = plateClaim > 0 ? plateClaim + kGlyphAdvance * minor : 0;
+        const int room = width - 2 * margin - band.barWidth() - kGlyphAdvance * minor - inboard;
         const std::string line = clipToWidth(state.roomLabel, room, minor);
-        drawText(target, width - margin - textWidth(line, minor),
+        drawText(target, width - margin - inboard - textWidth(line, minor),
                  target.height() - margin - rowHeight(minor), line, Rgb{0.72F, 0.70F, 0.62F},
                  0.88F * std::clamp(state.roomFade, 0.0F, 1.0F), minor);
     }
@@ -1701,6 +2375,11 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
             // not jitter on the alert's rising edge) plus one minor unit of
             // air is what the next row actually needs; see BottomBand::pad.
             band.pad(padYSettled + minor);
+            // ROUND 3: and the band's layout pass learns where the plate's
+            // top rail really is (the settled one -- the rows above must not
+            // jitter on the pulse), so the next row keeps its air off the
+            // rail and not off the glyphs' cap line.
+            band.notePaintedTop(y - padYSettled);
         }
     }
     // SPELLS BUILD. THE QUICK BAR STRIP, bottom-centre -- the hotbar slot
@@ -1954,7 +2633,7 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         if (y >= 0) {
             int y2 = -1;
             if (!second.empty()) {
-                y2 = band.take(vs, padY);
+                y2 = band.takeJoined(vs, padY);
                 if (y2 < 0) {
                     // No second slot: one line, clipped and marked.
                     first = clipToWidth(state.voiceLine, firstBudget, vs);
@@ -2113,7 +2792,34 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
 
 }  // namespace
 
+static void drawHitFlash(Framebuffer& target, const HudState& state) {
+    const float flash = std::clamp(state.hitFlash, 0.0F, 1.0F);
+    if (state.hitSide < 0 || state.hitSide > 3 || flash <= 0.0F) {
+        return;
+    }
+    // A glow on the one edge, deepest at the frame's rim and gone by a
+    // fortieth of the frame in: it reads in the eye's corner and never
+    // reaches the centre the reticle owns. Eight bands, no per-pixel maths.
+    const int w = target.width();
+    const int h = target.height();
+    const int depth = std::max(4, std::min(w, h) / 24);
+    const Rgb blood{0.62F, 0.08F, 0.06F};
+    constexpr int kBands = 8;
+    for (int i = 0; i < kBands; ++i) {
+        const int a = depth * i / kBands;
+        const int b = depth * (i + 1) / kBands;
+        const float alpha = 0.55F * flash * (1.0F - static_cast<float>(i) / static_cast<float>(kBands));
+        switch (state.hitSide) {
+            case 0: target.fillRect(0, a, w, b - a, blood, alpha); break;
+            case 1: target.fillRect(w - b, 0, b - a, h, blood, alpha); break;
+            case 2: target.fillRect(0, h - b, w, b - a, blood, alpha); break;
+            default: target.fillRect(a, 0, b - a, h, blood, alpha); break;
+        }
+    }
+}
+
 void drawHud(Framebuffer& target, const HudState& state) {
+    drawHitFlash(target, state);
     BottomBand band(target.width(), target.height());
     if (state.showHealth) {
         drawHealth(target, state, band);
@@ -2161,7 +2867,11 @@ void drawHud(Framebuffer& target, const HudState& state) {
         drawAnnouncePlate(target, state.placePlate, state.placePlateFade, state.placePlateDrift,
                           kInk, rightBlock);
     }
-    drawBottomBand(target, state, band);
+    // LANE H: the weapon plate before the band, so the room line on its row
+    // knows how much of the corner is taken. Rides the vitals' gate: the
+    // bottom band belongs to the topic list mid-conversation.
+    const int plateClaim = state.showHealth ? drawWeaponPlate(target, state, band) : 0;
+    drawBottomBand(target, state, band, plateClaim);
     // LAST, AND IN THE MIDDLE. The one documented exemption from the rule at
     // the top of hud.hpp, clamped to hudAimRect and drawn after everything
     // else so nothing on an edge can be painted over it. With no verb to
@@ -2169,6 +2879,14 @@ void drawHud(Framebuffer& target, const HudState& state) {
     // "the HUD leaves the centre completely clear" -- true for every other
     // row on this frame.
     drawAim(target, state);
+}
+
+
+CentreRect hudCompassRect(int width, int height, bool full360) {
+    const TopBand band = topBand(width, height);
+    const int minor = hudMinorScale(width, height);
+    const int half = std::max(compassStripWidth(width, height, full360), width / 2) / 2;
+    return CentreRect{width / 2 - half - minor, 0, width / 2 + half + minor, band.bottom + minor};
 }
 
 }  // namespace granadad::render

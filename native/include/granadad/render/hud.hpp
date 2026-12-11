@@ -677,6 +677,92 @@ struct HudState {
     float skillToastFade = 0.0F;
     /// Signed drift, the plates' own contract: -1 rising in, +1 drifting out.
     float skillToastDrift = 0.0F;
+
+    // --- PHASE 15+ LANE H: THE OBLIVION-FEEL HUD --------------------------------
+    //
+    // Quiet, legible, cornered. Every field below defaults to "draw what the
+    // HUD drew before this lane", so a hand-built HudState that never heard of
+    // them is pixel-identical -- the contract every field above keeps.
+
+    /// THE CATCH-UP TRAIL. Where the health bar's pale segment ends, in hit
+    /// points: a blow drops the bar at once and leaves the lost span standing
+    /// in a pale wash for a beat, then the wash drains down to the bar. -1 (or
+    /// anything at or under `health`) draws no trail.
+    int healthTrail = -1;
+    /// THE HEAL FILL. How much of the bar is drawn SOLID, in hit points; the
+    /// span from here up to `health` is drawn as a bright fill still arriving.
+    /// -1 (or anything at or over `health`) means all of it is solid.
+    int healthFill = -1;
+    /// THE VITALS' OWN FADE: both bars together, 0 (asleep) .. 1. Session eases
+    /// it down out of a fight with both pools full (the auto-fade option, on
+    /// by default) and back up on any change. 1 for every older caller.
+    float vitalsFade = 1.0F;
+
+    /// THE WEAPON PLATE, bottom right: what the hand holds and what it does.
+    /// Empty name draws no plate at all.
+    std::string_view weaponName;
+    /// The qualifier beside it -- the damage span, "7-9".
+    std::string_view weaponNote;
+    /// THE WEAR, 0 (spent) .. 100 (sound), drawn as a slim bar under the name
+    /// the health bar's own way. -1 = the thing has no wear to show, and the
+    /// bar is not drawn (an honest absence, never a full bar faked).
+    int weaponWear = -1;
+    /// The readied link, on the plate's upper row: its name, and how much of
+    /// its cooling is still to run (1 = just cast, 0 = ready). Empty draws no
+    /// row.
+    std::string_view linkName;
+    float linkCooling = 0.0F;
+    /// The plate's own ease. 0 by default: an older caller draws no plate.
+    float plateFade = 0.0F;
+    /// The hands are up: the name draws in the verb's gold and the note
+    /// reads UP (the FISTS UP row, moved into the plate).
+    bool weaponRaised = false;
+
+    /// THE TIMED EFFECTS, top right, as icons: a monogram in a ring whose lit
+    /// arc drains clockwise as the effect runs out. At most four, the holds'
+    /// own cap. `remaining` 0..1, `fade` the slot's own ease.
+    struct EffectIcon {
+        std::string_view name;
+        std::string_view monogram;
+        float remaining = 1.0F;
+        float fade = 0.0F;
+    };
+    std::array<EffectIcon, 4> effectIcons{};
+    /// While a menu owns the frame (the pause card), each icon names itself
+    /// beside the ring -- the tooltip, without a pointer to hover with.
+    bool effectNamesShown = false;
+
+    /// THE 360 COMPASS (D8). Place ticks with their state, carried in a fixed
+    /// array so composing a frame allocates nothing. HOLLOW = heard of, not
+    /// stood in; FILLED = stood in. `nearness` 1 (close) .. 0 (across the
+    /// ward) fades the tick by distance. When compassTickCount is zero the
+    /// ribbon falls back to placeTickBams, drawn filled, as before.
+    struct CompassTick {
+        std::int32_t bam = 0;
+        bool visited = false;
+        float nearness = 1.0F;
+    };
+    static constexpr std::size_t kCompassTickMax = 48;
+    std::array<CompassTick, kCompassTickMax> compassTicks{};
+    int compassTickCount = 0;
+    /// True draws the turning tape: the whole circle wraps past as the head
+    /// turns, 240 degrees of it on the strip at once (ahead bright, the
+    /// flanks dimmer, astern off the tape, the followed bearing pegged to
+    /// an end when it is behind); false keeps the 180-degree ribbon every
+    /// older caller drew.
+    bool compass360 = false;
+
+    /// THE CONTEXT RETICLE. The act is a crime (taking THEIRS, a lift, a
+    /// stranger's lock): the ticks and the verb go red before the press.
+    bool aimCrime = false;
+    /// PHASE 15+ LANE H: THE HIT-DIRECTION FLASH. Which edge took the blow
+    /// (HitSide as an int: 0 ahead, 1 right, 2 behind, 3 left; -1 none) and
+    /// its ease, 0..1. The edge glows the blood red the trail drains from.
+    int hitSide = -1;
+    float hitFlash = 0.0F;
+    /// The person's attitude (sim::Attitude, 0 hostile .. 5 kin) as a small
+    /// glyph beside their name; -1 draws none.
+    int aimAttitude = -1;
 };
 
 /// The size the HUD's own register is drawn at: the compass, the hour, the
@@ -776,6 +862,10 @@ enum class AimKind : int {
 /// would collide, which is the rule it already applies between one sign and
 /// another.
 [[nodiscard]] CentreRect hudAimPromptRect(const HudState& state, int width, int height);
+/// PHASE 15+ LANE H: the compass block's box -- the tape, its rail and the
+/// bearing label under it, the whole width the label may run. For callers that
+/// must keep their own text off it (the signage).
+[[nodiscard]] CentreRect hudCompassRect(int width, int height, bool full360);
 
 /// The band the VERB row of the aim prompt occupies, and it is the whole
 /// reason the prompt is composed from the bottom up.

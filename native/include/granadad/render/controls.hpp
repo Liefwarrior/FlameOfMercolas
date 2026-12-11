@@ -187,6 +187,11 @@ enum class Action : std::uint8_t {
     /// from the count the way the owner's brief asked -- "not part of the
     /// Steam Input action set."
     Screenshot,
+    /// PHASE 15+ LANE H. HOLD for the quick wheel: the ten quick slots in a
+    /// ring, the mouse or the right stick leans toward one, letting go takes
+    /// it up. A view of the slots the digits already reach (owner ruling R9).
+    /// Appended after Screenshot: the enum is append-only.
+    QuickRadial,
     Count
 };
 
