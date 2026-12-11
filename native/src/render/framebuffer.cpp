@@ -91,9 +91,29 @@ void Framebuffer::fillRect(int x, int y, int w, int h, const Rgb& colour, float 
     const int y0 = std::max(0, y);
     const int x1 = std::min(width_, x + w);
     const int y1 = std::min(height_, y + h);
+    if (x0 >= x1 || y0 >= y1 || alpha <= 0.0F) {
+        return;
+    }
+    // PHASE 15+ (LANE P): a blend is a pure function of the pixel under it,
+    // and a wash over the HUD overlay crosses the same few values (mostly
+    // nothing at all) two million times at 1080p -- the fight's punch flash
+    // cost 25 ms a frame. Each new value under the brush is blended as
+    // before; a run of the same value takes the answer it already got.
+    std::uint32_t lastUnder = 0U;
+    std::uint32_t lastOut = 0U;
+    bool known = false;
     for (int py = y0; py < y1; ++py) {
         for (int px = x0; px < x1; ++px) {
+            const std::size_t i = index(px, py);
+            const std::uint32_t under = pixels_[i];
+            if (known && under == lastUnder) {
+                pixels_[i] = lastOut;
+                continue;
+            }
             blend(px, py, colour, alpha);
+            lastUnder = under;
+            lastOut = pixels_[i];
+            known = true;
         }
     }
 }

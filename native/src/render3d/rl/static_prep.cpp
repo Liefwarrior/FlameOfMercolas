@@ -1,5 +1,7 @@
 #include "internal.hpp"
 
+#include "granadad/render3d/actor_instances.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -74,7 +76,21 @@ void Backend::Impl::ensureBounds(StaticModel& model) {
 }
 
 void Backend::Impl::prepareStatics(const SceneDescription& sc) {
-    prepared.resize(sc.statics.size());
+    // THE LOADS, UP FRONT. A model was loaded the first frame something
+    // wearing it came into the description -- a door's leaf at the moment the
+    // fight swings it, a dockhand walking into the shadow's reach -- and the
+    // frame that did it stalled for 150-350 ms. Every row of the palette and
+    // every rig the bodies can wear is loaded the first frame the backend
+    // sees them instead (staticFor and rigFor exactly as before, earlier).
+    if (!rigsPreloaded) {
+        rigsPreloaded = true;
+        for (std::uint32_t rig = 0; rig < kActorRigCount; ++rig) {
+            (void)rigFor(static_cast<std::uint8_t>(rig));
+        }
+    }
+    for (std::size_t row = 0; row < sc.pieces.size(); ++row) {
+        (void)staticForRow(sc, row);  // a remembered row is a compare, no load
+    }    prepared.resize(sc.statics.size());
     preparedFrom = sc.statics.data();
     for (std::size_t i = 0; i < sc.statics.size(); ++i) {
         const StaticInstance& piece = sc.statics[i];

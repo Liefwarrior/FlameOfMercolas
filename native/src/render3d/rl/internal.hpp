@@ -611,6 +611,7 @@ struct Backend::Impl {
         StaticModel* model = nullptr;
     };
     std::vector<PieceSlot> pieceSlots;
+    bool rigsPreloaded = false;
     struct PreparedStatic {
         StaticModel* model = nullptr;
         Matrix full{};

@@ -138,6 +138,7 @@ void Backend::Impl::release() {
     statics.clear();
     pieceSlots.clear();  // PHASE 15+ (LANE P): they pointed into statics
     releaseShadowCells();
+    rigsPreloaded = false;
     prepared.clear();
     preparedFrom = nullptr;
     deferred.clear();
