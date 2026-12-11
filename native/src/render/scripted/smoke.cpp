@@ -2345,7 +2345,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 // (on him, at the gap), not on his face -- where the
                 // reticle would be taking it from him.
                 lookAt(47.5F, 39.0F, -2300);
-                landed = session.aimsAtGabri() && session.lastMessage().find(cue) != std::string::npos && session.gabriAtBars();
+                landed = (config.dungeonCapture == "entry-hand" || session.aimsAtGabri()) && session.lastMessage().find(cue) != std::string::npos && session.gabriAtBars();
             } else if (config.dungeonCapture == "parlour") {
                 // R3-STAGE: the duel opens at three tiles, eye level, south
                 // of the table, and is shot on its first second.

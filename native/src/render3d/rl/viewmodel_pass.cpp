@@ -471,13 +471,6 @@ bool Backend::Impl::drawLicensedLantern(const ViewmodelInstance& hands, Vector3 
     // The light the hands stand in on the metal; the glass at the pane's own
     // colour, unlit by anything but itself.
     const Color metal = colourOf(hands.tint);
-    // The hands' own rule (drawMeshWith's `plain`): no world light, no fog
-    // in view space -- the colours are already the light at the eye.
-    const bool unlitSwitch = scene.id != 0 && shadingNow.lightMix > 0.0F && sceneLit.unlit >= 0;
-    if (unlitSwitch) {
-        const float on = 1.0F;
-        SetShaderValue(scene, sceneLit.unlit, &on, SHADER_UNIFORM_FLOAT);
-    }
     for (int i = 0; i < lamp->model.meshCount; ++i) {
         const int m = lamp->model.meshMaterial[i];
         if (m < 0 || m >= lamp->model.materialCount) {
@@ -491,7 +484,10 @@ bool Backend::Impl::drawLicensedLantern(const ViewmodelInstance& hands, Vector3 
         std::copy_n(lamp->model.materials[m].maps, kMaps, maps);
         Material worn = lamp->model.materials[m];
         worn.maps = maps;
-        worn.shader = scene.id != 0 ? scene : material.shader;  // unlit below: no world lights in view space
+        // The backend's plain shader, the hands' own: no world lights in view
+        // space (the scene shader's unlit switch read the cage as bare white
+        // in play).
+        worn.shader = material.shader;
         const auto at = static_cast<std::size_t>(i);
         const bool pane = at < lamp->glass.size() && lamp->glass[at];
         if (pane) {
@@ -506,10 +502,6 @@ bool Backend::Impl::drawLicensedLantern(const ViewmodelInstance& hands, Vector3 
         }
         DrawMesh(lamp->model.meshes[i], worn, full);
         stats.trianglesDrawn += static_cast<std::size_t>(lamp->model.meshes[i].triangleCount);
-    }
-    if (unlitSwitch) {
-        const float off = 0.0F;
-        SetShaderValue(scene, sceneLit.unlit, &off, SHADER_UNIFORM_FLOAT);
     }
     ++stats.viewmodelPartsDrawn;
     return true;
