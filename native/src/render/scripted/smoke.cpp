@@ -1199,14 +1199,20 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.shopResult = runShopLine(session, config.shopEnd);
         result.talking = session.talking();
         const ShopLineResult& shop = result.shopResult;
+        // PHASE 15+ (LANE T): talk and slide owe the chandler, the wares
+        // (the button stood on, or the page up) and the beat; oversell owes
+        // the whole sell line with the box up in place of the sale.
         const int wanted = config.shopEnd == "wares"     ? 2
+                           : config.shopEnd == "talk"    ? 3
+                           : config.shopEnd == "slide"   ? 3
                            : config.shopEnd == "haggle"  ? 3
                            : config.shopEnd == "bought"  ? 3
                            : config.shopEnd == "refused" ? 5
                            : config.shopEnd == "pawn"    ? 5
                                                          : 6;
         const int landed = (shop.chandler ? 1 : 0) + (shop.wares ? 1 : 0) +
-                           (config.shopEnd == "haggle"
+                           (config.shopEnd == "haggle" || config.shopEnd == "talk" ||
+                                    config.shopEnd == "slide"
                                 ? (shop.haggled ? 1 : 0)
                                 : ((shop.bought ? 1 : 0) + (shop.pawnbroker ? 1 : 0) +
                                    (config.shopEnd == "refused"

@@ -18,6 +18,9 @@ constexpr Rgb kPanel{0.04F, 0.04F, 0.05F};
 constexpr Rgb kEdge{0.44F, 0.40F, 0.31F};
 constexpr Rgb kEpithetInk{0.60F, 0.58F, 0.50F};
 constexpr Rgb kSpeechInk{0.88F, 0.86F, 0.80F};
+/// PHASE 15+ (LANE T): the part of a line still arriving, drawn faint, so the
+/// typewriter reveal brightens a sentence and never photographs as a cut one.
+constexpr float kRevealPendingAlpha = 0.30F;
 constexpr Rgb kTopicPicked{0.98F, 0.86F, 0.42F};
 constexpr Rgb kHaggleInk{0.90F, 0.76F, 0.42F};
 constexpr Rgb kAlertInk{0.90F, 0.62F, 0.30F};
@@ -667,6 +670,84 @@ constexpr int kFootGapCells = 4;
     return std::clamp(rows, 1, 2);
 }
 
+/// PHASE 15+ (LANE T). Whether the bottom band is the topic list (and so
+/// carries the service row and the key foot) rather than the haggle, the
+/// bench or a letter.
+[[nodiscard]] bool topicMode(const DialogueViewState& state) noexcept {
+    return !state.haggling && !state.forging && !state.letter;
+}
+
+/// The service row's height: one row when this person offers anything.
+[[nodiscard]] int serviceRowsFor(const DialogueViewState& state) noexcept {
+    return topicMode(state) && !state.services.empty() ? 1 : 0;
+}
+
+/// THE BOTTOM BAND'S VERTICAL PLAN, ONE COPY: the list, a row of air, the
+/// service buttons, the key foot. drawDialogue, the topic hit-test and the
+/// service hit-test all take their rows from here, so what is clicked is what
+/// was drawn. With no services this is, number for number, the arithmetic the
+/// band always ran.
+struct BandPlan {
+    int bandRows = 0;
+    int footRows = 0;
+    int footGap = 0;
+    int serviceRows = 0;
+};
+
+[[nodiscard]] BandPlan bandPlanFor(const DialogueViewState& state, const PanelMetric& metric,
+                                   const BandGeometry& geometry, int planRows) {
+    BandPlan out;
+    out.bandRows = geometry.rows;
+    if (!topicMode(state)) {
+        return out;
+    }
+    out.footRows = footRowsFor(state, metric, geometry.cells);
+    out.serviceRows = serviceRowsFor(state);
+    const int under = out.footRows + out.serviceRows;
+    out.footGap = under > 0 && planRows + under + 3 <= geometry.rows ? 1 : 0;
+    out.bandRows = std::clamp(planRows + out.footGap + under + 2, 3, geometry.rows);
+    return out;
+}
+
+/// Each service button's first cell and width on the service row, `cells`
+/// wide: the services from the left, two cells apart, GOODBYE from the right.
+/// A button that would run into the next is dropped, never overlapped.
+struct ServiceCell {
+    int cell = -1;
+    int width = 0;
+};
+[[nodiscard]] int serviceButtonCells(const DialogueService& service) noexcept {
+    return (service.key.empty() ? 0 : cellsOf(service.key) + 1) + cellsOf(service.label) + 2;
+}
+[[nodiscard]] std::vector<ServiceCell> serviceCellsFor(const DialogueViewState& state, int cells) {
+    std::vector<ServiceCell> out(state.services.size());
+    int right = cells;
+    for (std::size_t i = state.services.size(); i-- > 0;) {
+        if (!state.services[i].goodbye) {
+            continue;
+        }
+        const int wide = serviceButtonCells(state.services[i]);
+        if (right - wide >= 0) {
+            right -= wide;
+            out[i] = ServiceCell{right, wide};
+            right -= 2;
+        }
+    }
+    int at = 0;
+    for (std::size_t i = 0; i < state.services.size(); ++i) {
+        if (state.services[i].goodbye) {
+            continue;
+        }
+        const int wide = serviceButtonCells(state.services[i]);
+        if (at + wide > right) {
+            break;
+        }
+        out[i] = ServiceCell{at, wide};
+        at += wide + 2;
+    }
+    return out;
+}
+
 }  // namespace
 
 TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int height) {
@@ -677,8 +758,8 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
         return layout;
     }
     const int listCells = geometry.cells - 2;
-    const int listRowsAvail =
-        geometry.rows - 2 - footRowsFor(state, metric, geometry.cells);
+    const int listRowsAvail = geometry.rows - 2 - footRowsFor(state, metric, geometry.cells) -
+                              serviceRowsFor(state);
     OptionListStyle style = topicListStyle();
     const Rgb accent = state.attitude.empty() ? kTopicPicked : attitudeInk(state.attitude);
 
@@ -706,6 +787,14 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
             }
             if (std::find(state.dimRows.begin(), state.dimRows.end(),
                           static_cast<int>(topicIdx)) != state.dimRows.end()) {
+                opt.selectable = false;
+            }
+            // ASKED: the dim ink, but the row the cursor is on still fills --
+            // the list paints `selectable == false` dim and never fills it, so
+            // an asked row is unselectable everywhere EXCEPT under the cursor.
+            if (static_cast<int>(topicIdx) != state.cursor &&
+                std::find(state.askedRows.begin(), state.askedRows.end(),
+                          static_cast<int>(topicIdx)) != state.askedRows.end()) {
                 opt.selectable = false;
             }
         }
@@ -817,7 +906,7 @@ TopicListGeometry dialogueTopicListGeometry(const DialogueViewState& state, int 
     // own border spend. Kept as ONE copy by being the SAME numbers in the
     // same order; a case in test_tavern_render pins the two against each
     // other so they cannot drift apart silently.
-    const int bandRows = std::clamp(layout.plan.rows + 2, 3, geometry.rows);
+    const int bandRows = bandPlanFor(state, metric, geometry, layout.plan.rows).bandRows;
     const int bandTop = height - metric.heightOf(bandRows);
     const int listRows = std::min(layout.plan.rows, std::max(0, bandRows - 2));
     out.list = PanelRect{metric.cellW(), bandTop + metric.cellH(),
@@ -942,7 +1031,8 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     // purse's and stays theirs: a spoken line running under a two-digit hour
     // is unreadable and looks like a bug. ASKED, NOT GUESSED -- the HUD knows
     // how wide its own stack is.
-    const int reservedRight = hudTopRightReserve(target.width(), target.height());
+    const int reservedRight =
+        state.cornerClear ? 0 : hudTopRightReserve(target.width(), target.height());
     const int topCells = std::max(4, metric.cellsIn(target.width() - reservedRight));
     const int topTextCells = std::max(1, topCells - 2);
     const int topRowsAvail = metric.rowsIn(centre.y0);
@@ -984,8 +1074,18 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             shownSpeechRows = histEnd - histStart;
         } else {
             speech = wrapText(state.line, static_cast<std::size_t>(topTextCells));
-            if (static_cast<int>(speech.size()) > maxSpeechRows) {
-                speech.resize(static_cast<std::size_t>(maxSpeechRows));
+            // PHASE 15+ (LANE T): too long for the rows above the centre, the
+            // rule under the header goes first and its row goes to the speech.
+            // The band never crosses into the centre (TASK #66). A live
+            // conversation never lands here -- its lines are replyHistory,
+            // which scrolls -- so this is the hand-built state's last resort.
+            int speechRowsAvail = maxSpeechRows;
+            if (static_cast<int>(speech.size()) > maxSpeechRows && ruleRows > 0) {
+                ruleRows = 0;
+                speechRowsAvail = maxSpeechRows + 1;
+            }
+            if (static_cast<int>(speech.size()) > speechRowsAvail) {
+                speech.resize(static_cast<std::size_t>(speechRowsAvail));
             }
             shownSpeechRows = static_cast<int>(speech.size());
         }
@@ -1030,6 +1130,11 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
                 cell += drawCellText(target, body, metric, cell, 0, "> ", panelInk().dim, fade);
                 cell += drawCellText(target, body, metric, cell, 0, state.attitude, accent,
                                      0.98F * fade);
+                // PHASE 15+ (LANE T): the ATTITUDE meter, off the ledger.
+                if (state.attitudeScore >= 0 && cell + 2 + kAttitudeMeterCells < topTextCells) {
+                    cell += 2 + drawAttitudeMeter(target, body, metric, cell + 2, 0,
+                                                  state.attitudeScore, accent, fade);
+                }
             }
             // The epithet is the right-aligned readout -- and on every page
             // this widget is reused for (the pause menu, the controls page,
@@ -1104,15 +1209,14 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
                 const bool isNewest = line.entryIndex == newestEntry;
                 std::size_t revealedLen = line.text.size();
                 if (isNewest && state.speechRevealChars >= 0) {
-                    // PHASE 15+ LANE H: THE REVEAL IS A SWEEP OF INK, NEVER A
-                    // CUT. The whole line is laid out from the first frame in
-                    // a ghost of the speech ink and the words light as they
-                    // arrive -- a frame caught mid-reveal shows the full
-                    // sentence, so nothing on it can read as a truncated line
-                    // (the round-3 director's "MIND THE GULL MESS ON...").
+                    // PHASE 15+ (LANES T and H, who both fixed it): THE REVEAL
+                    // BRIGHTENS, IT NEVER
+                    // CUTS. What hasn't arrived yet is already on the row in
+                    // a faint ink, so a frame caught mid-reveal shows the
+                    // whole sentence and never "MIND THE GULL MESS ON...".
                     if (newestBudget == 0) {
                         drawCellText(target, body, metric, 0, row, line.text, kSpeechInk,
-                                     0.30F * fade);
+                                     kRevealPendingAlpha * fade);
                         continue;
                     }
                     if (line.text.size() <= newestBudget) {
@@ -1120,14 +1224,14 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
                     } else {
                         const std::size_t cut = newestBudget;
                         const std::size_t space = line.text.rfind(' ', cut - 1);
-                        const std::string shown = (space != std::string::npos && space > 0)
-                                                      ? line.text.substr(0, space)
-                                                      : line.text.substr(0, cut);
-                        revealedLen = shown.size();
-                        drawCellText(target, body, metric, 0, row, line.text, kSpeechInk,
-                                     0.30F * fade);
-                        drawCellText(target, body, metric, 0, row, shown, kSpeechInk,
-                                     0.96F * fade);
+                        const std::size_t shownLen =
+                            (space != std::string::npos && space > 0) ? space : cut;
+                        revealedLen = shownLen;
+                        drawCellText(target, body, metric, 0, row, line.text.substr(0, shownLen),
+                                     kSpeechInk, 0.96F * fade);
+                        drawCellText(target, body, metric, static_cast<int>(shownLen), row,
+                                     line.text.substr(shownLen), kSpeechInk,
+                                     kRevealPendingAlpha * fade);
                         newestBudget = 0;
                         goto draw_keywords_for_row;
                     }
@@ -1164,22 +1268,23 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             for (std::size_t i = 0; i < speech.size(); ++i) {
                 const std::string& fullLine = speech[i];
                 const int row = firstSpeechRow + static_cast<int>(i);
-                if (fullLine.size() <= speechBudget) {
+                if (speechBudget == 0) {
+                    // Not arrived yet: on the row already, faint (LANE T).
+                    drawCellText(target, body, metric, 0, row, fullLine, kSpeechInk,
+                                 kRevealPendingAlpha * fade);
+                } else if (fullLine.size() <= speechBudget) {
                     drawCellText(target, body, metric, 0, row, fullLine, kSpeechInk, 0.96F * fade);
                     speechBudget -= fullLine.size();
                 } else {
-                    // PHASE 15+ LANE H: the ghost line, then the lit words --
-                    // see the history branch above.
-                    drawCellText(target, body, metric, 0, row, fullLine, kSpeechInk, 0.30F * fade);
-                    if (speechBudget > 0) {
-                        const std::size_t cut = speechBudget;
-                        const std::size_t space = fullLine.rfind(' ', cut - 1);
-                        const std::string shown = (space != std::string::npos && space > 0)
-                                                      ? fullLine.substr(0, space)
-                                                      : fullLine.substr(0, cut);
-                        drawCellText(target, body, metric, 0, row, shown, kSpeechInk,
-                                     0.96F * fade);
-                    }
+                    const std::size_t cut = speechBudget;
+                    const std::size_t space = fullLine.rfind(' ', cut - 1);
+                    const std::size_t shownLen =
+                        (space != std::string::npos && space > 0) ? space : cut;
+                    drawCellText(target, body, metric, 0, row, fullLine.substr(0, shownLen),
+                                 kSpeechInk, 0.96F * fade);
+                    drawCellText(target, body, metric, static_cast<int>(shownLen), row,
+                                 fullLine.substr(shownLen), kSpeechInk,
+                                 kRevealPendingAlpha * fade);
                     speechBudget = 0;
                 }
             }
@@ -1273,7 +1378,7 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     if (!geometry.usable) {
         return;
     }
-    const int bandRowsAvail = geometry.rows;
+
     const int bandCells = geometry.cells;
 
     BandHeader header;
@@ -1387,16 +1492,13 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     // band has kept since S3 and this one did not until polish-1. A doorman
     // with three things to say does not take the same slice of the frame as
     // Master Venn with twelve.
-    int bandRows = bandRowsAvail;
-    const int footRows =
-        (state.haggling || state.forging || state.letter) ? 0 : footRowsFor(state, metric, bandCells);
     // A ROW OF AIR between the list and its foot, where there's a row to
     // spare: a lone search result sat straight on the key strip and read as
-    // one crowded line.
-    const int footGap = footRows > 0 && plan.rows + footRows + 3 <= bandRowsAvail ? 1 : 0;
-    if (!state.haggling && !state.forging && !state.letter) {
-        bandRows = std::clamp(plan.rows + footGap + footRows + 2, 3, bandRowsAvail);
-    }
+    // one crowded line. bandPlanFor is the one copy of this arithmetic.
+
+    const BandPlan bandPlan = bandPlanFor(state, metric, geometry, plan.rows);
+    const int bandRows = bandPlan.bandRows;
+    const int footRows = bandPlan.footRows;
     const int bandHeight = metric.heightOf(bandRows);
     const int bandTop = target.height() - bandHeight;
     // The same treatment from the other edge: the band hugs the bottom, so it
@@ -1531,6 +1633,57 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
     // nav verbs (LEAVE, and the MORE row that turns the page) live in the same
     // list as the content options rather than in a separate controls area.
     drawOptionListPlanned(target, band.band(0, plan.rows), metric, options, selected, plan, fade);
+    // PHASE 15+ (LANE T): THE SERVICE ROW. What this person does for you
+    // besides talk -- TRADE, TEACHING, THE BENCH -- as buttons under the
+    // topics, and GOODBYE on its own at the right. A picked button is the
+    // same inverted fill a picked topic is, in the speaker's own colour.
+    if (bandPlan.serviceRows > 0) {
+        const int row = band.rowCount() - footRows - 1;
+        if (row >= plan.rows) {
+            const std::vector<ServiceCell> cells = serviceCellsFor(state, metric.cellsIn(body.w));
+            for (std::size_t i = 0; i < state.services.size(); ++i) {
+                const ServiceCell& at = cells[i];
+                if (at.cell < 0) {
+                    continue;
+                }
+                const DialogueService& service = state.services[i];
+                int c = at.cell + 1;
+                if (service.picked) {
+                    drawInvertedFill(target, body, metric, at.cell, row, at.width, accent,
+                                     0.95F * fade);
+                    if (!service.key.empty()) {
+                        c += drawCellTextKnockout(target, body, metric, c, row, service.key,
+                                                  panelInk().knockout, fade) +
+                             1;
+                    }
+                    drawCellTextKnockout(target, body, metric, c, row, service.label,
+                                         panelInk().knockout, fade);
+                    continue;
+                }
+                // Unpicked: a hairline box of rule ink, so the row reads as
+                // buttons and not as one more line of topics.
+                {
+                    const int bx = body.x + metric.widthOf(at.cell);
+                    const int by = body.y + metric.heightOf(row);
+                    const int bw = metric.widthOf(at.width);
+                    const int bh = metric.cellH();
+                    const int t = std::max(1, metric.scale / 2);
+                    const Rgb edge = panelInk().rule;
+                    target.fillRect(bx, by - t, bw, t, edge, 0.85F * fade);
+                    target.fillRect(bx, by + bh, bw, t, edge, 0.85F * fade);
+                    target.fillRect(bx - t, by - t, t, bh + 2 * t, edge, 0.85F * fade);
+                    target.fillRect(bx + bw, by - t, t, bh + 2 * t, edge, 0.85F * fade);
+                }
+                if (!service.key.empty()) {
+                    c += drawCellText(target, body, metric, c, row, service.key, panelInk().key,
+                                      0.96F * fade) +
+                         1;
+                }
+                drawCellText(target, body, metric, c, row, service.label,
+                             service.goodbye ? panelInk().dim : panelInk().prose, 0.96F * fade);
+            }
+        }
+    }
     if (footRows > 0 && band.rowCount() > plan.rows) {
         const int shown = std::min(footRows, band.rowCount() - plan.rows);
         const std::vector<std::vector<std::size_t>> lines =
@@ -1551,6 +1704,83 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15+ (LANE T): the attitude meter and the service row
+// ---------------------------------------------------------------------------
+
+Rgb dialogueAttitudeInk(const std::string& attitude) noexcept {
+    return attitude.empty() ? kTopicPicked : attitudeInk(attitude);
+}
+
+int drawAttitudeMeter(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
+                      int cell, int row, int score, const Rgb& ink, float alpha) {
+    const int clamped = std::clamp(score, 0, 100);
+    // Ten segments, a tenth each, the last lit only at the top of the scale's
+    // own rounding -- 95 lights ten, 94 lights nine. A block a cell wide less
+    // a scale-pixel of air, so the segments count at a glance.
+    const int lit = (clamped + 5) / 10;
+    const int gap = std::max(1, metric.scale);
+    const int blockH = std::max(2, metric.cellH() - 2 * gap);
+    const int y = rect.y + metric.heightOf(row) + (metric.cellH() - blockH) / 2;
+    for (int i = 0; i < 10; ++i) {
+        const int x = rect.x + metric.widthOf(cell + i);
+        if (i < lit) {
+            target.fillRect(x, y, metric.cellW() - gap, blockH, ink, 0.95F * alpha);
+        } else {
+            target.fillRect(x, y, metric.cellW() - gap, blockH, panelInk().rule, 0.35F * alpha);
+        }
+    }
+    const std::string number = std::to_string(clamped);
+    drawCellText(target, rect, metric, cell + 11, row, number, panelInk().number, alpha);
+    return 11 + cellsOf(number);
+}
+
+std::vector<PanelRect> dialogueServiceRects(const DialogueViewState& state, int width,
+                                            int height) {
+    std::vector<PanelRect> out;
+    if (!state.open || serviceRowsFor(state) == 0 || width <= 0 || height <= 0) {
+        return out;
+    }
+    const PanelMetric metric = panelMetric(width, height);
+    const BandGeometry geometry = bandGeometryFor(metric, width, height);
+    if (!geometry.usable) {
+        return out;
+    }
+    const TopicLayout layout = dialogueTopicLayout(state, width, height);
+    const BandPlan plan = bandPlanFor(state, metric, geometry, layout.plan.rows);
+    const int interiorRows = plan.bandRows - 2;
+    const int row = interiorRows - plan.footRows - 1;
+    if (row < layout.plan.rows || row < 0) {
+        return out;
+    }
+    const int bandTop = height - metric.heightOf(plan.bandRows);
+    const int y = bandTop + metric.cellH() + metric.heightOf(row);
+    const int x0 = metric.cellW();
+    const std::vector<ServiceCell> cells =
+        serviceCellsFor(state, std::max(0, geometry.cells - 2));
+    out.resize(state.services.size());
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+        if (cells[i].cell < 0) {
+            continue;
+        }
+        out[i] = PanelRect{x0 + metric.widthOf(cells[i].cell), y, metric.widthOf(cells[i].width),
+                           metric.cellH()};
+    }
+    return out;
+}
+
+int dialogueServiceAtPixel(const DialogueViewState& state, int width, int height, int px,
+                           int py) {
+    const std::vector<PanelRect> rects = dialogueServiceRects(state, width, height);
+    for (std::size_t i = 0; i < rects.size(); ++i) {
+        const PanelRect& r = rects[i];
+        if (!r.empty() && px >= r.x && px < r.right() && py >= r.y && py < r.bottom()) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
 }
 
 }  // namespace granadad::render

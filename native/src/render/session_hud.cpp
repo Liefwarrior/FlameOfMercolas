@@ -1688,6 +1688,26 @@ void Session::drawFrame(Framebuffer& target) const {
     // are exactly the strip's own); the CLOSE fade still runs through the
     // panel path below until the close-honesty pass (sec. 3 rule 4, LANE
     // FLOW) teaches it to fade as what it was.
+    // PHASE 15+ (LANE T): THE CONTAINER PAGE -- a body's kit (the search
+    // list, drawn split against your pack) or a lodger's box. Above the strip
+    // card, which the search list used to borrow.
+    if (containerOpen()) {
+        ContainerViewState page = containerView();
+        page.openAmount = panelAnim_.value();
+        hud.coin = -1;
+        hud.showCompass = false;
+        hud.placePlateFade = 0.0F;
+        hud.casePlateFade = 0.0F;
+        if (furniture) {
+            drawContainer(target, page);
+            drawHud(target, hud);
+            dipTravelSeam(target, travelFadeAnim_.value());
+            composeDeathCeremony(target);
+            composeRopeCeremony(target);
+            composeTakenPlate(target);
+        }
+        return;
+    }
     if (stripCardOpen()) {
         CreationPage card = stripCard();
         card.alpha = panelAnim_.value();
@@ -1784,6 +1804,14 @@ void Session::drawFrame(Framebuffer& target) const {
         panelTailCourt_ = false;
     }
     panel.open = panel.open || panelAnim_.value() > 0.0F;
+    // PHASE 15+ (LANE T): A CONVERSATION OWNS THE TOP RIGHT. The band runs the
+    // full width (DialogueViewState::cornerClear), so the clock and purse
+    // stand down under it the way every full page already makes them -- the
+    // reply says what a deal cost, and the barter page carries the purse.
+    if (talking()) {
+        hud.timeOfDaySeconds = -1;
+        hud.coin = -1;
+    }
     // The panel FIRST, the HUD over it: a bouncer's warning has to survive
     // being told mid-conversation, and it is the one line that outranks a menu.
     if (furniture) {

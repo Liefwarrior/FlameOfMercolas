@@ -343,6 +343,7 @@ add_library(granadad-render STATIC
     src/render/radial_view.cpp
     src/render/dialogue_view.cpp
     src/render/trade_view.cpp
+    src/render/container_view.cpp
     # PANES PASS -- the terminal-panel drawing vocabulary every later UI phase
     # composes its screens out of: the +~-~- rules and alternating |/! edges,
     # the breadcrumb header, the tab row, the numbered option list with
@@ -383,6 +384,7 @@ add_library(granadad-render STATIC
     src/render/session_combat.cpp
     src/render/session_court.cpp
     src/render/session_dialogue.cpp
+    src/render/session_container.cpp
     src/render/session_hud.cpp
     src/render/session_interact.cpp
     src/render/session_journal.cpp
@@ -1233,6 +1235,10 @@ if(GRANADAD_BUILD_TESTS)
         tests/test_passage.cpp
         tests/test_map_fog.cpp
         tests/test_map_screen.cpp
+        # PHASE 15+ (LANE T) -- TALK AND TRADE. The haggle slider's reach,
+        # ground and deeds with the coin-loop guard; the conversation's
+        # service row; the barter and container pages' hit-tests.
+        tests/test_talk_trade.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

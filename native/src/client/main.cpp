@@ -2422,6 +2422,46 @@ void print_usage() {
         return declined();
     }
 
+    // ===== PHASE 15+ (LANE T): the container page -- begin =====
+    if (session.containerOpen()) {
+        if (session.containerQuantityOpen()) {
+            if (leftward || downward) {
+                session.containerQuantityStep(-1);
+            } else if (rightward || up) {
+                session.containerQuantityStep(1);
+            } else if (confirm) {
+                session.containerQuantityAnswer(true);
+            } else if (key == render::Key::Escape) {
+                session.containerQuantityAnswer(false);
+            }
+            return true;
+        }
+        if (render::isAltCommitKey(key)) {
+            session.containerTakeAll();
+        } else if (up) {
+            session.containerMoveCursor(-1);
+        } else if (downward) {
+            session.containerMoveCursor(1);
+        } else if (leftward) {
+            session.containerSetColumn(0);
+        } else if (rightward) {
+            session.containerSetColumn(1);
+        } else if (key == render::Key::Tab || tab != 0 || key == render::Key::PadNorth) {
+            session.containerSwapColumn();
+        } else if (page != 0) {
+            session.containerCycleFilter(page > 0 ? 1 : -1);
+        } else if (confirm) {
+            session.armCommitPulse();
+            session.containerTake();
+        } else if (key == render::Key::Escape) {
+            session.closeContainer();
+        } else {
+            return declined();
+        }
+        return true;
+    }
+    // ===== PHASE 15+ (LANE T): the container page -- end =====
+
     if (session.grimoireOpen()) {
         // SPELLS BUILD. The Grimoire page: up/down walk the craftings,
         // left/right walk the cursor row's SLOT binding (the options page's
@@ -2702,9 +2742,26 @@ void print_usage() {
         // swap), Up/Down (row cursor), Enter (buy/sell), H (haggle sub-mode),
         // and Esc (close trade back to conversation). Haggle sub-mode runs
         // first when active.
+        // ===== PHASE 15+ (LANE T): the barter screen -- begin =====
+        // Up/Down walk the side you're on, Left/Right move the HAGGLE slider,
+        // Tab (pad Y) is BUY|SELL, [ ] (LB RB) the pack filter, Enter buys or
+        // sells at the slider, Esc goes back to the talk. The oversell box
+        // takes Enter (sell for what they have) and Esc (keep it).
         if (session.tradeOpen() && !session.haggling()) {
-            if (key == render::Key::Tab || tab != 0) {
+            if (session.tradeConfirmOpen()) {
+                if (confirm) {
+                    session.tradeConfirmAnswer(true);
+                } else if (key == render::Key::Escape) {
+                    session.tradeConfirmAnswer(false);
+                }
+                return true;
+            }
+            if (key == render::Key::Tab || tab != 0 || key == render::Key::PadNorth) {
                 session.tradeSwapColumn();
+                return true;
+            }
+            if (page != 0) {
+                session.tradeCycleFilter(page > 0 ? 1 : -1);
                 return true;
             }
             if (up) {
@@ -2715,12 +2772,16 @@ void print_usage() {
                 session.tradeMoveCursor(1);
                 return true;
             }
-            if (confirm) {
-                (void)session.tradeCommit();
+            if (leftward) {
+                session.tradeSlide(-5);
                 return true;
             }
-            if (key == render::Key::H) {
-                (void)session.tradeOpenHaggle();
+            if (rightward) {
+                session.tradeSlide(5);
+                return true;
+            }
+            if (confirm) {
+                (void)session.tradeCommit();
                 return true;
             }
             if (key == render::Key::Escape) {
@@ -2729,6 +2790,7 @@ void print_usage() {
             }
             return true;
         }
+        // ===== PHASE 15+ (LANE T): the barter screen -- end =====
         if (session.forging()) {
             // The workbench takes the keyboard the way the counter does. Up and
             // down walk the five fields, left and right change the one under the
@@ -3072,6 +3134,113 @@ bool session_pointer(render::Session& session, int frameWidth, int frameHeight, 
         }
     }
     // ---- end PHASE 15+ (LANE J) ---------------------------------------------
+    // ===== PHASE 15+ (LANE T): container, barter and service-row pointer -- begin =====
+    // Each page's own hit-test inverts its own layout (container_view.hpp,
+    // trade_view.hpp, dialogue_view.hpp). Hover moves the cursor; a click acts.
+    if (session.containerOpen()) {
+        const render::ContainerViewState page = session.containerView();
+        const render::ContainerHit hit =
+            render::containerHitAt(page, frameWidth, frameHeight, px, py);
+        switch (hit.kind) {
+            case render::ContainerHitKind::Row:
+                session.containerPickRow(hit.column, hit.value);
+                if (click && hit.column == 0) {
+                    session.armCommitPulse();
+                    session.containerTake();
+                }
+                break;
+            case render::ContainerHitKind::Filter:
+                if (click) {
+                    session.containerSetFilter(hit.column);
+                }
+                break;
+            case render::ContainerHitKind::TakeAll:
+                if (click) {
+                    session.armCommitPulse();
+                    session.containerTakeAll();
+                }
+                break;
+            case render::ContainerHitKind::QuantityLess:
+                if (click) {
+                    session.containerQuantityStep(-1);
+                }
+                break;
+            case render::ContainerHitKind::QuantityMore:
+                if (click) {
+                    session.containerQuantityStep(1);
+                }
+                break;
+            case render::ContainerHitKind::QuantityYes:
+                if (click) {
+                    session.containerQuantityAnswer(true);
+                }
+                break;
+            case render::ContainerHitKind::QuantityNo:
+                if (click) {
+                    session.containerQuantityAnswer(false);
+                }
+                break;
+            case render::ContainerHitKind::None:
+                break;
+        }
+        return true;
+    }
+    if (session.tradeOpen() && !session.haggling()) {
+        const render::TradeViewState page = session.tradeView();
+        const render::TradeHit hit = render::tradeHitAt(page, frameWidth, frameHeight, px, py);
+        if (!click) {
+            if (hit.kind == render::TradeHitKind::Row) {
+                session.tradePickRow(hit.column, hit.value);
+            }
+            return true;
+        }
+        switch (hit.kind) {
+            case render::TradeHitKind::Row: {
+                const bool again = hit.column == page.activeColumn &&
+                                   hit.value == (hit.column == 0 ? page.leftCursor
+                                                                 : page.rightCursor);
+                session.tradePickRow(hit.column, hit.value);
+                if (again) {
+                    session.armCommitPulse();
+                    (void)session.tradeCommit();
+                }
+                break;
+            }
+            case render::TradeHitKind::Buy:
+                session.tradeSetColumn(0);
+                break;
+            case render::TradeHitKind::Sell:
+                session.tradeSetColumn(1);
+                break;
+            case render::TradeHitKind::Filter:
+                session.tradeSetFilter(hit.column);
+                break;
+            case render::TradeHitKind::Slider:
+                session.tradeSetSlider(hit.value);
+                break;
+            case render::TradeHitKind::ConfirmYes:
+                session.tradeConfirmAnswer(true);
+                break;
+            case render::TradeHitKind::ConfirmNo:
+                session.tradeConfirmAnswer(false);
+                break;
+            case render::TradeHitKind::None:
+                break;
+        }
+        return true;
+    }
+    if (session.talking() && !session.forging() && !session.haggling() && !session.tradeOpen()) {
+        const int service = render::dialogueServiceAtPixel(session.dialogueView(), frameWidth,
+                                                           frameHeight, px, py);
+        if (service >= 0) {
+            if (click) {
+                session.armCommitPulse();
+                session.chooseDialogueService(service);
+            }
+            return true;
+        }
+    }
+    // ===== PHASE 15+ (LANE T): container, barter and service-row pointer -- end =====
     if (session.districtMapOpen()) {
         // PHASE 15+ LANE M: the local map and the passage confirm take no
         // clicks; the pointer only drives the ward page.
@@ -4839,8 +5008,8 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
         // ==== PHASE 15+ LANE F: the HUD and its page are drawn again every
         // counted frame too, as the live loop draws them -- a page's own cost
         // (its layout, its text, the overlay upload) is in the number. Lane
-        // M's --bench-redraw and lane H's --bench-hud asked for the same
-        // thing; it is now always on and both flags stay accepted. Lane H's
+        // M's --bench-redraw and lanes H's and T's --bench-hud asked for the
+        // same thing; it is now always on and both flags stay accepted. Lane H's
         // overlay share is timed on its own. ====
         render::Framebuffer live(software.width(), software.height());
         double worstHudMs = 0.0;

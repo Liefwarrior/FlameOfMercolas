@@ -504,6 +504,12 @@ void Session::interact() {
     // changes what the NOTICE rule does with this (stealth.hpp), never which
     // function answers, so "facing a lock picks it, sneaking or not" is
     // already true with no branch here.
+    // PHASE 15+ (LANE T): a lodger's box with its lock already open opens
+    // the container page first -- you see what's in it, and that it's a
+    // crime, before a hand goes in. steal() (G) still empties it in one go.
+    if (openStrongboxContainer()) {
+        return;
+    }
     if (stealNearestThing()) {
         return;
     }
@@ -1230,6 +1236,15 @@ bool Session::searchNearestCorpse() {
     searchActorId_ = corpse->id();
     grimoireCursor_ = 0;
     grimoirePage_ = 0;
+    // PHASE 15+ (LANE T): the same list, drawn as the container page.
+    containerBoxRoom_ = -1;
+    containerColumn_ = 0;
+    containerTheirCursor_ = 0;
+    containerPackCursor_ = 0;
+    containerFilter_ = 0;
+    containerQtyOpen_ = false;
+    containerStatus_.clear();
+    containerStatusError_ = false;
     syncPanelAnim();
     return true;
 }
