@@ -380,6 +380,19 @@ std::vector<std::string> Session::optionRows() const {
                    (controls_.windowMode == 1 ? "FULL SCREEN" : "WINDOWED"));
     rows.push_back("DIFFICULTY  " + sim::difficultyLabel(difficulty()));
     rows.push_back(resetKeysArmed_ ? std::string("RESET KEYS  SURE?") : std::string("RESET KEYS"));
+    // LAYOUT PASS (P15+): the VIDEO tab's four, appended in flat order.
+    rows.push_back("BRIGHTNESS  " + std::to_string(controls_.brightness));
+    rows.push_back(std::string("SUBTITLES  ") + (controls_.subtitles != 0 ? "ON" : "OFF"));
+    rows.push_back(std::string("SUBTITLE SIZE  ") +
+                   (controls_.subtitleSize != 0 ? "LARGE" : "SMALL"));
+    rows.push_back("WINDOW SIZE  " +
+                   (controls_.windowSize <= 0
+                        ? std::string("AS OPENED")
+                        : std::string(kWindowSizes[static_cast<std::size_t>(
+                                                       std::min(controls_.windowSize,
+                                                                kWindowSizeCount) -
+                                                       1)]
+                                          .label)));
     return rows;
 }
 
@@ -499,6 +512,22 @@ void Session::adjustOption(int delta) {
         case kWindowRow:
             controls_.windowMode = controls_.windowMode == 1 ? 0 : 1;
             break;
+        // LAYOUT PASS (P15+): brightness clamps like a slider; the two
+        // subtitle rows are toggles; the window size wraps its short list.
+        case kBrightnessRow:
+            controls_.brightness += delta;
+            break;
+        case kSubtitlesRow:
+            controls_.subtitles = controls_.subtitles != 0 ? 0 : 1;
+            break;
+        case kSubtitleSizeRow:
+            controls_.subtitleSize = controls_.subtitleSize != 0 ? 0 : 1;
+            break;
+        case kWindowSizeRow:
+            controls_.windowSize =
+                ((controls_.windowSize + delta) % (kWindowSizeCount + 1) + kWindowSizeCount + 1) %
+                (kWindowSizeCount + 1);
+            break;
         case kDifficultyRow:
             if (audio_ != nullptr) {
                 audio_->playOneShot(audio::SoundId::UiTick);
@@ -580,7 +609,9 @@ void Session::chooseOption() {
         optionNote_ = "EVERY KEY IS BACK WHERE IT SHIPPED.";
         return;
     }
-    if (optionCursor_ == kWindowRow || optionCursor_ == kDifficultyRow) {
+    if (optionCursor_ == kWindowRow || optionCursor_ == kDifficultyRow ||
+        optionCursor_ == kBrightnessRow || optionCursor_ == kSubtitlesRow ||
+        optionCursor_ == kSubtitleSizeRow || optionCursor_ == kWindowSizeRow) {
         adjustOption(1);
         return;
     }

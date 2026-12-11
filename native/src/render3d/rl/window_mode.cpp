@@ -20,6 +20,23 @@ void Backend::setFillScreen(bool fill) {
     }
 }
 
+void Backend::setBrightness(float gamma) noexcept {
+    impl_->gammaInv = gamma > 0.0F ? 1.0F / gamma : 1.0F;
+}
+
+void Backend::setWindowSize(int width, int height) {
+    if (!IsWindowReady() || width <= 0 || height <= 0 ||
+        IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) {
+        return;
+    }
+    SetWindowSize(width, height);
+    const int monitor = GetCurrentMonitor();
+    const int x = std::max(0, (GetMonitorWidth(monitor) - width) / 2);
+    const int y = std::max(0, (GetMonitorHeight(monitor) - height) / 2);
+    const Vector2 origin = GetMonitorPosition(monitor);
+    SetWindowPosition(static_cast<int>(origin.x) + x, static_cast<int>(origin.y) + y);
+}
+
 bool Backend::fillScreen() const noexcept {
     return IsWindowReady() && IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
 }

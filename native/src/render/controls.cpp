@@ -815,6 +815,10 @@ void ControlSettings::sanitise() noexcept {
     dayMinutes = kDayLengths[dayLengthIndex(dayMinutes)].minutes;
     windowMode = clampInt(windowMode, 0, 1);
     difficulty = clampInt(difficulty, -100, 100);
+    brightness = clampInt(brightness, 0, kMaxBrightnessStep);
+    subtitles = clampInt(subtitles, 0, 1);
+    subtitleSize = clampInt(subtitleSize, 0, 1);
+    windowSize = clampInt(windowSize, 0, kWindowSizeCount);
 }
 
 // ---------------------------------------------------------------------------
@@ -889,7 +893,13 @@ std::string ControlSettings::toText() const {
         << "set day_minutes " << dayMinutes << '\n'
         // PHASE 15+ (Lane F): 0 a window, 1 the whole screen.
         << "set window " << windowMode << '\n'
-        << "set difficulty " << difficulty << '\n';
+        << "set difficulty " << difficulty << '\n'
+        // LAYOUT PASS (P15+): brightness 0..10 (5 as graded), subtitles and
+        // their size, and the window size (0 as opened, 1..4 the presets).
+        << "set brightness " << brightness << '\n'
+        << "set subtitles " << subtitles << '\n'
+        << "set subtitle_size " << subtitleSize << '\n'
+        << "set window_size " << windowSize << '\n';
     return out.str();
 }
 
@@ -1084,6 +1094,14 @@ ControlSettings ControlSettings::fromText(std::string_view text) {
                 candidate.windowMode = number;
             } else if (what == "difficulty") {
                 candidate.difficulty = number;
+            } else if (what == "brightness") {
+                candidate.brightness = number;
+            } else if (what == "subtitles") {
+                candidate.subtitles = number;
+            } else if (what == "subtitle_size") {
+                candidate.subtitleSize = number;
+            } else if (what == "window_size") {
+                candidate.windowSize = number;
             }
         }
     }

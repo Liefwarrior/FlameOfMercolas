@@ -535,6 +535,7 @@ constexpr const char* kPostFragmentShader =
     "uniform float saturation;\n"
     "uniform float contrast;\n"
     "uniform vec3 gradeTint;\n"
+    "uniform float gammaInv;\n"
     "out vec4 finalColor;\n"
     "vec3 filmic(vec3 x) {\n"
     "    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n"
@@ -551,7 +552,9 @@ constexpr const char* kPostFragmentShader =
     "    }\n"
     "    vec2 d = fragTexCoord - vec2(0.5);\n"
     "    rgb *= 1.0 - vignette * clamp(4.0 * dot(d, d), 0.0, 1.0);\n"
-    "    finalColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);\n"
+    "    rgb = clamp(rgb, 0.0, 1.0);\n"
+    "    if (gammaInv != 1.0) rgb = pow(rgb, vec3(gammaInv));\n"
+    "    finalColor = vec4(rgb, 1.0);\n"
     "}\n";
 
 /// THE BLOOM'S TWO SMALL PASSES, at quarter resolution: what is over the
@@ -683,6 +686,7 @@ void Backend::Impl::ensureSceneShader() {
         postSaturation = GetShaderLocation(post, "saturation");
         postContrast = GetShaderLocation(post, "contrast");
         postTint = GetShaderLocation(post, "gradeTint");
+        postGamma = GetShaderLocation(post, "gammaInv");
     }
     depth = loadChecked(kDepthVertexShader, kDepthFragmentShader, "shadow");
     // PHASE 15+ (LANE P): the skin shaders, both or neither.

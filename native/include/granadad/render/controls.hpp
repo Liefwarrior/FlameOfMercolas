@@ -687,6 +687,29 @@ inline constexpr std::int32_t kRealTimeDayMinutes = 1440;
 // the whole of it, on disk
 // ---------------------------------------------------------------------------
 
+/// LAYOUT PASS (P15+): the BRIGHTNESS row's steps, and the one it ships on.
+inline constexpr std::int32_t kMaxBrightnessStep = 10;
+inline constexpr std::int32_t kBrightnessAsMade = 5;
+/// The gamma a BRIGHTNESS step stands for: 1 at kBrightnessAsMade, a tenth
+/// lighter or darker a step, 0.5 to 1.5 end to end.
+[[nodiscard]] constexpr float brightnessGamma(std::int32_t step) noexcept {
+    return 1.0F + 0.1F * static_cast<float>(step - kBrightnessAsMade);
+}
+/// The WINDOW SIZE row's choices after "AS OPENED" (index 0).
+struct WindowSizeChoice {
+    std::int32_t width;
+    std::int32_t height;
+    const char* label;
+};
+inline constexpr WindowSizeChoice kWindowSizes[] = {
+    {1280, 720, "1280 X 720"},
+    {1600, 900, "1600 X 900"},
+    {1920, 1080, "1920 X 1080"},
+    {2560, 1440, "2560 X 1440"},
+};
+inline constexpr std::int32_t kWindowSizeCount =
+    static_cast<std::int32_t>(sizeof(kWindowSizes) / sizeof(kWindowSizes[0]));
+
 /// Every binding and every preference, and it survives the process.
 struct ControlSettings {
     /// Two keys per action, because everybody wants arrows AND WASD, or a
@@ -714,6 +737,17 @@ struct ControlSettings {
     /// one set on this machine, -100..+100. A loaded save keeps its own (it
     /// rides the save); this is only the seed. 0 is the game as made.
     std::int32_t difficulty = 0;
+    /// LAYOUT PASS (P15+, the round-4 player). The VIDEO tab's last four,
+    /// per machine like everything here and never read by the sim.
+    /// BRIGHTNESS 0..kMaxBrightnessStep, kBrightnessAsMade the picture as
+    /// graded (brightnessGamma() is the curve). SUBTITLES 1 on, 0 off: the
+    /// street's spoken lines, not the game's own messages. SUBTITLE SIZE 0
+    /// the small register, 1 the large. WINDOW SIZE 0 as the window was
+    /// opened, else one of kWindowSizes (windowed only).
+    std::int32_t brightness = 5;
+    std::int32_t subtitles = 1;
+    std::int32_t subtitleSize = 0;
+    std::int32_t windowSize = 0;
 
     /// The shipped bindings. WASD, Shift, Ctrl, Space, E, Tab, Escape, and the
     /// number row on the quick slots -- which is to say, the layout somebody who

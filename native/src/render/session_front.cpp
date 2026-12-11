@@ -43,6 +43,14 @@ namespace {
     return offAtZero && step == 0 ? std::string("OFF") : std::to_string(step);
 }
 
+/// The WINDOW SIZE row's word: "AS OPENED", or the preset.
+[[nodiscard]] std::string windowSizeWord(std::int32_t index) {
+    if (index <= 0 || index > kWindowSizeCount) {
+        return "AS OPENED";
+    }
+    return kWindowSizes[static_cast<std::size_t>(index - 1)].label;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -65,7 +73,9 @@ constexpr std::array<int, kControlsTabRows> kControlsTab = [] {
     rows[static_cast<std::size_t>(kControlsTabRows - 1)] = Session::kResetKeysRow;
     return rows;
 }();
-constexpr std::array<int, 2> kVideoTab{Session::kWindowRow, 2};
+constexpr std::array<int, 6> kVideoTab{Session::kWindowRow,     Session::kWindowSizeRow,
+                                       Session::kBrightnessRow, 2,
+                                       Session::kSubtitlesRow,  Session::kSubtitleSizeRow};
 constexpr std::array<int, 3> kSoundTab{Session::kVolumeRow, Session::kEffectsRow,
                                        Session::kMusicRow};
 constexpr std::array<int, 2> kGameTab{Session::kDifficultyRow, Session::kDayLengthRow};
@@ -311,6 +321,36 @@ OptionsPageState Session::optionsPageView() const {
                 row.fallback = fresh.windowMode == 1 ? "FULL SCREEN" : "WINDOWED";
                 row.help = "FULL SCREEN TAKES THE DESKTOP AS IT IS -- NO RESOLUTION SWITCH, AND "
                            "ALT-TAB STAYS INSTANT.";
+                break;
+            case kWindowSizeRow:
+                row.label = "WINDOW SIZE";
+                row.value = windowSizeWord(controls_.windowSize);
+                row.fallback = windowSizeWord(fresh.windowSize);
+                row.help = "THE WINDOW'S SIZE WHILE IT IS A WINDOW. FULL SCREEN ALWAYS TAKES THE "
+                           "WHOLE DESKTOP.";
+                break;
+            case kBrightnessRow:
+                row.label = "BRIGHTNESS";
+                row.value = std::to_string(controls_.brightness);
+                row.fallback = std::to_string(fresh.brightness);
+                row.filled = controls_.brightness;
+                row.total = kMaxBrightnessStep;
+                row.help = "LIFT IT TILL THE ALLEYS READ AT NIGHT AND THE SKY STILL LOOKS LIKE "
+                           "NIGHT. FIVE IS THE WARD AS IT WAS LIT.";
+                break;
+            case kSubtitlesRow:
+                row.label = "SUBTITLES";
+                row.value = controls_.subtitles != 0 ? "ON" : "OFF";
+                row.fallback = fresh.subtitles != 0 ? "ON" : "OFF";
+                row.help = "WHAT THE STREET SAYS, WRITTEN UNDER IT. THE GAME'S OWN NEWS STAYS UP "
+                           "EITHER WAY.";
+                break;
+            case kSubtitleSizeRow:
+                row.label = "SUBTITLE SIZE";
+                row.value = controls_.subtitleSize != 0 ? "LARGE" : "SMALL";
+                row.fallback = fresh.subtitleSize != 0 ? "LARGE" : "SMALL";
+                row.help = "LARGE SETS THE STREET'S LINES IN THE HUD'S BIG LETTERS. A LONG ONE "
+                           "BREAKS ONTO A SECOND LINE.";
                 break;
             case kDifficultyRow: {
                 const std::int32_t dial = difficulty();

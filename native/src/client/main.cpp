@@ -6282,6 +6282,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // PHASE 15+ (Lane F): the picture's edge, and the window mode applied.
     bool thumbWasWanted = false;
     int appliedWindowMode = video.fillScreen() ? 1 : 0;
+    int appliedWindowSize = 0;  // LAYOUT PASS (P15+): 0 = as opened
     /// The demo's next frame deadline. See the throttle at the foot of the loop.
     Uint64 demoDeadlineNs = 0;
     // ---- PHASE 15+ (LANE S): --fps-hold -----------------------------------
@@ -7228,6 +7229,18 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 video.setFillScreen(appliedWindowMode == 1);
             }
             // ==== end PHASE 15+ LANE F ====
+            // ==== LAYOUT PASS (P15+): the VIDEO tab's brightness and window
+            // size. Display only; nothing here reaches the sim. ====
+            video.setBrightness(render::brightnessGamma(session.controls().brightness));
+            if (savesAllowed && session.controls().windowSize != appliedWindowSize) {
+                appliedWindowSize = session.controls().windowSize;
+                if (appliedWindowSize > 0 && appliedWindowSize <= render::kWindowSizeCount) {
+                    const render::WindowSizeChoice& size =
+                        render::kWindowSizes[static_cast<std::size_t>(appliedWindowSize - 1)];
+                    video.setWindowSize(size.width, size.height);
+                }
+            }
+            // ==== end LAYOUT PASS ====
         }
 
         // PACED FOR AN EYE, NOT FOR A BENCHMARK. VSync alone is whatever the
