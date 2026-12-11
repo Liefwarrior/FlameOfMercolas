@@ -1424,6 +1424,12 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         // off the wall, not the compass (waitingPose).
         waitingPose(actor, session.tiles(), people.actors(),
                     session.talking() && session.wardTalkingTo() == actor.id, px, py, body.instance.yaw);
+        // P15+ STAGE: the one you're talking to looks at you, square --
+        // not the nearest of the sim's four facings (round 5 talked to
+        // Petra's back). Drawn only; the sim's facing is untouched.
+        if (session.talking() && session.wardTalkingTo() == actor.id) {
+            body.instance.yaw = std::atan2(view.x - px, -(view.y - py));
+        }
         body.instance.position = toScene(px, py, render::bandSurface(actor.band));
         body.instance.scale = actorInstanceScale(actor.type);
         dressBody(body, actor.type, actor.id, people.identity(actor.id).name);
@@ -1629,6 +1635,10 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         body.instance.textureId = 0;
         body.instance.position = toScene(px, py, render::bandSurface(actor.band()));
         body.instance.yaw = yawOf(actor.facing());
+        if (session.talking() && session.wardTalkingTo() < 0 &&
+            session.tavern().talkingTo() == actor.id()) {
+            body.instance.yaw = std::atan2(view.x - px, -(view.y - py));  // P15+ STAGE: square to you
+        }
         body.instance.scale = actorInstanceScale(type);
         dressBody(body, type, actor.id(), actor.name());
         const float surfaceY = render::bandSurface(actor.band());
