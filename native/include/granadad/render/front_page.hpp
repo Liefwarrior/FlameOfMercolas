@@ -19,10 +19,12 @@
 // Pure layout plus one draw call, so the hit test and the frame can't
 // disagree about where a row is.
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
 #include "granadad/render/framebuffer.hpp"
+#include "granadad/render/save_facts.hpp"
 
 namespace granadad::render {
 
@@ -33,6 +35,10 @@ struct FrontPageKey {
 };
 
 struct FrontPageState {
+    /// PHASE 15+ (Lane F): bumped by the session each time the page's words
+    /// change. Non-zero lets the draw keep its layout between frames; 0 (any
+    /// caller that builds a state by hand) lays it out every time.
+    std::uint64_t revision = 0;
     bool open = false;
     /// 0 (closed) .. 1 (open): the bands slide in from their edges and fade.
     float openAmount = 1.0F;
@@ -60,6 +66,19 @@ struct FrontPageState {
     bool showDigits = true;
     /// The key caps along the header band.
     std::vector<FrontPageKey> keys;
+    /// PHASE 15+ (Lane F). A second column per row, right-aligned in the
+    /// row's bar in the quiet ink -- the save browser's real-world stamp.
+    /// Empty (or shorter than `rows`) means none for that row.
+    std::vector<std::string> rowsRight;
+    /// PHASE 15+ (Lane F). A picture at the right end of the header band --
+    /// the save's thumbnail. `pictureBox` without a `picture` draws the frame
+    /// and `pictureNote` in it (a save from before pictures).
+    bool pictureBox = false;
+    const SaveThumb* picture = nullptr;
+    std::string pictureNote;
+    /// PHASE 15+ (Lane F). The title's epigraph, under its second name, in
+    /// the quiet ink; the first line to go when the band is short.
+    std::string epigraph;
 };
 
 /// One row's bar, in frame pixels, at rest (openAmount 1).
@@ -73,7 +92,7 @@ struct FrontPageRowRect {
 
 /// One line of the header band.
 struct FrontPageLine {
-    enum class Kind { Heading, Subheading, Detail, Note, Keys };
+    enum class Kind { Heading, Subheading, Detail, Note, Keys, Epigraph };
     Kind kind = Kind::Detail;
     std::string text;
     int x = 0;
@@ -95,6 +114,13 @@ struct FrontPageLayout {
     /// Where the key caps start when they share the heading's line (the
     /// list pages); -1 when they sit on their own line.
     int keysX = -1;
+    /// PHASE 15+ (Lane F): the picture's box (w 0 when there is none) and
+    /// the integer step it is shrunk by to fit (1 = as stored).
+    int pictureX = 0;
+    int pictureY = 0;
+    int pictureW = 0;
+    int pictureH = 0;
+    int pictureShrink = 1;
 };
 
 [[nodiscard]] FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int height);

@@ -12,6 +12,8 @@
 #include <exception>
 
 #include "granadad/render/epilogue.hpp"
+#include "granadad/render/save_facts.hpp"
+#include "granadad/sim/difficulty.hpp"
 #include "granadad/sim/save_bytes.hpp"
 #include "granadad/sim/savefile.hpp"
 
@@ -97,11 +99,12 @@ void putBoot(std::vector<std::uint8_t>& out, const SavedBoot& boot) {
     return two((second / 3600) % 24) + ":" + two((second / 60) % 60);
 }
 
-/// Title rows, by index. NEW and SETTINGS keep the digits the pause menu's
-/// own SETTINGS row has (3), so BACK out of the settings page lands on it
-/// from either opener with the one returnToPause(3).
-constexpr int kTitleNew = 0;
-constexpr int kTitleContinue = 1;
+/// Title rows, by index. OPTIONS keeps the digit the pause menu's own
+/// OPTIONS row has (3), so BACK out of the options page lands on it from
+/// either opener with the one returnToPause(3). PHASE 15+ (Lane F):
+/// CONTINUE leads -- the row a returning player came for is the first one.
+constexpr int kTitleContinue = 0;
+constexpr int kTitleNew = 1;
 constexpr int kTitleLoad = 2;
 constexpr int kTitleSettings = 3;
 constexpr int kTitleQuit = 4;
@@ -320,6 +323,9 @@ std::vector<std::uint8_t> Session::encodeSaveBytes(std::uint64_t realTimeSeconds
     if (!surfaceStash_.empty()) {
         sections.push_back(section(kSurfaceTag, surfaceStash_));
     }
+    // PHASE 15+ (Lane F): FRNT (who, how long, the dial) and THMB (the
+    // picture) -- optional, unhashed, read by the save browser.
+    encodeFrontSections(sections);
     return sim::encodeSaveFile(header, sections);
 }
 
@@ -573,6 +579,9 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
             return refuse("SAVE IS MALFORMED");
         }
     }
+    // PHASE 15+ (Lane F): the browser's facts and the dial, when the file has
+    // them; a save from before them plays exactly as it always did.
+    (void)out->decodeFrontSections(file);
     out->timeOfDay_ = timeOfDay;
     out->elapsedSeconds_ = elapsed;
     out->stepsThisSecond_ = stepsThisSecond;
@@ -774,6 +783,7 @@ void Session::refreshSaveSlots() {
         return;
     }
     saveSlots_ = listSaveSlots(saveDir_);
+    ++saveSlotsGen_;  // PHASE 15+ (Lane F): the browser's cache key
 }
 
 void Session::openTitle(std::string note) {
@@ -808,6 +818,7 @@ void Session::openSaveList() {
     pauseOpen_ = true;
     pauseMode_ = PauseMode::SaveList;
     slotArmed_ = -1;
+    deleteArmed_ = -1;
     quitArmed_ = false;
     pauseCursor_ = 0;
     syncPanelAnim();
@@ -820,15 +831,10 @@ void Session::openLoadList() {
     pauseMode_ = PauseMode::LoadList;
     slotArmed_ = -1;
     quitArmed_ = false;
-    // On the newest save, the one a player most likely came for.
-    const int newest = newestSaveSlot(saveSlots_);
+    deleteArmed_ = -1;
+    // On the newest save, the one a player most likely came for -- the top
+    // row, now the list is newest first.
     pauseCursor_ = 0;
-    const std::vector<int> slots = slotListSlots();
-    for (std::size_t i = 0; i < slots.size(); ++i) {
-        if (slots[i] == newest) {
-            pauseCursor_ = static_cast<int>(i);
-        }
-    }
     syncPanelAnim();
 }
 
@@ -846,15 +852,18 @@ bool Session::takeNewGameRequest() noexcept {
 
 std::vector<std::string> Session::titleRows() const {
     const std::string sure = "QUIT -- SURE? " + std::string(promptConfirmKey(promptDevice_));
-    return {"NEW GAME", "CONTINUE", "LOAD", "SETTINGS",
+    return {"CONTINUE", "NEW GAME", "LOAD", "OPTIONS",
             quitArmed_ ? sure : std::string("QUIT GRANADAD")};
 }
 
 std::vector<int> Session::slotListSlots() const {
     std::vector<int> out;
     if (pauseMode_ == PauseMode::LoadList) {
-        out.push_back(kAutosaveSlot);
-        out.push_back(kOlderAutosaveSlot);
+        // PHASE 15+ (Lane F): THE LOAD LIST IS THE SAVES ON THE DISK, NEWEST
+        // FIRST -- the two autosaves and the three slots mixed by when they
+        // were written, a damaged one under every good one, and no empty
+        // slot taking a row. Nothing on the disk is the empty state.
+        return slotsNewestFirst(saveSlots_);
     }
     for (int slot = 1; slot <= kManualSaveSlots; ++slot) {
         out.push_back(slot);
@@ -878,13 +887,55 @@ std::vector<std::string> Session::slotListRows() const {
                                                 : " -- LOSE WHAT'S UNSAVED? " + confirm));
             continue;
         }
+        if (slot == deleteArmed_) {
+            // PHASE 15+ (Lane F): the browser's DELETE asks in the row, the
+            // way WRITE OVER IT does, and names the key that answers it.
+            out.push_back(slotName(slot) + " -- DELETE IT FOR GOOD? " +
+                          std::string(promptDeleteKey(promptDevice_)));
+            continue;
+        }
         if (info == nullptr) {
             SaveSlotInfo empty;
             empty.slot = slot;
             out.push_back(slotRowLabel(empty));
+        } else if (info->readable && info->facts.has_value() && !info->facts->name.empty()) {
+            // PHASE 15+ (Lane F): who, what, where. The rank, the time played
+            // and the real-world stamp ride the right-hand column.
+            std::string row = slotName(slot) + "  " + info->facts->name;
+            if (!info->facts->calling.empty()) {
+                row += ", " + info->facts->calling;
+            }
+            if (!info->header.place.empty()) {
+                row += "  " + info->header.place;
+            }
+            out.push_back(row);
         } else {
             out.push_back(slotRowLabel(*info));
         }
+    }
+    return out;
+}
+
+std::vector<std::string> Session::slotListRight() const {
+    // PHASE 15+ (Lane F): the browser's second column, parallel to
+    // slotListRows(): the Legend rank and the time played when the save
+    // knows them, then when it was written, short.
+    std::vector<std::string> out;
+    for (const int slot : slotListSlots()) {
+        const SaveSlotInfo* info = slotInfo(slot);
+        if (info == nullptr || !info->readable || slot == slotArmed_ || slot == deleteArmed_) {
+            out.emplace_back();
+            continue;
+        }
+        std::string right;
+        if (info->facts.has_value()) {
+            if (!info->facts->rank.empty()) {
+                right += info->facts->rank + "  ";
+            }
+            right += playTimeShort(info->facts->playSeconds) + "  ";
+        }
+        right += realDateShort(info->header.realTimeSeconds);
+        out.push_back(std::move(right));
     }
     return out;
 }
@@ -917,7 +968,9 @@ bool Session::slotRowLive(int row) const {
     }
     for (const SaveSlotInfo& info : saveSlots_) {
         if (info.slot == slots[static_cast<std::size_t>(row)]) {
-            return info.readable;
+            // PHASE 15+ (Lane F): a file that won't open still takes the
+            // cursor -- dimmed, ENTER says why, and DELETE clears it off.
+            return info.present;
         }
     }
     return false;
@@ -962,6 +1015,7 @@ void Session::pointSavePageCursor(int row) {
         return;
     }
     slotArmed_ = -1;
+    deleteArmed_ = -1;
     quitArmed_ = false;
     pauseNote_.clear();
     pauseCursor_ = row;
@@ -1003,6 +1057,7 @@ void Session::chooseTitle() {
 }
 
 void Session::chooseSlotRow() {
+    deleteArmed_ = -1;
     const std::vector<int> slots = slotListSlots();
     if (pauseCursor_ < 0 || pauseCursor_ >= static_cast<int>(slots.size())) {
         return;
@@ -1086,8 +1141,9 @@ void Session::backOutOfSavePage() {
         syncPanelAnim();
         return;
     }
-    if (slotArmed_ >= 0) {
+    if (slotArmed_ >= 0 || deleteArmed_ >= 0) {
         slotArmed_ = -1;
+        deleteArmed_ = -1;
         return;
     }
     const bool fromTitle = listOpener_ == PauseMode::Title;
@@ -1125,6 +1181,10 @@ FrontPageState Session::frontPageView() const {
         view.title = true;
         view.heading = "GRANADAD";
         view.subheading = "THE DARKSTREETS";
+        // PHASE 15+ (Lane F): THE EPIGRAPH. The novel's own line on where
+        // the city really lives -- Lord of Trojia L2328, Zradist's first look
+        // at the suburbs this whole game is set in.
+        view.epigraph = "OUTSIDE THE INNER WALLS WAS WHERE THE TRUE CHARACTER OF THE CITY WAS.";
         for (int i = 0; i < static_cast<int>(view.rows.size()); ++i) {
             if (!slotRowLive(i)) {
                 view.dimRows.push_back(i);
@@ -1139,8 +1199,18 @@ FrontPageState Session::frontPageView() const {
                 if (const SaveSlotInfo* info = findSlot(newest); info != nullptr) {
                     // A sentence, not a slot readout: where the game picks up.
                     const std::int32_t second = std::max(info->header.secondOfDay, 0);
-                    std::string line = "CONTINUE -- DAY " + std::to_string(info->header.day) +
-                                       ", " + clockLabel(second);
+                    // PHASE 15+ (Lane F): and who, when the save knows.
+                    std::string line;
+                    if (info->facts.has_value() && !info->facts->name.empty()) {
+                        line = info->facts->name;
+                        if (!info->facts->calling.empty()) {
+                            line += ", " + info->facts->calling;
+                        }
+                        line += " -- DAY ";
+                    } else {
+                        line = "CONTINUE -- DAY ";
+                    }
+                    line += std::to_string(info->header.day) + ", " + clockLabel(second);
                     if (!info->header.place.empty()) {
                         line += ", " + info->header.place;
                     }
@@ -1161,7 +1231,7 @@ FrontPageState Session::frontPageView() const {
                 break;
             }
             case kTitleSettings:
-                view.detail.push_back("KEYS, THE PAD, THE VIEW.");
+                view.detail.push_back("THE KEYS, THE WINDOW, THE SOUND, HOW HARD IT HITS.");
                 break;
             default:
                 view.detail.push_back("BACK TO THE DESKTOP.");
@@ -1273,43 +1343,98 @@ FrontPageState Session::frontPageView() const {
     }
 
     const bool saving = pauseMode_ == PauseMode::SaveList;
+    const std::vector<int> slots = slotListSlots();
     view.heading = saving ? "SAVE" : "LOAD";
-    view.subheading = saving ? "PICK A SLOT" : "PICK A SAVE";
+    // PHASE 15+ (Lane F): THE BROWSER. The subheading counts what's there;
+    // the right-hand column carries the rank, the time played and the stamp;
+    // the header band carries the picture and the rest of the facts.
+    if (saving) {
+        view.subheading = "PICK A SLOT";
+    } else if (slots.empty()) {
+        view.subheading = "NOTHING ON THE DISK";
+    } else {
+        view.subheading = std::to_string(slots.size()) +
+                          (slots.size() == 1 ? " SAVE" : " SAVES") + ", NEWEST FIRST";
+    }
+    view.rowsRight = slotListRight();
     for (int i = 0; i < static_cast<int>(view.rows.size()); ++i) {
-        if (!slotRowLive(i)) {
+        const SaveSlotInfo* rowInfo =
+            i < static_cast<int>(slots.size()) ? findSlot(slots[static_cast<std::size_t>(i)])
+                                               : nullptr;
+        if (!slotRowLive(i) || (!saving && (rowInfo == nullptr || !rowInfo->readable))) {
             view.dimRows.push_back(i);
         }
     }
-    const std::vector<int> slots = slotListSlots();
     const int slot = slots.empty() ? -1 : slots[static_cast<std::size_t>(view.cursor)];
     const SaveSlotInfo* info = findSlot(slot);
-    // The row says which slot and what time of the game; the band says the
-    // rest of it, once: where, and when it was written.
-    if (info == nullptr || !info->present) {
+    if (!saving && slots.empty()) {
+        // THE EMPTY STATE: said plainly, with where saves come from.
+        view.detail.push_back("NOTHING SAVED YET.");
+        view.detail.push_back("A NIGHT IN A BED SAVES, AND SO DOES QUITTING.");
+    } else if (info == nullptr || !info->present) {
+        view.pictureBox = true;
+        view.pictureNote = "EMPTY";
         view.detail.push_back(saving ? "EMPTY -- SAVE HERE." : "EMPTY.");
     } else if (!info->readable) {
+        view.pictureBox = true;
+        view.pictureNote = "WON'T OPEN";
         view.detail.push_back(slotProblemLine(*info) + ".");
-        if (saving) {
-            view.detail.push_back("SAVING HERE WRITES OVER IT.");
-        }
+        view.detail.push_back(saving ? "SAVING HERE WRITES OVER IT."
+                                     : std::string(promptDeleteKey(dev)) + " CLEARS IT OFF THE DISK.");
     } else {
-        // The row says the slot, the game's day and hour and the place; the
-        // band adds the one thing the row can't -- when, in the real world,
-        // it was written, in words that can't pass for a game date.
+        view.pictureBox = true;
+        view.picture = info->thumb.has_value() ? &*info->thumb : nullptr;
+        view.pictureNote = "NO PICTURE";
+        if (info->facts.has_value() && !info->facts->name.empty()) {
+            std::string who = info->facts->name;
+            if (!info->facts->calling.empty()) {
+                who += ", " + info->facts->calling;
+            }
+            view.detail.push_back(who + ".");
+        } else if (!info->facts.has_value()) {
+            // A save from before names: what it does know, and no guessing.
+            view.detail.push_back("SAVED BEFORE THE GAME KEPT NAMES.");
+        }
+        std::string where = gameTimeLabel(info->header.day, info->header.secondOfDay);
+        if (!info->header.place.empty()) {
+            where += ", " + info->header.place;
+        }
+        view.detail.push_back(where + ".");
+        if (info->facts.has_value()) {
+            std::string record;
+            if (!info->facts->rank.empty()) {
+                record = "KNOWN AS " + info->facts->rank + ". ";
+            }
+            record += "PLAYED " + playTimeWords(info->facts->playSeconds) + ".";
+            if (info->facts->difficulty != 0) {
+                record += " " + sim::difficultyLabel(info->facts->difficulty) + ".";
+            }
+            view.detail.push_back(record);
+        }
         view.detail.push_back("SAVED " + realDateWords(info->header.realTimeSeconds) + ".");
         if (saving) {
             view.detail.push_back("SAVING HERE WRITES OVER IT.");
         }
     }
-    if (!saving && listOpener_ == PauseMode::Menu && unsavedPlay()) {
+    if (!saving && listOpener_ == PauseMode::Menu && unsavedPlay() && info != nullptr &&
+        info->readable) {
         view.detail.push_back("WHAT YOU'VE DONE SINCE YOUR LAST SAVE GOES.");
     }
     view.note = said;
     if (view.note.empty() && !saveEnabled()) {
         view.note = "SAVING IS OFF THIS RUN.";
     }
-    view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, saving ? "SAVE" : "LOAD"},
-                 FrontPageKey{back, "BACK"}};
+    view.keys.clear();
+    if (saving || !slots.empty()) {
+        view.keys.push_back(FrontPageKey{move, "MOVE"});
+    }
+    if (saving || (info != nullptr && info->readable)) {
+        view.keys.push_back(FrontPageKey{confirm, saving ? "SAVE" : "LOAD"});
+    }
+    if (info != nullptr && info->present) {
+        view.keys.push_back(FrontPageKey{std::string(promptDeleteKey(dev)), "DELETE"});
+    }
+    view.keys.push_back(FrontPageKey{back, "BACK"});
     return view;
 }
 

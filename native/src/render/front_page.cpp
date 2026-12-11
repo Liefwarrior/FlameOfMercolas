@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "granadad/render/hud.hpp"
@@ -110,6 +112,76 @@ constexpr Rgb kAlertInk{0.90F, 0.62F, 0.30F};
     return out;
 }
 
+/// PHASE 15+ (Lane F). THE SAVE'S PICTURE, in its frame. Written straight
+/// into the overlay's pixels (no texture, nothing allocated): as stored at
+/// shrink 1, a box average of each `shrink` square below it. A save from
+/// before pictures gets the frame, a dark card and the note in it.
+void drawFrontPicture(Framebuffer& target, const FrontPageLayout& layout,
+                      const FrontPageState& state, int topOffset, float fade,
+                      const PanelMetric& metric) {
+    const int m = metric.scale;
+    const int x0 = layout.pictureX;
+    const int y0 = layout.pictureY + topOffset;
+    const int w = layout.pictureW;
+    const int h = layout.pictureH;
+    // The frame: the band's own edge ink, a unit proud of the picture.
+    target.fillRect(x0 - m, y0 - m, w + 2 * m, m, kEdge, 0.9F * fade);
+    target.fillRect(x0 - m, y0 + h, w + 2 * m, m, kEdge, 0.9F * fade);
+    target.fillRect(x0 - m, y0, m, h, kEdge, 0.9F * fade);
+    target.fillRect(x0 + w, y0, m, h, kEdge, 0.9F * fade);
+    const SaveThumb* pic = state.picture;
+    const bool usable = pic != nullptr && pic->width == kThumbWidth &&
+                        pic->height == kThumbHeight &&
+                        pic->rgb.size() == static_cast<std::size_t>(kThumbWidth) * kThumbHeight * 3U;
+    if (!usable) {
+        target.fillRect(x0, y0, w, h, kGround, 0.92F * fade);
+        // A hatch, so the empty card reads as a card and not a hole.
+        for (int y = y0 + 2 * m; y < y0 + h; y += 4 * m) {
+            target.fillRect(x0, y, w, std::max(1, m / 2), kEdge, 0.18F * fade);
+        }
+        if (!state.pictureNote.empty()) {
+            const std::string note = clipToWidth(state.pictureNote, w - 2 * metric.cellW(), m);
+            const int tw = textWidth(note, m);
+            drawText(target, x0 + (w - tw) / 2, y0 + (h - 7 * m) / 2, note, kSubInk, 0.9F * fade,
+                     m);
+        }
+        return;
+    }
+    const int shrink = std::max(1, layout.pictureShrink);
+    const int area = shrink * shrink;
+    std::vector<std::uint32_t>& pixels = target.pixels();
+    const int tw = target.width();
+    const int th = target.height();
+    for (int y = 0; y < h; ++y) {
+        const int py = y0 + y;
+        if (py < 0 || py >= th) {
+            continue;
+        }
+        for (int x = 0; x < w; ++x) {
+            const int px = x0 + x;
+            if (px < 0 || px >= tw) {
+                continue;
+            }
+            int r = 0;
+            int g = 0;
+            int b = 0;
+            for (int sy = 0; sy < shrink; ++sy) {
+                const std::size_t row = static_cast<std::size_t>(y * shrink + sy) * kThumbWidth;
+                for (int sx = 0; sx < shrink; ++sx) {
+                    const std::size_t at = (row + static_cast<std::size_t>(x * shrink + sx)) * 3U;
+                    r += pic->rgb[at];
+                    g += pic->rgb[at + 1U];
+                    b += pic->rgb[at + 2U];
+                }
+            }
+            const Rgb colour{static_cast<float>(r / area) / 255.0F,
+                             static_cast<float>(g / area) / 255.0F,
+                             static_cast<float>(b / area) / 255.0F};
+            pixels[target.index(px, py)] = packRgba(colour, fade);
+        }
+    }
+}
+
 }  // namespace
 
 std::string frontPageKeysText(const std::vector<FrontPageKey>& keys) {
@@ -142,7 +214,24 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
     // A full row of air under the top edge when the band has it, stepped
     // down (never under two units) only when the lines need the room.
     int topPad = metric.cellH();
-    const int textRoom = std::max(cellW, width - 2 * cellW);
+    // PHASE 15+ (Lane F): THE PICTURE, at the band's right end, as stored
+    // when the band has the height and halved (then thirded...) when it
+    // doesn't -- whole steps only, so the pixels stay square. The words get
+    // what's left of the line.
+    int pictureRoom = 0;
+    if (state.pictureBox) {
+        const int maxH = std::max(1, topLimit - 2 * minimumPad(metric));
+        int shrink = 1;
+        while (shrink < 8 && kThumbHeight / shrink > maxH) {
+            ++shrink;
+        }
+        out.pictureShrink = shrink;
+        out.pictureW = kThumbWidth / shrink;
+        out.pictureH = kThumbHeight / shrink;
+        out.pictureX = width - 2 * cellW - out.pictureW;
+        pictureRoom = out.pictureW + 3 * cellW;
+    }
+    const int textRoom = std::max(cellW, width - 2 * cellW - pictureRoom);
     const std::string keysText = frontPageKeysText(state.keys);
 
     // Built in display order, then thinned in priority order: the detail goes
@@ -163,7 +252,14 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
             sub.scale = m;
             lines.push_back(sub);
         }
-    } else if (!keysText.empty()) {
+        if (!state.epigraph.empty()) {
+            FrontPageLine epigraph;
+            epigraph.kind = FrontPageLine::Kind::Epigraph;
+            epigraph.text = state.epigraph;
+            epigraph.scale = m;
+            lines.push_back(epigraph);
+        }
+    } else if (!keysText.empty() && !state.pictureBox) {
         // The list pages carry their keys on the heading's own line, right-
         // aligned, when the line has room for both with two cells between.
         const int left = textWidth(state.heading, m) + 2 * cellW + textWidth(state.subheading, m);
@@ -225,7 +321,10 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
         }
     }
     while (total() + 2 * topPad > topLimit) {
-        if (dropLast(FrontPageLine::Kind::Detail) || dropLast(FrontPageLine::Kind::Keys) ||
+        // PHASE 15+ (Lane F): the epigraph is the title's mood, the detail
+        // is what the cursor will do -- the mood gives way first.
+        if (dropLast(FrontPageLine::Kind::Epigraph) || dropLast(FrontPageLine::Kind::Detail) ||
+            dropLast(FrontPageLine::Kind::Keys) ||
             dropLast(FrontPageLine::Kind::Subheading)) {
             continue;
         }
@@ -253,6 +352,13 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
         y += lineHeight(line, metric);
     }
     out.topHeight = std::min(topLimit, y + topPad);
+    if (state.pictureBox) {
+        // The band grows to hold the picture with the same air either side
+        // of it the words have, never past its limit.
+        const int pad = std::max(minimumPad(metric), std::min(topPad, (topLimit - out.pictureH) / 2));
+        out.topHeight = std::min(topLimit, std::max(out.topHeight, out.pictureH + 2 * pad));
+        out.pictureY = std::max(0, (out.topHeight - out.pictureH) / 2);
+    }
     if (keysOnHeading) {
         out.keysX = width - cellW - textWidth(keysText, m);
     }
@@ -281,9 +387,19 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
     out.bottomY = height - out.bottomHeight;
 
     int widest = 0;
+    int widestRight = 0;
     for (int i = 0; i < n; ++i) {
         widest = std::max(widest, textWidth(digitPrefix(state, i) + state.rows[
                                                 static_cast<std::size_t>(i)], m));
+        if (static_cast<std::size_t>(i) < state.rowsRight.size()) {
+            widestRight = std::max(
+                widestRight, textWidth(state.rowsRight[static_cast<std::size_t>(i)], m));
+        }
+    }
+    if (widestRight > 0) {
+        // PHASE 15+ (Lane F): the second column, three cells clear of the
+        // widest first one.
+        widest += 3 * cellW + widestRight;
     }
     const int gap = 2 * cellW;
     int columnW = widest + 2 * cellW;
@@ -305,6 +421,20 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
     return out;
 }
 
+namespace {
+
+/// THE 60 FPS RULE: the last layout drawn, and each row's label cut to its
+/// width, kept while the page's revision and the frame's size hold.
+struct KeptFrontLayout {
+    std::uint64_t revision = 0;
+    int width = 0;
+    int height = 0;
+    FrontPageLayout layout;
+    std::vector<std::string> labels;
+};
+
+}  // namespace
+
 void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
     if (!state.open) {
         return;
@@ -315,13 +445,33 @@ void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
     }
     const int width = target.width();
     const int height = target.height();
-    const FrontPageLayout layout = frontPageLayout(state, width, height);
-    if (!layout.usable) {
-        return;
-    }
+    static KeptFrontLayout kept;
     const PanelMetric metric = panelMetric(width, height);
     const int m = metric.scale;
     const int cellW = metric.cellW();
+    if (state.revision == 0 || kept.revision != state.revision || kept.width != width ||
+        kept.height != height) {
+        kept.layout = frontPageLayout(state, width, height);
+        kept.revision = state.revision;
+        kept.width = width;
+        kept.height = height;
+        kept.labels.clear();
+        for (const FrontPageRowRect& rect : kept.layout.rows) {
+            const std::string prefix = digitPrefix(state, rect.index);
+            const std::string_view right =
+                static_cast<std::size_t>(rect.index) < state.rowsRight.size()
+                    ? std::string_view(state.rowsRight[static_cast<std::size_t>(rect.index)])
+                    : std::string_view();
+            const int rightW = right.empty() ? 0 : textWidth(right, m) + 3 * cellW;
+            kept.labels.push_back(clipToWidth(
+                state.rows[static_cast<std::size_t>(rect.index)],
+                std::max(cellW, rect.w - 2 * cellW - textWidth(prefix, m) - rightW), m));
+        }
+    }
+    const FrontPageLayout& layout = kept.layout;
+    if (!layout.usable) {
+        return;
+    }
     const PanelInk& ink = panelInk();
 
     // ---- the header band, sliding down off the top edge -----------------
@@ -369,6 +519,10 @@ void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
                 drawText(target, line.x, y + glyphInset(metric), line.text, kProseInk,
                          0.96F * fade, line.scale);
                 break;
+            case FrontPageLine::Kind::Epigraph:
+                drawText(target, line.x, y + glyphInset(metric), line.text, kSubInk,
+                         0.85F * fade, line.scale);
+                break;
             case FrontPageLine::Kind::Note:
                 drawText(target, line.x, y + glyphInset(metric), line.text, kAlertInk,
                          0.96F * fade, line.scale);
@@ -390,6 +544,10 @@ void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
         }
     }
 
+    if (state.pictureBox && layout.pictureW > 0) {
+        drawFrontPicture(target, layout, state, topOffset, fade, metric);
+    }
+
     // ---- the list band, rising off the bottom edge -----------------------
     if (layout.rows.empty()) {
         return;
@@ -400,28 +558,42 @@ void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
     target.fillRect(0, bandY, width, layout.bottomHeight, kGround, kBandGroundAlpha * fade);
     target.fillRect(0, bandY, width, m, kEdge, 0.9F * fade);
     const int cursor = std::clamp(state.cursor, 0, static_cast<int>(state.rows.size()) - 1);
-    for (const FrontPageRowRect& rect : layout.rows) {
+    for (std::size_t r = 0; r < layout.rows.size(); ++r) {
+        const FrontPageRowRect& rect = layout.rows[r];
         const bool picked = rect.index == cursor;
         const bool dim = isDim(state, rect.index);
         const int y = rect.y + bottomOffset;
         const std::string prefix = digitPrefix(state, rect.index);
-        const std::string label = clipToWidth(
-            state.rows[static_cast<std::size_t>(rect.index)],
-            std::max(cellW, rect.w - 2 * cellW - textWidth(prefix, m)), m);
+        // PHASE 15+ (Lane F): the second column takes its own width off the
+        // right end first; the label is cut to what's left.
+        const std::string_view right =
+            static_cast<std::size_t>(rect.index) < state.rowsRight.size()
+                ? std::string_view(state.rowsRight[static_cast<std::size_t>(rect.index)])
+                : std::string_view();
+        const int rightW = right.empty() ? 0 : textWidth(right, m) + 3 * cellW;
+        const std::string& label = kept.labels[r];
         const int textX = rect.x + cellW;
         const int textY = y + glyphInset(metric);
+        const int rightX = rect.x + rect.w - cellW - (rightW > 0 ? rightW - 3 * cellW : 0);
         if (picked) {
             target.fillRect(rect.x, y, rect.w, rect.h, dim ? ink.dim : kPicked,
                             (dim ? 0.55F : 0.95F) * fade);
             const int x = textX + drawText(target, textX, textY, prefix, ink.knockout, fade, m,
                                            0.0F);
             drawText(target, x, textY, label, ink.knockout, fade, m, 0.0F);
+            if (!right.empty()) {
+                drawText(target, rightX, textY, right, ink.knockout, 0.8F * fade, m, 0.0F);
+            }
             continue;
         }
         const int x = textX + drawText(target, textX, textY, prefix, dim ? ink.dim : ink.key,
                                        (dim ? 0.7F : 1.0F) * fade, m);
         drawText(target, x, textY, label, dim ? ink.dim : kProseInk, (dim ? 0.7F : 0.96F) * fade,
                  m);
+        if (!right.empty()) {
+            drawText(target, rightX, textY, right, dim ? ink.dim : kSubInk,
+                     (dim ? 0.7F : 0.9F) * fade, m);
+        }
     }
 }
 

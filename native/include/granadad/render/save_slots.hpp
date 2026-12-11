@@ -36,10 +36,12 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "granadad/render/save_facts.hpp"
 #include "granadad/sim/savefile.hpp"
 
 namespace granadad::render {
@@ -69,7 +71,19 @@ struct SaveSlotInfo {
     std::string problem;
     sim::SaveHeader header;
     std::filesystem::path file;
+    /// PHASE 15+ (Lane F): the browser's facts and picture (save_facts.hpp),
+    /// absent on a save from before them -- listed with a placeholder.
+    std::optional<SaveFacts> facts;
+    std::optional<SaveThumb> thumb;
 };
+
+/// PHASE 15+ (Lane F). The slots holding a file, newest first (a damaged one,
+/// with no stamp to trust, sinks below every readable one, in slot order);
+/// empty slots are left out. Slot numbers only -- an info carries its picture,
+/// and the list is asked for every frame.
+[[nodiscard]] std::vector<int> slotsNewestFirst(const std::vector<SaveSlotInfo>& slots);
+/// Moves a save off the disk (the file is removed: the browser asks first).
+bool deleteSaveSlot(const std::filesystem::path& dir, int slot, std::string* error);
 
 [[nodiscard]] SaveSlotInfo readSaveSlot(const std::filesystem::path& dir, int slot);
 /// The autosave first, then 1..3.
