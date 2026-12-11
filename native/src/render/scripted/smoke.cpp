@@ -460,6 +460,88 @@ void applyCaptureStaging(SmokeRunConfig& config, bool sheetGear, bool headless) 
     }
 }
 
+// ---- PHASE 15+ (LANE J): `--refocus=notes:TAB[:FILTER[:ROW[:SORT[:log]]]]`
+// opens THE NOTES the way Tab does and walks them with the same public calls
+// the keys make: TAB is sheet|pack|grimoire|map|casebook, FILTER the sub-tab
+// index, ROW the cursor, SORT how many presses of the sort key, and `log`
+// steps into the picked case's log. The world stands still under the notes
+// in the window, so the eases run through stepNotesPaused, never step().
+// A trailing `stock` part is staging for the long-list frame: one of every
+// thing the registry knows goes into the pack first, lightest first, until
+// the load refuses -- the same giveItem a purchase or a scripted grant uses --
+// on a character at the ceiling of MIGHT (a strong back carries more).
+namespace {
+[[nodiscard]] bool openNotesForCapture(Session& session, std::string_view spec) {
+    std::vector<std::string> part;
+    std::string cell;
+    for (const char c : spec) {
+        if (c == ':') {
+            part.push_back(cell);
+            cell.clear();
+        } else {
+            cell.push_back(c);
+        }
+    }
+    part.push_back(cell);
+    if (part.size() < 2 || part[0] != "notes") {
+        return false;
+    }
+    int tab = -1;
+    for (int t = 0; t < kNotesTabCount; ++t) {
+        std::string name(notesTabName(static_cast<NotesTab>(t)));
+        for (char& c : name) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        if (name == part[1] || (t == static_cast<int>(NotesTab::Sheet) && part[1] == "stats") ||
+            (t == static_cast<int>(NotesTab::Pack) && part[1] == "inventory") ||
+            (t == static_cast<int>(NotesTab::Grimoire) && part[1] == "magic") ||
+            (t == static_cast<int>(NotesTab::Casebook) && part[1] == "quests")) {
+            tab = t;
+        }
+    }
+    if (tab < 0) {
+        return false;
+    }
+    if (std::find(part.begin(), part.end(), "stock") != part.end()) {
+        sim::Tavern& tavern = session.tavern();
+        sim::AttributeBlock strong = tavern.playerAttributes();
+        strong.setValue(sim::AttributeId::Might, sim::kAttributeCeiling);
+        tavern.setPlayerAttributes(strong);
+        std::vector<const sim::ItemDef*> things;
+        for (std::size_t i = 0; i < tavern.items().size(); ++i) {
+            if (const sim::ItemDef* thing = tavern.items().at(static_cast<std::int32_t>(i));
+                thing != nullptr) {
+                things.push_back(thing);
+            }
+        }
+        std::stable_sort(things.begin(), things.end(),
+                         [](const sim::ItemDef* a, const sim::ItemDef* b) {
+                             return a->drams < b->drams;
+                         });
+        for (const sim::ItemDef* thing : things) {
+            (void)tavern.giveItem(thing->id);
+        }
+    }
+    session.openNotes(static_cast<NotesTab>(tab));
+    const auto number = [&part](std::size_t i) {
+        return i < part.size() && !part[i].empty() ? std::atoi(part[i].c_str()) : 0;
+    };
+    session.setNotesFilter(number(2));
+    for (int i = 0; i < number(4); ++i) {
+        session.cycleNotesSort();
+    }
+    session.setNotesCursor(number(3));
+    if (std::find(part.begin(), part.end(), "log") != part.end()) {
+        session.notesConfirm();
+    }
+    for (int i = 0; i < 40; ++i) {
+        session.stepNotesPaused();
+    }
+    return session.notesUp() && session.notesTab() == static_cast<NotesTab>(tab);
+}
+}  // namespace
+// ---- end PHASE 15+ (LANE J) -------------------------------------------------
+
 SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     SmokeRunResult result;
     SessionConfig started = config.session;
@@ -1603,6 +1685,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         } else if (config.refocus == "journal") {
             session.toggleCasebook();
             refocused = true;
+        } else if (config.refocus.rfind("notes:", 0) == 0) {  // PHASE 15+ (LANE J)
+            refocused = openNotesForCapture(session, config.refocus);
         }
         result.scriptedWanted += 1;
         result.scriptedLanded += refocused ? 1 : 0;
