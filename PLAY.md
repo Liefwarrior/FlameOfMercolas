@@ -521,6 +521,59 @@ Reproduce any of it:
 
 ---
 
+## 7b. Is it 60? The perf check
+
+60 fps is the floor, not the goal. One command says whether you're on it:
+
+```
+pwsh -NoProfile -File .\scripts\perf-check.ps1
+pwsh -NoProfile -File .\scripts\perf-check.ps1 -Scene street-19,fight -Seconds 20 -Shots
+```
+
+It runs the expensive scenes at 1920x1080 on a hidden desktop (nothing pops
+up on your screen) -- the street at 08, 16, 19 and 22 with the crowd out, the
+Gull's taproom at 20, the piers at 9, the outfall dungeon, and a fight under
+the ward -- holds each one live for 15 s, and fails if the worst frame or the
+1% low (the slowest hundredth of frames, averaged) drops under 60. Each scene
+leaves `dist\perf\<scene>.log`: the summary up top, ms per system (sim, hud,
+rig, uploads, shadows, world, pieces, people, late, hands, overlay, present),
+then one CSV row per frame. When something's slow, that's where you look.
+
+The same log on any run you like: `--perf-log=<file>` (and `--perf-seconds=N`)
+on top of any scripted line. Off by default, costs nothing when off.
+
+Two things worth knowing:
+
+- **Laptops with two GPUs**: the game now asks for the fast one (the
+  NVIDIA/AMD export flags). Before that, a 5090 laptop ran it on the Intel
+  chip at 5-10 fps. The log's second line names the renderer -- if it says
+  `Intel`, that's your problem.
+- **Measure on a quiet machine.** Another build, a gate, or another copy of
+  the game on the same GPU shows up as `present` spikes of 100 ms+ and
+  wrecks the min. Rerun before you believe a bad number.
+
+Where it stands (RTX 5090 laptop, Core Ultra 9 275HX, 15 s holds), fps as
+min / 1% low / average:
+
+| scene | before (Intel iGPU) | now (RTX 5090) | |
+|---|---|---|---|
+| street-08 | 6.9 / 7.0 / 8.1 | 28.9 / 29.4 / 57.9 | under |
+| street-16 | 5.3 / 5.3 / 6.3 | 21.7 / 23.3 / 45.4 | under |
+| street-19 | 8.7 / 8.7 / 11.2 | 27.5 / 29.7 / 54.1 | under |
+| street-22 | 6.7 / 7.4 / 11.1 | 21.4 / 23.5 / 47.8 | under |
+| taproom | 4.7 / 4.7 / 6.4 | 19.3 / 19.5 / 34.9 | under |
+| piers | 9.2 / 9.4 / 11.5 | 51.7 / 58.4 / 97.6 | nearly |
+| dungeon | 30.5 / 37.0 / 48.8 | 88.3 / 99.1 / 182 | ok |
+| fight | 3.4 / 10.5 / 38.6 | 74.9 / 81.4 / 177.8 | ok |
+
+The street and the Gull still miss. A quiet street frame is ~18.5 ms (54
+fps); the 1% low is lower because the machine had other builds on it. What's
+left is CPU, not the card: one draw call per placed piece (~4,000 round the
+eye, each with its own paint and lamps) and the near crowd skinned on the
+CPU. The fix for those is instancing and GPU skinning -- see LANE-NOTES.md.
+
+---
+
 ## 8. An honest assessment: what is fun, what is not yet, what to try first
 
 ### Try first
