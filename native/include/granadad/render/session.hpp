@@ -5967,6 +5967,13 @@ struct SmokeRunResult {
     int textDropped = 0;
     int textOffFrame = 0;
     int textOverlaps = 0;
+    /// Runs whose ink or shadow touches their own plate's rail
+    /// (TextProbe::borderHits), and the first of them.
+    int textBorderHits = 0;
+    std::string textFirstBorderHit;
+    /// The ink height most of the frame's runs share (the page's body
+    /// type), so a test can see whether TEXT SIZE moved it at all.
+    int textCommonHeight = 0;
     std::string textFirstCut;
     std::string textFirstOverlap;
     std::string textFirstOffFrame;

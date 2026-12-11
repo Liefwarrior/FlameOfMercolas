@@ -785,6 +785,21 @@ bool LearnedTopics::decode(const std::uint8_t* data, std::size_t size, LearnedTo
 // Content linter
 // ---------------------------------------------------------------------------
 
+std::string_view forbiddenCanonTerm(std::string_view text, bool dialogue) {
+    // asmodeus: the hidden eighth (Eli, 2026-12-11, docs/lore/MAGIC-CANON.md §5.0). Nobody in
+    // the ward knows the name, so no in-world line may say it.
+    // "seventh" first and dialogue-only: see the header.
+    constexpr std::array<std::string_view, 7> kForbiddenTerms = {
+        "seventh", "seven powers", "seven systems", "y'marr", "zradist", "bledhreft", "asmodeus"};
+    const std::string low = toLowerAscii(text);
+    for (std::size_t i = dialogue ? 0 : 1; i < kForbiddenTerms.size(); ++i) {
+        if (low.find(kForbiddenTerms[i]) != std::string::npos) {
+            return kForbiddenTerms[i];
+        }
+    }
+    return {};
+}
+
 std::vector<DialogueLintIssue> lintDialogueCatalog(const TopicCatalog& catalog,
                                                    const NotableRegistry& notables,
                                                    const FactionRegistry& factions,
@@ -823,11 +838,6 @@ std::vector<DialogueLintIssue> lintDialogueCatalog(const TopicCatalog& catalog,
         return false;
     };
 
-    // asmodeus: the hidden eighth (Eli, 2026-12-11, docs/lore/MAGIC-CANON.md §5.0). Nobody in
-    // the ward knows the name, so no in-world line may say it.
-    constexpr std::array<std::string_view, 7> kForbiddenTerms = {
-        "seventh", "seven powers", "seven systems", "y'marr", "zradist", "bledhreft", "asmodeus"};
-
     auto checkProse = [&](std::string_view file, std::string_view subject,
                           std::string_view rawText, bool allowMarkers,
                           std::string_view ownTopicId = {}) {
@@ -859,12 +869,9 @@ std::vector<DialogueLintIssue> lintDialogueCatalog(const TopicCatalog& catalog,
                 break;
             }
         }
-        const std::string low = toLowerAscii(plain);
-        for (const std::string_view fb : kForbiddenTerms) {
-            if (low.find(fb) != std::string::npos) {
-                push(std::string(file), std::string(subject),
-                     "forbidden canon term '" + std::string(fb) + "' in text");
-            }
+        if (const std::string_view fb = forbiddenCanonTerm(plain, true); !fb.empty()) {
+            push(std::string(file), std::string(subject),
+                 "forbidden canon term '" + std::string(fb) + "' in text");
         }
     };
 

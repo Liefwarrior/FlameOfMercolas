@@ -119,12 +119,14 @@ inline constexpr std::int32_t kFoeWindUpSteps = 36;
 /// the guard up in time. Half a second. It sits under kFoeWindUpSteps, so a
 /// foe still closing on you never shows it.
 ///
-/// PHASE 15+ (A4): BOTH ARE ON THE DIFFICULTY DIAL, through the same
-/// scaleTellSteps the Gull's wind-ups go through: a harder dial is a shorter
-/// read and a quicker first swing, a gentler one longer. At 0 they're these
-/// numbers exactly (scaleTellSteps is the identity there), and the scaled
-/// tell stays under the scaled wind-up at every stop (difficulty.hpp's two
-/// ends: 45 < 54 gentle, 23 < 27 brutal). See foeTellSteps / foeWindUpSteps.
+/// PHASE 15+ (A4): BOTH ARE ON THE DIFFICULTY DIAL. The wind-up and the
+/// gentle side of the tell go through the same scaleTellSteps the Gull's
+/// wind-ups use; the HARD side of the tell doesn't any more -- feel r2 gave
+/// it its own steeper curve (19 steps at +50, 15 at +100; foeTellSteps in
+/// dungeon.cpp), so the dial runs two hard curves, the Gull's and this one.
+/// A harder dial is a shorter read and a quicker first swing, a gentler one
+/// longer. At 0 they're these numbers exactly, and the tell stays under the
+/// wind-up at every stop. See foeTellSteps / foeWindUpSteps.
 inline constexpr std::int32_t kFoeTellSteps = 30;
 /// A HARD blow that lands staggers a foe this long: no swing, no step.
 inline constexpr std::int32_t kStaggerSteps = 36;

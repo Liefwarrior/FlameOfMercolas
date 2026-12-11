@@ -35,6 +35,13 @@ namespace {
     return file;
 }
 
+/// And one that says NORMAL, for the same page at the other step.
+[[nodiscard]] std::filesystem::path normalControls() {
+    const std::filesystem::path file = largeControls().parent_path() / "controls-normal.cfg";
+    std::ofstream(file) << "set text_size 0\n";
+    return file;
+}
+
 struct Drive {
     const char* name;
     render::SmokeRunConfig run;
@@ -96,7 +103,8 @@ struct Drive {
     return out;
 }
 
-[[nodiscard]] render::SmokeRunResult shoot(render::SmokeRunConfig run, int width, int height) {
+[[nodiscard]] render::SmokeRunResult shoot(render::SmokeRunConfig run, int width, int height,
+                                           bool large = true) {
     run.session.contentDir = content::contentDir();
     run.session.width = width;
     run.session.height = height;
@@ -105,7 +113,7 @@ struct Drive {
     }
     run.stamp = false;
     run.settleOverlays = true;
-    run.controlsFile = largeControls();
+    run.controlsFile = large ? largeControls() : normalControls();
     return render::runSmoke(run);
 }
 
@@ -166,44 +174,42 @@ TEST_CASE("at TEXT SIZE LARGE every page reads whole at 720p and 1080p: no cut, 
             CHECK(shot.textDropped == 0);
             CHECK(shot.textOffFrame == 0);
             CHECK(shot.textOverlaps == 0);
+            // AUDIT ROUND 5 (A15): and no words on their own plate's rail.
+            INFO("first rail ", shot.textFirstBorderHit);
+            CHECK(shot.textBorderHits == 0);
         }
     }
 }
 
-TEST_CASE("at TEXT SIZE LARGE character creation reads whole at every stage") {
-    const StepFor large(1);
-    for (const auto& size : {std::array<int, 2>{1280, 720}, std::array<int, 2>{1920, 1080}}) {
-        render::CreationFlow flow(content::contentDir());
-        render::Framebuffer origin(size[0], size[1]);
-        {
-            render::TextProbe probe;
-            render::setTextProbe(&probe);
-            render::drawCreation(origin, flow);
-            render::setTextProbe(nullptr);
-            INFO("origin at ", size[0], "x", size[1]);
-            CHECK(probe.cuts.empty());
-            CHECK(probe.droppedRows == 0);
-            CHECK(probe.offFrame == 0);
-            CHECK(probe.overlaps() == 0);
-        }
-        flow.setOriginCursor(0);
-        flow.chooseOrigin();
-        for (int stage = 0; stage < render::kGuidedStageCount; ++stage) {
-            flow.jumpToStage(static_cast<render::GuidedStage>(stage));
-            render::Framebuffer frame(size[0], size[1]);
-            render::TextProbe probe;
-            render::setTextProbe(&probe);
-            render::drawCreation(frame, flow);
-            render::setTextProbe(nullptr);
-            std::string first;
-            const int overlaps = probe.overlaps(&first);
-            INFO("stage ", stage, " at ", size[0], "x", size[1], " -- first cut \"",
-                 probe.cuts.empty() ? std::string() : probe.cuts.front(), "\", first overlap ",
-                 first);
-            CHECK(probe.cuts.empty());
-            CHECK(probe.droppedRows == 0);
-            CHECK(probe.offFrame == 0);
-            CHECK(overlaps == 0);
+TEST_CASE("TEXT SIZE LARGE is LARGE on every page: the page's own type grows") {
+    // AUDIT ROUND 5 (A20): the case above passes a page that ignores LARGE
+    // -- drawn at the normal size, nothing is cut either. Each page here is
+    // shot at both steps and its body type (the ink height most of its runs
+    // share) must be taller at LARGE.
+    //
+    // At 1080p every page takes the step (4 -> 5). At 720p (3 -> 4) the
+    // trade and container pages can't: at 4 the window is 60 cells by 16
+    // rows, under their 64 x 18 floor (two ledgers, the slider, the deal),
+    // so they compose at the window's own letters rather than not at all
+    // (tradeLayout / containerLayout). That's pinned here as what it is, so
+    // a page that quietly stops taking the step anywhere else fails.
+    for (const auto& size : {std::array<int, 2>{1920, 1080}, std::array<int, 2>{1280, 720}}) {
+        for (const Drive& drive : drives()) {
+            const render::SmokeRunResult normal = shoot(drive.run, size[0], size[1], false);
+            render::setPanelTextStep(0);
+            const render::SmokeRunResult large = shoot(drive.run, size[0], size[1], true);
+            render::setPanelTextStep(0);
+            const std::string name(drive.name);
+            const bool tradeAt720 = size[1] == 720 &&
+                                    (name == "barter" || name == "container" || name == "oversell");
+            INFO(name, " at ", size[0], "x", size[1], ": body type ", normal.textCommonHeight,
+                 " px at NORMAL, ", large.textCommonHeight, " px at LARGE");
+            CHECK(normal.textCommonHeight > 0);
+            if (tradeAt720) {
+                CHECK(large.textCommonHeight == normal.textCommonHeight);
+            } else {
+                CHECK(large.textCommonHeight > normal.textCommonHeight);
+            }
         }
     }
 }

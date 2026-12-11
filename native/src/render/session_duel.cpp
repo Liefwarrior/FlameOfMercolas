@@ -1,7 +1,12 @@
 // PHASE 15+ FEEL. THE DUEL FOR A HUMAN, AND THE FIRST RATS -- the Session's
-// half of render/duel_feel.hpp. Everything here is presentation and pacing:
-// never hashed, and nothing in the twins reaches it (the dungeon only steps
-// under the ward).
+// half of render/duel_feel.hpp. Mostly presentation and pacing (the ring, the
+// lesson plate, the rat's edge), but not all of it stays out of the sim:
+//   - a caught blow calls OutfallDungeon::openFoe, which writes the foe's
+//     openIn -- dungeon state that's hashed and saved (OD v5)
+//   - the aim assist and the start-of-fight centring set the body's yaw
+//     (only with SessionConfig::duelFeel on, which the twins never set)
+// Nothing in the twins reaches any of it: the dungeon only steps under the
+// ward, and the tavern and population baselines never enter the Outfall.
 
 #include "session_internal.hpp"
 
