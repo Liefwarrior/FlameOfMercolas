@@ -655,6 +655,9 @@ struct Backend::Impl {
     void drawViewmodel(const ViewmodelInstance& hands, SceneStats& stats);
     /// PHASE 15 G1: Gabri's lantern on the licensed arms' left hand.
     void drawLanternFromHand(const ViewmodelInstance& hands, RigModel& rig, const Matrix& rigFull, SceneStats& stats);
+    /// CLIMAX (V10): the licensed camp lantern hung by its ring at `ring`
+    /// (view space); false when it can't be drawn.
+    bool drawLicensedLantern(const ViewmodelInstance& hands, Vector3 ring, float yaw, SceneStats& stats);
 
     /// One body: its rig model, animated when skinned, else its placeholder.
     void drawActor(const ActorInstance& actor, SceneStats& stats);

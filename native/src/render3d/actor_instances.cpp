@@ -774,6 +774,53 @@ std::uint32_t actorDressFor(std::uint8_t rig, std::int32_t actorId, std::string_
     return key;
 }
 
+render::Camera clearEyeOfWalls(const render::Camera& eye, const sim::TileQuery& tiles, std::int32_t band) noexcept {
+    render::Camera out = eye;
+    const auto tx = static_cast<std::int32_t>(std::floor(eye.x));
+    const auto ty = static_cast<std::int32_t>(std::floor(eye.y));
+    const auto blocked = [&](std::int32_t x, std::int32_t y) {
+        return !tiles.inBounds(x, y, band) || tiles.solid(x, y, band) || !tiles.walkable(x, y, band);
+    };
+    if (blocked(tx, ty)) {
+        return out;  // the eye's own tile is no floor (a climb, a ledge): leave it be
+    }
+    constexpr float c = kEyeWallClearance;
+    const float fx = eye.x - static_cast<float>(tx);
+    const float fy = eye.y - static_cast<float>(ty);
+    float nx = fx;
+    float ny = fy;
+    // The four sides first: out of the wall's face.
+    if (fx < c && blocked(tx - 1, ty)) {
+        nx = c;
+    }
+    if (fx > 1.0F - c && blocked(tx + 1, ty)) {
+        nx = 1.0F - c;
+    }
+    if (fy < c && blocked(tx, ty - 1)) {
+        ny = c;
+    }
+    if (fy > 1.0F - c && blocked(tx, ty + 1)) {
+        ny = 1.0F - c;
+    }
+    // Then a corner post the sides didn't see: off it along the shorter way.
+    for (const int sx : {-1, 1}) {
+        for (const int sy : {-1, 1}) {
+            const float dx = sx < 0 ? nx : 1.0F - nx;
+            const float dy = sy < 0 ? ny : 1.0F - ny;
+            if (dx < c && dy < c && blocked(tx + sx, ty + sy)) {
+                if (c - dx < c - dy) {
+                    nx = sx < 0 ? c : 1.0F - c;
+                } else {
+                    ny = sy < 0 ? c : 1.0F - c;
+                }
+            }
+        }
+    }
+    out.x = static_cast<float>(tx) + nx;
+    out.y = static_cast<float>(ty) + ny;
+    return out;
+}
+
 void keepBodiesOffTheEye(std::vector<ActorInstance>& actors, const render::Camera& eye) {
     for (ActorInstance& body : actors) {
         if (body.instance.meshId == kShedSkinMeshId || body.clip == ActorClip::Death) {

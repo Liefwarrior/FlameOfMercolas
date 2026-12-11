@@ -458,6 +458,12 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
         h.mixU32(0x47554953U);  // "GUIS"
         h.mixU8(hands.guise);
     }
+    if (hands.lanternPiece >= 0) {  // CLIMAX (V10)
+        h.mixU32(0x4C414E54U);  // "LANT"
+        h.mixU32(static_cast<std::uint32_t>(hands.lanternPiece));
+        h.mixF32(hands.lanternScale);
+        mixRgba(h, hands.lanternPane);
+    }
     h.mixU64(static_cast<std::uint64_t>(hands.parts.size()));
     for (const ViewmodelPart& part : hands.parts) {
         h.mixU32(part.meshId);

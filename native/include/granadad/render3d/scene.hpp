@@ -390,6 +390,12 @@ struct ViewmodelInstance {
     /// wear a sleeve, draw instead of the licensed bare ones. Hashed ONLY
     /// when non-zero.
     std::uint8_t guise = 0;
+    /// CLIMAX (V10): Gabri's lantern as the licensed camp lantern -- its
+    /// row in SceneDescription::pieces, -1 for the placeholder box -- and
+    /// the pane it shows (lit warm, or shuttered dark). Hashed ONLY when set.
+    std::int32_t lanternPiece = -1;
+    float lanternScale = 0.0F;
+    Rgba8 lanternPane{0, 0, 0, 0};
     std::vector<ViewmodelPart> parts;
 };
 

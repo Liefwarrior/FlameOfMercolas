@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <nlohmann/json.hpp>
 
 #include "internal.hpp"
@@ -356,6 +357,17 @@ void Backend::Impl::drawViewmodel(const ViewmodelInstance& hands, SceneStats& st
         std::vector<unsigned char> lit;
         for (const ViewmodelPart& part : hands.parts) {
             const Matrix transform = partTransform(part);
+            // CLIMAX (V10): Gabri's lantern is the licensed camp lantern,
+            // hung by its ring at the placeholder cage's own bail.
+            if (lantern && isViewmodelShieldMeshId(part.meshId)) {
+                ViewmodelPart plumb = part;
+                plumb.rotation = Vec3{0.0F, part.rotation.y, 0.0F};
+                const Vector3 bail = Vector3Transform(
+                    Vector3{kViewmodelShieldGrip.x, kViewmodelShieldGrip.y, kViewmodelShieldGrip.z}, partTransform(plumb));
+                if (drawLicensedLantern(hands, bail, part.rotation.y, stats)) {
+                    continue;
+                }
+            }
             const auto cached = meshes.find(part.meshId);
             if (cached != meshes.end()) {
                 lightViewmodelPart(cached->second, transform, isViewmodelShieldMeshId(part.meshId) ? 0.96F : 1.26F,
@@ -421,6 +433,9 @@ void Backend::Impl::drawLanternFromHand(const ViewmodelInstance& hands, RigModel
     hung.position = Vec3{hung.position.x + (hand.x - bail.x) + kFistRight, hung.position.y + (hand.y - bail.y) + kFistUp,
                          hung.position.z + (hand.z - bail.z)};
     const Matrix transform = partTransform(hung);
+    if (drawLicensedLantern(hands, Vector3{hand.x + kFistRight, hand.y + kFistUp, hand.z}, found->rotation.y, stats)) {
+        return;  // CLIMAX (V10)
+    }
     std::vector<unsigned char> lit;
     const auto cached = meshes.find(hung.meshId);
     if (cached != meshes.end()) {
@@ -429,6 +444,67 @@ void Backend::Impl::drawLanternFromHand(const ViewmodelInstance& hands, RigModel
     if (drawMeshWith(hung.meshId, 0, hung.tint, transform, stats, kSurfaceLit, true)) {
         ++stats.viewmodelPartsDrawn;
     }
+}
+
+bool Backend::Impl::drawLicensedLantern(const ViewmodelInstance& hands, Vector3 ring, float yaw, SceneStats& stats) {
+    // CLIMAX (V10): THE CAMP LANTERN ITSELF. The licensed model the quay
+    // hangs and Gabri held out through the bars (its origin is its ring),
+    // hung plumb by that ring at `ring` in view space, the glass its own
+    // light. False (draw the placeholder) when the row or the file is
+    // missing.
+    if (hands.lanternPiece < 0 || sceneNow == nullptr ||
+        static_cast<std::size_t>(hands.lanternPiece) >= sceneNow->pieces.size()) {
+        return false;
+    }
+    StaticModel* lamp = staticFor(sceneNow->pieces[static_cast<std::size_t>(hands.lanternPiece)]);
+    if (lamp == nullptr || !lamp->loaded) {
+        return false;
+    }
+    const float s = hands.lanternScale;
+    // The bail between the knuckles, the cage hung clear of the forearm that
+    // comes up from under the frame -- not behind the sleeve.
+    constexpr float kClearOfSleeve = 0.075F;
+    const Matrix place = MatrixMultiply(MatrixMultiply(MatrixScale(s, s, s), MatrixRotateY(yaw + 0.35F)),
+                                        MatrixTranslate(ring.x + kClearOfSleeve, ring.y, ring.z - 0.02F));
+    const Matrix full = MatrixMultiply(lamp->model.transform, place);
+    // The light the hands stand in on the metal; the glass at the pane's own
+    // colour, unlit by anything but itself.
+    const Color metal = colourOf(hands.tint);
+    // The hands' own rule (drawMeshWith's `plain`): no world light, no fog
+    // in view space -- the colours are already the light at the eye.
+    const bool unlitSwitch = scene.id != 0 && shadingNow.lightMix > 0.0F && sceneLit.unlit >= 0;
+    if (unlitSwitch) {
+        const float on = 1.0F;
+        SetShaderValue(scene, sceneLit.unlit, &on, SHADER_UNIFORM_FLOAT);
+    }
+    for (int i = 0; i < lamp->model.meshCount; ++i) {
+        const int m = lamp->model.meshMaterial[i];
+        if (m < 0 || m >= lamp->model.materialCount) {
+            continue;
+        }
+        Material worn = lamp->model.materials[m];
+        worn.shader = scene.id != 0 ? scene : material.shader;  // unlit below: no world lights in view space
+        const auto at = static_cast<std::size_t>(i);
+        const bool pane = at < lamp->glass.size() && lamp->glass[at];
+        if (pane) {
+            worn.maps[MATERIAL_MAP_DIFFUSE].texture = defaultTexture;
+            worn.maps[MATERIAL_MAP_DIFFUSE].color = colourOf(hands.lanternPane);
+        } else {
+            const Color base = lamp->baseColour[static_cast<std::size_t>(m)];
+            const auto mul = [](unsigned char a, unsigned char b) {
+                return static_cast<unsigned char>((static_cast<unsigned>(a) * static_cast<unsigned>(b) + 127U) / 255U);
+            };
+            worn.maps[MATERIAL_MAP_DIFFUSE].color = Color{mul(base.r, metal.r), mul(base.g, metal.g), mul(base.b, metal.b), 255};
+        }
+        DrawMesh(lamp->model.meshes[i], worn, full);
+        stats.trianglesDrawn += static_cast<std::size_t>(lamp->model.meshes[i].triangleCount);
+    }
+    if (unlitSwitch) {
+        const float off = 0.0F;
+        SetShaderValue(scene, sceneLit.unlit, &off, SHADER_UNIFORM_FLOAT);
+    }
+    ++stats.viewmodelPartsDrawn;
+    return true;
 }
 
 }  // namespace granadad::render3d

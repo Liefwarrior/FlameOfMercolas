@@ -188,6 +188,15 @@ inline constexpr float kFighterFramedClearance = 1.75F;
 /// pushed straight back to it (straight ahead, if it stands in the eye).
 /// The sim's bodies stay where they are; only the drawn instance moves.
 void keepBodiesOffTheEye(std::vector<ActorInstance>& actors, const render::Camera& eye);
+
+/// CLIMAX (V7/P6): the eye the 3D frame is drawn from, kept kEyeWallClearance
+/// off every blocked tile beside it on its band -- a wall, the bars, a pit's
+/// lip. The body may stand closer than that (the sim's own business, and
+/// its hash); the lens never sits inside the bars or a house's wall.
+/// Render-only.
+inline constexpr float kEyeWallClearance = 0.34F;
+[[nodiscard]] render::Camera clearEyeOfWalls(const render::Camera& eye, const sim::TileQuery& tiles,
+                                             std::int32_t band) noexcept;
 // --- end R3-BODIES ---
 
 // actorRigFile(rig) and actorClipOneShot(clip) -- the two facts the adapter
