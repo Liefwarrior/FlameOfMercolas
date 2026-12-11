@@ -20,8 +20,8 @@ Stuff this lane decided without a ruling, or found and left for the lane that ow
 
 ## Left open here
 
-- **V7 boathouse.** The eye now stands 0.44 off walls, bars and posts in the tile grid, but the pit prop in `boathouse` is a placed static, not a tile -- it still fills the right of the frame. Pushing the eye off placed props needs the prop footprints on the render side; didn't get there.
-- **P12.** LOOK drives the bust on the custom page (`appearanceIndex_` -> the ward type's face), but there's no capture flag that steps LOOK, so the before/after pair only shows the bust is there -- flip LOOK in the game to see it change.
+- **V7 boathouse.** The eye now keeps 0.44 off tile walls and 0.42 off any room-sized placed piece (the backend pushes it, `eyeClearOfProps`). The big post in `boathouse` isn't inside either: it's a post 0.9 m ahead and 0.5 m right of where `--spawn=46,46,8` stands you, so it's just close. Move the spawn if the frame matters.
+- **Faces.** Brows and an eye (lid, iris, catch-light) hang on the townsman and townswoman heads only -- the other rigs' faces sit at different depths and I didn't measure them (`dressFaceDepth`).
 
 - The in-hand lantern is the licensed camp lantern, but at the hand-over beat it's half under the subtitle row. Lifting it any higher puts it across the bars.
 - The skin reads as a flat lit hide under the flare, but it's still on the pale side once the light's on it -- darker base colours get washed back up by the flare.

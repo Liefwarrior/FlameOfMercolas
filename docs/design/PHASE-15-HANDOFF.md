@@ -598,6 +598,21 @@ FIRST`).
 3. **Three manual slots** plus two autosaves kept. Unlimited saves wants a new naming scheme.
 4. **Delete:** BACKSPACE / pad X, pressed twice. OK?
 5. **Pause row SETTINGS renamed OPTIONS.** OK?
+
+### Lane climax -- cast and the creation bust
+
+1. **Creation bust costumes** are picks, not canon. Homeland: Trojian red cloak and bronze pin,
+   Mercian green hood down with a bow strap, Reman faded blue scarf, Frandian sheepskin collar.
+   Calling: dockhand smock and hook, deckhand striped jersey and rope, watch runner tabard and
+   whistle, netter's net, mudlark rags and probe, roof tenant patched coat and candle,
+   almsbearer's bowl, stallkeep green apron and purse, copy clerk black coat and quill. Omen:
+   Eclipse a dark crescent under the eye and a black disc on a cord, Offering Night soot on the
+   cheek and an ember charm, Almighty six beads. Keep, or rule what each wears?
+2. **Gabri** is drawn in the Flame's white to the shin over black leather (gabri.json bio, L2340),
+   red hair to the shoulders. Is the leather meant to show (sleeves, breeches) or only under it?
+3. **Gabri's prompt note** reads YOUR MASTER. Has he an epithet you'd rather it said?
+4. **Eye colours** on the cast are drawn from the dress key (mostly brown, some grey, blue,
+   green). Any named face with a canon eye colour?
 6. **Difficulty numbers:** taken x0.5..x2, dealt x1.5..x0.75, foe wind-up x1.5..x0.75 across
    -100..+100, identity at 0. A new game starts on the machine's last dial; a load keeps its own.
 7. **Window mode:** WINDOWED / FULL SCREEN (borderless) only, no resolution list. OK?

@@ -38,6 +38,7 @@ with `GRANADAD_CONTENT_DIR` pointed at this worktree's `content`.
 |---|---|
 | cast-gull | `--smoke=0 --hold --time=8 --sheet=cast-gull` |
 | cast-house | `--smoke=0 --hold --time=8 --sheet=cast-house` |
+| cr-look-0 / 3 / 6 / 9 | `--creation=look-N` -- the NAME step, LOOK stepped N along (P12) |
 
 Played frames (P5 / P6) come off a live run, not a flag: the player critic's `r3saves` save loaded into slot 1 and walked with his `drive.ps1` keys. `play-parlour` is `bak-parlour-door-full.granasav` (keys `s27`), `play-gratearm` and `play-rats` are `slot2.granasav` (keys `s21b`, `s23`). The before `play-gratearm` shot failed in the drive both times; the after one is there.
 
