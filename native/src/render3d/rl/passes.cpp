@@ -219,8 +219,11 @@ void Backend::Impl::drawActor(const ActorInstance& actor, SceneStats& stats) {
     if (clipIndex >= rig->clipCount) {
         clipIndex = 0;
     }
+    // R3-BODIES: where the export would play its clip 0 (a fighter's
+    // crouch), the rig's own standing idle (dress_pass.cpp).
+    const bool standing = clipIndex == 0 && ensureStandIdle(*rig);
     if (actor.skinned && clipIndex < rig->clipCount) {
-        const ModelAnimation& clip = rig->clips[clipIndex];
+        const ModelAnimation& clip = standing ? rig->stand : rig->clips[clipIndex];
         if (clip.keyframeCount > 0) {
             // A looping clip wraps (raylib does the modulo); a one-shot
             // holds its last keyframe -- a corpse stays down.
@@ -232,12 +235,15 @@ void Backend::Impl::drawActor(const ActorInstance& actor, SceneStats& stats) {
             rig->posed = true;
             ++stats.actorsSkinned;
         }
-    } else if (rig->posed && rig->clipCount > 0) {
+    } else if ((rig->posed || !rig->restSet) && rig->clipCount > 0) {
         // The far draw: the rest pose, put back once and shared by every
         // unskinned body of this kind after it (they are drawn after the
-        // skinned ones -- see drawScene).
-        UpdateModelAnimation(rig->model, rig->clips[0], 0.0F);
+        // skinned ones -- see drawScene). R3: standing, and put on the
+        // first time too -- a far body drawn before any near one stood in
+        // the export's T.
+        UpdateModelAnimation(rig->model, ensureStandIdle(*rig) ? rig->stand : rig->clips[0], 0.0F);
         rig->posed = false;
+        rig->restSet = true;
     }
     const Instance& instance = actor.instance;
     // A glb rig draws through raylib's own default shader unless it is given
@@ -265,11 +271,29 @@ void Backend::Impl::drawActor(const ActorInstance& actor, SceneStats& stats) {
     if (instance.roll != 0.0F) {
         rig->model.transform = MatrixMultiply(unrolled, MatrixRotateZ(instance.roll));
     }
-    DrawModelEx(rig->model, vec(instance.position), Vector3{0.0F, 1.0F, 0.0F},
-                -(instance.yaw + kGltfForwardYaw) * kRadToDeg,
-                Vector3{instance.scale, instance.scale, instance.scale},
+    // R3-BODIES: the dress -- the girth across x and z, the dyes for this
+    // draw only, and the layers on the pose just drawn.
+    const ActorDress dress = ActorDress::fromKey(actor.dressKey);
+    const float girth = dressGirth(dress.girth);
+    const Vector3 scale{instance.scale * girth, instance.scale, instance.scale * girth};
+    const float turn = -(instance.yaw + kGltfForwardYaw) * kRadToDeg;
+    const bool dyed = depthOverride == nullptr && actor.dressKey != 0U;
+    if (dyed) {
+        applyDressDyes(actorRigFile(actor.rig), actor.dressKey, true);
+    }
+    const Matrix full = MatrixMultiply(
+        MatrixMultiply(MatrixMultiply(rig->model.transform, MatrixScale(scale.x, scale.y, scale.z)),
+                       MatrixRotate(Vector3{0.0F, 1.0F, 0.0F}, turn / kRadToDeg)),
+        MatrixTranslate(instance.position.x, instance.position.y, instance.position.z));
+    DrawModelEx(rig->model, vec(instance.position), Vector3{0.0F, 1.0F, 0.0F}, turn, scale,
                 colourOf(instance.tint));
+    if (dyed) {
+        applyDressDyes(actorRigFile(actor.rig), actor.dressKey, false);
+    }
     rig->model.transform = unrolled;
+    if (dress.layers != 0U) {
+        drawDressLayers(*rig, dress, full, instance.tint, stats);
+    }
     for (std::size_t i = 0; i < kept.size(); ++i) {
         rig->model.materials[i].shader = kept[i];
     }

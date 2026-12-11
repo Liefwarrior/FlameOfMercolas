@@ -156,6 +156,19 @@ inline constexpr std::uint32_t kSaltLook = 0x4C4F4F4BU;  // "LOOK"
 /// men. A pure function of kind, id and name.
 [[nodiscard]] bool actorFemale(sim::WardType type, std::int32_t actorId, std::string_view name) noexcept;
 
+// --- R3-BODIES ---
+/// What a licensed body wears over its rig (actor_dress.hpp ActorDress::key):
+/// a story's named man by his name (Brann the chandler), everybody else the
+/// crowd's draw off the rig's file and the id. Render-side only, never the
+/// sim's. 0 for a rig with no licensed file (a beast, the procedural figure).
+[[nodiscard]] std::uint32_t actorDressFor(std::uint8_t rig, std::int32_t actorId, std::string_view name) noexcept;
+/// VERIFICATION ONLY (--sheet=cast, --sheet=cast-far): the story's four men
+/// stood in a row `depth` tiles in front of the eye and facing it, each in
+/// the rig and dress the game draws him in -- Brann the chandler, the Cut's
+/// smuggler, the Thin Fellow, Merle. Render-only; nobody in the sim moves.
+[[nodiscard]] std::vector<ActorInstance> castLineup(const render::Camera& eye, float surfaceY, float depth);
+// --- end R3-BODIES ---
+
 // actorRigFile(rig) and actorClipOneShot(clip) -- the two facts the adapter
 // needs about a body -- live on scene.hpp, so the one raylib TU sees them
 // without pulling a sim header in. Defined in actor_instances.cpp.

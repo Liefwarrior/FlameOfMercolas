@@ -281,6 +281,13 @@ struct ActorInstance {
     /// with no gear in it hashes exactly as it did. A body with a kit is
     /// always drawn as the procedural figure (the glb rigs carry no props).
     std::uint32_t gearKey = 0;
+    // --- R3-BODIES: the dress ---
+    /// What the licensed body wears over its rig (actor_dress.hpp
+    /// ActorDress::key): dyes, girth, garment layers. Render-side only, a
+    /// pure function of the rig and the id for a crowd body; 0 is the rig
+    /// as exported. Hashed ONLY when non-zero ("DRES").
+    std::uint32_t dressKey = 0;
+    // --- end R3-BODIES ---
     ActorClip clip = ActorClip::Idle;
     /// Clip frame at 60 per second (one per movement step, which is what
     /// the glb keyframes are baked at): body().stepCount() phase-shifted by

@@ -593,6 +593,7 @@ add_library(granadad-render3d-core STATIC
     # per frame, never written back.
     src/render3d/ground_items.cpp
     src/render3d/actor_instances.cpp
+    src/render3d/actor_dress.cpp
     src/render3d/viewmodel.cpp
     src/render3d/gear_meshes.cpp
     # PHASE 6: the procedural people and the solids they and the hands are
@@ -633,6 +634,7 @@ add_library(granadad-render3d-rl STATIC
     src/render3d/rl/models.cpp
     src/render3d/rl/pieces.cpp
     src/render3d/rl/passes.cpp
+    src/render3d/rl/dress_pass.cpp
     src/render3d/rl/viewmodel_pass.cpp
     src/render3d/rl/capture.cpp
     src/render3d/rl/offscreen.cpp
@@ -1121,6 +1123,9 @@ if(GRANADAD_BUILD_TESTS)
         tests/test_figure.cpp
         # PHASE 9 -- the look off the Kit's worn rows, and its hash.
         tests/test_gear_look.cpp
+        # R3-BODIES -- the dress over the licensed rigs: the crowd's by id,
+        # the cast's by hand, the dyes, the garment layers, the hash.
+        tests/test_actor_dress.cpp
         # WEATHER, RENDER-ONLY (roadmap D15). The four skies as a pure
         # function of (seed, day, clock): the shipped seed's first days pinned
         # period by period and swept for four hundred, the clear sky proved
