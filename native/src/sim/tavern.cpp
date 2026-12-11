@@ -1,4 +1,5 @@
 #include "granadad/sim/tavern.hpp"
+#include "granadad/sim/difficulty.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1950,6 +1951,9 @@ bool Tavern::takeStreetBlow(const Fighter& attacker, std::uint64_t roll) {
             blockStaggerSteps_ = kBlockStaggerSteps;
         }
     }
+    // PHASE 15+ (Lane F): the difficulty dial, last -- it argues what the
+    // blow that got through is worth. The identity at 0.
+    dmg = scaleDamageTaken(dmg, difficulty_);
     playerHp_ = std::max(floor, playerHp_ - dmg);
     // STANCE (raise rule 3): a blow CAUGHT puts the hands up.
     raisePlayerHands();
@@ -2103,6 +2107,7 @@ void Tavern::stepBrawl() noexcept {
                 blowsTurned_ = wrap_add(blowsTurned_, 1);
                 dialogue_.skills().use(kHarnessSkill);
             }
+            dmg = scaleDamageTaken(dmg, difficulty_);  // PHASE 15+ (Lane F): identity at 0
             playerHp_ = std::max(floor, playerHp_ - dmg);
             lastBlowBy_ = id;
             // STANCE (raise rule 3): a blow CAUGHT -- guarded or not -- puts
@@ -2153,10 +2158,13 @@ void Tavern::stepBrawl() noexcept {
             isProfessional(*actor) ? kNpcProfessionalGuardBand256 : kNpcGuardBand256;
         actor->setNpcGuard(((roll >> kNpcGuardRollShift) & 0xFFU) < guardBand);
         const bool hard = ((roll >> kNpcHardRollShift) & 0xFFU) < kNpcHardBand256;
-        const std::int32_t tell = hard ? kNpcHardWindupSteps : kNpcWindupSteps;
+        // PHASE 15+ (Lane F): the difficulty dial stretches or shortens the
+        // tell (the identity at 0); the cadence still holds blow to blow.
+        const std::int32_t tell =
+            scaleTellSteps(hard ? kNpcHardWindupSteps : kNpcWindupSteps, difficulty_);
         actor->setNpcWindupHard(hard);
         actor->setNpcWindup(tell);
-        actor->setNpcSwingTimer(kNpcSwingIntervalSteps - tell);
+        actor->setNpcSwingTimer(std::max(0, kNpcSwingIntervalSteps - tell));
     }
     for (const std::int32_t id : arrived) {
         // Off the list, on the street, and still routing until tickBrawl says
@@ -3424,6 +3432,7 @@ void Tavern::injurePlayer(std::int32_t amount) {
     if (amount <= 0 || dialogue_.crimes().executed()) {
         return;
     }
+    amount = scaleDamageTaken(amount, difficulty_);  // PHASE 15+ (Lane F): identity at 0
     playerHp_ = std::max(kPlayerBrawlFloor, playerHp_ - amount);
     if (playerHp_ <= kPlayerBrawlFloor) {
         playerFloored_ = true;
@@ -6136,8 +6145,23 @@ Blow Tavern::strikeAsPlayer(Fighter& target, std::uint64_t roll, std::int32_t bo
     // items.json weapon and every class armed straight, that span is the
     // class's own three-wide span and strikeWithSpan is strike() to the bit;
     // only an extra file's row (items_gear.json) can roll anything else.
-    return strikeWithSpan(playerWeapon(), playerDamageLo(), playerDamageHi(), target, roll, bonus,
-                          swingTerm, chargeQ8);
+    if (difficulty_ == 0) {
+        return strikeWithSpan(playerWeapon(), playerDamageLo(), playerDamageHi(), target, roll,
+                              bonus, swingTerm, chargeQ8);
+    }
+    // PHASE 15+ (Lane F): THE DIAL ON THE PLAYER'S OWN BLOW. Same roll, same
+    // whiff, same crown -- only what a landed blow is worth moves, and the
+    // bloodied/downed reading is re-derived from the scaled number.
+    const Fighter before = target;
+    Blow blow = strikeWithSpan(playerWeapon(), playerDamageLo(), playerDamageHi(), target, roll,
+                               bonus, swingTerm, chargeQ8);
+    if (blow.landed && !blow.crowned && blow.damage > 0) {
+        blow.damage = scaleDamageDealt(blow.damage, difficulty_);
+        target.hp = std::max(0, before.hp - blow.damage);
+        blow.bloodied = !isBloodied(before) && isBloodied(target);
+        blow.downed = isDowned(target.hp);
+    }
+    return blow;
 }
 
 bool Tavern::loadRefuses(std::int32_t drams) const noexcept {
@@ -6989,6 +7013,13 @@ void Tavern::hash_into(HashSink& sink) const {
     // PHASE 15 (Lane R): conditional "PRSN" tail -- writes zero bytes while
     // !persona_.active(), keeping the tavern twin baseline unmoved.
     persona_.hashInto(sink);
+    // PHASE 15+ (Lane F): the difficulty dial, behind its own marker, and
+    // ONLY when it is not zero -- the default game writes no bytes here, so
+    // both twin baselines and every pinned hash stand.
+    if (difficulty_ != 0) {
+        sink.put_int(kDifficultyHashMarker);
+        sink.put_int(static_cast<std::uint32_t>(difficulty_));
+    }
 }
 
 // ---------------------------------------------------------------------------
