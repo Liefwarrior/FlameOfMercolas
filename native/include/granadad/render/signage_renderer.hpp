@@ -151,6 +151,15 @@ struct SignMount {
 [[nodiscard]] SignMount signMount(const sim::docks::Sign& sign,
                                   const std::function<bool(int x, int y, int band)>& solidAt);
 
+/// How far in from every edge of the frame a wall name's whole plate has to
+/// sit to be drawn: 1/32 of the width, never less than the plate's own
+/// margin. A name whose wall projects nearer the edge than this is skipped,
+/// never clamped in.
+[[nodiscard]] constexpr int signEdgeGutter(int width, int scale) noexcept {
+    const int margin = 3 * scale + 1;
+    return width / 32 > margin ? width / 32 : margin;
+}
+
 /// Draws every Docks sign that is in range, facing the right way to be seen,
 /// and not occluded, as a floating nameplate near its door or street post.
 ///

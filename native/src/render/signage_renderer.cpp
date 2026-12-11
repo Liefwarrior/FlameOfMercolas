@@ -334,13 +334,19 @@ void drawSignage(Framebuffer& target, const Camera& camera, const SignageSetting
             continue;
         }
 
-        // ---- held on the screen, then kept clear of everything placed -----
+        // ---- where its wall is, or not at all; then kept clear -----------
+        // P15+ STAGE ROUND 2: a name on a wall is never pulled in off the
+        // edge. Clamped, THE GILDED GULL sat at x=7 with its door half off
+        // the frame -- a plate that isn't over what it names. If the plate
+        // won't fit where its mount projects, a gutter in from the edge, it
+        // isn't drawn.
         const int textW = textWidth(candidate.text, scale);
-        const int margin = 3 * scale + 1;
-        int bx0 = static_cast<int>(std::lround(centreX)) - textW / 2;
-        int by0 = static_cast<int>(std::lround(centreY)) - glyphH / 2;
-        bx0 = std::clamp(bx0, margin, std::max(margin, width - margin - textW));
-        by0 = std::clamp(by0, margin, std::max(margin, height - margin - glyphH));
+        const int gutter = signEdgeGutter(width, scale);
+        const int bx0 = static_cast<int>(std::lround(centreX)) - textW / 2;
+        const int by0 = static_cast<int>(std::lround(centreY)) - glyphH / 2;
+        if (bx0 < gutter || bx0 + textW > width - gutter || by0 < gutter || by0 + glyphH > height - gutter) {
+            continue;
+        }
         const ScreenRect box{bx0, by0, bx0 + textW, by0 + glyphH};
         // A ROW OF AIR, NOT TWO PIXELS: two plates a hair apart read as one
         // stacked sign. Every placed box is kept a glyph row and two glyphs

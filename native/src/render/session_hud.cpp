@@ -247,7 +247,7 @@ std::string Session::heatLine() const {
         line += blood ? "WANTED FOR BLOOD  " : "WANTED  ";
     }
     line += "HEAT " + std::to_string(crimes.heat());
-    const auto rider = [&line, kHeatColumns](const std::string& tail) {
+    const auto rider = [&line](const std::string& tail) {
         if (line.size() + tail.size() <= kHeatColumns) {
             line += tail;
         }

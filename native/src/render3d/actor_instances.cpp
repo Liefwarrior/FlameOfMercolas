@@ -521,6 +521,53 @@ void uncloneNeighbours(const sim::TileQuery& tiles, const render::Camera& eye, s
         }
         shapes[i] = shape;
     }
+    // P15+ STAGE ROUND 2 (V5): AND NO TWO BEARDS SIDE BY SIDE. Two men
+    // shoulder to shoulder in the one full beard are one face twice whatever
+    // their hats (the Mission door: Father Maell and the man
+    // in the wide hat). The one that isn't named shaves.
+    constexpr float kShoulder = 3.5F;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        for (std::size_t j = 0; j < i; ++j) {
+            ActorInstance& a = out[j];
+            ActorInstance& b = out[i];
+            if (a.rig >= kActorRigCount || b.rig >= kActorRigCount || actorRigFile(a.rig).empty() ||
+                actorRigFile(b.rig).empty()) {
+                continue;
+            }
+            const Vec3& pa = a.instance.position;
+            const Vec3& pb = b.instance.position;
+            const float dx = pa.x - pb.x;
+            const float dz = pa.z - pb.z;
+            if (std::fabs(pa.y - pb.y) >= 1.0F || dx * dx + dz * dz >= kShoulder * kShoulder) {
+                continue;
+            }
+            const float ex = pb.x - eye.x;
+            const float ez = pb.z - eye.y;
+            if (ex * ex + ez * ez > kEyeReach * kEyeReach) {
+                continue;
+            }
+            ActorDress da = ActorDress::fromKey(a.dressKey);
+            ActorDress db = ActorDress::fromKey(b.dressKey);
+            constexpr auto kShaven = static_cast<std::uint8_t>(DressBeard::None);
+            // The full beard is one mesh (the prisoner's) on whichever rig
+            // wears it, and the prisoner's own chin.
+            const auto fullBeard = [](std::string_view rigFile, const ActorDress& d) {
+                return d.beard == static_cast<std::uint8_t>(DressBeard::Full) ||
+                       (d.beard == static_cast<std::uint8_t>(DressBeard::Own) && rigFile == "wastrel.glb");
+            };
+            if (!fullBeard(actorRigFile(a.rig), da) || !fullBeard(actorRigFile(b.rig), db)) {
+                continue;
+            }
+            const std::string_view file = actorRigFile(b.rig);
+            if (!isNamedDress(file, b.dressKey)) {
+                db.beard = kShaven;
+                b.dressKey = db.key();
+            } else if (!isNamedDress(file, a.dressKey)) {
+                da.beard = kShaven;
+                a.dressKey = da.key();
+            }
+        }
+    }
 }
 
 }  // namespace
@@ -699,7 +746,9 @@ std::uint32_t namedDress(std::string_view file, std::string_view name) noexcept 
          DressHat::Felt},
         {"Wick Hempson", "townsman.glb", 11, 5, kHairAsh, 2, 2, kGirthSlight, DressHair::Long, DressBeard::None,
          DressHat::None},
-        {"Hobbin Mastwright", "townsman.glb", 15, 1, kHairSalt, 7, 2, 3, DressHair::Shorn, DressBeard::Full,
+        // Hobbin keeps the whiskers: Father Maell has the grey full beard and
+        // the two stand at the Mission door together.
+        {"Hobbin Mastwright", "townsman.glb", 15, 1, kHairSalt, 7, 2, 3, DressHair::Shorn, DressBeard::Chops,
          DressHat::Felt},
         {"Colm Tarbeck", "townsman.glb", 3, 7, kHairBlack, 2, 1, 7, DressHair::Own, DressBeard::None,
          DressHat::None},
