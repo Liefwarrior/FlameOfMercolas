@@ -467,18 +467,22 @@ SkyState skyAt(int timeOfDaySeconds, const Weather& weather) {
     const int wrapped = ((timeOfDaySeconds % kSecondsPerDay) + kSecondsPerDay) % kSecondsPerDay;
     const float hour = static_cast<float>(wrapped) / 3600.0F;
 
-    // Dawn 05:00-07:30, dusk 19:00-21:30. Between them, daylight; outside,
+    // Dawn 05:00-07:30, dusk 17:30-21:30. Between them, daylight; outside,
     // night. A cosine would be prettier and this is easier to reason about
     // when someone asks why a screenshot looks the way it does.
+    // P15+ DRESS: the evening used to hold full day until 19:00 on the dot,
+    // so seven on the piers was noon with a brown skyline. The light starts
+    // going at half five now -- the windows light by seven -- and the morning's
+    // side is untouched.
     float daylight = 0.0F;
     if (hour < 5.0F || hour >= 21.5F) {
         daylight = 0.0F;
     } else if (hour < 7.5F) {
         daylight = smoothstep(5.0F, 7.5F, hour);
-    } else if (hour < 19.0F) {
+    } else if (hour < 17.5F) {
         daylight = 1.0F;
     } else {
-        daylight = 1.0F - smoothstep(19.0F, 21.5F, hour);
+        daylight = 1.0F - smoothstep(17.5F, 21.5F, hour);
     }
 
     SkyState sky;
@@ -509,6 +513,15 @@ SkyState skyAt(int timeOfDaySeconds, const Weather& weather) {
                                             (1.0F - smoothstep(6.5F, 8.0F, hour))
                                       : 0.0F);
     sky.skyHorizon = lerp(sky.skyHorizon, Rgb{0.42F, 0.24F, 0.15F}, duskness * 0.75F);
+    // P15+ DRESS: and at the evening's end only, the whole sky goes with it:
+    // amber low down, violet overhead, the ambient warmed and let down, so
+    // last light reads on the walls and not just along the skyline. The dawn
+    // keeps its old sky (08:00 is byte for byte the frame it was).
+    if (hour >= 17.5F) {
+        sky.skyHorizon = lerp(sky.skyHorizon, Rgb{0.70F, 0.42F, 0.20F}, duskness * 0.55F);
+        sky.skyTop = lerp(sky.skyTop, Rgb{0.33F, 0.25F, 0.42F}, duskness * 0.65F);
+        sky.ambient = lerp(sky.ambient, Rgb{0.46F, 0.34F, 0.27F}, duskness * 0.40F);
+    }
 
     sky.fog = lerp(sky.skyHorizon * 0.75F, sky.skyHorizon, 0.5F);
     // Fog closes in at night: the district should swallow its own far end.

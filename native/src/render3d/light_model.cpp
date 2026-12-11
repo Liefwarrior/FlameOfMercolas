@@ -110,7 +110,12 @@ Heavens heavensAt(int timeOfDaySeconds) noexcept {
     // which is the sun under the horizon, where it is.
     {
         const float a = kPi * (hour - kSunrise) / (kSunset - kSunrise);
-        const float elevation = kSunMaxElevation * std::sin(a);
+        // P15+ DRESS: the afternoon sun sinks lower than the morning's rose,
+        // so the last hours cast long shadows down the lanes. Past half-day
+        // only: the morning's road (08:00) is the one it always was.
+        const float sinkAfter = 0.5F * (kSunrise + kSunset);
+        const float sink = hour > sinkAfter ? 1.0F - 0.35F * smooth(15.0F, kSunset, hour) : 1.0F;
+        const float elevation = kSunMaxElevation * std::sin(a) * sink;
         const float cosE = std::cos(elevation);
         out.sun = Vec3{std::cos(a) * cosE, std::sin(elevation), std::sin(a) * cosE};
         out.sunElevation = std::sin(elevation);
