@@ -20,6 +20,9 @@ Stuff this lane decided without a ruling, or found and left for the lane that ow
 
 ## Left open here
 
+- **V7 boathouse.** The eye now stands 0.44 off walls, bars and posts in the tile grid, but the pit prop in `boathouse` is a placed static, not a tile -- it still fills the right of the frame. Pushing the eye off placed props needs the prop footprints on the render side; didn't get there.
+- **P12.** LOOK drives the bust on the custom page (`appearanceIndex_` -> the ward type's face), but there's no capture flag that steps LOOK, so the before/after pair only shows the bust is there -- flip LOOK in the game to see it change.
+
 - The in-hand lantern is the licensed camp lantern, but at the hand-over beat it's half under the subtitle row. Lifting it any higher puts it across the bars.
 - The skin reads as a flat lit hide under the flare, but it's still on the pale side once the light's on it -- darker base colours get washed back up by the flare.
 - `--guise=*-street` now lands, but it frames whoever made way, and that's often a wastrel in a doorway, not the dockhand it stood beside first.
