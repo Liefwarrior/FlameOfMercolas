@@ -191,7 +191,14 @@ like Oblivion's UX:
     need the link, path or name. When it comes:
     - treat it like the licensed art: mirror it in and keep it gitignored, never committed
     - map every beep or placeholder cue to a real sound, by event
-    - don't swap sounds before then
+    - **Owner follow-up: "hot swap them in".** Don't wait for the pack.
+      - Replace every synthesized beep or placeholder tone NOW with real sounds from the
+        licensed audio already mirrored in (`content/art/kenney-all-in-1/Audio`,
+        `content/art/lot/audio`).
+      - Go through a data-driven sound map in raws, so a new pack drops in by editing the map
+        or the folder, with no rebuild.
+      - Audio is outside the sim, so no hash may move.
+      - Runs as its own lane AFTER this round's gate and verify-windows.
 
 ## Where it lives
 
