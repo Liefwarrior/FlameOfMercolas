@@ -1,7 +1,9 @@
 // Scripted capture drivers: smoke.
 #include "scripted.hpp"
 
+#include <algorithm>  // CLIMAX (V18): std::max
 #include <cctype>  // R3-BODIES: std::toupper
+#include <cstdlib>  // CLIMAX (V18): std::abs
 
 #include "granadad/render/playthrough.hpp"  // PHASE 15+ LANE M: --map-walk
 
@@ -2110,6 +2112,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                         landed = false;
                         const std::int32_t band = session.body().band();
                         int hidden = 0;
+                        int tried = 0;  // CLIMAX (V18): bodies stood beside, at most six
                         for (const sim::WardActor& actor : session.people().actors()) {
                             // A common body in the open: a serf, a hand off
                             // the boats, a wastrel -- not a carter behind his
@@ -2133,25 +2136,64 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                 if (!session.tiles().standable(actor.x + at.dx, actor.y + at.dy, band)) {
                                     continue;
                                 }
-                                const std::string name(session.people().identity(actor.id).name);
+                                // CLIMAX (V18): the street makes way out of whichever
+                                // mouth is nearest (session_step's deference bark), not
+                                // always the one stood beside -- so the bark of ANY
+                                // body within the bark's reach lands the beat, and the
+                                // eye goes to the one who spoke. Round 4 waited twenty
+                                // seconds on each of two hundred men for the one man's
+                                // own voice and ran the drive into a black night.
+                                if (++tried > 8) {
+                                    break;
+                                }
+                                std::int32_t speakerId = actor.id;
+                                std::string name;
+                                session.placeBodyAt(actor.x + at.dx, actor.y + at.dy, band);
+                                session.body().setYaw(at.facing);
+                                const std::string stale = session.lastMessage();  // said before we stood here
+                                for (int i = 0; i < 20 * 60 && !landed; ++i) {
+                                    // He walks on; the eye keeps step two tiles off him,
+                                    // so the street's deference has a mouth in reach.
+                                    if (i > 0 && i % 30 == 0) {
+                                        if (const sim::WardActor* now = session.people().byId(actor.id);
+                                            now != nullptr && now->visible() &&
+                                            session.tiles().standable(now->x + at.dx, now->y + at.dy, band)) {
+                                            session.placeBodyAt(now->x + at.dx, now->y + at.dy, band);
+                                            session.body().setYaw(at.facing);
+                                        }
+                                    }
+                                    session.stepMany(sim::MoveInput{}, 1);
+                                    const std::string& said = session.lastMessage();
+                                    const std::size_t colon = said.find(':');
+                                    if (said == stale || colon == std::string::npos || colon == 0) {
+                                        continue;
+                                    }
+                                    const std::string_view speaker(said.data(), colon);
+                                    for (const sim::WardActor& by : session.people().actors()) {
+                                        if (!by.visible() || by.band != band ||
+                                            std::max(std::abs(by.x - session.body().tileX()),
+                                                     std::abs(by.y - session.body().tileY())) > 4) {
+                                            continue;
+                                        }
+                                        // identity() hands back a copy: hold the name, not a view of it.
+                                        const std::string his = session.people().identity(by.id).name;
+                                        if (!his.empty() && his == speaker) {
+                                            speakerId = by.id;
+                                            name = std::string(his);
+                                            landed = true;
+                                            break;
+                                        }
+                                    }
+                                }
                                 // R3-BODIES: his name as the reticle prints it.
                                 std::string shouting = name;
                                 for (char& ch : shouting) {
                                     ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                                 }
-                                session.placeBodyAt(actor.x + at.dx, actor.y + at.dy, band);
-                                session.body().setYaw(at.facing);
-                                for (int i = 0; i < 20 * 60; ++i) {
-                                    session.stepMany(sim::MoveInput{}, 1);
-                                    if (!name.empty() && session.lastMessage().rfind(name + ":", 0) == 0) {
-                                        landed = true;
-                                        break;
-                                    }
-                                }
                                 // And the eye on him where he stands now,
                                 // from three tiles off with the line between
                                 // open, so the frame holds the one making way.
-                                if (const sim::WardActor* who = session.people().byId(actor.id);
+                                if (const sim::WardActor* who = session.people().byId(speakerId);
                                     landed && who != nullptr) {
                                     // A prop (his cart, a sign post) can
                                     // stand in the tile grid's open line.
@@ -2176,7 +2218,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                     // bear hood a foot from the lens) -- that's a frame
                                     // of the wrong man too.
                                     const auto crowded = [&](std::int32_t ex, std::int32_t ey) {
-                                        const sim::WardActor* him = session.people().byId(actor.id);
+                                        const sim::WardActor* him = session.people().byId(speakerId);
                                         if (him == nullptr) {
                                             return true;
                                         }
@@ -2184,7 +2226,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                         const double ly = him->y - ey;
                                         const double len2 = lx * lx + ly * ly;
                                         for (const sim::WardActor& other : session.people().actors()) {
-                                            if (other.id == actor.id || !other.visible() || other.band != band ||
+                                            if (other.id == speakerId || !other.visible() || other.band != band ||
                                                 len2 <= 0.0) {
                                                 continue;
                                             }
@@ -2212,7 +2254,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                         if (open == nullptr) {
                                             open = back;
                                         }
-                                        const sim::WardActor* now = session.people().byId(actor.id);
+                                        const sim::WardActor* now = session.people().byId(speakerId);
                                         if (now == nullptr || now->x != who->x || now->y != who->y) {
                                             break;
                                         }
@@ -2235,7 +2277,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                     }
                                     // He walks on while you stand: the eye
                                     // follows him to where he is now.
-                                    if (const sim::WardActor* now = session.people().byId(actor.id); now != nullptr) {
+                                    if (const sim::WardActor* now = session.people().byId(speakerId); now != nullptr) {
                                         const double dx = now->x - session.body().tileX();
                                         const double dy = now->y - session.body().tileY();
                                         if (dx != 0.0 || dy != 0.0) {
@@ -2251,7 +2293,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                     const Session::InteractTarget last = session.interactTarget();
                                     if ((last.verb == "LOOK" || (last.verb == "TALK" && last.subject != shouting) ||
                                          crowded(session.body().tileX(), session.body().tileY())) &&
-                                        ++hidden < 12) {
+                                        ++hidden < 4) {  // CLIMAX (V18): the fourth bark is the frame
                                         landed = false;
                                     }
                                 }
@@ -2299,7 +2341,10 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 for (int i = 0; i < 40 * 60 && session.lastMessage().find(cue) == std::string::npos; ++i) {
                     session.stepMany(sim::MoveInput{}, 1);
                 }
-                lookAt(47.5F, 39.0F, -900);
+                // CLIMAX (V10): the eye on the lantern he's holding out
+                // (on him, at the gap), not on his face -- where the
+                // reticle would be taking it from him.
+                lookAt(47.5F, 39.0F, -2300);
                 landed = session.lastMessage().find(cue) != std::string::npos && session.gabriAtBars();
             } else if (config.dungeonCapture == "parlour") {
                 // R3-STAGE: the duel opens at three tiles, eye level, south

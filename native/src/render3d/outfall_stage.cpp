@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 #include "granadad/render/session.hpp"
 #include "granadad/render/vertical.hpp"
@@ -19,6 +20,8 @@ namespace {
 
 constexpr float kPi = 3.14159265358979323846F;
 constexpr float kPersonTall = 1.875F;
+/// CLIMAX (V10): the sawn bars' line across the culvert (session_outfall_stage.cpp's kBarsY).
+constexpr float kBarsLineY = 39.6F;
 
 // --- the skin -------------------------------------------------------------
 
@@ -45,146 +48,142 @@ void vertex(MeshData& mesh, float x, float y, float z, Vec3 n, Rgba8 c) {
     return Rgba8{ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), 255};
 }
 
-/// One part of the hide: a flattened pillow over an ellipse turned `turn`
-/// radians, `half` long and `wide` across, `lift` high in its middle,
-/// creased. The colour darkens in the creases and toward `cuff` (the open
-/// end of a sleeve or a leg, +1 the far end along, 0 none).
-struct Pillow {
-    float cx, cz;
-    float half, wide;
-    float turn;
-    float lift;
-    float cuff;
+/// CLIMAX (V4): THE HIDE, FLAT. The skin was five stuffed pillows -- a
+/// plush doll on the boards. A shed skin has nothing in it: it lies as thin
+/// as wet leather, the outline of a man and no volume, the sleeves and legs
+/// flattened tubes open at the cuffs, the edges curled up a finger's width
+/// where they dried, folds slumped across it, split down the back where he
+/// came out, and the face an empty slack hole, scorched where the Flame
+/// caught it. A grid over the outline in tiles (a tile is a metre), head
+/// toward -Z, middle at the origin.
+
+/// The distance from (px, pz) to the segment a-b.
+[[nodiscard]] float segmentDistance(float px, float pz, float ax, float az, float bx, float bz) noexcept {
+    const float vx = bx - ax;
+    const float vz = bz - az;
+    const float t = std::clamp(((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz), 0.0F, 1.0F);
+    const float dx = px - (ax + vx * t);
+    const float dz = pz - (az + vz * t);
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+/// A limb of the empty hide: the segment, its half-width at the root and at
+/// the open end.
+struct HideLimb {
+    float ax, az, bx, bz;
+    float rootHalf, endHalf;
 };
 
-constexpr Rgba8 kHide{164, 134, 104, 255};
-constexpr Rgba8 kCrease{104, 80, 62, 255};
-constexpr Rgba8 kHole{22, 12, 10, 255};
+/// The four limbs, flung as they fell: the left sleeve out and up, the
+/// right across, the legs slack and splayed.
+constexpr HideLimb kHideLimbs[4] = {
+    {-0.18F, -0.33F, -0.58F, -0.06F, 0.11F, 0.085F},
+    {0.18F, -0.33F, 0.54F, 0.08F, 0.11F, 0.085F},
+    {-0.09F, 0.24F, -0.22F, 0.92F, 0.125F, 0.09F},
+    {0.1F, 0.24F, 0.33F, 0.86F, 0.125F, 0.09F},
+};
 
-[[nodiscard]] float crease(float x, float z) noexcept {
-    return std::sin(x * 17.0F + z * 6.0F) * std::sin(z * 13.0F - x * 5.0F);
-}
-
-[[nodiscard]] float pillowHeight(const Pillow& p, float x, float z) noexcept {
-    const float c = std::cos(p.turn);
-    const float s = std::sin(p.turn);
-    const float lx = (x - p.cx) * c + (z - p.cz) * s;
-    const float lz = -(x - p.cx) * s + (z - p.cz) * c;
-    const float rho2 = (lz / p.half) * (lz / p.half) + (lx / p.wide) * (lx / p.wide);
-    const float body = std::max(0.0F, 1.0F - rho2);
-    return 0.004F + p.lift * body * (0.8F + 0.2F * crease(x, z)) + 0.012F * body * crease(x * 1.7F, z * 1.3F);
-}
-
-void addPillow(MeshData& mesh, const Pillow& p) {
-    constexpr int kRings = 5;
-    constexpr int kSegments = 18;
-    const float c = std::cos(p.turn);
-    const float s = std::sin(p.turn);
-    const auto base = static_cast<std::uint16_t>(mesh.vertexCount());
-    const auto put = [&](float along, float across) {
-        const float x = p.cx + across * c - along * s;
-        const float z = p.cz + across * s + along * c;
-        const float y = pillowHeight(p, x, z);
-        const float e = 0.01F;
-        const float nx = -(pillowHeight(p, x + e, z) - pillowHeight(p, x - e, z)) / (2.0F * e);
-        const float nz = -(pillowHeight(p, x, z + e) - pillowHeight(p, x, z - e)) / (2.0F * e);
-        const float len = std::sqrt(nx * nx + 1.0F + nz * nz);
-        const float fold = std::clamp(0.5F - 0.9F * crease(x, z), 0.0F, 1.0F);
-        Rgba8 colour = mixRgb(kHide, kCrease, fold * 0.7F);
-        if (p.cuff != 0.0F) {
-            const float end = std::clamp((along / p.half * p.cuff - 0.72F) / 0.28F, 0.0F, 1.0F);
-            colour = mixRgb(colour, kHole, end * 0.85F);
-        }
-        vertex(mesh, x, y, z, Vec3{nx / len, 1.0F / len, nz / len}, colour);
-    };
-    put(0.0F, 0.0F);
-    for (int r = 1; r <= kRings; ++r) {
-        const float rho = static_cast<float>(r) / static_cast<float>(kRings);
-        for (int k = 0; k < kSegments; ++k) {
-            const float phi = 2.0F * kPi * static_cast<float>(k) / static_cast<float>(kSegments);
-            put(p.half * rho * std::cos(phi), p.wide * rho * std::sin(phi));
+/// Signed distance to the hide's outline (negative inside), and which part
+/// is nearest: 0 the trunk, 1 the head, 2.. the limbs; `along` the limb's 0..1.
+[[nodiscard]] float hideField(float x, float z, int& part, float& along) noexcept {
+    // The trunk: a slumped, flattened rounded box, wider than the man was.
+    const float tx = std::fabs(x) - 0.17F;
+    const float tz = std::fabs(z + 0.04F) - 0.3F;
+    float best = std::sqrt(std::max(tx, 0.0F) * std::max(tx, 0.0F) + std::max(tz, 0.0F) * std::max(tz, 0.0F)) +
+                 std::min(std::max(tx, tz), 0.0F) - 0.06F;
+    part = 0;
+    along = 0.0F;
+    // The head: an empty bag, fallen a little aside, with a slack neck.
+    const float hx = (x - 0.04F) / 0.13F;
+    const float hz = (z + 0.6F) / 0.15F;
+    const float head = (std::sqrt(hx * hx + hz * hz) - 1.0F) * 0.13F;
+    const float neck = segmentDistance(x, z, 0.0F, -0.36F, 0.03F, -0.5F) - 0.06F;
+    if (std::min(head, neck) < best) {
+        best = std::min(head, neck);
+        part = 1;
+    }
+    for (int i = 0; i < 4; ++i) {
+        const HideLimb& l = kHideLimbs[i];
+        const float vx = l.bx - l.ax;
+        const float vz = l.bz - l.az;
+        const float t = std::clamp(((x - l.ax) * vx + (z - l.az) * vz) / (vx * vx + vz * vz), 0.0F, 1.0F);
+        const float d = segmentDistance(x, z, l.ax, l.az, l.bx, l.bz) - (l.rootHalf + (l.endHalf - l.rootHalf) * t);
+        if (d < best) {
+            best = d;
+            part = 2 + i;
+            along = t;
         }
     }
-    // A ring vertex's index; the winding is CCW seen from above.
-    const auto at = [&](int r, int k) {
-        return static_cast<std::uint16_t>(base + 1 + (r - 1) * kSegments + (k % kSegments));
-    };
-    // The local frame (along, across) maps to the scene's (z, x), which
-    // mirrors the turn: a ring walked by increasing phi runs clockwise seen
-    // from above, so its fan is base, k, k + 1.
-    for (int k = 0; k < kSegments; ++k) {
-        mesh.indices.push_back(base);
-        mesh.indices.push_back(at(1, k));
-        mesh.indices.push_back(at(1, k + 1));
+    // A ragged edge: the hide tore and dried unevenly.
+    return best + 0.004F * std::sin(x * 37.0F + z * 23.0F) * std::sin(z * 29.0F - x * 19.0F);
+}
+
+/// The hide's colours: sallow on top, raw where it's split or curled, the
+/// cuffs and the face a dark nothing, and the scorch the Flame left.
+constexpr Rgba8 kHide{66, 52, 40, 255};
+constexpr Rgba8 kHideSallow{88, 70, 50, 255};
+constexpr Rgba8 kCrease{36, 27, 21, 255};
+constexpr Rgba8 kRaw{84, 36, 28, 255};
+constexpr Rgba8 kHole{18, 10, 8, 255};
+constexpr Rgba8 kScorch{46, 26, 16, 255};
+
+/// The hide's lie at (x, z): nearly flat, folds slumped across the trunk
+/// and along the limbs, the edge curled up, an empty tube's low ridge.
+[[nodiscard]] float hideHeight(float x, float z) noexcept {
+    int part = 0;
+    float along = 0.0F;
+    const float d = hideField(x, z, part, along);
+    const float inside = std::max(0.0F, -d);
+    const float curl = 0.018F * std::exp(-inside / 0.018F);  // the dried lip
+    const float folds = 0.011F * std::sin(x * 21.0F + z * 9.0F) * std::sin(z * 15.0F - x * 7.0F);
+    // The sleeves and legs are still a tube, just: two layers of hide, a
+    // low ridge down the middle.
+    const float tube = part >= 2 ? 0.012F * std::min(1.0F, inside / 0.05F) : 0.0F;
+    // Under the trunk a sag where the ribs were.
+    const float slump = part == 0 ? 0.008F * std::min(1.0F, inside / 0.1F) : 0.0F;
+    return 0.004F + curl + folds + tube + slump;
+}
+
+[[nodiscard]] Rgba8 hideColour(float x, float z) noexcept {
+    int part = 0;
+    float along = 0.0F;
+    const float d = hideField(x, z, part, along);
+    const float inside = std::max(0.0F, -d);
+    // Mottled: blotched sallow and grey-brown, the creases darker.
+    const float mottle = 0.5F + 0.5F * std::sin(x * 9.0F + 1.3F) * std::sin(z * 7.0F - 0.4F);
+    Rgba8 c = mixRgb(kHide, kHideSallow, mottle);
+    const float fold = std::clamp(0.55F - 0.8F * std::sin(x * 21.0F + z * 9.0F) * std::sin(z * 15.0F - x * 7.0F),
+                                  0.0F, 1.0F);
+    c = mixRgb(c, kCrease, 0.45F * fold);
+    // The curled lip shows its raw underside.
+    c = mixRgb(c, kRaw, 0.6F * std::exp(-inside / 0.012F));
+    // The cuffs: open, dark inside.
+    if (part >= 2) {
+        c = mixRgb(c, kHole, std::clamp((along - 0.8F) / 0.2F, 0.0F, 1.0F) * std::min(1.0F, inside / 0.02F));
     }
-    for (int r = 1; r < kRings; ++r) {
-        for (int k = 0; k < kSegments; ++k) {
-            const std::uint16_t a = at(r, k);
-            const std::uint16_t b = at(r, k + 1);
-            const std::uint16_t cc = at(r + 1, k + 1);
-            const std::uint16_t d = at(r + 1, k);
-            for (const std::uint16_t i : {a, d, cc, a, cc, b}) {
-                mesh.indices.push_back(i);
-            }
+    // SPLIT DOWN THE BACK: open at the shoulders, closing at the small of it.
+    if (part == 0 && z > -0.42F && z < 0.2F) {
+        const float u = (z + 0.42F) / 0.62F;
+        const float mid = 0.022F * std::sin(u * 7.0F);
+        const float half = 0.075F * (1.0F - u) + 0.01F;
+        const float off = std::fabs(x - mid);
+        if (off < half + 0.02F) {
+            c = mixRgb(c, kRaw, std::clamp((half + 0.02F - off) / 0.02F, 0.0F, 1.0F));
+        }
+        if (off < half) {
+            c = mixRgb(c, kHole, std::clamp((half - off) / (0.4F * half), 0.0F, 1.0F));
         }
     }
-}
-
-/// A limb from (x0, z0) to (x1, z1), `wide` across, the open end at the far one.
-[[nodiscard]] Pillow limb(float x0, float z0, float x1, float z1, float wide, float lift) noexcept {
-    const float dx = x1 - x0;
-    const float dz = z1 - z0;
-    // turn: the angle that takes local +along (scene +Z) onto the limb.
-    return Pillow{(x0 + x1) * 0.5F, (z0 + z1) * 0.5F, 0.5F * std::sqrt(dx * dx + dz * dz), wide,
-                  std::atan2(-dx, dz), lift, 1.0F};
-}
-
-/// A dark opening laid on the hide: a strip down (xs, zs) `w` wide at each
-/// point, raw at the lips and black in the middle.
-void addGap(MeshData& mesh, const Pillow& under, const float* xs, const float* zs, const float* ws, int count) {
-    constexpr Rgba8 kLip{176, 92, 72, 255};
-    const Vec3 up{0.0F, 1.0F, 0.0F};
-    const auto base = static_cast<std::uint16_t>(mesh.vertexCount());
-    for (int i = 0; i < count; ++i) {
-        const float x = xs[i];
-        const float z = zs[i];
-        const float w = ws[i];
-        vertex(mesh, x - w, pillowHeight(under, x - w, z) + 0.006F, z, up, kLip);
-        vertex(mesh, x, pillowHeight(under, x, z) + 0.004F, z, up, kHole);
-        vertex(mesh, x + w, pillowHeight(under, x + w, z) + 0.006F, z, up, kLip);
+    // THE FACE: no face. One slack hole where eyes and mouth were, its
+    // edge burnt black-brown where the Flame caught him across it.
+    if (part == 1) {
+        const float fx = (x - 0.05F) / 0.075F;
+        const float fz = (z + 0.62F) / 0.095F;
+        const float r = std::sqrt(fx * fx + fz * fz);
+        c = mixRgb(c, kScorch, std::clamp((1.6F - r) / 0.6F, 0.0F, 1.0F) * 0.85F);
+        c = mixRgb(c, kHole, std::clamp((1.0F - r) / 0.25F, 0.0F, 1.0F));
     }
-    for (int i = 0; i + 1 < count; ++i) {
-        const auto row = static_cast<std::uint16_t>(base + 3 * i);
-        const auto next = static_cast<std::uint16_t>(base + 3 * (i + 1));
-        for (int k = 0; k < 2; ++k) {
-            const auto l0 = static_cast<std::uint16_t>(row + k);
-            const auto r0 = static_cast<std::uint16_t>(row + k + 1);
-            const auto l1 = static_cast<std::uint16_t>(next + k);
-            const auto r1 = static_cast<std::uint16_t>(next + k + 1);
-            for (const std::uint16_t idx : {l0, l1, r1, l0, r1, r0}) {
-                mesh.indices.push_back(idx);
-            }
-        }
-    }
-}
-
-/// A dark hole on the hide: an ellipse fan over `under`.
-void addHole(MeshData& mesh, const Pillow& under, float cx, float cz, float rx, float rz) {
-    constexpr int kSegments = 12;
-    const Vec3 up{0.0F, 1.0F, 0.0F};
-    const auto base = static_cast<std::uint16_t>(mesh.vertexCount());
-    vertex(mesh, cx, pillowHeight(under, cx, cz) + 0.003F, cz, up, kHole);
-    for (int k = 0; k < kSegments; ++k) {
-        const float phi = 2.0F * kPi * static_cast<float>(k) / static_cast<float>(kSegments);
-        const float x = cx + rx * std::cos(phi);
-        const float z = cz + rz * std::sin(phi);
-        vertex(mesh, x, pillowHeight(under, x, z) + 0.006F, z, up, Rgba8{120, 70, 56, 255});
-    }
-    for (int k = 0; k < kSegments; ++k) {
-        mesh.indices.push_back(base);
-        mesh.indices.push_back(static_cast<std::uint16_t>(base + 1 + (k + 1) % kSegments));
-        mesh.indices.push_back(static_cast<std::uint16_t>(base + 1 + k));
-    }
+    return c;
 }
 
 // --- the stage ------------------------------------------------------------
@@ -201,6 +200,10 @@ struct Stage {
     float veil;
     const PieceSpec* flame = nullptr;
     int flameIndex = -1;
+    /// CLIMAX (V4): the ember's flare this frame, 0..1, and where it went
+    /// off -- the room's own lamps flare with it (putOutfallStage).
+    float flare = 0.0F;
+    Vec3 flareAt{};
 
     /// A glow facing the eye. `close`: drawn at its own strength up close
     /// too (the flare, a glint) -- the hung lanterns' halos fade within a
@@ -326,35 +329,43 @@ void Stage::gabri() {
     }
     const std::int64_t leaving = session.gabriLeavingSteps();
     const float away = leaving < 0 ? 0.0F : clamp01(static_cast<float>(leaving) / 120.0F);
-    const float gx = 47.5F;
-    const float gy = 38.72F - 1.9F * away;
+    // CLIMAX (V10): HE REACHES IT THROUGH THE GAP. Till the lantern's
+    // yours, his right arm is out through the sawn bars at the full of the
+    // peasant rig's own straight right (punch_r, held at its reach -- the
+    // hand a metre before him at chest height), the lantern hung from that
+    // hand on your side of the bars. Stood a hand's breadth west of the
+    // gap's middle so the arm, not his shoulder, is what's in it.
+    const bool holding = !session.emberInHand() && session.dungeon().emberHeld() && !session.dungeon().emberSpent();
+    constexpr float kReach = 1.0F;            // punch_r's Hand_R at frame kReachFrame, forward of the feet
+    constexpr float kHandSide = 0.10F;        // and to his right
+    constexpr float kHandHigh = 1.12F;        // and above them
+    constexpr std::uint32_t kReachFrame = 21;  // raylib's 60 fps bake of the 0.8 s clip, key 12 of 24
+    const float gx = 47.5F + kHandSide - 0.04F;
+    const float gy = (holding ? kBarsLineY - kReach + 0.34F : 38.72F) - 1.9F * away;
     const std::int32_t band = sim::outfall::kLevel1Band;
     const std::uint32_t frame = static_cast<std::uint32_t>(session.body().stepCount());
     const bool talking = session.lastMessage().rfind("GABRI:", 0) == 0;
     // HIS OWN CLOTHES, NOT THE TOWNSMAN'S RED TUNIC (r3-bodies' dress): the
     // Flame's white to the shin over black leather -- sleeves, breeches --
-    // dark-haired, broad. Never the Thin Fellow's grey or Merle's apron.
-    ActorDress garb;
-    garb.coat = kCoatFlameWhite;
-    garb.under = 6;  // brown-black leather sleeves (the nearest under dye)
-    garb.hair = 2;   // dark brown
-    garb.skin = 2;   // fair
-    garb.legs = 2;   // near black
-    garb.girth = kGirthBroad;
-    garb.layers = static_cast<std::uint8_t>(DressLayer::LongCoat);
-    body(sim::WardType::PriestOfTheFlame, gx, gy, band, leaving < 0 ? kPi : 0.0F, Rgba8{244, 240, 230, 255},
-         leaving >= 0 ? ActorClip::Walk : (talking ? ActorClip::Talk : ActorClip::Idle), frame,
-         actorInstanceScale(sim::WardType::PriestOfTheFlame), garb.key());
+    // broad. CLIMAX (V5): and his own head, the flame-red hair to the
+    // shoulders (gabriGarb), never the peasant's curls.
+    const ActorDress garb = gabriGarb();
+    const ActorClip clip =
+        leaving >= 0 ? ActorClip::Walk : (holding ? ActorClip::PunchRight : (talking ? ActorClip::Talk : ActorClip::Idle));
+    body(sim::WardType::PriestOfTheFlame, gx, gy, band, leaving < 0 ? kPi : 0.0F, Rgba8{244, 240, 230, 255}, clip,
+         holding && leaving < 0 ? kReachFrame : frame, actorInstanceScale(sim::WardType::PriestOfTheFlame),
+         garb.key());
     // A grey wash down the culvert from the quay above him, going as he goes.
     light(toScene(gx, 38.2F, render::bandSurface(band) + 2.2F), Vec3{0.72F, 0.78F, 0.9F}, 3.6F,
           0.85F * (1.0F - away));
-    // The lantern: his until the hand-over beat, held out at the gap.
-    if (!session.emberInHand() && session.dungeon().emberHeld() && !session.dungeon().emberSpent()) {
-        // Held out to the gap in the bars at his chest, for you to take.
-        const Vec3 hand = toScene(gx + 0.08F, 39.55F, render::bandSurface(band) + 1.22F);
-        item("lantern", Vec3{hand.x, hand.y - 0.42F, hand.z}, 0.4F, 1.45F, true);
-        halo(Vec3{hand.x, hand.y - 0.22F, hand.z}, Rgba8{255, 226, 160, 255}, 0.7F, 0.85F, true);
-        light(hand, Vec3{1.0F, 0.84F, 0.58F}, 5.5F, 1.4F, 0x9AB1U, 0.05F);
+    // The lantern: his until the hand-over beat, held out through the gap.
+    if (holding) {
+        const float scale = actorInstanceScale(sim::WardType::PriestOfTheFlame);
+        const Vec3 hand = toScene(gx - kHandSide, gy + kReach * scale, render::bandSurface(band) + kHandHigh * scale);
+        // Hung by its ring from the fist: the item's origin is the ring.
+        item("lantern", Vec3{hand.x, hand.y - 0.435F + 0.20F, hand.z}, 0.4F, 1.45F, true);
+        halo(Vec3{hand.x, hand.y - 0.12F, hand.z}, Rgba8{255, 226, 160, 255}, 0.7F, 0.85F, true);
+        light(Vec3{hand.x, hand.y - 0.08F, hand.z}, Vec3{1.0F, 0.84F, 0.58F}, 5.5F, 1.4F, 0x9AB1U, 0.05F);
     }
 }
 
@@ -401,9 +412,23 @@ void Stage::ember() {
     const float ft = static_cast<float>(t);
     // THE FLARE: up in three steps, then down over a second, the Parlour
     // lit white-gold off his face.
-    const float flare = t < 3 ? (ft + 1.0F) / 3.0F : std::exp(-(ft - 3.0F) / 30.0F);
+    // CLIMAX (V4): over a full second, and the WHOLE ROOM: the ambient
+    // goes white-gold with it, a fill off the ceiling reaches every wall,
+    // and the Parlour's own lamps flare (putOutfallStage).
+    const float flare = t < 3 ? (ft + 1.0F) / 3.0F : std::exp(-(ft - 3.0F) / 26.0F);
     const Vec3 face = toScene(cx, cy, floor + 1.58F);
+    this->flare = flare;
+    flareAt = face;
     if (flare > 0.01F) {
+        SceneShading& sh = scene.shading;
+        const float boost = 1.0F + 5.5F * flare;
+        sh.ambientColour = Vec3{sh.ambientColour.x * boost, sh.ambientColour.y * (1.0F + 5.0F * flare),
+                                sh.ambientColour.z * (1.0F + 3.6F * flare)};
+        sh.ambientGround = Vec3{sh.ambientGround.x * boost, sh.ambientGround.y * (1.0F + 5.0F * flare),
+                                sh.ambientGround.z * (1.0F + 3.6F * flare)};
+        sh.fogColour = Vec3{sh.fogColour.x + 0.22F * flare, sh.fogColour.y + 0.19F * flare,
+                            sh.fogColour.z + 0.12F * flare};
+        light(toScene(cx, cy, floor + 2.6F), Vec3{1.0F, 0.88F, 0.62F}, 14.0F, 2.4F * flare);
         light(face, Vec3{1.0F, 0.9F, 0.66F}, 5.0F + 4.5F * flare, 3.4F * flare);
         // The bloom burns out fast (flare squared) so he's a dark shape
         // against a lit room by the time he moves; the light lasts longer.
@@ -455,10 +480,16 @@ void Stage::ember() {
         if (!item("sleeve_knife", at, heading + 1.1F, 1.25F, false)) {
             (void)item("knife", at, heading + 1.1F, 1.25F, false);
         }
+        // CLIMAX (V4): a GLINT -- a hard white point on the blade and a
+        // wide soft star round it, catching every few seconds, so the eye
+        // goes to it across the room.
         const float glint = 0.55F + 0.45F * std::sin(ft * 0.11F) * std::sin(ft * 0.047F);
-        halo(Vec3{at.x, at.y + 0.06F, at.z}, Rgba8{255, 250, 236, 255}, 0.22F + 0.16F * glint,
-             0.45F + 0.5F * glint, true);
-        light(Vec3{at.x, at.y + 0.25F, at.z}, Vec3{1.0F, 0.96F, 0.88F}, 1.6F, 0.55F * glint);
+        const float catchLight = std::pow(std::max(0.0F, std::sin(ft * 0.045F)), 12.0F);
+        const Vec3 edge{at.x, at.y + 0.04F, at.z};
+        halo(edge, Rgba8{255, 255, 248, 255}, 0.1F + 0.08F * glint + 0.25F * catchLight, 1.0F, true);
+        halo(edge, Rgba8{255, 244, 214, 255}, 0.34F + 0.2F * glint + 0.7F * catchLight,
+             0.55F + 0.4F * glint, true);
+        light(Vec3{at.x, at.y + 0.25F, at.z}, Vec3{1.0F, 0.96F, 0.88F}, 1.8F, 0.6F * glint + 0.6F * catchLight);
     }
 }
 
@@ -565,32 +596,58 @@ void Stage::props() {
 MeshData buildShedSkinMesh() {
     MeshData mesh;
     mesh.id = kShedSkinMeshId;
-    mesh.version = 2;
-    // Head toward -Z, middle at the origin, in tiles (a tile is a metre).
-    const Pillow torso{0.0F, -0.02F, 0.4F, 0.27F, 0.0F, 0.075F, 0.0F};
-    const Pillow head{0.05F, -0.6F, 0.16F, 0.14F, 0.3F, 0.05F, 0.0F};
-    addPillow(mesh, torso);
-    addPillow(mesh, head);
-    // The sleeves flung out, the legs slack: empty, not posed.
-    addPillow(mesh, limb(-0.22F, -0.3F, -0.5F, 0.14F, 0.1F, 0.04F));
-    addPillow(mesh, limb(0.22F, -0.3F, 0.56F, -0.02F, 0.1F, 0.04F));
-    addPillow(mesh, limb(-0.11F, 0.28F, -0.22F, 0.92F, 0.12F, 0.045F));
-    addPillow(mesh, limb(0.11F, 0.28F, 0.3F, 0.86F, 0.12F, 0.045F));
-    // SPLIT DOWN THE BACK, where he came out: wide open at the shoulders,
-    // closing toward the small of the back.
-    constexpr int kGap = 9;
-    float xs[kGap];
-    float zs[kGap];
-    float ws[kGap];
-    for (int i = 0; i < kGap; ++i) {
-        const float u = static_cast<float>(i) / static_cast<float>(kGap - 1);
-        zs[i] = -0.44F + 0.68F * u;
-        xs[i] = 0.025F * std::sin(u * 7.0F);
-        ws[i] = 0.09F * (1.0F - u) + 0.014F;
+    mesh.version = 3;  // CLIMAX (V4): the flat hide, not the pillows
+    constexpr float kStep = 0.03F;
+    constexpr float kX0 = -0.72F;
+    constexpr float kZ0 = -0.82F;
+    constexpr int kCols = 49;  // to +0.72
+    constexpr int kRows = 62;  // to +1.01
+    std::vector<std::int32_t> index(static_cast<std::size_t>(kCols * kRows), -1);
+    for (int r = 0; r < kRows; ++r) {
+        for (int c = 0; c < kCols; ++c) {
+            const float x = kX0 + kStep * static_cast<float>(c);
+            const float z = kZ0 + kStep * static_cast<float>(r);
+            int part = 0;
+            float along = 0.0F;
+            if (hideField(x, z, part, along) > 0.012F) {
+                continue;
+            }
+            const float y = hideHeight(x, z);
+            constexpr float e = 0.01F;
+            const float nx = -(hideHeight(x + e, z) - hideHeight(x - e, z)) / (2.0F * e);
+            const float nz = -(hideHeight(x, z + e) - hideHeight(x, z - e)) / (2.0F * e);
+            const float len = std::sqrt(nx * nx + 1.0F + nz * nz);
+            index[static_cast<std::size_t>(r * kCols + c)] = static_cast<std::int32_t>(mesh.vertexCount());
+            vertex(mesh, x, y, z, Vec3{nx / len, 1.0F / len, nz / len}, hideColour(x, z));
+        }
     }
-    addGap(mesh, torso, xs, zs, ws, kGap);
-    // No face: the head-bag's mouth, slack and dark.
-    addHole(mesh, head, 0.06F, -0.62F, 0.085F, 0.065F);
+    const auto at = [&](int r, int c) { return index[static_cast<std::size_t>(r * kCols + c)]; };
+    for (int r = 0; r + 1 < kRows; ++r) {
+        for (int c = 0; c + 1 < kCols; ++c) {
+            const std::int32_t a = at(r, c);
+            const std::int32_t b = at(r, c + 1);
+            const std::int32_t d = at(r + 1, c);
+            const std::int32_t e = at(r + 1, c + 1);
+            // CCW seen from above (x right, z toward the eye).
+            const auto tri = [&mesh](std::int32_t i, std::int32_t j, std::int32_t k) {
+                if (i < 0 || j < 0 || k < 0) {
+                    return;
+                }
+                mesh.indices.push_back(static_cast<std::uint16_t>(i));
+                mesh.indices.push_back(static_cast<std::uint16_t>(j));
+                mesh.indices.push_back(static_cast<std::uint16_t>(k));
+            };
+            if (a >= 0 && b >= 0 && d >= 0 && e >= 0) {
+                tri(a, d, e);
+                tri(a, e, b);
+            } else {
+                tri(a, d, e);
+                tri(a, e, b);
+                tri(a, d, b);
+                tri(b, d, e);
+            }
+        }
+    }
     return mesh;
 }
 
@@ -615,7 +672,23 @@ void putOutfallStage(SceneDescription& scene, const render::Session& session, co
     stage.underground();
     stage.gabri();
     stage.ember();
+    const std::size_t lampsFrom = scene.lights.size();
     stage.props();
+    // CLIMAX (V4): the Parlour's lamps flare with the ember.
+    if (stage.flare > 0.01F) {
+        for (std::size_t i = lampsFrom; i < scene.lights.size(); ++i) {
+            ScenePointLight& lamp = scene.lights[i];
+            const float dx = lamp.position.x - stage.flareAt.x;
+            const float dz = lamp.position.z - stage.flareAt.z;
+            if (dx * dx + dz * dz < 12.0F * 12.0F) {
+                lamp.peak *= 1.0F + 2.2F * stage.flare;
+                lamp.radius *= 1.0F + 0.6F * stage.flare;
+                lamp.colour = Vec3{std::min(1.0F, lamp.colour.x + 0.2F * stage.flare),
+                                   std::min(1.0F, lamp.colour.y + 0.2F * stage.flare),
+                                   std::min(1.0F, lamp.colour.z + 0.14F * stage.flare)};
+            }
+        }
+    }
 }
 
 }  // namespace granadad::render3d
