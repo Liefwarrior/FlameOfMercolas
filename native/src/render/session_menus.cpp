@@ -18,6 +18,7 @@ void Session::dismissOverlays() noexcept {
     resetJournalPage();
     keysOpen_ = false;
     grimoireOpen_ = false;
+    containerBoxRoom_ = -1;  // PHASE 15+ (LANE T): the lodger's box page
     waitOpen_ = false;
     districtMapOpen_ = false;
     optionsOpen_ = false;

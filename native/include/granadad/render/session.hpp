@@ -41,6 +41,7 @@
 #include "granadad/render/creation_page.hpp"
 #include "granadad/render/dialogue_view.hpp"
 #include "granadad/render/trade_view.hpp"
+#include "granadad/render/container_view.hpp"
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/hearing_page.hpp"
 #include "granadad/render/hud.hpp"
@@ -2474,6 +2475,57 @@ public:
     bool tradeCommit();
     bool tradeOpenHaggle();
 
+    // --- PHASE 15+ (LANE T): talk and trade ---------------------------------
+    //
+    // THE CONVERSATION'S SERVICE ROW. The sim's topic list stays one list in
+    // its own order (the hash, the drivers and every test see it unchanged);
+    // the overlay reads it as TALK rows (the numbered list) and SERVICE rows
+    // (a button row under it: the wares, pawning, teaching, the bench, a bed,
+    // and SAY NO MORE). topicCursor_ stays an index into the sim's list; the
+    // arrows walk talk rows then the buttons, the digits pick talk rows only.
+    /// Whether the sim topic at `index` is drawn as a service button.
+    [[nodiscard]] bool topicIsService(std::size_t index) const;
+    /// Picks the `i`-th service button as drawn (dialogueView().services).
+    void chooseDialogueService(int i);
+    /// The barter screen's haggle slider, 0..100.
+    void tradeSlide(int delta);
+    void tradeSetSlider(int value);
+    [[nodiscard]] int tradeSlider() const noexcept { return tradeSlider_; }
+    /// BUY (0) or SELL (1), the toggle the mode row draws.
+    void tradeSetColumn(int column);
+    /// The pack filter: ALL then the five ItemCategory words.
+    void tradeCycleFilter(int delta);
+    void tradeSetFilter(int filter);
+    /// Puts the cursor on row `index` of `column` (a click).
+    void tradePickRow(int column, int index);
+    /// The oversell confirm: up when a sale asks more than the keeper has.
+    [[nodiscard]] bool tradeConfirmOpen() const noexcept { return tradeConfirmOpen_; }
+    /// YES sells for what they have; NO puts the box away.
+    void tradeConfirmAnswer(bool yes);
+
+    // THE CONTAINER PAGE: a body's kit or a lodger's box, split view.
+    [[nodiscard]] bool containerOpen() const noexcept {
+        return searchOpen() || containerBoxRoom_ >= 0;
+    }
+    [[nodiscard]] ContainerViewState containerView() const;
+    /// Opens the box in the room you stand in, its lock already open. False
+    /// when there is no such box (cracked, yours, still locked, not here).
+    bool openStrongboxContainer();
+    void closeContainer();
+    void containerMoveCursor(int delta);
+    void containerSwapColumn();
+    void containerSetColumn(int column);
+    void containerPickRow(int column, int index);
+    void containerCycleFilter(int delta);
+    void containerSetFilter(int filter);
+    /// TAKE: one thing, or the quantity prompt for a stack.
+    void containerTake();
+    void containerTakeAll();
+    [[nodiscard]] bool containerQuantityOpen() const noexcept { return containerQtyOpen_; }
+    void containerQuantityStep(int delta);
+    void containerQuantityAnswer(bool yes);
+    // --- end PHASE 15+ (LANE T) ---------------------------------------------
+
     /// UI-EA-SPEC 1.7 (LANE PAGES, strip->card): true while one of the four
     /// pause-stack strips (pause, wait, options, grimoire) is up -- the family
     /// that now draws as ONE composed card (drawCreationPage's own generic
@@ -3075,6 +3127,29 @@ private:
     std::int32_t tradeEarnedCoin_ = 0;
     std::string tradeStatusLine_;
     bool tradeStatusError_ = false;
+    // PHASE 15+ (LANE T): UI state only, never hashed.
+    int tradeSlider_ = 0;
+    int tradeFilter_ = 0;
+    bool tradeConfirmOpen_ = false;
+    std::string tradeConfirmItem_;
+    std::int32_t tradeConfirmPrice_ = 0;
+    /// Topics already asked, per speaker: (actorId, label). Dims the row.
+    std::vector<std::pair<std::int32_t, std::string>> askedTopics_;
+    /// The lodger's box the container page shows, or -1 (a body, or shut).
+    std::int32_t containerBoxRoom_ = -1;
+    int containerColumn_ = 0;
+    int containerTheirCursor_ = 0;
+    int containerPackCursor_ = 0;
+    int containerFilter_ = 0;
+    bool containerQtyOpen_ = false;
+    int containerQty_ = 1;
+    std::string containerStatus_;
+    bool containerStatusError_ = false;
+    /// The pack the trade and container pages list, filtered, in registry order.
+    [[nodiscard]] std::vector<std::int32_t> packItemsFiltered(int filter) const;
+    void noteAsked(std::size_t index);
+    [[nodiscard]] std::vector<std::size_t> serviceOrder() const;
+    [[nodiscard]] std::vector<std::size_t> talkOrder() const;
     /// What the last roof move did, for the HUD and for the tests.
     std::string roofMove_;
     /// The leap that is in the air, and whether one is. Settled by step() on

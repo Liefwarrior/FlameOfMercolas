@@ -384,6 +384,12 @@ struct Options {
     /// one thing the Linux gate can never say (OBLIVION-PLAN 10.1 item 2).
     /// 0 = off. Reads nothing back into the session.
     int benchFrames = 0;
+    // ---- PHASE 15+ (LANE T): --bench-hud ----------------------------------
+    /// VERIFICATION ONLY, with --bench-frames: every bench frame also redraws
+    /// the HUD and whatever page is up (Session::drawFrame, as the window does
+    /// every frame) and the line reports that CPU draw on its own. 0 = off.
+    bool benchHud = false;
+    // ---- end PHASE 15+ (LANE T) -------------------------------------------
     /// THE LOT PASS: --music-off. The MusicDirector loads and plays nothing;
     /// every other sound stays. Audio-side only, never in the settings file
     /// (a launch flag, like --nohud).
@@ -830,6 +836,8 @@ void print_usage() {
         "  --bench-frames=N     VERIFICATION ONLY: after the --screenshot, draw the\n"
         "                       same frame N more times (vsync off) and print the\n"
         "                       milliseconds per frame and the frame rate\n"
+        "  --bench-hud          with --bench-frames: redraw the HUD and any open\n"
+        "                       page every bench frame too, and time that draw\n"
         "  --flat-light         the 3D world lit as it was before the lighting\n"
         "                       phase (vertex colour): no per-pixel lamps, shadows,\n"
         "                       sky shader or bloom\n"
@@ -1411,6 +1419,8 @@ void print_usage() {
             // headless capture only (render::applyCaptureStaging).
         } else if (starts_with(arg, "--bench-frames=", &value)) {
             options.benchFrames = std::max(0, std::atoi(value));
+        } else if (std::strcmp(arg, "--bench-hud") == 0) {
+            options.benchHud = true;  // PHASE 15+ (LANE T)
         } else if (starts_with(arg, "--hands=", &value)) {
             // The hand models' own names (viewmodelKindName), so a kind
             // appended to the table is a name here the same day.
@@ -2237,6 +2247,46 @@ void print_usage() {
         return declined();
     }
 
+    // ===== PHASE 15+ (LANE T): the container page -- begin =====
+    if (session.containerOpen()) {
+        if (session.containerQuantityOpen()) {
+            if (leftward || downward) {
+                session.containerQuantityStep(-1);
+            } else if (rightward || up) {
+                session.containerQuantityStep(1);
+            } else if (confirm) {
+                session.containerQuantityAnswer(true);
+            } else if (key == render::Key::Escape) {
+                session.containerQuantityAnswer(false);
+            }
+            return true;
+        }
+        if (render::isAltCommitKey(key)) {
+            session.containerTakeAll();
+        } else if (up) {
+            session.containerMoveCursor(-1);
+        } else if (downward) {
+            session.containerMoveCursor(1);
+        } else if (leftward) {
+            session.containerSetColumn(0);
+        } else if (rightward) {
+            session.containerSetColumn(1);
+        } else if (key == render::Key::Tab || tab != 0 || key == render::Key::PadNorth) {
+            session.containerSwapColumn();
+        } else if (page != 0) {
+            session.containerCycleFilter(page > 0 ? 1 : -1);
+        } else if (confirm) {
+            session.armCommitPulse();
+            session.containerTake();
+        } else if (key == render::Key::Escape) {
+            session.closeContainer();
+        } else {
+            return declined();
+        }
+        return true;
+    }
+    // ===== PHASE 15+ (LANE T): the container page -- end =====
+
     if (session.grimoireOpen()) {
         // SPELLS BUILD. The Grimoire page: up/down walk the craftings,
         // left/right walk the cursor row's SLOT binding (the options page's
@@ -2465,9 +2515,26 @@ void print_usage() {
         // swap), Up/Down (row cursor), Enter (buy/sell), H (haggle sub-mode),
         // and Esc (close trade back to conversation). Haggle sub-mode runs
         // first when active.
+        // ===== PHASE 15+ (LANE T): the barter screen -- begin =====
+        // Up/Down walk the side you're on, Left/Right move the HAGGLE slider,
+        // Tab (pad Y) is BUY|SELL, [ ] (LB RB) the pack filter, Enter buys or
+        // sells at the slider, Esc goes back to the talk. The oversell box
+        // takes Enter (sell for what they have) and Esc (keep it).
         if (session.tradeOpen() && !session.haggling()) {
-            if (key == render::Key::Tab || tab != 0) {
+            if (session.tradeConfirmOpen()) {
+                if (confirm) {
+                    session.tradeConfirmAnswer(true);
+                } else if (key == render::Key::Escape) {
+                    session.tradeConfirmAnswer(false);
+                }
+                return true;
+            }
+            if (key == render::Key::Tab || tab != 0 || key == render::Key::PadNorth) {
                 session.tradeSwapColumn();
+                return true;
+            }
+            if (page != 0) {
+                session.tradeCycleFilter(page > 0 ? 1 : -1);
                 return true;
             }
             if (up) {
@@ -2478,12 +2545,16 @@ void print_usage() {
                 session.tradeMoveCursor(1);
                 return true;
             }
-            if (confirm) {
-                (void)session.tradeCommit();
+            if (leftward) {
+                session.tradeSlide(-5);
                 return true;
             }
-            if (key == render::Key::H) {
-                (void)session.tradeOpenHaggle();
+            if (rightward) {
+                session.tradeSlide(5);
+                return true;
+            }
+            if (confirm) {
+                (void)session.tradeCommit();
                 return true;
             }
             if (key == render::Key::Escape) {
@@ -2492,6 +2563,7 @@ void print_usage() {
             }
             return true;
         }
+        // ===== PHASE 15+ (LANE T): the barter screen -- end =====
         if (session.forging()) {
             // The workbench takes the keyboard the way the counter does. Up and
             // down walk the five fields, left and right change the one under the
@@ -2823,6 +2895,113 @@ void print_usage() {
 /// "no page wanted this pixel", and the caller then leaves the press alone.
 bool session_pointer(render::Session& session, int frameWidth, int frameHeight, int px, int py,
                      bool click) {
+    // ===== PHASE 15+ (LANE T): container, barter and service-row pointer -- begin =====
+    // Each page's own hit-test inverts its own layout (container_view.hpp,
+    // trade_view.hpp, dialogue_view.hpp). Hover moves the cursor; a click acts.
+    if (session.containerOpen()) {
+        const render::ContainerViewState page = session.containerView();
+        const render::ContainerHit hit =
+            render::containerHitAt(page, frameWidth, frameHeight, px, py);
+        switch (hit.kind) {
+            case render::ContainerHitKind::Row:
+                session.containerPickRow(hit.column, hit.value);
+                if (click && hit.column == 0) {
+                    session.armCommitPulse();
+                    session.containerTake();
+                }
+                break;
+            case render::ContainerHitKind::Filter:
+                if (click) {
+                    session.containerSetFilter(hit.column);
+                }
+                break;
+            case render::ContainerHitKind::TakeAll:
+                if (click) {
+                    session.armCommitPulse();
+                    session.containerTakeAll();
+                }
+                break;
+            case render::ContainerHitKind::QuantityLess:
+                if (click) {
+                    session.containerQuantityStep(-1);
+                }
+                break;
+            case render::ContainerHitKind::QuantityMore:
+                if (click) {
+                    session.containerQuantityStep(1);
+                }
+                break;
+            case render::ContainerHitKind::QuantityYes:
+                if (click) {
+                    session.containerQuantityAnswer(true);
+                }
+                break;
+            case render::ContainerHitKind::QuantityNo:
+                if (click) {
+                    session.containerQuantityAnswer(false);
+                }
+                break;
+            case render::ContainerHitKind::None:
+                break;
+        }
+        return true;
+    }
+    if (session.tradeOpen() && !session.haggling()) {
+        const render::TradeViewState page = session.tradeView();
+        const render::TradeHit hit = render::tradeHitAt(page, frameWidth, frameHeight, px, py);
+        if (!click) {
+            if (hit.kind == render::TradeHitKind::Row) {
+                session.tradePickRow(hit.column, hit.value);
+            }
+            return true;
+        }
+        switch (hit.kind) {
+            case render::TradeHitKind::Row: {
+                const bool again = hit.column == page.activeColumn &&
+                                   hit.value == (hit.column == 0 ? page.leftCursor
+                                                                 : page.rightCursor);
+                session.tradePickRow(hit.column, hit.value);
+                if (again) {
+                    session.armCommitPulse();
+                    (void)session.tradeCommit();
+                }
+                break;
+            }
+            case render::TradeHitKind::Buy:
+                session.tradeSetColumn(0);
+                break;
+            case render::TradeHitKind::Sell:
+                session.tradeSetColumn(1);
+                break;
+            case render::TradeHitKind::Filter:
+                session.tradeSetFilter(hit.column);
+                break;
+            case render::TradeHitKind::Slider:
+                session.tradeSetSlider(hit.value);
+                break;
+            case render::TradeHitKind::ConfirmYes:
+                session.tradeConfirmAnswer(true);
+                break;
+            case render::TradeHitKind::ConfirmNo:
+                session.tradeConfirmAnswer(false);
+                break;
+            case render::TradeHitKind::None:
+                break;
+        }
+        return true;
+    }
+    if (session.talking() && !session.forging() && !session.haggling() && !session.tradeOpen()) {
+        const int service = render::dialogueServiceAtPixel(session.dialogueView(), frameWidth,
+                                                           frameHeight, px, py);
+        if (service >= 0) {
+            if (click) {
+                session.armCommitPulse();
+                session.chooseDialogueService(service);
+            }
+            return true;
+        }
+    }
+    // ===== PHASE 15+ (LANE T): container, barter and service-row pointer -- end =====
     if (session.districtMapOpen()) {
         // THE WARD MAP. mapPageLayout() is the same layout drawDistrictMap()
         // composes from -- map_view.hpp exposes it for exactly this reason
@@ -4256,12 +4435,34 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     if (options.benchFrames > 0) {
         using Clock = std::chrono::steady_clock;
         double worstMs = 0.0;
+        // ---- PHASE 15+ (LANE T): --bench-hud -- the HUD redrawn per frame,
+        // into one buffer made before the loop, and its CPU time kept apart.
+        render::Framebuffer hudFrame(options.benchHud ? software.width() : 1,
+                                     options.benchHud ? software.height() : 1);
+        double hudTotalMs = 0.0;
+        double hudWorstMs = 0.0;
+        // ---- end PHASE 15+ (LANE T) ---------------------------------------
         const Clock::time_point start = Clock::now();
         for (int i = 0; i < options.benchFrames; ++i) {
             const Clock::time_point t0 = Clock::now();
-            (void)present_frame(*video, rig, session, software, nullptr);
+            if (options.benchHud) {
+                session.drawFrame(hudFrame);
+                const double hudMs =
+                    std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+                hudTotalMs += hudMs;
+                hudWorstMs = std::max(hudWorstMs, hudMs);
+            }
+            (void)present_frame(*video, rig, session, options.benchHud ? hudFrame : software,
+                                nullptr);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
             worstMs = std::max(worstMs, ms);
+        }
+        if (options.benchHud) {
+            const double hudAvgMs = hudTotalMs / static_cast<double>(options.benchFrames);
+            std::printf("granadad: bench hud -- %d frame(s) at %dx%d, %.3f ms avg, %.3f ms worst "
+                        "(%.0f fps min on the HUD alone)\n",
+                        options.benchFrames, hudFrame.width(), hudFrame.height(), hudAvgMs,
+                        hudWorstMs, hudWorstMs > 0.0 ? 1000.0 / hudWorstMs : 0.0);
         }
         const double totalMs =
             std::chrono::duration<double, std::milli>(Clock::now() - start).count();
