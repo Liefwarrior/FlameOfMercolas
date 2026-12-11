@@ -219,7 +219,8 @@ void atmosphereAt(SceneShading& shading, int timeOfDaySeconds, const render::Wea
     shading.exposure = 1.0F + 0.45F * night;
     shading.toneCurve = 1.0F;
     shading.bloom = 0.30F + 0.30F * night;
-    shading.bloomThreshold = 0.72F;
+    // P15+ STAGE: lamps bloom, white cloth in their light doesn't.
+    shading.bloomThreshold = 0.9F;
     shading.vignette = 0.22F;
     shading.saturation = 1.0F - 0.18F * night;
     shading.contrast = 1.06F;
@@ -248,7 +249,7 @@ Vec3 litSurface(const SceneShading& shading, const std::vector<ScenePointLight>&
         const float inv = dist > 1e-4F ? 1.0F / dist : 0.0F;
         const float facing =
             std::max(normal.x * d.x * inv + normal.y * d.y * inv + normal.z * d.z * inv, 0.0F);
-        const float k = shading.lightGain * fall * (0.25F + 0.75F * facing);
+        const float k = shading.lightGain * fall * (0.10F + 0.90F * facing);
         total.x += light.colour.x * k;
         total.y += light.colour.y * k;
         total.z += light.colour.z * k;

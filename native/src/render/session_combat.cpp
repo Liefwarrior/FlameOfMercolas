@@ -170,10 +170,12 @@ void Session::settleDungeonDefeat() {
         if ((dungeon_.roomsSeenMask() & kParlourSeenBit) != 0U) {
             placeBodyAt(sim::outfall::kBasinX, sim::outfall::kBasinY, sim::outfall::kLevel2Band);
             line = "YOU COME TO BY THE PARLOUR BASIN. WHOEVER DROPPED YOU LEFT YOU FOR LATER.";
+            faceTheOpen();  // P15+ STAGE: the room, not the corner by the basin
         } else {
             placeBodyAt(sim::outfall::kStairTileX, sim::outfall::kStairTileY,
                         sim::outfall::kLevel2Band);
             line = "YOU COME TO AT THE FOOT OF THE STAIR. SOMEBODY DRAGGED YOU CLEAR.";
+            faceTheOpen();
         }
     } else {
         placeBodyAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
@@ -188,6 +190,38 @@ void Session::settleDungeonDefeat() {
     // The veil covers the row: the line outlasts it, four seconds in the light.
     messageSteps_ = std::max(messageSteps_, deathCeremonySteps_ + 60 * 4);
     syncWardToCalendar();
+}
+
+void Session::faceTheOpen() noexcept {
+    // Eight ways out of the tile; the one with the most floor before a wall
+    // wins, ties to the first (north, then round clockwise). A woken body
+    // looks at the room it's in.
+    constexpr std::int32_t kDx[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+    constexpr std::int32_t kDy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+    constexpr std::int32_t kLook = 8;
+    const std::int32_t x0 = body_->tileX();
+    const std::int32_t y0 = body_->tileY();
+    const std::int32_t band = body_->band();
+    int best = -1;
+    std::int32_t bestRun = -1;
+    for (int d = 0; d < 8; ++d) {
+        std::int32_t run = 0;
+        for (std::int32_t k = 1; k <= kLook; ++k) {
+            const std::int32_t x = x0 + kDx[d] * k;
+            const std::int32_t y = y0 + kDy[d] * k;
+            if (!tiles_->inBounds(x, y, band) || tiles_->solid(x, y, band) || !tiles_->walkable(x, y, band)) {
+                break;
+            }
+            ++run;
+        }
+        if (run > bestRun) {
+            bestRun = run;
+            best = d;
+        }
+    }
+    if (best >= 0) {
+        body_->setYaw(sim::angle_from_degrees(45 * best));
+    }
 }
 
 bool Session::pageHoldsTheFight() const noexcept {

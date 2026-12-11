@@ -1235,6 +1235,9 @@ if(GRANADAD_BUILD_TESTS)
         tests/test_plate_rail.cpp
         tests/test_sign_space.cpp
         tests/test_layout_audit.cpp
+        tests/test_sign_anchor.cpp
+        tests/test_talk_view.cpp
+        tests/test_eye_clear.cpp
         # PHASE 15 (Lane A) -- THE ENDING AND THE REOPENED OUTFALL. Epilogue
         # variants, credits, continue / new game, SESS v2/v1 saves, and the
         # Drowned Hold reopening the Outfall grate.

@@ -4574,6 +4574,24 @@ private:
     /// its peak angle is capped in camera() well under the spec's <=2deg. Not
     /// hashed -- a camera impulse is a courtesy to the eye, like the washes.
     ImpactPulse hardSwingDipPulse_;
+    /// P15+ STAGE: THE TALK VIEW. When a talk opens the eye eases onto the
+    /// speaker -- head and shoulders in the upper middle of the frame, clear
+    /// of the two text bands -- and eases back when it closes. A RENDER-SIDE
+    /// offset composed in camera(), never written to the body's yaw or pitch
+    /// (both are hashed sim state). The target is refreshed each step while
+    /// a speaker is known and kept after the talk closes, so the ease back
+    /// has somewhere to come back from. Not hashed: a courtesy to the eye.
+    EasedToggle talkViewAnim_{20, 14};
+    float talkViewYaw_ = 0.0F;    // absolute, radians
+    float talkViewPitch_ = 0.0F;  // absolute, radians
+    float talkViewFovScale_ = 1.0F;
+    bool talkViewAimed_ = false;
+    /// Steps the talk view's target and ease (session_dialogue.cpp).
+    void stepTalkView() noexcept;
+    /// P15+ STAGE: on waking from a fall, turn the body to the longest open
+    /// run of floor from its tile, never into the corner it was dropped in
+    /// (round 5's basin respawn). session_combat.cpp.
+    void faceTheOpen() noexcept;
     /// 3D BUILD, V LANE. THE HANDS. The machine is stepped in step() beside
     /// the pulses above, fed the room's charge/guard getters plus the two
     /// edges below, which attackUp() and castEquipped() latch for the very

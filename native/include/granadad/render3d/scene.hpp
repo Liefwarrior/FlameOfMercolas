@@ -629,6 +629,12 @@ struct SceneShading {
     /// same frame twice; and it is read by the flicker only, never by the sim.
     float lightGain = 1.0F;
     float lightClock = 0.0F;
+    /// P15+ STAGE: how much of the ambient reaches a lit draw that carries
+    /// no sky share of its own (a body, a prop -- a lit chunk carries its
+    /// own in its vertex alpha). 1 under the sky; the Outfall sets the
+    /// shader's own no-sky 0.18, or every body down there took the fill
+    /// at five and a half times and went white.
+    float openSky = 1.0F;
     /// THE SHADOW MAP. Over zero, the sun or moon (`sunDirection`) casts
     /// into a depth map fitted to the `shadowReach` tiles round the eye, and
     /// a lit pixel in shadow keeps this share of the direct light taken off.

@@ -120,8 +120,8 @@ constexpr HideLimb kHideLimbs[4] = {
 
 /// The hide's colours: sallow on top, raw where it's split or curled, the
 /// cuffs and the face a dark nothing, and the scorch the Flame left.
-constexpr Rgba8 kHide{66, 52, 40, 255};
-constexpr Rgba8 kHideSallow{88, 70, 50, 255};
+constexpr Rgba8 kHide{50, 39, 31, 255};
+constexpr Rgba8 kHideSallow{66, 52, 38, 255};
 constexpr Rgba8 kCrease{36, 27, 21, 255};
 constexpr Rgba8 kRaw{84, 36, 28, 255};
 constexpr Rgba8 kHole{18, 10, 8, 255};
@@ -155,6 +155,10 @@ constexpr Rgba8 kScorch{46, 26, 16, 255};
     const float fold = std::clamp(0.55F - 0.8F * std::sin(x * 21.0F + z * 9.0F) * std::sin(z * 15.0F - x * 7.0F),
                                   0.0F, 1.0F);
     c = mixRgb(c, kCrease, 0.45F * fold);
+    // P15+ STAGE: EMPTIED. Round 5 read it as a pale man lying down: the
+    // middle of every part sags dark where nothing fills it any more, and
+    // only the dried edges catch the light.
+    c = mixRgb(c, kHole, 0.5F * std::clamp((inside - 0.03F) / 0.09F, 0.0F, 1.0F));
     // The curled lip shows its raw underside.
     c = mixRgb(c, kRaw, 0.6F * std::exp(-inside / 0.012F));
     // The cuffs: open, dark inside.
@@ -356,12 +360,15 @@ void Stage::gabri() {
     const ActorDress garb = gabriGarb();
     const ActorClip clip =
         leaving >= 0 ? ActorClip::Walk : (holding ? ActorClip::PunchRight : (talking ? ActorClip::Talk : ActorClip::Idle));
-    body(sim::WardType::PriestOfTheFlame, gx, gy, band, leaving < 0 ? kPi : 0.0F, Rgba8{244, 240, 230, 255}, clip,
+    // P15+ STAGE: the Flame's white in a culvert, not in the noon sun --
+    // round 5's gabri-bars had him burnt out to paper. A notch down, and
+    // the quay's wash under him halved: the lantern he holds lights him.
+    body(sim::WardType::PriestOfTheFlame, gx, gy, band, leaving < 0 ? kPi : 0.0F, Rgba8{206, 200, 190, 255}, clip,
          holding && leaving < 0 ? kReachFrame : frame, actorInstanceScale(sim::WardType::PriestOfTheFlame),
          garb.key());
     // A grey wash down the culvert from the quay above him, going as he goes.
     light(toScene(gx, 38.2F, render::bandSurface(band) + 2.2F), Vec3{0.72F, 0.78F, 0.9F}, 3.6F,
-          0.85F * (1.0F - away));
+          0.45F * (1.0F - away));
     // The lantern: his until the hand-over beat, held out through the gap.
     if (holding) {
         const float scale = actorInstanceScale(sim::WardType::PriestOfTheFlame);
@@ -369,7 +376,11 @@ void Stage::gabri() {
         // Hung by its ring from the fist: the item's origin is the ring.
         item("lantern", Vec3{hand.x, hand.y - 0.435F + 0.20F, hand.z}, 0.4F, 1.45F, true);
         halo(Vec3{hand.x, hand.y - 0.12F, hand.z}, Rgba8{255, 226, 160, 255}, 0.7F, 0.85F, true);
-        light(Vec3{hand.x, hand.y - 0.08F, hand.z}, Vec3{1.0F, 0.84F, 0.58F}, 5.5F, 1.4F, 0x9AB1U, 0.05F);
+        // P15+ STAGE: the light hangs at the lantern, a hand from his chest,
+        // and the white robe took the whole of it (round 5's gabri-bars).
+        // Lit a little in front, toward you, and a notch less: it lights
+        // your side of the bars and his face, not a paper cut-out of him.
+        light(Vec3{hand.x, hand.y - 0.08F, hand.z + 0.35F}, Vec3{1.0F, 0.84F, 0.58F}, 5.5F, 0.85F, 0x9AB1U, 0.05F);
     }
 }
 
@@ -520,6 +531,10 @@ void Stage::underground() {
     constexpr float kSkyless = 1.0F / 0.18F;
     sh.ambientColour = Vec3{0.20F * kSkyless, 0.175F * kSkyless, 0.15F * kSkyless};
     sh.ambientGround = Vec3{0.13F * kSkyless, 0.115F * kSkyless, 0.10F * kSkyless};
+    // P15+ STAGE: and a body or a prop, which carries no sky share of its
+    // own, takes the same 0.18 (SceneShading::openSky) -- it took the whole
+    // fill, and Gabri, the Thin Fellow and the Parlour's table went white.
+    sh.openSky = 1.0F / kSkyless;
     sh.shadowStrength = 0.0F;
     sh.fogDensity = 0.03F;
     sh.fogColour = Vec3{0.018F, 0.016F, 0.014F};

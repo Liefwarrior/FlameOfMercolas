@@ -329,8 +329,26 @@ TEST_CASE("F1: the sawn bars go both ways, and the dungeon keeps while you're up
     down->interact();
     REQUIRE(down->dungeon().thinFellowState() == sim::DungeonBossState::Fighting);
     down->placeBodyAt(outfall::kEntryTileX, outfall::kEntryTileY, outfall::kLevel1Band);
-    // The prompt sits on the bars: face them (R3-STAGE).
+    // P15+ STAGE (round 5's gabri-hand): a LEVEL look straight at him, with
+    // his lines still to say, names him and not the bars in front of him.
     down->body().setYaw(sim::kFacingNorth);
+    if (down->gabriAtBars()) {
+        const auto prompt = down->interactTarget();
+        CHECK(prompt.subject == "GABRI");
+    }
+    // The prompt sits on the bars: face them (R3-STAGE). Gabri's still at
+    // them with his lines to say, and a look straight at him is his
+    // (P15+ STAGE) -- so glance off him, up the bars to the east, to climb.
+    // Somewhere in a quarter turn east of him, the bars are what you're at.
+    int glance = 0;
+    for (glance = 5; glance <= 90; glance += 5) {
+        down->body().setYaw(static_cast<sim::Angle>(sim::kFacingNorth + sim::angle_from_degrees(glance)));
+        if (down->interactTarget().verb == "CLIMB") {
+            break;
+        }
+    }
+    MESSAGE("the bars at a glance of ", glance, " degrees east");
+    CHECK(glance <= 45);  // a glance, not a turn away
     {
         const auto prompt = down->interactTarget();
         CHECK(prompt.verb == "CLIMB");

@@ -273,6 +273,62 @@ bool Session::talking() const noexcept {
     return tavern_->dialogue().isOpen();
 }
 
+void Session::stepTalkView() noexcept {
+    // P15+ STAGE: THE TALK VIEW (see talkViewAnim_). Round 5 talked to
+    // Petra's back with her head under the top band; the eye now finds the
+    // one speaking. Where the speaker stands is read, never written.
+    const bool open = talking();
+    bool found = false;
+    float sx = 0.0F;
+    float sy = 0.0F;
+    float surface = 0.0F;
+    if (open && wardTalkId_ >= 0 && people_ != nullptr) {
+        if (const sim::WardActor* who = people_->byId(wardTalkId_); who != nullptr) {
+            sx = static_cast<float>(who->x) + 0.5F;
+            sy = static_cast<float>(who->y) + 0.5F;
+            surface = bandSurface(who->band);
+            found = true;
+        }
+    } else if (open) {
+        if (const sim::Actor* who = tavern_->actorById(tavern_->talkingTo()); who != nullptr) {
+            sx = static_cast<float>(who->x()) / 256.0F;
+            sy = static_cast<float>(who->y()) / 256.0F;
+            surface = bandSurface(who->band());
+            found = true;
+        }
+    }
+    if (found) {
+        const Camera eye = Camera::fromBody(body_->x(), body_->y(), body_->eyeZ(), body_->yaw(),
+                                            body_->pitch(), 1.0F);
+        const float dx = sx - eye.x;
+        const float dy = sy - eye.y;
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        if (dist > 0.3F) {
+            // Their eyes, about where a grown body's are.
+            constexpr float kSpeakerEyes = 1.62F;
+            // Half the frame's height covers this much of them at their
+            // distance: head, shoulders and chest, no more.
+            constexpr float kHalfExtent = 0.85F;
+            // The head sits this far above the frame's middle, as a fraction
+            // of half the frame -- the upper middle, under the top band.
+            constexpr float kHeadAbove = 0.26F;
+            const float half = static_cast<float>(controls_.fovDegrees) * 0.5F * kPi / 180.0F;
+            const float vtan = std::tan(half) * (9.0F / 16.0F);
+            const float scale = std::clamp(kHalfExtent / dist / std::max(vtan, 0.05F), 0.6F, 1.0F);
+            talkViewYaw_ = std::atan2(dx, -dy);
+            talkViewPitch_ = std::atan2(surface + kSpeakerEyes - eye.z, dist) -
+                             std::atan(kHeadAbove * vtan * scale);
+            talkViewFovScale_ = scale;
+            talkViewAimed_ = true;
+        }
+    }
+    talkViewAnim_.setTarget(open && talkViewAimed_);
+    talkViewAnim_.advance();
+    if (!open && talkViewAnim_.value() <= 0.0F) {
+        talkViewAimed_ = false;
+    }
+}
+
 bool Session::haggling() const noexcept {
     return tavern_->dialogue().isHaggling();
 }
