@@ -241,6 +241,34 @@ TEST_CASE("G3: the ember on a fresh Thin Fellow is a wasted moment, not a win") 
     CHECK(d.tavern().playerHp() < before);
 }
 
+TEST_CASE("PLAY2: safe-to-open is exactly when E takes him, and the first too-soon says why, once") {
+    render::Session d(dungeonConfig());
+    confrontThinFellow(d);
+    // Fresh: in reach, the ember in hand, and NOT safe -- E would slap shut.
+    REQUIRE(d.interactTarget().verb == "OPEN THE EMBER");
+    CHECK_FALSE(d.emberSafeToOpen());
+    CHECK(d.emberSafeToOpen() == d.dungeon().emberWouldCatch());
+    const auto heard = [&d](int steps) {
+        bool said = false;
+        for (int s = 0; s < steps; ++s) {
+            d.stepMany(sim::MoveInput{}, 1);
+            said = said || contains(d.lastMessage(), "BLED TO A THIRD");
+        }
+        return said;
+    };
+    d.interact();
+    CHECK(contains(d.lastMessage(), "TOO SOON"));
+    CHECK(contains(d.lastMessage(), "BLED TO A THIRD"));
+    // The second slap is just the slap.
+    d.placeBodyAt(outfall::kThinFellowX + 1, outfall::kThinFellowY, outfall::kLevel2Band);
+    d.body().setYaw(sim::kFacingWest);
+    d.stepMany(sim::MoveInput{}, 1);
+    if (d.interactTarget().verb == "OPEN THE EMBER" && !d.emberSafeToOpen()) {
+        d.interact();
+        CHECK_FALSE(heard(6 * sim::kStepsPerSecond));
+    }
+}
+
 TEST_CASE("G3: worn to a third, or his guard broken, the ember takes him") {
     SUBCASE("worn down") {
         render::Session d(dungeonConfig());
@@ -572,4 +600,40 @@ TEST_CASE("R3: the duel reads the tell, late, and turns like a hand on a mouse")
     CHECK_FALSE(duel.putDown);
     CHECK(duel.guards > 0);
     CHECK(duel.hpLost < full);
+}
+
+TEST_CASE("PLAY2: under the ward the case row names a room down here, before and after the ember") {
+    // The critic's Parlour: the ember shut the case with a street lead
+    // still open, and the corner read "CASE 10/12 > BRANN'S CHANDLERY" with
+    // the ribbon on THE CUT. Down here the row names the way on, or nothing
+    // -- never a shop up top.
+    render::Session d(dungeonConfig());
+    d.stepMany(sim::MoveInput{}, 2);
+    REQUIRE(d.casebook().active());
+    const auto noStreet = [&d](const std::string& row) {
+        INFO(row);
+        for (const sim::Lead& lead : d.casebook().raws()->leads()) {
+            CHECK(row.find(" > " + lead.place) == std::string::npos);
+        }
+    };
+    noStreet(d.caseLine());
+    armWithCutlass(d);
+    confrontThinFellow(d);
+    for (int i = 0; i < 60 && !d.dungeon().emberWouldCatch(); ++i) {
+        d.placeBodyAt(outfall::kThinFellowX + 1, outfall::kThinFellowY, outfall::kLevel2Band);
+        d.body().setYaw(sim::kFacingWest);
+        d.tavern().setPlayerHealth(d.tavern().playerHpMax(), d.tavern().playerHpMax());
+        tap(d);
+        d.stepMany(sim::MoveInput{}, 36);
+    }
+    REQUIRE(d.dungeon().emberWouldCatch());
+    d.interact();
+    d.stepMany(sim::MoveInput{}, 30);
+    REQUIRE(d.dungeon().thinFellowState() == sim::DungeonBossState::Settled);
+    noStreet(d.caseLine());
+    // And it agrees with the ribbon's room when there is one.
+    const std::string row = d.caseLine();
+    const std::size_t at = row.find(" > ");
+    REQUIRE(at != std::string::npos);
+    CHECK(d.pullLineNow().find(row.substr(at + 3)) != std::string::npos);
 }
