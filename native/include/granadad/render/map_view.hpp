@@ -554,7 +554,73 @@ struct DistrictMapState {
     /// It takes the verb's own row: state changes the verb -- a state label
     /// where the action would be, never a greyed-out key.
     std::string travelRefusal;
+
+    // --- PHASE 15+ LANE M: what the player knows, and PAID PASSAGE ---------
+    //
+    // THE SAME DEFAULTS RULE: every field below is empty by default and empty
+    // draws the page exactly as it was, so a hand-built state keeps its bytes.
+
+    /// What the player knows of each place, indexed like mapPlaces():
+    /// kMapPlaceUnknown, kMapPlaceHeard or kMapPlaceFound. Ways are always
+    /// found -- a street is signed for anybody to read. EMPTY draws every
+    /// place found, which is the old page.
+    ///
+    /// The marker vocabulary is the compass's (owner ruling 6): a FOUND place
+    /// is a filled block, a HEARD one is hollow (its outline, its name in the
+    /// dim ink), and a place you've never heard of isn't on the plan at all --
+    /// the ground is, its name and its door aren't. No quest markers: nothing
+    /// here ever points at an answer.
+    std::vector<std::uint8_t> knowledge;
+    /// The passage stages the player knows, drawn as a small glyph at the
+    /// stand: a boat's is a diamond, a cart's a square. Empty draws none.
+    struct StageMark {
+        std::int32_t x = 0;
+        std::int32_t y = 0;
+        bool boat = true;
+    };
+    std::vector<StageMark> stages;
+    /// The second commit's verb word. Empty prints "TRAVEL", the old literal;
+    /// a live Session says "PASSAGE" -- the only fast travel there is.
+    std::string travelVerb;
+    /// The key that swaps this page for the LOCAL map ("L", or "Y" on a pad).
+    /// Empty adds no slot to the nav band.
+    std::string navViewKey;
 };
+
+/// What the player knows of a place (DistrictMapState::knowledge).
+inline constexpr std::uint8_t kMapPlaceUnknown = 0;
+inline constexpr std::uint8_t kMapPlaceHeard = 1;
+inline constexpr std::uint8_t kMapPlaceFound = 2;
+
+/// The knowledge of place `index` under this state: kMapPlaceFound for every
+/// place when the state carries none (the old page).
+[[nodiscard]] std::uint8_t mapPlaceKnowledge(const DistrictMapState& state, int index) noexcept;
+
+/// THE INDEX LISTS WHAT YOU KNOW: the mapPlaces() indices the Index view
+/// prints, in its own alphabetical order -- every place when the state
+/// carries no knowledge, else the ones heard of or found.
+[[nodiscard]] std::vector<int> mapIndexRows(const DistrictMapState& state);
+
+/// mapPlaceToward, over the places `knowledge` says are on the plan (heard or
+/// found). An empty mask is every place. Returns `from` when nothing lies that
+/// way.
+[[nodiscard]] int mapPlaceTowardKnown(int from, MapStep step,
+                                      const std::vector<std::uint8_t>& knowledge);
+
+/// THE PAGE IN TWO LAYERS, for the 60 fps bar. BASE is everything that only
+/// changes when the plan does -- the frame, the district's tiles, the blocks,
+/// their names, the door dots, the stage glyphs -- and is what a cache keeps.
+/// LIVE is what moves under a still plan: the tab row and its clock, the
+/// cursor, the body's wedge, the detail pane, the nav band. Drawn BASE then
+/// LIVE, the two are the page drawDistrictMap draws, in the same order.
+enum class MapLayer : std::uint8_t { Base, Live };
+
+void drawDistrictMapLayer(Framebuffer& target, const DistrictMapState& state, MapLayer layer);
+
+/// Everything the BASE layer depends on, folded to one number (FNV-1a). Two
+/// states with the same signature at the same frame size draw the same base.
+[[nodiscard]] std::uint64_t districtMapBaseSignature(const DistrictMapState& state, int frameWidth,
+                                                     int frameHeight);
 
 /// Where every part of the page landed. Exposed because a mouse, a test and the
 /// scrolling arithmetic all need the same answer the drawing used, and deriving

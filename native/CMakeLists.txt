@@ -250,6 +250,10 @@ add_library(granadad-sim STATIC
     # PHASE 15 (Lane D) -- the nine-room Outfall Dungeon.
     src/sim/dungeon.cpp
     src/sim/difficulty.cpp
+    # PHASE 15+ (Lane M) -- paid passage (the one fast travel) and the local
+    # map's fog of war.
+    src/sim/passage.cpp
+    src/sim/map_fog.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -354,6 +358,9 @@ add_library(granadad-render STATIC
     # the M key opens, with the authored sign names decluttered onto it. See
     # the file's own header on why it is navigation, not the Chart tile.
     src/render/map_view.cpp
+    # PHASE 15+ (Lane M) -- the map screen: ward + local map + the passage
+    # confirm through one call, cached so a still map costs one copy a frame.
+    src/render/map_screen.cpp
     src/render/capture.cpp
     # THE DEMO PASS -- the curated, self-running route through the ward: a
     # table of beats and the playhead that walks it, driving the session
@@ -381,6 +388,7 @@ add_library(granadad-render STATIC
     src/render/options_page.cpp
     src/render/front_page.cpp
     src/render/session_map.cpp
+    src/render/session_passage.cpp
     src/render/session_menus.cpp
     src/render/session_movement.cpp
     src/render/session_panels.cpp
@@ -1203,6 +1211,11 @@ if(GRANADAD_BUILD_TESTS)
         # ceremony under the ward; the fight holding still under a page; the
         # rest spots; the save at the moment after the ember.
         tests/test_outfall_fight.cpp
+        # PHASE 15+ (Lane M) -- paid passage (fares, hours, every refusal, the
+        # trip itself), the local map's fog of war, and the cached map screen.
+        tests/test_passage.cpp
+        tests/test_map_fog.cpp
+        tests/test_map_screen.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
