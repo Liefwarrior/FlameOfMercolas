@@ -520,12 +520,17 @@ group, so the lanes don't collide.
 - 2026-12-10: Branch made; Uncbox#35 claimed. Base gated green. Before set shot. Scout map done.
   Dungeon brief and draft written and approved. Lane B started. REMAN-ARTIFACTS.md drafted (10 artifacts; the proposed first slice is the Hiring Pin, carried by the Crimp), waiting on the owner's picks.
 
-## Questions for the owner (R3 audit, 2026-12-11)
+## Questions for the owner
+
+Every open call from the lanes, grouped by lane. Merge wave 1 (2026-12-11) folded each lane's
+`LANE-NOTES.md` in here; nothing below has been changed while it waits for a ruling.
+
+### R3 audit (2026-12-11)
 
 Two things the audit flagged that are calls only the owner can make. Nothing's been changed
 for either -- both still play the way they do today.
 
-### 1. HESK's look blurs the PRIEST guise
+#### 1. HESK's look blurs the PRIEST guise
 
 HESK (the GABRI quick start, renamed) still carries Gabri's `appearanceType:
 priest_of_the_flame` (`content/raws/companions/hesk.json`). Gabri's white is the Wielder's;
@@ -546,7 +551,7 @@ ruling.
 
 **Recommendation: A now, C when there's art for it.**
 
-### 2. The ember only takes a worn or broken Thin Fellow
+#### 2. The ember only takes a worn or broken Thin Fellow
 
 The ruling is that only Gabri's ember finishes the Thin Fellow. G3 added a precondition nobody
 ruled: the ember only catches once he's worn to a third or his guard's broken. Open it sooner
@@ -562,3 +567,67 @@ FIRST`).
   no free swing.
 
 **Recommendation: A.** It's the only one where the fight is a fight and the ember still ends it.
+
+#### 3. Smaller R3 calls
+
+- **Should any face ever carry a pick?** `GuiseAct::Pick` is new; none of the four faces has
+  it, so a seen pick under any face breaks it (REMAN-ARTIFACTS sec. 9). A shopkeeper at his own
+  strongbox, say?
+- **Nobody is ever on the Gull's guest floor**, so a pick upstairs is never seen. Wants someone
+  upstairs (a maid, a guest going to bed) -- a design call.
+- **A fresh DEVIN can't have Fenner's cutlass (43C) and a bed (12C)** on 40C. The playthrough
+  buys Brann's knife instead. Nudge the purse or the ticket if the cutlass is meant to be the
+  first-morning blade.
+
+### Lane S -- sound
+
+1. **Death jingle:** Jingle_Lose plays only when the LOT death voice is missing. Every death, or
+   never?
+2. **Case-close jingle:** the LOT sting wins when present. Prefer Little Robot's achievement
+   jingle?
+3. **Trap_00 on a lock opening** (fresh checkout only): keep, or silence?
+4. **Spells:** nothing in the pack fits a grounded working. A cast sound per working from
+   another pack?
+5. **Wood/metal steps on a fresh checkout** are silent. OK, or commit a wood set?
+
+### Lane F -- front door and saves
+
+1. **Title epigraph:** "Outside the inner walls..." (Lord of Trojia L2328). Keep, swap, drop?
+2. **Calling in the save browser** is inferred from the sheet's three Primary skills (companions
+   show their epithet, a hand-built sheet "OWN PATH"). Carry the calling id in the spec instead?
+3. **Three manual slots** plus two autosaves kept. Unlimited saves wants a new naming scheme.
+4. **Delete:** BACKSPACE / pad X, pressed twice. OK?
+5. **Pause row SETTINGS renamed OPTIONS.** OK?
+6. **Difficulty numbers:** taken x0.5..x2, dealt x1.5..x0.75, foe wind-up x1.5..x0.75 across
+   -100..+100, identity at 0. A new game starts on the machine's last dial; a load keeps its own.
+7. **Window mode:** WINDOWED / FULL SCREEN (borderless) only, no resolution list. OK?
+
+### Lane C -- character creation
+
+1. **Vervadia and Fiorra left out** (horselords L143, pegii riders L144; the ward has neither
+   animal). Want them in with a non-animal trait?
+2. **Homeland traits are numbers, omens are verbs.** Make the traits verbs too?
+3. **The three omens** (the eclipse, the offering night, the druids' almighty), once a day. Right
+   three, right rhythm?
+4. **Custom calling numbers:** seven majors at 20 (25 in your register), favoured pair +12 each.
+   The old 3/3/6 sheet and its dagger are gone from the door. Bless?
+5. **YOUR PAST is optional**, a row on REVIEW. Right?
+6. **Sex and pronouns still unasked**, text neutral, per the rule. Flagged for a later ruling.
+7. **THE EMPIRE'S OWN gives Watch +5.** Does a Trojian-born gutter rat get a warmer Watch?
+8. **HESK's past in Gabri's voice:** shows `hesk.json`'s bio as is. A Gabri line you write goes
+   in `hesk.json`, no code change.
+9. **Word ceilings raised** for creation's feet labels and band. Right trade?
+10. **Mercian trait line** trimmed to "Your hands know a bowstring. You still have the draw."
+
+### Lane M -- maps and passage
+
+1. **Which guise forbids passage?** A Watch-kin face is refused ("NO WATERMAN ROWS THE WATCH.").
+   Refuse the Priest's robe too, or let the Watch ride at a higher fare?
+2. **Does Merle still row after his floor fight?** The boats keep running today.
+3. **Fares and hours:** boat 3C + 1/40 tiles, 1h + 1/90; cart 2C + 1/40, 1h + 1/60. A ride is
+   slower than walking on a ward this size. Intended (hurt or laden), or shorter hours?
+4. **Learning stops:** standing at a stage makes every stop of that kind "heard of"; leads still
+   do too. OK?
+5. **Underground level names:** LEVEL ONE / LEVEL TWO. A canon name for the outfall's runs?
+6. **Walk-time TRAVEL** is unbound (T/X are passage); its code stays for its tests. Delete it in a
+   follow-up?
