@@ -221,8 +221,17 @@ void StreetVoice::say(VoiceLine line) {
     }
     noteSpeaker(line.actorId, line.step);
     noteSaid(line.text, line.step);
+    // R3-PLAY (D12): the first mouth to say a row keeps it.
+    if (line.actorId >= 0 && owners_.find(line.text) == owners_.end()) {
+        owners_.emplace(line.text, line.actorId);
+    }
     ++spoken_;
     current_ = std::move(line);
+}
+
+std::int32_t StreetVoice::ownerOf(std::string_view text) const noexcept {
+    const auto found = owners_.find(text);
+    return found == owners_.end() ? -1 : found->second;
 }
 
 bool StreetVoice::saidLately(std::string_view text, std::int32_t step) const noexcept {
@@ -274,6 +283,10 @@ VoiceLine StreetVoice::pickFresh(const sim::BarkTables& barks,
             const std::string text =
                 fillVictim(barks.line(key, voiceRowIndex(actorId, step, talks, skip)), victim);
             if (text.empty() || saidLately(text, step)) {
+                continue;
+            }
+            // R3-PLAY (D12): somebody else's line is not this mouth's.
+            if (const std::int32_t owner = ownerOf(text); owner >= 0 && owner != actorId) {
                 continue;
             }
             out.key = key;

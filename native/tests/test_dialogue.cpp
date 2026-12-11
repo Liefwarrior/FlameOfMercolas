@@ -116,7 +116,8 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // brawl.join, crowd.flee) beside it, and the 7 in street_barks.json
     // (lane/street: street.halt, street.sheathe, street.offence,
     // street.routed -- the street Watch's mouth and a routed docker's; PHASE
-    // 15 F3: street.defer, .watchman and .priest, the street making way), the
+    // 15 F3: street.defer, .watchman and .priest, the street making way; R3:
+    // street.unmasked, a witness to a guise slipping -- 8 now), the
     // 21 in legend_barks.json (lane/rung: legend.<track>.<rung>, one row per
     // rung per track for the rung plate, plus legend.top), and the VOICE
     // LANE's 142 (lane/voice, the one voice channel): 112 in
@@ -130,7 +131,7 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // sprint adds a SECOND file rather than editing 59KB of canon, and
     // BarkTables::load reads the whole directory. Pinned: content added
     // should be a visible change here, and content LOST should be red.
-    CHECK(barks().tableCount() == 563);
+    CHECK(barks().tableCount() == 564);
     CHECK(barks().rowCount() > 500);
     // Sorted by key, which is what makes lookup a binary search rather than a
     // hash whose iteration order is the standard library's business.
