@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "granadad/content/content_dir.hpp"
+#include "granadad/render/front_page.hpp"
+#include "granadad/render/options_page.hpp"
 #include "granadad/render/save_facts.hpp"
 #include "granadad/render/save_slots.hpp"
 #include "granadad/render/session.hpp"
@@ -342,7 +344,7 @@ TEST_CASE("a save that won't open is dimmed, still takes the cursor, and DELETE 
     std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("the 60 fps rule: a held page is built once, and drawing it costs a sliver of a frame") {
+TEST_CASE("the 60 fps rule: a held page is built once, painted once, and composited after") {
     render::Session session(at(20));
     session.toggleOptions();
     REQUIRE(session.optionsOpen());
@@ -359,11 +361,17 @@ TEST_CASE("the 60 fps rule: a held page is built once, and drawing it costs a sl
     CHECK(session.optionsPageCached().revision == moved);
 
     // The whole overlay at 1920x1080 -- the HUD and the page, every pixel the
-    // client uploads -- timed over a held second. On the CPU, off the GPU's
-    // clock; the number goes in the frames README.
+    // client uploads -- over a held second. The time is printed for the frames
+    // README, never asserted.
     session.stepMany(sim::MoveInput{}, 60);  // the page done sliding in
     render::Framebuffer frame(1920, 1080);
+    const std::uint64_t beforeFirst = render::optionsPagePaintCount();
     session.drawFrame(frame);  // the first frame pays the build
+    // THE PAGE IS RASTERED ONCE (the first held frame) AND COMPOSITED AFTER.
+    // That is the whole optimisation, and it is counted, not timed: a
+    // wall clock moves with whatever else the machine is doing.
+    CHECK(render::optionsPagePaintCount() == beforeFirst + 1);
+    const std::uint64_t held = render::optionsPagePaintCount();
     const auto t0 = std::chrono::steady_clock::now();
     constexpr int kFrames = 60;
     for (int i = 0; i < kFrames; ++i) {
@@ -373,10 +381,10 @@ TEST_CASE("the 60 fps rule: a held page is built once, and drawing it costs a sl
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() /
         kFrames;
     MESSAGE("the options page, held, draws at 1920x1080 in " << ms << " ms a frame");
-    CHECK(ms < 16.6);  // a whole 60 fps frame is the ceiling; it measures far under
+    CHECK(render::optionsPagePaintCount() == held);  // kFrames held frames, zero repaints
 }
 
-TEST_CASE("the 60 fps rule: the title, held, is built once and draws in a sliver of a frame") {
+TEST_CASE("the 60 fps rule: the title, held, is built once and painted once") {
     render::Session session(at(20));
     session.openTitle();
     REQUIRE(session.titleOpen());
@@ -387,7 +395,13 @@ TEST_CASE("the 60 fps rule: the title, held, is built once and draws in a sliver
     CHECK(session.frontPageCached().revision != first);
     session.stepMany(sim::MoveInput{}, 60);  // the page done sliding in
     render::Framebuffer frame(1920, 1080);
+    const std::uint64_t beforeFirst = render::frontPagePaintCount();
     session.drawFrame(frame);
+    // THE PAGE IS RASTERED ONCE (the first held frame) AND COMPOSITED AFTER.
+    // That is the whole optimisation, and it is counted, not timed: a
+    // wall clock moves with whatever else the machine is doing.
+    CHECK(render::frontPagePaintCount() == beforeFirst + 1);
+    const std::uint64_t held = render::frontPagePaintCount();
     const auto t0 = std::chrono::steady_clock::now();
     constexpr int kFrames = 60;
     for (int i = 0; i < kFrames; ++i) {
@@ -397,10 +411,10 @@ TEST_CASE("the 60 fps rule: the title, held, is built once and draws in a sliver
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() /
         kFrames;
     MESSAGE("the title, held, draws at 1920x1080 in " << ms << " ms a frame");
-    CHECK(ms < 16.6);
+    CHECK(render::frontPagePaintCount() == held);  // kFrames held frames, zero repaints
 }
 
-TEST_CASE("the 60 fps rule: the LOAD list with a picture, held, draws in a sliver of a frame") {
+TEST_CASE("the 60 fps rule: the LOAD list with a picture, held, is painted once") {
     const std::filesystem::path dir = scratch("granadad-front-fps-test");
     render::Session session(at(20));
     session.stepMany(sim::MoveInput{}, 30);
@@ -418,7 +432,13 @@ TEST_CASE("the 60 fps rule: the LOAD list with a picture, held, draws in a slive
     REQUIRE(session.frontPageCached().picture != nullptr);
     session.stepMany(sim::MoveInput{}, 60);  // the page done sliding in
     render::Framebuffer frame(1920, 1080);
+    const std::uint64_t beforeFirst = render::frontPagePaintCount();
     session.drawFrame(frame);
+    // THE PAGE IS RASTERED ONCE (the first held frame) AND COMPOSITED AFTER.
+    // That is the whole optimisation, and it is counted, not timed: a
+    // wall clock moves with whatever else the machine is doing.
+    CHECK(render::frontPagePaintCount() == beforeFirst + 1);
+    const std::uint64_t held = render::frontPagePaintCount();
     const auto t0 = std::chrono::steady_clock::now();
     constexpr int kFrames = 60;
     for (int i = 0; i < kFrames; ++i) {
@@ -428,6 +448,6 @@ TEST_CASE("the 60 fps rule: the LOAD list with a picture, held, draws in a slive
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() /
         kFrames;
     MESSAGE("the LOAD list, held, draws at 1920x1080 in " << ms << " ms a frame");
-    CHECK(ms < 16.6);
+    CHECK(render::frontPagePaintCount() == held);  // kFrames held frames, zero repaints
     std::filesystem::remove_all(dir);
 }

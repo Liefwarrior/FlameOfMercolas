@@ -76,6 +76,10 @@ struct OptionsPageState {
 
 void drawOptionsPage(Framebuffer& target, const OptionsPageState& state);
 
+/// How many times the options page has been RASTERED since the program
+/// started (see frontPagePaintCount): flat while the page is held.
+[[nodiscard]] std::uint64_t optionsPagePaintCount() noexcept;
+
 /// The row under a pixel (index into state.rows), or -1.
 [[nodiscard]] int optionsRowAtPixel(const OptionsPageState& state, int frameWidth,
                                     int frameHeight, int px, int py);

@@ -128,6 +128,12 @@ struct FrontPageLayout {
 /// Draws both bands. Closed or fully faded draws nothing.
 void drawFrontPage(Framebuffer& target, const FrontPageState& state);
 
+/// How many times a front-door page has been RASTERED since the program
+/// started -- onto the frame or into the kept layer. A held page paints once
+/// and is composited after that, so this stays put while it's held; the 60 fps
+/// tests pin that instead of a wall-clock number that moves with machine load.
+[[nodiscard]] std::uint64_t frontPagePaintCount() noexcept;
+
 /// The row under a pixel, or -1.
 [[nodiscard]] int frontPageRowAt(const FrontPageState& state, int width, int height, int px,
                                  int py);

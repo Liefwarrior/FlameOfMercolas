@@ -437,10 +437,13 @@ struct KeptFrontLayout {
 
 namespace {
 
+std::uint64_t gFrontPagePaints = 0;
+
 void paintFrontPage(Framebuffer& target, const FrontPageState& state) {
     if (!state.open) {
         return;
     }
+    ++gFrontPagePaints;
     const float fade = std::clamp(state.openAmount, 0.0F, 1.0F);
     if (fade <= 0.0F) {
         return;
@@ -600,6 +603,8 @@ void paintFrontPage(Framebuffer& target, const FrontPageState& state) {
 }
 
 }  // namespace
+
+std::uint64_t frontPagePaintCount() noexcept { return gFrontPagePaints; }
 
 void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
     if (!state.open) {

@@ -244,7 +244,10 @@ void prepare(KeptOptions& kept, const OptionsPageState& state, int width, int he
 }
 
 /// Everything the page paints, into `target` (the frame, or the kept layer).
+std::uint64_t gOptionsPagePaints = 0;
+
 void paintPage(Framebuffer& target, const OptionsPageState& state, KeptOptions& kept) {
+    ++gOptionsPagePaints;
     const Composition& comp = kept.comp;
     const float alpha = std::clamp(state.openAmount, 0.0F, 1.0F);
     const PanelMetric metric = comp.metric;
@@ -343,6 +346,8 @@ void paintPage(Framebuffer& target, const OptionsPageState& state, KeptOptions& 
 }
 
 }  // namespace
+
+std::uint64_t optionsPagePaintCount() noexcept { return gOptionsPagePaints; }
 
 void drawOptionsPage(Framebuffer& target, const OptionsPageState& state) {
     if (!state.open || state.openAmount <= 0.0F) {
