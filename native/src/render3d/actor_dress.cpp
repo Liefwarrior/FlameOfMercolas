@@ -695,8 +695,8 @@ Rgba8 dressHairShade(const ActorDress& dress, float y, bool beard) noexcept {
         // "A lighter orange at the base and darkened the longer it went
         // out": the crown bright, the ends at the shoulders a deep red.
         const float t = std::clamp((1.86F - y) / (1.86F - 1.45F), 0.0F, 1.0F);
-        const Rgba8 root{236, 142, 52, 255};
-        const Rgba8 ends{132, 38, 20, 255};
+        const Rgba8 root{226, 112, 38, 255};
+        const Rgba8 ends{118, 30, 16, 255};
         const auto mixc = [t](std::uint8_t p, std::uint8_t q) {
             return static_cast<std::uint8_t>(static_cast<float>(p) + (static_cast<float>(q) - static_cast<float>(p)) * t);
         };

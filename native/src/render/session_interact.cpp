@@ -322,6 +322,9 @@ void Session::interact() {
                 // G3: the crew's bedroll, the Parlour's basin -- lie up and mend.
                 (void)restBelow();
                 return;
+            case InteractTarget::Act::GabriBeat:
+                (void)takeGabriBeat();  // CLIMAX (V10)
+                return;
             case InteractTarget::Act::GrateUp:
                 // F1: the sawn bars go both ways. Back up onto the quay, the
                 // dungeon as you left it -- so a player who came down without
@@ -846,6 +849,17 @@ Session::InteractTarget Session::resolveInteract() const {
                 out.act = InteractTarget::Act::Rest;
                 return out;
             }
+        }
+        // CLIMAX (V10): GABRI, NOT THE BARS. With him behind them holding
+        // the lantern out, the reticle on him names him and what the key
+        // does -- the lantern into your hand, then his next words.
+        if (aimsAtGabri()) {
+            out.verb = emberInHand() ? "HEAR HIM OUT" : "TAKE THE LANTERN";
+            out.subject = "GABRI";
+            out.note = "YOUR MASTER";
+            out.kind = AimKind::Person;
+            out.act = InteractTarget::Act::GabriBeat;
+            return out;
         }
         // R3-STAGE: the prompt sits on the bars -- looking at them, not with
         // your back to them down the arm.

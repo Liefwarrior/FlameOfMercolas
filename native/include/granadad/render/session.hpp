@@ -772,6 +772,10 @@ public:
             GrateUp = 5,
             DungeonUse = 6,
             DungeonLook = 7,
+            // CLIMAX (V10): Gabri at the bars -- the key takes his next beat
+            // (the lantern into your hand, then his words) without waiting
+            // out the row.
+            GabriBeat = 8,
         };
         Act act = Act::Legacy;
     };
@@ -783,6 +787,12 @@ public:
     /// for the ninth exit to forget it. Nothing outside interactTarget() has
     /// any business calling this.
     [[nodiscard]] InteractTarget resolveInteract() const;
+    /// CLIMAX (V10): true while Gabri at the bars has a beat still to give
+    /// and the eye's on him -- the reticle names him, not the bars.
+    [[nodiscard]] bool aimsAtGabri() const;
+    /// CLIMAX (V10): Gabri's next beat onto the row now. False when the row
+    /// holds none of his.
+    bool takeGabriBeat();
     /// STANCE & ROOM BUILD. THE LOWER HANDS SLOT'S ONE PREDICATE, shared by
     /// the act walk (interact()) and the prompt walk (resolveInteract()) so
     /// the reticle cannot say LOWER HANDS on a press that would LOOK, or the
