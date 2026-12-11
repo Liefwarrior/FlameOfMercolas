@@ -221,6 +221,12 @@ struct StaticModel {
     bool boundsReady = false;
     Vector3 boundsCentre{};
     float boundsRadius = 0.0F;
+    /// PHASE 15+ (LANE P): the order this model was first queued for the
+    /// instanced draw this frame (instanced_pieces.cpp). The runs sort by it,
+    /// not by the model's address, so the draw order -- and so every depth
+    /// tie -- is the same every run, not wherever the heap put things.
+    std::uint32_t instFrame = 0;
+    std::uint32_t instOrder = 0;
 };
 
 /// PHASE 15+ (LANE P): the colour pass's view frustum, six planes
@@ -483,12 +489,15 @@ struct Backend::Impl {
     std::vector<float> lightTableSent;
     struct InstRec {
         StaticModel* model = nullptr;
+        std::uint32_t order = 0;  ///< model->instOrder
         int mesh = 0;
         std::uint32_t colour = 0;
         bool mirrored = false;
         std::uint32_t at = 0;
     };
     bool instLive = false;
+    std::uint32_t instFrame = 0;      ///< bumped by every beginInstanced
+    std::uint32_t instNextOrder = 0;  ///< the next model's first-seen order
     std::vector<InstRec> instRecs;
     std::vector<float> instData;
     std::vector<float> instSorted;

@@ -59,6 +59,8 @@ bool Backend::Impl::beginInstanced() {
     ensureInstShader();
     instRecs.clear();
     instData.clear();
+    ++instFrame;
+    instNextOrder = 0;
     return blendInst.id != 0 && sceneNow != nullptr && sceneNow->lights.size() <= static_cast<std::size_t>(kInstLights);
 }
 
@@ -66,6 +68,11 @@ void Backend::Impl::queueInstanced(StaticModel& model, int mesh, const Matrix& t
                                    bool mirrored, Color colour) {
     InstRec rec;
     rec.model = &model;
+    if (model.instFrame != instFrame) {
+        model.instFrame = instFrame;
+        model.instOrder = instNextOrder++;
+    }
+    rec.order = model.instOrder;
     rec.mesh = mesh;
     rec.colour = static_cast<std::uint32_t>(colour.r) | (static_cast<std::uint32_t>(colour.g) << 8U) |
                  (static_cast<std::uint32_t>(colour.b) << 16U) | (static_cast<std::uint32_t>(colour.a) << 24U);
@@ -119,7 +126,7 @@ void Backend::Impl::flushInstanced() {
         return;
     }
     std::stable_sort(instRecs.begin(), instRecs.end(), [](const InstRec& x, const InstRec& y) {
-        return std::tie(x.model, x.mesh, x.mirrored, x.colour) < std::tie(y.model, y.mesh, y.mirrored, y.colour);
+        return std::tie(x.order, x.mesh, x.mirrored, x.colour) < std::tie(y.order, y.mesh, y.mirrored, y.colour);
     });
     instSorted.resize(instRecs.size() * static_cast<std::size_t>(kInstFloats));
     for (std::size_t r = 0; r < instRecs.size(); ++r) {
