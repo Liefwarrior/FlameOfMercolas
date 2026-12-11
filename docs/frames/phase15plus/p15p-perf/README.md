@@ -91,3 +91,51 @@ out byte-identical to round three's (0 pixels differ). Five more runs each
 of street-19 and -22, and the two misses (26 and 28 ms, one frame each)
 show the card did ~2.5 ms of work on that frame and sat idle ~24 ms before
 it. The drawing isn't what's slow there. Numbers in PLAY.md 7b.
+
+## Round five -- whose frame is it?
+
+No new pictures again. Old build (c2a34033) against this one, same command,
+`-Shots`, and street-16 / 19 / 22, the taproom, the barter page and the walk
+all come out 0 pixels different (and the old build against itself, also 0).
+The walk's shot is its first frame, before it sets off; the shadow change
+only changes which draw call a piece goes through, not where it lands.
+
+What's new is a `cpu` column in the perf log: how long the game's own thread
+actually ran that frame. Wall high and cpu low = the machine took the core
+off us (another build, another copy of the game). Both high = our cost.
+Card busy and nothing else = the card.
+
+The audit table's bad numbers were taken with five other lanes building.
+They're still building as I write this, so there's no truly quiet run here.
+These are the quietest I got (WSL load 2-6, Windows CPU 30-60%, though
+other lanes' games kept popping up), min / 1% low / avg, worst of 3:
+
+| scene | before | after | what the worst frames are |
+|---|---|---|---|
+| barter | 50.7 / 66.4 / 112 | 44.2 / 59 / 113 | runs 1 and 3: 90 / 65 before, 85 / 87 after. The bad run on each side is a 9 ms first tick, or a run that happened while another lane's twin gate held Windows at 100% |
+| street-16 | 56.5 / 65.7 / 127 | 55.9 / 63.6 / 120 | ours: cpu 14-16 of 16-18 ms, shadows + pieces + people about 3 ms each, a few frames in a row |
+| walk-19 | 52.7 / 67.8 / 118 (load 15) | 86.4 / 100.5 / 149 (load 3, one run) | before: the first ~300 frames, shadows 5-10 ms |
+
+What got fixed:
+
+- **The walk.** Statics get culled by the camera, so every step or turn
+  changes what's in a shadow cell. The old cells rebuilt 4 a frame and the
+  rest drew every piece one at a time: 400-1800 single draws a frame for
+  the first five seconds of any walk. Now a cell draws anything it still
+  holds from its batch and only the genuinely new pieces go one at a time,
+  so it's about 0-20 single draws per 30 frames. A standing street still
+  does 54 draws a frame.
+- **The barter page's first tick.** The scripted setup ran ticks back to
+  back, so the tick turned up while the forecast worker was halfway through
+  it, and the game routed the whole ward again itself (8.5 ms). Now it waits
+  for the half-done answer. The first tick after a load is still 4 ms on a
+  quiet machine and 9 when it's busy, all of it the worker's cold start.
+  Twins hold with the worker on and off.
+
+Vsync: on when you play (capped at the panel's refresh), off in the perf
+check so it measures what a frame costs. I didn't add a limiter: it can't
+raise a min, only hide what's under it.
+
+Still open: the barter page's HUD is 2.3-3 ms a frame and 4-5 at worst, all
+software-drawn panel at 1080p. Street-16 at dusk is three ~3 ms CPU systems
+stacked. Neither one's a spike, so the next win there is cutting real work.

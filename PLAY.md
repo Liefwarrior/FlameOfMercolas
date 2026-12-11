@@ -588,6 +588,19 @@ worked out on a worker thread while this second plays, and the tick takes
 the answers -- same answers, so same world, the twins don't move. `tick`
 doesn't make the five worst anywhere any more.
 
+The perf log also has a `cpu` column now: how long the game's own thread
+actually ran that frame. Wall time high and cpu low means the machine took
+the core off us (another build, another copy of the game), so that frame
+isn't ours. The audit's 35 fps barter and 51 fps walk were mostly that,
+taken with five other lanes building. On a quieter machine barter's clean
+runs are 85-90 min. The walk had a real cost too: the first five seconds of
+any walk drew hundreds of shadow pieces one at a time while the shadow cells
+caught up with the moving camera. That's fixed, and the walk went from 52.7
+to 86.4 min. Still ours: street-16 at dusk is about 3 ms each of shadows,
+pieces and people, and the barter page's HUD is 2-5 ms. Vsync is on when you
+play and off in the check, and there's no frame limiter, because one would
+only hide the min.
+
 ---
 
 ## 8. An honest assessment: what is fun, what is not yet, what to try first
