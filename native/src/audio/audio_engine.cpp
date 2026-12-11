@@ -3,6 +3,11 @@
 #include "granadad/audio/audio_engine.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <system_error>
+#include <thread>
 
 #include "granadad/audio/volume.hpp"
 
@@ -107,8 +112,20 @@ constexpr BedLoop kInteriorLoops[] = {
     {SoundId::AmbienceStone, 0.06F, 0.08F},
 };
 
+// THE SOUND MAP: the outfall. The cave loop carries it (Little Robot's
+// Ambience_Cave, committed, so even a fresh checkout hears it), drips off
+// the brick, and no wind -- there is no sky down there.
+constexpr BedSparse kUndergroundSparses[] = {
+    {SoundId::WaterDrip, 3.0F, 9.0F, 0.30F, 0.30F, 0.9F},
+};
+constexpr BedLoop kUndergroundLoops[] = {
+    {SoundId::AmbienceCave, 0.55F, 0.55F},
+};
+
 [[nodiscard]] BedDef bedDef(BedId bed) noexcept {
     switch (bed) {
+        case BedId::Underground:
+            return {{}, kUndergroundSparses, kUndergroundLoops};
         case BedId::Harbour:
             return {kHarbourProcs, kHarbourSparses, kHarbourLoops};
         case BedId::Interior:
@@ -211,9 +228,145 @@ AudioEngine::AudioEngine(SoundBank bank, std::unique_ptr<Backend> backend,
     deviceOpen_ = backend_ ? backend_->start(mixer_) : false;
 }
 
+// THE 60 FPS BAR: every frame-thread entry point is timed into cost_.
+struct AudioEngine::CostScope {
+    explicit CostScope(FrameCost& cost) noexcept
+        : cost_(cost), start_(std::chrono::steady_clock::now()) {}
+    ~CostScope() {
+        const double us = std::chrono::duration<double, std::micro>(
+                              std::chrono::steady_clock::now() - start_)
+                              .count();
+        ++cost_.calls;
+        cost_.totalUs += us;
+        cost_.worstUs = std::max(cost_.worstUs, us);
+    }
+    CostScope(const CostScope&) = delete;
+    CostScope& operator=(const CostScope&) = delete;
+    FrameCost& cost_;
+    std::chrono::steady_clock::time_point start_;
+};
+
+// THE SOUND MAP's hot-swap thread. Everything it touches is behind `m`,
+// and the game thread only ever TRY-locks it, so a reload mid-decode never
+// stalls a frame.
+struct AudioEngine::Watch {
+    std::filesystem::path contentDir;
+    std::mutex m;
+    std::condition_variable cv;
+    bool stop = false;
+    bool forced = false;
+    std::unique_ptr<SoundBank> pending;  ///< decoded, waiting for update()
+    std::unique_ptr<SoundBank> retired;  ///< the swapped-out bank, freed here
+    std::thread thread;
+
+    void run() {
+        const std::filesystem::path mapPath =
+            contentDir / std::filesystem::path(kSoundMapRel);
+        std::error_code ec;
+        std::filesystem::file_time_type seen = std::filesystem::last_write_time(mapPath, ec);
+        if (ec) {
+            seen = {};
+        }
+        std::unique_lock<std::mutex> lock(m);
+        while (!stop) {
+            cv.wait_for(lock, std::chrono::seconds(1), [this] { return stop || forced; });
+            retired.reset();  // the old bank's samples die here, not on a frame
+            if (stop) {
+                break;
+            }
+            const bool force = forced;
+            forced = false;
+            lock.unlock();
+            ec.clear();
+            const std::filesystem::file_time_type now =
+                std::filesystem::last_write_time(mapPath, ec);
+            const bool changed = !ec && now != seen;
+            if (changed || force) {
+                if (!ec) {
+                    seen = now;
+                }
+                auto bank = std::make_unique<SoundBank>(SoundBank::loadMapped(contentDir));
+                lock.lock();
+                pending = std::move(bank);
+                continue;
+            }
+            lock.lock();
+        }
+    }
+};
+
 AudioEngine::~AudioEngine() {
+    // The watcher first (it may be mid-decode; it notices `stop` after).
+    if (watch_ != nullptr) {
+        {
+            const std::lock_guard<std::mutex> lock(watch_->m);
+            watch_->stop = true;
+        }
+        watch_->cv.notify_all();
+        if (watch_->thread.joinable()) {
+            watch_->thread.join();
+        }
+    }
     // The backend stops pulling before the mixer dies: backend_ is declared
     // after mixer_, so it is destroyed first.
+}
+
+void AudioEngine::watchSoundMap(const std::filesystem::path& contentDir) {
+    if (watch_ != nullptr) {
+        return;
+    }
+    watch_ = std::make_unique<Watch>();
+    watch_->contentDir = contentDir;
+    Watch* w = watch_.get();
+    watch_->thread = std::thread([w] { w->run(); });
+}
+
+void AudioEngine::requestSoundMapReload() {
+    if (watch_ == nullptr) {
+        return;
+    }
+    {
+        const std::lock_guard<std::mutex> lock(watch_->m);
+        watch_->forced = true;
+    }
+    watch_->cv.notify_all();
+}
+
+void AudioEngine::replaceBank(SoundBank bank) {
+    std::swap(bank_, bank);  // `bank` now holds the old one
+    lastVariant_.fill(0xFF);
+    ++reloads_;
+    // The bed's loop voices hold the OLD loop sample: restart the bed on the
+    // new bank, quickly, so a new ambience is heard at once.
+    const BedId bed = activeBed_;
+    if (bed != BedId::None) {
+        stopBed(0.3F);
+        startBed(bed, 0.3F);
+    }
+    if (watch_ != nullptr) {
+        // Hand the old bank to the watcher to free; if it is busy, it is
+        // freed here, which only a test or a reload storm would ever see.
+        std::unique_lock<std::mutex> lock(watch_->m, std::try_to_lock);
+        if (lock.owns_lock() && watch_->retired == nullptr) {
+            watch_->retired = std::make_unique<SoundBank>(std::move(bank));
+        }
+    }
+}
+
+void AudioEngine::adoptPendingBank() {
+    if (watch_ == nullptr) {
+        return;
+    }
+    std::unique_ptr<SoundBank> next;
+    {
+        std::unique_lock<std::mutex> lock(watch_->m, std::try_to_lock);
+        if (!lock.owns_lock() || watch_->pending == nullptr) {
+            return;
+        }
+        next = std::move(watch_->pending);
+    }
+    replaceBank(std::move(*next));
+    // `next` is now a moved-from husk: no samples left to free.
 }
 
 std::uint64_t AudioEngine::nextRandom() noexcept {
@@ -229,12 +382,39 @@ float AudioEngine::rand01() noexcept {
     return static_cast<float>(nextRandom() >> 40) * (1.0F / 16777216.0F);
 }
 
+void AudioEngine::tune(SoundId id, float& gain, float& pitch) {
+    // THE SOUND MAP's per-event tuning. The RNG is only drawn for a range
+    // that is actually a range, so a bank with no map (every test's
+    // synthetic bank) draws exactly the sequence it always did.
+    const EventTuning& t = bank_.tuning(id);
+    gain *= t.gain;
+    if (t.volumeHi > t.volumeLo) {
+        gain *= t.volumeLo + (t.volumeHi - t.volumeLo) * rand01();
+    } else {
+        gain *= t.volumeLo;
+    }
+    if (t.pitchHi > t.pitchLo) {
+        pitch *= t.pitchLo + (t.pitchHi - t.pitchLo) * rand01();
+    } else {
+        pitch *= t.pitchLo;
+    }
+}
+
+void AudioEngine::playWith(SoundId id, float gain, float pan) {
+    // One level deep by construction: the companions go through playOn,
+    // which never reads "with".
+    for (const SoundId other : bank_.tuning(id).with) {
+        playOn(busFor(other), other, gain, pan, 1.0F);
+    }
+}
+
 void AudioEngine::playOn(Bus bus, SoundId id, float gain, float pan,
                          float pitch) {
     const std::size_t count = bank_.variantCount(id);
     if (count == 0) {
         return;  // silence, never a crash — the missing-content contract
     }
+    tune(id, gain, pitch);
     std::size_t variant = static_cast<std::size_t>(nextRandom() % count);
     const std::size_t idx = soundIndex(id);
     if (count > 1 && variant == static_cast<std::size_t>(lastVariant_[idx])) {
@@ -245,11 +425,14 @@ void AudioEngine::playOn(Bus bus, SoundId id, float gain, float pan,
 }
 
 void AudioEngine::playOneShot(SoundId id, float gain, float pan, float pitch) {
+    const CostScope timed(cost_);
     playOn(busFor(id), id, gain, pan, pitch);
+    playWith(id, gain, pan);
 }
 
 void AudioEngine::playOneShotRoundRobin(SoundId id, float gain, float pan,
                                         float pitch) {
+    const CostScope timed(cost_);
     const std::size_t count = bank_.variantCount(id);
     if (count == 0) {
         return;  // silence, never a crash — the missing-content contract
@@ -260,7 +443,9 @@ void AudioEngine::playOneShotRoundRobin(SoundId id, float gain, float pan,
             ? 0
             : (static_cast<std::size_t>(lastVariant_[idx]) + 1) % count;
     lastVariant_[idx] = static_cast<std::uint8_t>(variant);
+    tune(id, gain, pitch);
     mixer_.play(bank_.sample(id, variant), busFor(id), gain, pan, pitch, false);
+    playWith(id, gain, pan);
 }
 
 int AudioEngine::lastVariant(SoundId id) const noexcept {
@@ -270,6 +455,12 @@ int AudioEngine::lastVariant(SoundId id) const noexcept {
 
 bool AudioEngine::footstep(std::uint16_t materialId, bool running,
                            int fluidDepth) {
+    return footstep(materialId, running, fluidDepth, false);
+}
+
+bool AudioEngine::footstep(std::uint16_t materialId, bool running,
+                           int fluidDepth, bool wetGround) {
+    const CostScope timed(cost_);
     // The cadence gate: session may call this every frame while the player
     // moves; only actual step rhythm comes out.
     const float gap = running ? 0.21F : 0.34F;
@@ -290,8 +481,13 @@ bool AudioEngine::footstep(std::uint16_t materialId, bool running,
             gain *= 0.5F;  // deep water mostly drowns the surface sound
         }
     }
-    playOn(Bus::Footsteps, footstepSoundFor(surfaceForMaterial(materialId)),
-           gain, pan, pitch);
+    // THE SOUND MAP: on the outfall's wet floor the step IS water (Little
+    // Robot's Footstep_Water), whatever the brick under it is -- unless the
+    // id has nothing loaded, when the surface step still speaks.
+    const SoundId step = wetGround && bank_.variantCount(SoundId::FootstepWet) != 0
+                             ? SoundId::FootstepWet
+                             : footstepSoundFor(surfaceForMaterial(materialId));
+    playOn(Bus::Footsteps, step, gain, pan, pitch);
     return true;
 }
 
@@ -421,8 +617,11 @@ void AudioEngine::setBusGain(Bus bus, float gain) {
 void AudioEngine::update(float dtSec) {
     // A pause or a debugger hitch must not dump minutes of sparse one-shots
     // in one frame.
+    const CostScope timed(cost_);
     const float dt = std::clamp(dtSec, 0.0F, 0.25F);
     sinceStep_ = std::min(sinceStep_ + dt, 1.0e6F);
+
+    adoptPendingBank();  // THE SOUND MAP: a try-lock, never a wait
 
     const float day = dayness(timeOfDay_);
     advanceSlot(active_, dt, day);

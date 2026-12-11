@@ -492,6 +492,7 @@ add_library(granadad-audio STATIC
     src/audio/mixer.cpp
     src/audio/decode_vorbis.cpp
     src/audio/sound_bank.cpp
+    src/audio/sound_map.cpp
     src/audio/music_director.cpp
     src/audio/audio_engine.cpp
     src/audio/backend_null.cpp
@@ -502,6 +503,8 @@ target_include_directories(granadad-audio PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/in
 # (std::async); the mixer's mutex already wanted pthread on older glibc.
 find_package(Threads REQUIRED)
 target_link_libraries(granadad-audio PUBLIC granadad-content stb::stb Threads::Threads)
+# THE SOUND MAP (content/raws/audio/sound_map.json) is parsed in sound_map.cpp.
+target_link_libraries(granadad-audio PRIVATE nlohmann_json::nlohmann_json)
 granadad_apply_determinism(granadad-audio)
 
 # The audio smoke probe — bake_lamps' pattern: a dev tool, run by hand.
@@ -1073,6 +1076,12 @@ if(GRANADAD_BUILD_TESTS)
         # the vendored Kenney tree wherever it exists, and graceful silence
         # where it does not.
         tests/test_audio_engine.cpp
+        # THE SOUND MAP (Phase 15+): content/raws/audio/sound_map.json parses,
+        # names every SoundId, every committed Little Robot file it names is
+        # on disk (and every committed file is named), the tier fallback,
+        # the per-event tuning, "with", the outfall's wet step and cave bed,
+        # and the hot swap proved headless.
+        tests/test_sound_map.cpp
         # 3D BUILD -- THE SCENE DESCRIPTION AS THE THING THAT GETS HASHED.
         # Identical state hashes identically, any byte moved is a different
         # hash, the frame convention every lane builds against (north -Z,

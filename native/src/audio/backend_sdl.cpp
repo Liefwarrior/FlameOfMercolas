@@ -5,6 +5,8 @@
 #include <SDL3/SDL.h>
 
 #include <chrono>
+#include <cstdlib>
+#include <string_view>
 #include <filesystem>
 
 #include "granadad/audio/backend.hpp"
@@ -85,8 +87,17 @@ std::unique_ptr<AudioEngine> createSdlAudioEngine() {
     const std::uint64_t seed = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
     const std::filesystem::path dir = content::contentDir();
+    // THE SOUND MAP: the bank is the data map (content/raws/audio/
+    // sound_map.json), decoded here at boot -- never on the frame thread.
     std::unique_ptr<AudioEngine> engine = AudioEngine::create(
-        SoundBank::load(dir), std::make_unique<SdlBackend>(), seed | 1ULL);
+        SoundBank::loadMapped(dir), std::make_unique<SdlBackend>(), seed | 1ULL);
+    // ...and HOT SWAPPED: a background thread re-reads the map when it
+    // changes and the engine swaps the new bank in on its next update().
+    // GRANADAD_AUDIO_WATCH=0 turns the watcher off.
+    const char* watch = std::getenv("GRANADAD_AUDIO_WATCH");
+    if (watch == nullptr || std::string_view(watch) != "0") {
+        engine->watchSoundMap(dir);
+    }
     // THE LOT PASS: the music director's loader, over the LOT root. Decodes
     // run off the game thread inside the director; a missing loop is a
     // silent cue, never a wait.

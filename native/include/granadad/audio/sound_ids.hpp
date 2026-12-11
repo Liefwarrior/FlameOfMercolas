@@ -93,9 +93,26 @@ enum class SoundId : std::uint8_t {
     SkillUp,          ///< a skill level rising: the toast's own chime, never the menu's confirm
     // THE RUNG PLATE (appended, never interleaved):
     LegendRung,       ///< a Legend rung rising: one heavy bell under the plate, heavier than the toast's chime
+    // THE SOUND MAP (Phase 15+, lane S; appended, never interleaved). Ids for
+    // events that used to borrow a menu beep, or said nothing at all. Which
+    // files they speak is content/raws/audio/sound_map.json's business.
+    CoinGain,         ///< the purse got heavier (CoinHandle is now coin going OUT)
+    ItemTake,         ///< a thing lifted off the floor into the pack
+    PackOpen,         ///< the pack page opened
+    SearchOpen,       ///< a body or a box gone through
+    FootstepWet,      ///< a step on the outfall's wet floor (not wading)
+    AmbienceCave,     ///< the loop under the Underground bed
+    LockPinSet,       ///< the wire: a pin drops
+    LockMiss,         ///< the wire: wrong depth, the pick slides
+    LockPickBroke,    ///< the wire: the pick snaps (or the lock jams)
+    LockOpened,       ///< the wire: the lock comes open
+    LockForced,       ///< the shoulder: a lock forced
+    CastFizzle,       ///< a cast that slipped -- the hand moves, nothing comes
+    EmberOpen,        ///< the ember's shutter thrown open on the Thin Fellow
+    BoltMorale,       ///< a morale working landing on someone
 };
 
-inline constexpr std::size_t kSoundIdCount = 57;
+inline constexpr std::size_t kSoundIdCount = 71;
 
 [[nodiscard]] constexpr std::size_t soundIndex(SoundId id) noexcept {
     return static_cast<std::size_t>(id);
@@ -132,9 +149,10 @@ enum class BedId : std::uint8_t {
     None = 0,
     Harbour,   ///< outdoors in the Docks: water-lap + wind + drips + the bell
     Interior,  ///< under a roof: faint wind, settling creaks
+    Underground,  ///< THE SOUND MAP: the outfall -- the cave loop, drips, no wind
 };
 
-inline constexpr std::size_t kBedCount = 3;
+inline constexpr std::size_t kBedCount = 4;
 
 /// Footstep surface classes. Five from the Kenney sets, three more from the
 /// LOT Footsteps Pack (Metal, Gravel, Mud — each with a Kenney stand-in so a
