@@ -473,6 +473,13 @@ that:* the WorldBible spells the apprentice **Devin** — "Gabri's apprentice…
 side-effect", WB L408. Eli wrote "Devon". Same person; canon's spelling is used everywhere else
 in this repo.)
 
+**Firra's gift, Sarai (ruled by Eli 2026-12-11).** It's the most complicated of the powers, and it
+needs her to die. Instead of dying she goes into a liminal pocket, and what she dreams nudges
+reality a little. Eli's example is that she dreams Ignis leaves fire in his footsteps, and he does,
+a little bit. She stays part of the party by talking to them in their dreams. She isn't a prophet;
+her dreams act. The book's side of this, with plants and open questions, is in
+`Lore/editor/Appendix.md` section 6, "Sarai's gift". Granadad never shows or hints at it.
+
 **Build nothing toward it. Leak nothing of it into content. It constrains no sprint, including
 this one.** It is not canon, it is not published, and it must not appear in any in-world surface
 or in any design that ships before the book does.
