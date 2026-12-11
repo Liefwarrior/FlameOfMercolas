@@ -75,6 +75,7 @@ bool Backend::Impl::ensureStandIdle(RigModel& rig) {
     const int elbow[2] = {boneNamed(model, "Elbow_L"), boneNamed(model, "Elbow_R")};
     const int pad[2] = {boneNamed(model, "Shoulder_Attachment_L"), boneNamed(model, "Shoulder_Attachment_R")};
     const int chest = boneNamed(model, "Spine_03");
+    const int waist = boneNamed(model, "Spine_01");  // CLIMAX: the weight shift leans from here
     if (shoulder[0] < 0 || shoulder[1] < 0) {
         return false;
     }
@@ -83,6 +84,7 @@ bool Backend::Impl::ensureStandIdle(RigModel& rig) {
     std::vector<std::uint8_t> arm(ucount * 2, 0);
     std::vector<std::uint8_t> forearm(ucount * 2, 0);
     std::vector<std::uint8_t> upper(ucount, 0);
+    std::vector<std::uint8_t> trunk(ucount, 0);
     for (int b = 0; b < count; ++b) {
         const auto ub = static_cast<std::size_t>(b);
         for (std::size_t side = 0; side < 2; ++side) {
@@ -90,8 +92,11 @@ bool Backend::Impl::ensureStandIdle(RigModel& rig) {
             forearm[side * ucount + ub] = elbow[side] >= 0 && hangsFrom(model, b, elbow[side]) ? 1 : 0;
         }
         upper[ub] = chest >= 0 && b != chest && hangsFrom(model, b, chest) ? 1 : 0;
+        trunk[ub] = waist >= 0 && b != waist && hangsFrom(model, b, waist) ? 1 : 0;
     }
-    constexpr int kFrames = 120;
+    // CLIMAX: twice as long -- two breaths and one shift of the weight a
+    // loop, so the stand isn't a metronome.
+    constexpr int kFrames = 240;
     constexpr float kTau = 6.28318530717958647692F;
     rig.standPoses.resize(ucount * kFrames);
     rig.standFrames.resize(kFrames);
@@ -101,7 +106,8 @@ bool Backend::Impl::ensureStandIdle(RigModel& rig) {
         for (int b = 0; b < count; ++b) {
             pose[b] = model.skeleton.bindPose[b];
         }
-        const float breath = std::sin(kTau * static_cast<float>(f) / kFrames);
+        const float breath = std::sin(2.0F * kTau * static_cast<float>(f) / kFrames);
+        const float sway = std::sin(kTau * static_cast<float>(f) / kFrames);
         // The breath: the shoulders and everything on them rise a few
         // millimetres and settle.
         for (int b = 0; b < count; ++b) {
@@ -112,9 +118,12 @@ bool Backend::Impl::ensureStandIdle(RigModel& rig) {
         for (std::size_t side = 0; side < 2; ++side) {
             // Down from the T: about the body's forward axis, the left arm
             // (+x) one way and the right the other, then a touch forward.
-            const float down = 1.30F + 0.018F * breath;
+            // CLIMAX (round 2): all the way down -- 1.30 left the T a stiff
+            // A, arms a hand's width off the hips. Down to the seam of the
+            // trousers, the hands a touch in front.
             const float sign = side == 0 ? -1.0F : 1.0F;
-            const Quaternion lower = QuaternionMultiply(QuaternionFromAxisAngle(Vector3{1.0F, 0.0F, 0.0F}, -0.12F),
+            const float down = 1.47F + 0.012F * breath + 0.02F * sign * sway;
+            const Quaternion lower = QuaternionMultiply(QuaternionFromAxisAngle(Vector3{1.0F, 0.0F, 0.0F}, -0.16F),
                                                         QuaternionFromAxisAngle(Vector3{0.0F, 0.0F, 1.0F}, sign * down));
             const Vector3 pivot = pose[shoulder[side]].translation;
             for (int b = 0; b < count; ++b) {
@@ -141,6 +150,17 @@ bool Backend::Impl::ensureStandIdle(RigModel& rig) {
                     if (forearm[side * ucount + static_cast<std::size_t>(b)] != 0U) {
                         rotateAbout(pose[b], at, bend);
                     }
+                }
+            }
+        }
+        // The weight shift: the trunk leans a degree or so over one hip and
+        // back, the arms riding it, the legs planted.
+        if (waist >= 0) {
+            const Quaternion lean = QuaternionFromAxisAngle(Vector3{0.0F, 0.0F, 1.0F}, 0.022F * sway);
+            const Vector3 at = pose[waist].translation;
+            for (int b = 0; b < count; ++b) {
+                if (trunk[static_cast<std::size_t>(b)] != 0U) {
+                    rotateAbout(pose[b], at, lean);
                 }
             }
         }
@@ -510,9 +530,6 @@ std::uint64_t Backend::Impl::dressHideMask(RigModel& rig, std::string_view rigFi
 
 void Backend::Impl::drawDressHead(RigModel& rig, std::string_view rigFile, const ActorDress& dress,
                                   const Matrix& full, const Rgba8& tint, SceneStats& stats) {
-    if (dress.hat == 0U && dress.cut <= 1U && dress.beard <= 1U) {
-        return;
-    }
     const auto drawSkin = [&](RigModel::DressSkin& skin) {
         if (!skin.ready || !skin.gpu) {
             return;
@@ -531,6 +548,27 @@ void Backend::Impl::drawDressHead(RigModel& rig, std::string_view rigFile, const
             stats.trianglesDrawn += static_cast<std::size_t>(skin.mesh.triangleCount);
         }
     };
+    // CLIMAX (round 2): the brow and the eyes, on the heads measured for them.
+    if (const float faceZ = dressFaceDepth(rigFile); faceZ > 0.0F && depthOverride == nullptr) {
+        Rgba8 brow{58, 42, 30, 255};
+        if (dress.hair != 0U) {
+            const Rgba8 h = dressHairColour(dress.hair);  // the hair a shade down: brows read darker
+            brow = Rgba8{static_cast<std::uint8_t>(h.r * 5U / 8U), static_cast<std::uint8_t>(h.g * 5U / 8U),
+                         static_cast<std::uint8_t>(h.b * 5U / 8U), 255};
+        }
+        const std::uint32_t irisKey = dress.key();
+        const Rgba8 iris = dressIrisColour(irisKey);
+        const std::uint32_t key = 0x30U << 24U | (static_cast<std::uint32_t>(brow.r >> 3U) << 15U) |
+                                  (static_cast<std::uint32_t>(brow.g >> 3U) << 10U) |
+                                  (static_cast<std::uint32_t>(brow.b >> 3U) << 5U) | ((irisKey * 2654435761U) >> 29U);
+        auto found = rig.dressSkins.find(key);
+        RigModel::DressSkin& skin =
+            found != rig.dressSkins.end() ? found->second : dressSkinFrom(rig, key, buildDressFace(brow, iris, faceZ));
+        drawSkin(skin);
+    }
+    if (dress.hat == 0U && dress.cut <= 1U && dress.beard <= 1U) {
+        return;
+    }
     // The hat, in the coat's cloth taken down for felt and wool (the cap
     // stays black, the scarf takes the under's colour).
     if (dress.hat != 0U && dress.hat < kDressHatCount) {

@@ -139,7 +139,7 @@ bool Backend::Impl::drawActorGpu(const ActorInstance& actor, RigModel& rig, Scen
     if (dyed) {
         applyDressDyes(actorRigFile(actor.rig), actor.dressKey, false, true);
     }
-    if (dressHasPieces(dress)) {
+    if (dressHasPieces(dress) || (actor.dressKey != 0U && dressFaceDepth(actorRigFile(actor.rig)) > 0.0F)) {
         const Matrix full = MatrixMultiply(
             MatrixMultiply(MatrixMultiply(rig.model.transform, MatrixScale(scale.x, scale.y, scale.z)),
                            MatrixRotate(Vector3{0.0F, 1.0F, 0.0F}, turn / kRadToDeg)),

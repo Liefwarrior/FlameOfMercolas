@@ -806,6 +806,65 @@ void buildBrim(DressLayerMesh& mesh, float y, float rxIn, float rzIn, float rxOu
 
 }  // namespace
 
+float dressFaceDepth(std::string_view rigFile) noexcept {
+    // Measured off the bind meshes: the skin's front at x 0.036, y 1.668.
+    if (rigFile == "townsman.glb") {
+        return 0.125F;
+    }
+    if (rigFile == "townswoman.glb") {
+        return 0.121F;
+    }
+    return 0.0F;
+}
+
+Rgba8 dressIrisColour(std::uint32_t dressKey) noexcept {
+    static constexpr Rgba8 kIris[] = {{78, 50, 30, 255},  {96, 66, 38, 255},   {64, 44, 28, 255},
+                                      {104, 84, 52, 255}, {92, 104, 112, 255}, {70, 104, 140, 255},
+                                      {82, 100, 60, 255}, {84, 58, 34, 255}};
+    const std::uint32_t h = (dressKey * 2654435761U) >> 29U;
+    return kIris[h & 7U];
+}
+
+DressLayerMesh buildDressFace(Rgba8 brow, Rgba8 iris, float faceZ) {
+    DressLayerMesh mesh;
+    if (faceZ <= 0.0F) {
+        return mesh;
+    }
+    Builder b{&mesh};
+    const std::array<std::uint8_t, 4> head{kHead, kHead, kHead, kHead};
+    const std::array<float, 4> rigid{1.0F, 0.0F, 0.0F, 0.0F};
+    // A quad facing +z (the face's way), corners given clockwise from the
+    // top-left as seen from in front.
+    const auto quad = [&](float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float z,
+                          const Rgba8& c) {
+        const auto a = b.vertex(x0, y0, z, 0.0F, 0.0F, 1.0F, c, head, rigid);
+        const auto bb = b.vertex(x1, y1, z, 0.0F, 0.0F, 1.0F, c, head, rigid);
+        const auto cc = b.vertex(x2, y2, z, 0.0F, 0.0F, 1.0F, c, head, rigid);
+        const auto d = b.vertex(x3, y3, z, 0.0F, 0.0F, 1.0F, c, head, rigid);
+        b.tri(a, cc, bb, 0.0F, 0.0F, 1.0F);
+        b.tri(a, d, cc, 0.0F, 0.0F, 1.0F);
+    };
+    for (const float side : {-1.0F, 1.0F}) {
+        const float cx = 0.036F * side;
+        // The brow: a short bar over the eye, heavier and lower at the inner
+        // end, a touch proud so it shades.
+        const float inner = cx - 0.016F * side;
+        const float outer = cx + 0.019F * side;
+        quad(inner, 1.7065F, outer, 1.7115F, outer, 1.7045F, inner, 1.6975F, faceZ + 0.0045F, brow);
+        // The eye: a dark lid line and an iris under it.
+        const Rgba8 lid{36, 26, 22, 255};
+        quad(cx - 0.012F, 1.6735F, cx + 0.012F, 1.6735F, cx + 0.011F, 1.6695F, cx - 0.011F, 1.6695F,
+             faceZ + 0.0030F, lid);
+        quad(cx - 0.0055F, 1.6700F, cx + 0.0055F, 1.6700F, cx + 0.0055F, 1.6620F, cx - 0.0055F, 1.6620F,
+             faceZ + 0.0025F, iris);
+        // A catch-light, a pin of white high in the iris.
+        const Rgba8 glint{236, 232, 224, 255};
+        quad(cx + 0.0005F, 1.6688F, cx + 0.0030F, 1.6688F, cx + 0.0030F, 1.6668F, cx + 0.0005F, 1.6668F,
+             faceZ + 0.0032F, glint);
+    }
+    return mesh;
+}
+
 DressLayerMesh buildDressHat(DressHat hat, Rgba8 cloth) {
     DressLayerMesh mesh;
     switch (hat) {

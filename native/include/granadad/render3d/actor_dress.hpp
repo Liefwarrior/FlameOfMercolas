@@ -233,6 +233,17 @@ struct DressTransplant {
 [[nodiscard]] Rgba8 dressHairShade(const ActorDress& dress, float y, bool beard) noexcept;
 /// A hat's mesh on the Head bone, in `cloth` (zero alpha: its own felt).
 [[nodiscard]] DressLayerMesh buildDressHat(DressHat hat, Rgba8 cloth);
+/// CLIMAX (round 2): A FACE THAT READS AT STREET DISTANCE. The licensed
+/// Generic heads carry their eyes as two dark slits and no brow; this hangs
+/// a brow line (in `brow`) and an eye -- dark lid, coloured iris -- on the
+/// Head bone, just proud of the face at `faceZ` (the skin's front at the
+/// eyes, bind space). Only the rigs `dressFaceDepth` knows.
+[[nodiscard]] DressLayerMesh buildDressFace(Rgba8 brow, Rgba8 iris, float faceZ);
+/// The face's front at the eyes for `rigFile`, or 0 where the head isn't a
+/// Generic one measured for it (no face piece then).
+[[nodiscard]] float dressFaceDepth(std::string_view rigFile) noexcept;
+/// The eye colour a dress key wears: browns mostly, some grey, blue, green.
+[[nodiscard]] Rgba8 dressIrisColour(std::uint32_t dressKey) noexcept;
 /// True when the dress draws anything over the rig (a layer, a hat, a cut
 /// or a beard).
 [[nodiscard]] constexpr bool dressHasPieces(const ActorDress& dress) noexcept {
