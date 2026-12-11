@@ -259,10 +259,17 @@ void Backend::Impl::drawActor(const ActorInstance& actor, SceneStats& stats) {
                                instance.position.z + reach});
         }
     }
+    // PHASE 15 G1: the roll (the Hanging Hall's half turn) on the glb too,
+    // about the rig's own forward axis before the yaw -- the figure's rule.
+    const Matrix unrolled = rig->model.transform;
+    if (instance.roll != 0.0F) {
+        rig->model.transform = MatrixMultiply(unrolled, MatrixRotateZ(instance.roll));
+    }
     DrawModelEx(rig->model, vec(instance.position), Vector3{0.0F, 1.0F, 0.0F},
                 -(instance.yaw + kGltfForwardYaw) * kRadToDeg,
                 Vector3{instance.scale, instance.scale, instance.scale},
                 colourOf(instance.tint));
+    rig->model.transform = unrolled;
     for (std::size_t i = 0; i < kept.size(); ++i) {
         rig->model.materials[i].shader = kept[i];
     }

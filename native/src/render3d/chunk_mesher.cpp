@@ -770,6 +770,12 @@ private:
         if (!masonry && !timber) {
             return;
         }
+        // PHASE 15 G1: no plinth, no cornice under the ward -- nothing down
+        // there is a facade, and a cornice at the crypt's wall-heads read as
+        // a tavern frieze.
+        if (dungeon_) {
+            return;
+        }
         const CellId cell{x, y, z};
         const float foot = render::bandSurface(z);
         const float head = v.top;
@@ -1014,7 +1020,11 @@ private:
         const float fz = static_cast<float>(y);
         // A beam every second line along the underside of a slab with a room
         // (or the street) under it.
-        if ((mask & kFaceBottomBit) != 0U && (x & 1) == 0) {
+        // PHASE 15 G1: not under the Outfall's level 1 -- the drowned crypt
+        // edge has a stone vault (static_pieces dungeonVault), and a cellar
+        // joist poking through it read as the tavern's ceiling.
+        if ((mask & kFaceBottomBit) != 0U && (x & 1) == 0 &&
+            !(dungeon_ && z == kOutfallLevel2Band + 1)) {
             extra_.box(fx + 0.38F, fx + 0.62F, v.bottom - 0.26F, v.bottom, fz, fz + 1.0F,
                        static_cast<std::uint8_t>(kFaceBottomBit | kFaceEastBit | kFaceWestBit), cell,
                        dressOf(atlas_, false, Surface::Beam, 1.0F));

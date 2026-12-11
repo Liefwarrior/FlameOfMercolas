@@ -184,8 +184,9 @@ void pushBox(MeshData& mesh, float x0, float y0, float z0, float x1, float y1, f
         // The Thin Fellow in Tam Sedge's skin: a Weighhouse clerk's long
         // grey coat, pale, slight, hair kept.
         case 9103: pin(sim::WardType::Thief, 0, 0, 1, 1, 0, 2, HeadGear::None, CoatStyle::Coat, 0); return true;
-        // Merle: a heavy boatman, flat cap, leather apron. No Watch kettle.
-        case 9104: pin(sim::WardType::Sailor, 3, 4, 0, 6, 0, 3, HeadGear::FlatCap, CoatStyle::Tunic, 1); return true;
+        // Merle: a heavy boatman, a brimless wool cap (G1: the flat cap read
+        // as a ball cap), leather apron. No Watch kettle.
+        case 9104: pin(sim::WardType::Sailor, 3, 4, 0, 6, 0, 3, HeadGear::KnitCap, CoatStyle::Tunic, 1); return true;
         // The hung: a dockhand, a woman of the ward, Dray's night-watchman.
         case 9111: pin(sim::WardType::Fisher, 1, 2, 1, 2, 2, 0, HeadGear::None, CoatStyle::Shirt, 0); return true;
         case 9112:
@@ -195,6 +196,177 @@ void pushBox(MeshData& mesh, float x0, float y0, float z0, float x1, float y1, f
         case 9113: pin(sim::WardType::Serf, 1, 1, 1, 5, 6, 2, HeadGear::None, CoatStyle::Coat, 0); return true;
         default: return false;
     }
+}
+
+/// PHASE 15 G1: WHO THEY ARE IN THE LICENSED ART. The pinned look above is
+/// only the fallback now (a build without the lot-3d characters); with them,
+/// everybody under the ward wears a real rig, like the ward's own people:
+/// rags for the holdout, the peasant's coat for the clerk the Thin Fellow
+/// wears, the Watch's own kit on Dray's hung night-watchman. Never the
+/// dockhand's bear hood. `tint` is the man's own cast over his coat (the
+/// Thin Fellow's grave-cold, Merle's tar and lamp-smoke), multiplied with
+/// the light. kActorRigProcedural for anybody without one (the rats).
+struct OutfallRig {
+    std::uint8_t rig = kActorRigProcedural;
+    Rgba8 tint{255, 255, 255, 255};
+};
+[[nodiscard]] OutfallRig outfallRigOf(std::int32_t id) noexcept {
+    const auto own = [](sim::WardType type) { return static_cast<std::uint8_t>(type); };
+    switch (id) {
+        case 9101: return {own(sim::WardType::Serf), Rgba8{214, 222, 236, 255}};       // smuggler
+        case 9102: return {own(sim::WardType::Wastrel), Rgba8{236, 230, 214, 255}};    // holdout
+        case 9103: return {own(sim::WardType::Serf), Rgba8{196, 206, 214, 255}};       // the Thin Fellow
+        case 9104: return {own(sim::WardType::Serf), Rgba8{232, 206, 178, 255}};       // Merle, bareheaded
+        case 9111: return {own(sim::WardType::Serf), Rgba8{200, 204, 200, 255}};       // the hung
+        case 9112: return {kActorRigTownswoman, Rgba8{200, 204, 200, 255}};
+        case 9113: return {own(sim::WardType::MilitiaWatch), Rgba8{200, 204, 200, 255}};
+        default: break;
+    }
+    // The Old Stone's sleeve-knives (9130 + roster index): three coats, never
+    // one stamped thrice.
+    if (id >= 9130 && id < 9160) {
+        switch (id % 3) {
+            case 0: return {own(sim::WardType::Wastrel), Rgba8{220, 214, 204, 255}};
+            case 1: return {kActorRigTownswoman, Rgba8{214, 210, 206, 255}};
+            default: return {own(sim::WardType::Serf), Rgba8{206, 206, 214, 255}};
+        }
+    }
+    return {};
+}
+
+[[nodiscard]] Rgba8 tintTimes(const Rgba8& a, const Rgba8& b) noexcept {
+    const auto ch = [](std::uint8_t x, std::uint8_t y) {
+        return static_cast<std::uint8_t>((static_cast<unsigned>(x) * y + 127U) / 255U);
+    };
+    return Rgba8{ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), a.a};
+}
+
+/// PHASE 15 G1: TAM SEDGE'S SKIN, SHED. Not a body: a man-shaped sheet of
+/// sallow hide lying in folds on the boards, the arms empty sleeves, the
+/// legs empty, split down the back where he came out of it, and where the
+/// face was a slack dark hole. A heightfield over a silhouette, in tiles,
+/// head to the north (-Z) at the origin's feet-end... the origin is its
+/// middle. Vertex colours only; the light multiplies in.
+MeshData buildShedSkin() {
+    MeshData mesh;
+    mesh.id = kShedSkinMeshId;
+    mesh.version = 1;
+    const auto segDist = [](float px, float pz, float ax, float az, float bx, float bz) {
+        const float vx = bx - ax;
+        const float vz = bz - az;
+        const float t = std::clamp(((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz), 0.0F, 1.0F);
+        const float dx = px - (ax + vx * t);
+        const float dz = pz - (az + vz * t);
+        return std::sqrt(dx * dx + dz * dz);
+    };
+    const auto ellipse = [](float px, float pz, float cx, float cz, float rx, float rz) {
+        const float dx = (px - cx) / rx;
+        const float dz = (pz - cz) / rz;
+        return dx * dx + dz * dz;
+    };
+    // How far inside the hide a point is (> 0 inside, in tiles), and which
+    // part of it: 0 trunk, 1 head-bag, 2 sleeve, 3 leg.
+    struct Inside {
+        float depth;
+        int part;
+    };
+    const auto inside = [&](float x, float z) {
+        Inside best{-1.0F, 0};
+        const auto take = [&best](float depth, int part) {
+            if (depth > best.depth) {
+                best = Inside{depth, part};
+            }
+        };
+        // The trunk, slack and wider at the shoulders than a man.
+        const float across = 0.25F - 0.04F * (z + 0.5F) - std::fabs(x - 0.02F * std::sin(z * 6.0F));
+        take(std::min(across, std::min(z + 0.56F, 0.16F - z)), 0);
+        // The head, an empty bag folded over to one side.
+        take((1.0F - ellipse(x, z, 0.07F, -0.70F, 0.15F, 0.13F)) * 0.1F, 1);
+        // The sleeves: one flung up past the head, one down by the side.
+        take(0.075F - segDist(x, z, -0.2F, -0.48F, -0.46F, -0.80F), 2);
+        take(0.075F - segDist(x, z, 0.21F, -0.46F, 0.50F, -0.04F), 2);
+        take(0.06F - segDist(x, z, -0.46F, -0.80F, -0.52F, -0.92F), 2);  // the empty hand
+        take(0.06F - segDist(x, z, 0.50F, -0.04F, 0.58F, 0.06F), 2);
+        // The legs, crossed at the knee where they fell.
+        take(0.085F - segDist(x, z, -0.10F, 0.10F, 0.02F, 0.52F), 3);
+        take(0.075F - segDist(x, z, 0.02F, 0.52F, -0.16F, 0.86F), 3);
+        take(0.085F - segDist(x, z, 0.11F, 0.10F, 0.24F, 0.80F), 3);
+        return best;
+    };
+    // Sallow, waxy, a shade under the boards' own light; the folds a
+    // little darker, blended corner to corner so it reads as slack hide and
+    // not a chequer.
+    const Rgba8 hide{150, 136, 114, 255};
+    const Rgba8 crease{92, 80, 66, 255};
+    const Rgba8 under{78, 40, 36, 255};  // the inside of the hide, at the split
+    const Rgba8 hole{18, 14, 12, 255};   // where the face was
+    constexpr float kStep = 0.025F;
+    constexpr int kCols = 48;  // x: -0.6 .. 0.6
+    constexpr int kRows = 80;  // z: -1.0 .. 1.0
+    const auto foldAt = [](float x, float z) {
+        const float f = std::sin(x * 21.0F + z * 7.0F) * std::sin(z * 15.0F - x * 6.0F);
+        return f * f;
+    };
+    const auto height = [&](float x, float z, const Inside& in) {
+        // Flat, with the slack of an empty thing: low ridges where it
+        // folded, a little loft at the rims where the hide doubles over.
+        const float rim = std::clamp(1.0F - in.depth / 0.05F, 0.0F, 1.0F);
+        return 0.012F + 0.022F * foldAt(x, z) + 0.018F * rim;
+    };
+    const auto mix = [](const Rgba8& a, const Rgba8& b, float t) {
+        const auto ch = [t](std::uint8_t p, std::uint8_t q) {
+            return static_cast<std::uint8_t>(static_cast<float>(p) + (static_cast<float>(q) - static_cast<float>(p)) * t);
+        };
+        return Rgba8{ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), 255};
+    };
+    for (int r = 0; r < kRows; ++r) {
+        for (int c = 0; c < kCols; ++c) {
+            const float x0 = -0.6F + static_cast<float>(c) * kStep;
+            const float z0 = -1.0F + static_cast<float>(r) * kStep;
+            const float cx = x0 + kStep * 0.5F;
+            const float cz = z0 + kStep * 0.5F;
+            const Inside in = inside(cx, cz);
+            if (in.depth <= 0.0F) {
+                continue;
+            }
+            // Split down the back, the hide gaping on its red underside.
+            const bool split = in.part == 0 && std::fabs(cx - 0.03F * std::sin(cz * 9.0F)) < 0.022F &&
+                               cz > -0.54F && cz < 0.12F;
+            // No face: the head-bag's mouth, slack and dark.
+            const bool mouth = in.part == 1 && ellipse(cx, cz, 0.09F, -0.74F, 0.07F, 0.05F) < 1.0F;
+            // The cuffs and the ankles, open.
+            const bool cuff = (in.part == 2 || in.part == 3) && in.depth < 0.03F &&
+                              (cz < -0.86F || (cx > 0.52F && cz > 0.0F) || cz > 0.80F);
+            const auto colourAt = [&](float x, float z) {
+                if (mouth || cuff) {
+                    return hole;
+                }
+                if (split) {
+                    return under;
+                }
+                return mix(hide, crease, std::clamp(foldAt(x, z) * 1.6F - 0.2F, 0.0F, 1.0F));
+            };
+            const float xs[4] = {x0, x0 + kStep, x0 + kStep, x0};
+            const float zs[4] = {z0 + kStep, z0 + kStep, z0, z0};
+            const auto base = static_cast<std::uint16_t>(mesh.vertexCount());
+            for (int k = 0; k < 4; ++k) {
+                const float y = height(xs[k], zs[k], in);
+                pushVertex(mesh, Vec3{xs[k], y, zs[k]}, colourAt(xs[k], zs[k]));
+                const float e = 0.01F;
+                const float nx = -(height(xs[k] + e, zs[k], in) - height(xs[k] - e, zs[k], in)) / (2.0F * e);
+                const float nz = -(height(xs[k], zs[k] + e, in) - height(xs[k], zs[k] - e, in)) / (2.0F * e);
+                const float len = std::sqrt(nx * nx + 1.0F + nz * nz);
+                mesh.normals.push_back(nx / len);
+                mesh.normals.push_back(1.0F / len);
+                mesh.normals.push_back(nz / len);
+            }
+            // Facing up: CCW seen from above (+Y), the box top's own order.
+            for (const int k : {0, 1, 2, 0, 2, 3}) {
+                mesh.indices.push_back(static_cast<std::uint16_t>(base + k));
+            }
+        }
+    }
+    return mesh;
 }
 
 /// PHASE 6: a person is drawn as the procedural figure of their look -- the
@@ -251,6 +423,41 @@ void dressBody(ActorInstance& body, sim::WardType type, std::int32_t id, std::st
     return along > 0.0F && along < kTwinNearEye && std::fabs(across) <= along * eye.hfovTan * kTwinFrame;
 }
 
+/// PHASE 15 G1: A TWIN TAKES ANOTHER LICENSED COAT BEFORE THE PLACEHOLDER.
+/// The procedural figures beside a licensed one read as two mannequins from
+/// one mould (the Tarwalk talk frame: a green pair at the wall), so a man
+/// whose file is already worn in view tries the ward's other men's files --
+/// the peasant's, the prisoner's rags, the quay's preset -- and only when
+/// every one of them is in view too goes back to his own figure. The women
+/// have one file, so a second woman still takes hers.
+[[nodiscard]] std::uint8_t otherCoat(const sim::TileQuery& tiles, const render::Camera& eye, std::int32_t band,
+                                     const std::vector<ActorInstance>& out, std::size_t before,
+                                     std::uint8_t worn) {
+    static constexpr sim::WardType kMen[] = {sim::WardType::Serf, sim::WardType::Wastrel, sim::WardType::Sailor};
+    const std::string_view wornFile = actorRigFile(worn);
+    if (wornFile == "townswoman.glb" || wornFile == "watchman.glb") {
+        return kActorRigProcedural;
+    }
+    for (const sim::WardType coat : kMen) {
+        const auto rig = static_cast<std::uint8_t>(coat);
+        const std::string_view file = actorRigFile(rig);
+        if (file == wornFile) {
+            continue;
+        }
+        bool taken = false;
+        for (std::size_t j = 0; j < before && !taken; ++j) {
+            const ActorInstance& earlier = out[j];
+            taken = earlier.rig < kActorRigCount && earlier.skinned && actorRigFile(earlier.rig) == file &&
+                    std::fabs(earlier.instance.position.y - out[before].instance.position.y) < 1.0F &&
+                    inEyeView(tiles, eye, band, earlier.instance.position);
+        }
+        if (!taken) {
+            return rig;
+        }
+    }
+    return kActorRigProcedural;
+}
+
 void uncloneNeighbours(const sim::TileQuery& tiles, const render::Camera& eye, std::int32_t band,
                        std::vector<ActorInstance>& out) {
     for (std::size_t i = 1; i < out.size(); ++i) {
@@ -269,7 +476,7 @@ void uncloneNeighbours(const sim::TileQuery& tiles, const render::Camera& eye, s
             }
             if (std::fabs(earlier.instance.position.y - later.instance.position.y) < 1.0F &&
                 inEyeView(tiles, eye, band, earlier.instance.position)) {
-                later.rig = kActorRigProcedural;
+                later.rig = otherCoat(tiles, eye, band, out, i, later.rig);
                 break;
             }
         }
@@ -540,6 +747,13 @@ MeshData buildActorPlaceholder(std::uint8_t kind) {
 
 void putActorFigures(SceneDescription& scene, const std::vector<ActorInstance>& actors) {
     for (const ActorInstance& body : actors) {
+        if (body.instance.meshId == kShedSkinMeshId) {
+            const MeshData* present = scene.findMesh(kShedSkinMeshId);
+            if (present == nullptr || present->version != 1) {
+                scene.putMesh(buildShedSkin());
+            }
+            continue;
+        }
         if (isFigureMeshId(body.instance.meshId)) {
             const ActorLook look = ActorLook::fromKey(body.lookKey);
             const bool far = isFarFigureMeshId(body.instance.meshId);
@@ -878,22 +1092,30 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
                 body.lookKey = pinned.key();
                 body.instance.meshId = figureMeshId(pinned);
             }
+            // G1: and in the licensed art, like the ward's people (the pinned
+            // figure stays the fallback the adapter draws without it).
+            const OutfallRig licensed = sim::isPerson(type) ? outfallRigOf(id) : OutfallRig{};
+            if (licensed.rig != kActorRigProcedural) {
+                body.rig = licensed.rig;
+            }
             const float surfaceY = render::bandSurface(band);
             const float height = kPersonHeightTiles * body.instance.scale;
             if (actorOverlapsCameraEye(view, px, py, surfaceY, height)) {
                 return;
             }
-            body.instance.tint =
+            body.instance.tint = tintTimes(
                 params.perPixel
                     ? Rgba8{255, 255, 255, 255}
-                    : bodyTint(sky, params.pool, params.spill, glow, live, tileX, tileY, band);
+                    : bodyTint(sky, params.pool, params.spill, glow, live, tileX, tileY, band),
+                licensed.tint);
             body.clip = clip;
             body.clipFrame = actorClipFrame(stepCount, id);
             body.skinned = distance <= params.skinDistance;
             if (!body.skinned && isFigureMeshId(body.instance.meshId)) {
                 body.instance.meshId = figureFarMeshId(ActorLook::fromKey(body.lookKey));
             }
-            if (isFigureMeshId(body.instance.meshId) && weapon != sim::Weapon::Fists) {
+            if (licensed.rig == kActorRigProcedural && isFigureMeshId(body.instance.meshId) &&
+                weapon != sim::Weapon::Fists) {
                 GearLook held;
                 held.prop = gearPropOfWeapon(weapon);
                 if (held.key() != 0U) {
@@ -947,16 +1169,28 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
         // the Parlour's gap -- Tam Sedge's skin, empty, on the floor by it.
         // Read off Gabri's ember spent (F2's one escape flag): the Flame
         // caught him, and nothing else sends him through.
+        // G1: not a body -- he isn't dead, he got away. A man-shaped sheet
+        // of hide on the boards, empty, split, no face (buildShedSkin).
         if (dung.emberSpent()) {
-            const std::size_t before = out.size();
-            emitDungeonActor(62, 65, sim::outfall::kLevel2Band, sim::kFacingSouth, sim::WardType::Thief, 9103,
-                             "TAM SEDGE", ActorClip::Death, sim::Weapon::Fists);
-            if (out.size() > before) {
-                ActorInstance& skin = out.back();
-                skin.clipFrame = 1000U;
-                skin.instance.tint = Rgba8{static_cast<std::uint8_t>(skin.instance.tint.r * 3U / 4U),
-                                           static_cast<std::uint8_t>(skin.instance.tint.g * 3U / 4U),
-                                           static_cast<std::uint8_t>(skin.instance.tint.b * 5U / 7U), 255};
+            constexpr std::int32_t kSkinX = 62;
+            constexpr std::int32_t kSkinY = 65;
+            const float px = static_cast<float>(kSkinX) + 0.5F;
+            const float py = static_cast<float>(kSkinY) + 0.2F;
+            if (planarDistance(view, px, py) <= params.maxDistance) {
+                ActorInstance skin;
+                skin.rig = kActorRigProcedural;
+                skin.instance.meshId = kShedSkinMeshId;
+                skin.instance.position =
+                    toScene(px, py, render::bandSurface(sim::outfall::kLevel2Band) + 0.004F);
+                skin.instance.yaw = 0.35F;
+                skin.instance.scale = 1.0F;
+                const Rgba8 lit =
+                    params.perPixel ? Rgba8{255, 255, 255, 255}
+                                    : bodyTint(sky, params.pool, params.spill, glow, live, kSkinX, kSkinY,
+                                               sim::outfall::kLevel2Band);
+                skin.instance.tint = lit;
+                skin.clip = ActorClip::Idle;
+                out.push_back(skin);
             }
         }
         // The Hanging Hall: the ward's unreported missing, hung by the feet

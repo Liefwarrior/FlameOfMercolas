@@ -115,6 +115,9 @@ inline constexpr std::uint32_t kGroundGearMeshIdCount = 64U;
 inline constexpr std::uint32_t kSpellMeshIdBase =
     kGroundGearMeshIdBase + kGroundGearMeshIdCount;
 inline constexpr std::uint32_t kSpellMeshIdCount = 16U;
+/// PHASE 15 G1: Tam Sedge's shed skin on the Parlour's boards -- one
+/// world-space mesh, the id straight after the spells'.
+inline constexpr std::uint32_t kShedSkinMeshId = kSpellMeshIdBase + kSpellMeshIdCount;
 /// PHASE 9: a person's kit (figure.hpp, figureKitMeshId): 21 bits of key,
 /// near then far, wholly under the people's base.
 inline constexpr std::uint32_t kFigureKitMeshIdBase = 0x00400000U;
