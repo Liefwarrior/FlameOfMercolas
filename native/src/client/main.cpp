@@ -4836,9 +4836,9 @@ int run_creation_capture(const Options& options) {
     render::setTextProbe(nullptr);
 
     std::printf("granadad: creation flow captured, step=%s | text cut=%zu dropped=%d off=%d "
-                "overlap=%d\n",
+                "overlap=%d rail=%d\n",
                 options.creationStep.c_str(), textAudit.cuts.size(), textAudit.droppedRows,
-                textAudit.offFrame, textAudit.overlaps());
+                textAudit.offFrame, textAudit.overlaps(), textAudit.borderHits());
     for (std::size_t i = 0; i < textAudit.cuts.size() && i < 4; ++i) {
         std::printf("granadad:   cut \"%s\"\n", textAudit.cuts[i].c_str());
     }

@@ -243,14 +243,18 @@ class BottomBand {
     /// butting onto the voice plate, the voice plate onto the alert's. The air
     /// is bought in pixels (pad), so it lifts every row above with it, and a
     /// row whose air would cross the floor is refused whole, never squeezed.
-    [[nodiscard]] int take(int scale, int clearance = 0) noexcept {
-        return takeImpl(scale, clearance, false);
+    ///
+    /// AUDIT ROUND 5 (A15): `below` is the plate's overhang under the glyph
+    /// box when it isn't `clearance` -- a plate that holds its letters'
+    /// drop shadow inside it hangs a shadow unit lower than it stands above.
+    [[nodiscard]] int take(int scale, int clearance = 0, int below = -1) noexcept {
+        return takeImpl(scale, clearance, below < 0 ? clearance : below, false);
     }
 
     /// take() for the SECOND line of a row already taken -- the same plate,
     /// so no air between the two (the voice's wrapped turn).
     [[nodiscard]] int takeJoined(int scale, int clearance = 0) noexcept {
-        return takeImpl(scale, clearance, true);
+        return takeImpl(scale, clearance, clearance, true);
     }
 
     /// A row that took its slot bare and draws a plate past it says where
@@ -302,14 +306,15 @@ class BottomBand {
 
 
   private:
-    [[nodiscard]] int takeImpl(int scale, int clearance, bool joined) noexcept {
+    [[nodiscard]] int takeImpl(int scale, int clearance, int below, bool joined) noexcept {
         clearance = std::max(0, clearance);
+        below = std::max(0, below);
         const int span = std::max(1, (rowHeight(scale) + step_ - 1) / step_);
         int top = base_ - pad_ - (taken_ + span) * step_;
         int extra = 0;
         if (!joined && lastPaintedTop_ != kNoRow) {
             const int paintedBottom =
-                top + std::max(rowHeight(scale), kGlyphH * scale + clearance);
+                top + std::max(rowHeight(scale), kGlyphH * scale + below);
             extra = std::max(0, paintedBottom + rowAir() - lastPaintedTop_);
             top -= extra;
         }
@@ -630,6 +635,38 @@ int TextProbe::overlaps(std::string* first) const {
     return count;
 }
 
+int TextProbe::borderHits(std::string* first) const {
+    int count = 0;
+    for (const Plate& p : plates) {
+        // The field the words may use: inside the rail, with a pixel of air.
+        const int fx0 = p.x0 + p.border + 1;
+        const int fy0 = p.y0 + p.border + 1;
+        const int fx1 = p.x1 - p.border - 1;
+        const int fy1 = p.y1 - p.border - 1;
+        for (std::size_t i = p.firstRun; i < runs.size(); ++i) {
+            const Run& r = runs[i];
+            // On the plate at all: the ink box meets the plate's outer edge.
+            if (r.x0 >= p.x1 || p.x0 >= r.x1 || r.y0 >= p.y1 || p.y0 >= r.y1) {
+                continue;
+            }
+            const int px1 = r.x1 + r.shadow;
+            const int py1 = r.y1 + r.shadow;
+            if (r.x0 >= fx0 && r.y0 >= fy0 && px1 <= fx1 && py1 <= fy1) {
+                continue;
+            }
+            if (count == 0 && first != nullptr) {
+                *first = "\"" + r.text + "\"@" + std::to_string(r.x0) + "," +
+                         std::to_string(r.y0) + "-" + std::to_string(px1) + "," +
+                         std::to_string(py1) + " on plate " + std::to_string(p.x0) + "," +
+                         std::to_string(p.y0) + "-" + std::to_string(p.x1) + "," +
+                         std::to_string(p.y1) + " rail " + std::to_string(p.border);
+            }
+            ++count;
+        }
+    }
+    return count;
+}
+
 void TextProbe::cover(int x0, int y0, int x1, int y1) {
     std::erase_if(runs, [&](const Run& r) {
         return r.x0 >= x0 && r.y0 >= y0 && r.x1 <= x1 && r.y1 <= y1;
@@ -693,7 +730,8 @@ int drawText(Framebuffer& target, int x, int y, std::string_view text, const Rgb
     if (gTextProbe != nullptr && alpha > 0.0F && !text.empty()) {
         // The ink box: the glyphs' own cells, the last one's advance gap off.
         TextProbe::Run run{x, y, x + step * static_cast<int>(text.size()) - scale,
-                           y + kGlyphH * scale, std::string(text)};
+                           y + kGlyphH * scale, std::string(text),
+                           shadowAlpha > 0.0F ? scale : 0};
         while (!run.text.empty() && run.text.back() == ' ') {
             run.text.pop_back();
             run.x1 -= step;
@@ -745,6 +783,10 @@ void drawTextPlate(Framebuffer& target, int x0, int y0, int x1, int y1, int bord
         return;
     }
     border = std::clamp(border, 1, std::min(x1 - x0, y1 - y0) / 2);
+    if (gTextProbe != nullptr) {
+        gTextProbe->plates.push_back(
+            TextProbe::Plate{x0, y0, x1, y1, border, gTextProbe->runs.size()});
+    }
     // THE FIELD, THEN THE FOUR BORDER RAILS -- the identical order the
     // retired renderer's own box() drew in, so the border is never eaten by
     // the fill it is drawn over. THE SIDE RAILS RUN BETWEEN THE TOP AND THE
@@ -1413,7 +1455,10 @@ void drawSkillToast(Framebuffer& target, const HudState& state) {
     // A FULL SCALE UNIT OF PAD, and the text's height counts every row's
     // drop shadow: a plate shallower than the shadow let the letters' feet
     // spill under its bottom rail.
-    const int padY = plateScale;
+    // AUDIT ROUND 5 (A15): never less than the rail and a pixel of air --
+    // at the one-pixel scale "a unit of pad" WAS the rail, and the letters'
+    // caps and their shadows sat on it (TextProbe::borderHits).
+    const int padY = std::max(plateScale, std::max(1, plateScale / 2) + 1);
     const int textH = rowCount * rowHeight(plateScale);
     const int lowest = settledY + lift + textH + padY;
     if (lowest >= hudCentreRect(width, height).y0) {
@@ -1847,16 +1892,25 @@ void drawAnnouncePlate(Framebuffer& target, std::string_view text, float rawFade
     // of air, which is more than the sub-label's minor row and shadow can be.
     const int lift = 3 * scale;
     const int settledY = band.bottom + lift + 3 * scale;
-    const int padX = plateScale * 2;
-    const int padY = std::max(1, plateScale / 2);
-    const int lowest = settledY + lift + kGlyphH * plateScale + padY;
+    // AUDIT ROUND 5 (A15): one more at the one-pixel scale, where two units
+    // left the last letter's shadow on the right rail.
+    const int padX = std::max(plateScale * 2, plateScale + std::max(1, plateScale / 2) + 1);
+    // AUDIT ROUND 5 (A15): the rail alone was the pad, so the capitals sat on
+    // the top rail and their shadows broke the bottom one. The rail, then
+    // half a unit of air (never under a pixel) above the cap line; under the
+    // glyph box the shadow's unit as well (TextProbe::borderHits).
+    const int rail = std::max(1, plateScale / 2);
+    const int air = std::max(1, plateScale / 2);
+    const int padY = rail + air;
+    const int padBelow = plateScale + rail + air;
+    const int lowest = settledY + lift + kGlyphH * plateScale + padBelow;
     if (lowest >= hudCentreRect(width, height).y0) {
         return;
     }
     const float drift = std::clamp(rawDrift, -1.0F, 1.0F);
     const int y = settledY - static_cast<int>(std::round(drift * static_cast<float>(lift)));
     drawTextPlate(target, textX - padX, y - padY, textX + drawn + padX,
-                  y + kGlyphH * plateScale + padY, std::max(1, plateScale / 2), fade);
+                  y + kGlyphH * plateScale + padBelow, rail, fade);
     // kInk, not the alert's amber. This is the HUD's own register saying where
     // you are, not the house telling you to get out.
     drawText(target, textX, y, text, ink, 0.95F * fade, plateScale);
@@ -2407,7 +2461,10 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
             // drawn before it existed.
             const float pulse = std::clamp(state.alertPulse, 0.0F, 1.0F);
             const int pulsePad = static_cast<int>(std::round(static_cast<float>(alertScale) * pulse));
-            const int padX = alertScale * 2 + pulsePad;
+            // AUDIT ROUND 5 (A15): at the one-pixel scale two units left the
+            // last letter's shadow on the right rail; one more there.
+            const int padX = std::max(alertScale * 2, alertScale + std::max(1, alertScale / 2) + 1) +
+                             pulsePad;
             // A UNIT AND THE RAIL of padY when stepped down: at the minor
             // scale the settled pad is one pixel, the glyphs' drop shadows
             // hung under the lower rail as dark nicks on the wall, and the
@@ -2423,8 +2480,15 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
             // so the air never costs the street's line its slot.
             const bool roomy = state.alertStepsDown ||
                                band.slack() - (alertScale + minor) >= 3 * rowHeight(minor);
-            const int padYSettled = roomy ? alertScale + railSettled : railSettled;
+            // AUDIT ROUND 5 (A15): and never the rail ALONE -- that sat the
+            // capitals on the top rail and broke the bottom rail with every
+            // letter's shadow. Not roomy, half a unit of air (never under a
+            // pixel); under the glyph box the shadow's unit as well, so the
+            // shadow is inside the plate with the same air under it.
+            const int airSettled = roomy ? alertScale : std::max(1, alertScale / 2);
+            const int padYSettled = railSettled + airSettled;
             const int padY = padYSettled + pulsePad;
+            const int padBelow = padY + alertScale;
             // UNDER THE RUNG PLATE THE FIELD STAYS AND THE RAILS DROP TO A
             // QUARTER: the field at the row's own ease (fine print over the
             // Gull's lit plaster is still print -- a half-weight field let
@@ -2435,10 +2499,10 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
             // it framed (the director, fifth pass, measured 1.5x to 1.9x).
             if (state.alertStepsDown) {
                 target.fillRect(textX - padX, y - padY, drawn + 2 * padX,
-                                kGlyphH * alertScale + 2 * padY, kPlateBlack, rowAlpha);
+                                kGlyphH * alertScale + padY + padBelow, kPlateBlack, rowAlpha);
             }
             drawTextPlate(target, textX - padX, y - padY, textX + drawn + padX,
-                          y + kGlyphH * alertScale + padY,
+                          y + kGlyphH * alertScale + padBelow,
                           std::max(1, alertScale / 2 + pulsePad),
                           state.alertStepsDown ? 0.25F * rowAlpha : rowAlpha);
             // TASK #83. Eased in Session, not here -- see HudState::alertFade.
@@ -2519,11 +2583,16 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         band.pad(air);
         // The plate's own padding above the glyph box, carried into the take
         // as clearance so the plate never crosses the floor (BottomBand::take).
-        const int padY = std::max(1, minor / 2);
-        int y = band.take(minor, padY);
+        // AUDIT ROUND 5 (A15): the rail and half a unit of air (never under a
+        // pixel) -- the rail alone sat every digit's cap on the top rail and
+        // its shadow on the bottom one (TextProbe::borderHits).
+        const int padY = std::max(1, minor / 2) + std::max(1, minor / 2);
+        // The box holds the shadow row too (below), so it hangs a unit lower
+        // than it stands above the cap line: the band hears both.
+        int y = band.take(minor, padY, minor + padY);
         if (y < 0 && air > 0) {
             band.unpad(air);
-            y = band.take(minor, padY);
+            y = band.take(minor, padY, minor + padY);
         }
         if (y >= 0) {
             constexpr int kQuickSlots = 10;
@@ -2580,8 +2649,11 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
             // longer decides a cell's colour -- the director's cells 8 and 9
             // went red over a patron's shirt at 0.80, and the drawn fist read
             // through the whole strip.
+            // AUDIT ROUND 5 (A15): one more unit's worth at the one-pixel
+            // scale, where the hint's last shadow sat on the right rail.
+            const int endPad = std::max(2 * minor, minor + rail + 1);
             drawTextPlate(target, x0 - 2 * minor, boxY0,
-                          x0 + cellsW + nameW + hintW + 2 * minor, boxY1, rail, 0.92F * fade);
+                          x0 + cellsW + nameW + hintW + endPad, boxY1, rail, 0.92F * fade);
             for (int slot = 0; slot < kQuickSlots; ++slot) {
                 const int cx = x0 + slot * cellW;
                 const bool loaded = !state.quickSlots[static_cast<std::size_t>(slot)].empty();
@@ -2731,11 +2803,26 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         // WAVE 2: the unit whenever the band can spare it -- the alert row's
         // note above. Refused with it, the row takes the rail alone rather
         // than not drawing (a refused take changes nothing in the band).
-        int padY = vs + std::max(1, vs / 2);
-        int y = band.take(vs, padY);
+        //
+        // AUDIT ROUND 5 (A15): "the rail alone" was the defect. Refused the
+        // unit at 1280x720 the plate's rail sat on the pixel over the glyphs'
+        // cap line, and the letters' drop shadows -- a unit down and right
+        // of the ink -- broke the bottom rail under every letter. The plate
+        // now holds the words AND their shadow with air inside both rails:
+        // `air` above the cap line, the shadow's unit and the same `air`
+        // under the glyph box. The air is the unit when the band can spare
+        // it, half a unit (never under a pixel) when it can't -- never none.
+        // TextProbe::borderHits is the check (test_plate_rail.cpp).
+        const int rail = std::max(1, vs / 2);
+        int air = vs;
+        int padY = rail + air;                // above the cap line
+        int padBelow = vs + air + rail;       // under the glyph box: shadow, air, rail
+        int y = band.take(vs, padY, padBelow);
         if (y < 0) {
-            padY = std::max(1, vs / 2);
-            y = band.take(vs, padY);
+            air = std::max(1, vs / 2);
+            padY = rail + air;
+            padBelow = vs + air + rail;
+            y = band.take(vs, padY, padBelow);
         }
         if (y >= 0) {
             int y2 = -1;
@@ -2755,7 +2842,9 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
             const int secondW = textWidth(second, vs);
             const int drawn = std::max(firstW, secondW);
             const int textX = std::max(margin, (width - drawn) / 2);
-            const int padX = vs * 2;
+            // Two units each side; at the one-pixel register the right side's
+            // shadow needs one more to keep a pixel of air off the rail (A15).
+            const int padX = std::max(vs * 2, vs + rail + 1);
             // THE CELLS PASS: the half unit the plate stands above the glyph
             // box is bought back for the row above, the way the alert buys
             // its own air -- the director found this plate's top rail one
@@ -2781,11 +2870,11 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
             // the row is drawn at the plate's own register (`vs`, above).
             if (down) {
                 target.fillRect(textX - padX, top - padY, drawn + 2 * padX,
-                                (bottom - top) + kGlyphH * vs + 2 * padY, kPlateBlack, fade);
+                                (bottom - top) + kGlyphH * vs + padY + padBelow, kPlateBlack,
+                                fade);
             }
             drawTextPlate(target, textX - padX, top - padY, textX + drawn + padX,
-                          bottom + kGlyphH * vs + padY, std::max(1, vs / 2),
-                          down ? 0.25F * fade : fade);
+                          bottom + kGlyphH * vs + padBelow, rail, down ? 0.25F * fade : fade);
             const Rgb dim{0.74F, 0.72F, 0.64F};
             if (!name.empty()) {
                 drawText(target, textX, top, name, aimAccent(static_cast<int>(AimKind::Person)),
