@@ -4293,6 +4293,13 @@ struct SmokeRunConfig {
     std::string guiseCapture;
     // PHASE 15 (Lane D): `--dungeon=<entry|parlour|merle>`.
     std::string dungeonCapture;
+    // --- R3-BODIES: `--hands-up` ------------------------------------------
+    /// VERIFICATION ONLY: the hands raised (the room's own raise rule, the
+    /// lull refilled) after the scripted lines, so the guard-up idle can be
+    /// photographed anywhere -- with the ember, a blade or a guise -- without
+    /// picking a fight. Off by default.
+    bool raiseHands = false;
+    // --- end R3-BODIES ---------------------------------------------------------
     /// `--save-roundtrip`: the line's session saved after every scripted
     /// beat, loaded into a FRESH session, and the LOADED one settled and
     /// shot. The summary says whether the two hashed the same.

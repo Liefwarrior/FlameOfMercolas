@@ -510,6 +510,11 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     // PHASE 6: and the figure of every person in sight (one mesh a look).
     if (sheet == 1 || sheet == 2) {
         scene.actors = figure_sheet(session, sheet);
+    // --- R3-BODIES: --sheet=cast (4) and cast-far (5) ---
+    } else if (sheet == 4 || sheet == 5) {
+        scene.actors = castLineup(session.camera(), render::bandSurface(session.body().band()),
+                                  sheet == 4 ? 4.0F : 10.0F);
+    // --- end R3-BODIES ---
     } else if (sheet == 3) {
         // PHASE 9, --sheet=gear: the player's own figure, dressed in what
         // the Kit says he is wearing, stood in front of the eye and facing

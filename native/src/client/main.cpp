@@ -824,6 +824,8 @@ void print_usage() {
         "                       capture a row of figures in front of the eye: one per\n"
         "                       animation clip, or one per kind of body; gear adds\n"
         "                       your own figure, in what you wear, to the crowd\n"
+        "  --sheet=cast|cast-far VERIFICATION ONLY: Brann, the smuggler, the Thin\n"
+        "                       Fellow and Merle in a row, at 4 tiles or 10\n"
         "  --hands=KIND         capture with fists, club, dagger, sword, cutlass,\n"
         "                       hatchet, mace, maul or boarding_axe (or boardingaxe)\n"
         "                       in the hands\n"
@@ -889,6 +891,8 @@ void print_usage() {
         // PHASE 15 (Lane R): Ring of Illusion guise capture.
         "  --guise=NAME         capture the Ring of Illusion (menu, dockhand, watchman, priest, shopkeeper)\n"
         "  --dungeon=BEAT       capture the Outfall Dungeon (entry, parlour, merle)\n"
+        "  --hands-up           VERIFICATION ONLY: raise the hands before the\n"
+        "                       shutter (the guard-up idle, no fight needed)\n"
         "  --playthrough[=DIR]  play creation -> reload -> dungeon -> ending (PNG per beat in DIR)\n"
         "  --pause[=WHERE]      open the pause menu before the shutter goes.\n"
         "                       WHERE is menu (freshly opened), controls\n"
@@ -1404,7 +1408,10 @@ void print_usage() {
             options.sheet = std::strcmp(value, "clips") == 0   ? 1
                             : std::strcmp(value, "looks") == 0 ? 2
                             : std::strcmp(value, "gear") == 0  ? 3
-                                                               : 0;
+                            // R3-BODIES: the story's men in a row, near and at 10 m.
+                            : std::strcmp(value, "cast") == 0     ? 4
+                            : std::strcmp(value, "cast-far") == 0 ? 5
+                                                                  : 0;
             // PHASE 9: looking at your own figure is not aiming at anybody;
             // the crosshair offers no verb under --sheet=gear, and the
             // street's voice band is held -- set after the parse, for a
@@ -1474,6 +1481,11 @@ void print_usage() {
         } else if (starts_with(arg, "--guise=", &value)) {
             options.smoke.guiseCapture = value;
             options.wantsSmoke = true;
+        // --- R3-BODIES: the guard-up idle, for a frame ---------------------
+        } else if (std::strcmp(arg, "--hands-up") == 0) {
+            options.smoke.raiseHands = true;
+            options.wantsSmoke = true;
+        // --- end R3-BODIES ---------------------------------------------------
         // PHASE 15 (Lane D): Outfall Dungeon capture.
         } else if (starts_with(arg, "--dungeon=", &value)) {
             options.smoke.session.world = "outfall_dungeon";
