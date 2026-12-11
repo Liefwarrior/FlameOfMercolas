@@ -579,7 +579,19 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
 
     // 5. AND NOTHING REPLAYS AS NEW: the constructor's frame-one pass again,
     //    over the state that is there now.
+    // PHASE 15 G3: except the room's idea of where the body is. That pass
+    // re-tells the room from the body, and a save taken after a placement or
+    // a turn with no step since (the escape capture's eye on the gap, the
+    // entry capture by the bars) came back with a different room and a
+    // different hash. The room keeps what it saved; the next step tells it,
+    // exactly as it would have told the session that saved.
+    const std::int32_t roomX = out->tavern_->playerXQ8();
+    const std::int32_t roomY = out->tavern_->playerYQ8();
+    const std::int32_t roomBand = out->tavern_->playerBand();
+    const sim::Angle roomYaw = out->tavern_->playerYaw();
     out->seedAfterLoad();
+    out->tavern_->setPlayer(roomX, roomY, roomBand);
+    out->tavern_->setPlayerYaw(roomYaw);
     return out;
 }
 

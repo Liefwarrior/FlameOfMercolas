@@ -673,6 +673,11 @@ public:
     /// Q8, the same units the body uses -- see actor.hpp on why this is not
     /// reconstructed at draw time.
     void setPlayer(std::int32_t xQ8, std::int32_t yQ8, std::int32_t band) noexcept;
+    /// PHASE 15 G3: where the room last heard the body was -- read back so a
+    /// load can leave it exactly as it was saved (Session::loadSave).
+    [[nodiscard]] std::int32_t playerXQ8() const noexcept { return playerX_; }
+    [[nodiscard]] std::int32_t playerYQ8() const noexcept { return playerY_; }
+    [[nodiscard]] std::int32_t playerBand() const noexcept { return playerBand_; }
     void setPlayerCombat(Weapon weapon, Intent intent) noexcept;
 
     /// Tells the room WHICH WAY the body is facing, Q16-BAM yaw, pushed every
