@@ -302,6 +302,9 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
         mixVec3(h, shade.ambientGround);
         h.mixF32(shade.lightGain);
         h.mixF32(shade.lightClock);
+        if (shade.openSky != 1.0F) {
+            h.mixF32(shade.openSky);
+        }
         h.mixF32(shade.shadowStrength);
         h.mixF32(shade.shadowReach);
         h.mixU8(shade.skyShader ? 1U : 0U);

@@ -108,6 +108,7 @@ struct LitLocs {
     int fogColour = -1;
     int lightGain = -1;
     int lightClock = -1;
+    int openSky = -1;
     int lightCount = -1;
     int lightPosR = -1;
     int lightColPeak = -1;
