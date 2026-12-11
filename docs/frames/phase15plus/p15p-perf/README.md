@@ -55,3 +55,30 @@ street-22 26.8 / 103 / 173, taproom 103 / 139 / 205. The 1% low's way over 60
 everywhere now. The min isn't, and it's the same frame every run: the
 world's once-a-second tick right after load, when the whole ward routes at
 once. That one's a sim job -- see LANE-NOTES.md.
+
+## Round three -- the ward's tick off the frame
+
+The world ticks once a second, and right after a load (or an hour turn) a
+few hundred people all work out a new route on that one tick. That was the
+30-40 ms frame. Now the next second's routes get worked out on a worker
+thread while this second plays, and the tick just picks up the answers --
+the same answers it'd have got itself, so the world comes out the same. Both
+twins hold, with the worker on and off.
+
+Same pictures again: against round one's NVIDIA frames, street-08 / 16 / 19
+/ 22 differ in 2534 / 3196 / 3245 / 4239 pixels, 19-20 of them over 8 levels
+(that far pole again), max 48, mean under 0.001 per channel; the taproom in
+198 pixels, max 1. And the same command twice now gives the same picture to
+the byte -- the instanced draws used to sort by where the heap put the
+models, so a few depth ties flipped between runs.
+
+| file | what | command (`granadad.exe`, through `run-hidden.ps1`) |
+|---|---|---|
+| `forecast-street-22-now.png`, `forecast-street-22-heat.png` | the Tarwalk at 22, and the diff against round one | `--smoke=0 --hold --time=22 --width=1920 --height=1080 --scale=1 --perf-seconds=3 --perf-log=street-22.log --screenshot=street-22.png` |
+
+Three 20 s runs each, min fps: street-08 122 / 81 / 96, street-16 81 / 80 /
+135, street-22 63 / 72 / 106, taproom 82 / 126 / 117. Street-19 71.9 / 56.8 /
+39.9, then 103 / 112 / 42 on three more. Those misses are one frame each at a
+different moment every run (frame 1762, 3513, 100), in `shadows` or in no
+section at all -- the card or the machine, not us. The tick's gone from the
+five worst everywhere.

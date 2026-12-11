@@ -555,26 +555,28 @@ Two things worth knowing:
   wrecks the min. Rerun before you believe a bad number.
 
 Where it stands (RTX 5090 laptop, Core Ultra 9 275HX, 1920x1080), fps as
-min / 1% low / average. "Now" is the middle of three 20 s runs:
+min / 1% low / average, three 20 s runs each:
 
-| scene | first cut (RTX 5090) | now: instanced, GPU-skinned, rooms culled | |
+| scene | run 1 | run 2 | run 3 |
 |---|---|---|---|
-| street-08 | 28.9 / 29.4 / 57.9 | 56.9 / 137.5 / 181.2 | one stall |
-| street-16 | 21.7 / 23.3 / 45.4 | 58.6 / 131.7 / 163.2 | one stall |
-| street-19 | 27.5 / 29.7 / 54.1 | 36.5 / 93.8 / 157.1 | one stall |
-| street-22 | 21.4 / 23.5 / 47.8 | 26.8 / 103.4 / 173.0 | one stall |
-| taproom | 19.3 / 19.5 / 34.9 | 103.2 / 139.2 / 205.1 | ok |
-| piers | 51.7 / 58.4 / 97.6 | (not rerun) | |
-| dungeon | 88.3 / 99.1 / 182 | (not rerun) | |
-| fight | 74.9 / 81.4 / 177.8 | (not rerun) | |
+| street-08 | 122.3 / 142.8 / 179 | 80.5 / 89.1 / 164 | 95.5 / 153.3 / 198 |
+| street-16 | 80.6 / 87.1 / 177 | 79.5 / 87.2 / 153 | 134.5 / 143.8 / 173 |
+| street-19 | 71.9 / 88.6 / 158 | 56.8 / 91.0 / 168 | 39.9 / 145.6 / 208 |
+| street-22 | 62.7 / 74.7 / 137 | 71.7 / 123.1 / 154 | 106.3 / 136.5 / 170 |
+| taproom | 82.1 / 88.0 / 161 | 126.1 / 144.1 / 177 | 116.7 / 167.4 / 214 |
 
-The drawing's done: a street frame is ~6 ms now, the 1% low is way over 60
-everywhere, and the taproom doesn't draw the street behind its walls any
-more (looking out the open door still does). What still drops the min under
-60 is one frame, the same one every run: the world's once-a-second tick
-right after load, when the whole ward works out its routes at once (17-42
-ms), plus a few 8-14 ms ones at night. The log's `# worst frames` block
-shows it as `tick`. Fixing that is a sim job -- see LANE-NOTES.md.
+Street-19 got three more runs: 103.3, 111.8 and 42.1 min. The two misses
+are one frame each, at a different moment every time (frame 1762, 3513,
+100), with the time in `shadows` or in nobody's section -- the card or the
+machine, not the game. A stall that comes back at the same frame every run
+is ours; those don't.
+
+The world's once-a-second tick used to be the stall (17-42 ms right after a
+load, the whole ward routing at once). Now the next second's routes get
+worked out on a worker thread while this second plays, and the tick takes
+the answers -- same answers, so same world, the twins don't move. `tick`
+doesn't make the five worst anywhere any more.
+
 ---
 
 ## 8. An honest assessment: what is fun, what is not yet, what to try first

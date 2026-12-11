@@ -22,19 +22,31 @@ Things this lane hit that nobody has ruled on. Nothing here is canon.
   so nothing behind them shows. If a lane ever makes glass see-through, the
   window roles have to become portals (one line in `seeThroughRole`). A
   room over 1536 cells or with more than 48 openings isn't culled at all.
-- **The one stall left is ours, and it's the sim, not the drawing.** Every
-  perf log now ends its header with the five worst frames and what ate them,
-  and `tick` (the world's once-a-second engine tick) is timed apart inside
-  `sim`. Three runs of each scene: the stall that repeats at the same moment
-  is the population's per-second tick -- the first one after load costs
-  17-42 ms (the whole ward routes at once), and at night the next few cost
-  8-14 ms (frames ~250 and ~430 on street-22, every run). Everything else in
-  the top five moves around between runs (machine noise) or stays under
-  16 ms (the rig at street-19, ~4.5 ms). No file watcher runs in the game
-  (nothing polls a file's time), and the autosave only fires on quit and on
-  sleeping at the Gull -- neither touched a hold.
-  The route search is already twice as fast with the same routes. Taking the
-  rest off one frame means either staggering the replans across seconds or
-  running the tick off the render thread. Staggering moves the population
-  twin -- that's a sim call, so I stopped there. Threading is engineering
-  but big (the renderer reads the ward mid-frame). Needs a ruling.
+- **The ward's tick, off the frame (ruled: thread it, don't stagger).**
+  Every perf log ends its header with the five worst frames and what ate
+  them, and `tick` (the world's once-a-second engine tick) is timed apart
+  inside `sim`. The repeating stall was the ward's per-second tick: after
+  an hour turn (and on the first tick after a load) a few hundred bodies
+  route at once, 17-42 ms of A* on one frame.
+  What landed (`ward_forecast.hpp`): right after each ward tick the ward is
+  copied, on its own thread, and ONE worker thread (started with the world)
+  runs the copy's next tick with every route search written down. The real
+  tick then asks the memo first: the very same question (both ends, salt,
+  gait) gets the very same answer, because `PathFinder::find` is a function
+  of those and the tiles, which nothing writes after load. A question the
+  forecast never asked is computed the old way. The real tick still runs
+  every line in the same order on the same thread, so input lands on the
+  same tick it always did and the twins can't move -- checked: both twins,
+  the population twin and the save-load twin with `--forecast`, and
+  `test_ward_forecast.cpp` (hash for hash every tick, forecast on and off,
+  waited-for and racing). The load starts the first second's forecast, so
+  the first tick after a load is worked out behind the fade-in.
+  Not done: a render-thread snapshot/pipeline. It would only ever overlap
+  the ~5 ms of drawing with the sim, never hide a 30 ms tick, and it'd add
+  a frame of display lag. Not needed now.
+- **Don't start a thread mid-play.** A thread a second for the forecast
+  gave a repeatable ~60 ms stall in the next GL flush after the first one
+  (it showed up as `shadows`; a `glFinish` probe ate all of it). Delaying the
+  thread's work didn't move it; one thread started with the world made it
+  go away. Best guess at why: a new thread attaches to every DLL in the
+  process, the NVIDIA GL driver's included. Measured, not proved.
