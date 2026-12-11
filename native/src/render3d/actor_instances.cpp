@@ -774,7 +774,11 @@ std::uint32_t actorDressFor(std::uint8_t rig, std::int32_t actorId, std::string_
     return key;
 }
 
-render::Camera clearEyeOfWalls(const render::Camera& eye, const sim::TileQuery& tiles, std::int32_t band) noexcept {
+namespace {
+
+/// The R3 push: the eye kept kEyeWallClearance off every blocked side and
+/// corner of its own (open) tile.
+render::Camera pushOffWalls(const render::Camera& eye, const sim::TileQuery& tiles, std::int32_t band) noexcept {
     render::Camera out = eye;
     const auto tx = static_cast<std::int32_t>(std::floor(eye.x));
     const auto ty = static_cast<std::int32_t>(std::floor(eye.y));
@@ -782,7 +786,7 @@ render::Camera clearEyeOfWalls(const render::Camera& eye, const sim::TileQuery& 
         return !tiles.inBounds(x, y, band) || tiles.solid(x, y, band) || !tiles.walkable(x, y, band);
     };
     if (blocked(tx, ty)) {
-        return out;  // the eye's own tile is no floor (a climb, a ledge): leave it be
+        return out;
     }
     constexpr float c = kEyeWallClearance;
     const float fx = eye.x - static_cast<float>(tx);
@@ -818,6 +822,82 @@ render::Camera clearEyeOfWalls(const render::Camera& eye, const sim::TileQuery& 
     }
     out.x = static_cast<float>(tx) + nx;
     out.y = static_cast<float>(ty) + ny;
+    return out;
+}
+
+}  // namespace
+
+render::Camera clearEyeOfWalls(const render::Camera& eye, const sim::TileQuery& tiles, std::int32_t band) noexcept {
+    const auto blocked = [&](std::int32_t x, std::int32_t y) {
+        return !tiles.inBounds(x, y, band) || tiles.solid(x, y, band) || !tiles.walkable(x, y, band);
+    };
+    const auto cellOf = [](float v) { return static_cast<std::int32_t>(std::floor(v)); };
+    render::Camera out = eye;
+    // P15+ STAGE (round 5's c11, c18): a body stood in a shut doorway or
+    // pressed into the bars has its eye in a blocked tile -- that used to be
+    // left be, and the frame was the inside of a wall. Now the eye steps
+    // back into the open tile beside it nearest where it was.
+    if (blocked(cellOf(out.x), cellOf(out.y))) {
+        const std::int32_t tx = cellOf(out.x);
+        const std::int32_t ty = cellOf(out.y);
+        float best = 1e9F;
+        bool moved = false;
+        render::Camera pick = out;
+        for (std::int32_t dy = -1; dy <= 1; ++dy) {
+            for (std::int32_t dx = -1; dx <= 1; ++dx) {
+                if ((dx == 0 && dy == 0) || blocked(tx + dx, ty + dy)) {
+                    continue;
+                }
+                // The nearest point of that tile, kEyeWallClearance inside it.
+                const float lx = static_cast<float>(tx + dx) + kEyeWallClearance;
+                const float hx = static_cast<float>(tx + dx + 1) - kEyeWallClearance;
+                const float ly = static_cast<float>(ty + dy) + kEyeWallClearance;
+                const float hy = static_cast<float>(ty + dy + 1) - kEyeWallClearance;
+                const float px = std::clamp(out.x, lx, hx);
+                const float py = std::clamp(out.y, ly, hy);
+                const float d = (px - out.x) * (px - out.x) + (py - out.y) * (py - out.y);
+                if (d < best) {
+                    best = d;
+                    pick.x = px;
+                    pick.y = py;
+                    moved = true;
+                }
+            }
+        }
+        if (!moved) {
+            return out;  // nowhere open beside it (a climb, a ledge): leave it be
+        }
+        out = pick;
+    }
+    out = pushOffWalls(out, tiles, band);
+    // P15+ STAGE (round 5's c11 sheet3: twenty seconds of beige): NOSE TO A
+    // WALL, the eye eases back along the look so the frame holds the wall
+    // AND where it meets the floor and its neighbours -- up to kMaxBack, never
+    // into another wall behind (pushed off again, and kept only if it's
+    // still in an open tile). Render-only, like everything here.
+    constexpr float kWantAhead = 0.9F;
+    constexpr float kMaxBack = 0.4F;
+    const float fx = std::sin(out.yaw);
+    const float fy = -std::cos(out.yaw);
+    float ahead = kWantAhead;
+    for (float s = 0.05F; s < kWantAhead; s += 0.05F) {
+        if (blocked(cellOf(out.x + fx * s), cellOf(out.y + fy * s))) {
+            ahead = s;
+            break;
+        }
+    }
+    if (ahead < kWantAhead) {
+        render::Camera back = out;
+        const float by = std::min(kMaxBack, kWantAhead - ahead);
+        back.x -= fx * by;
+        back.y -= fy * by;
+        if (!blocked(cellOf(back.x), cellOf(back.y))) {
+            back = pushOffWalls(back, tiles, band);
+            if (!blocked(cellOf(back.x), cellOf(back.y))) {
+                out = back;
+            }
+        }
+    }
     return out;
 }
 

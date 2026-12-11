@@ -4574,6 +4574,10 @@ private:
     bool talkViewAimed_ = false;
     /// Steps the talk view's target and ease (session_dialogue.cpp).
     void stepTalkView() noexcept;
+    /// P15+ STAGE: on waking from a fall, turn the body to the longest open
+    /// run of floor from its tile, never into the corner it was dropped in
+    /// (round 5's basin respawn). session_combat.cpp.
+    void faceTheOpen() noexcept;
     /// 3D BUILD, V LANE. THE HANDS. The machine is stepped in step() beside
     /// the pulses above, fed the room's charge/guard getters plus the two
     /// edges below, which attackUp() and castEquipped() latch for the very
