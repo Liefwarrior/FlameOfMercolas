@@ -732,6 +732,30 @@ FIRST`).
 11. Shared-file edits for the 60: `framebuffer.cpp` (now one path with lanes C and H) and
     `hud.cpp` (a 256-entry font table).
 
+### Lane P -- perf
+
+1. **Every windowed exe asks for the discrete GPU** (`gpu_preference.cpp`, linked into `granadad`
+   and the workbench). Lane H had the same two exports in `main.cpp`; the merge keeps the one file.
+2. **`perf-check.ps1` looks for `run-hidden.ps1`** beside itself, then in `fom-s1`. Drop the
+   fallback when sprint/s1's launcher lands.
+3. **The crowd is lit with bind-pose normals and always was** (raylib's CPU skin wrote the posed
+   normals to the colour slot). The GPU skin keeps that look; posing them is one shader line but a
+   look call. The wave 3 merge skins R3's dress layers the same way, so a coat and its body agree.
+4. **The room cull's rule:** a roofed cell's room is every roofed non-wall cell reached without
+   crossing a wall/floor/ceiling; doors, posts and furniture don't close it, window glass does
+   (drawn opaque). See-through glass would need the window roles as portals (`seeThroughRole`).
+   Rooms over 1536 cells or 48 openings aren't culled.
+5. **The ward's tick runs ahead on one worker** (`ward_forecast.hpp`): the next tick's route
+   searches are worked out on a copy and the real tick takes an exact-match memo, same order,
+   same thread -- the twins can't move (`--forecast` on the gate, `test_ward_forecast.cpp`). No
+   render-thread pipeline: it'd only hide ~5 ms and add a frame of lag.
+6. **Don't start a thread mid-play** -- a thread per second gave a repeatable ~60 ms GL stall; one
+   thread started with the world doesn't. Measured, not proved (likely the NVIDIA driver attaching).
+7. **The one-frame misses are the CPU blocked in the driver**, not the card: GPU timestamps
+   (`capture.cpp`, `--perf-log` only) show ~2.5 ms of card per frame and the card idle for the
+   whole stall. Most likely the hidden desktop's present path. Needs a ruling: a run on the real
+   screen, or vsync/fullscreen as a settings call.
+
 ### For the owner when he's back: one 60 fps check only he can run
 Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
 except for one ~22 ms frame in 2 of the runs. The card sits idle through it, and the CPU is
