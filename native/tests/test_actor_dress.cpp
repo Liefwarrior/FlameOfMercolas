@@ -31,6 +31,22 @@ namespace {
 
 }  // namespace
 
+TEST_CASE("the Flame's white packs past the old coat bits, and old keys read the same") {
+    // Gabri's coat is the seventeenth: it spills into bit 21, and a key packed
+    // with any of the first sixteen is the number it always was.
+    ActorDress gabri;
+    gabri.coat = kCoatFlameWhite;
+    gabri.legs = 2;
+    gabri.layers = static_cast<std::uint8_t>(DressLayer::LongCoat);
+    CHECK(ActorDress::fromKey(gabri.key()).coat == kCoatFlameWhite);
+    CHECK(ActorDress::fromKey(gabri.key()).legs == 2);
+    ActorDress clerk;
+    clerk.coat = kCoatClerkGrey;
+    CHECK(clerk.key() == 13U);
+    CHECK(dressCoatColour(kCoatFlameWhite).r > 220);
+    CHECK(dressCoatColour(kCoatFlameWhite).r != dressCoatColour(kCoatClerkGrey).r);
+}
+
 TEST_CASE("a dress packs and unpacks, and the empty dress is key zero") {
     CHECK(ActorDress{}.key() == 0U);
     ActorDress d;

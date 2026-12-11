@@ -64,11 +64,14 @@ struct ActorDress {
         return static_cast<std::uint32_t>(coat & 15U) | static_cast<std::uint32_t>(under & 7U) << 4U |
                static_cast<std::uint32_t>(hair & 7U) << 7U | static_cast<std::uint32_t>(skin & 7U) << 10U |
                static_cast<std::uint32_t>(legs & 3U) << 13U | static_cast<std::uint32_t>(girth & 7U) << 15U |
-               static_cast<std::uint32_t>(layers & kDressLayerBits) << 18U;
+               static_cast<std::uint32_t>(layers & kDressLayerBits) << 18U |
+               static_cast<std::uint32_t>((coat >> 4U) & 1U) << 21U;
     }
     [[nodiscard]] static constexpr ActorDress fromKey(std::uint32_t k) noexcept {
         ActorDress d;
-        d.coat = static_cast<std::uint8_t>(k & 15U);
+        // Coat 16 and up (the story's own cloth) spill into bit 21, so every
+        // key packed before it reads back the same.
+        d.coat = static_cast<std::uint8_t>((k & 15U) | ((k >> 21U) & 1U) << 4U);
         d.under = static_cast<std::uint8_t>((k >> 4U) & 7U);
         d.hair = static_cast<std::uint8_t>((k >> 7U) & 7U);
         d.skin = static_cast<std::uint8_t>((k >> 10U) & 7U);
@@ -85,7 +88,7 @@ struct ActorDress {
 /// The dye tables. Index 0 of each is unused (the rig's own colour).
 /// Period cloth: madder, woad, weld, the undyed fleece, moss, slate, russet,
 /// dun, indigo, rust, sage, tar-black, a clerk's grey, tar, sea-grey.
-inline constexpr std::size_t kDressCoatCount = 16;
+inline constexpr std::size_t kDressCoatCount = 17;
 inline constexpr std::size_t kDressUnderCount = 8;
 inline constexpr std::size_t kDressHairCount = 8;
 inline constexpr std::size_t kDressSkinCount = 8;
@@ -97,6 +100,8 @@ inline constexpr std::uint8_t kCoatSeaGrey = 15;
 inline constexpr std::uint8_t kCoatIndigo = 9;
 inline constexpr std::uint8_t kCoatWoad = 2;
 inline constexpr std::uint8_t kCoatSlate = 6;
+/// Gabri's white garb (novel L2340, gabri.json). Never in a crowd pool.
+inline constexpr std::uint8_t kCoatFlameWhite = 16;
 /// Named girths.
 inline constexpr std::uint8_t kGirthSlight = 1;
 inline constexpr std::uint8_t kGirthBroad = 4;

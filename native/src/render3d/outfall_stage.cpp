@@ -6,6 +6,7 @@
 
 #include "granadad/render/session.hpp"
 #include "granadad/render/vertical.hpp"
+#include "granadad/render3d/actor_dress.hpp"
 #include "granadad/render3d/actor_instances.hpp"
 #include "granadad/render3d/world_scene.hpp"
 #include "granadad/sim/dungeon.hpp"
@@ -284,7 +285,7 @@ struct Stage {
 
     /// A body on the licensed rig of `kind`, at (px, py) on `band`.
     void body(sim::WardType kind, float px, float py, std::int32_t band, float yaw, Rgba8 tint, ActorClip clip,
-              std::uint32_t frame, float scale) {
+              std::uint32_t frame, float scale, std::uint32_t dressKey = 0) {
         if (actorOverlapsCameraEye(view, px, py, render::bandSurface(band), kPersonTall * scale)) {
             return;
         }
@@ -298,6 +299,7 @@ struct Stage {
         one.clip = clip;
         one.clipFrame = frame;
         one.skinned = true;
+        one.dressKey = dressKey;  // R3-BODIES' dress (actor_dress.hpp); 0 the rig's own
         scene.actors.push_back(one);
     }
 
@@ -329,9 +331,20 @@ void Stage::gabri() {
     const std::int32_t band = sim::outfall::kLevel1Band;
     const std::uint32_t frame = static_cast<std::uint32_t>(session.body().stepCount());
     const bool talking = session.lastMessage().rfind("GABRI:", 0) == 0;
+    // HIS OWN CLOTHES, NOT THE TOWNSMAN'S RED TUNIC (r3-bodies' dress): the
+    // Flame's white to the shin over black leather -- sleeves, breeches --
+    // dark-haired, broad. Never the Thin Fellow's grey or Merle's apron.
+    ActorDress garb;
+    garb.coat = kCoatFlameWhite;
+    garb.under = 6;  // brown-black leather sleeves (the nearest under dye)
+    garb.hair = 2;   // dark brown
+    garb.skin = 2;   // fair
+    garb.legs = 2;   // near black
+    garb.girth = kGirthBroad;
+    garb.layers = static_cast<std::uint8_t>(DressLayer::LongCoat);
     body(sim::WardType::PriestOfTheFlame, gx, gy, band, leaving < 0 ? kPi : 0.0F, Rgba8{244, 240, 230, 255},
          leaving >= 0 ? ActorClip::Walk : (talking ? ActorClip::Talk : ActorClip::Idle), frame,
-         actorInstanceScale(sim::WardType::PriestOfTheFlame));
+         actorInstanceScale(sim::WardType::PriestOfTheFlame), garb.key());
     // A grey wash down the culvert from the quay above him, going as he goes.
     light(toScene(gx, 38.2F, render::bandSurface(band) + 2.2F), Vec3{0.72F, 0.78F, 0.9F}, 3.6F,
           0.85F * (1.0F - away));

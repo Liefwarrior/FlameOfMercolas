@@ -27,6 +27,7 @@ constexpr std::array<Rgba8, kDressCoatCount> kCoats = {{
     {104, 106, 110, 255},  // a clerk's grey
     {54, 48, 44, 255},     // tar
     {88, 102, 112, 255},   // sea-grey
+    {232, 228, 218, 255},  // the Flame's white -- Gabri's garb, nobody else's
 }};
 constexpr std::array<Rgba8, kDressUnderCount> kUnders = {{
     {0, 0, 0, 0},
