@@ -547,9 +547,14 @@ TEST_CASE("the quick bar strip is never the row the band drops, and its four cel
         // air between the plates -- the three no longer fit, and the line,
         // last in priority, is the row that goes whole. Every other size
         // seats all three.
+        //
+        // ROUND 5 (the director's gutter audit): and at 1920x1080 too, now
+        // the band keeps the gutter between plates (8 px at 1080) and the
+        // shout's plate its whole overhang -- a bouncer's warning and the
+        // strip at once is a moment the street's bark can sit out.
         HudState noVoice = lit;
         noVoice.voiceFade = 0.0F;
-        if (h > 180 && h != 1440) {
+        if (h > 180 && h < 1080) {
             CHECK(frameDiff(all, drawn(w, h, noVoice), w, h).pixels > 0);
         } else {
             CHECK(frameDiff(all, drawn(w, h, noVoice), w, h).pixels == 0);
@@ -672,8 +677,8 @@ TEST_CASE("PHASE 11 (N3/S6): Grimoire rows and quick-bar stay compact with all f
         REQUIRE(tavern.bindSpellToSlot(i, coreIds[i]));
     }
 
-    // Grimoire rows must carry real per-spell wind cost + WIT-scaled cooldown
-    // and fit comfortably inside stripCard width without anchor-suffix bloat.
+    // Grimoire rows must carry real per-spell wind cost (ROUND 5: the cooldown
+    // went -- it was ticks printed as seconds) and fit comfortably inside stripCard width without anchor-suffix bloat.
     session.toggleGrimoire();
     session.stepMany(sim::MoveInput{}, 2);
     const std::vector<std::string> rows = session.grimoireRows();
@@ -683,7 +688,8 @@ TEST_CASE("PHASE 11 (N3/S6): Grimoire rows and quick-bar stay compact with all f
         CAPTURE(row);
         CHECK(row.size() <= 46U);
         CHECK(row.find("NEEDS") == std::string::npos);
-        if (row.find("W14") != std::string::npos || row.find("W12") != std::string::npos) {
+        // ROUND 5: "14 WIND", not "W14" (the director: plain words).
+        if (row.find("14 WIND") != std::string::npos || row.find("12 WIND") != std::string::npos) {
             sawHigherWind = true;
         }
     }

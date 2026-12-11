@@ -2547,6 +2547,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     // LAYOUT PASS (P15+): the words on the frame, audited as it is drawn --
     // cut lines, rows off a pane's foot, runs off the frame, runs on runs.
     TextProbe textAudit;
+    textAudit.width = config.session.width;
+    textAudit.height = config.session.height;
     setTextProbe(&textAudit);
     shot.drawFrame(frame);
     setTextProbe(nullptr);
@@ -3078,6 +3080,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.textOffFrame = textAudit.offFrame;
         result.textOverlaps = overlaps;
         result.textBorderHits = textAudit.borderHits(&result.textFirstBorderHit);
+        result.textLayoutHits = textAudit.layoutHits(&result.textFirstLayoutHit);
+        result.textLayoutLog = textAudit.hitLog;
         {
             std::map<int, int> heights;
             for (const TextProbe::Run& run : textAudit.runs) {
@@ -3096,7 +3100,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.textFirstOffFrame = textAudit.firstOffFrame;
         summary << " | text runs=" << textAudit.runs.size() << " cut=" << textAudit.cuts.size() << " dropped=" << textAudit.droppedRows
                 << " off=" << textAudit.offFrame << " overlap=" << overlaps
-                << " rail=" << result.textBorderHits;
+                << " rail=" << result.textBorderHits << " layout=" << result.textLayoutHits;
         for (std::size_t i = 0; i < textAudit.cuts.size() && i < 4; ++i) {
             summary << " cut\"" << textAudit.cuts[i] << '"';
         }
@@ -3108,6 +3112,9 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
         if (result.textBorderHits > 0) {
             summary << " rail " << result.textFirstBorderHit;
+        }
+        if (result.textLayoutHits > 0) {
+            summary << " layout " << result.textFirstLayoutHit;
         }
     }
     result.summary = summary.str();

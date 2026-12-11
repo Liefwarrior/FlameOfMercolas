@@ -811,11 +811,19 @@ Session::InteractTarget Session::resolveInteract() const {
         const std::int32_t b = body_->band();
         // F2: Gabri's ember, mirrored where interact() opens it.
         if (emberTargetReady()) {
-            out.verb = "OPEN THE EMBER";
             out.subject = "THE THIN FELLOW";
-            // G3: the ember only takes him worn down or with his guard broken;
-            // the note says which it is, so the wasted try is a choice.
-            out.note = dungeon_.emberWouldCatch() ? "NOW -- HE'S OPEN" : "WEAR HIM DOWN FIRST";
+            // G3: the ember only takes him worn down or with his guard broken.
+            // ROUND 5 (the player): and the key is offered only then. "E -
+            // OPEN THE EMBER" stood by the reticle the whole fight while an
+            // early press cost half your blood ("TOO SOON, APPRENTICE");
+            // before he's open the row says what to do instead, keyless.
+            if (dungeon_.emberWouldCatch()) {
+                out.verb = "OPEN THE EMBER";
+                out.note = "NOW -- HE'S OPEN";
+            } else {
+                out.verb = "WEAR HIM DOWN FIRST";
+                out.keyless = true;
+            }
             out.kind = AimKind::Person;
             out.act = InteractTarget::Act::Ember;
             return out;
@@ -948,6 +956,15 @@ Session::InteractTarget Session::resolveInteract() const {
             out.subject = "TAM SEDGE'S SKIN";
             out.note = "THE PARLOUR";
             out.kind = AimKind::Clue;
+            // ROUND 5 (the director): the reticle names it only when it's ON
+            // it. The key's reach stays the props' generous one (what E does
+            // is the duel lane's), but with the eye level after the ember the
+            // skin's a heap below the frame and the row named it over an
+            // empty room -- off the look, the row stays silent.
+            out.offAxis = !aimsAtPoint(
+                static_cast<float>(dungeon_.foes()[sim::outfall::kThinFellowFoe].x) + 0.5F,
+                static_cast<float>(dungeon_.foes()[sim::outfall::kThinFellowFoe].y) + 0.5F, 0.05F,
+                5.0F, 0.6F, 0.12F);
             return out;
         }
         // R3-STAGE: only on its prop. The sim's clue or nothing -- never a

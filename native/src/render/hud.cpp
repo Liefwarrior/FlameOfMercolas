@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #include "granadad/sim/angle.hpp"
 
@@ -223,9 +224,15 @@ class BottomBand {
           minor_(hudMinorScale(width, height)),
           step_(rowHeight(hudMinorScale(width, height)) + hudMinorScale(width, height)),
           margin_(6 * hudScale(height)),
-          floor_(hudCentreRect(width, height).y1) {
+          floor_(hudCentreRect(width, height).y1),
+          gutter_(TextProbe::gutterFor(height)) {
         // Slot 1 is the row directly above the health bar's frame.
         base_ = height - margin_ - barHeight() - scale_;
+        // ROUND 5 (the director): AND THE FIRST ROW KEEPS ITS AIR OFF THE
+        // BOTTOM ROW. The health bar's frame and the weapon plate (its box
+        // stands a minor unit over the bar's top) are painted there; the
+        // street's line sat its plate on FISTS 3-5 with no air at all.
+        lastPaintedTop_ = height - margin_ - barHeight() - std::max(minor_, scale_);
     }
 
     [[nodiscard]] int scale() const noexcept { return scale_; }
@@ -275,7 +282,12 @@ class BottomBand {
     void notePaintedTop(int y) noexcept { lastPaintedTop_ = std::min(lastPaintedTop_, y); }
 
     /// The least clear air between two rows' painted extents.
-    [[nodiscard]] int rowAir() const noexcept { return minor_ + std::max(1, minor_ / 2); }
+    /// ROUND 5 (the director): never under the layout audit's gutter
+    /// (TextProbe::gutterFor -- 8 px at 1080, scaled): at 720 the unit and a
+    /// half was 4 px, and two plates four pixels apart read as one block.
+    [[nodiscard]] int rowAir() const noexcept {
+        return std::max(minor_ + std::max(1, minor_ / 2), gutter_);
+    }
 
     /// KIT POLISH. Lifts every slot handed out from here on by `px` pixels
     /// -- PIXELS, not a slot. A row that draws a plate past its own glyph
@@ -346,6 +358,7 @@ class BottomBand {
     int step_;
     int margin_;
     int floor_;
+    int gutter_;
     int base_ = 0;
     int taken_ = 0;
     int pad_ = 0;
@@ -498,17 +511,26 @@ std::size_t clipInto(std::array<char, AimRows::kRowMax>& out, std::string_view t
     }
     const AimBox box = aimBox(width, height);
     const CentreRect fence = hudAimRect(width, height);
+    // ROUND 5 (the director): A BODY'S NAME STANDS CLEAR OF ITS HEAD. Up and
+    // to the right still, the owner's rule -- but three units past the tick
+    // put "THE THIN FELLOW" across the top of his own head for the whole
+    // duel. Past half a head's width at talking and fighting range (a ninth
+    // of the frame's height: the Thin Fellow's head at arm's length is a
+    // sixth of it, measured off the live duel frames).
+    const int textX = static_cast<AimKind>(state.aimKind) == AimKind::Person
+                          ? std::max(box.textX, box.cx + height / 9)
+                          : box.textX;
     // TWO UNITS OF SLACK ON THE BUDGET, NOT ONE. drawText hangs a one-unit
     // drop shadow off the right of the last glyph it draws and clipToWidth
     // measures the glyphs alone, so a budget of exactly the room available
     // puts the shadow of the final letter one pixel past the fence. Found by
     // the case that counts escaped pixels, which is what it is for.
-    const int budget = fence.x1 - box.textX - 2 * box.unit;
+    const int budget = fence.x1 - textX - 2 * box.unit;
     if (budget <= 0) {
         return out;
     }
     out.draws = true;
-    out.textX = box.textX;
+    out.textX = textX;
     out.subjectY = box.subjectY;
     out.verbY = box.verbY;
     out.unit = box.unit;
@@ -625,6 +647,38 @@ void setTextProbe(TextProbe* probe) noexcept { gTextProbe = probe; }
 
 TextProbe* textProbe() noexcept { return gTextProbe; }
 
+void probeHighlight(int x0, int y0, int x1, int y1, std::string_view tag) {
+    if (gTextProbe != nullptr && x1 > x0 && y1 > y0) {
+        gTextProbe->highlights.push_back(TextProbe::Box{x0, y0, x1, y1, std::string(tag)});
+    }
+}
+
+void probeGround(int x0, int y0, int x1, int y1) {
+    if (gTextProbe != nullptr && x1 > x0 && y1 > y0) {
+        gTextProbe->grounds.push_back(TextProbe::Box{x0, y0, x1, y1, "ground"});
+    }
+}
+
+void probeVeil(int x0, int y0, int x1, int y1) {
+    if (gTextProbe != nullptr && x1 > x0 && y1 > y0) {
+        gTextProbe->veils.push_back(
+            TextProbe::Box{x0, y0, x1, y1, "veil", gTextProbe->rules.size()});
+    }
+}
+
+void probeRule(int x0, int y0, int x1, int y1, std::string_view tag) {
+    if (gTextProbe != nullptr && x1 > x0 && y1 > y0) {
+        gTextProbe->rules.push_back(
+            TextProbe::Box{x0, y0, x1, y1, std::string(tag), gTextProbe->runs.size()});
+    }
+}
+
+void probeFrame(int x0, int y0, int x1, int y1, std::string_view tag) {
+    if (gTextProbe != nullptr && x1 > x0 && y1 > y0) {
+        gTextProbe->frames.push_back(TextProbe::Box{x0, y0, x1, y1, std::string(tag)});
+    }
+}
+
 int TextProbe::overlaps(std::string* first) const {
     int count = 0;
     for (std::size_t i = 0; i < runs.size(); ++i) {
@@ -648,16 +702,22 @@ int TextProbe::overlaps(std::string* first) const {
     return count;
 }
 
-int TextProbe::borderHits(std::string* first) const {
+namespace {
+
+[[nodiscard]] int railHits(const TextProbe& probe, bool world, std::string* first) {
     int count = 0;
-    for (const Plate& p : plates) {
+    const auto& runs = probe.runs;
+    for (const TextProbe::Plate& p : probe.plates) {
+        if (p.world != world) {
+            continue;
+        }
         // The field the words may use: inside the rail, with a pixel of air.
         const int fx0 = p.x0 + p.border + 1;
         const int fy0 = p.y0 + p.border + 1;
         const int fx1 = p.x1 - p.border - 1;
         const int fy1 = p.y1 - p.border - 1;
         for (std::size_t i = p.firstRun; i < runs.size(); ++i) {
-            const Run& r = runs[i];
+            const TextProbe::Run& r = runs[i];
             // On the plate at all: the ink box meets the plate's outer edge.
             if (r.x0 >= p.x1 || p.x0 >= r.x1 || r.y0 >= p.y1 || p.y0 >= r.y1) {
                 continue;
@@ -678,6 +738,338 @@ int TextProbe::borderHits(std::string* first) const {
         }
     }
     return count;
+}
+
+}  // namespace
+
+int TextProbe::borderHits(std::string* first) const { return railHits(*this, false, first); }
+
+int TextProbe::worldHits(std::string* first) const { return railHits(*this, true, first); }
+
+namespace {
+
+[[nodiscard]] bool meets(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1, int by1,
+                         int air) noexcept {
+    return ax0 < bx1 + air && bx0 < ax1 + air && ay0 < by1 + air && by0 < ay1 + air;
+}
+
+[[nodiscard]] bool inside(int ax0, int ay0, int ax1, int ay1, int bx0, int by0, int bx1,
+                          int by1) noexcept {
+    return ax0 >= bx0 && ay0 >= by0 && ax1 <= bx1 && ay1 <= by1;
+}
+
+[[nodiscard]] std::string rectName(int x0, int y0, int x1, int y1) {
+    return std::to_string(x0) + "," + std::to_string(y0) + "-" + std::to_string(x1) + "," +
+           std::to_string(y1);
+}
+
+}  // namespace
+
+int TextProbe::gutterFor(int frameHeight) noexcept {
+    return std::max(2, (8 * frameHeight + 540) / 1080);
+}
+
+int TextProbe::edgeFor(int frameHeight) noexcept { return std::max(1, frameHeight / 360); }
+
+int TextProbe::gutterHits(std::string* first) const {
+    struct Rect {
+        int x0, y0, x1, y1;
+        std::string name;
+    };
+    std::vector<Rect> all;
+    for (const Plate& p : plates) {
+        if (p.world) {
+            continue;
+        }
+        all.push_back(Rect{p.x0, p.y0, p.x1, p.y1, "plate " + rectName(p.x0, p.y0, p.x1, p.y1)});
+    }
+    for (const Box& b : frames) {
+        all.push_back(Rect{b.x0, b.y0, b.x1, b.y1,
+                           b.tag + " " + rectName(b.x0, b.y0, b.x1, b.y1)});
+    }
+    const int air = gutterFor(height > 0 ? height : 1080);
+    int count = 0;
+    // Words on no plate (a readout, a label with a scrim) against every
+    // plate: in its gutter or across its edge. Words ON a plate are the
+    // rail check's.
+    for (const Run& r : runs) {
+        if (r.world) {
+            continue;
+        }
+        const int rx1 = r.x1 + r.shadow;
+        const int ry1 = r.y1 + r.shadow;
+        bool onPlate = false;
+        for (const Plate& p : plates) {
+            onPlate = onPlate || (!p.world && meets(r.x0, r.y0, rx1, ry1, p.x0, p.y0, p.x1, p.y1, 0));
+        }
+        // A run in a frame or a HUD block (the compass's own line, a page's
+        // words) is that block's.
+        for (const Box& b : frames) {
+            onPlate = onPlate || meets(r.x0, r.y0, rx1, ry1, b.x0, b.y0, b.x1, b.y1, 0);
+        }
+        if (onPlate) {
+            continue;
+        }
+        for (const Plate& p : plates) {
+            if (p.world || !meets(r.x0, r.y0, rx1, ry1, p.x0, p.y0, p.x1, p.y1, air)) {
+                continue;
+            }
+            std::string msg = "gutter: \"" + r.text + "\" " + rectName(r.x0, r.y0, rx1, ry1) +
+                              " x plate " + rectName(p.x0, p.y0, p.x1, p.y1);
+            if (count == 0 && first != nullptr) {
+                *first = msg;
+            }
+            if (hitLog.size() < 400) {
+                hitLog.push_back(std::move(msg));
+            }
+            ++count;
+            break;
+        }
+    }
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        for (std::size_t j = i + 1; j < all.size(); ++j) {
+            const Rect& a = all[i];
+            const Rect& b = all[j];
+            if (inside(a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1) ||
+                inside(b.x0, b.y0, b.x1, b.y1, a.x0, a.y0, a.x1, a.y1)) {
+                continue;
+            }
+            // Two cells of one plate (the quick strip's slots, a page's
+            // panes) are that plate's own ruling, not two things crowding.
+            bool siblings = false;
+            for (std::size_t k = 0; k < all.size() && !siblings; ++k) {
+                const Rect& c = all[k];
+                siblings = k != i && k != j && inside(a.x0, a.y0, a.x1, a.y1, c.x0, c.y0, c.x1, c.y1) &&
+                           inside(b.x0, b.y0, b.x1, b.y1, c.x0, c.y0, c.x1, c.y1);
+            }
+            if (siblings) {
+                continue;
+            }
+            if (!meets(a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1, air)) {
+                continue;
+            }
+            {
+                std::string msg = "gutter: " + a.name + " x " + b.name;
+                if (count == 0 && first != nullptr) {
+                    *first = msg;
+                }
+                if (hitLog.size() < 400) {
+                    hitLog.push_back(std::move(msg));
+                }
+            }
+            ++count;
+        }
+    }
+    return count;
+}
+
+int TextProbe::edgeHits(std::string* first) const {
+    if (width <= 0 || height <= 0) {
+        return 0;
+    }
+    const int e = edgeFor(height);
+    int count = 0;
+    const auto check = [&](int x0, int y0, int x1, int y1, const std::string& what) {
+        if (x0 >= e && y0 >= e && x1 <= width - e && y1 <= height - e) {
+            return;
+        }
+        {
+            std::string msg = "edge: " + what + " " + rectName(x0, y0, x1, y1);
+            if (count == 0 && first != nullptr) {
+                *first = msg;
+            }
+            if (hitLog.size() < 400) {
+                hitLog.push_back(std::move(msg));
+            }
+        }
+        ++count;
+    };
+    for (const Run& r : runs) {
+        check(r.x0, r.y0, r.x1 + r.shadow, r.y1 + r.shadow, "\"" + r.text + "\"");
+    }
+    for (const Plate& p : plates) {
+        if (p.world) {
+            continue;
+        }
+        check(p.x0, p.y0, p.x1, p.y1, "plate");
+    }
+    for (const Box& b : highlights) {
+        check(b.x0, b.y0, b.x1, b.y1, "highlight " + b.tag);
+    }
+    return count;
+}
+
+int TextProbe::highlightHits(std::string* first) const {
+    int count = 0;
+    for (std::size_t i = 0; i < highlights.size(); ++i) {
+        for (std::size_t j = i + 1; j < highlights.size(); ++j) {
+            const Box& a = highlights[i];
+            const Box& b = highlights[j];
+            if (a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1) {
+                continue;  // the same fill laid twice (a pulse)
+            }
+            if (!meets(a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1, 1)) {
+                continue;
+            }
+            {
+                std::string msg = "highlights: " + a.tag + " " + rectName(a.x0, a.y0, a.x1, a.y1) +
+                         " x " + b.tag + " " + rectName(b.x0, b.y0, b.x1, b.y1);
+                if (count == 0 && first != nullptr) {
+                    *first = msg;
+                }
+                if (hitLog.size() < 400) {
+                    hitLog.push_back(std::move(msg));
+                }
+            }
+            ++count;
+        }
+    }
+    return count;
+}
+
+int TextProbe::ruleHits(std::string* first) const {
+    int count = 0;
+    for (std::size_t ri = 0; ri < runs.size(); ++ri) {
+        const Run& r = runs[ri];
+        const int x1 = r.x1 + r.shadow;
+        const int y1 = r.y1 + r.shadow;
+        for (std::size_t ki = 0; ki < rules.size(); ++ki) {
+            const Box& rule = rules[ki];
+            if (ri < rule.after) {
+                continue;
+            }
+            if (!meets(r.x0, r.y0, x1, y1, rule.x0, rule.y0, rule.x1, rule.y1, 1)) {
+                continue;
+            }
+            // Where the two meet, is it under a ground laid to stop the rule?
+            const int ix0 = std::max(r.x0 - 1, rule.x0);
+            const int iy0 = std::max(r.y0 - 1, rule.y0);
+            const int ix1 = std::min(x1 + 1, rule.x1);
+            const int iy1 = std::min(y1 + 1, rule.y1);
+            bool grounded = false;
+            for (const Box& g : grounds) {
+                grounded = grounded || inside(ix0, iy0, ix1, iy1, g.x0, g.y0, g.x1, g.y1);
+            }
+            for (const Box& h : highlights) {
+                grounded = grounded || inside(ix0, iy0, ix1, iy1, h.x0, h.y0, h.x1, h.y1);
+            }
+            for (const Box& v : veils) {
+                grounded = grounded ||
+                           (ki < v.after && inside(ix0, iy0, ix1, iy1, v.x0, v.y0, v.x1, v.y1));
+            }
+            if (grounded) {
+                continue;
+            }
+            {
+                std::string msg = "rule: \"" + r.text + "\" " + rectName(r.x0, r.y0, x1, y1) + " on " +
+                         rule.tag + " " + rectName(rule.x0, rule.y0, rule.x1, rule.y1);
+                if (count == 0 && first != nullptr) {
+                    *first = msg;
+                }
+                if (hitLog.size() < 400) {
+                    hitLog.push_back(std::move(msg));
+                }
+            }
+            ++count;
+            break;
+        }
+    }
+    return count;
+}
+
+int TextProbe::elisionHits(std::string* first) const {
+    int count = 0;
+    for (std::size_t ri = 0; ri < runs.size(); ++ri) {
+        const Run& r = runs[ri];
+        // "..." is the line's own trailing-off ("TELL ME ABOUT...", a bark's
+        // "That's the sum..."), not a clip: clipToWidth cuts to "..".
+        if (r.world || r.text.size() < 3 || r.text.compare(r.text.size() - 2, 2, "..") != 0 ||
+            r.text.compare(r.text.size() - 3, 3, "...") == 0) {
+            continue;
+        }
+        const int scale = std::max(1, (r.y1 - r.y0) / kGlyphH);
+        const auto rowOverlap = [&](int y0, int y1) { return y0 < r.y1 && r.y0 < y1; };
+        int stop = width > 0 ? width : r.x1 + 1000;
+        for (std::size_t oi = 0; oi < runs.size(); ++oi) {
+            const Run& o = runs[oi];
+            if (oi != ri && rowOverlap(o.y0, o.y1) && o.x0 >= r.x1 - scale) {
+                stop = std::min(stop, o.x0);
+            }
+        }
+        for (const Box& rule : rules) {
+            if (rowOverlap(rule.y0, rule.y1) && rule.x0 >= r.x1) {
+                stop = std::min(stop, rule.x0);
+            }
+        }
+        const auto within = [&](int x0, int y0, int x1, int y1) {
+            return r.x0 >= x0 && r.x1 <= x1 && r.y0 >= y0 && r.y1 <= y1;
+        };
+        for (const Box& f : frames) {
+            if (within(f.x0, f.y0, f.x1, f.y1)) {
+                stop = std::min(stop, f.x1);
+            }
+        }
+        for (const Plate& p : plates) {
+            if (within(p.x0, p.y0, p.x1, p.y1)) {
+                stop = std::min(stop, p.x1 - p.border);
+            }
+        }
+        for (const Box& hl : highlights) {
+            if (within(hl.x0, hl.y0, hl.x1, hl.y1)) {
+                stop = std::min(stop, hl.x1);
+            }
+        }
+        // Three glyphs and the cell of air either side.
+        if (stop - (r.x1 + r.shadow) < (3 * kGlyphAdvance + 2) * scale) {
+            continue;
+        }
+        std::string msg = "elided: \"" + r.text + "\" " + rectName(r.x0, r.y0, r.x1, r.y1) +
+                          " with room to " + std::to_string(stop);
+        if (count == 0 && first != nullptr) {
+            *first = msg;
+        }
+        if (hitLog.size() < 400) {
+            hitLog.push_back(std::move(msg));
+        }
+        ++count;
+    }
+    return count;
+}
+
+int TextProbe::layoutHits(std::string* first) const {
+    hitLog.clear();
+    int total = 0;
+    const auto add = [&](int n, const std::string& what) {
+        if (n > 0 && total == 0 && first != nullptr) {
+            *first = what;
+        }
+        total += n;
+    };
+    std::string s;
+    if (const int n = overlaps(&s); n > 0) {
+        add(n, "overlap: " + s);
+        hitLog.push_back("overlap: " + s);
+    }
+    s.clear();
+    if (const int n = borderHits(&s); n > 0) {
+        add(n, "rail: " + s);
+        hitLog.push_back("rail: " + s);
+    }
+    s.clear();
+    add(gutterHits(&s), s);
+    s.clear();
+    add(edgeHits(&s), s);
+    s.clear();
+    add(highlightHits(&s), s);
+    s.clear();
+    add(ruleHits(&s), s);
+    s.clear();
+    add(elisionHits(&s), s);
+    if (bandHeadDrops > 0) {
+        add(bandHeadDrops, "band: " + firstBandHeadDrop);
+        hitLog.push_back("band: " + firstBandHeadDrop);
+    }
+    return total;
 }
 
 void TextProbe::cover(int x0, int y0, int x1, int y1) {
@@ -749,6 +1141,7 @@ int drawText(Framebuffer& target, int x, int y, std::string_view text, const Rgb
             run.text.pop_back();
             run.x1 -= step;
         }
+        run.world = gTextProbe->world;
         if (!run.text.empty()) {
             if (run.x0 < 0 || run.y0 < 0 || run.x1 > target.width() || run.y1 > target.height()) {
                 if (gTextProbe->offFrame++ == 0) {
@@ -797,8 +1190,8 @@ void drawTextPlate(Framebuffer& target, int x0, int y0, int x1, int y1, int bord
     }
     border = std::clamp(border, 1, std::min(x1 - x0, y1 - y0) / 2);
     if (gTextProbe != nullptr) {
-        gTextProbe->plates.push_back(
-            TextProbe::Plate{x0, y0, x1, y1, border, gTextProbe->runs.size()});
+        gTextProbe->plates.push_back(TextProbe::Plate{x0, y0, x1, y1, border,
+                                                      gTextProbe->runs.size(), gTextProbe->world});
     }
     // THE FIELD, THEN THE FOUR BORDER RAILS -- the identical order the
     // retired renderer's own box() drew in, so the border is never eaten by
@@ -1101,6 +1494,18 @@ void drawCompass(Framebuffer& target, const HudState& state) {
         target.fillRect(x - scale, y - scale, stripW + 2 * scale, stripH + 2 * scale, kFrame,
                         0.85F);
         target.fillRect(x, y, stripW, stripH, Rgb{0.05F, 0.05F, 0.07F}, 0.90F);
+        // ROUND 5: the tape is a plate to the layout audit -- its letters
+        // inside its rail, everything else out of its gutter.
+        if (gTextProbe != nullptr) {
+            gTextProbe->plates.push_back(TextProbe::Plate{x - scale, y - scale, x + stripW + scale,
+                                                          y + stripH + scale, scale,
+                                                          gTextProbe->runs.size(), false});
+            // And the block it heads: the tape and the line under it (the
+            // followed lead), one thing to everything else's gutter.
+            const int minor = hudMinorScale(target.width(), target.height());
+            gTextProbe->frames.push_back(TextProbe::Box{x - scale, y - scale, x + stripW + scale,
+                                                        band.bottom + minor, "compass", 0});
+        }
         // THE WINDOW: two hundred and forty degrees of the circle on the tape
         // at once, the tape turning with the head. The whole circle at once
         // put eight letters and every place into a third of the frame and
@@ -1135,13 +1540,22 @@ void drawCompass(Framebuffer& target, const HudState& state) {
             const std::int32_t delta = deltaOf(point.bam);
             const int px = xOf(delta);
             const int labelWidth = textWidth(point.label, scale);
-            if (px - labelWidth / 2 < x || px + labelWidth / 2 > x + stripW) {
+            // ROUND 5 (the director): A UNIT OF AIR AT EACH END OF THE TAPE.
+            // A letter allowed to start on the tape's first pixel read as cut
+            // by the rail ("N" and "SW" at the ends of the 720 tape); it
+            // shows whole or not at all.
+            const int lx = px - labelWidth / 2;
+            if (lx < x + scale || lx + labelWidth + scale > x + stripW - scale) {
                 continue;
             }
             const bool cardinal = (point.bam & 16383) == 0;
-            drawText(target, px - labelWidth / 2, y + scale, point.label,
-                     cardinal ? kInk : Rgb{0.62F, 0.60F, 0.54F},
-                     (cardinal ? 0.95F : 0.7F) * aheadAlpha(delta), scale);
+            // Half a unit up, so the drop shadow keeps a pixel off the
+            // bottom rail too (the glyph box and its shadow are the tape's
+            // whole height less a unit); at the one-pixel scale, no shadow.
+            const float ink = (cardinal ? 0.95F : 0.7F) * aheadAlpha(delta);
+            drawText(target, lx, y + scale - scale / 2, point.label,
+                     cardinal ? kInk : Rgb{0.62F, 0.60F, 0.54F}, ink, scale,
+                     scale > 1 ? 0.75F * ink : 0.0F);
         }
         const int railY = y;  // the ticks' foot: the tape's own top edge
         if (state.compassTickCount > 0) {
@@ -1731,7 +2145,10 @@ int drawTopRight(Framebuffer& target, const HudState& state) {
     // the frame at an off-16:9 window" -- a 320x180/640x360/960x540 capture
     // never has the aspect ratio to catch this, and --width/--height (see
     // main.cpp) are independent flags with no aspect check between them.
-    const int rowBudget = std::max(0, target.width() - 2 * margin);
+    // ROUND 5: less the plate's own side padding (padX below), so the plate,
+    // not just its letters, stays inside the margin.
+    const int rowBudget = std::max(
+        0, target.width() - 2 * margin - 2 * std::max(2 * minor, minor + std::max(1, minor / 2) + 1));
     std::string purse;
     if (state.coin >= 0) {
         // UI-EA (LANE HUD): the purse wakes on a coin delta and sleeps after
@@ -1794,28 +2211,95 @@ int drawTopRight(Framebuffer& target, const HudState& state) {
     // rows is this on top of it. At 1280x720 a gap of `minor` put the fifth row
     // two pixels past the exclusion rectangle and the stack dropped the ward's
     // opinion of the player on the one resolution with the most sky to spare.
+    // ROUND 5 (the director): THE STACK STANDS ON A PLATE, CLEAR OF THE TAPE.
+    // "SEEN  LIT 99  QUIET" was bare yellow on the Gull's cream plaster, and
+    // WANTED FOR BLOOD sat on the compass's own frame at 720 (1 px at 1440).
+    // One plate under every row -- rail, air, the shadow's unit under the
+    // last row -- and the gutter (TextProbe::gutterFor) between it and the
+    // tape. A row too wide for the room beside the tape breaks at its own
+    // double space ("WANTED FOR BLOOD" / "HEAT 60"); one that still can't
+    // fit takes the whole stack down under the compass block.
     const int step = rowHeight(minor) + std::max(1, minor - 1);
+    const int rail = std::max(1, minor / 2);
+    const int air = std::max(1, minor / 2);
+    const int padY = rail + air;
+    const int padBelow = minor + rail + air;
+    const int padX = std::max(2 * minor, minor + rail + 1);
+    const int gutter = TextProbe::gutterFor(target.height());
+    const int stripW = compassStripWidth(target.width(), target.height(), true);
+    const int tapeRight = (target.width() - stripW) / 2 + stripW + scale;
+    const TopBand band = topBand(target.width(), target.height());
+    const int tapeBottom = band.bottom + minor;  // the tape and the line under it
+    const int right = target.width() - margin;   // the plate's outer edge
+    const int sideRoom = right - padX - (tapeRight + gutter + padX);
+    struct Line {
+        std::string text;
+        Rgb ink;
+        float alpha;
+        int rank;
+    };
+    std::vector<Line> lines;
+    lines.reserve(count + 4);
+    for (std::size_t i = 0; i < count; ++i) {
+        std::string text(rows[i].text);
+        while (textWidth(text, minor) > sideRoom) {
+            const std::size_t cut = text.rfind("  ");
+            if (cut == std::string::npos || cut == 0) {
+                break;
+            }
+            std::string head = text.substr(0, cut);
+            std::string tail = text.substr(cut + 2);
+            if (textWidth(head, minor) > sideRoom) {
+                break;  // the head alone won't fit either: the stack goes down
+            }
+            lines.push_back(Line{std::move(head), rows[i].ink, rows[i].alpha, rows[i].rank});
+            text = std::move(tail);
+        }
+        lines.push_back(Line{std::move(text), rows[i].ink, rows[i].alpha, rows[i].rank});
+    }
+    bool clearOfTape = y - padY >= tapeBottom + gutter;
+    for (const Line& line : lines) {
+        if (!clearOfTape && textWidth(line.text, minor) > sideRoom) {
+            y = tapeBottom + gutter + padY;
+            clearOfTape = true;
+        }
+    }
+    y = std::max(y, padY + TextProbe::edgeFor(target.height()));
     std::size_t room = 0;
-    while (y + static_cast<int>(room) * step + rowHeight(minor) <= ceiling) {
+    while (y + static_cast<int>(room) * step + rowHeight(minor) + padBelow <= ceiling) {
         ++room;
     }
-    while (count > room) {
+    while (lines.size() > room) {
         std::size_t last = 0;
-        for (std::size_t i = 1; i < count; ++i) {
-            if (rows[i].rank > rows[last].rank) {
+        for (std::size_t i = 1; i < lines.size(); ++i) {
+            if (lines[i].rank > lines[last].rank) {
                 last = i;
             }
         }
-        for (std::size_t i = last + 1; i < count; ++i) {
-            rows[i - 1] = rows[i];
-        }
-        --count;
+        lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(last));
     }
-    for (std::size_t i = 0; i < count; ++i) {
-        claimed = std::max(claimed, textWidth(rows[i].text, minor));
-        drawText(target, target.width() - margin - textWidth(rows[i].text, minor), y, rows[i].text,
-                 rows[i].ink, rows[i].alpha, minor);
-        y += step;
+    if (!lines.empty()) {
+        int widest = 0;
+        float strongest = 0.0F;
+        for (const Line& line : lines) {
+            widest = std::max(widest, textWidth(line.text, minor));
+            strongest = std::max(strongest, line.alpha);
+        }
+        const int count2 = static_cast<int>(lines.size());
+        const int px0 = right - widest - 2 * padX;
+        const int py0 = y - padY;
+        const int py1 = y + (count2 - 1) * step + kGlyphH * minor + padBelow;
+        // ROUND 5 (the director): backed, always. "SEEN LIT 99 QUIET" in
+        // yellow straight on lit plaster read as nothing; the HUD is drawn
+        // over the 3D frame it cannot see, so the plate is never a guess.
+        drawTextPlate(target, px0, py0, right, py1, rail,
+                      0.80F * std::min(1.0F, strongest / 0.86F));
+        for (const Line& line : lines) {
+            drawText(target, right - padX - textWidth(line.text, minor), y, line.text, line.ink,
+                     line.alpha, minor);
+            y += step;
+        }
+        claimed = std::max(claimed, widest + 2 * padX);
     }
     return claimed;
 }
@@ -2226,23 +2710,23 @@ void drawAim(Framebuffer& target, const HudState& state) {
         (state.aimAttitude >= 0 && !subject.empty()) ? 2 * kGlyphAdvance * box.unit : 0;
 
     if (!subject.empty()) {
-        scrim(box.textX, box.subjectY, subjectW + (note.empty() ? 0 : gutter + noteW));
+        scrim(rows.textX, box.subjectY, subjectW + (note.empty() ? 0 : gutter + noteW));
     }
-    scrim(box.textX, box.verbY, textWidth(verbRow, box.unit));
+    scrim(rows.textX, box.verbY, textWidth(verbRow, box.unit));
 
     if (!subject.empty()) {
         if (glyphRoom > 0) {
-            drawAttitudeGlyph(target, box.textX, box.subjectY, box.unit, state.aimAttitude,
+            drawAttitudeGlyph(target, rows.textX, box.subjectY, box.unit, state.aimAttitude,
                               0.95F * alpha, fence);
         }
-        drawText(target, box.textX + glyphRoom, box.subjectY, subject, subjectInk, 0.95F * alpha,
+        drawText(target, rows.textX + glyphRoom, box.subjectY, subject, subjectInk, 0.95F * alpha,
                  box.unit);
         if (!note.empty()) {
-            drawText(target, box.textX + subjectW + gutter, box.subjectY, note, kAimNote,
+            drawText(target, rows.textX + subjectW + gutter, box.subjectY, note, kAimNote,
                      0.90F * alpha, box.unit);
         }
     }
-    drawText(target, box.textX, box.verbY, verbRow, verbInk, 0.95F * alpha, box.unit);
+    drawText(target, rows.textX, box.verbY, verbRow, verbInk, 0.95F * alpha, box.unit);
 }
 
 /// LANE H: THE WEAPON PLATE, bottom right, on the vitals' own two rows --
@@ -2296,8 +2780,19 @@ int drawWeaponPlate(Framebuffer& target, const HudState& state, const BottomBand
     // A quiet scrim, no border: the plate is a place on the frame, not a pane.
     const int plateBottom = lowerFits && !linkShown.empty() ? rowB + kGlyphH * minor + minor
                                                             : y0 + 8 * minor;
-    target.fillRect(right - plateW - 2 * minor, y0 - minor, plateW + 3 * minor,
-                    std::min(height, plateBottom) - (y0 - minor), kPlateBlack, 0.38F * fade);
+    // ROUND 5: the box holds the last letter's shadow with a pixel to spare
+    // on the right and under it (the layout audit's rail check, a rail of 0).
+    const int boxX0 = right - plateW - 2 * minor;
+    const int boxX1 = right + 2 * minor;
+    const int boxY1 = std::min(height - 1, plateBottom + std::max(1, minor / 2));
+    target.fillRect(boxX0, y0 - minor, boxX1 - boxX0, boxY1 - (y0 - minor), kPlateBlack,
+                    0.38F * fade);
+    // The box is a plate to the layout audit (its words inside, the room
+    // line and the band out of its gutter).
+    if (TextProbe* probe = textProbe(); probe != nullptr) {
+        probe->plates.push_back(TextProbe::Plate{boxX0, y0 - minor, boxX1, boxY1, 0,
+                                                 probe->runs.size(), false});
+    }
     if (!nameShown.empty()) {
         const int x = right - rowAW;
         // RAISED: the name in the verb's gold -- the FISTS UP row, moved
@@ -2356,12 +2851,28 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         // LANE H: the weapon plate holds the corner; the room line stands
         // just inboard of it, the same right anchor moved by what the plate
         // claimed (0 when there is no plate -- the old pixels exactly).
-        const int inboard = plateClaim > 0 ? plateClaim + kGlyphAdvance * minor : 0;
-        const int room = width - 2 * margin - band.barWidth() - kGlyphAdvance * minor - inboard;
+        // ROUND 5 (the director): ON ITS OWN PLATE, A GUTTER OFF THE WEAPON'S.
+        // "THE GULL  11 IN  LOUD" was bare grey on cream and ran on into
+        // FISTS 3-5 as one line.
+        const int rail = std::max(1, minor / 2);
+        const int air = std::max(1, minor / 2);
+        const int padX = std::max(2 * minor, minor + rail + 1);
+        const int gutter = TextProbe::gutterFor(target.height());
+        const int inboard = plateClaim > 0 ? plateClaim + gutter + padX : padX;
+        const int room = width - 2 * margin - band.barWidth() - kGlyphAdvance * minor - inboard -
+                         padX;
         const std::string line = clipToWidth(state.roomLabel, room, minor);
-        drawText(target, width - margin - inboard - textWidth(line, minor),
-                 target.height() - margin - rowHeight(minor), line, Rgb{0.72F, 0.70F, 0.62F},
-                 0.88F * std::clamp(state.roomFade, 0.0F, 1.0F), minor);
+        const int lineY = target.height() - margin - rowHeight(minor);
+        const int lineX = width - margin - inboard - textWidth(line, minor);
+        const float fade = std::clamp(state.roomFade, 0.0F, 1.0F);
+        if (!line.empty()) {
+            drawTextPlate(target, lineX - padX, lineY - rail - air,
+                          lineX + textWidth(line, minor) + padX,
+                          std::min(target.height() - TextProbe::edgeFor(target.height()),
+                                   lineY + kGlyphH * minor + minor + rail + air),
+                          rail, 0.80F * fade);
+        }
+        drawText(target, lineX, lineY, line, Rgb{0.72F, 0.70F, 0.62F}, 0.88F * fade, minor);
     }
 
     // THE SHARED SHAPE EVERY ROW BELOW BUT THE ALERT ALREADY HAD: skip an
@@ -2448,7 +2959,11 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         // never went through it. A caller-side column count is a guess about a
         // frame it cannot see. The frame is here.
         const std::string alert = clipToWidth(state.alert, width - 2 * margin, alertScale);
-        const int y = band.take(alertScale);
+        // ROUND 5: the plate hangs under the glyph box by its rail, its air
+        // and the shadow's unit (padBelow below, at its roomiest): the band
+        // keeps its air off THAT, not off the glyphs (the layout audit had
+        // the shout's plate two pixels over the weapon box).
+        const int y = band.take(alertScale, 0, std::max(1, alertScale / 2) + 2 * alertScale);
         if (y >= 0) {
             const int drawn = textWidth(alert, alertScale);
             const int textX = std::max(margin, (width - drawn) / 2);
@@ -2599,7 +3114,10 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         // AUDIT ROUND 5 (A15): the rail and half a unit of air (never under a
         // pixel) -- the rail alone sat every digit's cap on the top rail and
         // its shadow on the bottom one (TextProbe::borderHits).
-        const int padY = std::max(1, minor / 2) + std::max(1, minor / 2);
+        // ROUND 5 (the director): A WHOLE UNIT OF AIR over and under the
+        // digits, inside the cell's rail -- at half a unit the digits ran
+        // rail to rail at 720 (quickbar-720-s40).
+        const int padY = std::max(1, minor / 2) + minor;
         // The box holds the shadow row too (below), so it hangs a unit lower
         // than it stands above the cap line: the band hears both.
         int y = band.take(minor, padY, minor + padY);
@@ -2725,6 +3243,12 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
                 // keeps its black knockout on the inverted fill -- the one
                 // digit that is meant to read as SELECTED rather than as a
                 // slot merely present.
+                // Each cell is a plate to the layout audit: its digit inside
+                // its rule with air (TextProbe::borderHits).
+                if (TextProbe* probe = textProbe(); probe != nullptr) {
+                    probe->plates.push_back(TextProbe::Plate{cx, boxY0, cx + cellW + rail, boxY1,
+                                                             rail, probe->runs.size(), false});
+                }
                 const Rgb ink = equipped ? kPlateBlack : (loaded ? kPlateBone : kAimNote);
                 const float inkAlpha = equipped ? fade : (loaded ? 1.0F : 0.60F) * fade;
                 drawText(target, cx + rail + (cellW - rail - kGlyphW * minor) / 2, y, digit, ink,

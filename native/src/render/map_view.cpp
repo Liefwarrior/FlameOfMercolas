@@ -723,8 +723,10 @@ MapPageLayout mapPageLayout(int frameWidth, int frameHeight, const DistrictMapSt
     // exactly -- tight where the sheet needs it (journal_view.cpp's
     // notesLayout), so the strip never jumps between tabs.
     out.metric = panelMetricFitting(frameWidth, frameHeight, kNotesPageRows);
-    const int cells = out.metric.cellsIn(frameWidth);
-    const int rows = out.metric.rowsIn(frameHeight);
+    // The notes' own inset (notesLayout): the strip never jumps between tabs.
+    const int inset = panelEdgeInset(frameHeight, out.metric);
+    const int cells = out.metric.cellsIn(frameWidth - 2 * inset);
+    const int rows = out.metric.rowsIn(frameHeight - 2 * inset);
     if (cells < 12 || rows < 12) {
         return out;
     }
@@ -1440,10 +1442,18 @@ void drawDistrictMapLayer(Framebuffer& target, const DistrictMapState& state, Ma
         // The static map face is untouched, nothing is printed for a place you
         // have not selected, and no unselected footprint gains a plate.
         const PanelRect shape = footprintRect(view, place);
-        if (fitFootprintLabel(place.name, shape.w, shape.h, labelScale).empty()) {
-            const int rowPx = 7 * labelScale;
+        // ROUND 5 (the director, the player): AND AT A SIZE THAT READS. The
+        // face's own names are a unit tall at 720 -- four pixels -- which is
+        // a texture, not a word. The place under the cursor is named at two
+        // units at least (a pixel row per 360 of frame), whether or not its
+        // footprint holds its name at the face's size.
+        const int tagScale = std::max(labelScale, std::max(2, target.height() / 360));
+        const bool faceReads = labelScale >= tagScale &&
+                               !fitFootprintLabel(place.name, shape.w, shape.h, labelScale).empty();
+        if (!faceReads) {
+            const int rowPx = 7 * tagScale;
             const std::string tag = shout(place.name);
-            const int tw = textWidth(tag, labelScale);
+            const int tw = textWidth(tag, tagScale);
             // Centred on the shape, then pushed back inside the plan rather
             // than clipped -- a half-printed name is the thing the rule exists
             // to prevent and that does not stop being true here.
@@ -1462,7 +1472,7 @@ void drawDistrictMapLayer(Framebuffer& target, const DistrictMapState& state, Ma
                 // two typographies.
                 target.fillRect(tx - 1, ty - 1, tw + 2, rowPx, Rgb{0.04F, 0.035F, 0.05F},
                                 0.72F * alpha);
-                drawText(target, tx, ty, tag, kCursorTone, alpha, labelScale);
+                drawText(target, tx, ty, tag, kCursorTone, alpha, tagScale);
             }
         }
     }
@@ -1763,8 +1773,15 @@ void drawDistrictMapLayer(Framebuffer& target, const DistrictMapState& state, Ma
             const PanelRect ruleBand{pane.x,
                                      layout.interior.y + metric.heightOf(layout.ruleRows[1]),
                                      std::max(0, pane.w - metric.cellW()), metric.cellH()};
-            drawCellTextRight(target, ruleBand, metric, 0, 0, "+" + std::to_string(below),
-                              ink.dim, alpha);
+            // ROUND 5 (the director's gutter audit): the rule stops for it --
+            // a cell of the page's ground knocked out of the rule each side of
+            // the number, so the digits never sit ON the brass line.
+            const std::string more = "+" + std::to_string(below);
+            const int moreW = metric.widthOf(static_cast<int>(more.size()) + 2);
+            const int moreX = ruleBand.x + ruleBand.w - moreW + metric.cellW();
+            target.fillRect(moreX, ruleBand.y, moreW, ruleBand.h, panelInk().ground, alpha);
+            probeVeil(moreX, ruleBand.y, moreX + moreW, ruleBand.y + ruleBand.h);
+            drawCellTextRight(target, ruleBand, metric, 0, 0, more, ink.dim, alpha);
         }
 
         // STATE CHANGES THE VERB, and the state label is one word: `HERE`

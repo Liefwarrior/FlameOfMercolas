@@ -246,6 +246,8 @@ void drawConfirm(Framebuffer& target, const TradeLayout& layout, const TradeView
     // A veil first, so the page under the question reads as waiting on it.
     target.fillRect(layout.frameBounds.x, layout.frameBounds.y, layout.frameBounds.w,
                     layout.frameBounds.h, panelInk().ground, 0.55F * alpha);
+    probeVeil(layout.confirmBox.x, layout.confirmBox.y, layout.confirmBox.right(),
+              layout.confirmBox.y + layout.confirmBox.h);
     PanelFrame box(target, layout.confirmBox, metric, style);
     box.addRule(1);
     box.draw();

@@ -977,6 +977,8 @@ struct TextProbe {
         /// The drop shadow's reach past the ink box, down and right (the
         /// font's one unit at the run's scale; 0 for a run drawn without).
         int shadow = 0;
+        /// Drawn by the world's own pass (see TextProbe::world).
+        bool world = false;
     };
     /// A plate (drawTextPlate): its outer edge, its rail's thickness, and the
     /// first run drawn after it -- the runs that can be ON it.
@@ -987,10 +989,51 @@ struct TextProbe {
         int y1 = 0;
         int border = 1;
         std::size_t firstRun = 0;
+        /// Laid by the world's own pass (the street's sign plates), not by
+        /// the interface: see TextProbe::world.
+        bool world = false;
+    };
+    /// A rectangle the page or the HUD laid down: a highlight (an accent
+    /// fill a tab or a selection wears), a page rule (a frame line), a
+    /// ground (a strip of the page's ground laid over a rule on purpose, so
+    /// the words on it have the rule stop short), or a page frame.
+    struct Box {
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        std::string tag;
+        /// The runs drawn before it (a rule judges only the words laid
+        /// after its own frame: a dialog's rule over a page's line is a
+        /// layer, not a collision).
+        std::size_t after = 0;
     };
     std::vector<Run> runs;
     std::vector<Plate> plates;
+    std::vector<Box> highlights;
+    /// A dialog's box laid over a page: the page's rules recorded before it
+    /// (`after` = how many) are hidden under it, its own are not.
+    std::vector<Box> veils;
+    std::vector<Box> rules;
+    std::vector<Box> grounds;
+    std::vector<Box> frames;
+    /// True while the world's own overlay draws (the street's floating sign
+    /// plates, session_hud.cpp). Their plates are marked `world` and kept out
+    /// of the interface's rail and gutter audit: they're placed by the
+    /// signage pass's own rules (signage_renderer.cpp, test_signage.cpp),
+    /// and worldHits() counts their rail defects on their own.
+    bool world = false;
+    /// The frame the probe watched (0 = unknown: no edge check).
+    int width = 0;
+    int height = 0;
+    /// A band of several lines that showed the reader NOT its first line on
+    /// its own (the round-5 talk band at LARGE showed "WAS ENOUGH." alone).
+    int bandHeadDrops = 0;
+    std::string firstBandHeadDrop;
     std::vector<std::string> cuts;
+    /// Every hit the gutter / edge / highlight / rule checks found, named
+    /// (layoutHits clears it first; capped).
+    mutable std::vector<std::string> hitLog;
     int droppedRows = 0;
     int offFrame = 0;
     std::string firstOffFrame;
@@ -1005,8 +1048,45 @@ struct TextProbe {
     [[nodiscard]] int borderHits(std::string* first = nullptr) const;
     /// An opaque ground laid over this rectangle: the runs it hides go.
     void cover(int x0, int y0, int x1, int y1);
+
+    // ROUND 5 (the director): THE BORDER AND GUTTER AUDIT. borderHits holds
+    // words off their own rail; these hold everything off everything else.
+
+    /// The least air between two things that aren't one inside the other:
+    /// 8 px at 1080, scaled with the frame (5 at 720, 10 at 1440).
+    [[nodiscard]] static int gutterFor(int frameHeight) noexcept;
+    /// The least air between anything drawn and the frame's own edge.
+    [[nodiscard]] static int edgeFor(int frameHeight) noexcept;
+    /// Two plates or page frames, neither inside the other, that overlap or
+    /// stand closer than gutterFor(height).
+    [[nodiscard]] int gutterHits(std::string* first = nullptr) const;
+    /// Words (ink and shadow), a plate or a highlight closer than
+    /// edgeFor(height) to the frame's edge. Needs width and height.
+    [[nodiscard]] int edgeHits(std::string* first = nullptr) const;
+    /// Two highlights that overlap or touch: two lit rows read as one block.
+    [[nodiscard]] int highlightHits(std::string* first = nullptr) const;
+    /// Words (ink and shadow) touching a page's frame rule where no ground
+    /// was laid to stop the rule short of them.
+    [[nodiscard]] int ruleHits(std::string* first = nullptr) const;
+    /// ROUND 5 (the player): a line cut with its ".." mark while its own row
+    /// has room for three more glyphs before the next word, rule, plate edge
+    /// or page edge -- clipped with room to spare.
+    [[nodiscard]] int elisionHits(std::string* first = nullptr) const;
+    /// All five of the above and borderHits and overlaps, summed, the first
+    /// one named. The one number a page audit holds to zero.
+    [[nodiscard]] int layoutHits(std::string* first = nullptr) const;
+    /// borderHits for the world's plates alone (see `world`).
+    [[nodiscard]] int worldHits(std::string* first = nullptr) const;
 };
 void setTextProbe(TextProbe* probe) noexcept;
 [[nodiscard]] TextProbe* textProbe() noexcept;
+/// The recorders the pages call (nothing when no probe is armed), each taking
+/// the rectangle's corners, x1/y1 exclusive.
+void probeHighlight(int x0, int y0, int x1, int y1, std::string_view tag);
+void probeGround(int x0, int y0, int x1, int y1);
+/// A box over what was drawn: rules already recorded are hidden inside it.
+void probeVeil(int x0, int y0, int x1, int y1);
+void probeRule(int x0, int y0, int x1, int y1, std::string_view tag);
+void probeFrame(int x0, int y0, int x1, int y1, std::string_view tag);
 
 }  // namespace granadad::render

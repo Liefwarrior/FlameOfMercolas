@@ -764,6 +764,10 @@ public:
         /// is, so the reticle never measures a different body. (The street
         /// key still reaches him, as it always has -- an owner question.)
         bool offAxis = false;
+        /// ROUND 5 (the player): the verb row is a warning, not a press --
+        /// drawn without the key ("WEAR HIM DOWN FIRST", not "E - OPEN THE
+        /// EMBER" over a press that costs half your blood).
+        bool keyless = false;
         /// R3-PLAY: WHAT THE KEY DOES, decided where the prompt is. Under the
         /// ward interact() dispatches on this -- the prompt and the press read
         /// the one answer, so E acts on exactly what the reticle names (and
@@ -3384,11 +3388,19 @@ private:
     /// sim::DialogueDirector.
     std::vector<DialogueHistoryEntry> replyHistory_;
     int replyScroll_ = 0;
+    /// The newest reply is shown from its head (DialogueViewState::replyHeadPin).
+    bool replyHeadPin_ = false;
     int keywordCursor_ = -1;
     void recordDialogueReply(const std::string& text,
                              const std::vector<sim::KeywordSpan>& keywords);
     void clearDialoguePageState() noexcept;
     [[nodiscard]] int maxReplyScrollRows() const;
+    /// ROUND 5 (the director): the scroll that puts the NEWEST reply's first
+    /// line on the band's first speech row when the reply is taller than the
+    /// band (0 when it fits). A reply lands there, not at its tail: at TEXT
+    /// SIZE LARGE the 720 band is one row and it read "WAS ENOUGH." alone.
+    /// Scrolling down (toward 0) pages through the rest of it.
+    [[nodiscard]] int replyHeadScroll() const;
     int haggleOffer_ = 0;
     /// PHASE 13: the journal index page. Render state only; see
     /// journalIndexOpen().
@@ -3617,7 +3629,8 @@ private:
     /// The eye's look passes within `slack` tiles of (x, y) at height `z`
     /// (tiles over the band's floor), no further off than `reach`: what puts
     /// a prompt ON the thing it names.
-    [[nodiscard]] bool aimsAtPoint(float x, float y, float z, float reach, float slack) const;
+    [[nodiscard]] bool aimsAtPoint(float x, float y, float z, float reach, float slack,
+                                   float pitchSlack = 0.45F) const;
     /// The Outfall's clue `id` is aimed at, at its authored prop.
     [[nodiscard]] bool aimsAtOutfallClue(std::string_view id) const;
     // --- end R3-STAGE -------------------------------------------------------
@@ -4390,6 +4403,7 @@ private:
     /// above so the reticle's extras read the target the verb came from.
     std::int32_t interactSpeakerCache_ = -1;
     bool interactOffAxisCache_ = false;
+    bool interactKeylessCache_ = false;
     std::string lockCache_;
     std::string caseCache_;
     std::string roomCache_;
@@ -5974,6 +5988,11 @@ struct SmokeRunResult {
     /// The ink height most of the frame's runs share (the page's body
     /// type), so a test can see whether TEXT SIZE moved it at all.
     int textCommonHeight = 0;
+    /// ROUND 5 (the director): the whole border and gutter audit --
+    /// TextProbe::layoutHits, every kind summed -- and the first one named.
+    int textLayoutHits = 0;
+    std::string textFirstLayoutHit;
+    std::vector<std::string> textLayoutLog;
     std::string textFirstCut;
     std::string textFirstOverlap;
     std::string textFirstOffFrame;

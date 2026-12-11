@@ -1344,9 +1344,11 @@ FrontPageState Session::frontPageView() const {
                 }
             }
         }
-        if (view.note.empty()) {
-            view.note = said;
-        }
+        // ROUND 5 (the player): NOT THE STREET'S LINE. The title runs the
+        // ward behind it, and the row's own toasts ("HARL'S YARD IS OPEN --
+        // E 17...") took the note and pushed CONTINUE's who-and-where off
+        // the band at 720. The title's notes are its own (above); a load's
+        // refusal comes through titleNote_ (noteLoadRefused).
         view.keys = {FrontPageKey{move, "MOVE"}, FrontPageKey{confirm, "PICK"}};
         return view;
     }
@@ -1399,6 +1401,7 @@ FrontPageState Session::frontPageView() const {
     if (pauseMode_ == PauseMode::Credits) {
         view.title = true;
         view.wrapDetail = true;
+        view.holdDetail = true;
         view.heading = "GRANADAD";
         const std::vector<std::vector<std::string>> pages = creditPages();
         const int page = std::clamp(creditsPage_, 0, static_cast<int>(pages.size()) - 1);

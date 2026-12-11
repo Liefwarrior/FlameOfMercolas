@@ -1029,9 +1029,9 @@ DialogueViewState CreationFlow::view() const {
         state.speaker = "YOUR OWN PAST";
         if (at < biography_.questions().size()) {
             const sim::BiographyQuestion& question = biography_.questions()[at];
-            // "B4 - 4 OF 12": the doc's own numbering, so the owner's
-            // line-edit and the screen agree about which question this is.
-            state.epithet = question.id + " - " + std::to_string(at + 1) + " OF " +
+            // "YOUR PAST -- 4 OF 12": the game's words. The doc's own id
+            // ("B4") read as a debug label on the screen (the director).
+            state.epithet = "YOUR PAST -- " + std::to_string(at + 1) + " OF " +
                             std::to_string(biography_.questions().size());
             state.line = question.prompt;
             for (const sim::BiographyAnswer& answer : question.answers) {
@@ -1796,10 +1796,10 @@ CreationPage CreationFlow::pageClassic() const {
                        choiceCursor_ < static_cast<int>(question.answers.size())) {
                 const sim::BiographyAnswer& answer =
                     question.answers[static_cast<std::size_t>(choiceCursor_)];
-                // The question id badges the pane; the hint clause and the
+                // The count badges the pane (ROUND 5: not the doc's id); the hint clause and the
                 // WHAT IT COSTS type-label are dead (hint 9 -> 2, sec. 5).
-                out.detailBadge = question.id + " - " + std::to_string(at + 1) + "/" +
-                                  std::to_string(questions.size());
+                // The page's header says YOUR PAST; the pane counts.
+                out.detailBadge = std::to_string(at + 1) + "/" + std::to_string(questions.size());
                 // The answer is whole in the list (LAYOUT PASS, P15+); the
                 // pane carries the flavour, then the costs as signed numbers.
                 if (!answer.note.empty()) {

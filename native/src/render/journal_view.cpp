@@ -51,16 +51,30 @@ void textRight(Framebuffer& t, const NotesLayout& l, int endCell, int row, std::
 /// shadow under knocked-out glyphs (panel.hpp's drawCellTextKnockout says
 /// why), and none of that function's scratch surface either -- a zero shadow
 /// alpha is the same answer without the allocation.
+/// How a knockout sits in its row (ROUND 5, the director: the notes' lit
+/// tab ran into the lit sub-tab under it at LARGE).
+enum class Lit {
+    Row,    // the whole row, a unit's lip above
+    Strip,  // the strip on the border row: the glyph box and its lip, no
+            // shadow row (a knockout has none) -- the row under stays clear
+    Under,  // a row right under the strip: half a lip, so the two lit
+            // blocks keep air between them
+};
+
 void knockout(Framebuffer& t, int x, int y, int cells, const PanelMetric& m, std::string_view s,
-              const Rgb& fill, float alpha) {
+              const Rgb& fill, float alpha, Lit lit = Lit::Row) {
     // WAVE 2: one unit of fill above the cell (its glyphs touch the top
     // row), or every knocked-out capital lost its top stroke to the ground.
-    const int lip = std::max(1, m.scale);
+    const int lip = lit == Lit::Under ? std::max(1, m.scale / 2) : std::max(1, m.scale);
+    const int w = m.widthOf(cells);
+    const int bottom = lit == Lit::Strip ? y + m.textDrop() + 6 * m.scale : y + m.cellH();
     if (m.lead > 0) {
         // A leaded row has its air on top already: the fill stays in it.
-        t.fillRect(x, y, m.widthOf(cells), m.cellH(), fill, alpha);
+        t.fillRect(x, y, w, bottom - y, fill, alpha);
+        probeHighlight(x, y, x + w, bottom, s);
     } else {
-        t.fillRect(x, y - lip, m.widthOf(cells), m.cellH() + lip, fill, alpha);
+        t.fillRect(x, y - lip, w, bottom - (y - lip), fill, alpha);
+        probeHighlight(x, y - lip, x + w, bottom, s);
     }
     drawText(t, x + m.cellW(), y + m.textDrop(), s, panelInk().knockout, alpha, m.scale, 0.0F);
 }
@@ -68,6 +82,7 @@ void knockout(Framebuffer& t, int x, int y, int cells, const PanelMetric& m, std
 /// Ground under a run of cells on a border row, so a rule doesn't cross text.
 void groundUnder(Framebuffer& t, int x, int y, int cells, const PanelMetric& m, float alpha) {
     t.fillRect(x, y, m.widthOf(cells), m.cellH(), panelInk().ground, alpha);
+    probeGround(x, y, x + m.widthOf(cells), y + m.cellH());
 }
 
 /// The total cells the strip spends, keycaps and air included.
@@ -96,10 +111,44 @@ std::array<int, kNotesTabCount> stripTabCells(int start, std::string_view prevKe
 }
 
 /// The header row's sub-tabs, walked the same way by draw and mouse.
+///
+/// ROUND 5 (the director): AND ONLY AS MANY AS THE ROW HOLDS. At TEXT SIZE
+/// LARGE the grimoire's sub-tabs ran their closing key off the frame's right
+/// edge. When they don't all fit beside both keys, the row starts further
+/// in -- the current one always shown, the keys still step to the rest.
 template <typename Fn>
-void walkFilters(const NotesView& v, Fn&& fn) {
+void walkFilters(const NotesView& v, int cells, Fn&& fn) {
+    const int n = static_cast<int>(v.filters.size());
+    const int room = cells - len(v.filterPrevKey) - 2 * kStripKeyGap + 1 - len(v.filterNextKey);
+    const auto span = [&](int from, int to) {
+        int total = 0;
+        for (int i = from; i <= to; ++i) {
+            total += len(v.filters[static_cast<std::size_t>(i)]) + 2 + (i > from ? kStripGap : 0);
+        }
+        return total;
+    };
+    int first = 0;
+    int last = n - 1;
+    if (n > 0 && span(0, n - 1) > room) {
+        const int current = std::clamp(v.filter, 0, n - 1);
+        first = current;
+        last = current;
+        // Grow the window round the current one, after it first.
+        bool grew = true;
+        while (grew) {
+            grew = false;
+            if (last + 1 < n && span(first, last + 1) <= room) {
+                ++last;
+                grew = true;
+            }
+            if (first > 0 && span(first - 1, last) <= room) {
+                --first;
+                grew = true;
+            }
+        }
+    }
     int cell = len(v.filterPrevKey) + kStripKeyGap;
-    for (int i = 0; i < static_cast<int>(v.filters.size()); ++i) {
+    for (int i = first; i <= last && i < n; ++i) {
         const int w = len(v.filters[static_cast<std::size_t>(i)]) + 2;
         fn(i, cell, w);
         cell += w + kStripGap;
@@ -225,8 +274,9 @@ NotesLayout notesLayout(int frameWidth, int frameHeight) noexcept {
     // the frame, strip and foot spend). Then the page keeps the tight grid it
     // always had: every skill on it beats air.
     l.metric = panelMetricFitting(frameWidth, frameHeight, kNotesPageRows);
-    const int cells = l.metric.cellsIn(frameWidth);
-    const int rows = l.metric.rowsIn(frameHeight);
+    const int inset = panelEdgeInset(frameHeight, l.metric);
+    const int cells = l.metric.cellsIn(frameWidth - 2 * inset);
+    const int rows = l.metric.rowsIn(frameHeight - 2 * inset);
     if (cells < 48 || rows < 18) {
         return l;
     }
@@ -351,7 +401,7 @@ void drawNotesStrip(Framebuffer& target, const PanelRect& bounds, const PanelMet
         const std::string_view name = kTabNames[i];
         const int cell = at[static_cast<std::size_t>(i)];
         if (static_cast<int>(current) == i) {
-            knockout(target, x(cell), y, len(name) + 2, m, name, ink.accent, alpha);
+            knockout(target, x(cell), y, len(name) + 2, m, name, ink.accent, alpha, Lit::Strip);
         } else {
             drawText(target, x(cell + 1), y + m.textDrop(), name, ink.dim, alpha, m.scale);
         }
@@ -393,19 +443,19 @@ namespace {
 
 /// LAYOUT PASS (P15+): the cells the header's left side runs to -- the
 /// filters and their keys, or the heading.
-int headerUsed(const NotesView& v) {
+int headerUsed(const NotesView& v, int cells) {
     if (v.filters.empty()) {
         return len(v.heading);
     }
     int last = 0;
-    walkFilters(v, [&](int, int cell, int w) { last = cell + w; });
+    walkFilters(v, cells, [&](int, int cell, int w) { last = cell + w; });
     return last + kStripKeyGap - 1 + len(v.filterNextKey);
 }
 
 /// Whether the readout (LOAD, WIND...) sits at the header's right, or -- when
 /// the filters reach it (TEXT SIZE LARGE) -- on the note row above the foot.
 bool readoutOnHeader(const NotesLayout& l, const NotesView& v) {
-    return headerUsed(v) + 2 + len(v.readout) <= l.cells;
+    return headerUsed(v, l.cells) + 2 + len(v.readout) <= l.cells;
 }
 
 void drawHeader(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a) {
@@ -413,10 +463,11 @@ void drawHeader(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
     if (!v.filters.empty()) {
         text(t, l, 0, row, v.filterPrevKey, NotesInk::Key, a);
         int last = 0;
-        walkFilters(v, [&](int i, int cell, int w) {
+        walkFilters(v, l.cells, [&](int i, int cell, int w) {
             const std::string& name = v.filters[static_cast<std::size_t>(i)];
             if (i == v.filter) {
-                knockout(t, cellX(l, cell), rowY(l, row), w, l.metric, name, panelInk().accent, a);
+                knockout(t, cellX(l, cell), rowY(l, row), w, l.metric, name, panelInk().accent, a,
+                         row == 0 ? Lit::Under : Lit::Row);
             } else {
                 text(t, l, cell + 1, row, name, NotesInk::Prose, a);
             }
@@ -753,9 +804,15 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
         for (int i = first; i < total && row < last; ++i) {
             const NotesLine& entry = d.log[static_cast<std::size_t>(i)];
             if (i >= pickedFirst && i < pickedEnd && v.logFocus) {
-                const int lip = std::max(1, l.metric.scale);  // LAYOUT PASS: first strokes
-                t.fillRect(cellX(l, left) - lip, rowY(l, row), l.metric.widthOf(width - 1) + lip,
-                           l.metric.cellH(), panelInk().accent, a);
+                // LAYOUT PASS: first strokes. ROUND 5 (the director, c13):
+                // and air -- half a cell left of the first letter, and a lip
+                // over the entry's first line, so DAY 1 doesn't sit flush on
+                // the fill's corner.
+                const int lip = std::max(std::max(1, l.metric.scale), l.metric.cellW() / 2);
+                const int top = i == pickedFirst ? std::max(1, l.metric.scale) : 0;
+                t.fillRect(cellX(l, left) - lip, rowY(l, row) - top,
+                           l.metric.widthOf(width - 1) + lip, l.metric.cellH() + top,
+                           panelInk().accent, a);
                 drawText(t, cellX(l, left + entry.indent), textY(l, row),
                          entry.text, panelInk().knockout, a, l.metric.scale, 0.0F);
             } else {
@@ -846,7 +903,7 @@ NotesHit notesHitAt(const NotesView& view, int px, int py) noexcept {
     const int cell = (px - l.interior.x) / l.metric.cellW();
     const int row = (py - l.interior.y) / l.metric.cellH();
     if (row == l.headerRow && !view.filters.empty()) {
-        walkFilters(view, [&](int i, int at, int w) {
+        walkFilters(view, l.cells, [&](int i, int at, int w) {
             if (cell >= at && cell < at + w) {
                 hit.kind = NotesHit::Kind::Filter;
                 hit.index = i;

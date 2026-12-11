@@ -168,6 +168,10 @@ PanelMetric panelMetricFitting(int frameWidth, int frameHeight, int rowsWanted) 
     return leaded;
 }
 
+int panelEdgeInset(int frameHeight, const PanelMetric& metric) noexcept {
+    return TextProbe::edgeFor(frameHeight) + std::max(1, metric.scale);
+}
+
 std::string clipColumns(std::string_view label, int cells, int scale) {
     const int fit = std::max(0, cells);
     if (static_cast<int>(label.size()) <= fit) {
@@ -557,7 +561,9 @@ void PanelFrame::draw() {
         }
         target.fillRect(x + unit, y + unit, w, h, dark, shadow * 0.8F);
         target.fillRect(x, y, w, h, style_.rule, a);
+        probeRule(x, y, x + w, y + h, "page rule");
     };
+    probeFrame(bounds_.x, bounds_.y, bounds_.x + fullW, bounds_.y + fullH, "page");
 
     // The heavy rule hugs the outside of the border cell; the hairline sits
     // two units inside it, top and bottom only -- the covers' tooling. The
@@ -616,7 +622,11 @@ void PanelFrame::draw() {
         const bool fromRule = first > 0 &&
                               std::find(rules_.begin(), rules_.end(), first - 1) != rules_.end();
         const int yStart = fromRule ? ruleY(first - 1) : y0;
-        line(x, yStart, hair, y1 - yStart + hair);
+        // ROUND 5: joined to a rule or the border it runs into; stopped a
+        // pixel short of a row of words under it (the LOAD readout's row at
+        // LARGE had the divider's last hairline through its cap line).
+        const bool joins = end >= rows_ || meetsRule;
+        line(x, yStart, hair, y1 - yStart + (joins ? hair : -1));
         if (studs) {
             drawStud(target, x + hair / 2, yStart, unit, style_.rule, a);
             drawStud(target, x + hair / 2, y1, unit, style_.rule, a);
@@ -681,6 +691,7 @@ void drawRuleLabelRight(Framebuffer& target, const PanelRect& rect, const PanelM
     const int x = rect.x + metric.widthOf(start - 1);
     target.fillRect(x, rect.y, metric.widthOf(cellsOf(shouted) + 2), metric.cellH(), kInk.ground,
                     alpha);
+    probeGround(x, rect.y, x + metric.widthOf(cellsOf(shouted) + 2), rect.y + metric.cellH());
     drawCellText(target, rect, metric, start, 0, shouted, colour, alpha);
 }
 
@@ -706,6 +717,7 @@ void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMet
         // strokes. A unit to the left keeps the first column's strokes.
         const int lip = std::max(1, metric.scale);
         target.fillRect(x - lip, y, w + lip, metric.cellH(), accent, alpha);
+        probeHighlight(x - lip, y, x + w, y + metric.cellH(), "selection");
         return;
     }
     // A HAIRLINE OF THE ACCENT ABOVE AND BELOW THE BLOCK, and this is the one
@@ -747,6 +759,7 @@ void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMet
     // unit above is the row above's shadow row and the unit left a cell's air
     // column, so no neighbour's ink is ever covered.
     target.fillRect(x - lip, y - lip, w + lip, metric.cellH() + lip, accent, alpha);
+    probeHighlight(x - lip, y - lip, x + w, y + metric.cellH(), "selection");
 }
 
 void drawInvertedFillPadded(Framebuffer& target, const PanelRect& rect,
@@ -771,10 +784,16 @@ void drawInvertedFillPadded(Framebuffer& target, const PanelRect& rect,
         // its row (see drawInvertedFill).
         target.fillRect(rect.x + cell * metric.cellW() - lip, rect.y + row * metric.cellH(),
                         metric.widthOf(wide) + lip, metric.cellH(), accent, alpha);
+        probeHighlight(rect.x + cell * metric.cellW() - lip, rect.y + row * metric.cellH(),
+                       rect.x + cell * metric.cellW() + metric.widthOf(wide),
+                       rect.y + (row + 1) * metric.cellH(), "selection");
         return;
     }
     target.fillRect(rect.x + cell * metric.cellW() - lip, rect.y + row * metric.cellH() - lip,
                     metric.widthOf(wide) + lip, metric.cellH() + lip, accent, alpha);
+    probeHighlight(rect.x + cell * metric.cellW() - lip, rect.y + row * metric.cellH() - lip,
+                   rect.x + cell * metric.cellW() + metric.widthOf(wide),
+                   rect.y + (row + 1) * metric.cellH(), "selection");
 }
 
 int drawCellTextKnockout(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
@@ -913,6 +932,60 @@ struct TabPiece {
     int wide = 0;
 };
 
+/// ROUND 5 (the player): A TAB BAR NEVER LOSES A TAB TO ITS FURNITURE.
+/// Creation's YOUR PAST pages dropped CALLING the moment "TIES 3" joined the
+/// readout. What gives way now, in order: the title (the page's own name --
+/// the lit tab says where you are), then the readout's figures from the left
+/// (it's split on its double spaces; the newest figure is the rightmost),
+/// and only then a sibling tab. Returns whether the title stays and what of
+/// the readout does.
+struct TabRowFurniture {
+    bool title = true;
+    std::string readout;
+};
+
+[[nodiscard]] TabRowFurniture fitTabRowFurniture(int cells, std::string_view title,
+                                                 const std::vector<PanelTab>& tabs,
+                                                 std::string_view readout) {
+    TabRowFurniture out;
+    out.readout = shout(readout);
+    int tabsWant = 0;
+    for (const PanelTab& tab : tabs) {
+        std::string text = shout(tab.key);
+        if (!tab.name.empty()) {
+            if (!text.empty()) {
+                text += " - ";
+            }
+            text += shout(tab.name);
+        }
+        tabsWant += cellsOf(text) + 2;
+    }
+    const std::string titleText = shout(title);
+    const int titleWant = titleText.empty() ? 0 : cellsOf(titleText) + 2;
+    const auto readoutWant = [&out]() {
+        return out.readout.empty() ? 0 : cellsOf(out.readout) + 3;
+    };
+    if (tabsWant + titleWant + readoutWant() <= cells) {
+        return out;
+    }
+    if (titleWant > 0) {
+        out.title = false;
+    }
+    while (!out.readout.empty() && tabsWant + readoutWant() > cells) {
+        const std::size_t cut = out.readout.find("  ");
+        if (cut == std::string::npos) {
+            out.readout.clear();
+            break;
+        }
+        std::size_t next = cut;
+        while (next < out.readout.size() && out.readout[next] == ' ') {
+            ++next;
+        }
+        out.readout.erase(0, next);
+    }
+    return out;
+}
+
 /// THE PLACEMENT WALK drawTabRow has always made -- cost each piece, drop
 /// siblings from the right (the current tab and the title survive longest),
 /// then seat left to right -- extracted so the pointer pass's inverse is the
@@ -929,7 +1002,11 @@ struct TabPiece {
     if (cells <= 0) {
         return placed;
     }
-    const std::string readoutText = shout(readout);
+    const TabRowFurniture furniture = fitTabRowFurniture(cells, title, tabs, readout);
+    if (!furniture.title) {
+        title = {};
+    }
+    const std::string& readoutText = furniture.readout;
     const int readoutCells = readoutText.empty() ? 0 : cellsOf(readoutText);
     const int roomForLeft = cells - (readoutCells > 0 ? readoutCells + 3 : 0);
     if (roomForLeft <= 0) {
@@ -1010,9 +1087,10 @@ void drawTabRow(Framebuffer& target, const PanelRect& row, const PanelMetric& me
     if (alpha <= 0.0F || row.empty()) {
         return;
     }
-    const std::string readoutText = shout(readout);
-    // The readout is right-aligned and is the LAST thing to be given up,
-    // because it is the number the player is watching while they choose.
+    // The readout is right-aligned; what of it the tabs leave room for
+    // (fitTabRowFurniture -- the tabs come first now).
+    const std::string readoutText =
+        fitTabRowFurniture(metric.cellsIn(row.w), title, tabs, readout).readout;
     if (!readoutText.empty() && metric.cellsIn(row.w) > 0) {
         // ONE CELL OF AIR BEFORE THE EDGE. Flush against the border, the last
         // glyph of the readout sits immediately left of the frame's own `|`/`!`
@@ -1251,6 +1329,17 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
             } else {
                 drawInvertedFill(target, rect, metric, cell, row, plan.columnCells, option.accent,
                                  alpha);
+                // ROUND 5 (the director): a unit of fill past the value's
+                // last stroke, as the label has before its first -- WINDOWED
+                // sat flush on the block's right edge.
+                if (!option.value.empty() && plan.valueCells > 0 &&
+                    cell + plan.columnCells < metric.cellsIn(rect.w)) {
+                    const int x1 = rect.x + metric.widthOf(cell + plan.columnCells);
+                    const int y = rect.y + metric.heightOf(row);
+                    target.fillRect(x1, metric.lead > 0 ? y : y - lip, lip,
+                                    metric.cellH() + (metric.lead > 0 ? 0 : lip), option.accent,
+                                    alpha);
+                }
             }
         }
         int at = cell;
@@ -1263,7 +1352,17 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
             }
             at += plan.keyCells;
         }
-        const std::string label = clipColumns(shout(option.label), plan.labelCells, metric.scale);
+        // ROUND 5 (the player): A LABEL CUT ONLY WHEN ITS OWN ROW IS FULL. The
+        // value column is sized for the list's longest value (SHOPKEEPER), and
+        // a row whose value is WATCH cut "ASKOLD COLDQ.." with ten free cells
+        // before it. The values keep their shared right edge; a label may run
+        // on into the part of the column its own value doesn't use.
+        int labelRoom = plan.labelCells;
+        if (plan.valueCells > 0) {
+            const int own = option.value.empty() ? 0 : cellsOf(shout(option.value)) + 2;
+            labelRoom = std::max(labelRoom, plan.columnCells - plan.keyCells - own);
+        }
+        const std::string label = clipColumns(shout(option.label), labelRoom, metric.scale);
         if (picked) {
             drawCellTextKnockout(target, at0, metric, at, line, label, kInk.knockout, alpha);
         } else {

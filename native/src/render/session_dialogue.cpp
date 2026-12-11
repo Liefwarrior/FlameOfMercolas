@@ -500,6 +500,7 @@ void Session::moveTopicCursor(int delta) {
 void Session::clearDialoguePageState() noexcept {
     replyHistory_.clear();
     replyScroll_ = 0;
+    replyHeadPin_ = false;
     keywordCursor_ = -1;
 }
 
@@ -516,6 +517,7 @@ void Session::recordDialogueReply(const std::string& text,
     }
     replyHistory_.push_back(std::move(entry));
     replyScroll_ = 0;
+    replyHeadPin_ = true;
     keywordCursor_ = replyHistory_.back().keywords.empty() ? -1 : 0;
 }
 
@@ -545,6 +547,37 @@ int Session::maxReplyScrollRows() const {
     return std::max(0, static_cast<int>(lines.size()) - maxSpeechRows);
 }
 
+int Session::replyHeadScroll() const {
+    const int most = maxReplyScrollRows();
+    if (most <= 0) {
+        return 0;
+    }
+    const int w = config_.width;
+    const int h = config_.height;
+    const PanelMetric metric = panelMetric(w, h);
+    const int reservedRight = talking() ? 0 : hudTopRightReserve(w, h);
+    const int topCells = std::max(4, metric.cellsIn(w - reservedRight));
+    const int topTextCells = std::max(1, topCells - 2);
+    const std::vector<WrappedDialogueLine> lines =
+        wrapDialogueHistory(replyHistory_, static_cast<std::size_t>(topTextCells));
+    const int total = static_cast<int>(lines.size());
+    // The band's rows, off the same sum maxReplyScrollRows made.
+    const int rows = total - most;
+    const int newest = static_cast<int>(replyHistory_.size()) - 1;
+    int head = total;
+    for (int i = 0; i < total; ++i) {
+        const WrappedDialogueLine& line = lines[static_cast<std::size_t>(i)];
+        if (!line.blank && line.entryIndex == newest) {
+            head = i;
+            break;
+        }
+    }
+    if (total - head <= rows) {
+        return 0;  // the whole reply fits: the tail view shows it all
+    }
+    return std::clamp(total - (head + rows), 0, most);
+}
+
 void Session::moveKeywordCursor(int delta) {
     if (!talking() || replyHistory_.empty() || delta == 0) {
         return;
@@ -559,7 +592,9 @@ void Session::moveKeywordCursor(int delta) {
     } else {
         keywordCursor_ = ((keywordCursor_ + delta) % count + count) % count;
     }
+    // ROUND 5: back to the reply's head, not its tail.
     replyScroll_ = 0;
+    replyHeadPin_ = true;
     if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::UiTick);
     }
@@ -608,6 +643,11 @@ void Session::scrollReplyHistory(int delta) {
         return;
     }
     const int maxScroll = maxReplyScrollRows();
+    if (replyHeadPin_) {
+        // Off the pin: the scroll that shows what the pin showed, then step.
+        replyHeadPin_ = false;
+        replyScroll_ = replyHeadScroll();
+    }
     const int next = std::clamp(replyScroll_ + delta, 0, maxScroll);
     if (next != replyScroll_) {
         replyScroll_ = next;
@@ -1957,6 +1997,7 @@ DialogueViewState Session::dialogueView() const {
     }
     view.replyHistory = replyHistory_;
     view.replyScroll = replyScroll_;
+    view.replyHeadPin = replyHeadPin_;
     view.keywordCursor = keywordCursor_;
     const std::vector<sim::Topic>& simTopics = talk.topics();
     for (const std::size_t at : talkRows) {

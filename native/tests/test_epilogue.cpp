@@ -9,11 +9,13 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/epilogue.hpp"
 #include "granadad/render/front_page.hpp"
+#include "granadad/render/panel.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/sim/casebook.hpp"
 #include "granadad/sim/contract.hpp"
@@ -347,4 +349,43 @@ TEST_CASE("ending flow: epilogue -> credits -> continue or new game, and SESS v1
     reloaded->movePauseCursor(1);
     reloaded->choosePause();
     CHECK(reloaded->takeNewGameRequest());
+}
+
+// ROUND 5 (the director): the credits' licence line is a licence term. At
+// 720 the CC-BY page lost its second line to the room the title band had;
+// the subheading and the keys give way first now, at either text size.
+TEST_CASE("credits: every page shows its whole detail at every size and both text sizes") {
+    for (const int step : {0, 1}) {
+        setPanelTextStep(step);
+        for (const auto& [w, h] : {std::pair{1280, 720}, std::pair{1600, 900},
+                                   std::pair{1920, 1080}, std::pair{2560, 1440}}) {
+            for (const std::vector<std::string>& page : creditPages()) {
+                FrontPageState state;
+                state.title = true;
+                state.wrapDetail = true;
+                state.holdDetail = true;
+                state.heading = "GRANADAD";
+                state.subheading = "THE DARKSTREETS  4/6";
+                state.detail = page;
+                state.keys = {FrontPageKey{"< >", "MORE"}, FrontPageKey{"ENTER", "PICK"},
+                              FrontPageKey{"ESC", "CONTINUE"}};
+                state.rows = {"CONTINUE IN THE DISTRICT", "NEW GAME"};
+                const FrontPageLayout layout = frontPageLayout(state, w, h);
+                std::string shown;
+                for (const auto& line : layout.lines) {
+                    shown += line.text + " ";
+                }
+                for (const std::string& text : page) {
+                    INFO(w << "x" << h << " step " << step << ": " << text);
+                    // Every word of the line, wherever it wrapped.
+                    std::istringstream words(text);
+                    std::string word;
+                    while (words >> word) {
+                        CHECK(shown.find(word) != std::string::npos);
+                    }
+                }
+            }
+        }
+    }
+    setPanelTextStep(0);
 }

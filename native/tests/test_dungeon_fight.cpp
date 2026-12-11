@@ -563,3 +563,21 @@ TEST_CASE("F2: street crimes read the face, and a priest still sees through it")
     session.tavern().noteStreetCrime(sim::Crime::Lift, false, sim::Seer::Stranger);
     CHECK(session.tavern().presentedGuise() == sim::Guise::Watchman);
 }
+
+// ROUND 5 (the director's V9): "GABRI'S AT THE BARS." was on the band in
+// every room of the Outfall, the fight too -- every one of those frames a
+// session booted in that room, and the boot said his beats wherever it woke.
+// A boot anywhere but the bars hears nothing of Gabri.
+TEST_CASE("V9: Gabri's beats are said at the bars and nowhere else") {
+    SUBCASE("a boot in the Thin Fellow's room") {
+        render::SessionConfig cfg = dungeonConfig();
+        cfg.spawnX = 102;
+        cfg.spawnY = 60;
+        cfg.spawnBand = 8;
+        render::Session session(cfg);
+        CHECK_FALSE(contains(session.lastMessage(), "GABRI"));
+        CHECK_FALSE(gabriSays(session));
+        session.stepMany(sim::MoveInput{}, 60 * 12);
+        CHECK_FALSE(contains(session.lastMessage(), "GABRI"));
+    }
+}

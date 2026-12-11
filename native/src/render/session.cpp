@@ -174,7 +174,10 @@ Session::Session(const SessionConfig& config)
         // G1: then Gabri at the bars, a moment of his own, the once.
         // executeWorldTransition drops it again for a dungeon carried back
         // down (the hand-over happened the first time).
-        if (dungeon_.handOverEmber()) {
+        // ROUND 5 (the director's V9): said at the bars, where he is. A boot
+        // in another room (the fight, Oldstone) had "GABRI'S AT THE BARS."
+        // on its band.
+        if (dungeon_.handOverEmber() && atTheBars) {
             sayInTurn(gabriBeats());
         }
     }

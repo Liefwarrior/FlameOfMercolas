@@ -308,6 +308,11 @@ struct DialogueViewState {
     /// Visual rows scrolled UP from the bottom of `replyHistory` (0 = newest
     /// reply anchored at the bottom of the reply pane).
     int replyScroll = 0;
+    /// ROUND 5 (the director): the newest reply sits at its HEAD -- its first
+    /// line on the band's first speech row -- when it is taller than the
+    /// band, and `replyScroll` is ignored. At TEXT SIZE LARGE the 720 band
+    /// read only "WAS ENOUGH.", the reply's tail. Off once the player scrolls.
+    bool replyHeadPin = false;
     /// Active keyword index inside the newest reply's `keywords` vector, or
     /// -1 when focus is on the topic list rather than an inline keyword.
     int keywordCursor = -1;

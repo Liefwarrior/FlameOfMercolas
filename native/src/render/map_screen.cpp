@@ -410,8 +410,11 @@ int localMapZoomSteps() noexcept { return kLocalRungCount; }
 LocalMapLayout localMapLayout(int frameWidth, int frameHeight, const LocalMapState& state) {
     LocalMapLayout out;
     out.metric = panelMetric(frameWidth, frameHeight);
-    const int cells = out.metric.cellsIn(frameWidth);
-    const int rows = out.metric.rowsIn(frameHeight);
+    // ROUND 5: the notes' inset (panelEdgeInset) -- the strip rides this
+    // page's top border too.
+    const int inset = panelEdgeInset(frameHeight, out.metric);
+    const int cells = out.metric.cellsIn(frameWidth - 2 * inset);
+    const int rows = out.metric.rowsIn(frameHeight - 2 * inset);
     if (cells < 12 || rows < 12) {
         return out;
     }
@@ -851,15 +854,10 @@ void drawLocalMap(Framebuffer& target, const LocalMapState& state, MapLayer laye
     // --- the nav band -----------------------------------------------------
     const std::vector<PanelOption> nav = localNav(state);
     const OptionListPlan navPlan = planOptionList(nav, layout.navBand, metric, localNavStyle());
-    std::vector<PanelOption> caps = nav;
-    for (PanelOption& option : caps) {
-        option.label.clear();
-    }
-    drawOptionListPlanned(target, layout.navBand, metric, caps, -1, navPlan, alpha);
-    if (state.tutor > 0.0F) {
-        drawOptionListPlanned(target, layout.navBand, metric, nav, -1, navPlan,
-                              alpha * std::min(1.0F, state.tutor));
-    }
+    // ROUND 5 (the director): THE WORDS STAY. Once the tutor ran out the
+    // foot was "+ - C L M", keys with nothing to say what they do -- a map
+    // is opened rarely enough that its keys are never learned for good.
+    drawOptionListPlanned(target, layout.navBand, metric, nav, -1, navPlan, alpha);
 }
 
 void drawPassageConfirm(Framebuffer& target, const PassageConfirmState& confirm, float alpha) {

@@ -1089,15 +1089,41 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
             const int total = static_cast<int>(historyLines.size());
             const int maxScroll = std::max(0, total - maxSpeechRows);
             const int scroll = std::clamp(state.replyScroll, 0, maxScroll);
+            const int newestEntry = static_cast<int>(state.replyHistory.size()) - 1;
+            int head = total;
+            for (int i = 0; i < total; ++i) {
+                const WrappedDialogueLine& line = historyLines[static_cast<std::size_t>(i)];
+                if (!line.blank && line.entryIndex == newestEntry) {
+                    head = i;
+                    break;
+                }
+            }
             if (state.replyAnchorTop) {
                 histStart = scroll;
                 histEnd = std::min(total, histStart + maxSpeechRows);
+            } else if (state.replyHeadPin && total - head > maxSpeechRows) {
+                histStart = head;
+                histEnd = std::min(total, head + maxSpeechRows);
             } else {
                 histEnd = total - scroll;
                 histStart = std::max(0, histEnd - maxSpeechRows);
             }
             hasHistoryAbove = histStart > 0;
             hasHistoryBelow = histEnd < total;
+            // ROUND 5 (the director): the layout audit's band check -- at
+            // rest (no scroll) the newest reply's first line is on the band.
+            // Session::replyHeadScroll seats a tall reply at its head; a band
+            // showing only its tail at rest has dropped what it said first.
+            if (TextProbe* probe = textProbe(); probe != nullptr && !state.replyAnchorTop &&
+                                                (state.replyHeadPin || state.replyScroll == 0) &&
+                                                head < histStart) {
+                if (probe->bandHeadDrops++ == 0) {
+                    probe->firstBandHeadDrop =
+                        "talk band shows \"" +
+                        historyLines[static_cast<std::size_t>(histStart)].text + "\", not \"" +
+                        historyLines[static_cast<std::size_t>(head)].text + "\"";
+                }
+            }
             shownSpeechRows = histEnd - histStart;
         } else {
             speech = wrapText(state.line, static_cast<std::size_t>(topTextCells));
@@ -1197,6 +1223,7 @@ void drawDialogue(Framebuffer& target, const DialogueViewState& state) {
                 const int boxY = body.y + metric.heightOf(1);
                 target.fillRect(boxX, boxY, metric.widthOf(boxCells), metric.cellH(), kPanel,
                                 0.95F * fade);
+                probeGround(boxX, boxY, boxX + metric.widthOf(boxCells), boxY + metric.cellH());
                 drawCellTextRight(target, body, metric, 1, 1, mark, panelInk().dim,
                                   0.92F * fade);
             } else if (shownSpeechRows > 0 && markCells <= topTextCells) {
