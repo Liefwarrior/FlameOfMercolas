@@ -190,11 +190,12 @@ TEST_CASE("OutfallDungeon full Session playthrough: Thin Fellow, Merle, drops, e
     REQUIRE(session.inOutfallDungeon());
     CHECK(session.dungeon().entered());
     CHECK(session.placeLabel() == "THE GRATE ARM");
-    // The entry line, then Gabri's ember put in your hand at the bars (F2).
-    CHECK(session.lastMessage().rfind(
-              "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.", 0) ==
-          0);
-    CHECK(session.lastMessage().find(sim::outfall::kGabriEmberLine) != std::string::npos);
+    // The ruled entry line lands alone, a sentence at a time, and Gabri's
+    // ember comes after it as its own beat (G1) -- never squeezed onto it.
+    CHECK(session.lastMessage() == "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE.");
+    REQUIRE_FALSE(session.queuedLines().empty());
+    CHECK(session.queuedLines().front() == "NOT A GRATE. A DOOR.");
+    CHECK(session.lastMessage().find(sim::outfall::kGabriEmberLine) == std::string::npos);
     CHECK(session.dungeon().emberHeld());
 
     // Examine first clue d1 in Outfall Entry.

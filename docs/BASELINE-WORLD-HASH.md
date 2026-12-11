@@ -1297,7 +1297,8 @@ loads it), and a save with nothing new in it writes none of the new sections.
   - `WPRS` -- the street's read of the presented face, with its own `'WG'` v1 head, written
     only when a guise is up.
   - Both are decoded after the section they ride on. Their hash folds are the ones above.
-- **`DUNG` is version 3.** v2 was the fight roster (the outfall's fighters as bodies:
+- **`DUNG` is version 4.** v4 restores the room's saved player spot and facing on load (the
+  post-ember round trip); v3 added Gabri's ember. v2 was the fight roster (the outfall's fighters as bodies:
   position, facing, health, awake), folded into the save and the `OD15` hash only once a fight
   has started. v3 adds Gabri's ember, held and spent. v2 still loads: the ember's held if the
   Thin Fellow's still down there, spent if he's gone. `active()` stays true once you've come out
