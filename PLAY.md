@@ -1,4 +1,4 @@
-# PLAY.md — Granadad: The Darkstreets
+# PLAY.md -- Granadad: The Darkstreets
 
 How to start it, how to build a character, what topic/tone dialogue is, how
 to find and finish a piece of faction work, and an honest account of what is
@@ -35,7 +35,7 @@ so the world they show is the older software-drawn one (that renderer, and its
 `--2d` flag, were removed in phase 7 of `docs/design/OBLIVION-PLAN.md`; the
 world is the 3D one now, lit per pixel); the HUD and the screens around it are
 the ones the game still draws. Each is one `--screenshot=` flag away on your
-own build — see the repro commands at the end of §7.
+own build -- see the repro commands at the end of §7.
 
 ---
 
@@ -146,14 +146,14 @@ touched it, tonight, in this build -- not cosmetic.
 
 You are on the **Tarwalk**, looking west, the Gilded Gull on your left, the
 harbour open on your right. It is eight in the morning and six hundred and
-fifty-odd people are already at work — posts at the warehouses, appetites
+fifty-odd people are already at work -- posts at the warehouses, appetites
 that get worse as the day goes on, a Watch that changes shift at six. They
 keep those hours whether you watch them or not.
 
 ![The Tarwalk at eight in the morning](docs/frames/s10-11-morning.png)
 
 **Every one of them will talk to you.** `E` on anybody standing in front of
-you, anywhere in the district — not just the Gilded Gull's own cast.
+you, anywhere in the district -- not just the Gilded Gull's own cast.
 
 The notes are open on your first frame:
 
@@ -166,11 +166,11 @@ The notes are open on your first frame:
 own.
 
 **WASD** moves, the **mouse** looks, **shift** sprints, **ctrl** crouches,
-**space** jumps, **E** talks. **There is no climb key** — walk into a ledge
+**space** jumps, **E** talks. **There is no climb key** -- walk into a ledge
 under about 2.7 m and you climb it, hands full, half a second of hauling.
 `V` still lines up a deliberate climb or leap if you would rather aim one.
 
-**Sprinting, climbing, swinging and casting all spend the same wind** — the
+**Sprinting, climbing, swinging and casting all spend the same wind** -- the
 amber bar tucked under your health. It comes back while you are easy, slower
 while you are walking, and faster as VIGOR and GRIT grow. Run it dry and the
 sprint drops to a jog and the walls stop being climbable until you get your
@@ -181,7 +181,7 @@ link sooner.
 
 **And a held crafting now tunes them.** Cast *Steady the Hand*, *Set the
 Shoulders* or *Clear the Head* and the point it lends is real for its whole
-quarter-hour — cheaper climbs, a bigger pool, a sooner link — with its own
+quarter-hour -- cheaper climbs, a bigger pool, a sooner link -- with its own
 countdown row in the top-right stack. Recasting refreshes the clock; sleeping
 runs it out. The warmth rows still refuse honestly: nothing in the ward reads
 heat on a body yet, and a success toast over a no-op is a lie.
@@ -208,7 +208,7 @@ The OPTIONS page (the title's OPTIONS, or PAUSE then OPTIONS) has four tabs: CON
 
 **DIFFICULTY is a dial, -100 to +100**, in steps of ten: GENTLE at the left, FAIR in the middle (the game as tuned, to the bit, and where it starts), BRUTAL at the right. It moves what a blow costs and how long you get to read one, never *whether* a blow lands. At -100 you take half and deal half again, and a man winds up longer before he swings; at +100 you take double, deal three quarters, and he winds up quicker. That reaches the street fights in the Gull and the Outfall's tells (the hard side has its own, steeper curve there), and the answer in the Parlour duel opens for a shorter or longer moment. The dial rides along in each save, so loading one sets it back to what that save was played on. `native/include/granadad/sim/difficulty.hpp` has the numbers.
 
-**The ward map, because the owner asked for it in as many words** — "It's
+**The ward map, because the owner asked for it in as many words** -- "It's
 too difficult to locate places like the mission, let's give the player a map
 that they can press M to see":
 
@@ -227,9 +227,9 @@ key on a rooftop shows the roof-slum plane instead of the quay.
 
 **Where to go first:** bottom-left reads `CASE 0/1 > MISSION OF THE FLAME`.
 It always names the next place the trail wants you. Stand there and press
-`E`. Everything past that is the same investigation the last build had — the
+`E`. Everything past that is the same investigation the last build had -- the
 Outfall dead end, the twelve-lead trail, the Gull's own sixteen and now the
-whole street besides — and it still holds up; see §5.
+whole street besides -- and it still holds up; see §5.
 
 ---
 
@@ -241,20 +241,20 @@ ABOUT...`**, always the first topic on the list.
 
 ![Root conversation: TELL ME ABOUT..., THE VANISHED, BUY THEM A DRINK, PICK THEIR POCKET, LEAN ON THEM, SAY NO MORE](docs/frames/s10-15-topic-root.png)
 
-Choose it and the list swaps for five branches — Daggerfall's own shape,
+Choose it and the list swaps for five branches -- Daggerfall's own shape,
 built new this morning:
 
 ![A PLACE, A PERSON, A THING, THEIR WORK, A QUEST, (BACK)](docs/frames/s10-16-topic-branches.png)
 
 **A PLACE / A PERSON / A THING** ask about a specific named landmark, body or
-object and answer out of the most specific line the ward has for it — the
+object and answer out of the most specific line the ward has for it -- the
 same person, asked the same question at four in the morning instead of noon,
 answers differently, because the chain is
 `<id>.<family>.<attitude>.<band>` down to the bare fact if nothing more
 specific was authored. **THEIR WORK** is shop talk out of their own trade's
 mastery table. **A QUEST** is a second, always-valid way to reach the same
 casebook-linked topics the root list already carried before this tree
-existed — asking here is not a shortcut, it is the identical entry point
+existed -- asking here is not a shortcut, it is the identical entry point
 asked a second way. **(BACK)** steps up one level; it never closes the
 conversation, `SAY NO MORE` still owns that.
 
@@ -263,7 +263,7 @@ conversation, `SAY NO MORE` still owns that.
 picks its column count from the longest label it holds; `clipLabel()` survives only
 on the tiled Menu panels). What this paragraph used to say: topic
 labels that overrun their column get hard-cut mid-word and a bare `.`
-appended as a "there's more" mark — `clipLabel()` in
+appended as a "there's more" mark -- `clipLabel()` in
 `native/src/render/dialogue_view.cpp`, a deliberate choice over a
 word-boundary cut that was tried and threw away too much space. On screen it
 reads as broken English rather than stylized shorthand: `THE VANISHED.`
@@ -306,26 +306,26 @@ actually go and do.
 ### What you actually can do tonight: the contract board
 
 Three named people in the Gilded Gull hand out generated work, each tied to
-a faction and priced by your standing with it — this is the system that has
+a faction and priced by your standing with it -- this is the system that has
 been playable since S6 and is still the real thing to try:
 
-- **Watchman Cull**, the impound keeper — `THE WARD'S BOUNTY`. Anybody can
+- **Watchman Cull**, the impound keeper -- `THE WARD'S BOUNTY`. Anybody can
   ask. Mostly scalps.
-- **Master Venn**, on the stair — `THE HOUSE'S OWN WORK`. Needs the house to
+- **Master Venn**, on the stair -- `THE HOUSE'S OWN WORK`. Needs the house to
   know you.
-- **Finch**, in the snug after ten — `WORK OFF THE ROOFS`. Needs the
+- **Finch**, in the snug after ten -- `WORK OFF THE ROOFS`. Needs the
   Skyrunners to have sworn you in first.
 
 Talk to whichever one will deal with you, choose **`ASK ABOUT WORK`**, take
 what is offered, go get it (carry contraband, or just carry word), and come
-back. A scalp bounty needs a priest's mark before Cull will pay it — find
+back. A scalp bounty needs a priest's mark before Cull will pay it -- find
 Father Maell and choose **`SIGN FOR THE SACK`** (the `Sanction` topic)
 first, then return to Cull to turn in and get paid.
 
 ![Watchman Cull, ASK ABOUT WORK on the topic list](docs/frames/s10-17-contract-work.png)
 
 I ran this whole loop with a scripted capture (`--contract=talk`) rather than
-just reading the code: it took the job, delivered it, got paid — `open=4
+just reading the code: it took the job, delivered it, got paid -- `open=4
 taken=0 paid=1 lost=0 earned=12`. It works end to end, tonight, in this
 build.
 
@@ -460,13 +460,13 @@ granadad --shop=wares --screenshot=x.png       # Brann's shelf
 |---|---|
 | top centre | compass ribbon, and the place you are standing in |
 | top right | the hour, your purse, what the ward thinks of you, what the Watch has heard, what is in your sack, and whether anybody can see you |
-| bottom left | health, and `CASE N/M > ...` — where the trail stands |
+| bottom left | health, and `CASE N/M > ...` -- where the trail stands |
 | bottom right | the room you are in, and the man who last put you on the floor |
 | bottom centre | the lock under your wire, and whatever was just said to you |
 
 The centre of the screen stays empty with every one of the overlay pages up
-— casebook, keys, options, pause, character, the new district map, creation
-— that is a rule with a pixel-diff test behind it, not a preference.
+ --  casebook, keys, options, pause, character, the new district map, creation
+ --  that is a rule with a pixel-diff test behind it, not a preference.
 
 ---
 
