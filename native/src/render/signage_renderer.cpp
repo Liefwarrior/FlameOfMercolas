@@ -174,7 +174,12 @@ void drawSignage(Framebuffer& target, const Camera& camera, const SignageSetting
         // by distance (`alpha`, reused here so the plate recedes with the
         // text it backs rather than staying opaque after the words have
         // faded out).
-        drawTextPlate(target, box.x0 - scale, box.y0 - 1, box.x1 + scale, box.y1 + 1, 1, alpha);
+        // WAVE 2: A UNIT OF BLACK BETWEEN THE RAIL AND THE LETTERS. With the
+        // rail a pixel off the glyph box, the capitals' top strokes (the
+        // font fills the cell's top row) and the shadow row ran into the
+        // bone rail and a sign read as noise at 720p and 1080p alike.
+        const int air = scale + 1;
+        drawTextPlate(target, box.x0 - air, box.y0 - air, box.x1 + air, box.y1 + air, 1, alpha);
         constexpr Rgb kSignInk{0.93F, 0.87F, 0.68F};  // warm parchment, reads on stone and sky alike
         drawText(target, box.x0, box.y0, candidate.text, kSignInk, alpha, scale);
         drawn.push_back(box);

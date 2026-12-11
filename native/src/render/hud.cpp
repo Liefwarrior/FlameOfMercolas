@@ -2340,8 +2340,14 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
             // seventh pass: the rail dented under every letter), so the pad
             // is the shadow's unit plus the rail's own thickness.
             const int railSettled = std::max(1, alertScale / 2);
-            const int padYSettled =
-                state.alertStepsDown ? alertScale + railSettled : railSettled;
+            // WAVE 2: AND THE UNIT WHENEVER THE BAND CAN SPARE IT, stepped
+            // down or not. With the rail alone the capitals' top strokes (the
+            // font fills the cell's top row) ran into the top rail and the row
+            // read as noise. Only where three minor rows still fit above it,
+            // so the air never costs the street's line its slot.
+            const bool roomy = state.alertStepsDown ||
+                               band.slack() - (alertScale + minor) >= 3 * rowHeight(minor);
+            const int padYSettled = roomy ? alertScale + railSettled : railSettled;
             const int padY = padYSettled + pulsePad;
             // UNDER THE RUNG PLATE THE FIELD STAYS AND THE RAILS DROP TO A
             // QUARTER: the field at the row's own ease (fine print over the
@@ -2639,8 +2645,15 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
         // rail of it while the row stands down under the rung plate, the
         // alert row's own reason (the shadows under the lower rail); the
         // rail alone otherwise. Both at the row's own register (`vs`).
-        const int padY = down ? vs + std::max(1, vs / 2) : std::max(1, vs / 2);
-        const int y = band.take(vs, padY);
+        // WAVE 2: the unit whenever the band can spare it -- the alert row's
+        // note above. Refused with it, the row takes the rail alone rather
+        // than not drawing (a refused take changes nothing in the band).
+        int padY = vs + std::max(1, vs / 2);
+        int y = band.take(vs, padY);
+        if (y < 0) {
+            padY = std::max(1, vs / 2);
+            y = band.take(vs, padY);
+        }
         if (y >= 0) {
             int y2 = -1;
             if (!second.empty()) {
