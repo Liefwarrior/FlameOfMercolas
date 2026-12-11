@@ -449,6 +449,14 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     Camera3D camera{};
     camera.position = vec(scene.camera.position);
     camera.target = vec(scene.camera.target);
+    {
+        // CLIMAX (V7, round 2): out of a placed prop the tile grid can't see
+        // -- the eye and its aim move together.
+        const Vector3 clear = impl.eyeClearOfProps(camera.position);
+        const Vector3 shift = Vector3Subtract(clear, camera.position);
+        camera.position = clear;
+        camera.target = Vector3Add(camera.target, shift);
+    }
     camera.up = vec(scene.camera.up);
     camera.fovy = scene.camera.fovyDegrees;
     camera.projection = CAMERA_PERSPECTIVE;

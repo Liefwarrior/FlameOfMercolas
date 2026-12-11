@@ -340,8 +340,12 @@ void Stage::gabri() {
     constexpr float kHandSide = 0.10F;        // and to his right
     constexpr float kHandHigh = 1.12F;        // and above them
     constexpr std::uint32_t kReachFrame = 21;  // raylib's 60 fps bake of the 0.8 s clip, key 12 of 24
-    const float gx = 47.5F + kHandSide - 0.04F;
-    const float gy = (holding ? kBarsLineY - kReach + 0.34F : 38.72F) - 1.9F * away;
+    // CLIMAX (round 2): the lantern given, he drops the arm and steps back
+    // and aside, west into the grey off the quay -- out from behind the
+    // gap's middle, where the reticle and its prompt sit on the bars.
+    constexpr float kStepAside = 0.46F;
+    const float gx = holding ? 47.5F + kHandSide - 0.04F : 47.5F - kStepAside;
+    const float gy = (holding ? kBarsLineY - kReach + 0.34F : 38.42F) - 1.9F * away;
     const std::int32_t band = sim::outfall::kLevel1Band;
     const std::uint32_t frame = static_cast<std::uint32_t>(session.body().stepCount());
     const bool talking = session.lastMessage().rfind("GABRI:", 0) == 0;

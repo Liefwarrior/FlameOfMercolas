@@ -261,6 +261,9 @@ struct StaticModel {
     bool boundsReady = false;
     Vector3 boundsCentre{};
     float boundsRadius = 0.0F;
+    /// CLIMAX (round 2): the unpadded box, for the eye's push off props.
+    Vector3 boundsLo{};
+    Vector3 boundsHi{};
     /// PHASE 15+ (LANE P): the order this model was first queued for the
     /// instanced draw this frame (instanced_pieces.cpp). The runs sort by it,
     /// not by the model's address, so the draw order -- and so every depth
@@ -820,6 +823,10 @@ struct Backend::Impl {
     StaticModel* staticForRow(const SceneDescription& sc, std::size_t row);
     void ensureBounds(StaticModel& model);
     void prepareStatics(const SceneDescription& sc);
+    /// CLIMAX (V7, round 2): `eye` stood clear of any prepared piece it
+    /// would sit inside (a pit prop, a post, a barrel) -- the tile grid's
+    /// push (clearEyeOfWalls) can't see placed props. Horizontal only.
+    [[nodiscard]] Vector3 eyeClearOfProps(Vector3 eye) const;
     [[nodiscard]] const PreparedStatic* preparedOf(const StaticInstance& piece) const noexcept;
     /// PHASE 15+ (LANE P): the shadow map's placed pieces, merged per cell
     /// of the ground (shadow_batch.cpp).
