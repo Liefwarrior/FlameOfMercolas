@@ -93,6 +93,9 @@ void drawSignage(Framebuffer& target, const Camera& camera, const SignageSetting
     //     of them at once, the far one a ghost.
     //   * Doors before ways, then nearest first; at most kMostLabels; boxes
     //     keep a row of air between them, and are held on the screen.
+    if (settings.underground) {
+        return;  // the table is the street's; see SignageSettings::underground
+    }
     const int eyeTileX = static_cast<int>(std::floor(camera.x));
     const int eyeTileY = static_cast<int>(std::floor(camera.y));
     for (const sim::docks::Sign& sign : sim::docks::kSigns) {

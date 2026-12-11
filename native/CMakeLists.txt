@@ -1233,6 +1233,7 @@ if(GRANADAD_BUILD_TESTS)
         # 320x180 page, and every page whole at LARGE (the TextProbe audit).
         tests/test_text_size.cpp
         tests/test_plate_rail.cpp
+        tests/test_sign_space.cpp
         # PHASE 15 (Lane A) -- THE ENDING AND THE REOPENED OUTFALL. Epilogue
         # variants, credits, continue / new game, SESS v2/v1 saves, and the
         # Drowned Hold reopening the Outfall grate.

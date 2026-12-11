@@ -1070,6 +1070,7 @@ void Session::drawFrame(Framebuffer& target) const {
     // under it. The wall a sign is nailed to is the walk's last cell, which a
     // body or a sign standing in a cell never blocks.
     signage.eyeBand = body_->band();
+    signage.underground = inOutfallDungeon();
     signage.sightClear = [this](float anchorX, float anchorY, int band) {
         return cameraSightClear(*tiles_, body_->x(), body_->y(),
                                 static_cast<std::int32_t>(std::lround(anchorX * 256.0F)),

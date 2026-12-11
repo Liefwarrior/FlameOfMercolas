@@ -8,7 +8,13 @@ it. Nothing else: no sim peeking, no test hooks.
 
 01-04 re-shot at audit round 5 off lane/p15p-audit2, 1280x720: `try01` of
 `feel-duel.ps1 ... -Dial 0 -Tries 2` (the table command below, one dial).
-Two of two won at Fair. Frames 30, 36, 7 and 120.
+Two of two won at Fair. Frames 30, 37, 7 and 120.
+
+No "THE LONG QUAY" over the bar any more. That was a quay post off the
+street's sign table drawn through the rock -- the dungeon's tiles share
+numbers with the street's. Under the ward no street sign is named now, and
+nothing under the ward is named up top (test_sign_space walks every room,
+the grate, the stair, the Tarwalk and the boathouse floor).
 
 The lesson plate lives under the compass now, at every size. Down by the
 reticle it covered his torso at 720p while telling you to read him; up top

@@ -103,6 +103,14 @@ struct SignageSettings {
     std::function<bool(float anchorX, float anchorY, int eyeBand)> sightClear;
     /// The band the eye stands in, passed to sightClear.
     int eyeBand = 0;
+    /// AUDIT ROUND 5: THE EYE IS UNDER THE WARD. Every sign in the table is
+    /// the street's, and the dungeon's tiles share their numbers -- in the
+    /// Parlour "THE LONG QUAY" floated over the bar, a quay post whose
+    /// numbers happened to sit in front of the camera, through thirty feet of
+    /// rock. Under the ward nothing up top is named. (Nothing down there is a
+    /// sign either: a room's name is the place plate's, so the street never
+    /// shows one.)
+    bool underground = false;
 };
 
 /// Draws every Docks sign that is in range, facing the right way to be seen,
