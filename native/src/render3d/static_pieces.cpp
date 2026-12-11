@@ -155,8 +155,11 @@ constexpr float kChainDrop = 0.04F;
 constexpr float kOverhangIn = 0.12F;
 /// PHASE 15 (F3): the Outfall's ceiling lanterns -- a short chain and a
 /// smaller lantern, so the glass clears a standing man.
-constexpr float kOutfallChainDrop = 0.12F;
-constexpr float kOutfallLanternScale = 0.8F;
+/// R3-STAGE: hung flush and small, the glass's foot well over a standing
+/// man's head (0.6 m and more over it), out of the eye's way and the
+/// compass band's.
+constexpr float kOutfallChainDrop = 0.02F;
+constexpr float kOutfallLanternScale = 0.5F;
 
 /// A roof upstand's height: a coping, not a wall -- a body leaping the alley
 /// passes over it, not through a chest-high parapet.
@@ -549,6 +552,7 @@ public:
         } else {
             props();
             furniture();
+            quayOutfall();
         }
         roofs();
         roofBattens();
@@ -594,7 +598,21 @@ private:
 
     [[nodiscard]] const MaterialRule* rule(std::int32_t x, std::int32_t y,
                                            std::int32_t z) const noexcept {
-        return catalogue_.material(tiles_.material(x, y, z));
+        return catalogue_.material(floorMaterial(x, y, z));
+    }
+
+    /// PHASE 15 R3-STAGE: the docks map's Tarwalk C quay (x 196..223,
+    /// y 58..65, band 19) is baked as a brick/dirt checker -- "broken
+    /// paving" that drew as brown squares in a stone field. Render-only
+    /// (the population twin walks docks_surface, so the map stays as
+    /// baked): its dirt cells wear their brick neighbour's paving.
+    [[nodiscard]] std::uint16_t floorMaterial(std::int32_t x, std::int32_t y, std::int32_t z) const noexcept {
+        const std::uint16_t m = tiles_.material(x, y, z);
+        if (!docks_ || z != kTarwalkCBand || x < kTarwalkCX0 || x > kTarwalkCX1 || y < kTarwalkCY0 ||
+            y > kTarwalkCY1 || ((x + y) & 1) == 0) {
+            return m;
+        }
+        return tiles_.material(x < kTarwalkCX1 ? x + 1 : x - 1, y, z);
     }
 
     /// The wall class of a WALL cell, band rule applied.
@@ -2869,7 +2887,7 @@ private:
                     const std::uint8_t variants = catalogue_.variantCount(role);
                     const Rgba8 tint = pass == 0 ? r->fillTint : r->floorTint;
                     const auto same = [&](std::int32_t x, std::int32_t y) {
-                        return floorCell(x, y, z) && tiles_.material(x, y, z) == material &&
+                        return floorCell(x, y, z) && floorMaterial(x, y, z) == material &&
                                !(roofs && roofCell(x, y, z));
                     };
                     mergeRectangles(
@@ -3421,6 +3439,84 @@ private:
         }
     }
 
+    /// PHASE 15 R3-STAGE: the sawn grate in the quay (docks 203..204, 57;
+    /// sim/dungeon.hpp kSurfaceOutfall). The map has it as two steel cells
+    /// in the seawall top, which drew as a dark slab in the paving. Dressed
+    /// here, render-only: the black of the drop, the grate's frame and its
+    /// bars lying across it, the two sawn ones lifted out and leaned on the
+    /// kerb, and the first treads of the steps going down in the gap.
+    /// outfall_stage.cpp lights it from below.
+    void quayOutfall() {
+        if (!docks_) {
+            return;
+        }
+        const PieceSpec* strip = catalogue_.piece(PieceRole::FloorStrip);
+        const PieceSpec* rail = catalogue_.piece(PieceRole::PostRail);
+        if (strip == nullptr || rail == nullptr) {
+            return;
+        }
+        constexpr std::int32_t kBand = kTarwalkCBand;
+        const float floor = render::bandSurface(kBand);
+        const auto cellOf = [](float v) { return static_cast<std::int32_t>(std::floor(v)); };
+        // A flat slab from (x0, y0) to (x1, y1), `dy` over the quay.
+        const auto slab = [&](float x0, float y0, float x1, float y1, float dy, Rgba8 tint) {
+            const float sx = (x1 - x0) / std::max(0.01F, strip->maxX - strip->minX);
+            const float sz = (y1 - y0) / std::max(0.01F, strip->maxZ - strip->minZ);
+            const float ox = x0 - strip->minX * sx;
+            const float oz = y0 - strip->minZ * sz;
+            pointPiece(PieceRole::FloorStrip, *strip, Vec3{ox, floor + dy, oz}, 0.0F, cellOf(x0 + 0.01F),
+                       cellOf(y0 + 0.01F), kBand, tint, Vec3{sx, 1.0F, sz});
+        };
+        const float run = std::max(0.01F, (rail->maxZ - rail->minZ) * rail->scale);
+        // A bar north-south from y0 to y1 at x, `dy` up.
+        const auto barY = [&](float x, float y0, float y1, float dy, float thick, Rgba8 tint, float pitch = 0.0F) {
+            pointPiece(PieceRole::PostRail, *rail, Vec3{x, floor + dy, y0}, 0.0F, cellOf(x), cellOf(y0), kBand, tint,
+                       Vec3{thick, thick, (y1 - y0) / run});
+            out_.placements.back().instance.pitch = pitch;
+        };
+        const auto barX = [&](float x0, float x1, float y, float dy, float thick, Rgba8 tint) {
+            pointPiece(PieceRole::PostRail, *rail, Vec3{x0, floor + dy, y}, 3.0F * kHalfPi, cellOf(x0), cellOf(y),
+                       kBand, tint, Vec3{thick, thick, (x1 - x0) / run});
+        };
+        constexpr Rgba8 kDrop{10, 11, 13, 255};
+        constexpr Rgba8 kIron{86, 76, 68, 255};
+        constexpr Rgba8 kRust{122, 74, 44, 255};
+        constexpr Rgba8 kTread{112, 108, 100, 255};
+        constexpr Rgba8 kTreadLow{70, 68, 64, 255};
+        constexpr float kX0 = 203.02F;
+        constexpr float kX1 = 204.98F;
+        constexpr float kY0 = 57.04F;
+        constexpr float kY1 = 57.96F;
+        // The drop: black, a hair over the steel so it never zippers.
+        slab(kX0, kY0, kX1, kY1, 0.035F, kDrop);
+        // The steps down, in the sawn gap (x 203.6..204.4): a tread at the
+        // gap's south lip and the next one further in, darker, narrower.
+        slab(203.62F, 57.5F, 204.38F, 57.94F, 0.045F, kTread);
+        slab(203.68F, 57.18F, 204.32F, 57.46F, 0.045F, kTreadLow);
+        // The frame: four flat irons round the opening.
+        barX(kX0 - 0.04F, kX1 + 0.04F, kY0, 0.05F, 0.6F, kIron);
+        barX(kX0 - 0.04F, kX1 + 0.04F, kY1, 0.05F, 0.6F, kIron);
+        barY(kX0, kY0, kY1, 0.05F, 0.6F, kIron);
+        barY(kX1, kY0, kY1, 0.05F, 0.6F, kIron);
+        // The bars every quarter tile; the two over the gap sawn through,
+        // stubs left at the frame, rust-paste on the cuts.
+        for (int k = 0; k < 8; ++k) {
+            const float bx = 203.25F + 0.25F * static_cast<float>(k);
+            if (k == 3 || k == 4) {
+                barY(bx, kY0, kY0 + 0.1F, 0.07F, 0.42F, kRust);
+                barY(bx, kY1 - 0.1F, kY1, 0.07F, 0.42F, kRust);
+                continue;
+            }
+            barY(bx, kY0, kY1, 0.07F, 0.42F, kIron);
+        }
+        // The sawn pair, set back: lying on the quay by the kerb, cut ends
+        // red with the paste.
+        barX(204.2F, 205.1F, 58.32F, 0.02F, 0.42F, kIron);
+        barX(204.3F, 205.2F, 58.5F, 0.02F, 0.42F, kIron);
+        barX(204.2F, 204.3F, 58.32F, 0.03F, 0.46F, kRust);
+        barX(204.3F, 204.4F, 58.5F, 0.03F, 0.46F, kRust);
+    }
+
     /// PHASE 15 (F3): the Outfall dressed by hand, one prop for every clue
     /// line and the Parlour kept as a front room. The furniture and grate
     /// cells the generator lays are walls for the feet and have no box
@@ -3615,6 +3711,17 @@ private:
         }
         put(PieceRole::PropCrate, crate, 65.5F, 43.5F, kL1, 0.05F, Vec3{1.0F, 1.0F, 1.0F}, Rgba8{}, 0.14F);
         put(PieceRole::Item, coil, 69.4F, 41.2F, kL1, 0.6F);
+        // R3-STAGE: THE CHOKED BREACH, a crack of day through it -- the rope
+        // the crates came down on still hanging from it, the spoil it shed
+        // heaped under it between the two beds.
+        if (rope != nullptr) {
+            const float hang = storey - 0.05F;
+            put(PieceRole::Rope, rope, 69.62F, 43.32F, kL1, 0.4F,
+                Vec3{0.55F, hang / std::max(0.01F, rope->height * rope->scale), 0.55F}, Rgba8{196, 178, 140, 255},
+                0.0F);
+        }
+        put(PieceRole::RoofTile, rubble, 69.2F, 43.6F, kL1, 0.7F, Vec3{0.9F, 0.9F, 0.9F});
+        put(PieceRole::RoofTile, rubble, 70.0F, 43.1F, kL1, 2.3F, Vec3{0.75F, 0.75F, 0.75F});
         put(PieceRole::PropSack, sack, 75.3F, 48.7F, kL1, 2.2F);
 
         // --- 5. The Holdout: the barricade (x = 88, y 54..56 and 62..64),
@@ -3639,6 +3746,12 @@ private:
                 Vec3{1.15F, 0.26F, 2.0F}, kWool[roll], 0.0F);
             ++roll;
         }
+        // R3-STAGE: and the two still slept in, laid out by the crew's
+        // lantern in sight of the door (outfall_stage.cpp lights them; the
+        // clue's prompt sits on them).
+        put(PieceRole::Item, cloth, 96.0F, 61.2F, kL1, 1.35F, Vec3{1.2F, 0.3F, 2.1F}, kWool[2], 0.0F);
+        put(PieceRole::Item, cloth, 98.6F, 61.4F, kL1, 1.82F, Vec3{1.15F, 0.28F, 2.0F}, kWool[0], 0.0F);
+        put(PieceRole::Item, cloth, 98.9F, 62.3F, kL1, 0.2F, Vec3{0.5F, 0.45F, 0.6F}, kWool[4], 0.0F);
         // The crossbow, spanned and laid on a crate at his hand: a stock
         // and a bow across it.
         put(PieceRole::PropCrate, crate, 92.7F, 58.5F, kL1, 0.2F);
@@ -3652,15 +3765,17 @@ private:
         // --- 6. The Old Stone (level 2): the cracked glowstone is ashlar
         // now (the mesher); its crack still holds a little of the old light.
         constexpr Rgba8 kCrackGlow{255, 150, 90, 255};
+        // R3-STAGE: the pillar stands in sight of the door now (101, 57);
+        // the crack runs down its west face and round onto its south.
         if (plaster != nullptr) {
-            quad(98.5F, 55.02F, kL2, 1.25F, 0.05F, 1.9F, 0.0F, kCrackGlow, 0.08F);
+            quad(100.98F, 57.5F, kL2, 1.25F, 0.06F, 2.0F, 3.0F * kHalfPi, kCrackGlow, 0.08F);
             out_.placements.back().selfLit = true;
             out_.placements.back().mode = kDrawPlain;
-            quad(97.98F, 54.5F, kL2, 1.1F, 0.04F, 1.3F, 3.0F * kHalfPi, kCrackGlow, -0.1F);
+            quad(101.4F, 58.02F, kL2, 1.05F, 0.04F, 1.3F, 0.0F, kCrackGlow, -0.1F);
             out_.placements.back().selfLit = true;
             out_.placements.back().mode = kDrawPlain;
         }
-        put(PieceRole::Item, rubble, 98.7F, 55.4F, kL2, 0.3F, Vec3{0.6F, 0.6F, 0.6F});
+        put(PieceRole::Item, rubble, 100.55F, 57.7F, kL2, 0.3F, Vec3{0.6F, 0.6F, 0.6F});
 
         // --- 7. The Hanging Hall: the ropes the hung hang from (the bodies
         // are the actor pass's, render3d/actor_instances.cpp) and Dray's
@@ -4571,6 +4686,13 @@ private:
     const std::vector<render::Lamp>& lamps_;
     /// PHASE 15 (F3): the Outfall (dungeon_look.hpp).
     bool dungeon_ = isOutfallDungeonWorld(tiles_);
+    /// PHASE 15 R3-STAGE: the docks (256 x 192 x 32, dungeon_look.hpp).
+    bool docks_ = tiles_.sizeX() == 256 && tiles_.sizeY() == 192 && tiles_.sizeZ() == 32;
+    static constexpr std::int32_t kTarwalkCBand = 19;
+    static constexpr std::int32_t kTarwalkCX0 = 196;
+    static constexpr std::int32_t kTarwalkCX1 = 223;
+    static constexpr std::int32_t kTarwalkCY0 = 58;
+    static constexpr std::int32_t kTarwalkCY1 = 65;
     std::vector<std::uint8_t> covered_;
     std::vector<DoorGap> doors_;
     std::map<std::uint64_t, std::size_t> gapOf_;
