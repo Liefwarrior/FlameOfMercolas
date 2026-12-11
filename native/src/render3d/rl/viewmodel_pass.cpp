@@ -1,3 +1,5 @@
+#include <nlohmann/json.hpp>
+
 #include "internal.hpp"
 
 #include "granadad/render3d/viewmodel.hpp"
@@ -86,6 +88,109 @@ namespace {
     return (static_cast<std::uint32_t>(c.r) << 16U) | (static_cast<std::uint32_t>(c.g) << 8U) | c.b;
 }
 
+/// A glTF index under `key` of `node`, or -1.
+[[nodiscard]] long long gltfIndex(const nlohmann::json& node, const char* key) {
+    if (!node.is_object()) {
+        return -1;
+    }
+    const auto it = node.find(key);
+    return (it != node.end() && it->is_number_unsigned()) ? static_cast<long long>(it->get<std::uint64_t>()) : -1;
+}
+
+/// Element `i` of the array `key` of `root`, or null.
+[[nodiscard]] const nlohmann::json* gltfAt(const nlohmann::json& root, const char* key, long long i) {
+    const auto it = root.find(key);
+    if (i < 0 || it == root.end() || !it->is_array() || static_cast<std::size_t>(i) >= it->size()) {
+        return nullptr;
+    }
+    return &(*it)[static_cast<std::size_t>(i)];
+}
+
+[[nodiscard]] std::uint32_t littleEndian32(const unsigned char* at) noexcept {
+    return static_cast<std::uint32_t>(at[0]) | (static_cast<std::uint32_t>(at[1]) << 8U) |
+           (static_cast<std::uint32_t>(at[2]) << 16U) | (static_cast<std::uint32_t>(at[3]) << 24U);
+}
+
+/// The arms' palette as the CPU sees it: the base-colour image the .glb
+/// carries in its own binary chunk (the first mesh's material's), decoded
+/// from its PNG bytes -- the same pixels the GPU texture was made from, so
+/// nothing is read back from the GPU. An empty Image when the file is not a
+/// .glb with an embedded image.
+[[nodiscard]] Image embeddedPaletteOf(const std::string& path) {
+    Image none{};
+    int size = 0;
+    unsigned char* file = path.empty() ? nullptr : LoadFileData(path.c_str(), &size);
+    if (file == nullptr) {
+        return none;
+    }
+    const auto bytes = static_cast<std::size_t>(std::max(size, 0));
+    // The header (magic "glTF", version, length), then the JSON chunk and the
+    // BIN chunk, each a length, a type and its bytes.
+    const unsigned char* json = nullptr;
+    std::size_t jsonLength = 0;
+    const unsigned char* bin = nullptr;
+    std::size_t binLength = 0;
+    if (bytes >= 12 && littleEndian32(file) == 0x46546C67U) {
+        std::size_t at = 12;
+        while (at + 8 <= bytes) {
+            const std::size_t length = littleEndian32(file + at);
+            const std::uint32_t type = littleEndian32(file + at + 4);
+            if (length > bytes - at - 8) {
+                break;
+            }
+            if (type == 0x4E4F534AU && json == nullptr) {
+                json = file + at + 8;
+                jsonLength = length;
+            } else if (type == 0x004E4942U && bin == nullptr) {
+                bin = file + at + 8;
+                binLength = length;
+            }
+            at += 8 + length;
+        }
+    }
+    Image image = none;
+    if (json != nullptr && bin != nullptr) {
+        const nlohmann::json root = nlohmann::json::parse(json, json + jsonLength, nullptr, false);
+        if (root.is_object()) {
+            const nlohmann::json* mesh = gltfAt(root, "meshes", 0);
+            const nlohmann::json* primitive =
+                mesh != nullptr && mesh->is_object() ? gltfAt(*mesh, "primitives", 0) : nullptr;
+            const nlohmann::json* material =
+                primitive != nullptr ? gltfAt(root, "materials", gltfIndex(*primitive, "material")) : nullptr;
+            const nlohmann::json* pbr = nullptr;
+            if (material != nullptr && material->is_object()) {
+                const auto it = material->find("pbrMetallicRoughness");
+                pbr = it != material->end() ? &*it : nullptr;
+            }
+            const nlohmann::json* colour = nullptr;
+            if (pbr != nullptr && pbr->is_object()) {
+                const auto it = pbr->find("baseColorTexture");
+                colour = it != pbr->end() ? &*it : nullptr;
+            }
+            const nlohmann::json* texture =
+                colour != nullptr ? gltfAt(root, "textures", gltfIndex(*colour, "index")) : nullptr;
+            const nlohmann::json* source =
+                texture != nullptr ? gltfAt(root, "images", gltfIndex(*texture, "source")) : nullptr;
+            const nlohmann::json* view =
+                source != nullptr ? gltfAt(root, "bufferViews", gltfIndex(*source, "bufferView")) : nullptr;
+            if (view != nullptr && gltfIndex(*view, "buffer") == 0) {
+                const long long offset = std::max(0LL, gltfIndex(*view, "byteOffset"));
+                const long long length = gltfIndex(*view, "byteLength");
+                if (length > 0 && static_cast<std::size_t>(offset) <= binLength &&
+                    static_cast<std::size_t>(length) <= binLength - static_cast<std::size_t>(offset) &&
+                    length <= static_cast<long long>(std::numeric_limits<int>::max())) {
+                    const auto mime = source->is_object() ? source->find("mimeType") : source->end();
+                    const bool jpeg =
+                        mime != source->end() && mime->is_string() && mime->get<std::string>() == "image/jpeg";
+                    image = LoadImageFromMemory(jpeg ? ".jpg" : ".png", bin + offset, static_cast<int>(length));
+                }
+            }
+        }
+    }
+    UnloadFileData(file);
+    return image;
+}
+
 /// The arms' texture with `guise`'s sleeve, built once per guise: every
 /// palette colour the sleeve's vertices sample and the hand's never do is
 /// painted the dye, kept as light or dark as it was (the cuff band lighter
@@ -100,7 +205,7 @@ namespace {
         rig.dyed.resize(5);
     }
     const std::size_t slot = std::min<std::size_t>(guise, 4);
-    if (rig.dyed[slot].id != 0U) {
+    if (rig.dyed[slot].id != 0U || rig.undyeable) {
         return rig.dyed[slot];
     }
     const Mesh& mesh = rig.model.meshes[0];
@@ -108,9 +213,15 @@ namespace {
     const Texture2D own = rig.model.materials[m].maps[MATERIAL_MAP_DIFFUSE].texture;
     if (mesh.texcoords == nullptr || mesh.boneIndices == nullptr || mesh.boneWeights == nullptr ||
         rig.model.skeleton.bones == nullptr || own.id == 0U) {
+        rig.undyeable = true;
         return Texture2D{};
     }
-    Image image = LoadImageFromTexture(own);
+    Image image = embeddedPaletteOf(rig.path);
+    if (image.data == nullptr || image.width != own.width || image.height != own.height) {
+        UnloadImage(image);
+        rig.undyeable = true;  // asked once, not every frame
+        return Texture2D{};
+    }
     ImageFormat(&image, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
     auto* pixels = static_cast<Color*>(image.data);
     const auto texel = [&](float u, float v) -> Color {

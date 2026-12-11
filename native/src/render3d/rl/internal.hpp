@@ -137,8 +137,14 @@ struct RigModel {
     /// arms: a copy of the arms' own palette texture per guise byte, with
     /// the cells only the sleeve samples (never the hand's) recoloured --
     /// the Watch's blue, a priest's white. Built on first use; index 0 is
-    /// the arms' own. Only the hand rigs use these.
+    /// the arms' own. Only the hand rigs use these. The palette is decoded
+    /// on the CPU from the file's own embedded image (`path`), never read
+    /// back from the GPU.
     std::vector<Texture2D> dyed;
+    /// The file the rig was loaded from.
+    std::string path;
+    /// Its palette could not be decoded: the sleeve keeps the arms' own.
+    bool undyeable = false;
     /// The left hand's bone (the lantern hangs from it), -1 unknown.
     int handLBone = -1;
 };
