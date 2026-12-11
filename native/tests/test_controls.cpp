@@ -16,6 +16,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -438,7 +440,7 @@ TEST_CASE("a rebinding survives the process, and a broken file does not break th
 
 TEST_CASE("controls round trip through a real file, and a missing one is the defaults") {
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-controls-case";
+        granadad::testing::scratchPath("granadad-controls-case");
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
     const std::filesystem::path file = dir / std::string(kControlsFileName);
@@ -490,7 +492,7 @@ TEST_CASE("a rebinding and a sensitivity survive the process -- loaded, and LIVE
     // rather than the struct loadControls happened to hand back. It is the
     // same two lines run_client() runs, run without the window around them.
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-controls-live-case";
+        granadad::testing::scratchPath("granadad-controls-live-case");
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
     const std::filesystem::path file = dir / std::string(kControlsFileName);

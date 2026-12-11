@@ -10,6 +10,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -659,7 +661,7 @@ TEST_CASE("the capture path produces a PNG with no window anywhere in sight") {
     config.steps = 45;
     config.captureScale = 1;
     config.screenshot =
-        std::filesystem::temp_directory_path() / "granadad-test-capture.png";
+        granadad::testing::scratchPath("granadad-test-capture.png");
     std::filesystem::remove(config.screenshot);
 
     const SmokeRunResult result = runSmoke(config);

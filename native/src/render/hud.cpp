@@ -649,7 +649,8 @@ TextProbe* textProbe() noexcept { return gTextProbe; }
 
 void probeHighlight(int x0, int y0, int x1, int y1, std::string_view tag) {
     if (gTextProbe != nullptr && x1 > x0 && y1 > y0) {
-        gTextProbe->highlights.push_back(TextProbe::Box{x0, y0, x1, y1, std::string(tag)});
+        gTextProbe->highlights.push_back(
+            TextProbe::Box{x0, y0, x1, y1, std::string(tag), gTextProbe->runs.size()});
     }
 }
 
@@ -766,7 +767,8 @@ namespace {
 }  // namespace
 
 int TextProbe::gutterFor(int frameHeight) noexcept {
-    return std::max(2, (8 * frameHeight + 540) / 1080);
+    // 8 px at 1080, rounded up: 6 at 720, 7 at 900, 11 at 1440.
+    return std::max(2, (8 * frameHeight + 1079) / 1080);
 }
 
 int TextProbe::edgeFor(int frameHeight) noexcept { return std::max(1, frameHeight / 360); }
@@ -884,8 +886,26 @@ int TextProbe::edgeHits(std::string* first) const {
         }
         ++count;
     };
+    // Words keep more than a plate does: 6 px at 720 (the casebook's tabs
+    // rode the top rule right at the screen's edge).
+    const int words = std::max(e, (6 * height + 360) / 720);
     for (const Run& r : runs) {
-        check(r.x0, r.y0, r.x1 + r.shadow, r.y1 + r.shadow, "\"" + r.text + "\"");
+        const int x1 = r.x1 + r.shadow;
+        const int y1 = r.y1 + r.shadow;
+        if (!r.world && (r.x0 < words || r.y0 < words || x1 > width - words || y1 > height - words) &&
+            r.x0 >= e && r.y0 >= e && x1 <= width - e && y1 <= height - e) {
+            std::string msg = "edge: \"" + r.text + "\" " + rectName(r.x0, r.y0, x1, y1) +
+                              " inside " + std::to_string(words) + " px";
+            if (count == 0 && first != nullptr) {
+                *first = msg;
+            }
+            if (hitLog.size() < 400) {
+                hitLog.push_back(std::move(msg));
+            }
+            ++count;
+            continue;
+        }
+        check(r.x0, r.y0, x1, y1, "\"" + r.text + "\"");
     }
     for (const Plate& p : plates) {
         if (p.world) {
@@ -900,6 +920,9 @@ int TextProbe::edgeHits(std::string* first) const {
 }
 
 int TextProbe::highlightHits(std::string* first) const {
+    // ROUND 5 (the director, again): two fills a gutter apart, like plates --
+    // CASEBOOK's and OPEN's sat 4 px apart at LARGE and read as one block.
+    const int air = gutterFor(height > 0 ? height : 1080);
     int count = 0;
     for (std::size_t i = 0; i < highlights.size(); ++i) {
         for (std::size_t j = i + 1; j < highlights.size(); ++j) {
@@ -908,7 +931,7 @@ int TextProbe::highlightHits(std::string* first) const {
             if (a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1) {
                 continue;  // the same fill laid twice (a pulse)
             }
-            if (!meets(a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1, 1)) {
+            if (!meets(a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1, air)) {
                 continue;
             }
             {
@@ -1036,6 +1059,48 @@ int TextProbe::elisionHits(std::string* first) const {
     return count;
 }
 
+int TextProbe::fillHits(std::string* first) const {
+    int count = 0;
+    const auto note = [&](std::string msg) {
+        if (count == 0 && first != nullptr) {
+            *first = msg;
+        }
+        if (hitLog.size() < 400) {
+            hitLog.push_back(std::move(msg));
+        }
+        ++count;
+    };
+    for (const Box& h : highlights) {
+        for (std::size_t ri = 0; ri < runs.size(); ++ri) {
+            const Run& r = runs[ri];
+            if (r.world) {
+                continue;
+            }
+            // The glyphs, not their shadow: a fill laid over the row above's
+            // shadow row is the panels' own idiom (drawInvertedFill's lip),
+            // and the shadow row under a lit row's glyphs is its pad below.
+            const int rx1 = r.x1;
+            const int ry1 = r.y1;
+            if (r.x0 >= h.x1 || h.x0 >= rx1 || r.y0 >= h.y1 || h.y0 >= ry1) {
+                continue;
+            }
+            const std::string what = "\"" + r.text + "\" " + rectName(r.x0, r.y0, rx1, ry1) +
+                                     " x " + h.tag + " " + rectName(h.x0, h.y0, h.x1, h.y1);
+            if (ri < h.after) {
+                // Drawn before the fill and under it: half a line, or none.
+                note("half a line: " + what);
+                continue;
+            }
+            // The fill is the row's plate: its words a font unit inside it.
+            const int unit = std::max(1, (r.y1 - r.y0) / kGlyphH);
+            if (r.x0 - h.x0 < unit || h.x1 - rx1 < 0 || r.y0 - h.y0 < unit || h.y1 - ry1 < unit) {
+                note("fill pad: " + what);
+            }
+        }
+    }
+    return count;
+}
+
 int TextProbe::layoutHits(std::string* first) const {
     hitLog.clear();
     int total = 0;
@@ -1065,6 +1130,8 @@ int TextProbe::layoutHits(std::string* first) const {
     add(ruleHits(&s), s);
     s.clear();
     add(elisionHits(&s), s);
+    s.clear();
+    add(fillHits(&s), s);
     if (bandHeadDrops > 0) {
         add(bandHeadDrops, "band: " + firstBandHeadDrop);
         hitLog.push_back("band: " + firstBandHeadDrop);
@@ -1073,6 +1140,26 @@ int TextProbe::layoutHits(std::string* first) const {
 }
 
 void TextProbe::cover(int x0, int y0, int x1, int y1) {
+    // The runs the ground hides go, and every index taken before them (a
+    // plate's first run, a rule's or a fill's "drawn after") moves down with
+    // the runs it counted -- or a fill laid before the ground would read the
+    // runs after it as drawn under it.
+    std::vector<std::size_t> gone(runs.size() + 1, 0);
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        const Run& r = runs[i];
+        gone[i + 1] = gone[i] + ((r.x0 >= x0 && r.y0 >= y0 && r.x1 <= x1 && r.y1 <= y1) ? 1U : 0U);
+    }
+    const auto moved = [&gone](std::size_t at) {
+        return at - gone[std::min(at, gone.size() - 1)];
+    };
+    for (Plate& p : plates) {
+        p.firstRun = moved(p.firstRun);
+    }
+    for (std::vector<Box>* boxes : {&highlights, &rules}) {
+        for (Box& b : *boxes) {
+            b.after = moved(b.after);
+        }
+    }
     std::erase_if(runs, [&](const Run& r) {
         return r.x0 >= x0 && r.y0 >= y0 && r.x1 <= x1 && r.y1 <= y1;
     });
