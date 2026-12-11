@@ -387,3 +387,49 @@ TEST_CASE("the prompt's own footprint is a fraction of the clamp fence it sits i
     CHECK(none.x1 == 0);
     CHECK(none.y1 == 0);
 }
+
+TEST_CASE("the quick ring fades the street's names out as it opens, and back as it closes") {
+    // LAYOUT PASS (P15+), round 4's c13: a street name through the ring's
+    // spokes read as one of its choices. SignageSettings::fade scales every
+    // plate; the session hands it the ring's own ease, so the ring open is no
+    // signs at all and the ring shut is the street exactly as it was.
+    Session session(docksAt(20));
+    REQUIRE(session.body().spawnedLegally());
+    SignageSettings seen;
+    seen.sightClear = [](float, float, int) { return true; };
+    Framebuffer full(320, 180);
+    full.clearTransparent();
+    drawSignage(full, session.camera(), seen);
+    REQUIRE(hasSignInk(full));
+    SignageSettings gone = seen;
+    gone.fade = 0.0F;
+    Framebuffer none(320, 180);
+    none.clearTransparent();
+    drawSignage(none, session.camera(), gone);
+    CHECK(std::all_of(none.pixels().begin(), none.pixels().end(),
+                      [](std::uint32_t p) { return p == 0U; }));
+    SignageSettings half = seen;
+    half.fade = 0.5F;
+    Framebuffer dim(320, 180);
+    dim.clearTransparent();
+    drawSignage(dim, session.camera(), half);
+    CHECK_FALSE(hasSignInk(dim));  // no full-strength ink left
+    CHECK(dim.pixels() != none.pixels());
+
+    // In the session: the frame with the ring held open carries no sign ink.
+    Framebuffer street(320, 180);
+    session.drawFrame(street);
+    const bool streetSigns = hasSignInk(street);
+    REQUIRE(streetSigns);
+    session.openRadial();
+    REQUIRE(session.radialOpen());
+    session.stepMany(granadad::sim::MoveInput{}, 30);
+    Framebuffer ring(320, 180);
+    session.drawFrame(ring);
+    CHECK_FALSE(hasSignInk(ring));
+    session.closeRadial(false);
+    session.stepMany(granadad::sim::MoveInput{}, 30);
+    Framebuffer after(320, 180);
+    session.drawFrame(after);
+    CHECK(hasSignInk(after) == streetSigns);
+}

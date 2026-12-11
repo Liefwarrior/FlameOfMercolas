@@ -199,7 +199,8 @@ void drawSignage(Framebuffer& target, const Camera& camera, const SignageSetting
             candidate.distance <= fadeStart
                 ? 1.0F
                 : std::clamp(1.0F - (candidate.distance - fadeStart) / settings.fadeSpan, 0.0F, 1.0F);
-        if (alpha <= 0.02F) {
+        const float shown = alpha * std::clamp(settings.fade, 0.0F, 1.0F);
+        if (shown <= 0.02F) {
             continue;
         }
 
@@ -248,9 +249,9 @@ void drawSignage(Framebuffer& target, const Camera& camera, const SignageSetting
         // font fills the cell's top row) and the shadow row ran into the
         // bone rail and a sign read as noise at 720p and 1080p alike.
         const int air = scale + 1;
-        drawTextPlate(target, box.x0 - air, box.y0 - air, box.x1 + air, box.y1 + air, 1, alpha);
+        drawTextPlate(target, box.x0 - air, box.y0 - air, box.x1 + air, box.y1 + air, 1, shown);
         constexpr Rgb kSignInk{0.93F, 0.87F, 0.68F};  // warm parchment, reads on stone and sky alike
-        drawText(target, box.x0, box.y0, candidate.text, kSignInk, alpha, scale);
+        drawText(target, box.x0, box.y0, candidate.text, kSignInk, shown, scale);
         drawn.push_back(box);
         ++labelsDrawn;
     }
