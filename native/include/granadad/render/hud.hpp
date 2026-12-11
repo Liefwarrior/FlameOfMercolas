@@ -646,6 +646,10 @@ struct HudState {
     /// row's line was capped under it and finishes small (never swelling
     /// back to the minor scale once the plate has left).
     bool voiceStepsDown = false;
+    /// LAYOUT PASS (P15+): the options page's SUBTITLE SIZE at LARGE -- the
+    /// street's line in the HUD's full register instead of the minor one. The
+    /// band still seats it or drops it whole; it never lands on another row.
+    bool voiceLarge = false;
 
     // --- THE PULL PACK (render/pull.hpp) --------------------------------------
     //

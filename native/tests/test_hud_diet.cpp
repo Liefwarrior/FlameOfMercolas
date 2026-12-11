@@ -1004,3 +1004,44 @@ TEST_CASE("phase 14: the front pages -- menu, title, SAVE, LOAD and their questi
         }
     }
 }
+
+TEST_CASE("the SUBTITLE SIZE row at LARGE seats the street's line clear of the alert or drops it "
+          "whole, at every capture size") {
+    // LAYOUT PASS (P15+, the round-4 player): the options page grew a text
+    // size for the subtitles, and a text size must not break the band at any
+    // step. The band's allocator is what promises it; this holds it to that
+    // with the large register lit beside a two-line shout.
+    HudState lit;
+    lit.alert = "KLED TARBECK: THAT IS YOUR ONE. OUT OF THIS HOUSE, OR I PUT YOU OUT.";
+    lit.voiceName = "FATHER MAELL";
+    lit.voiceLine = "GO WELL. THERE'S A BOWL KEPT BACK FOR YOU TONIGHT.";
+    lit.voiceFade = 1.0F;
+    const auto drawn = [](int w, int h, const HudState& state) {
+        Framebuffer frame(w, h);
+        frame.clear(Rgb{0.20F, 0.18F, 0.16F});
+        drawHud(frame, state);
+        return frame;
+    };
+    for (const bool large : {false, true}) {
+        for (const auto& [w, h] :
+             {std::pair{320, 180}, std::pair{640, 360}, std::pair{960, 540}, std::pair{1280, 720},
+              std::pair{1600, 900}, std::pair{1920, 1080}, std::pair{2560, 1440}}) {
+            INFO("at ", w, "x", h, large ? " LARGE" : " SMALL");
+            HudState state = lit;
+            state.voiceLarge = large;
+            const Framebuffer all = drawn(w, h, state);
+            HudState noVoice = state;
+            noVoice.voiceFade = 0.0F;
+            HudState none = noVoice;
+            none.alert = {};
+            const FrameDiff voice = frameDiff(all, drawn(w, h, noVoice), w, h);
+            const FrameDiff alert = frameDiff(drawn(w, h, noVoice), drawn(w, h, none), w, h);
+            REQUIRE(alert.pixels > 0);
+            if (voice.pixels == 0) {
+                continue;  // dropped whole: allowed, never squeezed
+            }
+            CHECK(voice.minY >= hudCentreRect(w, h).y1);
+            CHECK((voice.maxY < alert.minY || voice.minY > alert.maxY));
+        }
+    }
+}
