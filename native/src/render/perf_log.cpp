@@ -1,0 +1,134 @@
+#include "granadad/render/perf_log.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <functional>
+
+// PHASE 15+ (LANE P). THE FRAME CLOCK -- see the header.
+
+namespace granadad::render::perf {
+
+namespace {
+
+FrameLog* g_active = nullptr;
+
+constexpr std::array<std::string_view, kSectionCount> kNames{
+    "sim", "hud", "rig", "uploads", "shadows", "world",
+    "pieces", "people", "late", "hands", "overlay", "present"};
+
+[[nodiscard]] double rate(double ms) noexcept { return ms > 0.0 ? 1000.0 / ms : 0.0; }
+
+}  // namespace
+
+std::string_view sectionName(Section section) noexcept {
+    const auto i = static_cast<std::size_t>(section);
+    return i < kSectionCount ? kNames[i] : std::string_view("?");
+}
+
+Summary summarise(const std::vector<FrameSample>& frames) {
+    Summary out;
+    out.frames = frames.size();
+    if (frames.empty()) {
+        return out;
+    }
+    std::vector<double> times;
+    times.reserve(frames.size());
+    for (const FrameSample& f : frames) {
+        times.push_back(static_cast<double>(f.ms));
+        out.totalMs += static_cast<double>(f.ms);
+        for (std::size_t s = 0; s < kSectionCount; ++s) {
+            const double ms = static_cast<double>(f.sections[s]);
+            out.sectionAvgMs[s] += ms;
+            out.sectionWorstMs[s] = std::max(out.sectionWorstMs[s], ms);
+        }
+    }
+    const auto n = static_cast<double>(frames.size());
+    out.avgMs = out.totalMs / n;
+    for (double& s : out.sectionAvgMs) {
+        s /= n;
+    }
+    // The slowest 1%, at least one frame, averaged.
+    std::sort(times.begin(), times.end(), std::greater<>());
+    out.worstMs = times.front();
+    const std::size_t slow = std::max<std::size_t>(1, (frames.size() + 99) / 100);
+    double slowSum = 0.0;
+    for (std::size_t i = 0; i < slow; ++i) {
+        slowSum += times[i];
+    }
+    out.onePercentLowMs = slowSum / static_cast<double>(slow);
+    out.avgFps = rate(out.avgMs);
+    out.minFps = rate(out.worstMs);
+    out.onePercentLowFps = rate(out.onePercentLowMs);
+    return out;
+}
+
+FrameLog::FrameLog(std::size_t expectedFrames) { frames_.reserve(expectedFrames); }
+
+void FrameLog::beginFrame() noexcept {
+    current_ = FrameSample{};
+    frameStart_ = Clock::now();
+}
+
+void FrameLog::endFrame(bool recording) noexcept {
+    current_.ms = std::chrono::duration<float, std::milli>(Clock::now() - frameStart_).count();
+    // Past the reservation a sample is dropped rather than allocated for:
+    // the hold sized the buffer for several thousand frames a second.
+    if (recording && frames_.size() < frames_.capacity()) {
+        frames_.push_back(current_);
+    }
+}
+
+void FrameLog::add(Section section, float ms) noexcept {
+    const auto i = static_cast<std::size_t>(section);
+    if (i < kSectionCount) {
+        current_.sections[i] += ms;
+    }
+}
+
+std::string FrameLog::describe(const Summary& s) {
+    char line[256];
+    (void)std::snprintf(line, sizeof line,
+                        "%zu frame(s) over %.1f s -- min %.1f fps (%.2f ms), 1%% low %.1f fps "
+                        "(%.2f ms), avg %.1f fps (%.2f ms)",
+                        s.frames, s.totalMs / 1000.0, s.minFps, s.worstMs, s.onePercentLowFps,
+                        s.onePercentLowMs, s.avgFps, s.avgMs);
+    return line;
+}
+
+bool FrameLog::write(const std::filesystem::path& file, std::string_view label) const {
+    std::FILE* out = std::fopen(file.string().c_str(), "w");
+    if (out == nullptr) {
+        return false;
+    }
+    const Summary s = summarise(frames_);
+    std::fprintf(out, "# granadad perf log\n# %.*s\n", static_cast<int>(label.size()), label.data());
+    std::fprintf(out, "# frames %zu\n", s.frames);
+    std::fprintf(out, "# min_fps %.2f\n# one_percent_low_fps %.2f\n# avg_fps %.2f\n", s.minFps,
+                 s.onePercentLowFps, s.avgFps);
+    std::fprintf(out, "# worst_ms %.3f\n# one_percent_low_ms %.3f\n# avg_ms %.3f\n", s.worstMs,
+                 s.onePercentLowMs, s.avgMs);
+    std::fprintf(out, "# section avg_ms worst_ms\n");
+    for (std::size_t i = 0; i < kSectionCount; ++i) {
+        std::fprintf(out, "#   %-8.*s %8.3f %8.3f\n", static_cast<int>(kNames[i].size()),
+                     kNames[i].data(), s.sectionAvgMs[i], s.sectionWorstMs[i]);
+    }
+    std::fprintf(out, "frame,ms");
+    for (const std::string_view name : kNames) {
+        std::fprintf(out, ",%.*s", static_cast<int>(name.size()), name.data());
+    }
+    std::fprintf(out, "\n");
+    for (std::size_t f = 0; f < frames_.size(); ++f) {
+        std::fprintf(out, "%zu,%.3f", f, static_cast<double>(frames_[f].ms));
+        for (const float ms : frames_[f].sections) {
+            std::fprintf(out, ",%.3f", static_cast<double>(ms));
+        }
+        std::fprintf(out, "\n");
+    }
+    return std::fclose(out) == 0;
+}
+
+FrameLog* active() noexcept { return g_active; }
+
+void setActive(FrameLog* log) noexcept { g_active = log; }
+
+}  // namespace granadad::render::perf

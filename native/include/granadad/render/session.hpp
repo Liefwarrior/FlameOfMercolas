@@ -4203,6 +4203,13 @@ struct SmokeRunConfig {
     /// returns whether the PNG was written. Null keeps the software capture,
     /// which is what every test and the docker host check use.
     std::function<bool(const Session&, const Framebuffer&)> shutter;
+    /// PHASE 15+ (LANE P). THE PERF HOLD. When set, runSmoke hands the
+    /// finished session to this after the shutter: the client keeps it
+    /// running live through the backend (the world stepping at 60 Hz, the
+    /// HUD and the 3D drawn every frame) and times every frame for
+    /// `--perf-log`. Returns whether the log was written. Null everywhere
+    /// else.
+    std::function<bool(Session&)> perfHold;
     /// UI-EA (LANE HUD): RETIRED, ACCEPTED AS A NO-OP. This used to burn
     /// "GRANADAD <version>" into the corner of every capture; the word diet
     /// deleted the stamp outright (it rides the pause/keys title rule only),

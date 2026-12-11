@@ -181,6 +181,9 @@ struct SceneStats {
     /// and how many piece files are loaded in the process (0 on every build
     /// without content/art/lot-3d/).
     std::size_t staticsDrawn = 0;
+    /// PHASE 15+ (LANE P): placed pieces the colour pass skipped because no
+    /// part of them was inside the view (they still cast their shadows).
+    std::size_t staticsCulled = 0;
     std::size_t staticsMissing = 0;
     std::size_t staticModelsLoaded = 0;
 };

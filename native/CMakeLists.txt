@@ -400,6 +400,8 @@ add_library(granadad-render STATIC
     src/render/scripted/trail.cpp
     src/render/scripted/voice.cpp
     src/render/step_pump.cpp
+    # PHASE 15+ (LANE P): the frame clock behind --perf-log. Off by default.
+    src/render/perf_log.cpp
     src/render/stb_impl.cpp
     # Task #83 -- the steps-based ease every panel's open/close and the HUD's
     # own alert row now animate through, instead of popping. See the header.
@@ -650,7 +652,10 @@ granadad_apply_determinism(granadad-render3d-rl)
 # device and the gamepad, and is never initialised with VIDEO any more.
 # ---------------------------------------------------------------------------
 if(GRANADAD_BUILD_CLIENT)
-    add_executable(granadad src/client/main.cpp)
+    # PHASE 15+ (LANE P): gpu_preference.cpp asks a two-GPU laptop for its
+    # fast card (the NVIDIA/AMD export symbols); without it the game ran on
+    # the integrated chip at ~10 fps.
+    add_executable(granadad src/client/main.cpp src/client/gpu_preference.cpp)
     # granadad-audio-sdl per audio_engine.hpp's wiring plan: the client is the
     # ONE target that reaches a real sound device. granadad-render3d-rl for
     # video; ${GRANADAD_SDL_TARGET} for the gamepad and the event queue the
@@ -1172,6 +1177,9 @@ if(GRANADAD_BUILD_TESTS)
         # ceremony under the ward; the fight holding still under a page; the
         # rest spots; the save at the moment after the ember.
         tests/test_outfall_fight.cpp
+        # PHASE 15+ (LANE P) -- the frame clock's arithmetic: min, 1% low,
+        # average, and a Scope that costs nothing with no log active.
+        tests/test_perf_log.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

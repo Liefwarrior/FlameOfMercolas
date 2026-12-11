@@ -56,6 +56,7 @@
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/map_view.hpp"
 #include "granadad/render/menu_view.hpp"
+#include "granadad/render/perf_log.hpp"  // PHASE 15+ (LANE P)
 #include "granadad/render/playthrough.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render/step_pump.hpp"
@@ -384,6 +385,16 @@ struct Options {
     /// one thing the Linux gate can never say (OBLIVION-PLAN 10.1 item 2).
     /// 0 = off. Reads nothing back into the session.
     int benchFrames = 0;
+    // ---- PHASE 15+ (LANE P): THE PERF HOLD --------------------------------
+    /// `--perf-log=FILE`: after the scripted line (and its shutter, if any),
+    /// keep the session running LIVE through the backend -- the world steps
+    /// at 60 Hz, the HUD and the 3D are drawn every frame, vsync off -- and
+    /// write every frame's milliseconds, split by system, to FILE. Empty =
+    /// off. `--perf-seconds=N` is the timed length (default 15), after one
+    /// untimed second that pays the loads.
+    std::filesystem::path perfLog;
+    int perfSeconds = 15;
+    // ---- end PHASE 15+ (LANE P) -------------------------------------------
     /// THE LOT PASS: --music-off. The MusicDirector loads and plays nothing;
     /// every other sound stays. Audio-side only, never in the settings file
     /// (a launch flag, like --nohud).
@@ -830,6 +841,13 @@ void print_usage() {
         "  --bench-frames=N     VERIFICATION ONLY: after the --screenshot, draw the\n"
         "                       same frame N more times (vsync off) and print the\n"
         "                       milliseconds per frame and the frame rate\n"
+        "  --perf-log=FILE      VERIFICATION ONLY: after the line (and the\n"
+        "                       shutter), hold the world LIVE through the window\n"
+        "                       -- stepping at 60 Hz, HUD and 3D every frame,\n"
+        "                       vsync off -- and write every frame's ms, split\n"
+        "                       by system, to FILE; prints min / 1%% low / avg fps\n"
+        "  --perf-seconds=N     the timed length of that hold (default 15), after\n"
+        "                       one untimed second for the loads\n"
         "  --flat-light         the 3D world lit as it was before the lighting\n"
         "                       phase (vertex colour): no per-pixel lamps, shadows,\n"
         "                       sky shader or bloom\n"
@@ -1411,6 +1429,12 @@ void print_usage() {
             // headless capture only (render::applyCaptureStaging).
         } else if (starts_with(arg, "--bench-frames=", &value)) {
             options.benchFrames = std::max(0, std::atoi(value));
+        // PHASE 15+ (LANE P): the timed live hold.
+        } else if (starts_with(arg, "--perf-log=", &value)) {
+            options.perfLog = value;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--perf-seconds=", &value)) {
+            options.perfSeconds = std::clamp(std::atoi(value), 1, 600);
         } else if (starts_with(arg, "--hands=", &value)) {
             // The hand models' own names (viewmodelKindName), so a kind
             // appended to the table is a name here the same day.
@@ -4203,11 +4227,22 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                                    render::Framebuffer* capture) {
     const float aspect = static_cast<float>(std::max(1, video.width())) /
                          static_cast<float>(std::max(1, video.height()));
-    rig.refresh(session, aspect);
+    // PHASE 15+ (LANE P): each stage timed into --perf-log's frame when a
+    // hold is running; one branch each when not.
+    {
+        const render::perf::Scope timed(render::perf::Section::Rig);
+        rig.refresh(session, aspect);
+    }
     video.beginFrame(rig.scene.clearColour);
     const render3d::SceneStats stats = video.drawScene(rig.scene);
-    video.drawOverlay(overlay);
-    video.endFrame(capture);
+    {
+        const render::perf::Scope timed(render::perf::Section::Overlay);
+        video.drawOverlay(overlay);
+    }
+    {
+        const render::perf::Scope timed(render::perf::Section::Present);
+        video.endFrame(capture);
+    }
     return stats;
 }
 
@@ -4339,6 +4374,116 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     }
     return ok;
 }
+
+// ---- PHASE 15+ (LANE P): THE PERF HOLD ------------------------------------
+}  // namespace
+namespace granadad::client {
+void raisePerfPriority() noexcept;  // gpu_preference.cpp
+}  // namespace granadad::client
+namespace {
+/// `--perf-log`. The scripted line has put the session where it was asked
+/// (a street at an hour, the taproom, the piers, the dungeon, a fight); this
+/// keeps it running the way the window's own loop does -- StepPump's 60 Hz
+/// steps off the wall clock, idle input, Session::drawFrame, present_frame --
+/// for one untimed second (the loads) and then `--perf-seconds` timed ones,
+/// vsync off, so the number is what a frame COSTS this machine rather than
+/// what the panel paces it to. Render-side only: it steps the same session
+/// the same way the window would, and never feeds anything back.
+[[nodiscard]] bool perf_hold(const Options& options, render::Session& session) {
+    render3d::BackendConfig config;
+    config.width = session.config().width;
+    config.height = session.config().height;
+    config.windowScale = options.smoke.captureScale;
+    config.resizable = false;
+    config.vsync = false;
+    config.headless = render3d::Backend::headlessCapable();
+    config.modelDir = render3d::rigModelDir();
+    config.staticDir = render3d::staticModelDir();
+    std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
+    if (video == nullptr) {
+        std::printf("granadad: perf -- the 3D backend could not open\n");
+        return false;
+    }
+    render3d::SceneRig rig;
+    rig.perPixel = options.perPixelLight;
+    rig.handsKind = options.handsKind;
+    rig.sheet = options.sheet;
+    render::Framebuffer frame(session.config().width, session.config().height);
+    render::StepPump pump;
+    // Room for a few thousand frames a second, reserved before the clock
+    // starts, so the hold never allocates for its own bookkeeping.
+    render::perf::FrameLog log(static_cast<std::size_t>(options.perfSeconds) * 4000U);
+    render::perf::setActive(&log);
+    granadad::client::raisePerfPriority();
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point start = Clock::now();
+    // The untimed lead-in: at least a second AND at least 60 frames, since
+    // the first frame alone can spend seconds loading models.
+    constexpr double kWarmupSeconds = 1.0;
+    constexpr int kWarmupFrames = 60;
+    int warmFrames = 0;
+    bool timing = false;
+    Clock::time_point timedFrom = start;
+    Clock::time_point last = start;
+    render3d::SceneStats lastStats;
+    for (;;) {
+        const Clock::time_point now = Clock::now();
+        if (!timing && warmFrames >= kWarmupFrames &&
+            std::chrono::duration<double>(now - start).count() >= kWarmupSeconds) {
+            timing = true;
+            timedFrom = now;
+        }
+        if (timing && std::chrono::duration<double>(now - timedFrom).count() >=
+                          static_cast<double>(options.perfSeconds)) {
+            break;
+        }
+        ++warmFrames;
+        log.beginFrame();
+        const double frameSeconds = std::chrono::duration<double>(now - last).count();
+        last = now;
+        {
+            const render::perf::Scope timed(render::perf::Section::Sim);
+            const std::int32_t steps = pump.advance(frameSeconds);
+            for (std::int32_t i = 0; i < steps; ++i) {
+                session.step(pump.nextStepInput(sim::MoveInput{}));
+            }
+        }
+        {
+            const render::perf::Scope timed(render::perf::Section::Hud);
+            session.drawFrame(frame);
+        }
+        lastStats = present_frame(*video, rig, session, frame, nullptr);
+        log.endFrame(timing);
+    }
+    render::perf::setActive(nullptr);
+    const render::perf::Summary summary = render::perf::summarise(log.frames());
+    const std::string label = "perf hold at " + std::to_string(video->width()) + "x" +
+                              std::to_string(video->height()) + " on " + video->rendererName();
+    std::printf("granadad: perf -- %s, %s\n", label.c_str(),
+                render::perf::FrameLog::describe(summary).c_str());
+    std::string sections;
+    for (std::size_t s = 0; s < render::perf::kSectionCount; ++s) {
+        char part[48];
+        const std::string_view name =
+            render::perf::sectionName(static_cast<render::perf::Section>(s));
+        (void)std::snprintf(part, sizeof part, " %.*s %.2f/%.2f", static_cast<int>(name.size()),
+                            name.data(), summary.sectionAvgMs[s], summary.sectionWorstMs[s]);
+        sections += part;
+    }
+    std::printf("granadad: perf -- ms avg/worst:%s\n", sections.c_str());
+    std::printf("granadad: perf -- last frame: %zu instance(s), %zu triangle(s), %zu piece(s) drawn, "
+                "%zu off view, %zu bod%s (%zu skinned)\n",
+                lastStats.instancesDrawn, lastStats.trianglesDrawn, lastStats.staticsDrawn,
+                lastStats.staticsCulled, lastStats.actorsDrawn,
+                lastStats.actorsDrawn == 1 ? "y" : "ies", lastStats.actorsSkinned);
+    if (!log.write(options.perfLog, label)) {
+        std::printf("granadad: perf -- could not write %s\n", options.perfLog.string().c_str());
+        return false;
+    }
+    std::printf("granadad: perf -- wrote %s\n", options.perfLog.string().c_str());
+    return true;
+}
+// ---- end PHASE 15+ (LANE P) -----------------------------------------------
 
 // ---------------------------------------------------------------------------
 // #80: the origin-select/customize flow, in its own small window
@@ -6326,6 +6471,12 @@ int main(int argc, char** argv) {
                 smoke.shutter = [&options](const render::Session& session,
                                            const render::Framebuffer& software) {
                     return shutter_through_backend(options, session, software);
+                };
+            }
+            // PHASE 15+ (LANE P): --perf-log's timed live hold.
+            if (!options.perfLog.empty()) {
+                smoke.perfHold = [&options](render::Session& session) {
+                    return perf_hold(options, session);
                 };
             }
             const render::SmokeRunResult result = render::runSmoke(smoke);

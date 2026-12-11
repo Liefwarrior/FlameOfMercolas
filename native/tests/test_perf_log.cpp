@@ -1,0 +1,85 @@
+// PHASE 15+ (LANE P) -- THE FRAME CLOCK'S ARITHMETIC.
+//
+// scripts/perf-check.ps1 fails a build on two numbers out of this summary,
+// so the numbers are pinned here: the worst frame is the min, the slowest
+// 1% (never less than one frame) is the 1% low, and a Scope with no log
+// active touches nothing.
+
+#include <doctest/doctest.h>
+
+#include <vector>
+
+#include "granadad/render/perf_log.hpp"
+
+namespace {
+
+using namespace granadad::render;
+
+[[nodiscard]] perf::FrameSample sample(float ms) {
+    perf::FrameSample s;
+    s.ms = ms;
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("perf log: an empty hold summarises to nothing, not a divide by zero") {
+    const perf::Summary s = perf::summarise({});
+    CHECK(s.frames == 0);
+    CHECK(s.avgFps == doctest::Approx(0.0));
+    CHECK(s.minFps == doctest::Approx(0.0));
+}
+
+TEST_CASE("perf log: min is the worst frame, 1% low the slowest hundredth, avg the mean") {
+    // 198 frames at 10 ms, two hitches: 40 ms and 20 ms.
+    std::vector<perf::FrameSample> frames(198, sample(10.0F));
+    frames.push_back(sample(40.0F));
+    frames.push_back(sample(20.0F));
+    const perf::Summary s = perf::summarise(frames);
+    CHECK(s.frames == 200);
+    CHECK(s.worstMs == doctest::Approx(40.0));
+    CHECK(s.minFps == doctest::Approx(25.0));
+    // 1% of 200 is the two slowest: (40 + 20) / 2 = 30 ms.
+    CHECK(s.onePercentLowMs == doctest::Approx(30.0));
+    CHECK(s.onePercentLowFps == doctest::Approx(1000.0 / 30.0));
+    CHECK(s.avgMs == doctest::Approx((198.0 * 10.0 + 60.0) / 200.0));
+}
+
+TEST_CASE("perf log: a short hold's 1% low is still at least one frame") {
+    std::vector<perf::FrameSample> frames(10, sample(5.0F));
+    frames[3] = sample(50.0F);
+    const perf::Summary s = perf::summarise(frames);
+    CHECK(s.onePercentLowMs == doctest::Approx(50.0));
+}
+
+TEST_CASE("perf log: sections add up per frame and a Scope with no log is inert") {
+    perf::setActive(nullptr);
+    {
+        const perf::Scope idle(perf::Section::Hud);
+    }
+    perf::FrameLog log(4);
+    perf::setActive(&log);
+    log.beginFrame();
+    log.add(perf::Section::Sim, 1.5F);
+    log.add(perf::Section::Sim, 0.5F);
+    { const perf::Scope timed(perf::Section::Hud); }
+    log.endFrame(true);
+    // Not recording: timed, but not kept.
+    log.beginFrame();
+    log.endFrame(false);
+    perf::setActive(nullptr);
+    REQUIRE(log.frames().size() == 1);
+    CHECK(log.frames()[0].sections[static_cast<std::size_t>(perf::Section::Sim)] ==
+          doctest::Approx(2.0F));
+    CHECK(log.frames()[0].sections[static_cast<std::size_t>(perf::Section::Hud)] >= 0.0F);
+    CHECK(perf::sectionName(perf::Section::Present) == "present");
+}
+
+TEST_CASE("perf log: past its reservation the log drops a frame rather than allocate") {
+    perf::FrameLog log(2);
+    for (int i = 0; i < 5; ++i) {
+        log.beginFrame();
+        log.endFrame(true);
+    }
+    CHECK(log.frames().size() == 2);
+}
