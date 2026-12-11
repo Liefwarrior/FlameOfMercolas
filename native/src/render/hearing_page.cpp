@@ -46,7 +46,9 @@ struct Composition {
 
 [[nodiscard]] Composition compose(int frameWidth, int frameHeight, int gridCellsOverride) {
     Composition out;
-    out.metric = panelMetric(frameWidth, frameHeight);
+    // LAYOUT PASS (P15+): leaded where the held rows still fit, else tight.
+    out.metric = panelMetricFitting(
+        frameWidth, frameHeight, 2 + 1 + 1 + kHearingReadingRows + 1 + kHearingBodyRows + 1 + 1);
     const int cells = gridCellsOverride > 0 ? gridCellsOverride : out.metric.cellsIn(frameWidth);
     // THE FRAME ENDS AFTER ITS CONTENT AND IS SEATED, on both axes -- the
     // creation page's and the casebook's own rule. The height is fixed by

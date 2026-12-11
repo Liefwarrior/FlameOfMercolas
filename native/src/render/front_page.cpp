@@ -18,8 +18,8 @@ namespace {
 
 // The conversation surface's own inks, so the four faces and the
 // conversation read as one register.
-constexpr Rgb kGround{0.04F, 0.04F, 0.05F};
-constexpr Rgb kEdge{0.44F, 0.40F, 0.31F};
+constexpr Rgb kGround{0.095F, 0.068F, 0.048F};  // LAYOUT PASS: the casebook leather
+constexpr Rgb kEdge{0.60F, 0.46F, 0.27F};  // LAYOUT PASS: tooled gilt
 constexpr Rgb kSubInk{0.60F, 0.58F, 0.50F};
 /// The title's subheading: the game's second name, not a caption -- a full
 /// step brighter than kSubInk so it reads against the band at every size.

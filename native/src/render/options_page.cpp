@@ -196,7 +196,7 @@ void prepare(KeptOptions& kept, const OptionsPageState& state, int width, int he
         kept.page.assign(all.begin() + kept.slice.first,
                          all.begin() + kept.slice.first + kept.slice.shown);
         if (kept.slice.below > 0) {
-            kept.more = "+" + std::to_string(kept.slice.below);
+            kept.more = std::to_string(kept.slice.below) + " MORE";
         }
         const OptionsPageRow& row =
             state.rows[static_cast<std::size_t>(std::clamp(state.cursor, 0, count - 1))];
@@ -293,7 +293,7 @@ void paintPage(Framebuffer& target, const OptionsPageState& state, KeptOptions& 
         const PanelRect ruleBand{comp.body.master.x,
                                  comp.interior.y + metric.heightOf(comp.ruleRows[1]),
                                  comp.body.master.w, metric.cellH()};
-        drawCellTextRight(target, ruleBand, metric, 0, 0, kept.more, ink.dim, alpha);
+        drawRuleLabelRight(target, ruleBand, metric, 1, kept.more, ink.dim, alpha);
     }
 
     // --- the detail pane ---------------------------------------------------

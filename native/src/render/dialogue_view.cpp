@@ -14,8 +14,8 @@ namespace granadad::render {
 
 namespace {
 
-constexpr Rgb kPanel{0.04F, 0.04F, 0.05F};
-constexpr Rgb kEdge{0.44F, 0.40F, 0.31F};
+constexpr Rgb kPanel{0.095F, 0.068F, 0.048F};  // LAYOUT PASS: the casebook leather
+constexpr Rgb kEdge{0.60F, 0.46F, 0.27F};  // LAYOUT PASS: tooled gilt
 constexpr Rgb kEpithetInk{0.60F, 0.58F, 0.50F};
 constexpr Rgb kSpeechInk{0.88F, 0.86F, 0.80F};
 /// PHASE 15+ (LANE T): the part of a line still arriving, drawn faint, so the

@@ -28,6 +28,8 @@ int cellX(const NotesLayout& l, int cell) noexcept {
     return l.interior.x + l.metric.widthOf(cell);
 }
 int rowY(const NotesLayout& l, int row) noexcept { return l.interior.y + l.metric.heightOf(row); }
+/// LAYOUT PASS (P15+): where a row's glyphs start -- under its leading.
+int textY(const NotesLayout& l, int row) noexcept { return rowY(l, row) + l.metric.textDrop(); }
 
 /// Plain text at an interior cell. drawText is the font itself: no strings
 /// are built here, which is the point of building them all up front.
@@ -36,7 +38,7 @@ void text(Framebuffer& t, const NotesLayout& l, int cell, int row, std::string_v
     if (s.empty() || alpha <= 0.0F) {
         return;
     }
-    drawText(t, cellX(l, cell), rowY(l, row), s, notesInk(ink), alpha, l.metric.scale);
+    drawText(t, cellX(l, cell), textY(l, row), s, notesInk(ink), alpha, l.metric.scale);
 }
 
 /// Right-aligned so the last glyph sits in cell `endCell - 1`.
@@ -54,8 +56,13 @@ void knockout(Framebuffer& t, int x, int y, int cells, const PanelMetric& m, std
     // WAVE 2: one unit of fill above the cell (its glyphs touch the top
     // row), or every knocked-out capital lost its top stroke to the ground.
     const int lip = std::max(1, m.scale);
-    t.fillRect(x, y - lip, m.widthOf(cells), m.cellH() + lip, fill, alpha);
-    drawText(t, x + m.cellW(), y, s, panelInk().knockout, alpha, m.scale, 0.0F);
+    if (m.lead > 0) {
+        // A leaded row has its air on top already: the fill stays in it.
+        t.fillRect(x, y, m.widthOf(cells), m.cellH(), fill, alpha);
+    } else {
+        t.fillRect(x, y - lip, m.widthOf(cells), m.cellH() + lip, fill, alpha);
+    }
+    drawText(t, x + m.cellW(), y + m.textDrop(), s, panelInk().knockout, alpha, m.scale, 0.0F);
 }
 
 /// Ground under a run of cells on a border row, so a rule doesn't cross text.
@@ -189,7 +196,12 @@ Rgb notesInk(NotesInk ink) noexcept {
 
 NotesLayout notesLayout(int frameWidth, int frameHeight) noexcept {
     NotesLayout l;
-    l.metric = panelMetric(frameWidth, frameHeight);
+    // LAYOUT PASS (P15+): the notes are leaded like every page -- unless the
+    // leading would cost the sheet's skills column its last rows (twenty-six
+    // of them: three headings, twenty-one skills, two breaks, plus the seven
+    // the frame, strip and foot spend). Then the page keeps the tight grid it
+    // always had: every skill on it beats air.
+    l.metric = panelMetricFitting(frameWidth, frameHeight, kNotesPageRows);
     const int cells = l.metric.cellsIn(frameWidth);
     const int rows = l.metric.rowsIn(frameHeight);
     if (cells < 48 || rows < 18) {
@@ -207,7 +219,11 @@ NotesLayout notesLayout(int frameWidth, int frameHeight) noexcept {
     l.headerRow = 0;
     l.bodyRow = 2;
     l.bodyRows = l.rows - 5;
-    l.noteRow = l.rows - 2;
+    // LAYOUT PASS (P15+, the round-4 player): the page's note -- "THE COMPASS
+    // HOLDS THE BEACHING STRAND." -- has its own row ABOVE the foot's rule,
+    // under the panes, so it never reads as written on the foot's keys. The
+    // rule moved down the one row the note gave up; no body row was spent.
+    l.noteRow = l.rows - 3;
     l.footRow = l.rows - 1;
     // The list gets a little over half: names are the long thing on a list,
     // and the subject pane's prose wraps.
@@ -273,7 +289,7 @@ void drawNotesStrip(Framebuffer& target, const PanelRect& bounds, const PanelMet
     // A cell of ground either side, so the border rule stops short of the
     // keycaps rather than running into them.
     groundUnder(target, x(start - 1), y, total + 2, m, alpha);
-    drawText(target, x(start), y, prevKey, ink.key, alpha, m.scale);
+    drawText(target, x(start), y + m.textDrop(), prevKey, ink.key, alpha, m.scale);
     const std::array<int, kNotesTabCount> at = stripTabCells(start, prevKey);
     for (int i = 0; i < kNotesTabCount; ++i) {
         const std::string_view name = kTabNames[i];
@@ -281,17 +297,17 @@ void drawNotesStrip(Framebuffer& target, const PanelRect& bounds, const PanelMet
         if (static_cast<int>(current) == i) {
             knockout(target, x(cell), y, len(name) + 2, m, name, ink.accent, alpha);
         } else {
-            drawText(target, x(cell + 1), y, name, ink.dim, alpha, m.scale);
+            drawText(target, x(cell + 1), y + m.textDrop(), name, ink.dim, alpha, m.scale);
         }
     }
     const int nextCell = start + total - len(nextKey);
-    drawText(target, x(nextCell), y, nextKey, ink.key, alpha, m.scale);
+    drawText(target, x(nextCell), y + m.textDrop(), nextKey, ink.key, alpha, m.scale);
     if (!readout.empty()) {
         const int across = m.cellsIn(bounds.w);
         const int cell = across - 3 - len(readout);
         if (cell > start + total + 2) {
             groundUnder(target, x(cell - 1), y, len(readout) + 2, m, alpha);
-            drawText(target, x(cell), y, readout, ink.dim, alpha, m.scale);
+            drawText(target, x(cell), y + m.textDrop(), readout, ink.dim, alpha, m.scale);
         }
     }
 }
@@ -494,16 +510,23 @@ void drawTable(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a
     const int count = static_cast<int>(table.rows.size());
     const int scroll = notesScrollFor(table.cursor, count, visible);
     const bool focused = !v.logFocus;
+    // LAYOUT PASS (P15+): the list is a LEDGER -- every row it holds ruled,
+    // written or not, so a short list reads as a page with room left on it
+    // rather than a pane that ran out of things to say.
+    drawStipple(t, PanelRect{cellX(l, 0), rowY(l, head + 1), l.metric.widthOf(cells),
+                             l.metric.heightOf(visible)},
+                l.metric, ink.rule, kPaneStippleAlpha * a);
     for (int i = 0; i < visible && scroll + i < count; ++i) {
         const NotesRow& r = table.rows[static_cast<std::size_t>(scroll + i)];
         const int row = head + 1 + i;
         const bool chosen = scroll + i == table.cursor;
         if (chosen) {
-            t.fillRect(cellX(l, 0), rowY(l, row), l.metric.widthOf(cells),
+            const int lip = std::max(1, l.metric.scale);  // LAYOUT PASS: first strokes
+            t.fillRect(cellX(l, 0) - lip, rowY(l, row), l.metric.widthOf(cells) + lip,
                        l.metric.cellH(), focused ? ink.accent : ink.rule, a);
         }
         if (r.marked) {
-            drawMotif(t, cellX(l, 0), rowY(l, row),
+            drawMotif(t, cellX(l, 0), textY(l, row),
                       Motif::Diamond, chosen ? ink.knockout : ink.accent, a, l.metric.scale,
                       chosen ? 0.0F : a * 0.75F);
         }
@@ -517,7 +540,7 @@ void drawTable(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a
             const int x = col.right ? at[static_cast<std::size_t>(c)] + w - len(s)
                                     : at[static_cast<std::size_t>(c)];
             if (chosen) {
-                drawText(t, cellX(l, x), rowY(l, row), s,
+                drawText(t, cellX(l, x), textY(l, row), s,
                          focused ? ink.knockout : ink.prose, a, l.metric.scale, 0.0F);
             } else {
                 text(t, l, x, row, s, r.inks[static_cast<std::size_t>(c)], a);
@@ -626,9 +649,10 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
         for (int i = first; i < total && row < last; ++i) {
             const NotesLine& entry = d.log[static_cast<std::size_t>(i)];
             if (i >= pickedFirst && i < pickedEnd && v.logFocus) {
-                t.fillRect(cellX(l, left), rowY(l, row), l.metric.widthOf(width - 1),
+                const int lip = std::max(1, l.metric.scale);  // LAYOUT PASS: first strokes
+                t.fillRect(cellX(l, left) - lip, rowY(l, row), l.metric.widthOf(width - 1) + lip,
                            l.metric.cellH(), panelInk().accent, a);
-                drawText(t, cellX(l, left + entry.indent), rowY(l, row),
+                drawText(t, cellX(l, left + entry.indent), textY(l, row),
                          entry.text, panelInk().knockout, a, l.metric.scale, 0.0F);
             } else {
                 text(t, l, left + entry.indent, row, entry.text, entry.ink, a);
@@ -671,7 +695,7 @@ void drawNotesPage(Framebuffer& target, const NotesView& view, std::string_view 
     style.groundAlpha = kPageGroundAlpha;
     PanelFrame frame(target, l.bounds, l.metric, style);
     frame.addRule(1);
-    frame.addRule(l.rows - 3);
+    frame.addRule(l.noteRow + 1);
     if (view.tab == NotesTab::Sheet) {
         frame.addDivider(l.sheetDividers[0], l.bodyRow, l.bodyRows);
         frame.addDivider(l.sheetDividers[1], l.bodyRow, l.bodyRows);

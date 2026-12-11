@@ -714,7 +714,10 @@ constexpr int kMinDetailCells = 22;
 
 MapPageLayout mapPageLayout(int frameWidth, int frameHeight, const DistrictMapState& state) {
     MapPageLayout out;
-    out.metric = panelMetric(frameWidth, frameHeight);
+    // LAYOUT PASS (P15+): the map is a page of the notes and keeps their grid
+    // exactly -- tight where the sheet needs it (journal_view.cpp's
+    // notesLayout), so the strip never jumps between tabs.
+    out.metric = panelMetricFitting(frameWidth, frameHeight, kNotesPageRows);
     const int cells = out.metric.cellsIn(frameWidth);
     const int rows = out.metric.rowsIn(frameHeight);
     if (cells < 12 || rows < 12) {
@@ -1805,15 +1808,10 @@ void drawDistrictMapLayer(Framebuffer& target, const DistrictMapState& state, Ma
     const std::vector<PanelOption> nav = navOptions(state);
     const OptionListPlan navPlan =
         planOptionList(nav, layout.navBand, metric, navListStyle());
-    std::vector<PanelOption> caps = nav;
-    for (PanelOption& option : caps) {
-        option.label.clear();
-    }
-    drawOptionListPlanned(target, layout.navBand, metric, caps, -1, navPlan, alpha);
-    if (state.tutor > 0.0F) {
-        drawOptionListPlanned(target, layout.navBand, metric, nav, -1, navPlan,
-                              alpha * std::min(1.0F, state.tutor));
-    }
+    // LAYOUT PASS (P15+, the director's V12): EVERY KEY SAYS WHAT IT DOES.
+    // Bare caps -- "+ -", "< >", "L", "M" -- were a cipher; the words are
+    // always there now, and the band was already planned to hold them.
+    drawOptionListPlanned(target, layout.navBand, metric, nav, -1, navPlan, alpha);
 }
 
 // ---------------------------------------------------------------------------

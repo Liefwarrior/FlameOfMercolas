@@ -130,8 +130,21 @@ int PanelMetric::rowsIn(int pixels) const noexcept {
 }
 
 PanelMetric panelMetric(int frameWidth, int frameHeight) noexcept {
-    return PanelMetric{
-        std::max(1, hudMinorScale(std::max(1, frameWidth), std::max(1, frameHeight)))};
+    // LAYOUT PASS (P15+): a composed page is LEADED -- one unit of air over
+    // every row (PanelMetric::lead), so a highlight is confined to its row.
+    // Not at scale 1: a one-pixel lead buys nothing a reader can see and
+    // costs the smallest windows whole rows.
+    const int scale =
+        std::max(1, hudMinorScale(std::max(1, frameWidth), std::max(1, frameHeight)));
+    return PanelMetric{scale, scale >= 2 ? 1 : 0};
+}
+
+PanelMetric panelMetricFitting(int frameWidth, int frameHeight, int rowsWanted) noexcept {
+    const PanelMetric leaded = panelMetric(frameWidth, frameHeight);
+    if (leaded.lead > 0 && leaded.rowsIn(frameHeight) < rowsWanted) {
+        return PanelMetric{leaded.scale, 0};
+    }
+    return leaded;
 }
 
 std::string clipColumns(std::string_view label, int cells, int scale) {
@@ -404,63 +417,21 @@ void drawStipple(Framebuffer& target, const PanelRect& rect, const PanelMetric& 
     if (alpha <= 0.0F || rect.empty()) {
         return;
     }
-    const int cells = metric.cellsIn(rect.w);
+    // LAYOUT PASS (P15+): THE LEDGER'S RULING, NOT A FIELD OF DOTS. The
+    // round-4 director read the dotted grounds as "one generic terminal --
+    // empty dotted panels". A casebook's blank page is RULED: one hairline
+    // under every row, faint, in the frame's own rule colour -- so dead space
+    // reads as a page waiting to be written on rather than as a screen door,
+    // and the lines land exactly where a row of text would sit.
+    //
+    // Thin rects, not glyphs: a 1080p pane of these is a few dozen fills, a
+    // fraction of what the old per-cell field cost.
     const int rows = metric.rowsIn(rect.h);
+    const int hair = std::max(1, metric.scale / 2);
+    // A ledger line sits on the row's floor, under the shadow row.
     for (int row = 0; row < rows; ++row) {
-        for (int cell = 0; cell < cells; ++cell) {
-            // Deterministic from the cell's own coordinates -- no RNG, no
-            // frame counter -- so the field is identical every frame and a
-            // capture is reproducible. A stipple that shimmers is worse than
-            // no stipple.
-            //
-            // A HASH, NOT A MODULUS OF A SUM. The old field was
-            // `(cell*7 + row*13) % 11`, which is LINEAR: h is constant along
-            // every (dc,dr) with 7dc + 13dr = 0 (mod 11), so the marks lay on
-            // parallel diagonals. That is invisible at 0.77% coverage and
-            // becomes a corduroy of diagonal stripes the moment the field is
-            // dense enough to see, which is the direction this is going. So
-            // the residue comes off a bit-mixer instead and the field has no
-            // grain of its own to notice.
-            unsigned k = (static_cast<unsigned>(cell) * 73856093U) ^
-                         (static_cast<unsigned>(row) * 19349663U);
-            k ^= k >> 13U;
-            k *= 2654435761U;
-            k ^= k >> 16U;
-            const unsigned h = k & 15U;
-            // THREE WEIGHTS, not one. A field of identical dots reads as a
-            // regular grid -- a screen door -- and the reference's does not:
-            // its marks vary, so the eye takes the whole as a texture rather
-            // than counting the dots. Half the cells carry a mark; half do
-            // not, which is what keeps it a stipple and not a wash.
-            const char* mark = nullptr;
-            float weight = 0.0F;
-            if (h < 3U) {
-                mark = ".";
-                weight = 1.0F;
-            } else if (h < 6U) {
-                mark = "'";
-                weight = 0.66F;
-            } else if (h < 8U) {
-                mark = ".";
-                weight = 0.42F;
-            } else {
-                continue;
-            }
-            // AND THE FIELD HAS A FALLOFF, which is the other half of making
-            // dead space read as a surface rather than as a hole. A uniform
-            // blanket of marks is flat; the reference's grounds are heavier at
-            // the frame and thin toward the middle, the way a lit panel is. The
-            // ramp is a quarter of the field's strength across the pane's own
-            // half-height -- gentle enough that you would not name it if asked,
-            // and enough that the pane has a centre.
-            const float mid = static_cast<float>(rows) * 0.5F;
-            const float off = mid <= 0.0F
-                                  ? 1.0F
-                                  : std::abs(static_cast<float>(row) + 0.5F - mid) / mid;
-            const float lit = 0.78F + 0.22F * off;
-            drawText(target, rect.x + cell * metric.cellW(), rect.y + row * metric.cellH(), mark,
-                     colour, alpha * weight * lit, metric.scale);
-        }
+        const int y = rect.y + (row + 1) * metric.cellH() - hair;
+        target.fillRect(rect.x, y, rect.w, hair, colour, alpha * 0.30F);
     }
 }
 
@@ -511,70 +482,118 @@ Motif PanelFrame::edgeAt(int r) const noexcept {
     return ((r + style_.rowPhase) % 2) == 0 ? Motif::Bang : Motif::Bar;
 }
 
+namespace {
+
+/// A small gilt stud -- a four-pointed diamond three units across -- centred
+/// on (cx, cy). The tooled corner and junction of the ledger frame.
+void drawStud(Framebuffer& target, int cx, int cy, int unit, const Rgb& colour, float alpha) {
+    target.fillRect(cx - unit / 2, cy - unit - unit / 2, unit, 3 * unit, colour, alpha);
+    target.fillRect(cx - unit - unit / 2, cy - unit / 2, 3 * unit, unit, colour, alpha);
+}
+
+}  // namespace
+
 void PanelFrame::draw() {
     if (style_.alpha <= 0.0F || cellsWide_ < 2 || rows_ <= 0) {
         return;
     }
     Framebuffer& target = *target_;
     const int cw = metric_.cellW();
-    // The motifs' shadow: the style's own if it set one, the font's three
+    const int ch = metric_.cellH();
+    const int unit = std::max(1, metric_.scale);
+    const int hair = std::max(1, unit / 2);
+    const float a = style_.alpha;
+    // The lines' shadow: the style's own if it set one, the font's three
     // quarters of the ink otherwise (FrameStyle::shadowAlpha).
-    const float shadow = style_.shadowAlpha >= 0.0F ? style_.shadowAlpha : 0.75F * style_.alpha;
+    const float shadow = style_.shadowAlpha >= 0.0F ? style_.shadowAlpha : 0.75F * a;
+    const int fullW = metric_.widthOf(cellsWide_);
+    const int fullH = metric_.heightOf(rows_ + 2);
 
-    target.fillRect(bounds_.x, bounds_.y, metric_.widthOf(cellsWide_),
-                    metric_.heightOf(rows_ + 2), style_.ground,
-                    style_.groundAlpha * style_.alpha);
+    target.fillRect(bounds_.x, bounds_.y, fullW, fullH, style_.ground, style_.groundAlpha * a);
     if (style_.stipple) {
-        drawStipple(target, interior_, metric_, style_.rule, kPaneStippleAlpha * style_.alpha);
+        drawStipple(target, interior_, metric_, style_.rule, kPaneStippleAlpha * a);
     }
 
-    // Which interior cells a rule at content row `r` should wear a junction on:
-    // every divider that runs into it from above or below.
-    const auto junctionsFor = [this](int r) {
-        std::vector<int> out;
-        for (const Divider& d : dividers_) {
-            const int last = d.first + d.count - 1;
-            if (d.first == r + 1 || last == r - 1) {
-                out.push_back(d.cell + 1);
-            }
+    // LAYOUT PASS (P15+): THE LEDGER FRAME, NOT THE TERMINAL'S. The `+~-~-`
+    // rules and the `|`/`!` edges were glyphs of the font standing in for
+    // lines, and that is exactly what read as a terminal. A casebook's cover
+    // is TOOLED: a heavy rule and a hairline inside it, gilt studs at the
+    // corners, and the pages' own rules as single lines. Same geometry as
+    // before -- the border still spends the outer cell and row, a rule still
+    // spends its row, a divider its cell -- so no screen moves, only the ink.
+    //
+    // Each line is laid over a unit of dark shadow, down and right, so it
+    // reads pressed into the ground rather than painted on it.
+    const Rgb dark{0.02F, 0.015F, 0.01F};
+    const auto line = [&](int x, int y, int w, int h) {
+        if (w <= 0 || h <= 0) {
+            return;
         }
-        return out;
+        target.fillRect(x + unit, y + unit, w, h, dark, shadow * 0.8F);
+        target.fillRect(x, y, w, h, style_.rule, a);
     };
-    // The two border rules sit one row outside the content, so a divider that
-    // starts at content row 0 meets the top rule and one that ends at the last
-    // content row meets the bottom rule.
-    drawRuleRun(target, bounds_.x, bounds_.y, cellsWide_, metric_, style_.junction, style_.rule,
-                style_.alpha, shadow, junctionsFor(-1));
-    drawRuleRun(target, bounds_.x, rowY(rows_), cellsWide_, metric_, style_.junction, style_.rule,
-                style_.alpha, shadow, junctionsFor(rows_));
 
-    for (const int r : rules_) {
-        drawRuleRun(target, bounds_.x, rowY(r), cellsWide_, metric_, style_.junction, style_.rule,
-                    style_.alpha, shadow, junctionsFor(r));
+    // The heavy rule hugs the outside of the border cell; the hairline sits
+    // two units inside it, top and bottom only -- the covers' tooling. The
+    // sides are the heavy rule alone, so a right-aligned value keeps five
+    // units of air to the edge (the director's DRAMS and 12C).
+    const int left = bounds_.x;
+    const int top = bounds_.y + (ch - 3 * unit) / 2;
+    // (Its shadow falls a unit right, so the rule itself sits a unit in: the
+    // frame's ink ends on its last pixel, never past it.)
+    const int right = bounds_.x + fullW - 2 * unit;
+    const int bottomRow = rowY(rows_);
+    const int bottom = bottomRow + (ch - 3 * unit) / 2 + 2 * unit;
+    // heavy
+    line(left, top, fullW, unit);
+    line(left, bottom, fullW, unit);
+    line(left, top, unit, bottom - top + unit);
+    line(right, top, unit, bottom - top + unit);
+    // hairline
+    const int inL = left + 2 * unit;
+    const int inR = right - 2 * unit;
+    const int inT = top + 2 * unit;
+    const int inB = bottom - 2 * unit;
+    line(inL, inT, inR - inL + hair, hair);
+    line(inL, inB, inR - inL + hair, hair);
+
+    const bool studs = style_.junction == Motif::Diamond;
+    if (studs) {
+        drawStud(target, left, top, unit, style_.rule, a);
+        drawStud(target, right, top, unit, style_.rule, a);
+        drawStud(target, left, bottom, unit, style_.rule, a);
+        drawStud(target, right, bottom, unit, style_.rule, a);
     }
 
-    const auto isRuleRow = [this](int r) {
-        return std::find(rules_.begin(), rules_.end(), r) != rules_.end();
-    };
-    const int rightX = bounds_.x + (cellsWide_ - 1) * cw;
-    for (int r = 0; r < rows_; ++r) {
-        if (isRuleRow(r)) {
+    // The pages' rules: one line through the middle of the row each spends,
+    // from hairline to hairline.
+    const auto ruleY = [&](int r) { return rowY(r) + (ch - hair) / 2; };
+    for (const int r : rules_) {
+        line(inL, ruleY(r), inR - inL + hair, hair);
+        if (studs) {
+            drawStud(target, inL, ruleY(r), unit, style_.rule, a);
+            drawStud(target, inR, ruleY(r), unit, style_.rule, a);
+        }
+    }
+    // Dividers: a line down the middle of the cell each spends, joined to
+    // the rule or border it runs into.
+    for (const Divider& d : dividers_) {
+        const int x = interior_.x + d.cell * cw + (cw - hair) / 2;
+        const int first = std::clamp(d.first, 0, rows_);
+        const int end = std::clamp(d.first + d.count, first, rows_);
+        if (end <= first) {
             continue;
         }
-        const Motif edge = edgeAt(r);
-        const int y = rowY(r);
-        drawMotif(target, bounds_.x, y, edge, style_.rule, style_.alpha, metric_.scale, shadow);
-        drawMotif(target, rightX, y, edge, style_.rule, style_.alpha, metric_.scale, shadow);
-    }
-
-    for (const Divider& d : dividers_) {
-        const int x = interior_.x + d.cell * cw;
-        for (int r = d.first; r < d.first + d.count && r < rows_; ++r) {
-            if (isRuleRow(r)) {
-                continue;
-            }
-            drawMotif(target, x, rowY(r), edgeAt(r), style_.rule, style_.alpha, metric_.scale,
-                      shadow);
+        const int y0 = first == 0 ? inT : rowY(first);
+        const bool meetsRule = std::find(rules_.begin(), rules_.end(), end) != rules_.end();
+        const int y1 = end >= rows_ ? inB : (meetsRule ? ruleY(end) : rowY(end));
+        const bool fromRule = first > 0 &&
+                              std::find(rules_.begin(), rules_.end(), first - 1) != rules_.end();
+        const int yStart = fromRule ? ruleY(first - 1) : y0;
+        line(x, yStart, hair, y1 - yStart + hair);
+        if (studs) {
+            drawStud(target, x + hair / 2, yStart, unit, style_.rule, a);
+            drawStud(target, x + hair / 2, y1, unit, style_.rule, a);
         }
     }
 }
@@ -604,7 +623,7 @@ int drawCellText(Framebuffer& target, const PanelRect& rect, const PanelMetric& 
     // long. The pane knows its own width; this takes it.
     const std::string cut = clipToWidth(shout(text), metric.widthOf(cells), metric.scale);
     const int x = rect.x + cell * metric.cellW();
-    const int y = rect.y + row * metric.cellH();
+    const int y = rect.y + row * metric.cellH() + metric.textDrop();
     // The keycap motifs are glyphs of the font -- drawText draws them.
     drawText(target, x, y, cut, colour, alpha, metric.scale, shadowAlpha);
     return cellsOf(cut);
@@ -622,6 +641,20 @@ int drawCellTextRight(Framebuffer& target, const PanelRect& rect, const PanelMet
     return drawCellText(target, rect, metric, start, row, shouted, colour, alpha);
 }
 
+void drawRuleLabelRight(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
+                        int cellFromRight, std::string_view text, const Rgb& colour, float alpha) {
+    if (alpha <= 0.0F || rect.empty() || text.empty()) {
+        return;
+    }
+    const std::string shouted = shout(text);
+    const int cells = metric.cellsIn(rect.w);
+    const int start = std::max(0, cells - cellFromRight - cellsOf(shouted));
+    const int x = rect.x + metric.widthOf(start - 1);
+    target.fillRect(x, rect.y, metric.widthOf(cellsOf(shouted) + 2), metric.cellH(), kInk.ground,
+                    alpha);
+    drawCellText(target, rect, metric, start, 0, shouted, colour, alpha);
+}
+
 void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
                       int cell, int row, int cells, const Rgb& accent, float alpha) {
     if (alpha <= 0.0F || cells <= 0) {
@@ -635,6 +668,17 @@ void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMet
     const int x = rect.x + cell * metric.cellW();
     const int y = rect.y + row * metric.cellH();
     const int w = metric.widthOf(wide);
+    if (metric.lead > 0) {
+        // LAYOUT PASS (P15+): A LEADED ROW OWNS ITS OWN HEIGHT, and the fill
+        // is exactly that: the unit of air on top (so knocked-out capitals
+        // keep their top strokes), the glyphs, their shadow row. It never
+        // reaches the row above or the row below -- the round-4 director's
+        // ROPE, BOOTS and INVERT Y were all a fill eating its neighbour's top
+        // strokes. A unit to the left keeps the first column's strokes.
+        const int lip = std::max(1, metric.scale);
+        target.fillRect(x - lip, y, w + lip, metric.cellH(), accent, alpha);
+        return;
+    }
     // A HAIRLINE OF THE ACCENT ABOVE AND BELOW THE BLOCK, and this is the one
     // piece of pure eye candy in the vocabulary.
     //
@@ -693,6 +737,13 @@ void drawInvertedFillPadded(Framebuffer& target, const PanelRect& rect,
     // font unit of accent above and to the left gives every letter its edge
     // back; the shadow row under the glyphs is already the unit below.
     const int lip = std::max(1, metric.scale);
+    if (metric.lead > 0) {
+        // A leaded row already has its unit of air on top: the fill stays in
+        // its row (see drawInvertedFill).
+        target.fillRect(rect.x + cell * metric.cellW() - lip, rect.y + row * metric.cellH(),
+                        metric.widthOf(wide) + lip, metric.cellH(), accent, alpha);
+        return;
+    }
     target.fillRect(rect.x + cell * metric.cellW() - lip, rect.y + row * metric.cellH() - lip,
                     metric.widthOf(wide) + lip, metric.cellH() + lip, accent, alpha);
 }
@@ -721,7 +772,7 @@ int drawCellTextKnockout(Framebuffer& target, const PanelRect& rect, const Panel
     scratch.clear(Rgb{0.0F, 0.0F, 0.0F});
     drawText(scratch, 0, 0, cut, Rgb{1.0F, 1.0F, 1.0F}, 1.0F, scale);
     const int originX = rect.x + cell * metric.cellW();
-    const int originY = rect.y + row * metric.cellH();
+    const int originY = rect.y + row * metric.cellH() + metric.textDrop();
     for (int py = 0; py < h; ++py) {
         for (int px = 0; px < w; ++px) {
             // The ink pass wrote white; the shadow pass wrote kShadow at 0.75
@@ -939,8 +990,14 @@ void drawTabRow(Framebuffer& target, const PanelRect& row, const PanelMetric& me
             // THE CURRENT TAB IS AN INVERTED FILL. Not a bracket, not an
             // arrow. One cell of padding either side so the fill reads as a
             // block and not as a tight box round the letters.
-            drawInvertedFillPadded(target, row, metric, std::max(0, piece.cell - 1), 0,
-                                   piece.wide + 2, accent, alpha);
+            // LAYOUT PASS (P15+): three units of padding either side, not a
+            // cell -- a cell each side ran the block into the next tab's first
+            // glyph (the director's OVERVIEW eating PEOPLE's "2").
+            const int u = std::max(1, metric.scale);
+            const int fx = row.x + metric.widthOf(piece.cell) - 3 * u;
+            const int fw = metric.widthOf(piece.wide) + 5 * u;
+            target.fillRect(std::max(row.x, fx), row.y, fw - std::max(0, row.x - fx),
+                            metric.cellH(), accent, alpha);
             drawCellTextKnockout(target, row, metric, piece.cell, 0, piece.text, kInk.knockout,
                                  alpha);
         } else {
@@ -1135,18 +1192,20 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
         const bool picked = i == selected && option.selectable;
         // A LEADED ROW is drawn as row 0 of its own one-row band, one font unit
         // below the band's top; an unleaded one is row `row` of the pane.
+        // (A metric that is leaded already -- every composed page now --
+        // has the unit on every row, and the list's own leading stands down.)
+        const bool leaded = plan.leadedRows && metric.lead == 0;
         const int lip = std::max(1, metric.scale);
         const int bandY = rect.y + row * optionListPitch(plan, metric);
-        const PanelRect at0 = plan.leadedRows
-                                   ? PanelRect{rect.x, bandY + lip, rect.w, metric.cellH()}
-                                   : rect;
-        const int line = plan.leadedRows ? 0 : row;
+        const PanelRect at0 =
+            leaded ? PanelRect{rect.x, bandY + lip, rect.w, metric.cellH()} : rect;
+        const int line = leaded ? 0 : row;
 
         if (picked) {
             // SELECTION IS AN INVERTED FILL IN THE ENTITY'S OWN ACCENT. Not an
             // arrow, not a bracket. It spans the whole column width including
             // the value, so an affordable row and its price light up together.
-            if (plan.leadedRows) {
+            if (leaded) {
                 // The whole band: the lead unit above the glyphs, the glyphs,
                 // the shadow row -- and one unit to the left, for the first
                 // column's strokes. The neighbours' letters stay a unit away.
@@ -1196,7 +1255,7 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
 }
 
 int optionListPitch(const OptionListPlan& plan, const PanelMetric& metric) noexcept {
-    return metric.cellH() + (plan.leadedRows ? std::max(1, metric.scale) : 0);
+    return metric.cellH() + (plan.leadedRows && metric.lead == 0 ? std::max(1, metric.scale) : 0);
 }
 
 int optionListGridRows(const OptionListPlan& plan, const PanelMetric& metric) noexcept {
