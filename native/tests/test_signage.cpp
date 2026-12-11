@@ -221,6 +221,44 @@ TEST_CASE("a sign in view draws its label, and the same sign behind you does not
     CHECK_FALSE(hasSignInk(away));
 }
 
+TEST_CASE("a wall name near the edge of the frame is dropped, never clamped in") {
+    // The round-2 director's frame: THE GILDED GULL hard on the left edge at
+    // x=7, its door half off screen. Swept round a full turn from the spawn,
+    // the Gull's plate is either a gutter in from every edge or not there.
+    Session session(docksAt(20));
+    REQUIRE(session.body().spawnedLegally());
+    const docks::Sign* gull = findSign("sign_k03_gilded_gull");
+    REQUIRE(gull != nullptr);
+    SignageSettings onlyTheGull;
+    onlyTheGull.sightClear = [gull](float x, float y, int) {
+        return x == gull->anchorX && y == gull->anchorY;
+    };
+    constexpr int kW = 320;
+    constexpr int kH = 180;
+    const int gutter = signEdgeGutter(kW, std::max(1, hudMinorScale(kW, kH)));
+    int seen = 0;
+    int dropped = 0;
+    for (int degrees = 0; degrees < 360; degrees += 2) {
+        session.body().setYaw(sim::angle_from_degrees(degrees));
+        Framebuffer frame(kW, kH);
+        frame.clearTransparent();
+        drawSignage(frame, session.camera(), onlyTheGull);
+        if (!hasSignInk(frame)) {
+            ++dropped;
+            continue;
+        }
+        ++seen;
+        const CentreRect box = signInkBox(frame);
+        INFO("yaw " << degrees << " ink " << box.x0 << ".." << box.x1);
+        CHECK(box.x0 >= gutter);
+        CHECK(box.x1 <= kW - gutter);
+        CHECK(box.y0 >= gutter);
+        CHECK(box.y1 <= kH - gutter);
+    }
+    CHECK(seen > 0);
+    CHECK(dropped > 0);
+}
+
 TEST_CASE("a sign the eye has no line of sight to does not draw") {
     // THE OCCLUSION RULE. The sign layer draws onto an overlay with no depth
     // under it, so what stands between the eye and a wall is the caller's to
@@ -256,6 +294,9 @@ TEST_CASE("the session's own frame carries the signs the eye can see") {
     config.hud = false;
     Session session(config);
     REQUIRE(session.body().spawnedLegally());
+    // Turned a little toward the Gull: from the spawn's own yaw its name is on
+    // the wall at the frame's left edge, where a name isn't drawn.
+    session.body().setYaw(sim::angle_from_degrees(235));
     Framebuffer frame(320, 180);
     session.drawFrame(frame);
     CHECK(hasSignInk(frame));
@@ -417,6 +458,8 @@ TEST_CASE("the quick ring fades the street's names out as it opens, and back as 
     CHECK(dim.pixels() != none.pixels());
 
     // In the session: the frame with the ring held open carries no sign ink.
+    // (Turned toward the Gull, so its name is in from the edge's gutter.)
+    session.body().setYaw(sim::angle_from_degrees(235));
     Framebuffer street(320, 180);
     session.drawFrame(street);
     const bool streetSigns = hasSignInk(street);
