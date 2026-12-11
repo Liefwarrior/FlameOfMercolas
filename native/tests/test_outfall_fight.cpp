@@ -19,7 +19,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -50,7 +52,7 @@ constexpr std::size_t kGlowstoneTwoScar = 3;
     return text.find(what) != std::string_view::npos;
 }
 
-/// The playthrough's own loadout: the cutlass off Brann's shelf, worn. The
+/// The playthrough's own loadout: the cutlass off Fenner's shelf, worn. The
 /// sheet is whatever a new MC has; nothing here touches it.
 void armWithCutlass(render::Session& session) {
     REQUIRE(session.tavern().grantItem("cutlass", 1));
@@ -469,4 +471,68 @@ TEST_CASE("G3: bare-handed it's harder, and still a fight you can win") {
     REQUIRE_MESSAGE(render::fightBoss(d, false, &why), why);
     MESSAGE("fists, after Merle: " << d.tavern().playerHp() << "/" << full);
     CHECK(clockNow(d) - startedAt < 3 * 3600);
+}
+// R3 (auditor finding 3): THE TELL IS REAL, AND IT'S ENOUGH. Every swing a
+// foe throws is preceded by the pose the renderer draws for it
+// (OutfallDungeon::tellOf == WindUp) for the whole of kFoeTellSteps -- so a
+// player who reads the pose, a quarter second late, gets the guard up in
+// time. The one exception is ruled: the ember opened too soon hands him a
+// free swing (openEmberOn), and that one comes without a tell.
+TEST_CASE("R3: every swing is told first, and a foe still closing never shows it") {
+    render::Session d(dungeonConfig());
+    confrontThinFellow(d);
+    const std::size_t tf = outfall::kThinFellowFoe;
+    std::uint32_t seq = d.dungeon().foes()[tf].swingSeq;
+    std::int32_t toldFor = 0;
+    std::int32_t swings = 0;
+    for (int n = 0; n < 900; ++n) {
+        d.tavern().setPlayerHealth(d.tavern().playerHpMax(), d.tavern().playerHpMax());
+        d.stepMany(sim::MoveInput{}, 1);
+        const sim::DungeonFoe& f = d.dungeon().foes()[tf];
+        if (f.swingSeq != seq) {
+            seq = f.swingSeq;
+            ++swings;
+            CHECK(toldFor >= outfall::kFoeTellSteps - 1);
+            toldFor = 0;
+            continue;
+        }
+        toldFor = d.dungeon().tellOf(tf) == sim::FoeTell::WindUp ? toldFor + 1 : 0;
+    }
+    CHECK(swings >= 8);
+
+    // The door-keeper coming the length of the Old Stone: up and ready the
+    // whole way, never drawn back till he's in reach.
+    render::Session k(dungeonConfig());
+    k.placeBodyAt(outfall::kStairTileX - 2, outfall::kStairTileY, outfall::kLevel2Band);
+    k.body().setYaw(sim::kFacingWest);
+    bool woke = false;
+    for (int n = 0; n < 600; ++n) {
+        k.stepMany(sim::MoveInput{}, 1);
+        const sim::DungeonFoe& f = k.dungeon().foes()[kDoorKeeper];
+        woke = woke || f.awake;
+        const std::int32_t gap = std::max(std::abs(f.x - k.body().tileX()),
+                                          std::abs(f.y - k.body().tileY()));
+        if (gap > 1) {
+            CHECK(k.dungeon().tellOf(kDoorKeeper) != sim::FoeTell::WindUp);
+        }
+    }
+    CHECK(woke);
+}
+
+TEST_CASE("R3: the duel reads the tell, late, and turns like a hand on a mouse") {
+    // Played by duelFoe: the knife at the stair end, fought on a fresh MC's
+    // blood. It must win, must have raised the guard on the tell, and the
+    // body's yaw must never have jumped more than a full turn a second.
+    render::Session d(dungeonConfig());
+    armWithCutlass(d);
+    d.placeBodyAt(outfall::kStairTileX - 2, outfall::kStairTileY, outfall::kLevel2Band);
+    d.stepMany(sim::MoveInput{}, 2);
+    const std::int32_t full = d.tavern().playerHp();
+    const render::DuelOutcome duel = render::duelFoe(d, kDoorKeeper, 0);
+    MESSAGE("door-keeper: swings " << duel.swings << ", guards " << duel.guards << ", lost "
+                                   << duel.hpLost << "/" << full);
+    CHECK(duel.won);
+    CHECK_FALSE(duel.putDown);
+    CHECK(duel.guards > 0);
+    CHECK(duel.hpLost < full);
 }

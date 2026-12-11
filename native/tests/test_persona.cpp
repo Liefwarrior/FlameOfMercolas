@@ -5,7 +5,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -13,6 +15,7 @@
 #include "granadad/render/session.hpp"
 #include "granadad/sim/crime.hpp"
 #include "granadad/sim/persona.hpp"
+#include "granadad/sim/stealth.hpp"
 #include "granadad/sim/tavern.hpp"
 #include "granadad/sim/ward_actors.hpp"
 #include "granadad/sim/world_hash.hpp"
@@ -253,4 +256,269 @@ TEST_CASE("Ring of Illusion drives Session guise picker, Watch/crime rules, and 
     CHECK(loaded->tavern().persona().heat(Guise::Dockhand) == 0);
     CHECK(loaded->tavern().dialogue().crimes().heat() >= heatBeforeArrest + 25);
     CHECK(loaded->tavern().lastGuiseBreak() == GuiseBreak::Bench);
+}
+
+// ---------------------------------------------------------------------------
+// R3 (auditor findings 4 and 5): the breaks through the paths a player uses
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// Session::kWardWitnessTiles (private): how far the street's eyes reach for
+/// a crime done across a talk.
+constexpr std::int32_t kStreetEyesTiles = 8;
+
+/// The ring on, and `guise` up, through the room's own verbs.
+void putOnFace(Session& session, Guise guise) {
+    const std::int32_t ring = session.tavern().items().indexOf("ring_of_illusion");
+    REQUIRE(ring >= 0);
+    if (session.tavern().kit().count(ring) == 0) {
+        REQUIRE(session.tavern().grantItem("ring_of_illusion", 1));
+    }
+    if (!session.tavern().wearingIllusionRing()) {
+        (void)session.tavern().wearItem(ring);
+    }
+    std::string line;
+    REQUIRE(session.tavern().setGuise(guise, &line));
+    REQUIRE(session.tavern().presentedGuise() == guise);
+}
+
+struct PickStand {
+    bool found = false;
+    std::int32_t hour = 0;
+    std::int32_t room = 0;
+};
+
+/// Kneels at that box under `guise` and works the wire: the use key (which
+/// puts the wire in, Session::steal's lock seam) and a few probes.
+void pickUnder(Session& session, const PickStand& at, Guise guise) {
+    const gull::GuestRoom& r = gull::kRooms[at.room];
+    putOnFace(session, guise);
+    session.tavern().setPicks(5);
+    session.placeBodyAt(r.standX, r.standY, gull::kUpperBand);
+    session.stepMany(MoveInput{}, 2);
+    session.steal();
+    REQUIRE(session.picking());
+    for (int i = 0; i < 3 && session.picking(); ++i) {
+        session.probeLock();
+        session.stepMany(MoveInput{}, 1);
+    }
+}
+
+/// A Gull guest room's box (not one you rent) worked at an hour when the
+/// house's own eyes catch it (`watched`), or don't. Searched over the day,
+/// a fresh session each try, under the dockhand's face: the answer is the
+/// house's schedule and its notice rule, not a body placed to make it true.
+[[nodiscard]] PickStand findPickStand(bool watched) {
+    for (std::int32_t hour = 0; hour < 24; ++hour) {
+        for (std::int32_t room = 1; room < gull::kRoomCount; ++room) {
+            SessionConfig config = makeConfig();
+            config.timeOfDay = hour * 3600;
+            Session session(config);
+            const PickStand at{true, hour, room};
+            pickUnder(session, at, Guise::Dockhand);
+            const bool seen = session.tavern().persona().breaks() > 0;
+            if (seen == watched) {
+                return at;
+            }
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+TEST_CASE("R3: no face carries a pick -- a dockhand who picks locks breaks the illusion") {
+    // The ruled example (REMAN-ARTIFACTS section 9), in the table: no face
+    // fits GuiseAct::Pick, so a seen pick drops any of them.
+    const GuiseTable table = GuiseTable::load(granadad::content::contentDir());
+    REQUIRE(table.loaded());
+    CHECK(guiseActSymbol(GuiseAct::Pick) == "pick");
+    GuiseAct parsed = GuiseAct::Lift;
+    REQUIRE(guiseActFromSymbol("pick", parsed));
+    CHECK(parsed == GuiseAct::Pick);
+    for (const Guise g : {Guise::Dockhand, Guise::Watchman, Guise::Priest, Guise::Shopkeeper}) {
+        CAPTURE(guiseSymbol(g));
+        CHECK_FALSE(table.fits(g, GuiseAct::Pick));
+        const ActVerdict seen = judgeAct(g, table, GuiseAct::Pick, true, Seer::Stranger);
+        CHECK(seen.breaks == GuiseBreak::OutOfCharacter);
+        CHECK(seen.report == ActReport::True);
+        const ActVerdict unseen = judgeAct(g, table, GuiseAct::Pick, false, Seer::Stranger);
+        CHECK(unseen.breaks == GuiseBreak::None);
+        CHECK(unseen.report == ActReport::Nobody);
+    }
+    // And through the room: the wire into a strange box in front of somebody,
+    // under each of the four faces, drops it. Today nobody in the Gull ever
+    // climbs to the guest floor (no hour finds a witness there -- see
+    // LANE-NOTES), so this half runs only once the house has eyes upstairs;
+    // until then it says so instead of passing quietly.
+    const PickStand watched = findPickStand(true);
+    WARN_MESSAGE(watched.found, "nobody is ever on the Gull's guest floor to see a pick");
+    if (watched.found) {
+        MESSAGE("watched: hour " << watched.hour << ", room " << watched.room);
+        for (const Guise g :
+             {Guise::Dockhand, Guise::Watchman, Guise::Priest, Guise::Shopkeeper}) {
+            CAPTURE(guiseSymbol(g));
+            SessionConfig config = makeConfig();
+            config.timeOfDay = watched.hour * 3600;
+            Session session(config);
+            pickUnder(session, watched, g);
+            CHECK(session.tavern().presentedGuise() == Guise::None);
+            CHECK(session.tavern().lastGuiseBreak() == GuiseBreak::OutOfCharacter);
+            CHECK(session.tavern().persona().breaks() >= 1);
+        }
+    }
+}
+
+TEST_CASE("R3: a pick nobody sees keeps the face") {
+    const PickStand alone = findPickStand(false);
+    REQUIRE_MESSAGE(alone.found, "no hour when a guest's box is unwatched");
+    MESSAGE("alone: hour " << alone.hour << ", room " << alone.room);
+    SessionConfig config = makeConfig();
+    config.timeOfDay = alone.hour * 3600;
+    Session session(config);
+    pickUnder(session, alone, Guise::Dockhand);
+    CHECK(session.tavern().presentedGuise() == Guise::Dockhand);
+    CHECK(session.tavern().lastGuiseBreak() == GuiseBreak::None);
+    CHECK(session.tavern().persona().breaks() == 0);
+}
+
+TEST_CASE("R3: a real priest of the Flame in sight pierces the face (seerInSight, no injected Seer)") {
+    // Leaning on somebody is the Watch being the Watch: under the WATCHMAN
+    // face it fits, so a stranger watching only puts heat on the face. The
+    // one thing that drops it is a priest of the Flame on the street who can
+    // see you do it -- found on the live roster, not handed in.
+    bool pierced = false;
+    for (std::int32_t hour = 6; hour < 23 && !pierced; ++hour) {
+        SessionConfig config = makeConfig();
+        config.timeOfDay = hour * 3600;
+        Session session(config);
+        const WardPopulation& people = session.people();
+        for (const WardActor& priest : people.actors()) {
+            if (pierced) {
+                break;
+            }
+            if (!priest.visible() || priest.type != WardType::PriestOfTheFlame) {
+                continue;
+            }
+            for (const WardActor& mark : people.actors()) {
+                if (!mark.visible() || mark.dead || !isPerson(mark.type) || mark.coin <= 0 ||
+                    mark.band != priest.band || mark.type == WardType::MilitiaWatch ||
+                    mark.type == WardType::PriestOfTheFlame ||
+                    std::max(std::abs(mark.x - priest.x), std::abs(mark.y - priest.y)) > 4) {
+                    continue;
+                }
+                // A tile beside the mark the priest can see.
+                bool placed = false;
+                const std::int32_t offs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                for (const auto& o : offs) {
+                    const std::int32_t sx = mark.x + o[0];
+                    const std::int32_t sy = mark.y + o[1];
+                    if (!session.tiles().standable(sx, sy, mark.band) ||
+                        people.seerInSight(sx, sy, mark.band, kStreetEyesTiles,
+                                           mark.id) != Seer::Priest) {
+                        continue;
+                    }
+                    session.body().placeAt(sx, sy, mark.band);
+                    session.body().setYaw(bearingTo(sx, sy, mark.x, mark.y));
+                    placed = true;
+                    break;
+                }
+                if (!placed) {
+                    continue;
+                }
+                const std::int32_t markId = mark.id;
+                putOnFace(session, Guise::Watchman);
+                session.stepMany(MoveInput{}, 1);
+                session.interact();
+                if (!session.talking() || session.wardTalkingTo() != markId) {
+                    session.closeConversation();
+                    continue;
+                }
+                // Still in his sight as the hand goes out.
+                REQUIRE(session.people().seerInSight(session.body().tileX(),
+                                                     session.body().tileY(),
+                                                     session.body().band(),
+                                                     kStreetEyesTiles,
+                                                     markId) == Seer::Priest);
+                bool lean = false;
+                const std::vector<Topic>& topics = session.tavern().dialogue().topics();
+                for (std::size_t i = 0; i < topics.size(); ++i) {
+                    if (topics[i].kind == TopicKind::Lean) {
+                        session.chooseTopic(i);
+                        lean = true;
+                        break;
+                    }
+                }
+                if (!lean) {
+                    session.closeConversation();
+                    continue;
+                }
+                MESSAGE("hour " << hour << ": leaned on ward #" << markId << " with priest #"
+                                << priest.id << " watching: " << session.lastMessage()
+                                << " | face heat " << session.tavern().persona().heat(Guise::Watchman)
+                                << " | talking " << session.talking());
+                CHECK(session.tavern().presentedGuise() == Guise::None);
+                CHECK(session.tavern().lastGuiseBreak() == GuiseBreak::Pierced);
+                CHECK(session.tavern().dialogue().crimes().tally(Crime::Extort) > 0);
+                pierced = true;
+                break;
+            }
+        }
+    }
+    REQUIRE_MESSAGE(pierced, "no priest of the Flame on the street with a mark in his sight");
+}
+
+TEST_CASE("R3: Father Maell in the Gull pierces the face (witnessSeer, no injected Seer)") {
+    // He takes an evening hour at the Gull (19:00 to 21:30). A purse lifted
+    // in front of him, under any face, is the pierce -- not the break a
+    // stranger would cause -- because witnessSeer finds a priest among the
+    // room's eyes.
+    SessionConfig config = makeConfig();
+    config.timeOfDay = 20 * 3600;
+    Session session(config);
+    const Actor* maell = nullptr;
+    for (const Actor& actor : session.tavern().actors()) {
+        if (actor.present() && actor.role() == ActorRole::PriestOfTheFlame) {
+            maell = &actor;
+        }
+    }
+    REQUIRE(maell != nullptr);
+    const std::int32_t maellId = maell->id();
+    // A drinker with a purse within a lift's reach of a tile Maell can see.
+    bool lifted = false;
+    for (const Actor& mark : session.tavern().actors()) {
+        if (lifted) {
+            break;
+        }
+        if (!mark.present() || mark.id() == maellId || mark.coin() <= 0 ||
+            mark.role() == ActorRole::Vermin || isFloored(mark.activity()) ||
+            mark.band() != maell->band()) {
+            continue;
+        }
+        const std::int32_t offs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (const auto& o : offs) {
+            const std::int32_t sx = mark.tileX() + o[0];
+            const std::int32_t sy = mark.tileY() + o[1];
+            if (!session.tiles().standable(sx, sy, mark.band())) {
+                continue;
+            }
+            session.placeBodyAt(sx, sy, mark.band());
+            session.body().setYaw(bearingTo(sx, sy, mark.tileX(), mark.tileY()));
+            session.stepMany(MoveInput{}, 1);
+            if (session.tavern().witnessSeer(mark.id()) != Seer::Priest) {
+                continue;
+            }
+            putOnFace(session, Guise::Shopkeeper);
+            const std::int32_t markId = mark.id();
+            session.lift();
+            MESSAGE("lifted at " << sx << "," << sy << " off actor #" << markId << ": "
+                                 << session.lastMessage());
+            CHECK(session.tavern().presentedGuise() == Guise::None);
+            CHECK(session.tavern().lastGuiseBreak() == GuiseBreak::Pierced);
+            lifted = true;
+            break;
+        }
+    }
+    REQUIRE_MESSAGE(lifted, "nobody to lift from in Father Maell's sight");
 }
