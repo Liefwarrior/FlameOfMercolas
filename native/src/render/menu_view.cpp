@@ -402,6 +402,22 @@ void drawTile(Framebuffer& target, const PanelRect& pane, const PanelMetric& met
         // is one digit on every screen. tileListPlan is the one copy of this
         // plan; menuTileHitAtPixel inverts against the same call.
         const OptionListPlan plan = tileListPlan(view.topics, listRect, metric);
+        // PHASE 15 G1: A ROW'S NOTE GOES WHOLE OR NOT AT ALL. Two spaces
+        // part a row's head from its note ("HEAVY ARMS LV 15  42 TO NEXT"),
+        // and in a narrow tile some rows fit and some cut mid-note, so the
+        // sheet read ragged ("42 TO.."). A row that will not fit loses its
+        // note instead, as long as the head then fits; anything else is
+        // clipped as before.
+        for (PanelOption& option : options) {
+            const auto room = static_cast<std::size_t>(std::max(0, plan.labelCells));
+            if (option.label.size() <= room) {
+                continue;
+            }
+            const std::size_t note = option.label.rfind("  ");
+            if (note != std::string::npos && note > 0 && note <= room) {
+                option.label.resize(note);
+            }
+        }
         if (page.selected >= 0 && !focused) {
             // The dim fill, exactly the 0.20 the pre-conversion drawing used
             // for the same statement.
