@@ -234,6 +234,289 @@ bool walkBodyTo(Session& session, std::int32_t goalX, std::int32_t goalY, std::i
     return true;
 }
 
+// --- PHASE 15 G3: the fight, played --------------------------------------------
+
+namespace {
+
+/// He's this close to his swing: guard up and wait for it. A tap needs two
+/// steps to land and leaves the hand busy ~15 more (Session::step's
+/// combat-idle clause), so a swing is only started with more than this left.
+constexpr std::int32_t kGuardLead = 20;
+
+[[nodiscard]] std::int32_t tilesApart(std::int32_t ax, std::int32_t ay, std::int32_t bx,
+                                      std::int32_t by) noexcept {
+    const std::int32_t dx = ax > bx ? ax - bx : bx - ax;
+    const std::int32_t dy = ay > by ? ay - by : by - ay;
+    return dx > dy ? dx : dy;
+}
+
+void idle(Session& session, int steps, std::vector<WalkTile>* trace) {
+    for (int i = 0; i < steps; ++i) {
+        session.step(sim::MoveInput{});
+        if (trace != nullptr) {
+            trace->push_back(
+                WalkTile{session.body().tileX(), session.body().tileY(), session.body().band()});
+        }
+    }
+}
+
+void faceTile(Session& session, std::int32_t x, std::int32_t y) {
+    session.body().setYaw(sim::bearingTo(session.body().tileX(), session.body().tileY(), x, y));
+}
+
+void setCrouch(Session& session, bool crouched) {
+    if ((session.stance() == sim::Stance::Crouched) != crouched) {
+        session.toggleCrouch();
+    }
+}
+
+/// A tap at whatever's on the look-ray: down, two steps, up.
+void tap(Session& session, std::vector<WalkTile>* trace) {
+    session.attackDown();
+    idle(session, 2, trace);
+    session.attackUp();
+}
+
+[[nodiscard]] bool bossSettled(const Session& session, bool tf) {
+    return (tf ? session.dungeon().thinFellowState() : session.dungeon().merleState()) ==
+           sim::DungeonBossState::Settled;
+}
+
+}  // namespace
+
+DuelOutcome duelFoe(Session& session, std::size_t foe, std::int32_t fallBackHp,
+                    std::vector<WalkTile>* trace) {
+    DuelOutcome out;
+    const sim::PlayerBody& body = session.body();
+    const auto foeNow = [&]() -> const sim::DungeonFoe& {
+        return session.dungeon().foes()[foe];
+    };
+    const std::int32_t hpStart = session.tavern().playerHp();
+    std::int32_t hpLast = hpStart;
+    std::int32_t waited = 0;
+    for (int round = 0; round < 4000; ++round) {
+        const std::int32_t hp = session.tavern().playerHp();
+        if (hp > hpLast) {
+            // Up whole from nowhere: that was the revive, not a mend.
+            out.putDown = true;
+            out.note = "put down";
+            break;
+        }
+        hpLast = hp;
+        if (foeNow().down) {
+            out.won = true;
+            break;
+        }
+        if (hp <= fallBackHp) {
+            out.note = "fell back at " + std::to_string(hp);
+            break;
+        }
+        const sim::DungeonFoe& f = foeNow();
+        if (f.band != body.band()) {
+            out.note = "not on his band";
+            break;
+        }
+        const std::int32_t mx = body.tileX() > f.x ? body.tileX() - f.x : f.x - body.tileX();
+        const std::int32_t my = body.tileY() > f.y ? body.tileY() - f.y : f.y - body.tileY();
+        if (mx + my > 1) {
+            // He's up and coming: let him come, and don't walk onto his blade.
+            const std::int32_t apart = tilesApart(body.tileX(), body.tileY(), f.x, f.y);
+            if (f.awake && apart <= sim::outfall::kWakeTiles && waited < 240) {
+                faceTile(session, f.x, f.y);
+                session.setBlocking(apart <= 1 && f.swingIn <= kGuardLead);
+                idle(session, 1, trace);
+                ++waited;
+                continue;
+            }
+            session.setBlocking(false);
+            waited = 0;
+            if (!walkBodyTo(session, f.x, f.y, f.band, 1, nullptr, trace)) {
+                idle(session, 4, trace);
+            }
+            continue;
+        }
+        waited = 0;
+        faceTile(session, f.x, f.y);
+        if (foe == sim::outfall::kThinFellowFoe && session.dungeon().emberWouldCatch()) {
+            session.setBlocking(false);
+            session.interact();
+            idle(session, 10, trace);
+            continue;
+        }
+        const bool threat = f.awake && f.staggerIn == 0 && f.swingIn <= kGuardLead;
+        if (threat) {
+            // The wind-up: guard up and take it on the guard.
+            session.setBlocking(true);
+            ++out.guards;
+            for (int n = 0; n < 150; ++n) {
+                const sim::DungeonFoe& g = foeNow();
+                if (g.down || !g.awake || g.staggerIn > 0 || g.swingIn > kGuardLead) {
+                    break;
+                }
+                idle(session, 1, trace);
+            }
+            idle(session, 1, trace);
+            session.setBlocking(false);
+            continue;
+        }
+        session.setBlocking(false);
+        tap(session, trace);
+        ++out.swings;
+        // The recovery, guard up the moment he winds up.
+        for (int n = 0; n < 36 && !foeNow().down; ++n) {
+            const sim::DungeonFoe& g = foeNow();
+            session.setBlocking(g.awake && g.staggerIn == 0 && g.swingIn <= kGuardLead);
+            idle(session, 1, trace);
+        }
+        session.setBlocking(false);
+    }
+    session.setBlocking(false);
+    if (!out.putDown) {
+        out.hpLost = hpStart - session.tavern().playerHp();
+    }
+    return out;
+}
+
+bool restBelowAt(Session& session, bool bedroll, std::string* note,
+                 std::vector<WalkTile>* trace) {
+    const std::int32_t x = bedroll ? sim::outfall::kBedrollX : sim::outfall::kBasinX;
+    const std::int32_t y = bedroll ? sim::outfall::kBedrollY : sim::outfall::kBasinY;
+    const std::int32_t band = bedroll ? sim::outfall::kLevel1Band : sim::outfall::kLevel2Band;
+    setCrouch(session, false);
+    if (!walkBodyTo(session, x, y, band, 1, note, trace)) {
+        return false;
+    }
+    session.interact();
+    idle(session, 2, trace);
+    const bool whole = session.tavern().playerHp() == session.tavern().playerHpMax();
+    if (!whole && note != nullptr) {
+        *note = "didn't mend: " + session.lastMessage();
+    }
+    return whole;
+}
+
+bool clearOldStone(Session& session, std::string* note, std::vector<WalkTile>* trace) {
+    namespace outfall = sim::outfall;
+    const std::size_t keeper = 2;  // castFoes order: the door-keeper, then the pair
+    const std::size_t pair[2] = {3, 4};
+    const auto fail = [note](std::string why) {
+        if (note != nullptr) {
+            *note = std::move(why);
+        }
+        return false;
+    };
+    const auto knifeDown = [&](std::size_t i) { return session.dungeon().foes()[i].down; };
+    const auto fallBack = [&] { return session.tavern().playerHpMax() * 3 / 10; };
+    const auto mendIfHurt = [&](std::int32_t underPercent) {
+        if (session.tavern().playerHp() * 100 < session.tavern().playerHpMax() * underPercent) {
+            std::string why;
+            (void)restBelowAt(session, true, &why, trace);
+        }
+    };
+    // 1. THE DOOR-KEEPER. Step off the stair's foot into his sight and let him
+    // come the length of the room: he's fought at the stair end, alone, far
+    // from the two at the glowstone.
+    for (int attempt = 0; attempt < 4 && !knifeDown(keeper); ++attempt) {
+        mendIfHurt(100);
+        if (!walkBodyTo(session, outfall::kStairTileX - 2, outfall::kStairTileY,
+                        outfall::kLevel2Band, 0, note, trace)) {
+            return false;
+        }
+        faceTile(session, session.dungeon().foes()[keeper].x, session.dungeon().foes()[keeper].y);
+        idle(session, 30, trace);
+        (void)duelFoe(session, keeper, fallBack(), trace);
+    }
+    if (!knifeDown(keeper)) {
+        return fail("the door-keeper's still up");
+    }
+    mendIfHurt(70);
+    // 2. THE PAIR AT THE GLOWSTONE, backs to the room: crouched, round behind
+    // them, one blow each from behind -- and if it doesn't finish him, his
+    // fight, then the other's.
+    for (const std::size_t i : pair) {
+        for (int attempt = 0; attempt < 4 && !knifeDown(i); ++attempt) {
+            const sim::DungeonFoe& f = session.dungeon().foes()[i];
+            if (!f.awake && f.x == f.postX && f.y == f.postY) {
+                setCrouch(session, true);
+                if (!walkBodyTo(session, f.x, f.y + 1, f.band, 0, note, trace)) {
+                    setCrouch(session, false);
+                    return false;
+                }
+                faceTile(session, f.x, f.y);
+                tap(session, trace);
+                idle(session, 36, trace);
+                setCrouch(session, false);
+            }
+            if (!knifeDown(i)) {
+                const DuelOutcome duel = duelFoe(session, i, fallBack(), trace);
+                if (!duel.won) {
+                    mendIfHurt(100);
+                }
+            }
+        }
+        if (!knifeDown(i)) {
+            return fail("a knife at the glowstone's still up");
+        }
+    }
+    setCrouch(session, false);
+    return true;
+}
+
+bool fightBoss(Session& session, bool tf, std::string* note, std::vector<WalkTile>* trace) {
+    namespace outfall = sim::outfall;
+    const std::size_t foe = tf ? outfall::kThinFellowFoe : outfall::kMerleFoe;
+    const std::int32_t postX = tf ? outfall::kThinFellowX : outfall::kMerleX;
+    const std::int32_t postY = tf ? outfall::kThinFellowY : outfall::kMerleY;
+    for (int attempt = 0; attempt < 5 && !bossSettled(session, tf); ++attempt) {
+        // Whole before he's met: the basin if he isn't in the middle of
+        // killing you, the bedroll up the stair if he is.
+        if (session.tavern().playerHp() < session.tavern().playerHpMax()) {
+            std::string why;
+            if (!restBelowAt(session, false, &why, trace)) {
+                (void)restBelowAt(session, true, &why, trace);
+            }
+        }
+        // Where he talks from: the Thin Fellow across his table from the
+        // east, Merle from the south of his floor.
+        const std::int32_t standX = tf ? postX + 2 : postX;
+        const std::int32_t standY = tf ? postY : postY + 2;
+        if (!walkBodyTo(session, standX, standY, outfall::kLevel2Band, 1, note, trace)) {
+            return false;
+        }
+        faceTile(session, postX, postY);
+        idle(session, 4, trace);
+        const sim::DungeonBossState state =
+            tf ? session.dungeon().thinFellowState() : session.dungeon().merleState();
+        if (state == sim::DungeonBossState::Waiting) {
+            session.interact();
+            idle(session, 2, trace);
+        }
+        const DuelOutcome duel =
+            duelFoe(session, foe, session.tavern().playerHpMax() * 3 / 10, trace);
+        if (duel.won || bossSettled(session, tf)) {
+            break;
+        }
+        if (duel.putDown) {
+            continue;  // up at the bedroll, whole, and he's back to talking
+        }
+        // FALL BACK out of his reach, let him go back to his post (he gets
+        // his breath back there), mend, and come again.
+        const std::int32_t awayX = tf ? 76 : 60;
+        const std::int32_t awayY = tf ? 58 : 60;
+        if (!walkBodyTo(session, awayX, awayY, outfall::kLevel2Band, 0, note, trace)) {
+            return false;
+        }
+        idle(session, 400, trace);
+    }
+    if (!bossSettled(session, tf)) {
+        if (note != nullptr) {
+            *note = tf ? "the Thin Fellow's still standing" : "Merle's still standing";
+        }
+        return false;
+    }
+    return true;
+}
+
 PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
                                      const PlaythroughShutter& onBeat) {
     PlaythroughResult out;
@@ -390,34 +673,24 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
     // Every move from here to Merle's lift is the body's own legs (walkBodyTo):
     // no placement anywhere. The stair's taken with the use key.
     //
-    // One thing IS set, out loud: Devin's sheet is topped up before each leg.
-    // The fight is proved in test_dungeon_fight.cpp; this line proves the
-    // ROUTE, and a beating sends you back to the grate. The Flame is Gabri's
-    // ember, put in his hand at the bars -- the use key opens it.
-    const auto topUp = [&dungeon] {
-        dungeon.tavern().setPlayerHealth(dungeon.tavern().playerHpMax(),
-                                         dungeon.tavern().playerHpMax());
-    };
-    const auto hitFoe = [&](std::size_t foe, bool ember) {
-        const sim::DungeonFoe& f = dungeon.dungeon().foes()[foe];
-        (void)walkBodyTo(dungeon, f.x, f.y, f.band, 1);
-        dungeon.body().setYaw(sim::bearingTo(dungeon.body().tileX(), dungeon.body().tileY(),
-                                             f.x, f.y));
-        if (ember) {
-            dungeon.interact();
-            dungeon.stepMany(sim::MoveInput{}, 10);
-            return;
-        }
-        dungeon.attackDown();
-        dungeon.stepMany(sim::MoveInput{}, 2);
-        dungeon.attackUp();
-        dungeon.stepMany(sim::MoveInput{}, 35);
-    };
-    topUp();
+    // PHASE 15 G3: AND EVERY FIGHT IS FOUGHT ON DEVIN'S OWN SHEET. The top-up
+    // before each leg is gone. The Old Stone is crossed the way it's laid out
+    // (clearOldStone: the door-keeper drawn to the stair end, the two at the
+    // glowstone taken from behind), hurt is mended where anybody can mend --
+    // the crew's bedroll, the Parlour's basin -- and each boss is a duel
+    // fought with the guard (fightBoss). test_outfall_fight.cpp proves the
+    // same run survives on a fresh MC's hit points. The Flame is Gabri's
+    // ember, put in his hand at the bars -- the use key opens it, once the
+    // Thin Fellow's worn down.
     bool walked = walkBodyTo(dungeon, sim::outfall::kHoldoutX, sim::outfall::kHoldoutY,
                              sim::outfall::kLevel1Band, 2, &walkWhy);
     dungeon.interact();
-    topUp();
+    walked = walked && walkBodyTo(dungeon, sim::outfall::kStairTileX, sim::outfall::kStairTileY,
+                                  sim::outfall::kLevel2Band, 0, &walkWhy);
+    walked = walked && clearOldStone(dungeon, &walkWhy);
+    if (walked && dungeon.tavern().playerHp() < dungeon.tavern().playerHpMax()) {
+        walked = restBelowAt(dungeon, false, &walkWhy);
+    }
     walked = walked && walkBodyTo(dungeon, sim::outfall::kThinFellowX + 2,
                                   sim::outfall::kThinFellowY, sim::outfall::kLevel2Band, 1,
                                   &walkWhy);
@@ -428,22 +701,16 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         walked && dungeon.dungeon().thinFellowState() == sim::DungeonBossState::Fighting;
     settleForShot(dungeon, 16);
     record("07-dungeon-parlour", parlourStarted,
-           walked ? "walked the Grate Arm, the Holdout and down the stair; the Thin Fellow "
-                    "confronted in the Parlour"
+           walked ? "walked the Grate Arm, the Holdout and down the stair; the Old Stone's "
+                    "knives fought on Devin's own blood; the Thin Fellow confronted in the "
+                    "Parlour"
                   : ("the walk down stopped: " + walkWhy),
            &dungeon);
 
-    // Steel, which won't finish him, then Gabri's ember in his face.
-    const std::int32_t tfFull = dungeon.dungeon().thinFellowHp();
-    for (int i = 0; i < 20 && dungeon.dungeon().thinFellowHp() == tfFull; ++i) {
-        topUp();
-        hitFoe(sim::outfall::kThinFellowFoe, false);
-    }
-    for (int i = 0;
-         i < 40 && dungeon.dungeon().thinFellowState() != sim::DungeonBossState::Settled; ++i) {
-        topUp();
-        hitFoe(sim::outfall::kThinFellowFoe, true);
-    }
+    // The duel: steel, which won't finish him, till he's worn; then Gabri's
+    // ember in his face.
+    std::string fightWhy;
+    (void)fightBoss(dungeon, true, &fightWhy);
     dungeon.examine();  // Tam Sedge's skin.
     // The case closes HERE, in the Parlour.
     const bool thinSettled =
@@ -452,9 +719,12 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
 
     // --- 8. MERLE AT HIS LIFT FLOOR ------------------------------------------
     dungeon.tavern().lowerPlayerHands();
-    topUp();
-    walked = walkBodyTo(dungeon, sim::outfall::kMerleX + 1, sim::outfall::kMerleY + 3,
-                        sim::outfall::kLevel2Band, 0, &walkWhy);
+    walked = true;
+    if (dungeon.tavern().playerHp() < dungeon.tavern().playerHpMax()) {
+        walked = restBelowAt(dungeon, false, &walkWhy);
+    }
+    walked = walked && walkBodyTo(dungeon, sim::outfall::kMerleX + 1, sim::outfall::kMerleY + 3,
+                                  sim::outfall::kLevel2Band, 0, &walkWhy);
     dungeon.body().setYaw(sim::bearingTo(dungeon.body().tileX(), dungeon.body().tileY(),
                                          sim::outfall::kMerleX, sim::outfall::kMerleY));
     dungeon.body().setPitch(-1200);
@@ -464,16 +734,14 @@ PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
         walked && dungeon.dungeon().merleState() == sim::DungeonBossState::Fighting;
     settleForShot(dungeon, 16);
     record("08-dungeon-merle", thinSettled && merleStarted,
-           walked ? "Thin Fellow marked, sleeve_knife, case closed; walked to Merle's floor"
+           walked ? (thinSettled ? "Thin Fellow marked, sleeve_knife, case closed; walked to "
+                                   "Merle's floor"
+                                 : ("the Parlour's duel: " + fightWhy))
                   : ("the walk to Merle stopped: " + walkWhy),
            &dungeon);
 
-    for (int i = 0;
-         i < 80 && dungeon.dungeon().merleState() != sim::DungeonBossState::Settled; ++i) {
-        topUp();
-        hitFoe(sim::outfall::kMerleFoe, false);
-    }
-    const std::int32_t ringIdx = dungeon.tavern().items().indexOf("ring_of_illusion");
+    dungeon.body().setPitch(0);
+    (void)fightBoss(dungeon, false, &fightWhy);    const std::int32_t ringIdx = dungeon.tavern().items().indexOf("ring_of_illusion");
     const std::int32_t knifeIdx = dungeon.tavern().items().indexOf("sleeve_knife");
     bool woreRingAndGuise = false;
     if (ringIdx >= 0 && dungeon.tavern().kit().count(ringIdx) >= 1) {

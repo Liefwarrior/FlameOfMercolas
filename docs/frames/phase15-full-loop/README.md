@@ -74,8 +74,12 @@ placed the body room to room under the ward and set the trail's last leads strai
 It doesn't now. The trail's walked lead to lead (the `--trail` walk), the quay's walked to the
 sawn grate, and under the ward every move from the Grate Arm to Merle's lift is the body's own legs,
 down the stair with the use key -- `test_outfall_walk.cpp` checks every step lands next to the last.
-One thing's still set, and it says so: Devin's sheet is topped up before each leg, since the
-fight is F2's to prove. The Thin Fellow goes to Gabri's ember, opened in his face with the use key. The way
+G3 took the last thing it set away: Devin's sheet isn't topped up any more. The Old Stone's crossed
+on his own blood (the door-keeper drawn to the stair end, the two at the glowstone taken from
+behind), hurt's mended at the crew's bedroll or the Parlour's basin like anybody's would be, and
+both bosses are duels fought on the guard -- `test_outfall_fight.cpp` runs the same thing on a
+fresh MC. The Thin Fellow goes to Gabri's ember, opened in his face with the use key once he's worn
+down (or a held blow's broken his guard). The way
 out now comes up at Merle's floor in his boathouse (`119, 53, 19`), not on the Tarwalk quay;
 09/10 need retaking.
 

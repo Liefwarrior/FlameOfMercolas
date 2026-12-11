@@ -12,8 +12,9 @@
 //
 // PHASE 15 F1: it WALKS. The trail is walked lead to lead, the quay to the
 // grate, and the dungeon from the Grate Arm to Merle's lift on the body's own
-// legs (walkBodyTo below) -- nothing is placed. What it still sets is said
-// where it's set: the sheet topped up before each leg.
+// legs (walkBodyTo below) -- nothing is placed. PHASE 15 G3: and nothing's
+// topped up -- the fights below are fought on the MC's own sheet (duelFoe,
+// clearOldStone, fightBoss), mending only at the dungeon's own rest spots.
 //
 // Each beat invokes an optional shutter callback so `granadad --playthrough=DIR`
 // photographs every beat through the real 3D backend while headless tests run
@@ -65,6 +66,40 @@ struct WalkTile {
                               std::int32_t band, std::int32_t reach = 0,
                               std::string* note = nullptr,
                               std::vector<WalkTile>* trace = nullptr);
+
+/// PHASE 15 G3. A FIGHT PLAYED, NOT TOPPED UP. Fights dungeon foe `foe` the
+/// way a careful player does, with the real verbs on the real sheet: lets a
+/// foe who's coming come to you, faces him, taps between his swings, holds
+/// the guard through his wind-up, and on the Thin Fellow opens Gabri's ember
+/// the moment it would catch him. Stops when he's down (or, the Thin Fellow,
+/// gone through the gap), or the MC's down to `fallBackHp`, or the MC was put
+/// down. Nothing is set on either sheet.
+struct DuelOutcome {
+    bool won = false;
+    bool putDown = false;
+    std::int32_t hpLost = 0;
+    std::int32_t swings = 0;
+    std::int32_t guards = 0;
+    std::string note;
+};
+[[nodiscard]] DuelOutcome duelFoe(Session& session, std::size_t foe, std::int32_t fallBackHp,
+                                  std::vector<WalkTile>* trace = nullptr);
+/// G3: walks to the crew's bedroll (level 1, `bedroll`) or the Parlour's
+/// basin and lies up with the use key. True when the MC got up whole.
+[[nodiscard]] bool restBelowAt(Session& session, bool bedroll, std::string* note = nullptr,
+                               std::vector<WalkTile>* trace = nullptr);
+/// G3: THE OLD STONE, CROSSED THE WAY IT'S LAID OUT TO BE. From the foot of
+/// the stair: draw the door-keeper to the stair end and fight him alone, mend
+/// at the bedroll if it cost, then creep up crouched behind the two at the
+/// glowstone and take them one at a time from behind. True when all three
+/// knives are down and the MC is standing.
+[[nodiscard]] bool clearOldStone(Session& session, std::string* note = nullptr,
+                                 std::vector<WalkTile>* trace = nullptr);
+/// G3: from wherever on level 2, mend if hurt, then the Thin Fellow's duel
+/// to the ember (`tf`) or Merle's to the floor, falling back to mend and
+/// coming again as a careful player does. True when the boss is settled.
+[[nodiscard]] bool fightBoss(Session& session, bool tf, std::string* note = nullptr,
+                             std::vector<WalkTile>* trace = nullptr);
 
 [[nodiscard]] PlaythroughResult runPlaythroughLine(const SessionConfig& baseConfig,
                                                    const PlaythroughShutter& onBeat = {});

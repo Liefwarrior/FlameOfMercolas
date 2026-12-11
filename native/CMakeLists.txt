@@ -1166,6 +1166,12 @@ if(GRANADAD_BUILD_TESTS)
         # level 1's roof, the lift lock, the close in the Parlour, the ward kept
         # across the round trip, SESS v1 + optional sections, a real P14 save.
         tests/test_outfall_walk.cpp
+        # PHASE 15 (G3) -- THE FIGHT, PLAYED FAIR. A fresh MC's own hit points,
+        # no top-ups, from the stair's foot through the Old Stone, the Parlour
+        # and Merle; the ember only on a worn or broken Thin Fellow; the death
+        # ceremony under the ward; the fight holding still under a page; the
+        # rest spots; the save at the moment after the ember.
+        tests/test_outfall_fight.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
