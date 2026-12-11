@@ -660,7 +660,10 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
                                  metric.heightOf(spare - 1)};
             drawStipple(target, rest, metric, ink.rule, kPaneStippleAlpha * alpha);
         }
-        if (page.figure != nullptr && spare >= 4) {
+        if (page.hasPortrait && spare >= 4) {  // CLIMAX (V11): your own bust
+            drawCreationPortrait(target, detail.x, detail.y + metric.heightOf(at + used + 1), detail.w,
+                                 metric.heightOf(spare - 1), page.portrait, alpha);
+        } else if (page.figure != nullptr && spare >= 4) {
             drawFigure(target,
                        PanelRect{detail.x, detail.y + metric.heightOf(at + used + 1), detail.w,
                                  metric.heightOf(spare - 1)},

@@ -815,6 +815,32 @@ No LANE-NOTES; see `docs/frames/phase15plus/dress/README.md` ("What's still open
    knots are render-only (the sim still files them one to a cell); the water by Merle's shed
    sits 0.9 m under the deck by design.
 
+### Lane climax -- cast and the creation bust
+
+1. **Creation bust costumes** are picks, not canon. Homeland: Trojian red cloak and bronze pin,
+   Mercian green hood down with a bow strap, Reman faded blue scarf, Frandian sheepskin collar.
+   Calling: dockhand smock and hook, deckhand striped jersey and rope, watch runner tabard and
+   whistle, netter's net, mudlark rags and probe, roof tenant patched coat and candle,
+   almsbearer's bowl, stallkeep green apron and purse, copy clerk black coat and quill. Omen:
+   Eclipse a dark crescent under the eye and a black disc on a cord, Offering Night soot on the
+   cheek and an ember charm, Almighty six beads. Keep, or rule what each wears?
+2. **Gabri** is drawn in the Flame's white to the shin over black leather (gabri.json bio, L2340),
+   red hair to the shoulders. Is the leather meant to show (sleeves, breeches) or only under it?
+3. **Gabri's prompt note** reads YOUR MASTER. Has he an epithet you'd rather it said?
+4. **Eye colours** on the cast are drawn from the dress key (mostly brown, some grey, blue,
+   green). Any named face with a canon eye colour?
+5. **Notes from the lane, for whoever picks them up:**
+   - The beige lump at the Grate Arm (player critic P5) isn't the hands: it's `prop_sack`, the
+     mend-point sack stack, untinted cream 4.8 m out on the floor, lined up on the fist and
+     the lantern from the default eye. Tint it hessian or move it off the eye line (dress's).
+   - `buildShedSkin` in `actor_instances.cpp` is dead now (the stage builds its own hide).
+   - The CPU fallback `drawActor` doesn't draw the head pieces (cut / beard / hat).
+   - Brows and eyes only on the townsman and townswoman heads so far (`dressFaceDepth`).
+   - At the hand-over the in-hand lantern sits half under the subtitle row; any higher and
+     it crosses the bars. Tam's skin is still on the pale side under the flare.
+   - `--guise=*-street` lands, but frames whoever made way -- often a wastrel in a doorway.
+   - The boathouse post is just close to `--spawn=46,46,8`; move the spawn if the frame matters.
+
 ### For the owner when he's back: one 60 fps check only he can run
 Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
 except for one ~22 ms frame in 2 of the runs. The card sits idle through it, and the CPU is

@@ -220,6 +220,9 @@ struct RigModel {
         bool gpu = false;
     };
     std::map<std::uint32_t, DressSkin> dressSkins;
+    /// CLIMAX (V5): per dress key, the attachment bones its draw collapses
+    /// (the rig's own hair under another cut, a beard shaved), bit per bone.
+    std::map<std::uint32_t, std::uint64_t> hideMasks;
 };
 
 /// WAVE 3: the clip a pose id names -- the export's clips by index, and the
@@ -258,6 +261,9 @@ struct StaticModel {
     bool boundsReady = false;
     Vector3 boundsCentre{};
     float boundsRadius = 0.0F;
+    /// CLIMAX (round 2): the unpadded box, for the eye's push off props.
+    Vector3 boundsLo{};
+    Vector3 boundsHi{};
     /// PHASE 15+ (LANE P): the order this model was first queued for the
     /// instanced draw this frame (instanced_pieces.cpp). The runs sort by it,
     /// not by the model's address, so the draw order -- and so every depth
@@ -652,6 +658,9 @@ struct Backend::Impl {
     void drawViewmodel(const ViewmodelInstance& hands, SceneStats& stats);
     /// PHASE 15 G1: Gabri's lantern on the licensed arms' left hand.
     void drawLanternFromHand(const ViewmodelInstance& hands, RigModel& rig, const Matrix& rigFull, SceneStats& stats);
+    /// CLIMAX (V10): the licensed camp lantern hung by its ring at `ring`
+    /// (view space); false when it can't be drawn.
+    bool drawLicensedLantern(const ViewmodelInstance& hands, Vector3 ring, float yaw, SceneStats& stats);
 
     /// One body: its rig model, animated when skinned, else its placeholder.
     void drawActor(const ActorInstance& actor, SceneStats& stats);
@@ -698,6 +707,14 @@ struct Backend::Impl {
                          const Matrix* bones, bool onGpu, SceneStats& stats);
     /// The layer's mesh on this rig for the skin shaders (made once).
     RigModel::DressSkin& dressSkinOf(RigModel& rig, DressLayer layer, const Rgba8& cloth, std::uint32_t key);
+    /// CLIMAX (V5): uploads `built` as the rig's dress skin under `key`.
+    RigModel::DressSkin& dressSkinFrom(RigModel& rig, std::uint32_t key, const DressLayerMesh& built);
+    /// CLIMAX (V5): the bones `dressKey` hides on the rig (hideMasks).
+    std::uint64_t dressHideMask(RigModel& rig, std::string_view rigFile, std::uint32_t dressKey);
+    /// CLIMAX (V5): the head's pieces -- the hat and another rig's hair or
+    /// beard -- on the GPU skin path, skinned by the bones just sent.
+    void drawDressHead(RigModel& rig, std::string_view rigFile, const ActorDress& dress, const Matrix& full,
+                       const Rgba8& tint, SceneStats& stats);
     void releaseDress();
     // --- end R3-BODIES ---
 
@@ -806,6 +823,10 @@ struct Backend::Impl {
     StaticModel* staticForRow(const SceneDescription& sc, std::size_t row);
     void ensureBounds(StaticModel& model);
     void prepareStatics(const SceneDescription& sc);
+    /// CLIMAX (V7, round 2): `eye` stood clear of any prepared piece it
+    /// would sit inside (a pit prop, a post, a barrel) -- the tile grid's
+    /// push (clearEyeOfWalls) can't see placed props. Horizontal only.
+    [[nodiscard]] Vector3 eyeClearOfProps(Vector3 eye) const;
     [[nodiscard]] const PreparedStatic* preparedOf(const StaticInstance& piece) const noexcept;
     /// PHASE 15+ (LANE P): the shadow map's placed pieces, merged per cell
     /// of the ground (shadow_batch.cpp).
@@ -856,7 +877,7 @@ struct Backend::Impl {
     const RigModel::GpuPose* skinSceneHolds = nullptr;
     const RigModel::GpuPose* skinDepthHolds = nullptr;
     [[nodiscard]] bool gpuSkinReady(RigModel& rig);
-    [[nodiscard]] const RigModel::GpuPose& gpuPoseOf(RigModel& rig, int clip, int frame);
+    [[nodiscard]] const RigModel::GpuPose& gpuPoseOf(RigModel& rig, int clip, int frame, std::uint64_t hide = 0);
     /// Draws the body and returns true, or returns false (having changed
     /// nothing) for a body in the bind pose, which the old path draws.
     bool drawActorGpu(const ActorInstance& actor, RigModel& rig, SceneStats& stats);

@@ -748,6 +748,8 @@ private:
     /// Adds the step bar, the ANSWER/MAKE YOUR OWN rows and the STEP foot to a
     /// classic page that is standing on the route.
     void dressGuided(CreationPage& page) const;
+    /// CLIMAX (V11): your bust on the page, the hovered choice live.
+    void putPortrait(CreationPage& page) const;
     [[nodiscard]] CreationStep stepOfStage(GuidedStage stage) const noexcept;
     void enterStep(CreationStep step) noexcept;
     /// Everything page() reads that is not per-frame, folded to one string --

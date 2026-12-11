@@ -48,6 +48,11 @@ constexpr std::array<Rgba8, kDressHairCount> kHairs = {{
     {176, 146, 96, 255},   // fair
     {140, 136, 130, 255},  // grey
     {206, 202, 196, 255},  // white
+    // CLIMAX (V5): past index 7 (the key's bit 30).
+    {214, 104, 40, 255},   // flame -- Gabri's, novel L2407; nobody else's
+    {112, 60, 38, 255},    // chestnut -- brown first, never near the flame
+    {150, 132, 104, 255},  // ash blond
+    {98, 94, 88, 255},     // salt and pepper
 }};
 constexpr std::array<Rgba8, kDressSkinCount> kSkins = {{
     {0, 0, 0, 0},
@@ -105,6 +110,15 @@ constexpr RoleSwatches kRoles[] = {
     {"wastrel.glb", Role::Skin, {{{255, 204, 174, 255}, {205, 179, 161, 255}, {}, {}}}, 2},
     {"watchman.glb", Role::Skin, {{{255, 204, 174, 255}, {205, 179, 161, 255}, {}, {}}}, 2},
     {"dockhand.glb", Role::Skin, {{{255, 205, 173, 255}, {236, 175, 151, 255}, {}, {}}}, 2},
+    // CLIMAX (V5): the quay's preset was a uniform nobody could tell apart
+    // from behind -- two of them side by side at Merle's (piers-epi-08).
+    // Its blue jerkin is the coat, the tan tunic under it, the fur hood and
+    // the breeches its "hair" (one swatch on the export), the leather its
+    // legs. Read off the export's palette by the bones each swatch rides.
+    {"dockhand.glb", Role::Coat, {{{74, 102, 126, 255}, {}, {}, {}}}, 1},
+    {"dockhand.glb", Role::Under, {{{193, 154, 82, 255}, {178, 155, 121, 255}, {123, 99, 74, 255}, {}}}, 3},
+    {"dockhand.glb", Role::Hair, {{{96, 85, 71, 255}, {}, {}, {}}}, 1},
+    {"dockhand.glb", Role::Legs, {{{71, 53, 41, 255}, {}, {}, {}}}, 1},
 };
 
 [[nodiscard]] float luminance(const Rgba8& c) noexcept {
@@ -471,20 +485,27 @@ std::vector<DressDye> dressDyes(std::string_view rigFile, const ActorDress& dres
 
 ActorDress actorCrowdDress(std::string_view rigFile, std::int32_t actorId) noexcept {
     const std::uint32_t d = dressDraw(actorId);
+    // CLIMAX (V5): a second draw for the head, under its own salt, so a
+    // coat and a haircut don't come in pairs.
+    const std::uint32_t h = dressDraw(actorId ^ 0x48454144);
     ActorDress dress;
     // The skin of a port: most of the ward fair to olive, some darker, the
     // export's own peach for a few.
     static constexpr std::uint8_t kSkinPool[] = {0, 2, 2, 7, 7, 3, 3, 1, 4, 5, 6, 2};
-    static constexpr std::uint8_t kHairPool[] = {0, 1, 2, 2, 3, 3, 4, 5, 6, 1, 2, 7};
+    // Never Gabri's flame (8): that head is his.
+    static constexpr std::uint8_t kHairPool[] = {0, 1, 2, 2, 3, 3, 4, 5, 6, 1, 2, 7, 9, 10, 11, 3};
     if (rigFile == "townswoman.glb") {
         static constexpr std::uint8_t kCoatPool[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 2, 7};
         static constexpr std::uint8_t kUnderPool[] = {0, 1, 2, 5, 7, 4, 1};
         static constexpr std::uint8_t kGirthPool[] = {0, 0, 2, 3, 7, 1, 4};
+        // A woman of the quay: bareheaded mostly, a headscarf for some.
+        static constexpr std::uint8_t kHatPool[] = {0, 0, 0, 4, 0, 4, 0};
         dress.coat = pick(kCoatPool, d);
         dress.under = pick(kUnderPool, d >> 4U);
         dress.hair = pick(kHairPool, d >> 8U);
         dress.skin = pick(kSkinPool, d >> 12U);
         dress.girth = pick(kGirthPool, d >> 16U);
+        dress.hat = pick(kHatPool, h);
         // White hair over linen or white is a ghost under a taproom lamp
         // (Sella at the Gull's bar, against the plaster): the old woman
         // keeps her hair and puts on the brown.
@@ -492,29 +513,69 @@ ActorDress actorCrowdDress(std::string_view rigFile, std::int32_t actorId) noexc
             dress.under = 6U;
         }
     } else if (rigFile == "townsman.glb") {
-        static constexpr std::uint8_t kCoatPool[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 4, 6};
+        // Never Brann's moss green (5) or Gabri's white: a crowd man in
+        // either reads as the named one's double (talk.png's doorway).
+        static constexpr std::uint8_t kCoatPool[] = {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 4, 6, 15};
         static constexpr std::uint8_t kUnderPool[] = {0, 1, 2, 5, 7, 3};
         static constexpr std::uint8_t kLegPool[] = {0, 1, 2, 3};
         static constexpr std::uint8_t kGirthPool[] = {0, 0, 2, 3, 3, 4, 5, 7, 1};
+        // The head: the curls he came with, cropped, or the long hair; a
+        // beard or the whiskers or a clean chin; a hat for some.
+        static constexpr std::uint8_t kCutPool[] = {0, 0, 1, 1, 2, 0, 1};
+        static constexpr std::uint8_t kBeardPool[] = {0, 1, 2, 1, 2, 0, 1};
+        static constexpr std::uint8_t kHatPool[] = {0, 0, 1, 0, 3, 0, 0, 1, 0};
         dress.coat = pick(kCoatPool, d);
         dress.under = pick(kUnderPool, d >> 4U);
         dress.hair = pick(kHairPool, d >> 8U);
         dress.skin = pick(kSkinPool, d >> 12U);
         dress.legs = pick(kLegPool, d >> 16U);
         dress.girth = pick(kGirthPool, d >> 20U);
+        dress.cut = pick(kCutPool, h);
+        dress.beard = pick(kBeardPool, h >> 4U);
+        dress.hat = pick(kHatPool, h >> 8U);
+        if (dress.hat == static_cast<std::uint8_t>(DressHat::ClerkCap)) {
+            dress.cut = static_cast<std::uint8_t>(DressHair::Shorn);  // a cap that close sits on a cropped skull
+        }
     } else if (rigFile == "wastrel.glb") {
         // Rags are what they are: undyed, dun, slate, black-brown.
         static constexpr std::uint8_t kCoatPool[] = {0, 4, 6, 8, 12, 0};
         static constexpr std::uint8_t kGirthPool[] = {0, 1, 1, 2, 0};
+        static constexpr std::uint8_t kCutPool[] = {0, 0, 1, 3, 0};
+        static constexpr std::uint8_t kBeardPool[] = {0, 0, 1, 3, 0, 1};
+        static constexpr std::uint8_t kHatPool[] = {0, 0, 2, 0, 0, 1};
         dress.coat = pick(kCoatPool, d);
         dress.hair = pick(kHairPool, d >> 8U);
         dress.skin = pick(kSkinPool, d >> 12U);
         dress.girth = pick(kGirthPool, d >> 16U);
-    } else if (rigFile == "watchman.glb" || rigFile == "dockhand.glb" || rigFile == "knight.glb") {
-        // A uniform stays a uniform; the man in it is his own size.
+        dress.cut = pick(kCutPool, h);
+        dress.beard = pick(kBeardPool, h >> 4U);
+        dress.hat = pick(kHatPool, h >> 8U);
+        if (dress.hat == static_cast<std::uint8_t>(DressHat::Hood)) {
+            dress.cut = static_cast<std::uint8_t>(DressHair::Shorn);  // under the hood
+        }
+    } else if (rigFile == "dockhand.glb") {
+        // CLIMAX (V5): the quay's own kit, dyed -- jerkin, tunic and hood --
+        // so two hands from the boats aren't one man twice.
+        static constexpr std::uint8_t kCoatPool[] = {0, 2, 6, 9, 15, 12, 11, 0};
+        static constexpr std::uint8_t kUnderPool[] = {0, 2, 5, 6, 1, 0};
+        static constexpr std::uint8_t kHoodPool[] = {0, 1, 2, 3, 6, 5, 0, 2};
         static constexpr std::uint8_t kGirthPool[] = {0, 3, 4, 2, 0, 5};
+        static constexpr std::uint8_t kChinPool[] = {0, 0, 2, 3, 0};
+        dress.coat = pick(kCoatPool, d);
+        dress.under = pick(kUnderPool, d >> 4U);
+        dress.hair = pick(kHoodPool, d >> 8U);
         dress.skin = pick(kSkinPool, d >> 12U);
         dress.girth = pick(kGirthPool, d >> 16U);
+        dress.beard = pick(kChinPool, h >> 4U);
+    } else if (rigFile == "watchman.glb" || rigFile == "knight.glb") {
+        // A uniform stays a uniform; the man in it is his own size, and his
+        // own chin.
+        static constexpr std::uint8_t kGirthPool[] = {0, 3, 4, 2, 0, 5};
+        static constexpr std::uint8_t kBeardPool[] = {0, 0, 2, 3, 0, 2, 0};
+        dress.skin = pick(kSkinPool, d >> 12U);
+        dress.girth = pick(kGirthPool, d >> 16U);
+        dress.beard = pick(kBeardPool, h >> 4U);
+        dress.hair = pick(kHairPool, d >> 8U);
     }
     return dress;
 }
@@ -531,6 +592,357 @@ DressLayerMesh buildDressLayer(DressLayer layer, Rgba8 cloth) {
         case DressLayer::WoolCap:
             buildWoolCap(mesh, cloth.a != 0U ? cloth : Rgba8{70, 62, 56, 255});
             break;
+    }
+    return mesh;
+}
+
+// --- CLIMAX (V5): THE HEAD -------------------------------------------------
+
+namespace {
+
+/// Each rig's own hair and beard attachments (the exports' bone names; see
+/// DressTransplant). A rig not listed has its hair in the head itself.
+struct OwnHead {
+    std::string_view file;
+    std::string_view hair;
+    std::string_view beard;
+    std::string_view chops;
+};
+constexpr OwnHead kOwnHeads[] = {
+    {"townsman.glb", "SM_Gen_Chr_Attach_Hair_08", "", "SM_Gen_Chr_Attach_Chops_01"},
+    {"wastrel.glb", "SM_Gen_Chr_Attach_Hair_07", "SM_Gen_Chr_Attach_Beard_01", ""},
+};
+constexpr DressTransplant kLongHair{"wastrel.glb", "SM_Gen_Chr_Attach_Hair_07"};
+constexpr DressTransplant kCurls{"townsman.glb", "SM_Gen_Chr_Attach_Hair_08"};
+constexpr DressTransplant kFullBeard{"wastrel.glb", "SM_Gen_Chr_Attach_Beard_01"};
+constexpr DressTransplant kChops{"townsman.glb", "SM_Gen_Chr_Attach_Chops_01"};
+
+[[nodiscard]] const OwnHead* ownHeadOf(std::string_view file) noexcept {
+    for (const OwnHead& own : kOwnHeads) {
+        if (own.file == file) {
+            return &own;
+        }
+    }
+    return nullptr;
+}
+
+/// Rigs whose skull takes another rig's hair: the bareheaded ones. The
+/// Watch's helmet, the quay's hood and the woman's own long hair would
+/// swallow or fight a cut; a beard still hangs below any of them.
+[[nodiscard]] bool takesCut(std::string_view file) noexcept {
+    return file == "townsman.glb" || file == "wastrel.glb";
+}
+[[nodiscard]] bool takesBeard(std::string_view file) noexcept {
+    return file == "townsman.glb" || file == "wastrel.glb" || file == "watchman.glb" || file == "dockhand.glb" ||
+           file == "knight.glb";
+}
+
+}  // namespace
+
+std::vector<DressTransplant> dressTransplants(std::string_view rigFile, const ActorDress& dress) {
+    std::vector<DressTransplant> out;
+    const OwnHead* own = ownHeadOf(rigFile);
+    const auto has = [&](std::string_view bone) {
+        return own != nullptr && (own->hair == bone || own->beard == bone || own->chops == bone);
+    };
+    if (takesCut(rigFile)) {
+        if (dress.cut == static_cast<std::uint8_t>(DressHair::Long) && !has(kLongHair.bone)) {
+            out.push_back(kLongHair);
+        } else if (dress.cut == static_cast<std::uint8_t>(DressHair::Curls) && !has(kCurls.bone)) {
+            out.push_back(kCurls);
+        }
+    }
+    if (takesBeard(rigFile)) {
+        if (dress.beard == static_cast<std::uint8_t>(DressBeard::Full) && !has(kFullBeard.bone)) {
+            out.push_back(kFullBeard);
+        } else if (dress.beard == static_cast<std::uint8_t>(DressBeard::Chops) && !has(kChops.bone)) {
+            out.push_back(kChops);
+        }
+    }
+    return out;
+}
+
+std::vector<std::string_view> dressHiddenAttachments(std::string_view rigFile, const ActorDress& dress) {
+    std::vector<std::string_view> out;
+    const OwnHead* own = ownHeadOf(rigFile);
+    if (own == nullptr) {
+        return out;
+    }
+    if (dress.cut != 0U) {
+        const bool keep = (dress.cut == static_cast<std::uint8_t>(DressHair::Long) && own->hair == kLongHair.bone) ||
+                          (dress.cut == static_cast<std::uint8_t>(DressHair::Curls) && own->hair == kCurls.bone);
+        if (!keep && !own->hair.empty()) {
+            out.push_back(own->hair);
+        }
+    }
+    if (dress.beard != 0U) {
+        const bool full = dress.beard == static_cast<std::uint8_t>(DressBeard::Full);
+        const bool chops = dress.beard == static_cast<std::uint8_t>(DressBeard::Chops);
+        if (!own->beard.empty() && !(full && own->beard == kFullBeard.bone)) {
+            out.push_back(own->beard);
+        }
+        if (!own->chops.empty() && !(chops && own->chops == kChops.bone)) {
+            out.push_back(own->chops);
+        }
+    }
+    return out;
+}
+
+Rgba8 dressHairShade(const ActorDress& dress, float y, bool beard) noexcept {
+    // The Generic rigs' own hair and beard swatches.
+    Rgba8 base = beard ? Rgba8{58, 47, 33, 255} : Rgba8{79, 65, 45, 255};
+    if (dress.hair != 0U) {
+        base = dressHairColour(dress.hair);
+        if (beard) {
+            base = shaded(base, 0.82F);
+        }
+    }
+    if (dress.hair == kHairFlame) {
+        // "A lighter orange at the base and darkened the longer it went
+        // out": the crown bright, the ends at the shoulders a deep red.
+        const float t = std::clamp((1.86F - y) / (1.86F - 1.45F), 0.0F, 1.0F);
+        const Rgba8 root{226, 112, 38, 255};
+        const Rgba8 ends{118, 30, 16, 255};
+        const auto mixc = [t](std::uint8_t p, std::uint8_t q) {
+            return static_cast<std::uint8_t>(static_cast<float>(p) + (static_cast<float>(q) - static_cast<float>(p)) * t);
+        };
+        return Rgba8{mixc(root.r, ends.r), mixc(root.g, ends.g), mixc(root.b, ends.b), 255};
+    }
+    return base;
+}
+
+namespace {
+
+/// One ring of a head shell: at height `y`, half-widths `rx` (across) and
+/// `rz` (front to back) about `cz`, and the front left open within `open`
+/// radians either side of +Z (a hood's face).
+struct ShellRing {
+    float y;
+    float rx;
+    float rz;
+    float cz;
+    float open;
+};
+
+/// A closed shell of rings from the crown down, both faces (the lining a
+/// shade darker), on `bones`/`weights` blended from the top ring's to the
+/// bottom's by height. `cap` closes the crown with a fan.
+void buildShell(DressLayerMesh& mesh, const ShellRing* rings, int count, const Rgba8& cloth, bool cap,
+                std::uint8_t lowBone, float lowFrom) {
+    Builder b{&mesh};
+    constexpr int kCols = 22;
+    const Rgba8 lining = tone(cloth, 0.5F);
+    for (int side = 0; side < 2; ++side) {
+        const bool inner = side == 1;
+        const float s = inner ? -1.0F : 1.0F;
+        const auto first = static_cast<std::uint16_t>(mesh.vertexCount());
+        for (int r = 0; r < count; ++r) {
+            const ShellRing& ring = rings[r];
+            const float off = inner ? 0.006F : 0.0F;
+            for (int c = 0; c <= kCols; ++c) {
+                const float theta = 2.0F * kPi * static_cast<float>(c) / kCols;
+                const float sx = std::sin(theta);
+                const float cz = std::cos(theta);
+                const float x = (ring.rx - off) * sx;
+                const float z = ring.cz + (ring.rz - off) * cz;
+                float k = (r % 2 == 0) ? 1.0F : 0.94F;
+                k *= 0.84F + 0.16F * static_cast<float>(count - r) / static_cast<float>(count);
+                const float low = lowFrom > ring.y ? std::clamp((lowFrom - ring.y) / 0.25F, 0.0F, 1.0F) : 0.0F;
+                b.vertex(x, ring.y, z, s * sx / std::max(0.01F, ring.rx), s * 0.25F, s * cz / std::max(0.01F, ring.rz),
+                         inner ? lining : tone(cloth, k), {kHead, lowBone, kHead, kHead}, {1.0F - low, low, 0.0F, 0.0F});
+            }
+        }
+        const int stride = kCols + 1;
+        for (int r = 0; r + 1 < count; ++r) {
+            for (int c = 0; c < kCols; ++c) {
+                const float theta = 2.0F * kPi * (static_cast<float>(c) + 0.5F) / kCols;
+                const float open = std::max(rings[r].open, rings[r + 1].open);
+                const float fromFront = std::fabs(std::remainder(theta, 2.0F * kPi));
+                if (open > 0.0F && fromFront < open) {
+                    continue;  // the face
+                }
+                const auto at = [&](int rr, int cc) { return static_cast<std::uint16_t>(first + rr * stride + cc); };
+                b.tri(at(r, c), at(r + 1, c), at(r + 1, c + 1), s * std::sin(theta), 0.0F, s * std::cos(theta));
+                b.tri(at(r, c), at(r + 1, c + 1), at(r, c + 1), s * std::sin(theta), 0.0F, s * std::cos(theta));
+            }
+        }
+        if (cap) {
+            const ShellRing& top = rings[0];
+            const auto pole = b.vertex(0.0F, top.y + 0.02F, top.cz, 0.0F, s, 0.0F, inner ? lining : tone(cloth, 1.04F),
+                                       {kHead, kHead, kHead, kHead}, {1.0F, 0.0F, 0.0F, 0.0F});
+            for (int c = 0; c < kCols; ++c) {
+                b.tri(pole, static_cast<std::uint16_t>(first + c), static_cast<std::uint16_t>(first + c + 1), 0.0F, s,
+                      0.0F);
+            }
+        }
+    }
+}
+
+/// A flat ring (a brim) between radii `inner`..`outer` at `y`, its rim
+/// dipping `droop` at the front and back, both faces.
+void buildBrim(DressLayerMesh& mesh, float y, float rxIn, float rzIn, float rxOut, float rzOut, float cz,
+               float droop, const Rgba8& cloth) {
+    Builder b{&mesh};
+    constexpr int kCols = 26;
+    for (int side = 0; side < 2; ++side) {
+        const float s = side == 0 ? 1.0F : -1.0F;
+        const float lift = side == 0 ? 0.004F : 0.0F;
+        const auto first = static_cast<std::uint16_t>(mesh.vertexCount());
+        for (int c = 0; c <= kCols; ++c) {
+            const float theta = 2.0F * kPi * static_cast<float>(c) / kCols;
+            const float sx = std::sin(theta);
+            const float cz2 = std::cos(theta);
+            const float dip = droop * cz2 * cz2;
+            const Rgba8 top = tone(cloth, side == 0 ? 0.92F : 0.6F);
+            b.vertex(rxIn * sx, y + lift, cz + rzIn * cz2, 0.0F, s, 0.0F, top, {kHead, kHead, kHead, kHead},
+                     {1.0F, 0.0F, 0.0F, 0.0F});
+            b.vertex(rxOut * sx, y + lift - dip, cz + rzOut * cz2, 0.0F, s, 0.0F, tone(top, 0.86F),
+                     {kHead, kHead, kHead, kHead}, {1.0F, 0.0F, 0.0F, 0.0F});
+        }
+        for (int c = 0; c < kCols; ++c) {
+            const auto a0 = static_cast<std::uint16_t>(first + c * 2);
+            const auto a1 = static_cast<std::uint16_t>(a0 + 1);
+            const auto b0 = static_cast<std::uint16_t>(a0 + 2);
+            const auto b1 = static_cast<std::uint16_t>(a0 + 3);
+            b.tri(a0, a1, b1, 0.0F, s, 0.0F);
+            b.tri(a0, b1, b0, 0.0F, s, 0.0F);
+        }
+    }
+}
+
+}  // namespace
+
+float dressFaceDepth(std::string_view rigFile) noexcept {
+    // Measured off the bind meshes: the skin's front at x 0.036, y 1.668.
+    if (rigFile == "townsman.glb") {
+        return 0.125F;
+    }
+    if (rigFile == "townswoman.glb") {
+        return 0.121F;
+    }
+    return 0.0F;
+}
+
+Rgba8 dressIrisColour(std::uint32_t dressKey) noexcept {
+    static constexpr Rgba8 kIris[] = {{78, 50, 30, 255},  {96, 66, 38, 255},   {64, 44, 28, 255},
+                                      {104, 84, 52, 255}, {92, 104, 112, 255}, {70, 104, 140, 255},
+                                      {82, 100, 60, 255}, {84, 58, 34, 255}};
+    const std::uint32_t h = (dressKey * 2654435761U) >> 29U;
+    return kIris[h & 7U];
+}
+
+DressLayerMesh buildDressFace(Rgba8 brow, Rgba8 iris, float faceZ) {
+    DressLayerMesh mesh;
+    if (faceZ <= 0.0F) {
+        return mesh;
+    }
+    Builder b{&mesh};
+    const std::array<std::uint8_t, 4> head{kHead, kHead, kHead, kHead};
+    const std::array<float, 4> rigid{1.0F, 0.0F, 0.0F, 0.0F};
+    // A quad facing +z (the face's way), corners given clockwise from the
+    // top-left as seen from in front.
+    const auto quad = [&](float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float z,
+                          const Rgba8& c) {
+        const auto a = b.vertex(x0, y0, z, 0.0F, 0.0F, 1.0F, c, head, rigid);
+        const auto bb = b.vertex(x1, y1, z, 0.0F, 0.0F, 1.0F, c, head, rigid);
+        const auto cc = b.vertex(x2, y2, z, 0.0F, 0.0F, 1.0F, c, head, rigid);
+        const auto d = b.vertex(x3, y3, z, 0.0F, 0.0F, 1.0F, c, head, rigid);
+        b.tri(a, cc, bb, 0.0F, 0.0F, 1.0F);
+        b.tri(a, d, cc, 0.0F, 0.0F, 1.0F);
+    };
+    for (const float side : {-1.0F, 1.0F}) {
+        const float cx = 0.036F * side;
+        // The brow: a short bar over the eye, heavier and lower at the inner
+        // end, a touch proud so it shades.
+        const float inner = cx - 0.016F * side;
+        const float outer = cx + 0.019F * side;
+        quad(inner, 1.7065F, outer, 1.7115F, outer, 1.7045F, inner, 1.6975F, faceZ + 0.0045F, brow);
+        // The eye: a dark lid line and an iris under it.
+        const Rgba8 lid{36, 26, 22, 255};
+        quad(cx - 0.012F, 1.6735F, cx + 0.012F, 1.6735F, cx + 0.011F, 1.6695F, cx - 0.011F, 1.6695F,
+             faceZ + 0.0030F, lid);
+        quad(cx - 0.0055F, 1.6700F, cx + 0.0055F, 1.6700F, cx + 0.0055F, 1.6620F, cx - 0.0055F, 1.6620F,
+             faceZ + 0.0025F, iris);
+        // A catch-light, a pin of white high in the iris.
+        const Rgba8 glint{236, 232, 224, 255};
+        quad(cx + 0.0005F, 1.6688F, cx + 0.0030F, 1.6688F, cx + 0.0030F, 1.6668F, cx + 0.0005F, 1.6668F,
+             faceZ + 0.0032F, glint);
+    }
+    return mesh;
+}
+
+DressLayerMesh buildDressHat(DressHat hat, Rgba8 cloth) {
+    DressLayerMesh mesh;
+    switch (hat) {
+        case DressHat::None:
+            break;
+        case DressHat::Felt: {
+            // A felt hat, a soft crown pinched a little at the top, a brim a
+            // hand wide dipping fore and aft. Sits over a head of hair.
+            const Rgba8 felt = cloth.a != 0U ? cloth : Rgba8{74, 60, 46, 255};
+            constexpr ShellRing kCrown[] = {{1.925F, 0.120F, 0.135F, -0.020F, 0.0F},
+                                            {1.910F, 0.165F, 0.180F, -0.020F, 0.0F},
+                                            {1.860F, 0.192F, 0.205F, -0.020F, 0.0F},
+                                            {1.800F, 0.204F, 0.214F, -0.020F, 0.0F},
+                                            {1.762F, 0.205F, 0.214F, -0.020F, 0.0F}};
+            buildShell(mesh, kCrown, 5, felt, true, kHead, 0.0F);
+            // The band, darker, round the crown's foot.
+            const Rgba8 band = tone(felt, 0.45F);
+            constexpr ShellRing kBand[] = {{1.800F, 0.209F, 0.218F, -0.020F, 0.0F},
+                                           {1.766F, 0.209F, 0.218F, -0.020F, 0.0F}};
+            buildShell(mesh, kBand, 2, band, false, kHead, 0.0F);
+            // Wide and soft: the brim of a man out in the weather, not a
+            // townsman's bowler.
+            buildBrim(mesh, 1.762F, 0.200F, 0.208F, 0.370F, 0.385F, -0.015F, 0.070F, felt);
+            break;
+        }
+        case DressHat::Hood: {
+            // Wool, up over the head and down to the shoulders, the face
+            // open. Over a shorn skull (the hair under it is hidden).
+            const Rgba8 wool = cloth.a != 0U ? cloth : Rgba8{88, 76, 62, 255};
+            constexpr ShellRing kHood[] = {{1.905F, 0.110F, 0.120F, -0.030F, 0.0F},
+                                           {1.870F, 0.165F, 0.180F, -0.030F, 0.0F},
+                                           {1.800F, 0.180F, 0.200F, -0.020F, 0.55F},
+                                           {1.700F, 0.182F, 0.205F, -0.010F, 0.80F},
+                                           {1.610F, 0.176F, 0.198F, -0.010F, 0.85F},
+                                           {1.530F, 0.190F, 0.190F, -0.020F, 0.70F},
+                                           {1.470F, 0.250F, 0.200F, -0.030F, 0.45F},
+                                           {1.420F, 0.290F, 0.215F, -0.030F, 0.30F}};
+            buildShell(mesh, kHood, 8, wool, true, kSpine3, 1.62F);
+            break;
+        }
+        case DressHat::ClerkCap: {
+            // A clerk's round cap of black wool, flat-topped and close, on a
+            // cropped skull.
+            const Rgba8 black = cloth.a != 0U ? cloth : Rgba8{40, 36, 38, 255};
+            constexpr ShellRing kCap[] = {{1.835F, 0.118F, 0.124F, -0.005F, 0.0F},
+                                          {1.828F, 0.146F, 0.152F, -0.005F, 0.0F},
+                                          {1.790F, 0.150F, 0.158F, -0.005F, 0.0F},
+                                          {1.738F, 0.148F, 0.156F, -0.005F, 0.0F},
+                                          {1.722F, 0.144F, 0.152F, -0.005F, 0.0F}};
+            buildShell(mesh, kCap, 5, black, true, kHead, 0.0F);
+            break;
+        }
+        case DressHat::Scarf: {
+            // A headscarf tied at the nape, over the hair, low at the back.
+            // Dyed cotton taken down a shade: never a white puff on her head.
+            const Rgba8 cotton = cloth.a != 0U ? tone(cloth, 0.62F) : Rgba8{132, 70, 52, 255};
+            // Over the townswoman's own hair (it rides her head, it can't be
+            // hidden), close on the crown, tied flat at the back.
+            constexpr ShellRing kScarf[] = {{1.862F, 0.100F, 0.115F, -0.030F, 0.0F},
+                                            {1.842F, 0.158F, 0.178F, -0.030F, 0.0F},
+                                            {1.775F, 0.178F, 0.205F, -0.040F, 0.0F},
+                                            {1.705F, 0.176F, 0.200F, -0.058F, 0.0F},
+                                            {1.650F, 0.160F, 0.180F, -0.075F, 0.0F}};
+            buildShell(mesh, kScarf, 5, cotton, true, kHead, 0.0F);
+            // The knot and its tails at the nape.
+            constexpr ShellRing kKnot[] = {{1.660F, 0.030F, 0.025F, -0.235F, 0.0F},
+                                           {1.640F, 0.050F, 0.040F, -0.240F, 0.0F},
+                                           {1.590F, 0.045F, 0.030F, -0.235F, 0.0F},
+                                           {1.540F, 0.030F, 0.018F, -0.225F, 0.0F}};
+            buildShell(mesh, kKnot, 4, tone(cotton, 0.85F), true, kHead, 0.0F);
+            break;
+        }
     }
     return mesh;
 }

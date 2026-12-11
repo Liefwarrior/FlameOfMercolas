@@ -1,5 +1,6 @@
 // Scripted capture drivers: shop.
 #include <algorithm>
+#include <cmath>
 #include "scripted.hpp"
 
 namespace granadad::render {
@@ -40,10 +41,22 @@ bool talkToKeeperAtCounter(Session& session, std::string_view notableId) {
                     continue;
                 }
                 const std::int32_t keeperId = keeper->id;
+                const std::int32_t kx = keeper->x;
+                const std::int32_t ky = keeper->y;
                 session.placeBodyAt(sx, sy, keeper->band);
                 session.body().setYaw(look);
                 session.stepMany(sim::MoveInput{}, 1);
                 session.interact();
+                // CLIMAX (V7): and LOOK at him. The key answers on the
+                // cardinal facing; a player who pressed it had the man under
+                // the reticle, so the talk opens on his face, not on the
+                // edge of the frame with the room's next body in the corner.
+                if (session.talking()) {
+                    const double turn = std::atan2(static_cast<double>(kx - sx), static_cast<double>(sy - ky));
+                    const auto bam = static_cast<sim::Angle>(std::lround(turn / (2.0 * 3.14159265358979323846) *
+                                                                         static_cast<double>(sim::kTurnFull)));
+                    session.body().setYaw((bam % sim::kTurnFull + sim::kTurnFull) % sim::kTurnFull);
+                }
                 return session.talking() && session.wardTalkingTo() == keeperId;
             }
         }

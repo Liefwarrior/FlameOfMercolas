@@ -456,6 +456,7 @@ add_library(granadad-render STATIC
     # them -- see the file's own header on why.
     src/render/creation.cpp
     src/render/creation_page.cpp
+    src/render/creation_portrait.cpp
     # PHASE 15+ LANE C -- the guided steps (name, homeland, omen, calling,
     # review) and the one seam that hands the build spec to the sim.
     src/render/creation_guided.cpp

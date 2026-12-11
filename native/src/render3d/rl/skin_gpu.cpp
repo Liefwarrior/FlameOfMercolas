@@ -94,7 +94,9 @@ bool Backend::Impl::drawActorGpu(const ActorInstance& actor, RigModel& rig, Scen
     if (!rig.gpuPoseValid) {
         return false;  // the bind pose: the buffer as it was loaded
     }
-    const RigModel::GpuPose& pose = gpuPoseOf(rig, rig.gpuClip, rig.gpuFrame);
+    // CLIMAX (V5): the dress's hidden attachments fold in this body's pose.
+    const std::uint64_t hide = actor.dressKey != 0U ? dressHideMask(rig, actorRigFile(actor.rig), actor.dressKey) : 0U;
+    const RigModel::GpuPose& pose = gpuPoseOf(rig, rig.gpuClip, rig.gpuFrame, hide);
     const bool depthPass = depthOverride != nullptr;
     Shader& wear = depthPass ? skinDepth : skinScene;
     const RigModel::GpuPose*& holds = depthPass ? skinDepthHolds : skinSceneHolds;
@@ -137,12 +139,13 @@ bool Backend::Impl::drawActorGpu(const ActorInstance& actor, RigModel& rig, Scen
     if (dyed) {
         applyDressDyes(actorRigFile(actor.rig), actor.dressKey, false, true);
     }
-    if (dress.layers != 0U) {
+    if (dressHasPieces(dress) || (actor.dressKey != 0U && dressFaceDepth(actorRigFile(actor.rig)) > 0.0F)) {
         const Matrix full = MatrixMultiply(
             MatrixMultiply(MatrixMultiply(rig.model.transform, MatrixScale(scale.x, scale.y, scale.z)),
                            MatrixRotate(Vector3{0.0F, 1.0F, 0.0F}, turn / kRadToDeg)),
             MatrixTranslate(instance.position.x, instance.position.y, instance.position.z));
         drawDressLayers(rig, dress, full, instance.tint, pose.bones.data(), true, stats);
+        drawDressHead(rig, actorRigFile(actor.rig), dress, full, instance.tint, stats);
     }
     rig.model.transform = unrolled;
     for (std::size_t i = 0; i < kept.size(); ++i) {

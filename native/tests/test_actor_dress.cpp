@@ -178,39 +178,146 @@ TEST_CASE("a garment layer is a closed, weighted mesh on the named bones") {
     }
 }
 
-TEST_CASE("the story's four men never share a silhouette") {
+TEST_CASE("the story's men never share a silhouette, nor a head") {
     render::Camera eye;
     const std::vector<ActorInstance> cast = castLineup(eye, 0.0F, 4.0F);
-    REQUIRE(cast.size() == 4U);
-    // Brann, the smuggler, the Thin Fellow, Merle -- each on a licensed rig,
-    // each in his own dress.
+    REQUIRE(cast.size() == 6U);
+    // CLIMAX (V5): Gabri, Brann, the Thin Fellow, Merle, the smuggler, the
+    // holdout -- each on a licensed rig, each in his own dress AND his own
+    // head (cut, beard, hat, hair colour).
     std::set<std::tuple<std::string_view, std::uint8_t, std::uint8_t>> shapes;
+    std::set<std::tuple<std::string_view, std::uint8_t, std::uint8_t, std::uint8_t, std::uint8_t>> heads;
     for (const ActorInstance& man : cast) {
         CHECK_FALSE(actorRigFile(man.rig).empty());
         CHECK(man.dressKey != 0U);
         const ActorDress d = ActorDress::fromKey(man.dressKey);
         shapes.insert({actorRigFile(man.rig), d.girth, d.layers});
+        heads.insert({actorRigFile(man.rig), d.cut, d.beard, d.hat, d.hair});
     }
-    CHECK(shapes.size() == 4U);
-    const ActorDress brann = ActorDress::fromKey(cast[0].dressKey);
-    const ActorDress smuggler = ActorDress::fromKey(cast[1].dressKey);
+    CHECK(shapes.size() == 6U);
+    CHECK(heads.size() == 6U);
+    const ActorDress gabri = ActorDress::fromKey(cast[0].dressKey);
+    const ActorDress brann = ActorDress::fromKey(cast[1].dressKey);
     const ActorDress thin = ActorDress::fromKey(cast[2].dressKey);
     const ActorDress merle = ActorDress::fromKey(cast[3].dressKey);
-    // The Thin Fellow: slight, in a clerk's long grey coat.
+    const ActorDress smuggler = ActorDress::fromKey(cast[4].dressKey);
+    // Gabri: the Flame's white, and hair red as flame to his shoulders.
+    CHECK(gabri.coat == kCoatFlameWhite);
+    CHECK(gabri.hair == kHairFlame);
+    CHECK(gabri.cut == static_cast<std::uint8_t>(DressHair::Long));
+    // The Thin Fellow: slight, in a clerk's long grey coat, cropped under a
+    // clerk's cap -- never the peasant's curls Brann wears.
     CHECK(thin.has(DressLayer::LongCoat));
     CHECK(thin.coat == kCoatClerkGrey);
     CHECK(dressGirth(thin.girth) < 0.9F);
-    // Merle: heavy, an apron and a wool cap.
+    CHECK(thin.cut == static_cast<std::uint8_t>(DressHair::Shorn));
+    CHECK(thin.hat == static_cast<std::uint8_t>(DressHat::ClerkCap));
+    // Merle: heavy, an apron and a wool cap, a full beard.
     CHECK(merle.has(DressLayer::Apron));
     CHECK(merle.has(DressLayer::WoolCap));
     CHECK(dressGirth(merle.girth) > 1.2F);
+    CHECK(merle.beard == static_cast<std::uint8_t>(DressBeard::Full));
     // The smuggler: the prisoner's sacking, dyed, under a cap.
-    CHECK(actorRigFile(cast[1].rig) == "wastrel.glb");
+    CHECK(actorRigFile(cast[4].rig) == "wastrel.glb");
     CHECK(smuggler.has(DressLayer::WoolCap));
-    // Brann: no garment of theirs.
+    // Brann: no garment of theirs, his own curls.
     CHECK(brann.layers == 0U);
+    CHECK(brann.cut == static_cast<std::uint8_t>(DressHair::Own));
     CHECK(brann.coat != merle.coat);
     CHECK(brann.coat != thin.coat);
+}
+
+TEST_CASE("CLIMAX (V5): the Gull's people each have their own head") {
+    render::Camera eye;
+    const std::vector<ActorInstance> gull = castLineup(eye, 0.0F, 4.0F, 1);
+    REQUIRE(gull.size() == 14U);
+    std::set<std::uint64_t> looks;
+    for (const ActorInstance& one : gull) {
+        CHECK_FALSE(actorRigFile(one.rig).empty());
+        CHECK(one.dressKey != 0U);
+        CHECK(isNamedDress(actorRigFile(one.rig), one.dressKey));
+        ActorDress d = ActorDress::fromKey(one.dressKey);
+        d.skin = 0;  // what reads across a room: not the skin or the girth
+        d.girth = 0;
+        looks.insert(static_cast<std::uint64_t>(d.key()) << 8U | one.rig);
+    }
+    CHECK(looks.size() == gull.size());
+}
+
+TEST_CASE("CLIMAX (V5): the crowd never wears a named man's look") {
+    for (std::int32_t id = 0; id < 4000; ++id) {
+        for (const std::string_view file : {"townsman.glb", "townswoman.glb", "wastrel.glb", "dockhand.glb",
+                                            "watchman.glb"}) {
+            const ActorDress d = actorCrowdDress(file, id);
+            CHECK(d.hair != kHairFlame);  // Gabri's alone
+            if (file == "townsman.glb") {
+                CHECK(d.coat != 5U);  // Brann's moss green
+                CHECK(d.coat != kCoatFlameWhite);
+            }
+        }
+        // And no stranger comes out dressed as one of the named.
+        for (const sim::WardType kind : {sim::WardType::Serf, sim::WardType::Wastrel, sim::WardType::Sailor,
+                                         sim::WardType::MilitiaWatch}) {
+            const auto rig = static_cast<std::uint8_t>(kind);
+            CHECK_FALSE(isNamedDress(actorRigFile(rig), actorDressFor(rig, id, "Nobody Special")));
+        }
+        CHECK_FALSE(isNamedDress("townswoman.glb", actorDressFor(kActorRigTownswoman, id, "Nobody Special")));
+    }
+}
+
+TEST_CASE("CLIMAX (V5): the crowd's men vary at the head, and the quay's kit is dyed") {
+    std::set<std::tuple<std::uint8_t, std::uint8_t, std::uint8_t>> heads;
+    std::set<std::uint8_t> quayCoats;
+    for (std::int32_t id = 0; id < 400; ++id) {
+        const ActorDress d = actorCrowdDress("townsman.glb", id);
+        heads.insert({d.cut, d.beard, d.hat});
+        quayCoats.insert(actorCrowdDress("dockhand.glb", id).coat);
+    }
+    CHECK(heads.size() >= 10U);
+    CHECK(quayCoats.size() >= 5U);
+    // The quay's jerkin takes the dye: three swatches of the preset move.
+    ActorDress blue;
+    blue.coat = 2;
+    CHECK(dressDyes("dockhand.glb", blue).size() >= 1U);
+}
+
+TEST_CASE("CLIMAX (V5): a cut hides the rig's own hair and hangs another's") {
+    ActorDress longHair;
+    longHair.cut = static_cast<std::uint8_t>(DressHair::Long);
+    const std::vector<DressTransplant> lifts = dressTransplants("townsman.glb", longHair);
+    REQUIRE(lifts.size() == 1U);
+    CHECK(lifts[0].rigFile == "wastrel.glb");
+    const std::vector<std::string_view> hidden = dressHiddenAttachments("townsman.glb", longHair);
+    CHECK(std::find(hidden.begin(), hidden.end(), "SM_Gen_Chr_Attach_Hair_08") != hidden.end());
+    // The wastrel's own long hair is kept, not hung twice.
+    CHECK(dressTransplants("wastrel.glb", longHair).empty());
+    CHECK(dressHiddenAttachments("wastrel.glb", longHair).empty());
+    // A clean chin hides the peasant's whiskers; the Watch's helmet takes no cut.
+    ActorDress shaven;
+    shaven.beard = static_cast<std::uint8_t>(DressBeard::None);
+    const std::vector<std::string_view> chin = dressHiddenAttachments("townsman.glb", shaven);
+    CHECK(std::find(chin.begin(), chin.end(), "SM_Gen_Chr_Attach_Chops_01") != chin.end());
+    CHECK(dressTransplants("watchman.glb", longHair).empty());
+    // Gabri's flame runs light at the crown to dark at the ends.
+    const ActorDress gabri = gabriGarb();
+    CHECK(lum(dressHairShade(gabri, 1.85F, false)) > lum(dressHairShade(gabri, 1.47F, false)));
+}
+
+TEST_CASE("CLIMAX (V5): every hat is a whole mesh on the head") {
+    for (std::uint8_t h = 1; h < kDressHatCount; ++h) {
+        const DressLayerMesh mesh = buildDressHat(static_cast<DressHat>(h), Rgba8{0, 0, 0, 0});
+        const std::size_t n = mesh.vertexCount();
+        REQUIRE(n > 0U);
+        CHECK(mesh.indices.size() % 3 == 0U);
+        for (const std::uint16_t i : mesh.indices) {
+            CHECK(i < n);
+        }
+        float lo = 9.0F;
+        for (std::size_t v = 0; v < n; ++v) {
+            lo = std::min(lo, mesh.positions[v * 3 + 1]);
+        }
+        CHECK(lo > 1.40F);  // nothing below the shoulders
+    }
 }
 
 TEST_CASE("the dress hashes only when it is worn") {
@@ -244,7 +351,8 @@ TEST_CASE("nobody is drawn inside the eye: a body at the elbow stands back to it
     };
     CHECK(across(actors[0]) == doctest::Approx(kBodyEyeClearance));
     CHECK(actors[0].instance.position.z == doctest::Approx(20.0F));  // straight back, not sideways
-    CHECK(across(actors[1]) == doctest::Approx(kFighterEyeClearance));
+    // CLIMAX (V7): the fighter is in the frame, so he takes the framed ring.
+    CHECK(across(actors[1]) == doctest::Approx(kFighterFramedClearance));
     CHECK(actors[2].instance.position.z == doctest::Approx(20.0F - kBodyEyeClearance));  // pushed ahead
     CHECK(across(actors[3]) == doctest::Approx(0.2F));
     CHECK(across(actors[4]) == doctest::Approx(0.2F));
@@ -253,4 +361,28 @@ TEST_CASE("nobody is drawn inside the eye: a body at the elbow stands back to it
     clear[0].instance.position = toScene(12.0F, 20.0F, 0.0F);
     keepBodiesOffTheEye(clear, eye);
     CHECK(clear[0].instance.position.x == doctest::Approx(12.0F));
+}
+
+TEST_CASE("CLIMAX (V7): a body in the eye's frame stands back past the polygon-head range") {
+    render::Camera eye;
+    eye.x = 10.0F;
+    eye.y = 20.0F;
+    eye.z = 1.7F;
+    eye.yaw = 0.0F;  // north, -y
+    eye.hfovTan = 0.9F;
+    std::vector<ActorInstance> actors(3);
+    actors[0].instance.position = toScene(10.6F, 19.2F, 0.0F);  // calm, in the frame's corner
+    actors[1].instance.position = toScene(10.0F, 19.3F, 0.0F);  // getting up off the floor, dead ahead
+    actors[1].clip = ActorClip::Recover;
+    actors[2].instance.position = toScene(10.0F, 20.7F, 0.0F);  // calm, behind: out of frame
+    keepBodiesOffTheEye(actors, eye);
+    const auto across = [&eye](const ActorInstance& a) {
+        return std::hypot(a.instance.position.x - eye.x, a.instance.position.z - eye.y);
+    };
+    // Calm and framed: stepped aside out of the frame, at the depth he
+    // stood (north of the eye, so z keeps), to the side he was on.
+    CHECK(actors[0].instance.position.z == doctest::Approx(19.2F));
+    CHECK(actors[0].instance.position.x - eye.x > 0.8F * eye.hfovTan);
+    CHECK(across(actors[1]) == doctest::Approx(kFighterFramedClearance));
+    CHECK(across(actors[2]) == doctest::Approx(kBodyEyeClearance));
 }

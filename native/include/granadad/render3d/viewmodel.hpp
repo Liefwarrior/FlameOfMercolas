@@ -367,6 +367,10 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
 /// that hand model in the hands whatever the sim holds: a verification aid
 /// for the captures (the client's --hands=), render-only like everything
 /// here. The shield stays the Kit's.
-[[nodiscard]] ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKind = -1);
+/// CLIMAX (P5): `lightAt`, when given, is the light at the eye the hands
+/// wear instead of the 2D glow map's -- the 3D frame's per-pixel light. The
+/// glow map is black under the ward, so the hands drew black in the Parlour.
+[[nodiscard]] ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKind = -1,
+                                                  const Rgba8* lightAt = nullptr);
 
 }  // namespace granadad::render3d

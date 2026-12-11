@@ -172,6 +172,37 @@ void Session::stepOutfallStage() {
     }
 }
 
+bool Session::aimsAtGabri() const {
+    // CLIMAX (V10): him, behind the gap, at the height of the lantern he's
+    // holding out -- and only while he's still got something to give.
+    if (!gabriAtBars() || gabriLeaveStep_ >= 0 || body_->band() != sim::outfall::kLevel1Band) {
+        return false;
+    }
+    // Something of his still to hear: a line in the queue, not just his last
+    // one left on the row (that's said -- the bars are the bars again).
+    if (!std::any_of(sayQueue_.begin(), sayQueue_.end(),
+                     [](const std::string& line) { return isGabriBeat(line, false); })) {
+        return false;
+    }
+    // Down at the lantern he's holding out takes it; a level look at the
+    // gap is still the bars' (CLIMB) -- you can leave him talking.
+    constexpr float kDownAtTheLantern = -0.1F;
+    if (camera().pitch > kDownAtTheLantern) {
+        return false;
+    }
+    return aimsAtPoint(kBarsX, kBarsY - 0.7F, 1.25F, 6.0F, 0.8F);
+}
+
+bool Session::takeGabriBeat() {
+    if (!isGabriBeat(message_, false) || sayQueue_.empty()) {
+        return false;
+    }
+    std::string next = std::move(sayQueue_.front());
+    sayQueue_.erase(sayQueue_.begin());
+    say(std::move(next));
+    return true;
+}
+
 bool Session::aimsAtPoint(float x, float y, float z, float reach, float slack) const {
     const Camera eye = camera();
     const float dx = x - eye.x;

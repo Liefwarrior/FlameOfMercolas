@@ -596,6 +596,7 @@ CreationPage CreationFlow::pageGuided() const {
         out.figure = &actors_->forType(
             sim::appearanceOptions()[static_cast<std::size_t>(appearanceIndex_)].type, 0);
     }
+    putPortrait(out);
     out.title = "CREATION";
     out.tabs = guidedTabs();
     out.tabsClickable = !(osk_ && editingName_);
@@ -608,6 +609,40 @@ CreationPage CreationFlow::pageGuided() const {
     return out;
 }
 
+void CreationFlow::putPortrait(CreationPage& out) const {
+    // CLIMAX (P12): the NAME step too -- LOOK is its second row, and the
+    // bust is what LOOK changes.
+    const sim::WardType mine = sim::appearanceOptions()[static_cast<std::size_t>(appearanceIndex_)].type;
+    // Someone else's door (HESK's, a companion's) shows them, not you.
+    if (!out.hasPortrait && out.figure != nullptr && out.figure != &actors_->forType(mine, 0)) {
+        return;
+    }
+    CreationPortrait p;
+    p.look = out.hasPortrait ? out.portrait.look : static_cast<std::uint8_t>(mine);
+    p.homeland = portraitHomelandOf(homelandId_);
+    p.omen = static_cast<std::uint8_t>(omen_);
+    p.calling = portraitCallingOf(chosenCallingId_);
+    // The one under the cursor, live, on its own page.
+    if (step_ == CreationStep::Homeland) {
+        const std::vector<sim::Homeland>& lands = homelands_.homelands();
+        if (guidedCursor_ >= 0 && static_cast<std::size_t>(guidedCursor_) < lands.size()) {
+            p.homeland = portraitHomelandOf(lands[static_cast<std::size_t>(guidedCursor_)].id);
+        }
+    } else if (step_ == CreationStep::Omen) {
+        const std::vector<sim::OmenText>& omens = omens_.omens();
+        if (guidedCursor_ >= 0 && static_cast<std::size_t>(guidedCursor_) < omens.size()) {
+            p.omen = static_cast<std::uint8_t>(omens[static_cast<std::size_t>(guidedCursor_)].omen);
+        }
+    } else if (step_ == CreationStep::Calling) {
+        const std::vector<sim::CallingTemplate>& roster = callings_.callings();
+        if (choiceCursor_ >= 0 && static_cast<std::size_t>(choiceCursor_) < roster.size()) {
+            p.calling = portraitCallingOf(roster[static_cast<std::size_t>(choiceCursor_)].id);
+        }
+    }
+    out.hasPortrait = true;
+    out.portrait = p;
+}
+
 void CreationFlow::dressGuided(CreationPage& out) const {
     out.tabs = guidedTabs();
     out.tabsClickable = true;
@@ -615,6 +650,7 @@ void CreationFlow::dressGuided(CreationPage& out) const {
         out.currentTab = static_cast<int>(*stage);
     }
     out.nav.push_back(navOf(stepKeys(promptDevice_), "STEP"));
+    putPortrait(out);
     if (step_ != CreationStep::Calling) {
         return;
     }
@@ -728,6 +764,8 @@ CreationPage CreationFlow::pageForName() const {
         out.detailHoldSamples.push_back(std::move(sample));
     }
     out.figure = &actors_->forType(look.type, 0);
+    out.hasPortrait = true;  // CLIMAX (P12): the LOOK under the cursor is the face
+    out.portrait.look = static_cast<std::uint8_t>(look.type);
     out.nav = {navOf(promptBackKey(promptDevice_), editingName_ ? "STOP TYPING" : "BACK"),
                navOf(promptMoveKeys(promptDevice_), "MOVE"),
                navOf(std::string(kGlyphLeft) + std::string(kGlyphRight), "LOOK"),

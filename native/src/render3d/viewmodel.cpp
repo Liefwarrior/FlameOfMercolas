@@ -560,8 +560,13 @@ constexpr ShieldAim kBucklerBlock{Vec3{-0.24F, -0.07F, -0.60F}, Vec3{0.16F, 0.08
 // the forearm runs back level to the left edge, over the bail, so the
 // sleeve never hangs across the cage. Raised it comes in and up, still
 // left of the middle third.
-constexpr ShieldAim kLanternCarry{Vec3{-0.42F, -0.035F, -0.84F}, Vec3{0.50F, 0.0F, 0.87F}, Vec3{-0.66F, -0.10F, -0.46F}};
-constexpr ShieldAim kLanternRaise{Vec3{-0.31F, 0.03F, -0.70F}, Vec3{0.30F, 0.0F, 0.95F}, Vec3{-0.60F, -0.16F, -0.36F}};
+// CLIMAX (V10): LOWER AND IN. Held out at arm's length the forearm ran
+// level from the left edge a third of the way over the picture
+// (gabri-hand.png). Now the fist on the bail sits low, in from the edge,
+// the forearm coming UP into it from the bottom-left corner, so the arm is
+// a corner and the lantern hangs whole in the lower left quarter.
+constexpr ShieldAim kLanternCarry{Vec3{-0.29F, -0.035F, -0.76F}, Vec3{0.40F, 0.0F, 0.92F}, Vec3{-0.40F, -0.34F, -0.42F}};
+constexpr ShieldAim kLanternRaise{Vec3{-0.23F, 0.03F, -0.68F}, Vec3{0.30F, 0.0F, 0.95F}, Vec3{-0.36F, -0.30F, -0.38F}};
 /// R3: with the ember in the left hand and the hands down, the bare right
 /// fist doesn't drop out of the frame -- it stays by the guard, a shade
 /// lower and in, ready by the hip in the lower-right quarter, so the frame
@@ -1359,7 +1364,7 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
     }
 }
 
-ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKind) {
+ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKind, const Rgba8* lightAt) {
     const sim::PlayerBody& body = session.body();
     const render::SkyState sky = render::skyAt(session.timeOfDay());
     const render::Rgb baked = session.glow().at(body.tileX(), body.tileY(), body.band());
@@ -1404,7 +1409,7 @@ ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKin
         shield = ViewmodelShield::Lantern;
         dress.lanternDark = true;
     }
-    poseViewmodel(out, kind, session.viewmodel(), standingTint(sky, baked, live), shield,
+    poseViewmodel(out, kind, session.viewmodel(), lightAt != nullptr ? *lightAt : standingTint(sky, baked, live), shield,
                   room.playerHardHoldSteps(), dress);
     out.guise = static_cast<std::uint8_t>(guise);
     out.visible = true;
