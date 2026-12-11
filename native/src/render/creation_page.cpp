@@ -126,7 +126,7 @@ void drawFigure(Framebuffer& target, const PanelRect& box, const ActorSprite& sp
     style.minRows = 0;
     style.alignValues = true;
     style.showKeys = true;
-    style.tightSelection = true;  // a lit row never touches the row under it
+    style.leadedRows = true;  // every knocked-out letter keeps its edges (panel.hpp)
     for (const CreationPageRow& row : page.rows) {
         if (!row.key.empty()) {
             return style;
@@ -139,6 +139,9 @@ void drawFigure(Framebuffer& target, const PanelRect& box, const ActorSprite& sp
 [[nodiscard]] KeyGridStyle gridStyle(const CreationPage& page) {
     KeyGridStyle style;
     style.columns = std::max(1, page.maxColumns);
+    // A gap row between the caps, so the lit cap's block has room above its
+    // letter (panel.cpp drawKeyGrid).
+    style.rowGapRows = 1;
     return style;
 }
 
@@ -178,7 +181,7 @@ void drawFigure(Framebuffer& target, const PanelRect& box, const ActorSprite& sp
         // The grid could not take the pane's shape, so the fallback is the one
         // that gets drawn and the one that gets measured. See drawCreationPage.
     }
-    return planOptionList(options, master, metric, columnStyle(page)).rows;
+    return optionListGridRows(planOptionList(options, master, metric, columnStyle(page)), metric);
 }
 
 /// The rows one detail-pane payload wants at `detail`'s width -- badge, facts,
@@ -583,7 +586,8 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
             drawOptionBlocks(target, layout.listRect, metric, options, page.cursor, blockStyle(),
                              alpha);
         } else {
-            usedRows = planOptionList(options, layout.listRect, metric, columnStyle(page)).rows;
+            usedRows = optionListGridRows(
+                planOptionList(options, layout.listRect, metric, columnStyle(page)), metric);
             drawOptionList(target, layout.listRect, metric, options, page.cursor,
                            columnStyle(page), alpha);
         }
@@ -615,7 +619,7 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
             // THE SUBJECT, INVERTED -- the identical shape the selected row in
             // the list wears, so the two read as the same object seen twice.
             const int badge = static_cast<int>(page.detailBadge.size()) + 2;
-            drawInvertedFill(target, detail, metric, 0, at, badge, page.accent, alpha);
+            drawInvertedFillPadded(target, detail, metric, 0, at, badge, page.accent, alpha);
             drawCellTextKnockout(target, detail, metric, 1, at, page.detailBadge, ink.knockout,
                                  alpha);
             if (!page.detailStatus.empty()) {

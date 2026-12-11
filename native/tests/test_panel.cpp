@@ -26,6 +26,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -371,6 +372,57 @@ TEST_CASE("a key grid's hit-test is the inverse of its drawing, cell for cell") 
     // Outside the block is nobody, not the nearest key.
     CHECK(keyGridAt(pane, metric, plan, count, pane.x - 4, pane.y + 2) == -1);
     CHECK(keyGridAt(pane, metric, plan, count, pane.x + 2, pane.bottom() + 4) == -1);
+}
+
+TEST_CASE("a leaded option list keeps every knocked-out letter whole") {
+    // THE CREATION SCREEN'S GARBLED ROWS. The font's capitals touch the cell's
+    // top row, so a lit row cut to the cell put each letter's top stroke on
+    // the block's edge, where it melted into the ground. A leaded list spends
+    // one font unit above every row: the block fills it, the letters sit a
+    // unit below the block's top, and a unit of ground still separates the
+    // lit row from the letters of the row above.
+    const PanelMetric metric{2};
+    const int lip = metric.scale;
+    OptionListStyle style;
+    style.showKeys = false;
+    style.maxColumns = 1;
+    style.leadedRows = true;
+    const std::vector<PanelOption> options = namedOptions({"EERIE", "EMBER", "EVEN"});
+    const PanelRect pane{0, 0, metric.widthOf(20), metric.heightOf(8)};
+    const OptionListPlan plan = planOptionList(options, pane, metric, style);
+    REQUIRE(plan.rows == 3);
+    const int pitch = optionListPitch(plan, metric);
+    CHECK(pitch == metric.cellH() + lip);
+    CHECK(optionListGridRows(plan, metric) == (3 * pitch + metric.cellH() - 1) / metric.cellH());
+
+    Framebuffer frame(pane.w + 8, pane.h + 8);
+    drawOptionListPlanned(frame, pane, metric, options, 1, plan, 1.0F);
+    const int band = pitch;  // row 1's band top
+    const int x0 = 0;
+    const int x1 = metric.widthOf(plan.columnCells);
+    const std::uint32_t accent = frame.pixels()[frame.index(x0 + 1, band)];
+    // The lead unit is solid accent the whole way across...
+    for (int y = band; y < band + lip; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            CHECK(frame.pixels()[frame.index(x, y)] == accent);
+        }
+    }
+    // ...the letters' top row is knocked out of it (an E's top bar), one
+    // unit below the block's edge...
+    int knocked = 0;
+    for (int x = x0; x < x1; ++x) {
+        knocked += frame.pixels()[frame.index(x, band + lip)] != accent ? 1 : 0;
+    }
+    CHECK(knocked > 0);
+    // ...and the row above the block is not the block: row 0's letters keep
+    // their own ground under them.
+    for (int x = x0; x < x1; ++x) {
+        CHECK(frame.pixels()[frame.index(x, band - 1)] != accent);
+    }
+    // The pointer finds the band the drawing used, lead unit and all.
+    CHECK(optionListAt(pane, metric, plan, 3, 4, band) == 1);
+    CHECK(optionListAt(pane, metric, plan, 3, 4, band + pitch - 1) == 1);
+    CHECK(optionListAt(pane, metric, plan, 3, 4, band + pitch) == 2);
 }
 
 TEST_CASE("an option list picks its column count from the content, not from a setting") {

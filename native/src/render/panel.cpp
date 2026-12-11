@@ -669,9 +669,10 @@ void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMet
     target.fillRect(x, y, w, metric.cellH(), accent, alpha);
 }
 
-void drawInvertedFillTight(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
-                           int cell, int row, int cells, const Rgb& accent, float alpha) {
-    if (alpha <= 0.0F || cells <= 0) {
+void drawInvertedFillPadded(Framebuffer& target, const PanelRect& rect,
+                            const PanelMetric& metric, int cell, int row, int cells,
+                            const Rgb& accent, float alpha) {
+    if (alpha <= 0.0F || cells <= 0 || cell < 0) {
         return;
     }
     const int room = metric.cellsIn(rect.w) - cell;
@@ -679,9 +680,14 @@ void drawInvertedFillTight(Framebuffer& target, const PanelRect& rect, const Pan
     if (wide <= 0 || row < 0 || row >= metric.rowsIn(rect.h)) {
         return;
     }
+    // THE GLYPHS TOUCH THE CELL'S TOP ROW AND ITS FIRST COLUMN. A knocked-out
+    // capital on a block cut to the cell loses exactly those strokes into the
+    // ground outside -- an E reads as a [ and a row of them reads as noise. One
+    // font unit of accent above and to the left gives every letter its edge
+    // back; the shadow row under the glyphs is already the unit below.
     const int lip = std::max(1, metric.scale);
-    target.fillRect(rect.x + cell * metric.cellW(), rect.y + row * metric.cellH(),
-                    metric.widthOf(wide), metric.cellH() - lip, accent, alpha);
+    target.fillRect(rect.x + cell * metric.cellW() - lip, rect.y + row * metric.cellH() - lip,
+                    metric.widthOf(wide) + lip, metric.cellH() + lip, accent, alpha);
 }
 
 int drawCellTextKnockout(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
@@ -926,8 +932,8 @@ void drawTabRow(Framebuffer& target, const PanelRect& row, const PanelMetric& me
             // THE CURRENT TAB IS AN INVERTED FILL. Not a bracket, not an
             // arrow. One cell of padding either side so the fill reads as a
             // block and not as a tight box round the letters.
-            drawInvertedFill(target, row, metric, std::max(0, piece.cell - 1), 0, piece.wide + 2,
-                             accent, alpha);
+            drawInvertedFillPadded(target, row, metric, std::max(0, piece.cell - 1), 0,
+                                   piece.wide + 2, accent, alpha);
             drawCellTextKnockout(target, row, metric, piece.cell, 0, piece.text, kInk.knockout,
                                  alpha);
         } else {
@@ -1021,9 +1027,10 @@ struct OptionWidths {
 OptionListPlan planOptionList(const std::vector<PanelOption>& options, const PanelRect& rect,
                               const PanelMetric& metric, const OptionListStyle& style) {
     OptionListPlan plan;
-    plan.tightSelection = style.tightSelection;
+    plan.leadedRows = style.leadedRows;
     const int cells = metric.cellsIn(rect.w);
-    const int rows = metric.rowsIn(rect.h);
+    const int pitch = optionListPitch(plan, metric);
+    const int rows = pitch > 0 ? std::max(0, rect.h) / pitch : 0;
     plan.rows = std::max(0, style.minRows);
     if (cells <= 0 || rows <= 0) {
         return plan;
@@ -1119,14 +1126,26 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
         const PanelOption& option = options[static_cast<std::size_t>(i)];
         const int cell = column * plan.stride;
         const bool picked = i == selected && option.selectable;
+        // A LEADED ROW is drawn as row 0 of its own one-row band, one font unit
+        // below the band's top; an unleaded one is row `row` of the pane.
+        const int lip = std::max(1, metric.scale);
+        const int bandY = rect.y + row * optionListPitch(plan, metric);
+        const PanelRect at0 = plan.leadedRows
+                                   ? PanelRect{rect.x, bandY + lip, rect.w, metric.cellH()}
+                                   : rect;
+        const int line = plan.leadedRows ? 0 : row;
 
         if (picked) {
             // SELECTION IS AN INVERTED FILL IN THE ENTITY'S OWN ACCENT. Not an
             // arrow, not a bracket. It spans the whole column width including
             // the value, so an affordable row and its price light up together.
-            if (plan.tightSelection) {
-                drawInvertedFillTight(target, rect, metric, cell, row, plan.columnCells,
-                                      option.accent, alpha);
+            if (plan.leadedRows) {
+                // The whole band: the lead unit above the glyphs, the glyphs,
+                // the shadow row -- and one unit to the left, for the first
+                // column's strokes. The neighbours' letters stay a unit away.
+                target.fillRect(rect.x + metric.widthOf(cell) - lip, bandY,
+                                metric.widthOf(plan.columnCells) + lip,
+                                optionListPitch(plan, metric), option.accent, alpha);
             } else {
                 drawInvertedFill(target, rect, metric, cell, row, plan.columnCells, option.accent,
                                  alpha);
@@ -1135,21 +1154,21 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
         int at = cell;
         if (plan.keyCells > 0) {
             if (picked) {
-                drawCellTextKnockout(target, rect, metric, at, row, option.key, kInk.knockout,
+                drawCellTextKnockout(target, at0, metric, at, line, option.key, kInk.knockout,
                                      alpha);
             } else {
-                drawCellText(target, rect, metric, at, row, option.key, kInk.key, alpha);
+                drawCellText(target, at0, metric, at, line, option.key, kInk.key, alpha);
             }
             at += plan.keyCells;
         }
         const std::string label = clipColumns(shout(option.label), plan.labelCells, metric.scale);
         if (picked) {
-            drawCellTextKnockout(target, rect, metric, at, row, label, kInk.knockout, alpha);
+            drawCellTextKnockout(target, at0, metric, at, line, label, kInk.knockout, alpha);
         } else {
             const Rgb labelInk = option.labelTakesAccent
                                      ? option.accent
                                      : (option.selectable ? kInk.prose : kInk.dim);
-            drawCellText(target, rect, metric, at, row, label, labelInk, alpha);
+            drawCellText(target, at0, metric, at, line, label, labelInk, alpha);
         }
         if (!option.value.empty() && plan.valueCells > 0) {
             // THE COMMON VALUE COLUMN. Right-aligned inside the column so
@@ -1159,14 +1178,26 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
             const std::string value = shout(option.value);
             const int start = std::max(at, cell + plan.columnCells - cellsOf(value));
             if (picked) {
-                drawCellTextKnockout(target, rect, metric, start, row, value, kInk.knockout,
+                drawCellTextKnockout(target, at0, metric, start, line, value, kInk.knockout,
                                      alpha);
             } else {
-                drawCellText(target, rect, metric, start, row, value, inkFor(option.valueInk),
+                drawCellText(target, at0, metric, start, line, value, inkFor(option.valueInk),
                              alpha);
             }
         }
     }
+}
+
+int optionListPitch(const OptionListPlan& plan, const PanelMetric& metric) noexcept {
+    return metric.cellH() + (plan.leadedRows ? std::max(1, metric.scale) : 0);
+}
+
+int optionListGridRows(const OptionListPlan& plan, const PanelMetric& metric) noexcept {
+    const int cellH = metric.cellH();
+    if (plan.rows <= 0 || cellH <= 0) {
+        return std::max(0, plan.rows);
+    }
+    return (plan.rows * optionListPitch(plan, metric) + cellH - 1) / cellH;
 }
 
 int optionListNaturalCells(const OptionListPlan& plan, int gutterCells) noexcept {
@@ -1198,9 +1229,9 @@ int optionListAt(const PanelRect& rect, const PanelMetric& metric, const OptionL
             break;
         }
         const int x0 = rect.x + metric.widthOf(column * plan.stride);
-        const int y0 = rect.y + metric.heightOf(row);
+        const int y0 = rect.y + row * optionListPitch(plan, metric);
         if (px >= x0 && px < x0 + metric.widthOf(plan.columnCells) && py >= y0 &&
-            py < y0 + metric.cellH()) {
+            py < y0 + optionListPitch(plan, metric)) {
             return i;
         }
     }
@@ -1282,8 +1313,16 @@ void drawKeyGrid(Framebuffer& target, const PanelRect& rect, const PanelMetric& 
             // SELECTION IS AN INVERTED FILL IN THE ENTITY'S OWN ACCENT, and it
             // spans the whole cap rather than the one glyph, which is what
             // makes a pressed key read as a key.
-            drawInvertedFill(target, rect, metric, cell, gridRow, plan.capCells, key.accent,
-                             alpha);
+            // With a gap row between the caps there is a free unit above
+            // the cap, so it takes the padded block and its letter keeps its
+            // top stroke; packed caps keep the plain one.
+            if (plan.strideRows > 1) {
+                drawInvertedFillPadded(target, rect, metric, cell, gridRow, plan.capCells,
+                                       key.accent, alpha);
+            } else {
+                drawInvertedFill(target, rect, metric, cell, gridRow, plan.capCells, key.accent,
+                                 alpha);
+            }
             drawCellTextKnockout(target, rect, metric, cell + plan.padCells, gridRow, key.label,
                                  kInk.knockout, alpha);
         } else {
@@ -1419,7 +1458,17 @@ void drawOptionBlocks(Framebuffer& target, const PanelRect& rect, const PanelMet
             // answer wrapped to, so a three-line answer is as unmistakably
             // picked as a one-line one.
             for (int r = 0; r < block.rows; ++r) {
-                drawInvertedFill(target, block.rect, metric, 0, r, cells, option.accent, alpha);
+                // With a gap row between blocks there is a free unit above the
+                // first line, so the padded block gives its letters their top
+                // strokes; each later line's lip lands on the line above's own
+                // fill.
+                if (style.gapRows > 0) {
+                    drawInvertedFillPadded(target, block.rect, metric, 0, r, cells,
+                                           option.accent, alpha);
+                } else {
+                    drawInvertedFill(target, block.rect, metric, 0, r, cells, option.accent,
+                                     alpha);
+                }
             }
         }
         const Rgb labelInk = picked ? kInk.knockout
@@ -1884,7 +1933,7 @@ void drawCommitPulse(Framebuffer& target, const PanelRect& pane, const PanelMetr
     const bool stacked = !cost.empty() && want > cells && row > 0;
     const int fillCells = std::min(cells, stacked ? cellsOf(verb) + 1 : want + 1);
     const float lit = alpha * std::min(1.0F, pulse);
-    drawInvertedFill(target, pane, metric, 0, row, fillCells, accent, lit);
+    drawInvertedFillPadded(target, pane, metric, 0, row, fillCells, accent, lit);
     drawCellTextKnockout(target, pane, metric, 0, row, verb, panelInk().knockout, lit);
     if (!stacked && !cost.empty()) {
         drawCellTextKnockout(target, pane, metric, cellsOf(verb) + 1, row, cost,

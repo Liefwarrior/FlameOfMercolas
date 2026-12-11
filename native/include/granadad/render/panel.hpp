@@ -695,10 +695,16 @@ struct OptionListStyle {
     bool alignValues = true;
     /// Print `key` at all. A list of plain names passes false.
     bool showKeys = true;
-    /// PHASE 15+ LANE C: the selection fills the glyph box only -- no halo, no
-    /// shadow row -- so a lit row never touches the row under it. Opt-in; every
-    /// list that leaves it false draws exactly what it always did.
-    bool tightSelection = false;
+    /// LEADED ROWS (Phase 15+, creation). The 4x6 font's capitals fill the
+    /// cell's top row, so a selection cut to the cell leaves a knocked-out
+    /// letter's top stroke ON the block's edge, where it melts into the black
+    /// outside and the row reads as noise. A leaded list spends one font unit
+    /// above every row: the selection fills that unit, the glyphs and the
+    /// shadow row, so every knocked-out letter has a unit of accent above and
+    /// below it, and a unit of ground still separates the lit row from the
+    /// letters of the rows either side. Opt-in; every list that leaves it
+    /// false draws exactly what it always did.
+    bool leadedRows = false;
 };
 
 /// A ROW OF COLUMNS LOSES ITS LAST COLUMNS WHOLE BEFORE IT LOSES A LETTER.
@@ -741,8 +747,9 @@ struct OptionListPlan {
     /// True when the list does not fit even at maxColumns and rows had to be
     /// cut -- the caller wanted a taller pane or a shorter list.
     bool overflowed = false;
-    /// Copied from OptionListStyle::tightSelection.
-    bool tightSelection = false;
+    /// Copied from OptionListStyle::leadedRows. Row pitch is
+    /// optionListPitch(), not metric.cellH(), when it is set.
+    bool leadedRows = false;
 };
 
 /// COLUMN COUNT FOLLOWS CONTENT, NOT A FIXED SETTING. Four short names take two
@@ -795,6 +802,15 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
 /// Plan against a roomy rect first so the answer is the content's and not the
 /// pane's.
 [[nodiscard]] int optionListNaturalCells(const OptionListPlan& plan, int gutterCells) noexcept;
+
+/// The pixel pitch between a planned list's rows: metric.cellH(), plus one
+/// font unit when the list is leaded (OptionListStyle::leadedRows).
+[[nodiscard]] int optionListPitch(const OptionListPlan& plan, const PanelMetric& metric) noexcept;
+
+/// The planned list's height in whole metric rows (rounded up), for a caller
+/// laying the list out on the cell grid. plan.rows for an unleaded list.
+[[nodiscard]] int optionListGridRows(const OptionListPlan& plan,
+                                     const PanelMetric& metric) noexcept;
 
 /// Which entry of a drawn column list a pixel lands on, or -1 for none.
 ///
@@ -1219,10 +1235,14 @@ int drawCellTextRight(Framebuffer& target, const PanelRect& rect, const PanelMet
 /// accent as a solid block, for text to be knocked out of. THE selection
 /// idiom, and also the status-badge idiom (`SUCCESS`), which is the same shape
 /// doing the same job.
-/// The selection block cut to the glyph box (the cell less its shadow row), no
-/// halo: the shape OptionListStyle::tightSelection asks for.
-void drawInvertedFillTight(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
-                           int cell, int row, int cells, const Rgb& accent, float alpha);
+/// The same block with ONE FONT UNIT OF ACCENT ABOVE AND LEFT of the cells,
+/// so letters knocked out of it keep their top and left strokes (the font's
+/// capitals touch the cell's top row and its first column). For a block with
+/// a free unit above it -- a tab, a badge, a commit verb -- never for a row
+/// with letters directly above it. No halo.
+void drawInvertedFillPadded(Framebuffer& target, const PanelRect& rect,
+                            const PanelMetric& metric, int cell, int row, int cells,
+                            const Rgb& accent, float alpha);
 
 void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
                       int cell, int row, int cells, const Rgb& accent, float alpha);
