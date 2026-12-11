@@ -1074,6 +1074,10 @@ struct TextProbe {
     [[nodiscard]] int elisionHits(std::string* first = nullptr) const;
     /// All five of the above and borderHits and overlaps, summed, the first
     /// one named. The one number a page audit holds to zero.
+    /// ROUND 5: a highlight is a plate for the words on it -- a font unit of
+    /// fill above, below and left of them -- and covers no row drawn before
+    /// it ("half a line": the casebook's picked entry ate UNDERCELLAR.).
+    [[nodiscard]] int fillHits(std::string* first = nullptr) const;
     [[nodiscard]] int layoutHits(std::string* first = nullptr) const;
     /// borderHits for the world's plates alone (see `world`).
     [[nodiscard]] int worldHits(std::string* first = nullptr) const;

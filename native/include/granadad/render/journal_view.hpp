@@ -249,6 +249,11 @@ struct NotesLayout {
     int cells = 0;  ///< interior cells across
     int rows = 0;   ///< interior rows down
     int headerRow = 0;
+    /// ROUND 5 (the director, again): the header row's words and fills sit
+    /// this many pixels below its grid row -- a plate gutter clear of the lit
+    /// strip tab above it, so CASEBOOK's fill and OPEN's never read as one.
+    /// The row under it is the header's rule, which has the room.
+    int headerDrop = 0;
     int bodyRow = 2;
     int bodyRows = 0;
     int noteRow = 0;

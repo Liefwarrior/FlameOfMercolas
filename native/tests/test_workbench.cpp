@@ -9,6 +9,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -35,7 +37,7 @@ namespace {
 class Scratch {
 public:
     explicit Scratch(const std::string& name)
-        : root_(std::filesystem::temp_directory_path() / ("granadad-workbench-" + name)) {
+        : root_(granadad::testing::scratchPath("granadad-workbench-" + name)) {
         std::error_code error;
         std::filesystem::remove_all(root_, error);
         std::filesystem::create_directories(root_, error);
