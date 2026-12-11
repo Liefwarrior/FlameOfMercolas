@@ -47,7 +47,7 @@ of the tell now has its own steeper curve in `foeTellSteps`: 19 steps at +50,
 side are A4's untouched, and 0 is still the identity.
 
 It's still a hand that never misses a guard and never swings early, which no
-person is. The bot table in `test_duel_feel.cpp` (`--no-skip`) adds the slips
+person is. The scripted-hand table in `test_duel_feel.cpp` (`--no-skip`) adds the slips
 back. Mashing loses at Fair and Hard every time.
 
 ## Commands
@@ -72,7 +72,7 @@ pwsh -NoProfile -File C:\repositories\fom-s1\scripts\run-hidden.ps1 -Exe (Get-Co
   -Arguments:"-NoProfile -ExecutionPolicy Bypass -File $PWD\docs\frames\phase15plus\feel\driver\feel-duel.ps1 -Exe $PWD\build-feel-win\bin\granadad.exe -Save C:\repositories\fom-p15-notes\critic-p15p-r1-player\r3saves\slot2.granasav -Dial 0 -OutDir <scratch>\rats -Tries 1 -Seconds 30 -Walk grate" `
   -Log <scratch>\rats-runner.log -TimeoutSec 200
 
-# the bot table, no window
+# the scripted-hand table, no window
 cd build-feel-win\bin
 .\granadad-tests.exe --source-file="*test_duel_feel.cpp" --no-skip -s
 ```

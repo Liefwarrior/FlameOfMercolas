@@ -65,7 +65,7 @@ was and what it is now:
 `--creation-hold=10` holds a step on screen for 10 seconds after a 1-second
 warm-up, vsync off, and prints the frame times. Add `--creation-hold-churn` and
 it rebuilds, redraws and re-uploads the page every single frame, which is the
-held-arrow-key worst case. Full numbers are in `LANE-NOTES.md`.
+held-arrow-key worst case. (The lane's longer table was in a root notes file that has since been folded away; the short version below is what was kept.)
 
 ```
 granadad.exe --creation=hesk --creation-hold=10 --width=1920 --height=1080

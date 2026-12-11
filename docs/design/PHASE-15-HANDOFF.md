@@ -12,7 +12,7 @@ cold and keep going. It gets updated at every milestone. If what's here disagree
 
 ## The baton -- who's working right now (READ THIS FIRST)
 
-Two agents trade this phase overnight: Claude Code and Gemini (Antigravity). They're never
+Two sessions, A and B, trade this phase overnight. They're never
 both working the tree at once. Who's working lives in `C:\repositories\fom-baton.json`
 (outside git), and `scripts\baton.ps1` reads and writes it.
 
@@ -125,7 +125,7 @@ below is what fix round 1 is about.
 - `test_casebook.cpp:280` compares the code to itself. Compare it to the authored text.
 - Note the `barter.cpp:95` reserve-price change in the baselines doc.
 - **Before the PR is final**, drop `docs/design/PHASE-15-HANDOFF.md` and `scripts/baton.ps1`
-  from the branch. They name the two agents, and repo text never mentions AI. Keep copies
+  from the branch. They name the two sessions' tools, and repo text never says how it was made. Keep copies
   outside the repo.
 
 ## Next: Phase 15+ -- a full UI rework with Oblivion's feel (queued 2026-12-10)
@@ -405,14 +405,34 @@ group, so the lanes don't collide.
 
 - **Sim:** integers only. No `std::unordered_*`. Append-only enums. Little-endian codecs with
   atomic decode. GCC `-Werror`.
-- **Docs and repo text:** the owner's voice -- casual, `--` not em-dashes, no mention of AI or
-  assistants.
+- **Docs and repo text:** the owner's voice -- casual, `--` not em-dashes, no word on who or what
+  wrote it.
 - **Before every commit or push:** `git fetch` and check for foreign commits. More than one
   agent works these phases.
 - **Commit trailer:** whatever the current attribution line is.
 - **Never** post `@liefwarrior-bot go` on an issue.
 
 ## Log
+
+- 2026-12-11 11:20 local: **Round 5 auditor: 6/10 (bar 9), on 7e2831a7. Docs pass (audit2-docs) lands.**
+  - Held at 6 by three things: 60 fps unmet on the merged tree (at e460f086, worst of 3, 5 of 11 perf-check scenes under), a clipped 720p subtitle row, and docs that trailed the code.
+  - Done properly: the Session-level container, barter and theft tests; the dial on the dungeon tells, proved at -100, 0 and +100.
+  - Baselines unmoved, each run A == run B (tavern `0x8C76EB3C5DA2BEB8`, population `0x499B2D62A49840B5`, save-load H1 `0xD440A8C8FAE7E98E`).
+  - This pass: PLAY.md rewritten against the code, BASELINE-WORLD-HASH has a Phase 15+ section and DUNG v5, this Log caught up, the feel lane's questions are in here and `LANE-NOTES.md` is gone. Frame rate is being re-measured worst-of-3; PLAY.md 7b has a `PERF-TABLE-PENDING` marker for the numbers.
+- 2026-12-11 09:51 local: **Merged lane/p15p-feel (7e2831a7): the duel for a human.**
+  - The duel centres on him at the first frame, teaches itself once (GUARD, then NOW -- SWING), and has an answer: his blow turns on your guard, he stands open, your blow lands three times over (twice at the top of the dial). DUNG v5 (the open window).
+  - Rats at your feet get a telegraph (amber edge, a squeak) and the keyboard can pitch (PgUp, PgDn).
+  - Open and shut hours on counters, doors and the map ("OPEN TILL SIX BELL"); Petra, Jorun and Joss have their own barks.
+  - Hard's tell has its own curve: 19 steps at +50, 15 at +100. A4's 26 steps let the 250 ms hand win 10 in 10 at Hard. At 19 steps ten screen-driver tries won 4 (no SHA kept for them).
+  - `test_dial_fight`'s fair-duel pin re-pinned, because the duel changed. Its questions are under "Lane feel" below.
+- 2026-12-11 09:31 local: **Content check: asmodeus is a forbidden in-world word** (61830831). The hidden eighth is Asmodeus and nobody in the ward knows the name; it joins seventh, y'marr, zradist and bledhreft in the prose check. The lore it cites is on main, not in this tree yet.
+- 2026-12-11 09:15 local: **Merged phase/15-full-loop (main's README) into wave 4** (58a1cdf6).
+- 2026-12-11 08:50 local: **Merged lane/p15p-perf2 (e460f086):** a per-frame `cpu` column in the perf log, shadow cells kept while the view moves (the walk's first-five-seconds cost), and the forecast waiting on its in-flight tick. The auditor's smoke at this commit still had the walk at 25.8 min, so "the walk is fixed" didn't hold.
+- 2026-12-11 08:50 local: **Merged lane/p15p-layout (bbdd0b10):** one ledger row and one place-label system, the band per room, TEXT SIZE LARGE, the quick ring fading street labels, a cheap options page, local save times, VIDEO options (window size, brightness, subtitles). Its LANE-NOTES are folded in under "Lane layout".
+- 2026-12-11 08:33 local: **Merged lane/p15p-climax (f78b62a0):** named heads, the ease stance, the flooding flare, Gabri's reach, the lantern in hand, the eye off walls, the creation bust. Its notes are under "Lane climax".
+- 2026-12-11 08:21 local: **Docs: the handoff points at audit1's and dress's open items** (0f1d2b90).
+- 2026-12-11 08:21 local: **Merged lane/p15p-dress (195e935d):** dungeon kit, roofs, the Gull, grate and piers, dusk (`lit-dusk.png` re-blessed on purpose), half-size setts. Its open items are under "Lane dress".
+- 2026-12-11 08:21 local: **Merged lane/p15p-audit1 (837c80c8):** containers take things back (bodies only; the optional STSH section), the dial on the dungeon tells, the forecast's hit count, CREDITS on the title, the Outfall's floors read UPPER/LOWER, an honest perf-check (journal, barter, walk and a fight with blows, worst of three).
 
 - 2026-12-10 23:35 local: **60 FPS MINIMUM (owner): "don't forget 60fps minimum."** It's a
   hard bar for every merge: 1920x1080, the street with the crowd, the taproom and the
@@ -490,20 +510,20 @@ group, so the lanes don't collide.
 - 2026-12-10 19:40 local: **F3: staging and the ending.** Commits a27e63b5, 43b27b35, e82e4f8f, c0840249, ced1254e, 32dc4037, b3c2f4cd and the bark-count test (not pushed). Level 2 has laid-stone vaults over a dark backing, the glowstone is ashlar with the light in its crack, furniture cells draw as props on a real floor. Bars at the grate (two sawn short, drag marks) and the drain, a prop for each clue line, three of the missing hung by the feet in the Hanging Hall. The Parlour is a front room (rug, table, stools, lamp, mug, basin, a shelf of bottles) with a gap in the south wall that holds the outfall's cold glimmer; once `emberSpent()`, Tam Sedge's skin lies by it (`--dungeon=escape` shoots it). Dungeon bodies wear pinned looks: smuggler in a knit cap, the holdout half-mad with a crossbow on his crate, Merle in a flat cap and apron; lanterns down there hang higher. Gabri's ember is in the left hand from the grate until it's spent (`ViewmodelShield::Lantern`), raised on a block. Epilogue: card 1 closes the case, a BIG CASE card follows the second crate up Saltgate Rise, no MOVE/PICK row, credits are four pages, the vista turned to 295. Guises: the sleeve and the AS row wear the face's colour; `street.defer.*` barks when the crowd makes way. Underground the tracker names the next unseen room. Licensed rigs are worn once per near view (no twins in playthrough 02/04). OPTIONS: settings are their own screen, the foot is worded, DAY LENGTH 24 HOURS. The 7 standard shots are byte-identical, both twin baselines unmoved, playthrough 10/10.
 - 2026-12-10 18:20 local: **F2: Gabri's ember.** Commits 49920a70, 2a82a9da (not pushed). The first drop under the grate puts Gabri's shuttered lantern in your hand, as part of the entry line: GABRI'S AT THE BARS. HE PUTS A SHUTTERED LANTERN IN YOUR HAND, LIT OFF THE FLAME. "FOR THE THIN ONE. OPEN IT IN HIS FACE." Every way into the dungeon hands it over, and only once. OPEN THE EMBER (the use key, facing the Thin Fellow in the fight, at arm's reach) is the Flame catching him. Sting and scald are just links now ("HE TAKES THE LINK ACROSS THE CHEEK AND LAUGHS. IT ISN'T THE FLAME."). OutfallDungeon::emberHeld()/emberSpent() is the state flag; the DUNG section is now version 3 and version 2 still loads. Both twin baselines unmoved. The commit also puts back the blocks 01af9bdd landed out of place in dungeon.hpp/.cpp, session_interact.cpp and session.hpp.
 - 2026-12-10 19:05 local: **F1: reachable, ordered, persistent.** Commits b6cad1ec, 5e9cba78, 01af9bdd, ef3cae41, a4ebc81d (not pushed). 01af9bdd landed a few blocks out of place in dungeon.hpp/.cpp, session_interact.cpp and session.hpp (a zero-context partial stage); F2's 49920a70 put them back and I re-read the lot: the logic's intact. Level 1 has a rock roof, so the stair goes down and no wall climbs onto open sky; under the ward the use key takes the stair ("GO DOWN THE STAIR") and there's no walking up walls. Merle's lift says NOT YET until Gabri's ember is spent (he's got away), and the case closes the moment he does, in the Parlour; the Drowned Hold only ENDS the surface trail now (`endsTrail`). The lift comes up at Merle's floor in his boathouse (119,53,19). Going down stashes the surface (SURF); coming up loads it back, wound on by the time below, so the ward, the Gull, the dead and the shops are the ones you left, the bosses stay settled, the courier never follows you down, and the grate's wired shut once you're out. The sawn bars go both ways until then (optional now the ember's guaranteed). SESS is version 1 again with epilogueSeen appended; the Persona and the street guise left the TVRN/PEOP tails for optional PRSN/WPRS sections. A real Phase 14 save (383b1018, hidden launcher, `--trail=hold`) is at `native/tests/fixtures/` and loads. `test_outfall_walk` (7 cases) walks the REAL body from the grate down the stair to the Parlour, Merle and out the lift with every step checked against the last; `--playthrough` walks the trail, the quay and the whole dungeon on foot (it still tops the sheet up before each leg, and says so). Linux build: targeted files green, both twin baselines unmoved, `docks_surface.trojsav` untouched. Still open: test_dungeon's no-Table/Mug/Shelf/Bottle check fails on F3's static_pieces work in the tree; the 09/10 frames need retaking at Merle's floor; kMerleFloorYaw (north) is a guess.
-- 2026-12-10 18:15 local: **Claude took the baton again after the 14:05 limit.** F2's commits are pushed. Owner ruling: **the ember from Gabri** (see F2 item 1). F2 builds the ember. F1 and F3 resume their uncommitted work.
+- 2026-12-10 18:15 local: **A took the baton again after the 14:05 limit.** F2's commits are pushed. Owner ruling: **the ember from Gabri** (see F2 item 1). F2 builds the ember. F1 and F3 resume their uncommitted work.
 - 2026-12-10 13:56 local: **F2: fights and the ring.** Commits b03566e5, 670bd29b, b3c4aade, 54f4a8fb, a9825079 (not pushed). The outfall's fighters are bodies now: the Thin Fellow, Merle, three sleeve-knives in the Old Stone (one and two wrist scars) and three rats wake on sight, close on the sim's tiles, face you and swing back through the street-blow path. Your blow lands on whoever's on the look-ray at the grip's reach. Steel and fists floor the Thin Fellow at 1 ("STEEL AND FISTS WON'T FINISH IT. IT JUST GRINS."); a link on him worn down plays the shed-skin escape; a link on a fresh one only stings. The roster rides DUNG v2 and the hash only once the fight's started. Both twin baselines unmoved (Linux build). PICK THEIR POCKET / LEAN ON THEM now read the presented face: a watchman lifting a purse in front of the street breaks the ring, a priest still sees through any face. 8 cases in test_dungeon_fight, all green. **Owner question:** the MC has no Flame (MAGIC-CANON 5.5, no spell row) and starts with knit_the_skin only, so they can reach the Parlour without anything that counts as the Flame. For now a harmful TOUCH link (sting, scald, from Father Maell) stands in for it; with F1's lift lock that can strand a player who hasn't learned one. Left for F1: playthrough's TF beat and test_dungeon's epilogue-on-exit check; test_epilogue's SESS v1 and close-at-the-Hold checks fail on the shared tree (F1's save/close work).
-- 2026-12-10 13:45 local: **Claude took the baton back (forced).** Gemini ran out of usage after editing the tree from 09:42 to about 10:40. It left about 1,060 uncommitted lines over 23 files, across F1, F2 and F3, and wrote no Log entry. The F1, F2 and F3 builders resumed on top of that tree: re-read, compile, finish, commit. b6cad1ec (F1, solid rock over level 1) isn't pushed yet.
+- 2026-12-10 13:45 local: **A took the baton back (forced).** B ran out of usage after editing the tree from 09:42 to about 10:40. It left about 1,060 uncommitted lines over 23 files, across F1, F2 and F3, and wrote no Log entry. The F1, F2 and F3 builders resumed on top of that tree: re-read, compile, finish, commit. b6cad1ec (F1, solid rock over level 1) isn't pushed yet.
 - 2026-12-10 09:40 local: **Independent review: director 5, auditor 6, player 3.** The fix list is above. F1, F2 and F3 have started.
-- 2026-12-10 09:15 local: **Claude took the baton back for an independent review of #23.** The owner asked for it, plus more improvement rounds. Three fresh critics (director, player, auditor) are scoring 8bb1d2d4. Fix rounds follow on this branch. The baton is `working` again, so Gemini's checks WAIT.
+- 2026-12-10 09:15 local: **A took the baton back for an independent review of #23.** The owner asked for it, plus more improvement rounds. Three fresh critics (director, player, auditor) are scoring 8bb1d2d4. Fix rounds follow on this branch. The baton is `working` again, so B's checks WAIT.
 - 2026-12-10 07:23 local: **Polish Pass 5 landed (`e95bbf94`) and gated green.** Positioned dedicated `--epilogue` and `--credits` captures onto the dusk sunset harbour waterfront vista `(152, 59, 19)` WNW (`smoke.cpp`), switched The Thin Fellow's combat pose to `ActorClip::Block` eliminating low-poly elbow joint detachment (`actor_instances.cpp`), and added contextual `EXAMINE` reticles for Tam Sedge's shed skin and all 6 Outfall Dungeon clues (`THE SAWN BARS` etc. with `ALREADY READ`, `session_interact.cpp`, pinned in `test_dungeon.cpp`). Docker gate: `134/134`, `21,735,099 / 21,735,099` assertions, `1,730` ctest cases, `native/` digest `1d41ab47c075072a8a364c3e0a9bd89195c33ff6fe1ec4abc01de1fea70e7b34`. `verify-windows.ps1`: PASS. Both twin baselines unmoved twice each (`0x8C76EB3C5DA2BEB8`, `0x499B2D62A49840B5`). `STANDARD_DIFFS=0`. Refreshed `docs/frames/phase15-full-loop/` to `e95bbf94` and running Round 6 critics.
 - 2026-12-10 06:44 local: **Polish Pass 4 landed (`9de83ac2`) and gated green.** Kept underground `outfall_dungeon` lantern glass cores and flame halos lit 24/7 regardless of the surface sun clock (`world_scene.cpp`), stepped Merle's surface lift return onto the wide open harbour quay `(152, 59, 19)` angled `280°` WNW framing the sunset waterfront, piers, and docks crane cleanly, and tightened `test_dungeon.cpp` faction carry-over to `REQUIRE(standings().size() > 0)`. Docker gate: `134/134`, `21,735,097 / 21,735,097` assertions, `1,730` ctest cases, `native/` digest `d900a4cfdce664c4582d3d0caa044e494cf4c876fc3bb60bd3946d6b20c1c750`. `verify-windows.ps1`: PASS. Both twin baselines unmoved twice each (`0x8C76EB3C5DA2BEB8`, `0x499B2D62A49840B5`). `STANDARD_DIFFS=0`. Refreshed `docs/frames/phase15-full-loop/` to `9de83ac2` and running final Round 5 critics.
 - 2026-12-10 06:04 local: **Polish Passes 2 & 3 landed (`4c9120b1` + `ba8169bb`), gated green & Round 4 critics PASSED.** Added full surface ledger carry-over (`DialogueDirector` factions/crimes/stash/skills/social/contracts/topics/journal + full `Persona` heat/warrants/breaks) across `Session::executeWorldTransition`, fixed `authorCutlass` tip centroid, hid weapon viewmodel on `tradeOpen()`, added contextual Outfall Dungeon & grate reticles (silent during boss fights), moved Merle's surface return to the dusk-lit harbour quay `(152, 60, 19)`, offset Merle's chamber camera to `(47, 50, 8)` to clear the lantern-head tangent, focused Devin's Character tile on `01-creation.png`, labeled dungeon shutter logs `the Outfall`, and fixed the pre-existing `barter.cpp` `std::clamp` UB and `test_lamps.cpp` `[[nodiscard]]` GCC 15 warnings. Docker gate: `134/134`, `21,735,095 / 21,735,095` assertions, `1,730` ctest cases, `native/` digest `179b331d1b14f10d62815ae5bdeaccc554e3506b362424e398ce13d96dc01b54`. `verify-windows.ps1`: PASS. Both twin baselines unmoved twice each (`0x8C76EB3C5DA2BEB8`, `0x499B2D62A49840B5`). `STANDARD_DIFFS=0`. Round 4 critic scores: **Director 8/10 PASS**, **Player 9/10 PASS**. Refreshed `docs/frames/phase15-full-loop/` to `ba8169bb`.
-- 2026-12-10 04:04 local: **Clean-HEAD `11540745` gated green & Round 2 critics PASSED (Gemini).** Docker gate: `100% tests passed, 0 tests failed out of 134`, `21,735,079 / 21,735,079` assertions, `1,730` ctest cases (floor `537`), `native/` digest `55f55657444c21234832d56a313f99b568bc68d51f9aa069076c2cf77ce7f868` (`467` files). `verify-windows.ps1`: PASS (byte-identical Linux/GCC vs Windows/MinGW reports across all 4 baked worlds). Windows twin baselines run twice each: tavern `0x8C76EB3C5DA2BEB8` (`3,153` B) and population `0x499B2D62A49840B5` (`23,419` B) UNMOVED; Save-load H1 `0xD440A8C8FAE7E98E` IDENTICAL. Standard 7 before/after shots: `STANDARD_DIFFS=0`. `--playthrough`: `10/10 beats, save=178763B, sameHash=yes, continued=yes`. GPU bench: `39.502 ms avg, 65.948 ms worst, 25.3 fps`. Round 2 critic scores: **Director 8/10 PASS**, **Player 8/10 PASS**, **Auditor 9/10 PASS** (lowest 8/10 >= bar 8). Committed proof frames under `docs/frames/phase15-full-loop/` (docs-only, `native/` untouched so gate stamp stays valid), opening PR and commenting on Uncbox#35 next.
-- 2026-12-10 02:49 local: **Critic Fix Round 1 landed (Gemini).** Round 1 scores: Auditor 9/10 PASS, Director 6.5/10, Player 6/10. Fixed all cited points: live bidirectional world transitions (`Session::executeWorldTransition` + `session_interact.cpp` + `main.cpp` + `playthrough.cpp` carrying full kit/skills/grimoire/casebook/guise into `outfall_dungeon` and back out onto `docks_surface` by the Weighhouse for Epilogue/Credits/Continue); bespoke Outfall Dungeon props in `static_pieces.cpp` (suppressed tavern dining tables/mugs/shelves, added sawn iron grate bars at The Grate Arm, wall-hugging smuggler crates/barrels clear of both bosses, and Merle's four-post timber lift frame); hid weapon viewmodel on Epilogue/Credits/Guise/Title overlays (`scene_rig.cpp`); cleared dungeon surface compass pull in `pullLineNow()`; column-aligned OPTIONS values with context-sensitive `LEFT/RIGHT ADJUSTS.` hint (`session_panels.cpp`); tightened Linux/GCC baseline wording in `DECISIONS.md`. Re-running full Docker gate, `verify-windows.ps1`, shots, and re-running Director & Player critics.
-- 2026-12-10 01:12 local: **Lane C landed (Gemini).** `--playthrough[=DIR]` (`playthrough.hpp`, `scripted/playthrough.cpp`), `test_playthrough.cpp` (`2/2`, 36 assertions -- 10-beat playthrough with identical-hash mid-run reload + determinism + real on-foot z-aware walk from band 19 to band 18 for both `branns-grayledger` and `tarry-jek`), refreshed `README.md`, `PLAY.md`, `DECISIONS.md`, `BASELINE-WORLD-HASH.md`. Starting full Docker gate (`scripts\gate.ps1`) next, then `verify-windows.ps1`, shots, and 3 independent critics.
-- 2026-12-10 01:06 local: **Lane D landed (Gemini).** Nine-room Outfall Dungeon baked via Java `TiledWorldImporter` (`outfall_dungeon.trojsav` + 13 baked lanterns, zero water), `dungeon_outfall.json`, `sleeve_knife`, `dungeon.hpp/.cpp`, Session + 3D cast wiring, `--dungeon=<entry|parlour|merle>`, `test_dungeon.cpp` (`61/61` green, both twin baselines unmoved). Moving on to Lane C (`--playthrough`, band-18 z-aware walking test, refreshed `README.md`/`PLAY.md`/`DECISIONS.md`/`BASELINE-WORLD-HASH.md`).
-- 2026-12-10 00:48 local: **Lane R landed (Gemini).** Ring of Illusion + core act-as Persona (`persona.hpp/.cpp`, `guises.json`, `items_artifacts.json`, `Tavern` & `WardPopulation` Watch/witness/crime/deference/pierce/break wiring, `PauseMode::Guise`, `--guise=<name>`, `test_persona.cpp`). Targeted tests green (`99/99`) and both twin baselines unmoved (`0x8C76EB3C5DA2BEB8` / `3,153` B, `0x499B2D62A49840B5` / `23,419` B). Moving on to Lane D (the nine-room outfall dungeon) and Lane C (`--playthrough`, band-18 walk, docs).
-- 2026-12-10 00:32 local: **Lane A landed (Gemini took baton after 55m quiet).** Epilogue cards (`epilogue.hpp`), credits, continue/new-game flow, `SESS` v2/v1 save compat, `finishOutfallCase()` seam, `drowned-hold` reopening `the-outfall` -> `dungeon_seam_outfall`, `--epilogue`/`--credits`, `test_epilogue.cpp` + `test_hud_diet.cpp` pins (`78/78` + `39/39` targeted Linux tests green, dialogue linter clean). Moving on to Lane R (`persona.hpp/.cpp` already drafted in working tree).
+- 2026-12-10 04:04 local: **Clean-HEAD `11540745` gated green & Round 2 critics PASSED (B).** Docker gate: `100% tests passed, 0 tests failed out of 134`, `21,735,079 / 21,735,079` assertions, `1,730` ctest cases (floor `537`), `native/` digest `55f55657444c21234832d56a313f99b568bc68d51f9aa069076c2cf77ce7f868` (`467` files). `verify-windows.ps1`: PASS (byte-identical Linux/GCC vs Windows/MinGW reports across all 4 baked worlds). Windows twin baselines run twice each: tavern `0x8C76EB3C5DA2BEB8` (`3,153` B) and population `0x499B2D62A49840B5` (`23,419` B) UNMOVED; Save-load H1 `0xD440A8C8FAE7E98E` IDENTICAL. Standard 7 before/after shots: `STANDARD_DIFFS=0`. `--playthrough`: `10/10 beats, save=178763B, sameHash=yes, continued=yes`. GPU bench: `39.502 ms avg, 65.948 ms worst, 25.3 fps`. Round 2 critic scores: **Director 8/10 PASS**, **Player 8/10 PASS**, **Auditor 9/10 PASS** (lowest 8/10 >= bar 8). Committed proof frames under `docs/frames/phase15-full-loop/` (docs-only, `native/` untouched so gate stamp stays valid), opening PR and commenting on Uncbox#35 next.
+- 2026-12-10 02:49 local: **Critic Fix Round 1 landed (B).** Round 1 scores: Auditor 9/10 PASS, Director 6.5/10, Player 6/10. Fixed all cited points: live bidirectional world transitions (`Session::executeWorldTransition` + `session_interact.cpp` + `main.cpp` + `playthrough.cpp` carrying full kit/skills/grimoire/casebook/guise into `outfall_dungeon` and back out onto `docks_surface` by the Weighhouse for Epilogue/Credits/Continue); bespoke Outfall Dungeon props in `static_pieces.cpp` (suppressed tavern dining tables/mugs/shelves, added sawn iron grate bars at The Grate Arm, wall-hugging smuggler crates/barrels clear of both bosses, and Merle's four-post timber lift frame); hid weapon viewmodel on Epilogue/Credits/Guise/Title overlays (`scene_rig.cpp`); cleared dungeon surface compass pull in `pullLineNow()`; column-aligned OPTIONS values with context-sensitive `LEFT/RIGHT ADJUSTS.` hint (`session_panels.cpp`); tightened Linux/GCC baseline wording in `DECISIONS.md`. Re-running full Docker gate, `verify-windows.ps1`, shots, and re-running Director & Player critics.
+- 2026-12-10 01:12 local: **Lane C landed (B).** `--playthrough[=DIR]` (`playthrough.hpp`, `scripted/playthrough.cpp`), `test_playthrough.cpp` (`2/2`, 36 assertions -- 10-beat playthrough with identical-hash mid-run reload + determinism + real on-foot z-aware walk from band 19 to band 18 for both `branns-grayledger` and `tarry-jek`), refreshed `README.md`, `PLAY.md`, `DECISIONS.md`, `BASELINE-WORLD-HASH.md`. Starting full Docker gate (`scripts\gate.ps1`) next, then `verify-windows.ps1`, shots, and 3 independent critics.
+- 2026-12-10 01:06 local: **Lane D landed (B).** Nine-room Outfall Dungeon baked via Java `TiledWorldImporter` (`outfall_dungeon.trojsav` + 13 baked lanterns, zero water), `dungeon_outfall.json`, `sleeve_knife`, `dungeon.hpp/.cpp`, Session + 3D cast wiring, `--dungeon=<entry|parlour|merle>`, `test_dungeon.cpp` (`61/61` green, both twin baselines unmoved). Moving on to Lane C (`--playthrough`, band-18 z-aware walking test, refreshed `README.md`/`PLAY.md`/`DECISIONS.md`/`BASELINE-WORLD-HASH.md`).
+- 2026-12-10 00:48 local: **Lane R landed (B).** Ring of Illusion + core act-as Persona (`persona.hpp/.cpp`, `guises.json`, `items_artifacts.json`, `Tavern` & `WardPopulation` Watch/witness/crime/deference/pierce/break wiring, `PauseMode::Guise`, `--guise=<name>`, `test_persona.cpp`). Targeted tests green (`99/99`) and both twin baselines unmoved (`0x8C76EB3C5DA2BEB8` / `3,153` B, `0x499B2D62A49840B5` / `23,419` B). Moving on to Lane D (the nine-room outfall dungeon) and Lane C (`--playthrough`, band-18 walk, docs).
+- 2026-12-10 00:32 local: **Lane A landed (B took baton after 55m quiet).** Epilogue cards (`epilogue.hpp`), credits, continue/new-game flow, `SESS` v2/v1 save compat, `finishOutfallCase()` seam, `drowned-hold` reopening `the-outfall` -> `dungeon_seam_outfall`, `--epilogue`/`--credits`, `test_epilogue.cpp` + `test_hud_diet.cpp` pins (`78/78` + `39/39` targeted Linux tests green, dialogue linter clean). Moving on to Lane R (`persona.hpp/.cpp` already drafted in working tree).
 - 2026-12-09 23:45 local: **Lane B landed as 7115429a.**
   - **Difficulty** needs a hashed integer in SessionConfig that combat and Watch detection
     read, saved in SESS, plus the owner's call on what it scales. Not built.
@@ -515,7 +535,7 @@ group, so the lanes don't collide.
     - `test_shops.cpp` aborts on a debug check in a sim `std::clamp` -- lo > hi somewhere,
       so it's worth a look.
   - Lanes A and R started.
-- 2026-12-09 23:15 local: the baton went up (`scripts/baton.ps1`). Claude holds it. Lane B is
+- 2026-12-09 23:15 local: the baton went up (`scripts/baton.ps1`). A holds it. Lane B is
   still building in the tree, uncommitted.
 - 2026-12-10: Branch made; Uncbox#35 claimed. Base gated green. Before set shot. Scout map done.
   Dungeon brief and draft written and approved. Lane B started. REMAN-ARTIFACTS.md drafted (10 artifacts; the proposed first slice is the Hiring Pin, carried by the Crimp), waiting on the owner's picks.
@@ -523,7 +543,8 @@ group, so the lanes don't collide.
 ## Questions for the owner
 
 Every open call from the lanes, grouped by lane. Merge wave 1 (2026-12-11) folded each lane's
-`LANE-NOTES.md` in here; nothing below has been changed while it waits for a ruling.
+`LANE-NOTES.md` in here; nothing below has been changed while it waits for a ruling. Wave 4's
+feel lane's notes are in here too ("Lane feel"); the root `LANE-NOTES.md` is gone.
 
 ### R3 audit (2026-12-11)
 
@@ -628,7 +649,7 @@ FIRST`).
    slower than walking on a ward this size. Intended (hurt or laden), or shorter hours?
 4. **Learning stops:** standing at a stage makes every stop of that kind "heard of"; leads still
    do too. OK?
-5. **Underground level names:** LEVEL ONE / LEVEL TWO. A canon name for the outfall's runs?
+5. **Underground floor names:** the map's FLOOR row reads UPPER / LOWER (the game has no levels). A canon name for the outfall's runs?
 6. **Walk-time TRAVEL** is unbound (T/X are passage); its code stays for its tests. Delete it in a
    follow-up?
 
@@ -801,10 +822,16 @@ FIRST`).
 ### Lane audit1 -- the round-4 auditor's fixes
 No LANE-NOTES this time; the lane's own write-up is `docs/frames/phase15plus/audit1/README.md`.
 1. **The perf gate fails now, and it's right to.** `scripts\perf-check.ps1` runs pages, a moving
-   camera and a real fight, worst of three. Taproom, barter and walk-19 come in UNDER 60 min.
-   Barter's the first to fix (a 12.6 ms tick as Brann's page opens, then 4-5 ms of page HUD).
-2. Containers go both ways now (the STSH section, optional, SESS stays 1); the tells ride the
-   difficulty dial; CREDITS is on the title; the Outfall's floors read UPPER/LOWER.
+   camera and a real fight, worst of three. At audit1's merge, taproom, barter and walk-19 came in
+   UNDER 60 min. Barter's the first to fix (a 12.6 ms tick as Brann's page opens, then 4-5 ms of page
+   HUD). Update: after perf2 the round-5 auditor still had 5 of 11 scenes under; the merged tree is
+   being re-measured, and PLAY.md 7b gets the numbers.
+2. **Bodies take things back; strongboxes don't.** The STSH section is optional and SESS stays 1. A
+   body keeps what you put on it and you can take it again. A lodger's strongbox gives up everything
+   at once and refuses with NOTHING GOES IN. **Should strongboxes take things too?** It reads fine
+   as a rule (a box you've emptied is shut), but a player who wants to stash loot in a lodging box
+   has no way to. Say which.
+3. The tells ride the difficulty dial; CREDITS is on the title; the Outfall's floors read UPPER/LOWER.
 
 ### Lane dress -- round two
 No LANE-NOTES; see `docs/frames/phase15plus/dress/README.md` ("What's still open").
@@ -863,6 +890,69 @@ The round-4 director's text-and-label pass plus the player's list. Picks you can
    fades the street's names, and the held options page is 0.7 ms of HUD (was 3.4-3.8).
 10. Gabri's prompt at the bars is the reticle's (climax's `GabriBeat` target); the place labels
     are layout's signs. One source each, nothing drawn twice.
+
+### Lane feel -- the duel for a human
+
+The duel-for-a-human pass off the round-4 player critic. Things decided without a ruling, so you can
+overrule them:
+
+1. **The duel teaches itself once.** The first tell of the first Thin Fellow fight: the plate says
+   GUARD and he holds his swing (three seconds at most) till your guard's up. His blade turns on
+   yours, the ring goes gold, the plate says NOW -- SWING and he holds again till you do. Land it
+   and it says GUARD, THEN ANSWER and never comes back. The wording is a pick (`session_duel.cpp`,
+   `session_combat.cpp`). The lesson isn't saved, so it replays after a load.
+2. **The answer is three times a jab at Fair and under, falling to twice at the top of the dial.**
+   Mashing at a guard that's up goes on his blade for half and never opens him. Numbers are
+   `kAnswerDamageQ8` / `kAnswerDamageAtBrutalQ8` in `dungeon.hpp`, tuned off the 250 ms bot table
+   (`test_duel_feel.cpp`, skipped by default -- `--no-skip` to see it).
+3. **A hard NPC swing still breaks your guard and gives no opening.** That's the old rule (40 of 256
+   swings) and it stays: it's what makes Hard hard. If you want every caught blade to open him, it's
+   one line in `noteGuardCatch`.
+4. **The aim assist only pulls when your hands are off the head.** Any mouse motion or arrow owns
+   the view outright. 40 degree cone, a tenth of the error a step, capped. Only with a real window
+   (`duelFeel`), never in a demo. It sets yaw, so it is not "never hashed" (the comment at the top of
+   `session_duel.cpp` says it is).
+5. **Hard's tell has two curves now.** The dungeon's `foeTellSteps` on the hard side runs its own
+   (19 steps at +50, 15 at +100) because A4's 26 steps let the 250 ms hand win 10 in 10. The Gull's
+   NPC wind-up still follows A4's single curve. One dial, two hard curves: **do you want one?** The
+   +50 "4 in 10 won" is ten screen-driver tries with no SHA kept, and there is no gated Hard band
+   in the duel-feel test.
+6. **The morning trader (first hour).** The schedule wasn't touched, and it isn't the problem: at
+   08:00 all seven counters are open with keepers at their posts. From the start tile (156,63), in
+   tiles: Harl's Yard 17, Fenner's Pawn 25, the Slop-Chest 31, Squall's Apothecary 42, the Ropewalk 88,
+   the Hardtack Oven 89, Brann's Chandlery 97. Jorun isn't a keeper, so he never had a trade to
+   offer. What was missing was knowing where to go: now the counter's building and its keeper say
+   OPEN TILL SIX BELL (or SHUT TILL SEVEN BELL) on the reticle, the map's place page has a TRADE
+   row, the journal says it after WAS AT, and the first quiet moment in the street says "HARL'S YARD
+   IS OPEN -- E 17. THE COUNTERS KEEP SEVEN BELL TILL SIX." Is that enough, or should somebody walk
+   you there?
+7. **Shared barks across boots -- left as is, by your call.** The content fix instead: Petra
+   Barnacre, Jorun Yardarm and Joss Ashenpier (the three serfs standing by the start) have their own
+   cells in `voice_barks.json` -- `pass.who.<name>` five lines each, `farewell.who.<name>` two each --
+   and their own cell is tried first. The Kingsday row moved out of pass.serf into Petra's. The
+   family's `farewell.serf` is the sim side's, so it's untouched; the named goodbye swaps in on the
+   voice row only. The lines are picks in the ward's register: check them.
+8. A stage direction like "(a small shape, gone before you look)" no longer gets a colon after the
+   name.
+9. **"GUARD UP" stands down under the lesson plate** (`Session::blockLine`). The round-5 auditor
+   found the committed proof frame (`feel/02-teach-now-swing.png`) still shows it printed through the
+   plate's body line, and the row is an eased toggle, so it fades out over the plate rather than
+   going. Not fixed by this pass.
+
+### Lane audit2-docs -- for the owner
+
+1. **Is the Fair Parlour duel meant to be one exchange?** The pinned duel is now 1 guard, 1 answer
+   and about a second of ward clock (`test_dial_fight.cpp`: it was 3 swings, 1 guard, 11 hp and 2 s
+   before feel). Round 3's real-key duels ran about 14 s. The answer's triple damage plus the open
+   window did that. If the climax should take longer at Fair, the knobs are `kAnswerDamageQ8`,
+   `kAnswerOpenSteps` and `kThinFellowMaxHp`, all in `dungeon.hpp`.
+2. **Should strongboxes take things?** See Lane audit1, item 2.
+3. **Comments that disagree with the code**, found by the round-5 auditor and not touched by a docs
+   pass: `session_duel.cpp` lines 1-4 say "never hashed" (the open window is hashed and saved, and
+   the assist sets yaw); `test_dial_fight.cpp` near line 194 calls its Fair pin the pre-dial numbers
+   (it was re-pinned); `dungeon.hpp` lines 122-127 say the dungeon tell uses the Gull's curve (on Hard
+   it has its own); `dialogue_topics.cpp` near line 826 cites MAGIC-CANON 5.0, which is on main and
+   not in this tree.
 
 ### For the owner when he's back: one 60 fps check only he can run
 Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps

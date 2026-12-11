@@ -21,7 +21,7 @@ fell short fails too: it measured the wrong place.
 
 ## The table
 
-RTX 5090 laptop, 1920x1080, 15 s timed per run, hidden desktop, worst of 3:
+RTX 5090 laptop, 1920x1080, 15 s timed per run, hidden desktop, worst of 3. These are audit1's tree, before perf2 and the merge; the round-5 auditor still had 5 of 11 scenes under 60 at e460f086, and the re-measure on the merged tree is `PERF-TABLE-PENDING` in PLAY.md 7b:
 
 | scene | min | 1% low | avg | verdict | what it did (every run) |
 |---|---|---|---|---|---|

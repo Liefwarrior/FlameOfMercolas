@@ -5,7 +5,7 @@ until the owner approves it on Uncbox issue #19.** This PR adds this file and
 changes nothing else: no code, no `content/`, no edit to `DECISIONS.md` (the
 amendment is drafted in section 2 and lands in phase 3).
 
-Author: the planning agent for Liefwarrior/Uncbox#19, from the owner's brief of
+Author: the planning pass for Liefwarrior/Uncbox#19, from the owner's brief of
 2026-11-12 and its same-day update ("where they differ, the update wins").
 Repo state audited: `main` at `364006b3` (2026-10-14). Nothing was built or run for
 this plan; where something was executed, section 12 says exactly what.

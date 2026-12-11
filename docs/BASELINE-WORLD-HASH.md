@@ -1297,11 +1297,12 @@ loads it), and a save with nothing new in it writes none of the new sections.
   - `WPRS` -- the street's read of the presented face, with its own `'WG'` v1 head, written
     only when a guise is up.
   - Both are decoded after the section they ride on. Their hash folds are the ones above.
-- **`DUNG` is version 4.** v2 was the fight roster (the outfall's fighters as bodies:
+- **`DUNG` is version 5** (it was 4 at the end of Phase 15; Phase 15+ added the fifth, see the section at the bottom). v2 was the fight roster (the outfall's fighters as bodies:
   position, facing, health, awake), folded into the save and the `OD15` hash only once a fight
   has started. v3 added Gabri's ember, held and spent. v4 (G3) adds each fighter's stagger and
   rally clocks, in roster order, after the ember -- so a save taken mid-fight comes back with
-  a reeling foe still reeling. v3 still loads with both clocks at zero, and v2 still loads too:
+  a reeling foe still reeling. v5 (Phase 15+) adds the answer's open window, below. v4 and v3
+  still load with the later fields at zero, and v2 still loads too:
   the ember's held if the Thin Fellow's still down there, spent if he's gone. `active()` stays
   true once you've come out through Merle's (`exitedThroughMerle`), so `DUNG` rides every
   surface save after the dungeon and the bosses stay settled.
@@ -1347,3 +1348,64 @@ back there was down to how the library wrote `clamp`. The floor is capped at the
 now, so in that one corner the reserve is the asking price on every toolchain. Every other
 haggle gets the same number as before. Neither twin workload haggles, so neither baseline saw
 it.
+
+---
+
+## Phase 15+ (the Oblivion-feel UI, the dial, containers, the duel) -- ALL THREE baselines UNMOVED (2026-12-11)
+
+```
+granadad-twin-gate --tavern --ticks 900
+COMBINED WORLD HASH: 0x8C76EB3C5DA2BEB8  (UNMOVED, 3,153 bytes)
+
+granadad-twin-gate --population --population-hour 16 --ticks 7200
+COMBINED WORLD HASH: 0x499B2D62A49840B5  (UNMOVED, 23,419 bytes)
+
+save-load gate, H1: 0xD440A8C8FAE7E98E   (UNMOVED)
+```
+
+Tavern `0x8C76EB3C5DA2BEB8`, population `0x499B2D62A49840B5`, save-load H1
+`0xD440A8C8FAE7E98E`. None of them moved across the whole of Phase 15+. The round-5 auditor re-ran
+all three on the Windows build of `7e2831a7`, each run A equal to run B. (The H1 number is the one
+the Phase 15 gate recorded in the handoff's Log; this file's author did not re-run it.)
+
+### Why none of them moved (conditional folds, the Phase 8 pattern again)
+
+Everything Phase 15+ added to the sim writes zero bytes while it is at its default.
+
+- **The difficulty dial** (`native/include/granadad/sim/difficulty.hpp`). At 0 every scaling
+  function returns its argument before it does any arithmetic, and `Tavern::hashInto` folds the dial
+  in **only when it is non-zero**, behind the marker `kDifficultyHashMarker` (`0x44463135`, "DF15"),
+  then the dial as one integer. The default game writes nothing there. The dial is also saved in each
+  save's optional facts section (`FRNT`, the save browser's own metadata: name, calling, rank, time
+  played, dial), which is not hashed; loading a save sets the dial back from there.
+- **`STSH`, the container stash**, is an **optional tagged save section**, written only once
+  something has been put on a body (`Tavern::putOnCorpse`). The hash side is `CS15`
+  (`kCorpseStashHashMarker`, `0x43533135`): the stash is folded in **only when it is non-empty**,
+  with the stack count and then each stack. An older save has no `STSH` and loads exactly as it did;
+  `TVRN` is byte for byte what it was.
+- **`DUNG` is version 5.** The Thin Fellow duel got an answer: when his blow turns on your guard he
+  stands **open** for a few steps (`openIn`, per foe, `OutfallDungeon::openFoe`). v5 appends each
+  foe's `openIn` after the stagger and rally clocks, in roster order. `OD15` folds the open windows
+  **only while somebody is open**, so a duel nobody has opened hashes as it did. v4 (and v3, v2)
+  saves still load, with `openIn` zero. Nothing in either twin workload goes underground.
+- **Not hashed at all:** the title, the save browser, the options pages, the five-tab notes, the quick
+  wheel, the local map and its fog, paid passage's screens, the duel's teaching plate, the aim assist
+  and the HUD are `render/` and Session-side. The creation flow's homeland and omen live in
+  `PlayerOrigin`, which folds into the hash and the save (the optional `BORN` section) only while
+  `active()`.
+
+### A test pin that moved, and is not a baseline
+
+`native/tests/test_dial_fight.cpp` plays the Thin Fellow's duel with a scripted hand and pins the
+session's hash after it at the dial's zero. That pin was re-pinned:
+
+```
+kFairHash   0x42B0990183495EB7  ->  0x200DC2E7E47708A9
+            (3 swings, 1 guard, 11 hp, 2 s  ->  1 swing, 1 guard, 6 hp, 1 s)
+```
+
+It moved because **the duel changed** (guard, then answer: the scripted hand swings on the opening
+and the answer lands three times over), not because the dial did. The old number was measured on
+`79a7a26c`, before the dial reached the dungeon; the new one is this tree's duel with the dial at 0.
+That is a **test pin on a Session-level fight, not a world baseline**: neither twin workload fights
+the Thin Fellow, and the three numbers above are the baselines.

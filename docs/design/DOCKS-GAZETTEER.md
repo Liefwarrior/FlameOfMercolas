@@ -1060,6 +1060,6 @@ Residential blocks within `docks_surface.tmx` follow the Compound typology (§2.
 4. **RULED (off-recommendation)**: ONE 16-z map file — §8.1 authoring plan updates to a single tavern-convention file with 16 z layer-groups; no split files.
 5. **DELEGATED**: tide period + spring-tide events → sim crew picks deterministic values (F4 fluids milestone).
 6. **BLESSED**: FACES extensions approved — merchant, urchin, acolyte profiles; Animals get no face panel.
-7. **RULED (off-recommendation)**: ALL animals are Actors, including gulls/vermin. Reconciliation (Claude, veto-able): the Keeper-owned `Animal` type keeps its invariant; wild creatures become a new thin `Feral` subclass (no owner, scavenging policies, raws-driven population caps) — the add-a-type walkthrough's first real exercise. ACTORS-SPEC addendum required.
+7. **RULED (off-recommendation)**: ALL animals are Actors, including gulls/vermin. Reconciliation (proposed, veto-able): the Keeper-owned `Animal` type keeps its invariant; wild creatures become a new thin `Feral` subclass (no owner, scavenging policies, raws-driven population caps) — the add-a-type walkthrough's first real exercise. ACTORS-SPEC addendum required.
 8. **BLESSED**: named-NPC list as shipped (§4.4).
 9. **RULED**: keep 192×128×16 (48 chunks) with z0–7 solid substrate — digging headroom retained.

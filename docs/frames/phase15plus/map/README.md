@@ -72,4 +72,4 @@ granadad.exe --smoke=0 --hold --time=19 --map-walk=140,63,19;128,62,19;118,58,19
 Add `--bench-frames=2500 --bench-redraw` to any of the map commands above and it'll redraw the page every frame for
 about 12 s and print min / avg / 99th percentile fps. On the Intel iGPU at 1920x1080, with the box pegged by other
 builds, the map screens average 192-213 fps and 99% of frames land at 63-90 fps or better. The few slow frames are
-the machine being busy -- numbers per screen are in `LANE-NOTES.md`.
+the machine being busy. The per-screen numbers were in a notes file that has since been folded away, so they're not kept.

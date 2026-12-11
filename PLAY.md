@@ -4,11 +4,12 @@ How to start it, how to build a character, what topic/tone dialogue is, how
 to find and finish a piece of faction work, and an honest account of what is
 fun and what is not.
 
-Written against `0.10.0`, commit `dc47aab` — the build that added character
-creation (a calling, the quiz, your own sheet, or the Devin and Hesk quick
-starts) *wired into your actual playable skills*, the "TELL ME ABOUT" topic tree, the district map, and the second
-and third radiant-quest content packs. It has not been rewritten for every
-build since: `granadad.exe --version` names the build you have.
+Brought up to date for Phase 15+: the title screen, the stepped MAKE YOUR OWN
+creation, the notes as five tabs, the quick wheel, paid passage, the options
+pages and their difficulty dial, and the sound map. `granadad.exe --version`
+names the build you have. Some of the screenshots below are older than the
+text around them -- each one says so, or sits under a caption that names what
+changed.
 
 ---
 
@@ -44,9 +45,11 @@ own build — see the repro commands at the end of §7.
 .\dist\granadad.exe
 ```
 
-No arguments, no launcher, no config file. It opens a window on the Docks of
-Granadad at eight in the morning. **First frame is character creation**, not
-the casebook — see §2.
+No arguments, no launcher. It opens on the **title screen**: CONTINUE (leads,
+and names who and where, once you have a save), NEW GAME, LOAD, OPTIONS,
+CREDITS, QUIT. NEW GAME goes to character creation (§2) and then drops you on
+the Docks of Granadad at eight in the morning. Your keys, volumes and the rest
+of the options live in `granadad-controls.cfg` beside the exe.
 
 **Sanity checks that need no window:**
 
@@ -60,109 +63,82 @@ the casebook — see §2.
 
 ## 2. Character creation, start to finish
 
-Five rows, one screen, UP/DOWN to move and ENTER to pick. The top three are
-the Daggerfall flow's own doors — make your own; the bottom two are quick
-starts:
+Three doors on one screen, UP/DOWN to move and ENTER to pick: **MAKE YOUR
+OWN**, and the two quick starts, **HESK** and **DEVIN**.
 
-![A NAME FOR YOURSELF: take a calling, answer for yourself, walk your own path — or the Hesk and Devin quick-start sheets (this frame predates the rename and still reads GABRI)](docs/frames/chargen/after-origin-960.png)
+![MAKE YOUR OWN, HESK or DEVIN](docs/frames/phase15plus/create/origin-720.png)
 
-**TAKE A CALLING** lists the ward's nine trades — Dockhand, Deckhand, Watch
-Runner, Netter, Mudlark, Roof-Tenant, Almsbearer, Stallkeep, Copy-Clerk, each
-a full pre-authored Primary/Major/Minor sheet out of
-`content/raws/chargen/callings.json`, previewed whole in the middle of the
-screen while you hover it:
+**MAKE YOUR OWN** walks five steps under a bar you can go back and forth on
+freely (`Q`/`E`, `PgUp`/`PgDn`, `LB`/`RB` on a pad, or click a tab): **NAME,
+HOMELAND, OMEN, CALLING, REVIEW.**
 
-![The nine-trade roster, Netter hovered, its whole sheet previewed](docs/frames/chargen/after-calling-960.png)
+- **NAME** -- type it (letters, spaces, hyphens, apostrophes, sixteen
+  glyphs; a pad gets an on-screen keyboard), and pick a **LOOK** from the
+  ward's own sprite types.
+- **HOMELAND** -- where you're from, out of the novel: **Trojian, Mercian,
+  Reman or Frandian.** Each leans a couple of attributes and skills a little
+  and carries one trait with its line of the novel cited (a Trojian starts the
+  Watch a little warmer to your face, for one). No fantasy races.
 
-**ANSWER FOR YOURSELF** is the ward's ten questions — second person, three
-defensible answers each, answer order shuffled per question so the axes can't
-be pattern-marked. Three identity meters (HAND / MUDLARK / DISCIPLE) fill as
-answers land, and the hovered answer is always spelled out in full mid-screen:
+  ![HOMELAND: the four peoples](docs/frames/phase15plus/create/homeland-720.png)
+- **OMEN** -- what you were born under: **THE ECLIPSE** (NOBODY TELLS: once a
+  day the first soul who sees you at a crime keeps it to themselves), **THE
+  OFFERING NIGHT** (SPARED: once a day a killing blow leaves you on your last
+  breath) or **THE ALMIGHTY** (SECOND WIND: once a day your wind comes back
+  whole). One small verb, once a day, never a stat bonus.
+- **CALLING** -- the ward's nine trades, each a full pre-authored sheet out of
+  `content/raws/chargen/callings.json`: Dockhand, Deckhand, Watch Runner,
+  Netter, Mudlark, Roof-Tenant, Almsbearer, Stallkeep, Copy-Clerk. Two more
+  rows sit under them. **ANSWER FOR YOURSELF** is the ward's ten questions,
+  three defensible answers each, ending in a verdict card -- **the verdict is
+  never a trap**, take the trade or pick another. **MAKE YOUR OWN** builds a
+  calling by hand: pick a register, favour two attributes, name seven majors
+  (majors in your register start higher).
 
-![Question five of ten, the meters at a mid-quiz tally](docs/frames/chargen/after-quiz-960.png)
+  ![CALLING: the nine trades](docs/frames/phase15plus/create/calling-720.png)
+- **REVIEW** -- everything on one page, with the homeland's trait and the
+  omen's gift spelled out. **YOUR PAST** is an optional row here: the
+  twelve-question biography (`content/raws/chargen/biography.json`), each
+  answer moving real levers -- skill deltas, the starting purse, faction
+  standing, seeded dispositions with named notables, starting heat, hpMax. The
+  first question also offers `A PAST AT RANDOM`. If anything's missing, BEGIN
+  walks you to the first hole instead of starting.
 
-Ten answers become a verdict card — the tally in the header, the offered
-trade's whole sheet previewed under it. **The verdict is never a trap**:
-`TAKE THE CALLING` or `ANOTHER TRADE`, which drops you on the roster to pick
-by eye instead:
+  ![REVIEW](docs/frames/phase15plus/create/review-720.png)
 
-![The ward's verdict: HAND 5 MUDLARK 3 DISCIPLE 2 — Deckhand, take it or choose another](docs/frames/chargen/after-verdict-960.png)
+**HESK and DEVIN are quick-start sheets** -- fixed and hand-authored, not
+something you spend points on, and they skip every step above. **You are never
+Gabri.** Gabri is the Wielder of the Flame and your master; you're his
+apprentice, whichever door you pick. HESK is an apprentice he trained, on a
+sheet cut the way he'd cut it (blade and grit up front) -- the old GABRI row,
+renamed per the owner's 2026-12-10 ruling, same build. DEVIN starts you on
+Devin's own. Pick one and the next screen shows the real skill sheet pulled
+straight out of `content/raws/companions/hesk.json` or `devin.json`, read-only
+(`gabri.json` is Gabri's own sheet, and the one Hesk's is copied from):
 
-Either way you then answer for your past — **the twelve-question biography**
-(`content/raws/chargen/biography.json`), each answer moving real levers:
-skill deltas, the starting purse, faction standing (zero-sum, enforced at
-load), seeded dispositions with named notables, starting heat, hpMax. The
-first question also offers `A PAST AT RANDOM`, Daggerfall's own option:
+![Hesk's fixed sheet and his past](docs/frames/phase15plus/create/hesk-720.png)
 
-![B4 — the Watch knows your face because…](docs/frames/chargen/after-background-960.png)
+The top band says it's a fixed sheet the moment you land on one, so trying
+LEFT/RIGHT on a row and having nothing move is not a bug -- you were told why
+before you tried. Each sheet is three Primary skills, three Major, six Minor,
+all citing a line of the novel in `docs/lore/`. `0` pages to the rest.
 
-All three doors converge on the same review screen with the result
-pre-designated — and everything the sheet can't hold (coin, heat, standings,
-seeds, hpMax) rides `CreationResult::effects` to the boot seam and is applied
-once through the engine's own setters:
-
-![The convergence: a taken Netter reviewed on the customize screen](docs/frames/chargen/after-review-960.png)
-
-**DEVIN and HESK are quick-start sheets** — fixed and hand-authored out of
-Eli's own BG3/Divinity: Original Sin 2-style origin templates, not something
-you spend points on, and they skip the quiz and the biography entirely. **You
-are never Gabri.** Gabri is the Wielder of the Flame and your master; you're
-his apprentice, whichever row you pick. HESK is an apprentice he trained, on a
-sheet cut the way he'd cut it (blade and grit up front) -- it's the old GABRI
-row, renamed per the owner's 2026-12-10 ruling, same build. The DEVIN row
-starts you on Devin's own. Pick one and the next screen shows the real skill sheet
-pulled straight out of `content/raws/companions/devin.json` or `hesk.json`,
-read-only (`gabri.json` is Gabri's own sheet, and the one Hesk's is copied
-from):
-
-![Devin's fixed sheet: SIDEARMS 30, SKYRUNNING 30, CRACKSMANSHIP 30, and nine more, paged](docs/frames/s10-14-chargen-devin.png)
-
-The top band says **"A FIXED SHEET — NOT ADJUSTABLE HERE"** the moment you
-land on one, so trying LEFT/RIGHT on a row and having nothing move is not a
-bug — you were told why before you tried. Devin is three Primary skills
-(Sidearms, Skyrunning, Cracksmanship), three Major, six Minor, all citing a
-line of the novel in `docs/lore/`. Hesk's sheet is the same shape, built for
-a different read of the character (Bladework and Channeling where Devin has
-none of either). Press `0` to page to the rest — the row list runs to twelve
-skills plus four derived attributes.
-
-**WALK YOUR OWN PATH is the point-bought path** — Daggerfall's own
-Primary/Major/Minor sheet, for real, with the difficulty dagger's readout in
-the status line (`DAGGER +0 PACE X1.00` — the Q8 advancement multiplier is
-live in the sim; the advantage shop that would move it is priced in
-`docs/design/CHARGEN-DAGGERFALL-DRAFT.md` §5 and awaits sign-off, so the
-points stay honestly at zero):
-
-![The custom builder: slots and points](docs/frames/chargen/after-customize-960.png)
-
-`NAME` (type it — letters, spaces, hyphens, apostrophes, sixteen glyphs), then
-`LOOK` (LEFT/RIGHT cycles eleven of the ward's own sprite types — the same
-vocabulary the six hundred and fifty-odd bodies in the street are drawn out
-of, so a custom apprentice is not a seventeenth kind of person the game invents
-just for you), then one row per skill (LEFT/RIGHT steps
-NONE → PRIMARY → MAJOR → MINOR → NONE, refused the instant a tier is full —
-three Primary slots, three Major, six Minor, exactly like Devin and Hesk's
-fixed sheets), then four attribute rows spending a shared point pool. `BEGIN`
-is greyed until you have typed a name; it does **not** require every slot
-filled, so you can start with an unfinished sheet on purpose. The first
-`BEGIN` a make-your-own path presses routes through the biography once —
-sheet, then your past, then back here to review, the doc's own order — and
-the second one starts the game.
+Every step is one `--creation=<step>` flag away on your own build (§7 lists
+them).
 
 **What actually happens when you press BEGIN:** the game opens on the
-Tarwalk with your name and your look, and **your built sheet now reaches
-your actual playable skills** — `run_client()` writes `chosen.chargen.apply()`
-/ `chosen.companion.applyStartingSkills()` straight into
-`session.tavern().dialogue().skills()`, the one live `SkillTrack` every
-mechanic in the build reads — and then applies your biography's effects,
-once, through the engine's own public seams: the purse the barter verbs
+Tarwalk with your name and your look, and **your built sheet reaches
+your actual playable skills** -- `onCharacterCreated()`
+(`native/src/render/character_build.cpp`) writes the sheet
+(`spec.chargen.apply()`, or `spec.companion.applyStartingSkills()` for Devin and
+Hesk) straight into `session.tavern().dialogue().skills()`, the one live
+`SkillTrack` every mechanic in the build reads -- and then applies the rest,
+once, through the engine's own public seams: the homeland's leanings and
+trait, the omen's gift, your biography's effects (the purse the barter verbs
 move, direct faction-row seeds, `SocialLedger::seed` for the named notables
-who already know you, starting heat, hpMax, and the dagger's Q8 multiplier
-onto how fast every skill grinds. A Devin who took Cracksmanship at Primary
-opens a lock measurably faster than one who never touched it, tonight, in
-this build — not cosmetic. (Attribute points are the one thing left
-uncrossed on purpose: nothing downstream reads them yet, so wiring them
-would mean inventing a mechanic, not closing a seam.)
+who already know you, starting heat, hpMax). A Devin, whose sheet has
+Cracksmanship at Primary, opens a lock measurably faster than a body who never
+touched it, tonight, in this build -- not cosmetic.
 
 ---
 
@@ -221,14 +197,16 @@ Nine verbs are the rest of the game, and the pad has the same nine (`docs/design
 | **`LCTRL`** | **sneak.** Tap or hold. `B` on a pad, and `B` backs out of every page. |
 | **`SPACE`** | **jump.** `Y` on a pad. |
 | **`LSHIFT`** | **run.** The stick does it on a pad. |
-| **`J`** | **your notes.** The sheet, the pack (wear or use items, including the Ring of Illusion guise picker), the chart, the letters, and the casebook (`I` jumps to the journal index). `[` and `]` page on past them to the ward map and the grimoire. `D-pad up` on a pad, `LB` `RB` to page. |
-| **`ESC`** | **pause.** Resume, wait, controls, settings (volume, effects, music, day length, mouse/key bindings), save, load, quit. `START` on a pad. |
-| **`M`** | **the ward map.** A full-screen top-down plan of the whole district. Your own position and facing are the light wedge. `M` or `ESC` closes it. On a pad it is a page of your notes, one `RB` past the casebook. |
+| **`TAB`** or **`J`** | **your notes.** Five full-screen tabs: SHEET, PACK (wear or use items, including the Ring of Illusion guise picker), GRIMOIRE, MAP and CASEBOOK. `Q`/`E` flip tabs (`LB`/`RB` on a pad), left/right step the sub-tabs, and the key that opened it closes it. The world holds still while it is up. `I` jumps to the journal index. `D-pad up` on a pad. |
+| **`ESC`** | **pause.** Resume, wait, controls, options (controls, video, sound, game), save, load, quit. `START` on a pad. |
+| **`M`** | **the ward map.** The district plan, drawn from what you know (see below). Your own position and facing are the light wedge. `M` or `ESC` closes it. On a pad it is a tab of your notes. |
 | **`TAB` / `PgUp` / `PgDn`** | **in conversation:** `TAB` or `LEFT`/`RIGHT` moves the keyword cursor across highlighted words in a reply, `ENTER` asks the focused word, `1`-`9` still pick topic rows, and `PgUp`/`PgDn` (`LB`/`RB` on a pad) scrolls the reply history. |
 
-The controls page (PAUSE, then CONTROLS) lists every key, and SETTINGS rebinds any of them, saved to `granadad-controls.cfg` beside the exe. `T` or `SELECT` opens the wait page straight off; the digits ready a quick slot; the wheel or `D-pad` left and right step the bar.
+The OPTIONS page (the title's OPTIONS, or PAUSE then OPTIONS) has four tabs: CONTROLS lists every key and rebinds any of them (press the one you want; a key that was something else's comes off it and the page says so; RESET KEYS puts them all back), plus VIDEO, SOUND and GAME. Everything on it is saved to `granadad-controls.cfg` beside the exe. `T` or `SELECT` opens the wait page straight off; the digits ready a quick slot; the wheel or `D-pad` left and right step the bar. **Hold `Q`** (`D-pad down` on a pad) for the quick wheel: the ten quick slots in a ring, lean the mouse toward one, let go to take it up.
 
-SETTINGS also has the sound and the clock, under the mouse rows: **VOLUME**, **EFFECTS** and **MUSIC**, 0 to 10 (music at 0 is off, not just quiet), and **DAY** -- how long a whole day takes: real time (24 hours, the default), 12, 6, 2 or 1 hour, or 30 minutes. Left and right step them, `ENTER` nudges up, and the day wraps round. They live in the same `granadad-controls.cfg`, so they're your machine's, not your save's -- loading somebody else's save won't change how loud your game is or how fast your sun moves. One honest note: a shorter day really does run the world faster (it's the same knob as `--clock=`), so the twin-run numbers only hold at real time. At real time nothing moves.
+**SOUND** is **MASTER**, **EFFECTS** and **MUSIC**, 0 to 10 (music at 0 is off, not just quiet). **VIDEO** has WINDOW (windowed or full screen), WINDOW SIZE, BRIGHTNESS, VIEW ANGLE, TEXT SIZE, SUBTITLES and SUBTITLE SIZE; TEXT SIZE LARGE sets every page a size up. **GAME** has **DAY LENGTH** -- how long a whole day takes: real time (24 hours, the default), 12, 6, 2 or 1 hour, or 30 minutes -- and **DIFFICULTY**. Left and right step them. The sound, video and day rows live in `granadad-controls.cfg`, so they're your machine's, not your save's -- loading somebody else's save won't change how loud your game is or how fast your sun moves. One honest note: a shorter day really does run the world faster (it's the same knob as `--clock=`), so the twin-run numbers only hold at real time. At real time nothing moves.
+
+**DIFFICULTY is a dial, -100 to +100**, in steps of ten: GENTLE at the left, FAIR in the middle (the game as tuned, to the bit, and where it starts), BRUTAL at the right. It moves what a blow costs and how long you get to read one, never *whether* a blow lands. At -100 you take half and deal half again, and a man winds up longer before he swings; at +100 you take double, deal three quarters, and he winds up quicker. That reaches the street fights in the Gull and the Outfall's tells (the hard side has its own, steeper curve there), and the answer in the Parlour duel opens for a shorter or longer moment. The dial rides along in each save, so loading one sets it back to what that save was played on. `native/include/granadad/sim/difficulty.hpp` has the numbers.
 
 **The ward map, because the owner asked for it in as many words** — "It's
 too difficult to locate places like the mission, let's give the player a map
@@ -236,8 +214,12 @@ that they can press M to see":
 
 ![The ward map from the Tarwalk spawn: the district plan, the harbour, the door and way names, the facing wedge](docs/frames/s14-ward-map.png)
 
-No discovery gating and no fog of war — the ward is home turf and the locals
-know it, so everything signed is shown. Way names are the grey register, door
+The map shows what you know. Places you have stood in are filled, places you
+have only heard of are hollow with their name in dim ink, and a place you have
+never heard of is not on it at all -- no quest markers, ever. The notes' MAP
+tab also has a local view, where only what you actually looked at is lifted
+out of the fog, and paid passage stages (Merle's boats, the King's Bond carts)
+show as green diamonds. Way names are the grey register, door
 names the bone one, and door names place nearest-you-first, so the door you
 are hunting is the one that keeps its label. The plan is drawn at *your* band
 (one band down still reads, dimmed; the harbour always shows), so the same
@@ -245,7 +227,7 @@ key on a rooftop shows the roof-slum plane instead of the quay.
 
 **Where to go first:** bottom-left reads `CASE 0/1 > MISSION OF THE FLAME`.
 It always names the next place the trail wants you. Stand there and press
-`Q`. Everything past that is the same investigation the last build had — the
+`E`. Everything past that is the same investigation the last build had — the
 Outfall dead end, the twelve-lead trail, the Gull's own sixteen and now the
 whole street besides — and it still holds up; see §5.
 
@@ -286,8 +268,7 @@ appended as a "there's more" mark — `clipLabel()` in
 word-boundary cut that was tried and threw away too much space. On screen it
 reads as broken English rather than stylized shorthand: `THE VANISHED.`
 (from THE VANISHED CLERK), `SIGN ON: THE.` (from SIGN ON: THE MISSION),
-`PICK THEIR POCK.` (from PICK THEIR POCKET) — see the zoomed crop in
-`docs/frames/p84-playthrough/30-zoom-topics.png`. It collides with the same
+`PICK THEIR POCK.` (from PICK THEIR POCKET). It collides with the same
 screen's own `TELL ME ABOUT...` ellipsis, so a real "more text" mark and a
 "this word got cut off" mark currently look identical. The column-budget
 logic can stay; the marker itself is the part worth revisiting.
@@ -448,6 +429,15 @@ granadad --gear=gull --screenshot=x.png        # the same, in the Gull's taproom
 `--gear=light`, `--gear=guard` and `--gear=heavy` finish on the same tile, facing the same way, at the
 same hour as a plain `--hold --time=9` run, so the three frames sit beside the before frame.
 
+A counter keeps hours: the reticle on its building and its keeper says OPEN TILL
+SIX BELL or SHUT TILL SEVEN BELL, and the map's place page has a TRADE row.
+
+**Bodies and boxes.** Search a body, or pick a lodger's strongbox, and it opens as
+a split page: what it holds on one side, your pack on the other. A body takes
+things back -- put something on it and it's there to take again, and a thing
+that was stolen stays THEIRS. A lodger's strongbox gives up everything at once
+and takes nothing: the page says NOTHING GOES IN.
+
 **The purses are real.** What you pay goes into the keeper's own purse in
 the ward's ledger; what Fenner pays comes out of his, and a short pawnbroker
 says so: *"FENNER HAS NOT GOT IT TODAY."* Worn things are not for sale --
@@ -482,36 +472,42 @@ The centre of the screen stays empty with every one of the overlay pages up
 
 ## 7. Frames
 
-All from `docs/frames/`, captured by earlier builds (see §0 for what that means
-for the world behind the HUD), played rather than described:
+Frames from `docs/frames/`, played rather than described. The `chargen/` ones
+are the pre-Phase-15+ creation flow and are no longer linked here; the creation
+frames below are the current one, from `docs/frames/phase15plus/create/`. The
+street, talk and map frames are older than the HUD and the 3D world behind
+them (see §0), so trust the text over the pixels where they differ:
 
 | | |
 |---|---|
 | `s10-11-morning.png` | the Tarwalk at eight, opening on the case |
-| `chargen/after-origin-960.png` | the five rows: three Daggerfall doors, two quick starts |
-| `chargen/after-calling-960.png` | the nine-trade roster, a whole sheet previewed |
-| `chargen/after-quiz-960.png` | question five, the meters mid-tally |
-| `chargen/after-verdict-960.png` | the tally's verdict card — take it, or another trade |
-| `chargen/after-background-960.png` | the biography, question four of twelve |
-| `chargen/after-review-960.png` | the convergence: a taken calling on the review screen |
-| `chargen/after-customize-960.png` | the point-bought sheet, slots and points |
-| `s10-14-chargen-devin.png` | Devin's fixed sheet, read-only, paged |
-| `s10-15-topic-root.png` | a real street conversation — TELL ME ABOUT is topic 1 |
+| `phase15plus/create/origin-720.png` | the three doors: MAKE YOUR OWN, HESK, DEVIN |
+| `phase15plus/create/homeland-720.png` | HOMELAND, the four peoples |
+| `phase15plus/create/omen-720.png` | OMEN, the three gifts |
+| `phase15plus/create/calling-720.png` | CALLING, the nine trades plus the quiz and your own |
+| `phase15plus/create/quiz-720.png` | ANSWER FOR YOURSELF, mid-quiz |
+| `phase15plus/create/verdict-1080.png` | the quiz's verdict card |
+| `phase15plus/create/background-720.png` | YOUR PAST, the twelve-question biography |
+| `phase15plus/create/review-720.png` | REVIEW, whole |
+| `phase15plus/create/hesk-720.png`, `devin-720.png` | the fixed quick-start sheets |
+| `s10-15-topic-root.png` | a real street conversation -- TELL ME ABOUT is topic 1 |
 | `s10-16-topic-branches.png` | the five branches: place / person / thing / work / quest |
 | `s10-17-contract-work.png` | Watchman Cull, ASK ABOUT WORK on the list |
-| `s10-18-district-map.png` | the casebook's Chart tile — known ground, one open lead |
-| `s14-ward-map.png` | the ward map: the whole district plan under `M`, names on ground |
-| `s14-ward-map-midslope.png` | the same map read from Saltgate Rise, band 20 — the mid-slope ground emphasized, the harbour still shown |
+| `s10-18-district-map.png` | the casebook's Chart tile -- known ground, one open lead |
+| `s14-ward-map.png` | the ward map, older: names on ground |
+| `s14-ward-map-midslope.png` | the same map read from Saltgate Rise, band 20 |
 | `s14-ward-map-facing-fp.png` | the facing proof, half one: standing on the Tarwalk spawn, compass reading N |
-| `s14-ward-map-facing-map.png` | the facing proof, half two: the same stand on the map, wedge pointing up — NORTH IS UP |
+| `s14-ward-map-facing-map.png` | the facing proof, half two: the same stand on the map, wedge pointing up -- NORTH IS UP |
 
 Reproduce any of it:
 
 ```
 .\dist\granadad.exe --creation=origin --screenshot=x.png
-.\dist\granadad.exe --creation=quiz --screenshot=x.png       # also: calling,
-                                    # verdict, background, review, customize,
-                                    # devin, hesk (gabri still
+.\dist\granadad.exe --creation=hesk --screenshot=x.png       # also: name, osk,
+                                    # homeland, omen, calling, calling-own,
+                                    # custom, custom-mid, custom-take, quiz,
+                                    # verdict, background, review, review-own,
+                                    # review-missing, devin (gabri still
                                     # works, and lands on hesk)
 .\dist\granadad.exe --street=hand --time=8 --screenshot=x.png
 .\dist\granadad.exe --contract=talk --screenshot=x.png
@@ -530,16 +526,24 @@ pwsh -NoProfile -File .\scripts\perf-check.ps1
 pwsh -NoProfile -File .\scripts\perf-check.ps1 -Scene street-19,fight -Seconds 20 -Shots
 ```
 
-It runs the expensive scenes at 1920x1080 on a hidden desktop (nothing pops
-up on your screen) -- the street at 08, 16, 19 and 22 with the crowd out, the
-Gull's taproom at 20, the piers at 9, the outfall dungeon, and a fight under
-the ward -- holds each one live for 15 s, and fails if the worst frame or the
-1% low (the slowest hundredth of frames, averaged) drops under 60. Each scene
-leaves `dist\perf\<scene>.log`: the summary up top, ms per system (sim, hud,
+It runs eleven scenes at 1920x1080 on a hidden desktop (nothing pops up on
+your screen): the street at 08, 16, 19 and 22 with the crowd out, the Gull's
+taproom at 20, the piers at 9, the outfall dungeon, a fight under the ward
+(guard on his tell, swing when he's open -- the scene fails if no blow
+landed), the notes up over the dusk street, the barter page mid-haggle at
+Brann's counter, and a walk through the dusk street turning every corner. Each
+one is held live for 15 s, **three times, and the table is the worst of the
+three** -- the lowest min, the lowest 1% low (the slowest hundredth of frames,
+averaged), the lowest average -- and it fails if the min or the 1% low drops
+under 60. One lucky run doesn't pass a scene. Each run leaves
+`dist\perf\<scene>.<run>.log`: the summary up top, ms per system (sim, hud,
 rig, uploads, shadows, world, pieces, people, late, hands, overlay, present,
 and `tick` -- the sim's once-a-second tick, inside `sim`), the five worst
 frames and what ate them, then one CSV row per frame. When something's slow,
 that's where you look.
+
+What it does **not** cover yet: talking, the map, creation, the title, the
+grate transition and the save hitch. Nobody has put a number on those.
 
 The same log on any run you like: `--perf-log=<file>` (and `--perf-seconds=N`)
 on top of any scripted line. Off by default, costs nothing when off.
@@ -554,52 +558,24 @@ Two things worth knowing:
   the game on the same GPU shows up as `present` spikes of 100 ms+ and
   wrecks the min. Rerun before you believe a bad number.
 
-Where it stands (RTX 5090 laptop, Core Ultra 9 275HX, 1920x1080), fps as
-min / 1% low / average, three 20 s runs each:
+The perf log has a `cpu` column: how long the game's own thread actually ran
+that frame. Wall time high and cpu low means the machine took the core off us
+(another build, another copy of the game), so that frame isn't ours. Wall high
+*and* cpu high is ours. It also has the card's own times per frame (`gpu`,
+`gpu_shadows`, `gpu_idle`), so a frame where the card sat idle while the
+thread was stuck in the driver says so. The world's once-a-second tick routes
+the next second's walks on a worker thread while this second plays, and the
+tick takes the answers -- same answers, so same world, the twins don't move.
+Vsync is on when you play and off in the check, and there's no frame limiter,
+because one would only hide the min.
 
-| scene | run 1 | run 2 | run 3 |
-|---|---|---|---|
-| street-08 | 122.3 / 142.8 / 179 | 80.5 / 89.1 / 164 | 95.5 / 153.3 / 198 |
-| street-16 | 80.6 / 87.1 / 177 | 79.5 / 87.2 / 153 | 134.5 / 143.8 / 173 |
-| street-19 | 71.9 / 88.6 / 158 | 56.8 / 91.0 / 168 | 39.9 / 145.6 / 208 |
-| street-22 | 62.7 / 74.7 / 137 | 71.7 / 123.1 / 154 | 106.3 / 136.5 / 170 |
-| taproom | 82.1 / 88.0 / 161 | 126.1 / 144.1 / 177 | 116.7 / 167.4 / 214 |
+**Where it stands: frame rate on the merged tree is being re-measured,
+worst of three, and the numbers get filled in at the final commit.** An
+earlier table here was one run on an older tree and it did not reproduce on
+the merged one (the walk, in particular, was not "fixed"), so it's gone
+rather than left to mislead.
 
-Street-19 got three more runs: 103.3, 111.8 and 42.1 min. The two misses
-are one frame each, at a different moment every time (frame 1762, 3513,
-100), with the time in `shadows` or in nobody's section -- the card or the
-machine, not the game. A stall that comes back at the same frame every run
-is ours; those don't.
-
-Then five more 20 s runs each of street-19 and -22 (min / 1% low): 19 went
-119 / 162, 115 / 170, 39 / 156, 120 / 176, 113 / 155; 22 went 113 / 152,
-116 / 157, 114 / 145, 36 / 136, 83 / 145. The two misses are one frame each
-(26 and 28 ms). The perf log now has the card's own times per frame too
-(`gpu`, `gpu_shadows`, `gpu_idle` columns, and on the worst-frames lines),
-and on those two frames the card did ~2.5 ms of work and sat idle ~24 ms
-before it -- it was waiting on the CPU, which was stuck in the driver
-before the frame got to the card. Take the shadow pass out and the stall
-just moves to the next pass. Not the drawing, not the card; most likely the
-present path on a desktop nobody's looking at. See LANE-NOTES.
-
-The world's once-a-second tick used to be the stall (17-42 ms right after a
-load, the whole ward routing at once). Now the next second's routes get
-worked out on a worker thread while this second plays, and the tick takes
-the answers -- same answers, so same world, the twins don't move. `tick`
-doesn't make the five worst anywhere any more.
-
-The perf log also has a `cpu` column now: how long the game's own thread
-actually ran that frame. Wall time high and cpu low means the machine took
-the core off us (another build, another copy of the game), so that frame
-isn't ours. The audit's 35 fps barter and 51 fps walk were mostly that,
-taken with five other lanes building. On a quieter machine barter's clean
-runs are 85-90 min. The walk had a real cost too: the first five seconds of
-any walk drew hundreds of shadow pieces one at a time while the shadow cells
-caught up with the moving camera. That's fixed, and the walk went from 52.7
-to 86.4 min. Still ours: street-16 at dusk is about 3 ms each of shadows,
-pieces and people, and the barter page's HUD is 2-5 ms. Vsync is on when you
-play and off in the check, and there's no frame limiter, because one would
-only hide the min.
+`PERF-TABLE-PENDING`
 
 ---
 
@@ -607,8 +583,9 @@ only hide the min.
 
 ### Try first
 
-1. **Build a character and start the case.** Pick Devin, Hesk, a calling, or roll your own sheet
-   through the ward quiz and biography. Walk forward on the Tarwalk to tuck the notes away.
+1. **Build a character and start the case.** Make your own (a homeland, an omen, a calling -- take
+   a trade, answer the ward's ten questions, or build one), or take Hesk or Devin. Walk forward on
+   the Tarwalk to tuck the notes away.
 2. **Talk to people and follow the highlighted keywords.** Press `E` on a stranger or someone in
    the Gilded Gull, use `TAB` / arrows to hop across highlighted keywords in their answer, and
    hit `ENTER` to press them on it. Open `J` -> `I` to browse what everyone told you (and what
@@ -622,9 +599,13 @@ only hide the min.
 5. **Take Gabri's ember, and keep it.** Gabri's at the bars when you drop. He hands you a
    shuttered lantern, lit off the Flame at the grate, for the Thin Fellow -- it sits in your left
    hand from then on. You don't have the Flame yourself; this is the only bit of it you get.
-   - Down in the Parlour the Thin Fellow fights you for real. Steel, fists and links wear him
-     right down, and none of them finish him. He just grins.
-   - Get in close, face him, and when the crosshair says **OPEN THE EMBER**, hit `E`. That's
+      - Down in the Parlour the Thin Fellow fights you for real. He winds up and shows it -- a red
+     ring, and the first time a plate says GUARD and he holds his swing till your guard is up.
+     Guard it and his blade turns on yours, the ring goes gold, and he's open: swing, and your
+     answer lands three times over. Steel, fists and links wear him right down, and none of them
+     finish him. He just grins.
+      - Get in close, face him, and when the crosshair says **OPEN THE EMBER** (it reads WEAR HIM
+     DOWN FIRST until the ember would catch, then NOW -- HE'S OPEN), hit `E`. That's
      the Flame catching him. He sheds the skin he's wearing (Tam Sedge's), goes out through the
      gap in the wall with the mark across his face, and the case closes right there.
    - Then Merle. His lift says NOT YET until the Thin Fellow's gone. After that it's a fight
@@ -668,7 +649,8 @@ only hide the min.
   ways until you leave through Merle's) and it's the ward you left -- the dead, the shops, your
   room at the Gull -- wound on by however long you were below. The dungeon keeps too: nobody
   respawns. Once you're out through Merle's the grate's wired shut.
-- **Save and load is real.** Three manual slots plus a rotating autosave carry the entire
+- **Save and load is real.** Three manual slots and two autosaves (CONTINUE leads, and the LOAD
+  page shows each one's name, calling, place, time played and a picture) carry the entire
   simulation state across runs, verified to the exact hash on both toolchains. Saves from
   Phase 14 still load, and one that finished the trail comes back with the case open and the
   dungeon ahead of you.
@@ -679,9 +661,12 @@ only hide the min.
   guise changes who the Watch frisks, who parts on the street, and whose name a witnessed crime
   lands on, with honest rules for breaking it. You can see which face you've got on, on your
   sleeve and in the HUD.
-- **Settings and feel polish.** Volume, effects, music, and day length live on the pause settings
-  page (saved per machine in `granadad-controls.cfg`), the Gull's door plays open/close sounds,
-  and both band-18 leads (`branns-grayledger` and `tarry-jek`) are reachable on foot.
+- **Options and feel polish.** Sound, video, text size, subtitles, the day length and the
+  difficulty dial live on the OPTIONS page (the per-machine ones saved in
+  `granadad-controls.cfg`, the dial in each save), the Gull's door plays open/close sounds, and
+  both band-18 leads (`branns-grayledger` and `tarry-jek`) are reachable on foot.
+- **A real difficulty dial** (-100 to +100, FAIR in the middle): what a blow costs, and how long
+  you get to read one, both ways. See §3.
 
 ### What is still thin or owed
 
@@ -694,10 +679,14 @@ only hide the min.
   own nemesis, marked; the system that brings him back isn't built yet.
 - **One dungeon.** The Outfall's the only one, and once you've come out through Merle's it's
   done.
-- **No difficulty setting and no second inn yet.** Difficulty needs a call on what it scales
-  (combat damage, Watch detection, or both), and a second inn needs a picked building and keeper.
-- **Generated audio is not checked into git yet.** A fresh checkout without the licensed audio
-  packs runs silent until the audio generation pass lands.
+- **No second inn yet.** It needs a picked building and keeper.
+- **The dial scales fights only.** Combat damage both ways and how long a swing is telegraphed,
+  never Watch detection or anything else; nobody has ruled that it should.
+- **Audio is a small committed pack, not the whole sound.** About thirty Little Robot Sound
+  Factory sounds (CC-BY 3.0, credits beside them and on the credits pages) are checked in under
+  `content/audio/little-robot/`, so a fresh checkout is not silent. The Kenney and Lord of
+  Trojia packs the sound map prefers are licensed, ignored by git, and have to be mirrored in;
+  where the map has no stand-in a sound stays silent.
 
 ### The honest verdict
 

@@ -71,7 +71,7 @@ Rationale: mass moves before heat conducts; heat settles before ignition; matter
 ### Determinism & sim/render split
 Seeded `RngStreams` per (system, chunk); fixed iteration order (chunk key asc, cell asc; no HashMap iteration in tick paths); `WorldHasher` golden-master hashes; dedicated sim thread publishing copy-on-write snapshots of dirty slabs to the render thread. Save format: custom sectioned binary (per-section versions, registry name→id manifest for raw-file reordering safety, reserved FIELD section for aether/uether).
 
-### Key domain packages (~50 types inventoried by the design agents)
+### Key domain packages (~50 types inventoried during design)
 `com.trojia.sim.core` (Simulation, SimulationPipeline, SimulationSystem, SimCommand sealed hierarchy, CommandQueue) · `.world` (WorldGrid, ChunkColumn/ChunkSlab, TileView/TileCursor/TileWriter, DirtyTracker frontiers) · `.world.bubble` (BubbleManager, ChunkTicket, FULL/BORDER/ABSTRACT fidelity, FreezeCodec — lossless thaw, BoundaryPolicy) · `.material` (MaterialRegistry, Material, sealed MaterialBehavior: ChargeBehavior/ReagentBehavior/TreatmentDefinition, DerivedMaterialFactory, RawsLoader) · `.thermal`/`.fluid`/`.reaction`/`.light` (frontier-based systems) · `.field` (EnergyFieldLayer seam, NullFieldLayer in v0) · `.economy` (Workshop/Recipe/Stockpile/PriceBoard, ledger-only in v0) · `.persist`/`.snapshot`/`.event`/`.rng`/`.time` · `com.trojia.client` (ObserverApp, SimulationRunner, WorldRenderer with z-ghost layers, TileAppearanceResolver = the art-swap seam, BrushPalette → SimCommands only, TileInspectorPanel, StatsOverlay).
 
 ### Tiled multi-z convention
@@ -79,7 +79,7 @@ One .tmj per district; one layer-group per z-level named `z:+0`, `z:-1`…; fixe
 
 ## Milestones (each ends with something watchable)
 
-- **M0 Bootstrap**: JDK via winget, Gradle wrapper, git init + .gitignore/.gitattributes (covers .idea/), 5 modules stubbed, ArchUnit purity test green, version catalog pinned. Eli's IDE: IntelliJ IDEA Community (+ Claude Code JetBrains extension, + Tiled from M1). Accept: blank LWJGL3 window at 60fps; headless prints 100 hello-ticks; clean-machine build green.
+- **M0 Bootstrap**: JDK via winget, Gradle wrapper, git init + .gitignore/.gitattributes (covers .idea/), 5 modules stubbed, ArchUnit purity test green, version catalog pinned. Eli's IDE: IntelliJ IDEA Community (+ Tiled from M1). Accept: blank LWJGL3 window at 60fps; headless prints 100 hello-ticks; clean-machine build green.
 - **M1 World + materials + Tiled + first render**: chunked z-level world, raws-driven MaterialRegistry (incl. one treatment-derived material), importer bakes a 3-z test map (street/sewer/cavern), observer renders with pan/zoom/z-scrub/inspector. Accept: map correct on all 3 z; broken map rejected with useful error.
 - **M2 Determinism spine**: pipeline stages 1-3+10-11, clock UI, RngStreams, EventLog, WorldHasher, save/load skeleton, paint brush end-to-end. Accept: 1000 ticks hash-identical across 2 OSes; save→load hash-identical.
 - **M3 Thermal & fire**: conduction, ignition, spread, fuel, burnout→ash, melt/freeze. Accept: wooden room burns to ash + self-extinguishes; stone room never ignites (golden tests); temperature overlay demo.

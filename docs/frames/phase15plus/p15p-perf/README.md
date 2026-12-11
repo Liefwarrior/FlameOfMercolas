@@ -54,7 +54,7 @@ Numbers (middle of three 20 s runs), min / 1% low / avg: street-08 56.9 /
 street-22 26.8 / 103 / 173, taproom 103 / 139 / 205. The 1% low's way over 60
 everywhere now. The min isn't, and it's the same frame every run: the
 world's once-a-second tick right after load, when the whole ward routes at
-once. That one's a sim job -- see LANE-NOTES.md.
+once. That one's a sim job (the once-a-second tick, taken off the frame in round three below).
 
 ## Round three -- the ward's tick off the frame
 
