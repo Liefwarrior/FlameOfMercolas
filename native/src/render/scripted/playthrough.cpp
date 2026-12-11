@@ -429,7 +429,11 @@ DuelOutcome duelFoe(Session& session, std::size_t foe, std::int32_t fallBackHp,
         const std::int32_t mx = body.tileX() > g.x ? body.tileX() - g.x : g.x - body.tileX();
         const std::int32_t my = body.tileY() > g.y ? body.tileY() - g.y : g.y - body.tileY();
         const std::int32_t apart = tilesApart(body.tileX(), body.tileY(), g.x, g.y);
-        if (mx + my > 1) {
+        // R3-PLAY (D1): the swing reaches the diagonal now (foeInSwing), so
+        // the duel stands and trades from any of the eight, as the foe does.
+        (void)mx;
+        (void)my;
+        if (apart > 1) {
             // He's up and coming: let him come, and don't walk onto his blade.
             if (g.tell != sim::FoeTell::Posted && apart <= sim::outfall::kWakeTiles &&
                 waited < 240) {
