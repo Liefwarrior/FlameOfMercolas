@@ -1,8 +1,10 @@
 <#
 perf-check.ps1 -- the 60 fps gate. Runs the scenes that cost the most, at
-1920x1080, on a hidden desktop, and fails if any of them drops under 60 --
-the min (the single worst frame) or the 1% low (the slowest hundredth of
-frames, averaged).
+1920x1080, on a hidden desktop, and fails a scene whose 1% low (the slowest
+hundredth of frames, averaged) is under 60, or that has more than -MaxUnder
+single frames under 60 in any one run (3 by default). The owner's rule: one
+slow frame in fifteen seconds is fine, a handful isn't. The min is still
+printed, and so is the count.
 
     pwsh -NoProfile -File scripts\perf-check.ps1
     pwsh -NoProfile -File scripts\perf-check.ps1 -Exe dist\granadad.exe -Seconds 20
@@ -10,8 +12,8 @@ frames, averaged).
     pwsh -NoProfile -File scripts\perf-check.ps1 -Runs 1     # one pass, quick
 
 Every scene runs -Runs times (3 by default) and the table is the WORST of
-them: the lowest min, the lowest 1% low, the lowest avg. One lucky run
-doesn't pass a scene.
+them: the lowest min, the lowest 1% low, the lowest avg, the most frames
+under the floor. One lucky run doesn't pass a scene.
 
 Some scenes do things, and say so in their log (# lines after the frames),
 and the scene fails if they didn't: the walk has to cover ground and turn,
@@ -40,6 +42,7 @@ param(
     [int] $Seconds = 15,
     [int] $Runs = 3,
     [double] $Floor = 60.0,
+    [int] $MaxUnder = 3,
     [string[]] $Scene,
     [switch] $Shots
 )
@@ -111,7 +114,7 @@ foreach ($wanted in @($Scene | Where-Object { $_ })) {
 $env:GRANADAD_CONTENT_DIR = $ContentDir
 Write-Host "=== perf-check: $Exe"
 Write-Host "    content $ContentDir"
-Write-Host "    1920x1080, $Seconds s per scene, floor $Floor fps (min and 1% low)"
+Write-Host "    1920x1080, $Seconds s per scene, floor $Floor fps (1% low; at most $MaxUnder single frames under it per run)"
 
 $rows = @()
 $failed = $false
@@ -155,8 +158,15 @@ foreach ($name in $scenes.Keys) {
             $did = @($proofs[$name].Keys | Sort-Object | ForEach-Object { "$_ $($vals[$_])" }) -join ', '
             $notes += "run ${run}: $did"
         }
+        # Frames under the floor in this run, counted off the log's own rows
+        # (frame,ms,...): the summary only keeps the single worst.
+        $budgetMs = 1000.0 / $Floor
+        $under = 0
+        foreach ($line in Get-Content -LiteralPath $log) {
+            if ($line -match '^\d+,([0-9.]+),') { if ([double]$Matches[1] -gt $budgetMs) { $under++ } }
+        }
         $this = [pscustomobject]@{
-            Min = $vals['min_fps']; Low1 = $vals['one_percent_low_fps']; Avg = $vals['avg_fps']
+            Min = $vals['min_fps']; Low1 = $vals['one_percent_low_fps']; Avg = $vals['avg_fps']; Under = $under
             Frames = [int]$vals['frames']; Renderer = $renderer
             Worst = @(Get-Content -LiteralPath $log | Where-Object { $_ -like '#   frame *' } | Select-Object -First 3)
         }
@@ -168,13 +178,14 @@ foreach ($name in $scenes.Keys) {
             if ($this.Low1 -lt $worst.Low1) { $worst.Low1 = $this.Low1 }
             if ($this.Avg -lt $worst.Avg) { $worst.Avg = $this.Avg }
             if ($this.Frames -lt $worst.Frames) { $worst.Frames = $this.Frames }
+            if ($this.Under -gt $worst.Under) { $worst.Under = $this.Under }
         }
     }
     if ($null -eq $worst) {
         Write-Host ("  {0,-10} NO LOG -- {1}" -f $name, ($notes -join '; ')) -ForegroundColor Red
         continue
     }
-    $ok = ($worst.Min -ge $Floor) -and ($worst.Low1 -ge $Floor)
+    $ok = ($worst.Low1 -ge $Floor) -and ($worst.Under -le $MaxUnder)
     if (-not $ok) { $failed = $true }
     $rows += [pscustomobject]@{
         Scene = $name
@@ -182,6 +193,7 @@ foreach ($name in $scenes.Keys) {
         Low1 = [math]::Round($worst.Low1, 1)
         Avg = [math]::Round($worst.Avg, 1)
         Frames = $worst.Frames
+        Under = $worst.Under
         Verdict = if ($ok) { 'ok' } else { 'UNDER' }
         Renderer = $worst.Renderer
         Worst = $worst.Worst
@@ -191,13 +203,13 @@ foreach ($name in $scenes.Keys) {
 
 Write-Host ''
 Write-Host "  worst of $Runs run(s) per scene"
-Write-Host '  scene        min   1%low     avg  frames  verdict  renderer'
+Write-Host '  scene        min   1%low     avg  frames  under  verdict  renderer'
 foreach ($r in $rows) {
-    $line = '  {0,-10} {1,6} {2,7} {3,7} {4,7}  {5,-7}  {6}' -f $r.Scene, $r.Min, $r.Low1, $r.Avg, $r.Frames, $r.Verdict, $r.Renderer
+    $line = '  {0,-10} {1,6} {2,7} {3,7} {4,7} {5,6}  {6,-7}  {7}' -f $r.Scene, $r.Min, $r.Low1, $r.Avg, $r.Frames, $r.Under, $r.Verdict, $r.Renderer
     if ($r.Verdict -eq 'ok') { Write-Host $line } else { Write-Host $line -ForegroundColor Red }
     # The slowest frames and what ate them. Run it again: a stall at the same
     # frame every time is ours, one that moves is the machine.
-    if ($r.Verdict -ne 'ok') { foreach ($w in $r.Worst) { Write-Host ('               ' + $w.TrimStart('#').Trim()) } }
+    if ($r.Verdict -ne 'ok' -or $r.Under -gt 0) { foreach ($w in $r.Worst) { Write-Host ('               ' + $w.TrimStart('#').Trim()) } }
     foreach ($n in $r.Notes) { Write-Host ('               ' + $n) }
 }
 Write-Host ''
@@ -206,5 +218,5 @@ if ($failed) {
     Write-Host "=== UNDER $Floor -- see the per-system ms at the top of each log in $OutDir" -ForegroundColor Red
     exit 1
 }
-Write-Host "=== PASS -- every scene held $Floor or better, worst of $Runs, and did what it says" -ForegroundColor Green
+Write-Host "=== PASS -- every scene held $Floor at the 1% low with at most $MaxUnder frames under it, worst of $Runs, and did what it says" -ForegroundColor Green
 exit 0
