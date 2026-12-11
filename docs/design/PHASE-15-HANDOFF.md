@@ -1,5 +1,11 @@
 # Phase 15 -- handoff
 
+> **STANDING GOAL (the owner, 2026-12-10): read `C:\repositories\fom-p15-notes\GOAL.md` FIRST,
+> every tick.** Phase 15+ is a persistent goal: a checklist of "done when" boxes, guardrails, a
+> work loop and a ledger. Work the highest unblocked box, check a box only with evidence, and
+> append to its Ledger. PR #23 being open is NOT done. Mark the baton `done` only when every box
+> is checked. Expect the long haul: performance needs serious work.
+
 This is the live state of Phase 15 (Uncbox#35, OBLIVION-PLAN 8.8), so anyone can pick it up
 cold and keep going. It gets updated at every milestone. If what's here disagrees with
 `git log`, trust the log and fix this file.
