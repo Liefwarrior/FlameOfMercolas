@@ -70,6 +70,15 @@ void Framebuffer::blend(int x, int y, const Rgb& colour, float alpha) noexcept {
         pixels_[i] = packRgb(lerp(unpackRgb(under), colour, alpha));
         return;
     }
+    // PHASE 15+ LANE H (60 fps): AN EMPTY PIXEL TAKES THE COLOUR AS IT IS.
+    // The general "over" below gives exactly this when the pixel under has no
+    // coverage (out alpha = alpha, source weight = alpha / alpha = 1, under
+    // weight 0), so the bytes are identical -- minus two divides a pixel on
+    // the HUD overlay, where nearly every plate lands on cleared ground.
+    if ((under >> 24) == 0U) {
+        pixels_[i] = packRgba(colour, alpha);
+        return;
+    }
     // A transparent or partial pixel: straight-alpha "over" with coverage.
     // Only reachable after clearTransparent(), i.e. on the HUD overlay.
     const float underAlpha = unpackAlpha(under);
@@ -91,9 +100,24 @@ void Framebuffer::fillRect(int x, int y, int w, int h, const Rgb& colour, float 
     const int y0 = std::max(0, y);
     const int x1 = std::min(width_, x + w);
     const int y1 = std::min(height_, y + h);
+    if (alpha <= 0.0F || x1 <= x0 || y1 <= y0) {
+        return;
+    }
+    // PHASE 15+ LANE H (60 fps): the two packed values every pixel of the
+    // rect can take without arithmetic, worked out once per rect. Each pixel
+    // still lands on exactly the bytes blend() would write.
+    const std::uint32_t solid = packRgb(colour);
+    const std::uint32_t onEmpty = packRgba(colour, alpha);
     for (int py = y0; py < y1; ++py) {
-        for (int px = x0; px < x1; ++px) {
-            blend(px, py, colour, alpha);
+        std::uint32_t* row = pixels_.data() + index(x0, py);
+        for (int px = x0; px < x1; ++px, ++row) {
+            if (alpha >= 1.0F) {
+                *row = solid;
+            } else if ((*row >> 24) == 0U) {
+                *row = onEmpty;
+            } else {
+                blend(px, py, colour, alpha);
+            }
         }
     }
 }
