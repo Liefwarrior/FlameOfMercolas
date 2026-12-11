@@ -344,6 +344,11 @@ add_library(granadad-render STATIC
     # Morrowind round -- the tiled Menu (Character/Map/Letters top, Journal
     # full-width bottom, all four drawn at once). See the file's own header.
     src/render/menu_view.cpp
+    # PHASE 15+ (LANE J) -- THE NOTES: five full-screen tabs on Tab (SHEET,
+    # PACK, GRIMOIRE, MAP, CASEBOOK), retiring the tiles. The pure view and
+    # the session's half of it. See journal_view.hpp's own header.
+    src/render/journal_view.cpp
+    src/render/session_notes.cpp
     # Core action #13 -- THE WARD MAP: the full-screen top-down district plan
     # the M key opens, with the authored sign names decluttered onto it. See
     # the file's own header on why it is navigation, not the Chart tile.
@@ -1059,6 +1064,10 @@ if(GRANADAD_BUILD_TESTS)
         # states surviving the reframe. Pure layout + framebuffer cases; the
         # Menu's Session behaviour stays in test_vertical_menu.cpp above.
         tests/test_menu_view.cpp
+        # PHASE 15+ (LANE J) -- the notes: the strip, the layout, the mouse's
+        # inverse of the draw, the sort and the filters, the pause, and the
+        # Esc grammar, driven through the session's real calls.
+        tests/test_notes.cpp
         # The Docks signage pass: the generated 83-sign table matches the
         # survey's own count, docks::kPlaces wins the priority order over a
         # sign's own tmx name where both exist, and a label actually draws

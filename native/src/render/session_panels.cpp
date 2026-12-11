@@ -2125,4 +2125,85 @@ std::vector<std::string> Session::mapRows() const {
     return rows;
 }
 
+// PHASE 15+ (LANE J): the notes' PACK pane -- inspectPaneView's item half, for any
+// carried or worn item, by row rather than by the tile's cursor.
+// ---------------------------------------------------------------------------
+
+InspectPane Session::packItemPane(const PackRow& at) const {
+    InspectPane pane;
+    const sim::ItemRegistry& items = tavern_->items();
+    const sim::Kit& kit = tavern_->kit();
+    const sim::ItemDef* thing = items.at(at.item);
+    if (thing == nullptr) {
+        return pane;
+    }
+    pane.open = true;
+    const auto digits = [](std::int32_t value) { return std::to_string(value); };
+    const std::int32_t carriedUnits =
+        at.kind == PackRow::Kind::Slot ? kit.count(at.item) : at.count;
+    const bool worn = at.kind == PackRow::Kind::Slot;
+    const std::int32_t lifted = at.inKit ? kit.stolen(at.item) : 0;
+    const sim::ItemInspect record = sim::inspectItem(*thing, carriedUnits, worn, lifted);
+    pane.title = record.name;
+    pane.kind = std::string(sim::itemCategoryName(record.category));
+    if (worn) {
+        pane.kind += std::string("  ") + std::string(sim::itemSlotSheetLabel(thing->slot));
+    }
+    if (record.stolen > 0) {
+        pane.alert = "THEIRS - LIFTED OFF SOMEBODY";
+        if (record.count > 1) {
+            pane.alert += ", " + digits(record.stolen) + " OF " + digits(record.count);
+        }
+    }
+    pane.prose = record.desc;
+    if (record.count > 1) {
+        pane.facts.push_back({"CARRIED", "X" + digits(record.count)});
+    }
+    std::int32_t unitDrams = record.unitDrams;
+    if (at.item == items.indexOf("bale")) {
+        unitDrams = tavern_->dialogue().crimes().baleUnits() *
+                    sim::contrabandWeight(tavern_->dialogue().crimes().baleGood());
+    }
+    pane.facts.push_back({"WEIGHT", digits(unitDrams) + " DRAMS" +
+                                        (record.count > 1 ? " EACH" : "")});
+    if (record.unitRoyals > 0) {
+        pane.facts.push_back(
+            {"WORTH", digits(record.unitRoyals) + " C" + (record.count > 1 ? " EACH" : "")});
+    }
+    if (record.damageHi > 0) {
+        pane.facts.push_back({"DAMAGE", digits(record.damageLo) + "-" + digits(record.damageHi) +
+                                            " " + record.damageWord});
+    }
+    if (thing->slot == sim::ItemSlot::Hand && record.grip == sim::WeaponGrip::TwoHanded) {
+        pane.facts.push_back({"GRIP", "TWO-HANDED"});
+    }
+    if (record.dr > 0) {
+        pane.facts.push_back({"ARMOUR", "TURNS " + digits(record.dr) + " A BLOW"});
+    }
+    if (const std::int32_t block = sim::shieldBlockPoints(*thing); block > 0) {
+        const std::int32_t level = tavern_->dialogue().skills().level(sim::kBlockSkill);
+        pane.facts.push_back(
+            {"BLOCK", "GUARD KEEPS " + digits(sim::blockKeptPercent(level, block)) + "%"});
+    }
+    if (!record.useLine.empty()) {
+        pane.facts.push_back({"EFFECT", record.useLine});
+    }
+    if (record.heat > 0) {
+        pane.facts.push_back({"HEAT", "+" + digits(record.heat) + " WITH THE WATCH"});
+    }
+    if (at.inKit) {
+        for (std::int32_t slot = 0; slot < sim::Tavern::kQuickSlotCount; ++slot) {
+            if (tavern_->slotItemIndex(slot) == at.item) {
+                pane.facts.push_back({"QUICK SLOT", digits(slot + 1 == 10 ? 0 : slot + 1)});
+                break;
+            }
+        }
+    }
+    if (at.kind == PackRow::Kind::Item && at.inKit && thing->slot != sim::ItemSlot::None &&
+        !thing->fixed) {
+        gearCompareLines(tavern_->compareGear(at.item), *thing, *tavern_, pane);
+    }
+    return pane;
+}
+
 }  // namespace granadad::render

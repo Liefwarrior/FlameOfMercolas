@@ -49,6 +49,7 @@
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/map_view.hpp"
 #include "granadad/render/menu_view.hpp"
+#include "granadad/render/journal_view.hpp"  // PHASE 15+ (LANE J)
 #include "granadad/render/street_voice.hpp"
 #include "granadad/render/pull.hpp"
 #include "granadad/render/rung_plate.hpp"
@@ -4140,6 +4141,131 @@ private:
 
     /// The count behind lastClosedBooks_.
     [[nodiscard]] std::int32_t closedBookCount() const noexcept;
+
+    // ---- PHASE 15+ (LANE J): THE NOTES -- five full-screen tabs on Tab -----
+    //
+    // Owner ruling R6: SHEET, PACK, GRIMOIRE, MAP, CASEBOOK, on Tab (and J,
+    // and M straight onto the map), Q/E or the shoulders to flip, the world
+    // holding still while they're up. The tiles retire: the notes drive the
+    // SAME page flags the tiles did (casebookOpen_ with the Character or
+    // Journal focus, characterPack_, grimoireOpen_, districtMapOpen_), so
+    // menuOpen(), every stand-down, the casebook's follow and the journal
+    // index's door all keep working -- only the drawing and the keys are new.
+    // Implemented in session_notes.cpp; the pure view is journal_view.hpp.
+public:
+    /// What the notes' router did with a key.
+    enum class NotesKey : std::uint8_t {
+        Taken = 0,     ///< the notes used it
+        Declined = 1,  ///< nobody here wants it: the page's usual fall-through
+        Pass = 2,      ///< not the notes' to answer (the map's own keys, the index)
+    };
+    /// True while one of the five tabs is what the screen shows.
+    [[nodiscard]] bool notesUp() const noexcept;
+    /// Which tab is up (the last one used while none is).
+    [[nodiscard]] NotesTab notesTab() const noexcept;
+    /// True while the notes hold the world still. Not over the opening page
+    /// (firstRun_: walking is what puts that one down).
+    [[nodiscard]] bool notesPausesWorld() const noexcept;
+    /// True while a notes page owns the whole frame (every tab is drawn on
+    /// an opaque ground): the client skips the 3D world under it, since not
+    /// a pixel of it shows.
+    [[nodiscard]] bool notesCoverWorld() const noexcept;
+    void openNotes(NotesTab tab);
+    void closeNotes();
+    /// The key that opened them closes them; on another tab it goes there.
+    void toggleNotes(NotesTab tab);
+    /// Opens onto the tab last used (Tab, J).
+    void toggleNotesRemembered();
+    void setNotesTab(NotesTab tab);
+    void stepNotesTab(int delta);
+    [[nodiscard]] int notesFilter() const noexcept;
+    void setNotesFilter(int filter);
+    void stepNotesFilter(int delta);
+    [[nodiscard]] int notesCursor() const noexcept;
+    void moveNotesCursor(int delta);
+    void setNotesCursor(int index);
+    /// PACK: the sorted column, walked (Z, pad Y), or picked (a click on a
+    /// column head; again flips the direction).
+    void cycleNotesSort();
+    void sortNotesBy(int column);
+    [[nodiscard]] int notesSortColumn() const noexcept { return notesSortColumn_; }
+    [[nodiscard]] bool notesSortDescending() const noexcept { return notesSortDesc_; }
+    /// ENTER / A: wear, use, ready, open a case's log, follow a log entry.
+    void notesConfirm();
+    /// X: drop the item under the cursor (PACK).
+    void notesDrop();
+    /// The pad's d-pad left/right: walk the row's quick slot (PACK, GRIMOIRE).
+    void notesSlot(int delta);
+    /// 1..9, 0: put the row in that quick slot, or take it out if it's there.
+    void notesBindSlot(int slot);
+    /// F / pad X: follow (CASEBOOK).
+    void notesFollow();
+    /// ESC / B: back one level. False when that closed the notes.
+    bool notesBack();
+    [[nodiscard]] bool notesLogFocus() const noexcept { return notesLogFocus_; }
+    [[nodiscard]] NotesKey routeNotesKey(Key key);
+    [[nodiscard]] NotesKey notesPointer(int frameWidth, int frameHeight, int px, int py,
+                                        bool click);
+    /// The client's frame while the notes hold the world: the page's own
+    /// eases advance, the world does not.
+    void stepNotesPaused();
+    /// The model the page is drawn from, built for this window and kept
+    /// until something it reads changes. What the tests and the mouse read.
+    [[nodiscard]] const NotesView& notesView(int width, int height) const;
+    /// THE ONE DRAW HOOK (session_hud.cpp): draws the notes and answers true
+    /// when they took the frame.
+    [[nodiscard]] bool drawNotesPass(Framebuffer& target, HudState& hud, bool furniture,
+                                     bool warned) const;
+
+private:
+    void applyNotesTab(NotesTab tab, bool quiet);
+    void notesSay(std::string line, NotesInk ink = NotesInk::Accent);
+    void notesTouched() noexcept { ++notesRevision_; }
+    [[nodiscard]] std::uint64_t notesKeyFor(int width, int height) const noexcept;
+    void buildNotesView(NotesView& view, int width, int height) const;
+    void buildNotesSheet(NotesView& view, const NotesLayout& layout) const;
+    void buildNotesPack(NotesView& view, const NotesLayout& layout) const;
+    void buildNotesGrimoire(NotesView& view, const NotesLayout& layout) const;
+    void buildNotesCasebook(NotesView& view, const NotesLayout& layout) const;
+    /// The rows a list tab shows, in the order it shows them -- the one
+    /// answer the draw, the keys and the mouse all read.
+    [[nodiscard]] std::vector<KitRow> notesPackRows() const;
+    [[nodiscard]] std::vector<std::int32_t> notesSpellRows() const;
+    [[nodiscard]] std::vector<CasebookShelfRow> notesCaseRows() const;
+    [[nodiscard]] int notesRowCount() const;
+    /// inspectPaneView's item half, for any carried or worn item.
+    [[nodiscard]] InspectPane packItemPane(const PackRow& at) const;
+    /// The kit verbs, by item rather than by the tile's cursor.
+    void wearKitItem(const KitRow& row);
+    void dropKitItem(std::int32_t item);
+    void slotKitItem(std::int32_t item, int delta, int direct);
+    void notesSlotWith(int delta, int direct);
+    NotesTab notesRemembered_ = NotesTab::Sheet;
+    std::array<int, kNotesTabCount> notesFilter_{};
+    std::array<int, kNotesTabCount> notesCursor_{};
+    int notesSortColumn_ = 0;
+    bool notesSortDesc_ = false;
+    bool notesLogFocus_ = false;
+    int notesLogCursor_ = 0;
+    std::string notesNote_;
+    NotesInk notesNoteInk_ = NotesInk::Accent;
+    int notesNoteFrames_ = 0;
+    std::uint64_t notesRevision_ = 1;
+    mutable NotesView notesCache_;
+    mutable std::uint64_t notesCacheKey_ = 0;
+    // THE PAGE AS A PICTURE: composed once per change of the model and
+    // copied whole every frame after (a full page of glyphs costs a frame's
+    // budget to draw; a copy costs a millisecond). The serial moves with
+    // every rebuild of the model; the frame count throttles that rebuild to a
+    // few a second while the world runs under the page.
+    mutable Framebuffer notesPage_{1, 1};
+    mutable std::uint64_t notesPageKey_ = 0;
+    mutable std::uint64_t notesBuildSerial_ = 0;
+    mutable std::uint64_t notesDrawFrames_ = 0;
+    mutable std::uint64_t notesBuiltAtFrame_ = 0;
+
+public:
+    // ---- end PHASE 15+ (LANE J) -------------------------------------------
 };
 
 // ---------------------------------------------------------------------------
