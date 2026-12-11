@@ -1740,6 +1740,10 @@ public:
     /// (`[` `]`, LB RB) and wrapping; the rows stay CONTINUE and NEW GAME.
     void pageCredits(int delta);
     [[nodiscard]] int creditsPage() const noexcept { return creditsPage_; }
+    /// PHASE 15+ (A8): CREDITS on the title opens the same cards, and BACK
+    /// (or its one row) comes home to the title -- the ending's own state
+    /// (epilogueSeen) untouched.
+    [[nodiscard]] bool creditsFromTitle() const noexcept { return creditsFromTitle_; }
 
     // --- PHASE 15 (Lane R): Ring of Illusion guise picker ---
     void openGuiseMenu();
@@ -3983,6 +3987,9 @@ private:
     bool epilogueSeen_ = false;
     int epilogueCard_ = 0;
     int creditsPage_ = 0;
+    /// PHASE 15+ (A8): the credits were opened off the title. UI only.
+    bool creditsFromTitle_ = false;
+    void creditsBackToTitle();
     std::vector<std::string> epilogueLines_;
     [[nodiscard]] std::vector<std::string> epilogueRows() const;
     [[nodiscard]] std::vector<std::string> creditsRows() const;

@@ -116,7 +116,9 @@ constexpr int kTitleContinue = 0;
 constexpr int kTitleNew = 1;
 constexpr int kTitleLoad = 2;
 constexpr int kTitleSettings = 3;
-constexpr int kTitleQuit = 4;
+// PHASE 15+ (A8): who made it, and the licences, before you've played a step.
+constexpr int kTitleCredits = 4;
+constexpr int kTitleQuit = 5;
 
 /// The pause menu's own rows, by index (pauseRows()).
 constexpr int kPauseSaveRow = 4;
@@ -909,7 +911,7 @@ bool Session::takeNewGameRequest() noexcept {
 
 std::vector<std::string> Session::titleRows() const {
     const std::string sure = "QUIT -- SURE? " + std::string(promptConfirmKey(promptDevice_));
-    return {"CONTINUE", "NEW GAME", "LOAD", "OPTIONS",
+    return {"CONTINUE", "NEW GAME", "LOAD", "OPTIONS", "CREDITS",
             quitArmed_ ? sure : std::string("QUIT GRANADAD")};
 }
 
@@ -1100,6 +1102,10 @@ void Session::chooseTitle() {
             // (returnToPause(3) -- SETTINGS sits on the same row in both).
             toggleOptions();
             return;
+        case kTitleCredits:
+            openCredits();
+            creditsFromTitle_ = true;
+            return;
         case kTitleQuit:
             if (!quitArmed_) {
                 quitArmed_ = true;
@@ -1178,6 +1184,11 @@ void Session::backOutOfSavePage() {
             --epilogueCard_;
             pauseCursor_ = 0;
         }
+        return;
+    }
+    if (pauseMode_ == PauseMode::Credits && creditsFromTitle_) {
+        // PHASE 15+ (A8): off the title, ESC goes home to the title.
+        creditsBackToTitle();
         return;
     }
     if (pauseMode_ == PauseMode::Credits) {
@@ -1293,6 +1304,9 @@ FrontPageState Session::frontPageView() const {
             case kTitleSettings:
                 view.detail.push_back("THE KEYS, THE WINDOW, THE SOUND, HOW HARD IT HITS.");
                 break;
+            case kTitleCredits:
+                view.detail.push_back("WHO MADE IT, AND WHOSE ART AND SOUND IT CARRIES.");
+                break;
             default:
                 view.detail.push_back("BACK TO THE DESKTOP.");
                 break;
@@ -1372,7 +1386,7 @@ FrontPageState Session::frontPageView() const {
         view.subheading = "THE DARKSTREETS  " + std::to_string(page + 1) + "/" + std::to_string(pages.size());
         view.detail = pages[static_cast<std::size_t>(page)];
         view.keys = {FrontPageKey{std::string(promptPageKeys(dev)), "MORE"}, FrontPageKey{confirm, "PICK"},
-                     FrontPageKey{back, "CONTINUE"}};
+                     FrontPageKey{back, creditsFromTitle_ ? "BACK" : "CONTINUE"}};
         return view;
     }
 
@@ -1520,6 +1534,7 @@ void Session::openEpilogue() {
 void Session::openCredits() {
     dismissOverlays();
     creditsPage_ = 0;
+    creditsFromTitle_ = false;
     pauseOpen_ = true;
     pauseMode_ = PauseMode::Credits;
     listOpener_ = PauseMode::Credits;
@@ -1745,7 +1760,22 @@ std::vector<std::string> Session::epilogueRows() const {
 }
 
 std::vector<std::string> Session::creditsRows() const {
+    if (creditsFromTitle_) {
+        return {"BACK TO THE TITLE"};
+    }
     return {"CONTINUE IN THE DISTRICT", "NEW GAME"};
+}
+
+void Session::creditsBackToTitle() {
+    creditsFromTitle_ = false;
+    creditsPage_ = 0;
+    pauseOpen_ = true;
+    pauseMode_ = PauseMode::Title;
+    listOpener_ = PauseMode::Title;
+    pauseCursor_ = kTitleCredits;
+    quitArmed_ = false;
+    pauseNote_.clear();
+    syncPanelAnim();
 }
 
 void Session::chooseEpilogue() {
@@ -1767,6 +1797,10 @@ void Session::pageCredits(int delta) {
 }
 
 void Session::chooseCredits() {
+    if (creditsFromTitle_) {
+        creditsBackToTitle();
+        return;
+    }
     epilogueSeen_ = true;
     if (pauseCursor_ == 1) {
         newGameRequested_ = true;
