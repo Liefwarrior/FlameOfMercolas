@@ -81,6 +81,101 @@ void Session::say(std::string line) {
     syncPanelAnim();
 }
 
+std::vector<std::string> Session::rowBeats(std::string_view line) {
+    // PHASE 15 G1. A LINE THE ROW CAN'T HOLD AT ITS FULL SIZE IS SAID A
+    // SENTENCE AT A TIME. Up to kRowReadable -- what the row draws at its
+    // working size at 1280 wide -- it goes whole, as ever. Over it, it's cut
+    // after each sentence ('.', '!', '?', a closing quote riding along) and
+    // packed back up to kRowFull, so a climax line reads in two or three
+    // glances instead of one smudge or "..".
+    // A speaker's "NAME: " rides on every piece, so nobody's words are
+    // left without a mouth.
+    constexpr std::size_t kRowReadable = 68;
+    constexpr std::size_t kRowFull = 60;
+    std::vector<std::string> out;
+    if (line.size() <= kRowReadable) {
+        out.emplace_back(line);
+        return out;
+    }
+    std::string speaker;
+    const std::size_t colon = line.find(": ");
+    if (colon != std::string_view::npos && colon < 24) {
+        bool named = true;
+        for (std::size_t i = 0; i < colon; ++i) {
+            const char c = line[i];
+            named = named && ((c >= 'A' && c <= 'Z') || c == ' ' || c == '\'' || c == '-');
+        }
+        if (named) {
+            speaker = std::string(line.substr(0, colon + 2));
+            line.remove_prefix(colon + 2);
+        }
+    }
+    std::vector<std::string> sentences;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (c != '.' && c != '!' && c != '?') {
+            continue;
+        }
+        std::size_t end = i + 1;
+        if (end < line.size() && line[end] == '"') {
+            ++end;
+        }
+        if (end >= line.size() || line[end] == ' ') {
+            sentences.emplace_back(line.substr(start, end - start));
+            start = end + 1;
+            i = end;
+        }
+    }
+    if (start < line.size()) {
+        sentences.emplace_back(line.substr(start));
+    }
+    std::string piece;
+    for (std::string& sentence : sentences) {
+        if (!piece.empty() && speaker.size() + piece.size() + 1 + sentence.size() > kRowFull) {
+            out.push_back(speaker + piece);
+            piece.clear();
+        }
+        piece += piece.empty() ? sentence : " " + sentence;
+    }
+    if (!piece.empty()) {
+        out.push_back(speaker + piece);
+    }
+    return out;
+}
+
+std::vector<std::string> Session::gabriBeats() {
+    return rowBeats(std::string(sim::outfall::kGabriEmberBeat) + " \"" +
+                    std::string(sim::outfall::kGabriEmberLine) + "\"");
+}
+
+void Session::sayBeats(std::string_view line) {
+    // The newest thing that happened is said now, its own beats next; any
+    // line already waiting (Gabri at the bars) still gets said after them.
+    std::vector<std::string> beats = rowBeats(line);
+    say(std::move(beats.front()));
+    sayQueue_.insert(sayQueue_.begin(), std::make_move_iterator(beats.begin() + 1),
+                     std::make_move_iterator(beats.end()));
+}
+
+void Session::sayInTurn(std::vector<std::string> lines) {
+    // PHASE 15 G1. ONE LINE AT A TIME, EACH AT ITS OWN SIZE. A beat that
+    // was two sentences glued into one row drew at the smallest scale the
+    // row has, and the ruled line went to six pixels. So the row says the
+    // first now if it's free, and step() says the rest as each one fades.
+    if (lines.empty()) {
+        return;
+    }
+    std::size_t from = 0;
+    if (messageSteps_ <= 0 && message_.empty() && sayQueue_.empty()) {
+        say(std::move(lines.front()));
+        from = 1;
+    }
+    for (std::size_t i = from; i < lines.size(); ++i) {
+        sayQueue_.push_back(std::move(lines[i]));
+    }
+}
+
 bool Session::talking() const noexcept {
     return tavern_->dialogue().isOpen();
 }

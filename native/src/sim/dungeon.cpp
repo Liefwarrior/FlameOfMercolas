@@ -133,18 +133,21 @@ std::string OutfallDungeon::enter() {
                            : std::string(
                                  "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A "
                                  "GRATE. A DOOR.");
+    // G1: the owner's ruled line, ALONE -- it's the first thing read down
+    // here and it has to land at full size. Gabri's beat is its own moment
+    // (handOverEmber, said after it).
+    return line;
+}
+
+bool OutfallDungeon::handOverEmber() noexcept {
     // F2: nobody goes under without Gabri's ember. The first time down it's
     // put in your hand at the bars; it can't be missed and it isn't handed
     // twice (a save or the hop back down carries it as it is).
-    if (!emberHeld_ && !emberSpent_) {
-        emberHeld_ = true;
-        line += " ";
-        line += outfall::kGabriEmberBeat;
-        line += " \"";
-        line += outfall::kGabriEmberLine;
-        line += "\"";
+    if (emberHeld_ || emberSpent_) {
+        return false;
     }
-    return line;
+    emberHeld_ = true;
+    return true;
 }
 
 std::string_view OutfallDungeon::roomNameAt(std::int32_t x, std::int32_t y,

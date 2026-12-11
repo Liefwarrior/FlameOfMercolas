@@ -458,7 +458,7 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
             &session.lamps());
     }
     WorldSceneParams params;
-    params.timeOfDaySeconds = session.timeOfDay();
+    params.timeOfDaySeconds = session.renderTimeOfDay();  // G1: dusk under the ending
     // WEATHER: the session's sky -- live off the seed, the day and the
     // clock, or pinned by --weather. Render-only; the sim never sees it.
     params.weather = session.weather();
@@ -502,6 +502,11 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     actorParams.spill = &world->spill();
     actorParams.perPixel = perPixel;
     scene.actors = actorInstances(session, session.camera(), actorParams);
+    // PHASE 15 G1: the ending's quay is a set. Nobody walks through the
+    // cards -- no backs to the camera, no bear pelt over the last line.
+    if (session.endingVistaUp()) {
+        scene.actors.clear();
+    }
     // PHASE 6: and the figure of every person in sight (one mesh a look).
     if (sheet == 1 || sheet == 2) {
         scene.actors = figure_sheet(session, sheet);

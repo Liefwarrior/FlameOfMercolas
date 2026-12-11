@@ -130,7 +130,7 @@ void Session::examine() {
     if (inOutfallDungeon()) {
         const sim::DungeonActionResult seen = dungeon_.examineAt(tileX, tileY, band);
         if (seen.handled) {
-            say(seen.line);
+            sayBeats(seen.line);  // G1: a clue read whole, a sentence at a time
             return;
         }
     }
@@ -304,7 +304,7 @@ void Session::interact() {
             dungeon_.interactAt(body_->tileX(), body_->tileY(), body_->band());
         if (act.handled) {
             if (!act.line.empty()) {
-                say(act.line);
+                sayBeats(act.line);  // G1: every line down here read whole
             }
             if (act.exitedDungeon) {
                 // F1: up through Merle's floor into his boathouse (K20), facing

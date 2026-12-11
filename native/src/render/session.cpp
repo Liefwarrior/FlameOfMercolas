@@ -148,9 +148,21 @@ Session::Session(const SessionConfig& config)
     if (inOutfallDungeon()) {
         const std::string entry = dungeon_.enter();
         (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
+        // G1: the ruled line on its own, at the row's full size -- too long
+        // for it whole, so a beat at a time: the bars, then NOT A GRATE. A
+        // DOOR. on a row of its own.
         if (!entry.empty()) {
-            message_ = entry;
-            messageSteps_ = 60 * 6;
+            std::vector<std::string> beats = rowBeats(entry);
+            message_ = std::move(beats.front());
+            messageSteps_ = 60 * 5;
+            sayQueue_.insert(sayQueue_.end(), std::make_move_iterator(beats.begin() + 1),
+                             std::make_move_iterator(beats.end()));
+        }
+        // G1: then Gabri at the bars, a moment of his own, the once.
+        // executeWorldTransition drops it again for a dungeon carried back
+        // down (the hand-over happened the first time).
+        if (dungeon_.handOverEmber()) {
+            sayInTurn(gabriBeats());
         }
     }
     // THE FIRST RUN OPENS ON THE HOOK.
@@ -376,6 +388,16 @@ std::uint64_t Session::simHash() const {
     return hasher.combined_hash();
 }
 
+namespace {
+// PHASE 15 G1 -- the ending's eye: the old quay exit F3 tuned the vista on,
+// facing the cranes, lit at eight in the evening whatever the clock says.
+constexpr std::int32_t kEndingVistaX = sim::outfall::kSurfaceMerleExitX;
+constexpr std::int32_t kEndingVistaY = sim::outfall::kSurfaceMerleExitY;
+constexpr std::int32_t kEndingVistaBand = sim::outfall::kSurfaceMerleExitBand;
+constexpr int kEndingVistaYawDegrees = 295;
+constexpr std::int32_t kEndingVistaHour = 20;
+}  // namespace
+
 Camera Session::camera() const noexcept {
     // FROM THE LIVE SETTINGS, not from the config the session was built with.
     // #77 puts a field-of-view slider on the options page and the camera has to
@@ -402,8 +424,29 @@ Camera Session::camera() const noexcept {
     const std::int32_t nudge =
         static_cast<std::int32_t>(std::lround(blockPulse_.value() * kBlockNudgeBam));
     const std::int32_t pitchBam = body_->pitch() - dip + taken + nudge;
+    if (endingVistaUp()) {
+        // PHASE 15 G1: THE ENDING'S OWN EYE. You come up through Merle's
+        // floor into a roofless shed with strangers in it; the cards don't
+        // play there. They play over the quay at dusk from the old exit, the
+        // shot F3 composed -- the cranes, the water, nobody in frame. The
+        // body stays in the boathouse (the sim never sees this).
+        return Camera::fromBody(sim::q8_tile_centre(kEndingVistaX),
+                                sim::q8_tile_centre(kEndingVistaY),
+                                sim::q8_of_tile(kEndingVistaBand) + sim::kEyeHeight,
+                                sim::angle_from_degrees(kEndingVistaYawDegrees), 0,
+                                std::tan(half));
+    }
     return Camera::fromBody(body_->x(), body_->y(), body_->eyeZ(), body_->yaw(), pitchBam,
                             std::tan(half));
+}
+
+bool Session::endingVistaUp() const noexcept {
+    return (epilogueOpen() || creditsOpen()) && !inOutfallDungeon() &&
+           config_.world == "docks_surface";
+}
+
+std::int32_t Session::renderTimeOfDay() const noexcept {
+    return endingVistaUp() ? kEndingVistaHour * 3600 : timeOfDay_;
 }
 
 std::vector<Lamp> Session::tavernLights() const {

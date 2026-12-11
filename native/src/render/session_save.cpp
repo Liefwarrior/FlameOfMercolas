@@ -614,6 +614,9 @@ void Session::seedAfterLoad() {
     // save.
     message_.clear();
     messageMouth_.clear();
+    // G1: nor do the lines queued behind it (a fresh dungeon session's
+    // hand-over, before the save put the real ember back).
+    sayQueue_.clear();
     messageSteps_ = 0;
     // The HUD's earned-text edges re-read off the loaded world, not the
     // boot's, so the clock and the purse don't wake for a "change" that is
@@ -1494,7 +1497,18 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
     }
     // Every last-seen edge read off the world as it now stands, so the hop
     // doesn't replay a case close or a purse change as news. The arrival line
-    // the constructor set (the grate's) survives it.
+    // the constructor set (the grate's) survives it. G1: Gabri's hand-over
+    // doesn't -- a dungeon carried back down already had its ember handed
+    // (carryRunTo put the real one back), so he isn't at the bars twice.
+    std::vector<std::string> queued = std::move(next->sayQueue_);
+    if (dungeon_.active()) {
+        const std::vector<std::string> his = gabriBeats();
+        queued.erase(std::remove_if(queued.begin(), queued.end(),
+                                    [&his](const std::string& line) {
+                                        return std::find(his.begin(), his.end(), line) != his.end();
+                                    }),
+                     queued.end());
+    }
     {
         std::string line = std::move(next->message_);
         const auto lineSteps = next->messageSteps_;
@@ -1503,6 +1517,14 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
         next->message_ = std::move(line);
         next->messageSteps_ = lineSteps;
         next->lastSavedTick_ = savedTick;
+    }
+    next->sayQueue_ = std::move(queued);
+    // G1: a rung earned below waits for the street to hear of it. The plates
+    // held under the ward ride the hop up and say themselves once the
+    // ending's pages are closed (rungPlatesHeld).
+    if (inOutfallDungeon()) {
+        next->rungPlateQueue_.insert(next->rungPlateQueue_.end(), rungPlateQueue_.begin(),
+                                     rungPlateQueue_.end());
     }
     if (req->openEpilogueOnArrive) {
         next->finishOutfallCase();

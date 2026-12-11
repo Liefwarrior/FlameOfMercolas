@@ -1636,6 +1636,31 @@ public:
     /// grimoire, casebooks, guise, and epilogue state into the new Session.
     [[nodiscard]] std::unique_ptr<Session> executeWorldTransition(
         const SessionConfig& baseConfig);
+    // --- PHASE 15 G1: lines that wait their turn, the ending's own eye -------
+    /// Lines said one after another on the alert row, each once the last has
+    /// had its hold and faded: the grate's ruled line alone, then Gabri at the
+    /// bars; the Thin Fellow's escape a beat at a time. Render state, never
+    /// hashed or saved.
+    [[nodiscard]] const std::vector<std::string>& queuedLines() const noexcept {
+        return sayQueue_;
+    }
+    /// A line cut into what the alert row reads at full size: whole when it
+    /// fits the row at its working size (68 columns at 1280 wide), else a
+    /// sentence or two at a time, each piece carrying the speaker's
+    /// "NAME: ". Pure.
+    [[nodiscard]] static std::vector<std::string> rowBeats(std::string_view line);
+    /// Gabri at the bars, cut the same way: the hand-over's own beats.
+    [[nodiscard]] static std::vector<std::string> gabriBeats();
+    /// The epilogue and the credits are up on the surface: the eye is the
+    /// composed quay at dusk (kSurfaceMerleExit, facing 295), whatever the
+    /// body's doing in Merle's boathouse. camera() and the render clock read it.
+    [[nodiscard]] bool endingVistaUp() const noexcept;
+    /// The clock the world is lit by: the session's own, or dusk under the
+    /// ending's eye. The sim never reads it.
+    [[nodiscard]] std::int32_t renderTimeOfDay() const noexcept;
+    /// Legend plates wait while you're under the ward, in a fight, or on the
+    /// ending's pages -- they're the street talking, and it can't see you.
+    [[nodiscard]] bool rungPlatesHeld() const noexcept;
 
     // --- the character sheet ---------------------------------------------------
     //
@@ -3105,6 +3130,13 @@ private:
     void carryRunTo(Session& next) const;
     /// encodeSave without the refusal check (the grate's stash has to be taken).
     [[nodiscard]] std::vector<std::uint8_t> encodeSaveBytes(std::uint64_t realTimeSeconds) const;
+    // --- PHASE 15 G1 ----------------------------------------------------------
+    /// See queuedLines(). say() the first when the row's free, then the rest.
+    std::vector<std::string> sayQueue_;
+    void sayInTurn(std::vector<std::string> lines);
+    /// Says a line now, cut by rowBeats, the rest queued behind it (any old
+    /// queue is dropped: this is the newest thing that happened).
+    void sayBeats(std::string_view line);
     /// MORROWIND ROUND. THE ONE FLAG THAT OPENS AND CLOSES THE TILED MENU.
     /// casebookOpen()/characterOpen()/mapOpen()/lettersOpen() all read this
     /// SAME bool now -- the four tiles are drawn simultaneously (see "ONE

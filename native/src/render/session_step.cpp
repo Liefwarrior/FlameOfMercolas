@@ -784,6 +784,12 @@ void Session::step(const sim::MoveInput& input) {
     if (messageSteps_ == 0 && alertAnim_.settled() && !alertAnim_.target()) {
         message_.clear();
         messageMouth_.clear();
+        // PHASE 15 G1: and the next line waiting its turn takes the row.
+        if (!sayQueue_.empty()) {
+            std::string next = std::move(sayQueue_.front());
+            sayQueue_.erase(sayQueue_.begin());
+            say(std::move(next));
+        }
     }
     // THE SAME CLEAR, GENERALIZED. Once a row's own toggle has fully eased to
     // closed there is nothing left to fade, and clearing its cache is what

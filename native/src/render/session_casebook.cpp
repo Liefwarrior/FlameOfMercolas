@@ -800,6 +800,10 @@ bool Session::rungPlateOutranked() const noexcept {
            deathCeremonySteps_ > 0;
 }
 
+bool Session::rungPlatesHeld() const noexcept {
+    return inOutfallDungeon() || epilogueOpen() || creditsOpen();
+}
+
 void Session::stepRungPlate() {
     // 1. THE DIFF, once a step, off the same pure legend() the sheet prints
     //    -- every rung is a function of counters the sim already hashes, so
@@ -867,8 +871,12 @@ void Session::stepRungPlate() {
     //    of black between two plates instead of swapping the words mid-hold.
     //    Queued rises wait through pages, talks and warnings and are never
     //    dropped. Its own cue, the heavy bell, the step it actually shows.
+    //    PHASE 15 G1: AND NEVER UNDER THE WARD OR OVER THE ENDING. The plate
+    //    is the street talking ("the dockers saw it"), and down there nobody
+    //    did -- a rung earned in the Parlour waits, rides the hop back up,
+    //    and says itself once the credits are behind you.
     if (rungPlateShowSteps_ == 0 && !rungPlateQueue_.empty() && !outranked &&
-        rungPlateAnim_.settled() && !rungPlateAnim_.target()) {
+        !rungPlatesHeld() && rungPlateAnim_.settled() && !rungPlateAnim_.target()) {
         rungPlateText_ = std::move(rungPlateQueue_.front());
         rungPlateQueue_.erase(rungPlateQueue_.begin());
         rungPlateShowSteps_ = kRungPlateHoldSteps;

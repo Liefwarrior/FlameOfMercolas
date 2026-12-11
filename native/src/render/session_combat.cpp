@@ -666,7 +666,9 @@ void Session::settleDungeonHit(const sim::DungeonActionResult& hit) {
         casebook_.markClosed();
     }
     if (!hit.line.empty()) {
-        say(hit.line);
+        // G1: the climax a sentence at a time -- the escape read whole,
+        // the knife included, at the row's own size.
+        sayBeats(hit.line);
     }
 }
 

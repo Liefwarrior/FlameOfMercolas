@@ -1641,7 +1641,11 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     // config.pause) so every pause/save capture uses the same temp folder and
     // pinned 2026-01-01 12:00 UTC date stamp.
     if (!config.savePage.empty()) {
-        constexpr int kEndingVistaYaw = 295;
+        const auto standInMerlesBoathouse = [&session]() {
+            session.placeBodyAt(sim::outfall::kMerleFloorX, sim::outfall::kMerleFloorY,
+                                sim::outfall::kMerleFloorBand);
+            session.body().setYaw(sim::outfall::kMerleFloorYaw);
+        };
         result.scriptedWanted += 1;
         // The pause menu, fresh, from the street -- the same press ESC makes.
         const auto pauseFresh = [&session]() {
@@ -1661,19 +1665,15 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                      std::filesystem::is_regular_file(
                          saveSlotPath(captureSaveDir, kAutosaveSlot));
         } else if (config.savePage == "epilogue") {
-            session.placeBodyAt(sim::outfall::kSurfaceMerleExitX,
-                                sim::outfall::kSurfaceMerleExitY,
-                                sim::outfall::kSurfaceMerleExitBand);
-            // PHASE 15 (F3): 295, not 280 -- the shed wall stood in the
-            // left of the frame at 280; this is the quay and the cranes.
-            session.body().setYaw(sim::angle_from_degrees(kEndingVistaYaw));
+            // PHASE 15 G1: standing where play leaves you -- up through
+            // Merle's floor, in his boathouse. The cards cut the eye to the
+            // ending's quay themselves (Session::endingVistaUp), so this is
+            // the frame the playthrough reaches, not a teleport of its own.
+            standInMerlesBoathouse();
             session.openEpilogue();
             landed = session.epilogueOpen();
         } else if (config.savePage == "credits") {
-            session.placeBodyAt(sim::outfall::kSurfaceMerleExitX,
-                                sim::outfall::kSurfaceMerleExitY,
-                                sim::outfall::kSurfaceMerleExitBand);
-            session.body().setYaw(sim::angle_from_degrees(kEndingVistaYaw));
+            standInMerlesBoathouse();
             session.openCredits();
             landed = session.creditsOpen();
         } else if (config.savePage == "refused") {
@@ -1714,13 +1714,135 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 session.openGuiseMenu();
                 landed = session.guiseMenuOpen();
             } else {
+                // G1: "<face>-street" -- the face worn up to the nearest
+                // common body on the street, two tiles off and facing him,
+                // and held until he makes way out loud (the deference bark).
+                const std::string_view suffix = "-street";
+                std::string face = config.guiseCapture;
+                const bool street = face.size() > suffix.size() &&
+                                    std::string_view(face).substr(face.size() - suffix.size()) == suffix;
+                if (street) {
+                    face.resize(face.size() - suffix.size());
+                }
                 sim::Guise picked = sim::Guise::None;
-                if (sim::guiseFromSymbol(config.guiseCapture, picked) &&
-                    picked != sim::Guise::None) {
+                if (sim::guiseFromSymbol(face, picked) && picked != sim::Guise::None) {
                     std::string line;
                     landed = session.tavern().setGuise(picked, &line);
                     if (landed) {
                         session.stepMany(sim::MoveInput{}, 120);
+                    }
+                    if (landed && street) {
+                        landed = false;
+                        const std::int32_t band = session.body().band();
+                        int hidden = 0;
+                        for (const sim::WardActor& actor : session.people().actors()) {
+                            // A common body in the open: a serf, a hand off
+                            // the boats, a wastrel -- not a carter behind his
+                            // cart or a keeper behind his stall, and not an
+                            // urchin (gone before you look).
+                            if (landed || !actor.visible() || actor.band != band ||
+                                (actor.type != sim::WardType::Serf && actor.type != sim::WardType::Sailor &&
+                                 actor.type != sim::WardType::Fisher && actor.type != sim::WardType::Wastrel)) {
+                                continue;
+                            }
+                            struct Stand {
+                                std::int32_t dx;
+                                std::int32_t dy;
+                                sim::Angle facing;
+                            };
+                            static constexpr Stand kStands[] = {{0, 2, sim::kFacingNorth},
+                                                                {0, -2, sim::kFacingSouth},
+                                                                {2, 0, sim::kFacingWest},
+                                                                {-2, 0, sim::kFacingEast}};
+                            for (const Stand& at : kStands) {
+                                if (!session.tiles().standable(actor.x + at.dx, actor.y + at.dy, band)) {
+                                    continue;
+                                }
+                                const std::string name(session.people().identity(actor.id).name);
+                                session.placeBodyAt(actor.x + at.dx, actor.y + at.dy, band);
+                                session.body().setYaw(at.facing);
+                                for (int i = 0; i < 20 * 60; ++i) {
+                                    session.stepMany(sim::MoveInput{}, 1);
+                                    if (!name.empty() && session.lastMessage().rfind(name + ":", 0) == 0) {
+                                        landed = true;
+                                        break;
+                                    }
+                                }
+                                // And the eye on him where he stands now,
+                                // from three tiles off with the line between
+                                // open, so the frame holds the one making way.
+                                if (const sim::WardActor* who = session.people().byId(actor.id);
+                                    landed && who != nullptr) {
+                                    // A prop (his cart, a sign post) can
+                                    // stand in the tile grid's open line.
+                                    static constexpr std::int32_t kBack[][2] = {{0, 3},  {3, 0},  {-3, 0}, {0, -3},
+                                                                                {2, 2},  {-2, 2}, {2, -2}, {-2, -2},
+                                                                                {0, 2},  {2, 0},  {-2, 0}, {0, -2}};
+                                    // Best: the crosshair on him. Next: on
+                                    // nothing in the way. Last: the first
+                                    // open line.
+                                    const auto stand = [&](const std::int32_t* back) {
+                                        session.placeBodyAt(who->x + back[0], who->y + back[1], band);
+                                        const double degrees =
+                                            std::atan2(static_cast<double>(-back[0]), static_cast<double>(back[1])) *
+                                                180.0 / 3.14159265358979 +
+                                            360.0;
+                                        session.body().setYaw(
+                                            sim::angle_from_degrees(static_cast<std::int32_t>(std::lround(degrees)) % 360));
+                                        session.stepMany(sim::MoveInput{}, 2);
+                                    };
+                                    const std::int32_t* clear = nullptr;
+                                    const std::int32_t* open = nullptr;
+                                    const std::int32_t* onHim = nullptr;
+                                    for (const auto& back : kBack) {
+                                        const std::int32_t sx = who->x + back[0];
+                                        const std::int32_t sy = who->y + back[1];
+                                        if (!session.tiles().standable(sx, sy, band) ||
+                                            !session.tiles().lineOfSight(sx, sy, who->x, who->y, band)) {
+                                            continue;
+                                        }
+                                        if (open == nullptr) {
+                                            open = back;
+                                        }
+                                        const sim::WardActor* now = session.people().byId(actor.id);
+                                        if (now == nullptr || now->x != who->x || now->y != who->y) {
+                                            break;
+                                        }
+                                        stand(back);
+                                        const Session::InteractTarget aim = session.interactTarget();
+                                        if (aim.verb == "TALK") {
+                                            onHim = back;
+                                            break;
+                                        }
+                                        if (clear == nullptr && aim.verb != "LOOK") {
+                                            clear = back;
+                                        }
+                                    }
+                                    const std::int32_t* pick = onHim != nullptr ? onHim : (clear != nullptr ? clear : open);
+                                    if (pick != nullptr && pick != onHim) {
+                                        stand(pick);
+                                    }
+                                    // He walks on while you stand: the eye
+                                    // follows him to where he is now.
+                                    if (const sim::WardActor* now = session.people().byId(actor.id); now != nullptr) {
+                                        const double dx = now->x - session.body().tileX();
+                                        const double dy = now->y - session.body().tileY();
+                                        if (dx != 0.0 || dy != 0.0) {
+                                            const double degrees = std::atan2(dx, -dy) * 180.0 / 3.14159265358979 + 360.0;
+                                            session.body().setYaw(sim::angle_from_degrees(
+                                                static_cast<std::int32_t>(std::lround(degrees)) % 360));
+                                            session.stepMany(sim::MoveInput{}, 1);
+                                        }
+                                    }
+                                    // A post or a cart still across the
+                                    // eye: the next body on the street.
+                                    if (session.interactTarget().verb == "LOOK" && ++hidden < 8) {
+                                        landed = false;
+                                    }
+                                }
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -1733,9 +1855,17 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         bool landed = false;
         if (session.inOutfallDungeon()) {
             if (config.dungeonCapture == "entry") {
-                session.placeBodyAt(46, 45, sim::outfall::kLevel1Band);
-                session.body().setYaw(sim::bearingTo(46, 45, 47, 40));
+                // G1: the first view down is the one play gives you -- off
+                // the bars at the grate, facing down the arm into the outfall
+                // (the session's own arrival), not the bars and the brick.
                 landed = session.dungeon().entered() && !session.lastMessage().empty();
+            } else if (config.dungeonCapture == "entry-gabri") {
+                // G1: and Gabri's own moment after it, the ruled line said.
+                for (int i = 0; i < 40 * 60 && session.lastMessage().find("GABRI") == std::string::npos;
+                     ++i) {
+                    session.stepMany(sim::MoveInput{}, 1);
+                }
+                landed = session.lastMessage().find("GABRI") != std::string::npos;
             } else if (config.dungeonCapture == "parlour") {
                 session.placeBodyAt(62, 58, sim::outfall::kLevel2Band);
                 session.body().setYaw(sim::kFacingWest);
@@ -1743,7 +1873,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 session.interact();
                 landed = session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting &&
                          !session.lastMessage().empty();
-            } else if (config.dungeonCapture == "escape") {
+            } else if (config.dungeonCapture == "escape" || config.dungeonCapture == "escape-knife" ||
+                       config.dungeonCapture == "escape-skin") {
                 // PHASE 15 (F3): the escape staged -- the parlour's fight
                 // started, Gabri's ember opened in his face, then the eye
                 // turned south on the gap he went through and the skin he
@@ -1752,6 +1883,20 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 session.body().setYaw(sim::kFacingWest);
                 session.stepMany(sim::MoveInput{}, 4);
                 session.interact();
+                // G1: worn down first, steel to his last, the way the fight
+                // goes now -- the ember won't take him fresh.
+                for (int i = 0; i < 60 && session.dungeon().thinFellowHp() > 1; ++i) {
+                    session.tavern().setPlayerHealth(400, 400);
+                    const sim::DungeonFoe& at = session.dungeon().foes()[sim::outfall::kThinFellowFoe];
+                    session.placeBodyAt(at.x + 1, at.y, at.band);
+                    session.body().setYaw(sim::bearingTo(at.x + 1, at.y, at.x, at.y));
+                    session.stepMany(sim::MoveInput{}, 2);
+                    session.attackDown();
+                    session.stepMany(sim::MoveInput{}, 2);
+                    session.attackUp();
+                    session.stepMany(sim::MoveInput{}, 35);
+                }
+                session.tavern().setPlayerHealth(400, 400);
                 const sim::DungeonFoe thin = session.dungeon().foes()[sim::outfall::kThinFellowFoe];
                 session.placeBodyAt(thin.x + 1, thin.y, thin.band);
                 session.body().setYaw(sim::bearingTo(thin.x + 1, thin.y, thin.x, thin.y));
@@ -1759,6 +1904,18 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 session.placeBodyAt(62, 61, sim::outfall::kLevel2Band);
                 session.body().setYaw(sim::kFacingSouth);
                 session.body().setPitch(-700);
+                // G1: "escape-knife" stands still until the row says the
+                // knife's beat (the escape read whole, a beat at a time);
+                // "escape-skin" turns the eye down onto what he left.
+                if (config.dungeonCapture == "escape-knife") {
+                    for (int i = 0; i < 30 * 60 && session.lastMessage().find("SLEEVE-KNIFE") == std::string::npos;
+                         ++i) {
+                        session.stepMany(sim::MoveInput{}, 1);
+                    }
+                } else if (config.dungeonCapture == "escape-skin") {
+                    session.placeBodyAt(62, 62, sim::outfall::kLevel2Band);
+                    session.body().setPitch(-5200);
+                }
                 landed = session.dungeon().emberSpent();
             } else if (config.dungeonCapture == "merle") {
                 // Step one tile east of x=46 so the hanging lantern at (46,46)

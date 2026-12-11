@@ -140,7 +140,8 @@ inline constexpr std::size_t kMerleFoe = 1;
 // F2 -- GABRI'S EMBER (the owner's ruling, 2026-12-10). The MC has no Flame of
 // their own (MAGIC-CANON 5.5). Before they go under the grate, Gabri hands
 // over a shuttered lantern lit off the Flame; opened on the Thin Fellow, that
-// IS the Flame catching him. Nothing else is. The beat rides the entry line.
+// IS the Flame catching him. Nothing else is. The beat is said on its own,
+// after the ruled entry line, the once (OutfallDungeon::handOverEmber).
 inline constexpr std::string_view kGabriEmberBeat =
     "GABRI'S AT THE BARS. HE PUTS A SHUTTERED LANTERN IN YOUR HAND, LIT OFF THE "
     "FLAME.";
@@ -308,8 +309,12 @@ class OutfallDungeon {
 public:
     void bind(const OutfallDungeonRaws& raws) noexcept { raws_ = &raws; }
 
-    /// Enters through the cut grate; returns the ruled entry line.
+    /// Enters through the cut grate; returns the ruled entry line, alone.
     [[nodiscard]] std::string enter();
+    /// G1: Gabri puts the ember in your hand -- true the once it's handed
+    /// (not held, not spent), false every time after. The caller says his
+    /// beat on its own, after the ruled line has had its moment.
+    [[nodiscard]] bool handOverEmber() noexcept;
     /// Updates visited-room mask for (x, y, band) and returns room name (empty if outside).
     [[nodiscard]] std::string_view visit(std::int32_t x, std::int32_t y, std::int32_t band) noexcept;
     [[nodiscard]] std::string_view roomNameAt(std::int32_t x, std::int32_t y,

@@ -60,6 +60,29 @@ void standByThinFellow(render::Session& session, sim::Angle yaw) {
 }
 
 /// Into the Thin Fellow's fight: one tile east of him, looking at him, talked.
+/// G1: Gabri's hand-over is waiting its turn behind the ruled line.
+[[nodiscard]] bool gabriSays(const render::Session& session) {
+    for (const std::string& line : session.queuedLines()) {
+        if (contains(line, "GABRI")) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// G1: stands still up to twenty seconds and says whether the row ever read
+/// a line with `what` in it -- every line whole, none clipped.
+[[nodiscard]] bool hears(render::Session& session, std::string_view what) {
+    for (int i = 0; i < 20 * 60; ++i) {
+        if (contains(session.lastMessage(), what)) {
+            CHECK(session.lastMessage().size() <= 68U);
+            return true;
+        }
+        session.stepMany(sim::MoveInput{}, 1);
+    }
+    return false;
+}
+
 void startThinFellow(render::Session& session) {
     session.tavern().setPlayerHealth(400, 400);
     standByThinFellow(session, sim::kFacingWest);
@@ -219,14 +242,48 @@ TEST_CASE("F2: Gabri's ember is in your hand before you're under") {
         REQUIRE(down->inOutfallDungeon());
         CHECK(down->dungeon().emberHeld());
         CHECK_FALSE(down->dungeon().emberSpent());
-        // Gabri's beat is the first thing you read down there.
-        CHECK(contains(down->lastMessage(), sim::outfall::kGabriEmberLine));
-        CHECK(contains(down->lastMessage(), "GABRI"));
+        // G1: the ruled line is the first thing you read down there, ALONE;
+        // Gabri's beat is said after it, on its own row.
+        // At the row's full size, so a beat at a time: the bars, then the
+        // owner's last two sentences on a row of their own.
+        CHECK(down->lastMessage() == "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE.");
+        REQUIRE_FALSE(down->queuedLines().empty());
+        CHECK(down->queuedLines().front() == "NOT A GRATE. A DOOR.");
+        CHECK_FALSE(contains(down->lastMessage(), "GABRI"));
+        CHECK(gabriSays(*down));
+        // And then he does, every word of it.
+        CHECK(hears(*down, "GABRI'S AT THE BARS"));
+        CHECK(hears(*down, sim::outfall::kGabriEmberLine));
+        CHECK(down->queuedLines().empty());
+
+        // G1 (auditor B): back up the bars and down again -- he's handed it
+        // over already. Not at the bars twice.
+        down->placeBodyAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
+                          sim::outfall::kLevel1Band);
+        down->interact();
+        REQUIRE(down->hasWorldTransition());
+        auto up = down->executeWorldTransition(cfg);
+        REQUIRE(up != nullptr);
+        REQUIRE_FALSE(up->inOutfallDungeon());
+        up->placeBodyAt(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY,
+                        sim::docks::kBandQuayside);
+        up->interact();
+        REQUIRE(up->hasWorldTransition());
+        auto again = up->executeWorldTransition(cfg);
+        REQUIRE(again != nullptr);
+        REQUIRE(again->inOutfallDungeon());
+        CHECK(again->dungeon().emberHeld());
+        CHECK_FALSE(gabriSays(*again));
+        // The bars still say what they are; Gabri's back up top.
+        CHECK(hears(*again, "NOT A GRATE. A DOOR."));
+        CHECK_FALSE(hears(*again, "GABRI"));
     }
     SUBCASE("any session that starts under the ward") {
         render::Session session(dungeonConfig());
         CHECK(session.dungeon().emberHeld());
-        CHECK(contains(session.lastMessage(), sim::outfall::kGabriEmberLine));
+        CHECK_FALSE(contains(session.lastMessage(), "GABRI"));
+        CHECK(gabriSays(session));
+        CHECK(hears(session, sim::outfall::kGabriEmberLine));
     }
     SUBCASE("and it isn't handed twice") {
         render::Session session(dungeonConfig());
