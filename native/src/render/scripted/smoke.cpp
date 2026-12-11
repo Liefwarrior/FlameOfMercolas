@@ -460,7 +460,7 @@ void applyCaptureStaging(SmokeRunConfig& config, bool sheetGear, bool headless) 
     }
 }
 
-// ---- PHASE 15+ (LANE J): `--refocus=notes:TAB[:FILTER[:ROW[:SORT[:log]]]]`
+// ---- PHASE 15+ (LANE J): `--refocus=notes:TAB[:FILTER[:ROW[:SORT[:log|stock|follow]]]]`
 // opens THE NOTES the way Tab does and walks them with the same public calls
 // the keys make: TAB is sheet|pack|grimoire|map|casebook, FILTER the sub-tab
 // index, ROW the cursor, SORT how many presses of the sort key, and `log`
@@ -533,6 +533,9 @@ namespace {
     session.setNotesCursor(number(3));
     if (std::find(part.begin(), part.end(), "log") != part.end()) {
         session.notesConfirm();
+    }
+    if (std::find(part.begin(), part.end(), "follow") != part.end()) {
+        session.notesFollow();
     }
     for (int i = 0; i < 40; ++i) {
         session.stepNotesPaused();
