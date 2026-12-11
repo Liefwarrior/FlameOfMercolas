@@ -58,6 +58,7 @@
 // for exactly the reason the crime ledger lives beside the dialogue: the state
 // and the rule that moves it belong together.
 #include "granadad/sim/nemesis.hpp"
+#include "granadad/sim/omen.hpp"
 // PHASE 15 (Lane R): the Ring of Illusion and core act-as Persona.
 #include "granadad/sim/persona.hpp"
 // The roof moves' own vocabulary: a landing is charged HERE, in the room that
@@ -1698,6 +1699,18 @@ public:
     [[nodiscard]] GuiseBreak lastGuiseBreak() const noexcept { return lastGuiseBreak_; }
     [[nodiscard]] std::string takeGuiseBreakLine();
 
+    // --- PHASE 15+ LANE C: where you came from, what you were born under ---
+    // sim/omen.hpp says what each gift does and why an unset origin hashes
+    // and saves nothing. The creation seam bestows it once; the three gifts
+    // fire from inside the paths they bend (a witnessed crime, a killing
+    // blow, an emptied wind), never from a key.
+    [[nodiscard]] const PlayerOrigin& origin() const noexcept { return origin_; }
+    [[nodiscard]] PlayerOrigin& origin() noexcept { return origin_; }
+    /// Read-once: which gift fired since the last ask, for the client to
+    /// speak its line (the raws' firedLine). Omen::None when nothing did.
+    /// Client courtesy -- never hashed, never saved.
+    [[nodiscard]] Omen takeFiredOmen() noexcept;
+
     /// Latched to Lethal at the moment a fight crosses the brawl line. There is
     /// no combat screen to route to -- the fight keeps resolving in the world
     /// under lethal rules -- so the client reads this for the flip's feedback
@@ -2468,6 +2481,17 @@ private:
     GuiseBreak lastGuiseBreak_ = GuiseBreak::None;
     std::string guiseBreakLine_;
     void recordGuiseBreak(GuiseBreak why);
+    /// PHASE 15+ LANE C. Hashed only while active() (see sim/omen.hpp).
+    PlayerOrigin origin_;
+    Omen firedOmen_ = Omen::None;
+    /// ECLIPSE: true when today's gift swallows this witnessed crime -- the
+    /// caller then notes it unseen. Only ever asked about a WITNESSED act.
+    [[nodiscard]] bool omenHushesWitness();
+    /// OFFERING NIGHT: a killing blow has just put the player at or under
+    /// zero; today's gift, if held, leaves them on one.
+    void omenSparesPlayer();
+    /// ALMIGHTY: the wind is empty; today's gift, if held, refills it.
+    void omenRestoresWind();
     void noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exceptId);
     /// STANCE & ROOM BUILD: fighting mode and its lull countdown. Both hashed
     /// (part of the declared tavern/gate-workload baseline move this build

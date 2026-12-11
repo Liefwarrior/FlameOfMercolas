@@ -222,6 +222,11 @@ add_library(granadad-sim STATIC
     # because it generalizes that file's chargenPreset idea and shares its
     # dependencies.
     src/sim/chargen_raws.cpp
+    # PHASE 15+ LANE C -- homelands, omens, the three registers and the custom
+    # calling (chargen_origin.cpp), and the run's origin record with the
+    # omen's once-a-day gift (omen.cpp). See both headers.
+    src/sim/chargen_origin.cpp
+    src/sim/omen.cpp
     # #81 -- THE RADIANT QUEST GENERATOR CORE. Not a second ContractBoard:
     # contract.cpp's patrons and sources are the Forty, bound to a site field
     # read once out of notables.json at load. This draws its giver and target

@@ -1,0 +1,16 @@
+{
+  "id": "reman",
+  "land": "REMA",
+  "people": "REMAN",
+  "oneLine": "Rema was freedom and justice once. It's ghost towns and rubble now, and its people sell what they know.",
+  "canon": "'Rema where political freedom and justice reigned supreme' (novel L144); 'nothing but ghost towns and rubble' (L3114); Hart Treeman, 'a sellsword from Remes' (L1814).",
+  "notes": "Leanings: WIT and AGI for an engineering people; sidearms for the Reman repeater crossbow (WorldBible.md, Rema), kit_keeping for a people who build and mend machines (L2468).",
+  "attributes": { "WIT": 2, "AGI": 1 },
+  "skills": { "sidearms": 3, "kit_keeping": 3 },
+  "trait": {
+    "name": "THE ENGINEERS OF REMA",
+    "text": "Your people drew the war machines. A lock is a small machine.",
+    "canon": "'the great war machines of Rema' (L729); 'Rema supported them, engineering designs for weapons' (L2468).",
+    "effects": [ { "kind": "skillDelta", "target": "cracksmanship", "amount": 10 } ]
+  }
+}
