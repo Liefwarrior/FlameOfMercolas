@@ -11,6 +11,6 @@ the rest.
 
 Both run with `GRANADAD_CONTENT_DIR` pointed at this worktree's `content`, on the hidden desktop.
 
-The sounds themselves -- every event, the file it plays, gain and pitch -- are in `LANE-NOTES.md`
-at the worktree root, for listening. The quick check without ears:
+The sounds themselves -- every event, the file it plays, gain and pitch -- are in `content/raws/audio/sound_map.json`
+(it hot-reloads: edit, save, and the running game re-reads it within a second), for listening. The quick check without ears:
 `granadad.exe --audio-selftest` prints `sound map loaded, N files (M not on disk), UiTick from lr`.
