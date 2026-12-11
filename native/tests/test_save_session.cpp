@@ -303,38 +303,39 @@ TEST_CASE("the pause menu's SAVE and LOAD: the lists, the two questions, the way
     session.chooseVisibleTopic(0);
     CHECK(session.pauseMode() == render::Session::PauseMode::Menu);
 
-    // LOAD -> both autosaves and slots 1-3, the empty ones dim and dead.
+    // LOAD -> PHASE 15+ (Lane F): the saves on the disk and nothing else,
+    // newest first -- one here, on the top row.
     walk(session, 60, 120);
     REQUIRE(session.unsavedPlay());
     session.chooseVisibleTopic(5);
     REQUIRE(session.saveListOpen());
     REQUIRE(session.pauseMode() == render::Session::PauseMode::LoadList);
-    REQUIRE(session.pauseRows().size() == 5U);
-    CHECK(session.pauseRows()[0] == "AUTOSAVE  EMPTY");
-    CHECK(session.pauseRows()[1] == "OLDER AUTOSAVE  EMPTY");
+    REQUIRE(session.pauseRows().size() == 1U);
     const render::FrontPageState view = session.frontPageView();
-    CHECK(view.dimRows == std::vector<int>{0, 1, 3, 4});
-    CHECK(view.cursor == 2);  // on the newest save
-    // The row carries slot, game time and place; the header band says when in
-    // the real world it was written, in words that can't pass for a game date.
+    CHECK(view.dimRows.empty());
+    CHECK(view.cursor == 0);
+    // The row carries the slot, the game time and the place (a save with no
+    // name to give); the right-hand column the time played and when it was
+    // written, short; the band the rest, in words that can't pass for a
+    // game date.
     const std::string place1 = render::readSaveSlot(dir, 1).header.place;
-    CHECK(session.pauseRows()[2].rfind("SLOT 1  DAY ", 0) == 0);
+    CHECK(session.pauseRows()[0].rfind("SLOT 1  DAY ", 0) == 0);
     if (!place1.empty()) {
-        CHECK(session.pauseRows()[2].find(place1) != std::string::npos);
+        CHECK(session.pauseRows()[0].find(place1) != std::string::npos);
     }
-    REQUIRE_FALSE(view.detail.empty());
-    CHECK(view.detail[0] == "SAVED 1 JAN 2026, 12:00.");
-    CHECK(std::find(view.detail.begin(), view.detail.end(), place1 + ".") == view.detail.end());
+    REQUIRE(view.rowsRight.size() == 1U);
+    CHECK(view.rowsRight[0].find("1 JAN 12:00") != std::string::npos);
+    CHECK(view.pictureBox);
+    CHECK(std::find(view.detail.begin(), view.detail.end(), "SAVED 1 JAN 2026, 12:00.") !=
+          view.detail.end());
     CHECK(render::realDateWords(1767268800) == "1 JAN 2026, 12:00");
     CHECK(render::realDateWords(0) == "--");
-    // A digit on an empty slot does nothing at all.
-    session.chooseVisibleTopic(3);
-    CHECK_FALSE(session.takeLoadRequest().has_value());
+    CHECK(render::realDateShort(1767268800) == "1 JAN 12:00");
     // Play that isn't saved asks first.
-    session.chooseVisibleTopic(2);
+    session.chooseVisibleTopic(0);
     CHECK_FALSE(session.takeLoadRequest().has_value());
-    CHECK(session.pauseRows()[2].find("LOSE WHAT'S UNSAVED?") != std::string::npos);
-    session.chooseVisibleTopic(2);
+    CHECK(session.pauseRows()[0].find("LOSE WHAT'S UNSAVED?") != std::string::npos);
+    session.chooseVisibleTopic(0);
     const auto request = session.takeLoadRequest();
     REQUIRE(request.has_value());
     CHECK(*request == dir / "slot1.granasav");
@@ -360,13 +361,15 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     REQUIRE(session.frontPageOpen());
     const std::vector<std::string> rows = session.pauseRows();
     REQUIRE(rows.size() == 5U);
-    CHECK(rows[0] == "NEW GAME");
-    CHECK(rows[1] == "CONTINUE");
+    // PHASE 15+ (Lane F): CONTINUE leads, dimmed while there's nothing to
+    // continue, and the cursor starts on NEW GAME.
+    CHECK(rows[0] == "CONTINUE");
+    CHECK(rows[1] == "NEW GAME");
     CHECK(rows[2] == "LOAD");
-    CHECK(rows[3] == "SETTINGS");
+    CHECK(rows[3] == "OPTIONS");
     CHECK(rows[4] == "QUIT GRANADAD");
-    CHECK(session.frontPageView().dimRows == std::vector<int>{1});
-    CHECK(session.frontPageView().cursor == 0);
+    CHECK(session.frontPageView().dimRows == std::vector<int>{0});
+    CHECK(session.frontPageView().cursor == 1);
     // The cursor walks past the dead row.
     session.movePauseCursor(1);
     CHECK(session.frontPageView().cursor == 2);
@@ -375,14 +378,14 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     CHECK(session.titleOpen());
     session.togglePause();
     CHECK(session.titleOpen());
-    // SETTINGS and back lands on SETTINGS, title still up.
+    // OPTIONS and back lands on OPTIONS, title still up.
     session.chooseVisibleTopic(3);
     CHECK(session.optionsOpen());
     session.closeConversation();
     CHECK(session.titleOpen());
     CHECK(session.frontPageView().cursor == 3);
     // NEW is a request the client acts on.
-    session.chooseVisibleTopic(0);
+    session.chooseVisibleTopic(1);
     CHECK(session.takeNewGameRequest());
     CHECK_FALSE(session.takeNewGameRequest());
     // Nothing to save from the title.
@@ -398,7 +401,7 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     }
     session.openTitle();
     CHECK(session.frontPageView().dimRows.empty());
-    CHECK(session.frontPageView().cursor == 1);
+    CHECK(session.frontPageView().cursor == 0);
     session.choosePause();
     const auto request = session.takeLoadRequest();
     REQUIRE(request.has_value());

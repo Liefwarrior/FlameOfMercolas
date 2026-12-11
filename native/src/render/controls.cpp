@@ -806,6 +806,8 @@ void ControlSettings::sanitise() noexcept {
     volumeEffects = clampInt(volumeEffects, 0, kMaxVolumeStep);
     volumeMusic = clampInt(volumeMusic, 0, kMaxVolumeStep);
     dayMinutes = kDayLengths[dayLengthIndex(dayMinutes)].minutes;
+    windowMode = clampInt(windowMode, 0, 1);
+    difficulty = clampInt(difficulty, -100, 100);
 }
 
 // ---------------------------------------------------------------------------
@@ -877,7 +879,10 @@ std::string ControlSettings::toText() const {
         << "set volume " << volumeMaster << '\n'
         << "set effects " << volumeEffects << '\n'
         << "set music " << volumeMusic << '\n'
-        << "set day_minutes " << dayMinutes << '\n';
+        << "set day_minutes " << dayMinutes << '\n'
+        // PHASE 15+ (Lane F): 0 a window, 1 the whole screen.
+        << "set window " << windowMode << '\n'
+        << "set difficulty " << difficulty << '\n';
     return out.str();
 }
 
@@ -1068,6 +1073,10 @@ ControlSettings ControlSettings::fromText(std::string_view text) {
                 candidate.volumeMusic = number;
             } else if (what == "day_minutes") {
                 candidate.dayMinutes = number;
+            } else if (what == "window") {
+                candidate.windowMode = number;
+            } else if (what == "difficulty") {
+                candidate.difficulty = number;
             }
         }
     }

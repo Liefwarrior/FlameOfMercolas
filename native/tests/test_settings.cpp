@@ -165,12 +165,16 @@ TEST_CASE("the day length moves the world only when it isn't real time") {
 // the page
 // ---------------------------------------------------------------------------
 
-TEST_CASE("the options page: eight slider rows, then every verb") {
+TEST_CASE("the options page: eight slider rows, then every verb, then the front door's three") {
     Session session(plainConfig());
     session.toggleOptions();
     REQUIRE(session.optionsOpen());
     const std::vector<std::string> rows = session.optionRows();
-    REQUIRE(rows.size() == static_cast<std::size_t>(Session::kSliderRows) + render::kActionCount);
+    // PHASE 15+ (Lane F): then WINDOW, DIFFICULTY and RESET KEYS.
+    REQUIRE(rows.size() == static_cast<std::size_t>(Session::kOptionRowCount));
+    CHECK(Session::kOptionRowCount ==
+          Session::kSliderRows + static_cast<int>(render::kActionCount) + 3);
+    CHECK(rows[Session::kDifficultyRow] == "DIFFICULTY  FAIR");
     CHECK(Session::kSliderRows == Session::kControlSliderRows + 4);
     CHECK(rows[0].rfind("SENSITIVITY", 0) == 0);
     CHECK(rows[3].rfind("PAD DEADZONE", 0) == 0);

@@ -113,4 +113,11 @@ private:
     std::vector<float> depth_;
 };
 
+/// PHASE 15+ (Lane F). Lays `layer` (a page painted once onto a
+/// clearTransparent() surface the same size) over `target`, straight-alpha
+/// "over" -- the same answer as painting the page onto `target` directly, to
+/// the byte's rounding. A clear layer pixel is skipped and a clear target
+/// pixel is a copy, so a held page costs a pass over memory, not a raster.
+void compositeOver(Framebuffer& target, const Framebuffer& layer) noexcept;
+
 }  // namespace granadad::render

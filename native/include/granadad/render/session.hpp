@@ -53,6 +53,7 @@
 #include "granadad/render/pull.hpp"
 #include "granadad/render/rung_plate.hpp"
 #include "granadad/render/front_page.hpp"
+#include "granadad/render/options_page.hpp"
 #include "granadad/render/save_slots.hpp"
 #include "granadad/render/scene_types.hpp"
 #include "granadad/render/vertical.hpp"
@@ -1383,6 +1384,69 @@ public:
     static constexpr int kDayLengthRow = 7;
     /// How many rows of the options page are sliders rather than bindings.
     static constexpr int kSliderRows = 8;
+
+    // ==== PHASE 15+ LANE F: THE FRONT DOOR (session_front.cpp) =============
+    // The options page as four tabs, three more rows after the bindings, the
+    // difficulty dial, who you are for the save browser, and the picture a
+    // save carries. Every row index above is unchanged: the tabs are a
+    // grouping of the one flat list, and the cursor walks it tab by tab.
+    /// After the bindings: the window, the dial, and RESET KEYS.
+    static constexpr int kWindowRow = kSliderRows + static_cast<int>(kActionCount);
+    static constexpr int kDifficultyRow = kWindowRow + 1;
+    static constexpr int kResetKeysRow = kWindowRow + 2;
+    static constexpr int kOptionRowCount = kWindowRow + 3;
+    enum class OptionTab : std::uint8_t { Controls = 0, Video = 1, Sound = 2, Game = 3 };
+    static constexpr int kOptionTabCount = 4;
+    /// The flat rows of one tab, in the order the page lists them.
+    [[nodiscard]] static std::span<const int> optionTabRows(OptionTab tab) noexcept;
+    [[nodiscard]] static std::string_view optionTabName(OptionTab tab) noexcept;
+    /// The tab the cursor's row is on.
+    [[nodiscard]] OptionTab optionTab() const noexcept;
+    /// TAB / the bumpers: the next tab's first row.
+    void stepOptionTab(int delta);
+    /// Straight onto a tab (a click on it).
+    void openOptionTab(OptionTab tab);
+    /// The pointer's door: the cursor onto flat row `row`.
+    void pointOptionRow(int row);
+    /// The page as options_page.hpp draws it.
+    [[nodiscard]] OptionsPageState optionsPageView() const;
+    /// THE 60 FPS RULE: the two front-door pages as drawn this frame, built
+    /// again only when something they show has changed -- a held page
+    /// allocates nothing. The animation fields are refreshed every call.
+    [[nodiscard]] const OptionsPageState& optionsPageCached() const;
+    [[nodiscard]] const FrontPageState& frontPageCached() const;
+
+    /// THE DIFFICULTY DIAL (sim/difficulty.hpp), -100..+100, on the Tavern.
+    /// The identity at 0; hashed only when it isn't. Rides the save (FRNT).
+    void setDifficulty(std::int32_t dial);
+    [[nodiscard]] std::int32_t difficulty() const noexcept;
+
+    /// Who the save browser says you are: the name the creation screen took
+    /// and the calling ("DOCKHAND", "GABRI'S APPRENTICE"). Never hashed;
+    /// rides the save (FRNT).
+    void setCharacterIdentity(std::string name, std::string calling);
+    [[nodiscard]] const std::string& characterName() const noexcept { return characterName_; }
+    [[nodiscard]] const std::string& characterCalling() const noexcept {
+        return characterCalling_;
+    }
+    /// Real seconds played, this run and every run the saves carried it
+    /// through: steps / 60. Never hashed.
+    [[nodiscard]] std::uint64_t playSeconds() const noexcept { return playSteps_ / 60U; }
+    /// What the next save writes into FRNT.
+    [[nodiscard]] SaveFacts saveFactsNow() const;
+    /// The picture the next save carries (save_facts.hpp's THMB). The client
+    /// hands one in, read off the 3D frame, whenever a page opens over play.
+    void stageSaveThumbnail(SaveThumb thumb);
+    [[nodiscard]] const SaveThumb& stagedSaveThumbnail() const noexcept { return saveThumb_; }
+    /// True while a page is up over PLAY (the pause menu, the wait card, the
+    /// options, the keys) -- never the title. The client reads a fresh
+    /// picture off the frame the moment this goes true.
+    [[nodiscard]] bool wantsSaveThumbnail() const noexcept;
+    /// The browser's DELETE: arms on the first press, removes the file on
+    /// the second. LOAD and SAVE lists only.
+    void deleteSelectedSave();
+    [[nodiscard]] bool deleteArmed() const noexcept { return deleteArmed_ >= 0; }
+    // ==== end PHASE 15+ LANE F =============================================
 
     /// The live clock scale (SessionConfig::clockScale): engine ticks per
     /// simulated second. The DAY row writes it; the client seeds it from the
@@ -3520,6 +3584,65 @@ private:
     /// "AUTOSAVED" / "SAVED -- SLOT 2", waiting for the toast row to be free
     /// and the front pages to be down (stepPull).
     std::string saveToast_;
+    // ==== PHASE 15+ LANE F members (session_front.cpp) ======================
+    std::string characterName_;
+    std::string characterCalling_;
+    /// Steps taken, this run plus what the loaded save carried. Never hashed.
+    std::uint64_t playSteps_ = 0;
+    SaveThumb saveThumb_;
+    /// The slot a second DELETE removes, -1 none.
+    int deleteArmed_ = -1;
+    /// RESET KEYS is one press from happening.
+    bool resetKeysArmed_ = false;
+    /// The options page's last say-so (a key taken off another verb).
+    std::string optionNote_;
+    /// PHASE 15+ LANE F internals: the optional save sections (FRNT, THMB).
+    void encodeFrontSections(std::vector<sim::SaveSection>& sections) const;
+    [[nodiscard]] bool decodeFrontSections(const sim::SaveDecodeResult& file);
+    /// The slot's info as last read, or null.
+    [[nodiscard]] const SaveSlotInfo* slotInfo(int slot) const noexcept;
+    /// The browser's right-hand column, parallel to slotListRows().
+    [[nodiscard]] std::vector<std::string> slotListRight() const;
+    /// The key that deletes a save, in the live hand's words.
+    [[nodiscard]] static std::string_view promptDeleteKey(InputDevice device) noexcept;
+    /// The page caches (optionsPageCached / frontPageCached): what each was
+    /// built from, compared field for field every frame.
+    struct OptionsViewKey {
+        ControlSettings controls{};
+        int cursor = -1;
+        bool awaiting = false;
+        bool resetArmed = false;
+        InputDevice device = InputDevice::KeyboardMouse;
+        bool fromTitle = false;
+        std::int32_t difficulty = 0;
+        bool operator==(const OptionsViewKey&) const = default;
+    };
+    struct FrontViewKey {
+        PauseMode mode = PauseMode::Menu;
+        int cursor = 0;
+        std::uint32_t slotsGen = 0;
+        int slotArmed = -1;
+        bool quitArmed = false;
+        int deleteArmed = -1;
+        PauseMode listOpener = PauseMode::Menu;
+        InputDevice device = InputDevice::KeyboardMouse;
+        bool unsaved = false;
+        bool saveOn = false;
+        bool said = false;
+        bool operator==(const FrontViewKey&) const = default;
+    };
+    mutable OptionsViewKey optionsViewKey_{};
+    mutable std::string optionsViewNote_;
+    mutable bool optionsViewValid_ = false;
+    mutable OptionsPageState optionsViewCache_;
+    mutable FrontViewKey frontViewKey_{};
+    mutable std::string frontViewMessage_;
+    mutable std::string frontViewTitleNote_;
+    mutable bool frontViewValid_ = false;
+    mutable FrontPageState frontViewCache_;
+    /// Bumped whenever saveSlots_ is read off the disk again.
+    std::uint32_t saveSlotsGen_ = 0;
+    // ==== end PHASE 15+ LANE F members =====================================
     /// The run id a .granasav was written by, or 0.
     [[nodiscard]] static std::uint64_t saveBranchOf(std::span<const std::uint8_t> bytes);
     /// PHASE 14 internals (session_save.cpp).
@@ -4292,6 +4415,17 @@ struct SmokeRunConfig {
     /// PHASE 15+ (LANE S): `--credits=N` -- the credits card N (0-based)
     /// the shutter lands on; 0 is the first, as plain `--credits`.
     int creditsPage = 0;
+    // ==== PHASE 15+ LANE F: `--front=<page>` -- the front door's frames,
+    // driven through the game's own calls (see smoke.cpp's front drive):
+    //   title, title-empty, load, load-empty, save, delete,
+    //   options-controls, options-video, options-sound, options-game,
+    //   rebind, rebind-conflict
+    // The saves it seeds are made by real sessions standing in real places,
+    // each with its picture read off the 3D frame by `thumbShutter` (the
+    // client's backend; without one the saves carry no picture).
+    std::string front;
+    std::function<bool(const Session&, SaveThumb&)> thumbShutter;
+    // ==== end PHASE 15+ LANE F ====
     // PHASE 15 (Lane R): `--guise=<menu|dockhand|watchman|priest|shopkeeper>`.
     std::string guiseCapture;
     // PHASE 15 (Lane D): `--dungeon=<entry|parlour|merle>`.

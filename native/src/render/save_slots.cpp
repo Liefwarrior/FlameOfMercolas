@@ -2,6 +2,7 @@
 
 #include "granadad/render/save_slots.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -73,7 +74,54 @@ SaveSlotInfo readSaveSlot(const std::filesystem::path& dir, int slot) {
     }
     info.readable = true;
     info.header = decoded.header;
+    info.facts = saveFactsOf(decoded);
+    info.thumb = saveThumbOf(decoded);
     return info;
+}
+
+std::vector<int> slotsNewestFirst(const std::vector<SaveSlotInfo>& slots) {
+    std::vector<const SaveSlotInfo*> present;
+    for (const SaveSlotInfo& info : slots) {
+        if (info.present) {
+            present.push_back(&info);
+        }
+    }
+    std::stable_sort(present.begin(), present.end(),
+                     [](const SaveSlotInfo* a, const SaveSlotInfo* b) {
+                         if (a->readable != b->readable) {
+                             return a->readable;
+                         }
+                         if (a->readable &&
+                             a->header.realTimeSeconds != b->header.realTimeSeconds) {
+                             return a->header.realTimeSeconds > b->header.realTimeSeconds;
+                         }
+                         return a->slot < b->slot;
+                     });
+    std::vector<int> out;
+    out.reserve(present.size());
+    for (const SaveSlotInfo* info : present) {
+        out.push_back(info->slot);
+    }
+    return out;
+}
+
+bool deleteSaveSlot(const std::filesystem::path& dir, int slot, std::string* error) {
+    if (slot < 0 || slot >= kSaveSlotCount) {
+        if (error != nullptr) {
+            *error = "no such slot";
+        }
+        return false;
+    }
+    std::error_code ec;
+    const std::filesystem::path file = saveSlotPath(dir, slot);
+    std::filesystem::remove(file, ec);
+    if (ec) {
+        if (error != nullptr) {
+            *error = ec.message();
+        }
+        return false;
+    }
+    return true;
 }
 
 std::vector<SaveSlotInfo> listSaveSlots(const std::filesystem::path& dir) {

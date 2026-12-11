@@ -6,6 +6,8 @@
 #include "granadad/audio/audio_engine.hpp"
 // PHASE 15: the volume rows' curve and bus table.
 #include "granadad/audio/volume.hpp"
+// PHASE 15+ (Lane F): the difficulty row.
+#include "granadad/sim/difficulty.hpp"
 
 namespace granadad::render {
 
@@ -335,7 +337,7 @@ std::vector<std::string> Session::keyRows() const {
 
 std::vector<std::string> Session::optionRows() const {
     std::vector<std::string> rows;
-    rows.reserve(kSliderRows + kActionCount);
+    rows.reserve(static_cast<std::size_t>(kOptionRowCount));
     // THE FOUR SLIDERS, in the order somebody looking for them expects.
     rows.push_back("SENSITIVITY  " + std::to_string(controls_.mouse.sensitivity));
     rows.push_back(std::string("INVERT Y  ") + (controls_.mouse.invertY ? "ON" : "OFF"));
@@ -371,6 +373,12 @@ std::vector<std::string> Session::optionRows() const {
                                promptKey(controls_, static_cast<Action>(i), promptDevice_)));
         rows.push_back(row);
     }
+    // PHASE 15+ (Lane F): the three rows after the bindings -- the VIDEO
+    // tab's window, the GAME tab's dial, the CONTROLS tab's reset.
+    rows.push_back(std::string("WINDOW  ") +
+                   (controls_.windowMode == 1 ? "FULL SCREEN" : "WINDOWED"));
+    rows.push_back("DIFFICULTY  " + sim::difficultyLabel(difficulty()));
+    rows.push_back(resetKeysArmed_ ? std::string("RESET KEYS  SURE?") : std::string("RESET KEYS"));
     return rows;
 }
 
@@ -412,6 +420,8 @@ void Session::toggleOptions() {
     firstRun_ = false;
     optionCursor_ = 0;
     optionPage_ = 0;
+    resetKeysArmed_ = false;
+    optionNote_.clear();
     syncPanelAnim();
 }
 
@@ -423,12 +433,32 @@ void Session::moveOptionCursor(int delta) {
     if (audio_ != nullptr && delta != 0) {
         audio_->playOneShot(audio::SoundId::UiTick);
     }
-    const int count = static_cast<int>(optionRows().size());
-    if (count <= 0) {
+    // PHASE 15+ (Lane F): THE CURSOR WALKS THE TABS IN ORDER. Down off a
+    // tab's last row is the next tab's first, the way the keys page walks
+    // off its screen onto the next -- so every row is one direction away and
+    // the arrows alone reach all of them.
+    std::vector<int> order;
+    order.reserve(static_cast<std::size_t>(kOptionRowCount));
+    for (int t = 0; t < kOptionTabCount; ++t) {
+        for (const int row : optionTabRows(static_cast<OptionTab>(t))) {
+            order.push_back(row);
+        }
+    }
+    const int count = static_cast<int>(order.size());
+    if (count <= 0 || delta == 0) {
         return;
     }
-    optionCursor_ = ((optionCursor_ + delta) % count + count) % count;
-    optionPage_ = optionCursor_ / kTopicPageSize;
+    int at = 0;
+    for (int i = 0; i < count; ++i) {
+        if (order[static_cast<std::size_t>(i)] == optionCursor_) {
+            at = i;
+        }
+    }
+    at = ((at + delta) % count + count) % count;
+    optionCursor_ = order[static_cast<std::size_t>(at)];
+    optionPage_ = static_cast<int>(optionTab());
+    resetKeysArmed_ = false;
+    optionNote_.clear();
 }
 
 void Session::adjustOption(int delta) {
@@ -463,6 +493,17 @@ void Session::adjustOption(int delta) {
         case kDayLengthRow:
             controls_.dayMinutes = stepDayLength(controls_.dayMinutes, delta);
             break;
+        // PHASE 15+ (Lane F). The window is a toggle either way; the dial
+        // steps by ten and clamps at both ends (it is not a list to wrap).
+        case kWindowRow:
+            controls_.windowMode = controls_.windowMode == 1 ? 0 : 1;
+            break;
+        case kDifficultyRow:
+            if (audio_ != nullptr) {
+                audio_->playOneShot(audio::SoundId::UiTick);
+            }
+            setDifficulty(difficulty() + delta * sim::kDifficultyStep);
+            return;
         default:
             // A BINDING ROW IS NOT A SLIDER. Nudging left on one is a player
             // looking for a value that is not there, and doing nothing is the
@@ -522,6 +563,26 @@ void Session::chooseOption() {
     if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::UiConfirm);
     }
+    if (optionCursor_ == kResetKeysRow) {
+        // PHASE 15+ (Lane F): RESET KEYS asks first, the QUIT row's shape;
+        // the second ENTER puts every verb back on its shipped keys and
+        // leaves the mouse, the pad, the sound and the window alone.
+        if (!resetKeysArmed_) {
+            resetKeysArmed_ = true;
+            return;
+        }
+        resetKeysArmed_ = false;
+        const ControlSettings fresh = ControlSettings::defaults();
+        std::copy(std::begin(fresh.primary), std::end(fresh.primary), std::begin(controls_.primary));
+        std::copy(std::begin(fresh.secondary), std::end(fresh.secondary),
+                  std::begin(controls_.secondary));
+        optionNote_ = "EVERY KEY IS BACK WHERE IT SHIPPED.";
+        return;
+    }
+    if (optionCursor_ == kWindowRow || optionCursor_ == kDifficultyRow) {
+        adjustOption(1);
+        return;
+    }
     if (optionCursor_ < kSliderRows) {
         // ENTER ALWAYS DOES SOMETHING. On a slider it is a nudge up, so a player
         // who has learnt ENTER on the conversation surface is not met with a
@@ -529,6 +590,7 @@ void Session::chooseOption() {
         adjustOption(1);
         return;
     }
+    optionNote_.clear();
     awaitingKey_ = true;
 }
 
@@ -567,7 +629,19 @@ void Session::bindAwaited(Key key) {
     } else if (second != Key::None && keyIsPad(second) == padKey) {
         asSecondary = true;
     }
+    // PHASE 15+ (Lane F): THE CONFLICT, SAID. A key another verb had is taken
+    // off it (bind steals); the page names the verb, and says so louder when
+    // that verb is left with no key at all.
+    const Action had = controls_.actionFor(key);
     controls_.bind(action, key, asSecondary);
+    optionNote_.clear();
+    if (had != Action::Count && had != action) {
+        const auto hadSlot = static_cast<std::size_t>(had);
+        const bool stranded =
+            controls_.primary[hadSlot] == Key::None && controls_.secondary[hadSlot] == Key::None;
+        optionNote_ = std::string(keyName(key)) + " WAS ON " + std::string(actionLabel(had)) +
+                      (stranded ? " -- IT HAS NO KEY NOW." : " -- TAKEN OFF IT.");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -664,7 +738,8 @@ std::vector<std::string> Session::pauseRows() const {
         "RESUME",
         inCustody() ? custodyWaitLine() : std::string("WAIT"),
         "CONTROLS",
-        "SETTINGS",
+        // PHASE 15+ (Lane F): the page it opens is OPTIONS, so the row is too.
+        "OPTIONS",
         // PHASE 14: SAVE and LOAD, above QUIT and below the two a player
         // visits once. SAVE opens the slot list or says why not; LOAD always
         // opens (a load is how you get OUT of a bad spot).
@@ -698,6 +773,7 @@ void Session::movePauseCursor(int delta) {
     if (pauseMode_ != PauseMode::Menu) {
         // Moving off an armed slot takes the question back, same rule.
         slotArmed_ = -1;
+        deleteArmed_ = -1;
         moveSavePageCursor(delta);
         return;
     }

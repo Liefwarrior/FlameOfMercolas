@@ -532,6 +532,8 @@ struct MouseSettings {
     /// either preference is read.
     [[nodiscard]] sim::Angle yawFor(std::int32_t countsX) const noexcept;
     [[nodiscard]] sim::Angle pitchFor(std::int32_t countsY) const noexcept;
+    // PHASE 15+ (Lane F): the options page redraws only when these change.
+    [[nodiscard]] bool operator==(const MouseSettings&) const noexcept = default;
 };
 
 /// Bounds the sensitivity slider. 1 is unusably slow and 200 is unusably fast;
@@ -589,6 +591,7 @@ struct PadSettings {
     std::int32_t lookBamPerSecond = 40000;
     /// Trigger travel ignored before a trigger counts as pressed, percent.
     std::int32_t triggerDeadzonePercent = 12;
+    [[nodiscard]] bool operator==(const PadSettings&) const noexcept = default;  // Lane F
 };
 
 /// The stick with its deadzone removed and its outer edge rescaled, still in
@@ -698,11 +701,21 @@ struct ControlSettings {
     std::int32_t volumeEffects = kMaxVolumeStep;
     std::int32_t volumeMusic = kMaxVolumeStep;
     std::int32_t dayMinutes = kRealTimeDayMinutes;
+    /// PHASE 15+ (Lane F). How the window sits: 0 a window, 1 the whole
+    /// screen (borderless -- the desktop's own resolution, no mode switch).
+    /// Per machine, like everything here; the client applies it.
+    std::int32_t windowMode = 0;
+    /// PHASE 15+ (Lane F). The difficulty dial a NEW game starts on: the last
+    /// one set on this machine, -100..+100. A loaded save keeps its own (it
+    /// rides the save); this is only the seed. 0 is the game as made.
+    std::int32_t difficulty = 0;
 
     /// The shipped bindings. WASD, Shift, Ctrl, Space, E, Tab, Escape, and the
     /// number row on the quick slots -- which is to say, the layout somebody who
     /// has played any first-person game in the last twenty years already knows.
     [[nodiscard]] static ControlSettings defaults() noexcept;
+    /// PHASE 15+ (Lane F): field for field -- the options page's cache key.
+    [[nodiscard]] bool operator==(const ControlSettings&) const noexcept = default;
 
     /// The action this key drives, or Action::Count. First match wins, primary
     /// before secondary, which is also the order the keys page prints them.

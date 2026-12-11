@@ -1660,6 +1660,13 @@ public:
         return playerPresentsAsWielder_;
     }
 
+    // --- PHASE 15+ (Lane F): the difficulty dial (sim/difficulty.hpp) ---
+    /// -100 (GENTLE) to +100 (BRUTAL); clamped. 0 is the game as tuned, to
+    /// the bit: hash_into folds it (behind kDifficultyHashMarker) only when it
+    /// is not zero. Saved in its own optional section, never in TVRN.
+    void setDifficulty(std::int32_t dial) noexcept;
+    [[nodiscard]] std::int32_t difficulty() const noexcept { return difficulty_; }
+
     // --- PHASE 15 (Lane R): the Ring of Illusion and core act-as ---
     [[nodiscard]] const GuiseTable& guises() const noexcept { return guises_; }
     [[nodiscard]] const Persona& persona() const noexcept { return persona_; }
@@ -2465,6 +2472,8 @@ private:
     /// Conditionally hashed via Persona::hashInto() (0 bytes while !active()).
     GuiseTable guises_;
     Persona persona_;
+    /// PHASE 15+ (Lane F): the difficulty dial. 0 = identity; see setDifficulty.
+    std::int32_t difficulty_ = 0;
     GuiseBreak lastGuiseBreak_ = GuiseBreak::None;
     std::string guiseBreakLine_;
     void recordGuiseBreak(GuiseBreak why);

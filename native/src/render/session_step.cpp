@@ -41,6 +41,7 @@ void Session::step(const sim::MoveInput& input) {
         watchTape_->push_back(op);
     }
     const WatchDepthGuard watchGuard(watchDepth_);
+    ++playSteps_;  // PHASE 15+ (Lane F): the save browser's PLAYED. Never hashed.
     // The room moves first, then the shove it asked for is applied to the body
     // that owns its own collision, then the player's own input. That order is
     // deliberate: a bouncer's shove and a player's step in the same movement

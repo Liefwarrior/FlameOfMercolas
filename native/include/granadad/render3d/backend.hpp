@@ -244,6 +244,18 @@ public:
     /// Where a framebuffer of this size would be drawn by drawOverlay.
     [[nodiscard]] OverlayPlacement overlayPlacement(int frameWidth, int frameHeight) const noexcept;
 
+    /// PHASE 15+ (Lane F). THE SAVE'S PICTURE: the 3D frame as it stands
+    /// (call between drawScene and drawOverlay, so no HUD is in it), read
+    /// back once and box-shrunk on the CPU to `width` x `height`, RGB, top row
+    /// first. The one other readback beside endFrame's, in the one file that
+    /// is allowed one (capture.cpp). False with nothing written when there is
+    /// no frame to read.
+    bool captureSceneThumbnail(int width, int height, std::vector<std::uint8_t>& rgb);
+    /// PHASE 15+ (Lane F). Borderless full screen on, or back to the window
+    /// (window_mode.cpp). No-ops with no window.
+    void setFillScreen(bool fill);
+    [[nodiscard]] bool fillScreen() const noexcept;
+
     /// Input since the last poll. Call once per frame, after endFrame().
     [[nodiscard]] InputFrame poll();
     /// Relative (mouselook) mode: the pointer is hidden and locked and
