@@ -7,7 +7,12 @@ front pages, and the ten-beat scripted `--playthrough` strip from start to finis
 reload.
 
 - **Base ("before"):** `383b1018` (`origin/main`, Phase 14 merged)
-- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` (`e95bbf94`)
+- **Branch ("after" and all Phase 15 shots):** `phase/15-full-loop` at `e95bbf94`
+
+**These top-level `p15-*.png` are history, not the game as it stands.** They were shot at
+`e95bbf94`, before the three critic rounds. Everything since lives in `r3/` (bodies, stage and
+play, each lane merged -- see the SHAs there) and `docs/frames/phase15plus/<lane>/`. Read a
+top-level shot as "what Phase 15 first looked like", never as proof of anything current.
 
 Every shot ran at 1280x720 (`--width=1280 --height=720 --scale=1`) on the hidden desktop with
 `GRANADAD_CONTENT_DIR` pointing at that tree's `content`.

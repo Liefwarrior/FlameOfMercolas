@@ -779,7 +779,7 @@ FIRST`).
 4. **M under the ward** (D6): r3-play had M refuse down there; at the merge lane M's local map
    answers it instead -- the Outfall's own rooms by name, no ward map to swap to, the cursor
    still reckoned from the quay grate. That's the "Outfall plan on M" r3-play asked about, so
-   `docs/frames/phase15-full-loop/r3/play/after/d6-00-m-says-no.png` is stale.
+   the old `d6-00-m-says-no.png` was stale and has been taken out of `r3/play/after/`.
 5. **Settled at the merge, from R3 stage's list:** under the ward the key now does exactly what the
    prompt names (R3 stage's question 2) -- so the bars climb, a clue reads and the skin's looked at
    only while you're looking at them, and when the prompt's blank E does nothing. You still land

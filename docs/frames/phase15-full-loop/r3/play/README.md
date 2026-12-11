@@ -1,6 +1,7 @@
 # R3 play fixes -- before and after
 
-The player critic's round, replayed on real keys. Every "after" is the release exe
+The player critic's round, replayed on real keys, on `lane/p15-r3-play` at `a01dd84f` (merged to
+main in `41cdfb2f`). Every "after" is the release exe
 (`build-r3-play-win\bin\granadad.exe`) on the hidden desktop, driven by the critic's own
 hands (`fom-p15-notes\critic-r3-player\r3b\drive-keys.ps1`) off one of the critic's saves.
 Every "before" is the critic's own frame, out of `r3b\cNN\`.
@@ -60,11 +61,13 @@ Beats `beats\street.txt`, save `bak-street-priest.granasav`.
 
 Beats `beats\map.txt`, save `bak-merle-down.granasav`.
 
+This lane had M refuse down here. The merge went further -- M opens the Outfall's own local map,
+its rooms by name -- so the refusal frame is gone; the merged map is what M shows now.
+
 | frame | what it shows | beat |
 |---|---|---|
 | `before\d6-c16-map-pitchfield.png` | critic c16: M underground opens PITCHFIELD | `r3b\s16.txt`, `shot:j2` |
 | `before\d6-c16-chart-street-bearings.png` | critic c16: the chart reads street bearings | `r3b\s16.txt`, `shot:j4` |
-| `after\d6-00-m-says-no.png` | M: THE WARD MAP'S NO USE DOWN HERE. THE TIDE-RUN. | `shot:01-m-key` |
 | `after\d6-01-lead-from-the-grate.png` | a lead's SHOW IT is reckoned from the quay grate (SW 92), not from a street the tile numbers happen to share | `shot:02-journal-tab` |
 
 ## D11 -- the pack names what you're wearing
