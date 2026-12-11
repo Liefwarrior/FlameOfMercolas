@@ -282,6 +282,13 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-10 21:20 local: **G2: old saves, the clock, tests, hygiene, docs.** Commits 26407804, a748012d, ea9a0ede, bc5aff33 (not pushed).
+  - A Phase 14 save that finished the trail loads with the case open: `Session::loadSave` calls `Casebook::reopenOldTrailClose` once DUNG is in. Pinned on the real 383b1018 fixture (its CK says closed; the load says open, the Outfall Open, then one look opens the bars).
+  - More than a day below winds the ward on a day at a time (new G2 case in test_outfall_walk: 27 hours down, the ward's hour and day match the run's).
+  - test_dungeon pins 4 bottles; test_casebook checks each look against the raws' `found`/`reopenFound`.
+  - PLAY.md: never Gabri, the ember, NOT YET, Merle's floor, an honest "what works now". README: `--dungeon=escape`. DECISIONS: the Phase 15 row back in the table and current; the Title/Companion/Opening rows carry the MC ruling. BASELINE-WORLD-HASH: SESS v1, PRSN/WPRS, DUNG v3, SURF (not hashed), the rebake's WRLD, `barter.cpp:95`.
+  - Linux build-g2: both twin baselines unmoved twice each; affected suites green, and the full doctest run 1,660/1,660 (on the shared tree).
+  - Heads-up: G3's in-tree work bumps DUNG to v4 -- the docs say v3, so whoever lands that updates them. The chargen row still reads GABRI (code, not touched).
 - 2026-12-10 21:05 local: **G3: the fight plays fair.** Commits 4c0b5a40, 73e76942, a0709306 (not pushed).
   - The stair's foot wakes nobody. Foes see the half they face (6 tiles), hear only close
     (2 tiles, not crouched), turn slowly, and a fight brings the rest one at a time. The
