@@ -1270,8 +1270,10 @@ if(GRANADAD_BUILD_TESTS)
         tests/test_perf_log.cpp
         tests/test_r3_play.cpp
         # PHASE 15+ (AUDIT 1) -- the dial in a real fight under the ward (the
-        # dungeon's tell, the Thin Fellow's duel).
+        # dungeon's tell, the Thin Fellow's duel), and the container and
+        # barter pages driven through the Session.
         tests/test_dial_fight.cpp
+        tests/test_container_barter.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})

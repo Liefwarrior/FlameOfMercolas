@@ -42,6 +42,9 @@ constexpr const char* kOriginTag = "BORN";
 // PHASE 15+ LANE M: the map's memory -- the fog of war and the passage stops
 // a hand has called. Optional; written only once there's something in it.
 constexpr const char* kMapMemoryTag = "FOGM";
+// PHASE 15+ (A3): what's been put on bodies (Tavern::putOnCorpse). Optional;
+// written only once something has been.
+constexpr const char* kCorpseStashTag = "STSH";
 
 /// Every section is version 1 in this build. A section's own layout moving
 /// bumps its byte, never the container's.
@@ -338,6 +341,12 @@ std::vector<std::uint8_t> Session::encodeSaveBytes(std::uint64_t realTimeSeconds
         tavern_->origin().encodeSave(bytes);
         sections.push_back(section(kOriginTag, std::move(bytes)));
     }
+    // PHASE 15+ (A3): STSH, only once something's been put on a body.
+    if (!tavern_->corpseStash().empty()) {
+        std::vector<std::uint8_t> bytes;
+        tavern_->encodeCorpseStash(bytes);
+        sections.push_back(section(kCorpseStashTag, std::move(bytes)));
+    }
     // ===== PHASE 15+ LANE M =====
     if (!mapFog_.empty() || !stagesHeard_.empty()) {
         std::vector<std::uint8_t> bytes;
@@ -580,6 +589,15 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
             return refuse("SAVED BY A NEWER BUILD");
         }
         if (!out->tavern_->origin().decodeSave(born->bytes)) {
+            return refuse("SAVE IS MALFORMED");
+        }
+    }
+    // PHASE 15+ (A3): STSH rides the room too. Absent on every older save.
+    if (const sim::SaveSection* stash = file.find(kCorpseStashTag); stash != nullptr) {
+        if (stash->version > kSectionVersion) {
+            return refuse("SAVED BY A NEWER BUILD");
+        }
+        if (!out->tavern_->decodeCorpseStash(stash->bytes)) {
             return refuse("SAVE IS MALFORMED");
         }
     }

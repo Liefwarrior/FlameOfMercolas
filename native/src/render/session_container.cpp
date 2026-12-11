@@ -7,6 +7,10 @@
 // page previews what the box will give up off the same public numbers the
 // sim's own formula reads, and TAKE and TAKE ALL both open it. Every field
 // here is UI state, never hashed.
+//
+// PHASE 15+ (A3): AND BACK IN. On a body the pack side's verb is PUT IN --
+// Tavern::putOnCorpse, one at a time, a stack asking how many -- so the page
+// is two-way. A strongbox still isn't: it empties at once and shuts.
 #include "session_internal.hpp"
 
 #include "granadad/audio/audio_engine.hpp"
@@ -146,10 +150,13 @@ ContainerViewState Session::containerView() const {
     view.loadBudget = tavern_->loadBudget();
     view.statusLine = containerStatus_;
     view.statusError = containerStatusError_;
-    // PUTTING BACK has no seat in the world yet: a corpse kit is an authored
-    // list less a taken mask, a box a bit -- neither holds a thing you hand
-    // it. Said, rather than a verb that does nothing (LANE-NOTES question).
-    view.packNote = "YOU CAN LOOK. NOTHING GOES BACK IN -- IT'S TAKE ONLY.";
+    // PHASE 15+ (A3): a body takes things back (putOnCorpse); a lodger's box
+    // gives up everything at once and is shut after, so nothing goes in --
+    // said, rather than a verb that does nothing.
+    view.packCanPut = containerBoxRoom_ < 0;
+    if (!view.packCanPut) {
+        view.packNote = "THE BOX GIVES UP ALL AT ONCE. NOTHING GOES IN.";
+    }
     const InputDevice dev = promptDevice_;
     view.confirmKey = std::string(promptConfirmKey(dev));
     view.backKey = std::string(promptBackKey(dev));
@@ -230,15 +237,19 @@ ContainerViewState Session::containerView() const {
         view.packRows.push_back(std::move(row));
     }
     if (containerQtyOpen_) {
+        const bool put = containerQtyColumn_ == 1;
+        const std::vector<ContainerRow>& rows = put ? view.packRows : view.theirRows;
+        const int cursor = put ? containerPackCursor_ : containerTheirCursor_;
         const ContainerRow* picked =
-            view.theirRows.empty()
-                ? nullptr
-                : &view.theirRows[static_cast<std::size_t>(std::clamp(
-                      containerTheirCursor_, 0, static_cast<int>(view.theirRows.size()) - 1))];
+            rows.empty() ? nullptr
+                         : &rows[static_cast<std::size_t>(
+                               std::clamp(cursor, 0, static_cast<int>(rows.size()) - 1))];
         if (picked != nullptr) {
             view.quantityOpen = true;
+            view.quantityTitle = put ? "PUT IN HOW MANY?" : "TAKE HOW MANY?";
             view.quantityItem = picked->name;
-            view.quantityMax = std::max(1, picked->count);
+            // The one you're wearing stays on you.
+            view.quantityMax = std::max(1, picked->count - (put && picked->worn ? 1 : 0));
             view.quantity = std::clamp(containerQty_, 1, view.quantityMax);
         }
     }
@@ -301,8 +312,7 @@ void Session::containerTake() {
         return;
     }
     if (containerColumn_ == 1) {
-        containerStatus_ = "NOTHING GOES BACK IN -- IT'S TAKE ONLY.";
-        containerStatusError_ = true;
+        containerPutIn();
         return;
     }
     if (containerBoxRoom_ >= 0) {
@@ -315,10 +325,47 @@ void Session::containerTake() {
     }
     const int idx = std::clamp(containerTheirCursor_, 0, static_cast<int>(view.theirRows.size()) - 1);
     const ContainerRow& row = view.theirRows[static_cast<std::size_t>(idx)];
+    containerQtyColumn_ = 0;
     if (row.count > 1) {
         // A STACK ASKS HOW MANY, starting at all of it -- the common answer.
         containerQtyOpen_ = true;
         containerQty_ = row.count;
+        return;
+    }
+    containerQty_ = 1;
+    containerQtyOpen_ = true;
+    containerQuantityAnswer(true);
+}
+
+void Session::containerPutIn() {
+    if (!containerOpen() || containerQtyOpen_) {
+        return;
+    }
+    if (containerBoxRoom_ >= 0 || !searchOpen()) {
+        containerStatus_ = "THE BOX GIVES UP ALL AT ONCE. NOTHING GOES IN.";
+        containerStatusError_ = true;
+        return;
+    }
+    const ContainerViewState view = containerView();
+    if (view.packRows.empty()) {
+        return;
+    }
+    const int idx = std::clamp(containerPackCursor_, 0, static_cast<int>(view.packRows.size()) - 1);
+    const ContainerRow& row = view.packRows[static_cast<std::size_t>(idx)];
+    const std::int32_t spare = row.count - (row.worn ? 1 : 0);
+    containerQtyColumn_ = 1;
+    if (spare <= 0) {
+        // The sim says why (worn, or a thing that stays on you).
+        containerQty_ = 1;
+        containerQtyOpen_ = true;
+        containerQuantityAnswer(true);
+        return;
+    }
+    if (spare > 1) {
+        // PUT IN HOW MANY: one, unless you say more -- a stack goes back by
+        // choice, not by a slipped key.
+        containerQtyOpen_ = true;
+        containerQty_ = 1;
         return;
     }
     containerQty_ = 1;
@@ -342,6 +389,11 @@ void Session::containerQuantityAnswer(bool yes) {
     if (!yes || containerBoxRoom_ >= 0 || !searchOpen()) {
         return;
     }
+    if (containerQtyColumn_ == 1) {
+        containerQtyColumn_ = 0;
+        containerPutAnswer();
+        return;
+    }
     const ContainerViewState view = containerView();
     if (view.theirRows.empty()) {
         return;
@@ -352,21 +404,25 @@ void Session::containerQuantityAnswer(bool yes) {
     std::int32_t want = std::max(1, containerQty_);
     std::int32_t taken = 0;
     std::string line;
-    for (const CorpseStack& stack : corpseStacks(*tavern_, searchActorId_)) {
-        if (stack.item != item) {
-            continue;
-        }
-        for (const std::int32_t kitRow : stack.kitRows) {
-            if (taken >= want) {
+    // One at a time, the body read again before each: what's on him is the
+    // sim's list, not one this page remembered.
+    while (taken < want) {
+        std::int32_t kitRow = -1;
+        for (const CorpseStack& stack : corpseStacks(*tavern_, searchActorId_)) {
+            if (stack.item == item && !stack.kitRows.empty()) {
+                kitRow = stack.kitRows.front();
                 break;
             }
-            const sim::Tavern::StealResult took = tavern_->takeFromCorpse(searchActorId_, kitRow);
-            line = took.line;
-            if (took.result != sim::ServiceResult::Served) {
-                break;
-            }
-            ++taken;
         }
+        if (kitRow < 0) {
+            break;
+        }
+        const sim::Tavern::StealResult took = tavern_->takeFromCorpse(searchActorId_, kitRow);
+        line = took.line;
+        if (took.result != sim::ServiceResult::Served) {
+            break;
+        }
+        ++taken;
     }
     if (taken > 1) {
         line = "TAKEN - " + std::to_string(taken) + " OF THEM.";
@@ -413,25 +469,28 @@ void Session::containerTakeAll() {
         return;
     }
     // TAKE ALL takes what the filter shows -- "all the weapons" is a fair ask
-    // -- and with ALL showing it is the search list's own last row.
+    // -- and with ALL showing it is the search list's own last row. One at a
+    // time, the body read again before each.
     std::int32_t taken = 0;
     std::string line;
-    for (const CorpseStack& stack : corpseStacks(*tavern_, searchActorId_)) {
-        const sim::ItemDef* def = tavern_->items().at(stack.item);
-        if (def == nullptr || !passesFilter(*def, containerFilter_)) {
-            continue;
-        }
-        for (const std::int32_t kitRow : stack.kitRows) {
-            const sim::Tavern::StealResult took = tavern_->takeFromCorpse(searchActorId_, kitRow);
-            if (took.result != sim::ServiceResult::Served) {
-                line = took.line;
+    for (int guard = 0; guard < 256; ++guard) {
+        std::int32_t kitRow = -1;
+        for (const CorpseStack& stack : corpseStacks(*tavern_, searchActorId_)) {
+            const sim::ItemDef* def = tavern_->items().at(stack.item);
+            if (def != nullptr && passesFilter(*def, containerFilter_) && !stack.kitRows.empty()) {
+                kitRow = stack.kitRows.front();
                 break;
             }
-            ++taken;
         }
-        if (!line.empty()) {
+        if (kitRow < 0) {
             break;
         }
+        const sim::Tavern::StealResult took = tavern_->takeFromCorpse(searchActorId_, kitRow);
+        if (took.result != sim::ServiceResult::Served) {
+            line = took.line;
+            break;
+        }
+        ++taken;
     }
     if (line.empty()) {
         line = "TAKEN - ALL OF IT. " + std::to_string(taken) + (taken == 1 ? " THING." : " THINGS.");
@@ -449,6 +508,41 @@ void Session::containerTakeAll() {
         return;
     }
     containerTheirCursor_ = 0;
+}
+
+void Session::containerPutAnswer() {
+    const ContainerViewState view = containerView();
+    if (view.packRows.empty()) {
+        return;
+    }
+    const int idx = std::clamp(containerPackCursor_, 0, static_cast<int>(view.packRows.size()) - 1);
+    const std::string itemId = view.packRows[static_cast<std::size_t>(idx)].itemId;
+    const std::int32_t item = tavern_->items().indexOf(itemId);
+    const std::int32_t want = std::max(1, containerQty_);
+    std::int32_t put = 0;
+    std::string line;
+    while (put < want) {
+        const sim::Tavern::StealResult went = tavern_->putOnCorpse(searchActorId_, item);
+        line = went.line;
+        if (went.result != sim::ServiceResult::Served) {
+            break;
+        }
+        ++put;
+    }
+    if (put > 1) {
+        line = "PUT BACK - " + std::to_string(put) + " OF THEM.";
+    }
+    containerStatus_ = line;
+    containerStatusError_ = put == 0;
+    if (audio_ != nullptr) {
+        audio_->playOneShot(put > 0 ? audio::SoundId::ClothRustle : audio::SoundId::UiError);
+    }
+    say(line);
+    const ContainerViewState after = containerView();
+    containerPackCursor_ =
+        after.packRows.empty()
+            ? 0
+            : std::clamp(containerPackCursor_, 0, static_cast<int>(after.packRows.size()) - 1);
 }
 
 }  // namespace granadad::render

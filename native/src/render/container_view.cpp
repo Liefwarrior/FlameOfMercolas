@@ -197,7 +197,7 @@ void drawQuantity(Framebuffer& target, const ContainerLayout& layout,
     box.addRule(1);
     box.draw();
     const PanelRect body = box.interior();
-    const std::string title = "TAKE HOW MANY?";
+    const std::string title = state.quantityTitle.empty() ? "TAKE HOW MANY?" : state.quantityTitle;
     const Rgb accent = state.owned ? kAlertInk : kGoldInk;
     drawInvertedFill(target, body, metric, 0, 0, cellsOf(title) + 2, accent, alpha);
     drawCellTextKnockout(target, body, metric, 1, 0, title, kKnockoutInk, alpha);
@@ -524,7 +524,8 @@ void drawContainer(Framebuffer& target, const ContainerViewState& state) {
         std::string verb;
     };
     const std::string takeVerb =
-        state.activeColumn == 1 ? "LOOK" : (state.allAtOnce ? "EMPTY IT" : "TAKE");
+        state.activeColumn == 1 ? (state.packCanPut ? "PUT IN" : "LOOK")
+                                : (state.allAtOnce ? "EMPTY IT" : "TAKE");
     const std::array<KeyVerb, 4> keys{{
         {state.confirmKey, takeVerb},
         {state.toggleKey, "OTHER SIDE"},
