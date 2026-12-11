@@ -274,23 +274,38 @@ TEST_CASE("the trail is walked end to end, and the dead ends cost a walk and pay
     // Bounded by the lead count, so a trail with a cycle in it fails rather
     // than hanging the suite.
     std::int32_t rounds = 0;
+    // What the walk itself has read so far -- the test's own count, so the line
+    // a look gives is checked against the AUTHORED raws, never the book's own
+    // foundText().
+    std::vector<bool> readSoFar(leads.size(), false);
+    std::int32_t reopenReads = 0;
     // PHASE 15: a dead end that reopens once `drowned-hold` is read (`the-outfall`)
     // takes one extra look to turn Followed and open its seam.
     while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size()) + 2) {
         const std::int32_t at = notes.nextOpen();
         const Lead& lead = leads[static_cast<std::size_t>(at)];
         const bool wasDeadEnd = notes.deadEndNow(at);
-        const std::string expectedLine = notes.foundText(at);
+        const std::int32_t by = lead.reopenedBy.empty() ? -1 : raws().indexOf(lead.reopenedBy);
+        const bool turned = by >= 0 && readSoFar[static_cast<std::size_t>(by)];
+        const std::string& authored =
+            turned && !lead.reopenFound.empty() ? lead.reopenFound : lead.found;
         const LookResult saw = notes.look(lead.site.x, lead.site.y, lead.site.band);
         INFO("looking at " << lead.id);
         CHECK(saw.found);
         CHECK(saw.lead == at);
-        CHECK(saw.line == expectedLine);
+        CHECK(!authored.empty());
+        CHECK(saw.line == authored);
+        if (turned) {
+            ++reopenReads;
+        }
         if (wasDeadEnd) {
             CHECK(saw.opened == 0);
         }
+        readSoFar[static_cast<std::size_t>(at)] = true;
         ++rounds;
     }
+    // The Outfall was read twice: cold, then again in its reopened words.
+    CHECK(reopenReads == 1);
     CHECK(notes.nextOpen() == -1);
 
     // EVERY LEAD READ, and the surface trail's over -- but the case ISN'T
