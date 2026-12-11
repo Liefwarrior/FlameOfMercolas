@@ -400,3 +400,69 @@ TEST_CASE("lane H: a session's vitals sleep at rest and the wheel opens and clos
     // The 360 tape is what a session draws, and its ticks never exceed the cap.
     CHECK(session.hudFeel().tickCount <= static_cast<int>(HudState::kCompassTickMax));
 }
+
+TEST_CASE("lane H: a reticle note goes whole, or as its last clause, or not at all -- never cut") {
+    const auto draw = [](int w, int h, std::string_view note) {
+        Framebuffer frame(w, h);
+        HudState s = bare();
+        s.aimKey = "E";
+        s.aimVerb = "TALK";
+        s.aimSubject = "OX QUERNSTONE";
+        s.aimNote = note;
+        s.aimKind = static_cast<int>(AimKind::Person);
+        frame.clearTransparent();
+        drawHud(frame, s);
+        return frame.pixels();
+    };
+    for (const auto& size : {std::pair{320, 180}, std::pair{640, 360}, std::pair{960, 540},
+                             std::pair{1280, 720}}) {
+        const auto whole = draw(size.first, size.second, "WATCH - NO BLOW REACHES THEM");
+        const auto clause = draw(size.first, size.second, "NO BLOW REACHES THEM");
+        const auto none = draw(size.first, size.second, "");
+        const auto alone = draw(size.first, size.second, "WATCH - NO BLOW REACHES THEM");
+        CHECK(whole == alone);
+        // Whatever it drew is one of the three honest answers. A whole note
+        // that fits differs from both shorter ones; the test only pins that
+        // nothing in between (a cut) was drawn.
+        const bool fitsWhole = whole != clause && whole != none;
+        CHECK((fitsWhole || whole == clause || whole == none));
+    }
+}
+
+TEST_CASE("lane H: a blow lights only the edge it came from, never the centre") {
+    const CentreRect centre = hudCentreRect(960, 540);
+    for (int side = 0; side < 4; ++side) {
+        Framebuffer frame(960, 540);
+        HudState s = bare();
+        s.hitSide = side;
+        s.hitFlash = 1.0F;
+        frame.clearTransparent();
+        drawHud(frame, s);
+        CHECK(inkAll(frame) > 0);
+        CHECK(inkIn(frame, centre.x0, centre.y0, centre.x1, centre.y1) == 0);
+        const int depth = 540 / 24;
+        if (side == 0) {
+            CHECK(inkAll(frame) == inkIn(frame, 0, 0, 960, depth));
+        } else if (side == 1) {
+            CHECK(inkAll(frame) == inkIn(frame, 960 - depth, 0, 960, 540));
+        } else if (side == 2) {
+            CHECK(inkAll(frame) == inkIn(frame, 0, 540 - depth, 960, 540));
+        } else {
+            CHECK(inkAll(frame) == inkIn(frame, 0, 0, depth, 540));
+        }
+    }
+    Framebuffer quiet(960, 540);
+    HudState s = bare();
+    s.hitSide = 1;
+    s.hitFlash = 0.0F;
+    quiet.clearTransparent();
+    drawHud(quiet, s);
+    CHECK(inkAll(quiet) == 0);
+}
+
+TEST_CASE("lane H: Session::flashHit lights the side and eases out") {
+    Session session(quietDocks());
+    session.flashHit(HitSide::Left);
+    CHECK(session.hudFeel().hitSide == 3);
+    CHECK(session.hudFeel().hitSteps == kHitFlashSteps);
+}

@@ -2111,6 +2111,13 @@ public:
     // --- PHASE 15+ LANE H (begin): the quick wheel and the HUD's memory -----
     /// Hold to open: the ten quick slots in a ring over a dimmed world.
     /// Refused while a page owns the screen (conversingNow).
+    /// PHASE 15+ LANE H: light the edge of the frame a blow came from. The
+    /// fight code calls it with the side relative to the eye; the HUD eases
+    /// it out over kHitFlashSteps. A second blow restarts it on its own side.
+    void flashHit(HitSide side) noexcept {
+        hudFeel_.hitSide = static_cast<int>(side);
+        hudFeel_.hitSteps = kHitFlashSteps;
+    }
     void openRadial();
     /// Let go: `commit` takes up the leaned-toward slot through
     /// selectQuickSlot (the number row's own path); false just closes.

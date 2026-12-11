@@ -755,6 +755,11 @@ struct HudState {
     /// THE CONTEXT RETICLE. The act is a crime (taking THEIRS, a lift, a
     /// stranger's lock): the ticks and the verb go red before the press.
     bool aimCrime = false;
+    /// PHASE 15+ LANE H: THE HIT-DIRECTION FLASH. Which edge took the blow
+    /// (HitSide as an int: 0 ahead, 1 right, 2 behind, 3 left; -1 none) and
+    /// its ease, 0..1. The edge glows the blood red the trail drains from.
+    int hitSide = -1;
+    float hitFlash = 0.0F;
     /// The person's attitude (sim::Attitude, 0 hostile .. 5 kin) as a small
     /// glyph beside their name; -1 draws none.
     int aimAttitude = -1;

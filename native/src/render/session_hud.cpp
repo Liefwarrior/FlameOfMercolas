@@ -1833,6 +1833,9 @@ void applyReticleFeel(HudState& hud, const HudFeel& feel) {
 
 void Session::stepHudFeel() {
     HudFeel& feel = hudFeel_;
+    if (feel.hitSteps > 0) {
+        --feel.hitSteps;
+    }
 
     // --- THE VITALS --------------------------------------------------------
     // Awake whatever the pools say while there is a fight on: the hands up, a
@@ -2119,6 +2122,10 @@ void Session::composeHudFeel(HudState& hud) const {
     hud.placeTickBams.clear();
 
     applyReticleFeel(hud, feel);
+    if (feel.hitSteps > 0 && feel.hitSide >= 0) {
+        hud.hitSide = feel.hitSide;
+        hud.hitFlash = static_cast<float>(feel.hitSteps) / static_cast<float>(kHitFlashSteps);
+    }
 }
 
 void Session::openRadial() {

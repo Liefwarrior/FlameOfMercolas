@@ -104,6 +104,16 @@ the owner.
     Still open: at very small windows (320x180) the band can run out of slots and the voice
     line falls back to the old ".." cut. At 1280x720 and up it always wraps.
 
+15. **The round-3 player notes.** D13 (E - LOOK over nothing) is the silent reticle above.
+    D14: a reticle note now goes whole, or just its last clause, or not at all, so
+    "WATCH - NO BLOW REACHE.." reads "NO BLOW REACHES THEM" when the type won't fit. That
+    note is also the answer to c71 (E - TALK next to NOBODY IN REACH): the street still can't
+    be hit until the street-senses work lands, and the reticle says so before the swing.
+    **Hit-direction flash:** `Session::flashHit(HitSide)` (Ahead/Right/Behind/Left, in
+    `hud_feel.hpp`) lights that edge of the frame blood red for 24 steps. The HUD owns the
+    drawing; the r3-play lane calls it from wherever a blow lands with the side relative to
+    the eye. Nothing calls it yet.
+
 ## Canon and word choices
 
 - LIFT for a steal: the sim's own name for the act (`Tavern::lift`, `sim::kLiftReachQ8`).

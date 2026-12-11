@@ -92,8 +92,18 @@ void stepEffect(EffectFeel& feel, std::string_view id, std::int64_t secondsLeft)
 [[nodiscard]] bool aimIsCrime(std::string_view verb, int kind, bool strangersBox) noexcept;
 
 /// Session's whole Lane H memory, one member.
+/// Which way a blow came from, relative to the eye. The sim says where the
+/// blow came from; the HUD only lights that edge.
+enum class HitSide : std::int8_t { Ahead = 0, Right = 1, Behind = 2, Left = 3 };
+
+/// How long the edge glows, in steps (a third of a second up, then gone).
+inline constexpr int kHitFlashSteps = 24;
+
 struct HudFeel {
     VitalsFeel vitals;
+    /// The hit-direction flash: the edge and the steps left on it.
+    int hitSide = -1;
+    int hitSteps = 0;
     /// The weapon plate's words, rebuilt only when the hand changes.
     std::string weaponName;
     std::string weaponNote;

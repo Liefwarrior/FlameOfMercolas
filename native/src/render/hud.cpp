@@ -497,9 +497,20 @@ std::size_t clipInto(std::array<char, AimRows::kRowMax>& out, std::string_view t
         // The note takes what is left after the subject and a gutter of two
         // glyph advances, and is DROPPED WHOLE rather than cut to a stub: a
         // qualifier reading "ALREADY R.." qualifies nothing.
+        // ROUND 3 (the player, D14): NEVER CUT. "WATCH - NO BLOW REACHE.." was
+        // a note clipped mid-word; now the note goes whole, or only its last
+        // clause (the part after the last " - ", which is the one that
+        // changes what the press does), or not at all.
         const int left = budget - out.subjectW - out.gutter;
-        if (!state.aimNote.empty() && left >= 6 * kGlyphAdvance * box.unit) {
-            out.noteLen = clipInto(out.noteBuf, state.aimNote, left, box.unit);
+        if (!state.aimNote.empty() && left > 0) {
+            std::string_view note = state.aimNote;
+            if (textWidth(note, box.unit) > left) {
+                const std::size_t dash = note.rfind(" - ");
+                note = dash == std::string_view::npos ? std::string_view{} : note.substr(dash + 3);
+            }
+            if (!note.empty() && textWidth(note, box.unit) <= left) {
+                out.noteLen = clipInto(out.noteBuf, note, left, box.unit);
+            }
         }
     }
     out.noteW = out.noteLen == 0 ? 0 : textWidth(out.note(), box.unit);
@@ -2781,7 +2792,34 @@ void drawBottomBand(Framebuffer& target, const HudState& state, BottomBand& band
 
 }  // namespace
 
+static void drawHitFlash(Framebuffer& target, const HudState& state) {
+    const float flash = std::clamp(state.hitFlash, 0.0F, 1.0F);
+    if (state.hitSide < 0 || state.hitSide > 3 || flash <= 0.0F) {
+        return;
+    }
+    // A glow on the one edge, deepest at the frame's rim and gone by a
+    // fortieth of the frame in: it reads in the eye's corner and never
+    // reaches the centre the reticle owns. Eight bands, no per-pixel maths.
+    const int w = target.width();
+    const int h = target.height();
+    const int depth = std::max(4, std::min(w, h) / 24);
+    const Rgb blood{0.62F, 0.08F, 0.06F};
+    constexpr int kBands = 8;
+    for (int i = 0; i < kBands; ++i) {
+        const int a = depth * i / kBands;
+        const int b = depth * (i + 1) / kBands;
+        const float alpha = 0.55F * flash * (1.0F - static_cast<float>(i) / static_cast<float>(kBands));
+        switch (state.hitSide) {
+            case 0: target.fillRect(0, a, w, b - a, blood, alpha); break;
+            case 1: target.fillRect(w - b, 0, b - a, h, blood, alpha); break;
+            case 2: target.fillRect(0, h - b, w, b - a, blood, alpha); break;
+            default: target.fillRect(a, 0, b - a, h, blood, alpha); break;
+        }
+    }
+}
+
 void drawHud(Framebuffer& target, const HudState& state) {
+    drawHitFlash(target, state);
     BottomBand band(target.width(), target.height());
     if (state.showHealth) {
         drawHealth(target, state, band);
