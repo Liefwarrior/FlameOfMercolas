@@ -29,6 +29,18 @@ constexpr int kNoteFrames = 4 * 60;  ///< how long an answer stays on the note r
 
 [[nodiscard]] std::string n(std::int64_t value) { return std::to_string(value); }
 
+/// The slot a worn thing is actually on (a ring the kit put on the hand is
+/// named HAND), falling back to the slot the thing says it takes.
+[[nodiscard]] sim::ItemSlot wornSlotOf(const sim::Kit& kit, std::int32_t item,
+                                       sim::ItemSlot fallback) noexcept {
+    for (const sim::ItemSlot slot : sim::kSlotScreenOrder) {
+        if (kit.worn(slot) == item) {
+            return slot;
+        }
+    }
+    return fallback;
+}
+
 /// The PACK's sub-tab an item lands under: the game's own categories.
 [[nodiscard]] int packFilterOf(sim::ItemCategory category) noexcept {
     switch (category) {
@@ -410,6 +422,21 @@ void Session::sortNotesBy(int column) {
 std::vector<Session::KitRow> Session::notesPackRows() const {
     std::vector<KitRow> rows = kitRows();
     const sim::ItemRegistry& items = tavern_->items();
+    // Whatever is on the body is in the pack, named, even where the carried
+    // list doesn't hold it (a ring the kit wears but never counted): every
+    // worn slot's thing gets its row.
+    for (const sim::ItemSlot slot : sim::kSlotScreenOrder) {
+        const std::int32_t on = tavern_->kit().worn(slot);
+        if (on < 0 || items.at(on) == nullptr) {
+            continue;
+        }
+        const bool listed = std::any_of(rows.begin(), rows.end(), [on](const KitRow& row) {
+            return row.inKit && row.item == on;
+        });
+        if (!listed) {
+            rows.push_back(KitRow{on, 1, true});
+        }
+    }
     const int filter = notesFilter_[static_cast<std::size_t>(NotesTab::Pack)];
     if (filter > 0) {
         rows.erase(std::remove_if(rows.begin(), rows.end(),
@@ -1345,7 +1372,7 @@ void Session::buildNotesPack(NotesView& view, const NotesLayout& layout) const {
     NotesTable& table = view.table;
     table.columns = {
         NotesColumn{"NAME", 0, false, true},
-        NotesColumn{"", 4, false, false},
+        NotesColumn{"", 8, false, false},
         NotesColumn{"WT", 4, true, true},
         NotesColumn{"WORTH", 5, true, true},
         NotesColumn{"COND", 4, true, true},
@@ -1371,10 +1398,10 @@ void Session::buildNotesPack(NotesView& view, const NotesLayout& layout) const {
         row.inks[0] = NotesInk::Prose;
         const bool worn = kr.inKit && kit.isWorn(kr.item);
         if (worn) {
+            // Named in its slot: HAND, OFF-HAND, HEAD, BODY, HANDS, FEET,
+            // TRINKET -- the slot it's actually on, not the one it says.
             row.marked = true;
-            row.cells[1] = thing->slot == sim::ItemSlot::Hand || thing->slot == sim::ItemSlot::OffHand
-                               ? "HELD"
-                               : "WORN";
+            row.cells[1] = std::string(sim::itemSlotShortWord(wornSlotOf(kit, kr.item, thing->slot)));
             row.inks[1] = NotesInk::Accent;
         } else {
             for (std::int32_t slot = 0; slot < sim::Tavern::kQuickSlotCount; ++slot) {
@@ -1428,7 +1455,9 @@ void Session::buildNotesPack(NotesView& view, const NotesLayout& layout) const {
     pr.item = at.item;
     pr.count = at.count;
     pr.inKit = at.inKit;
-    pr.slot = thing != nullptr ? thing->slot : sim::ItemSlot::None;
+    pr.slot = thing == nullptr ? sim::ItemSlot::None
+              : worn            ? wornSlotOf(kit, at.item, thing->slot)
+                                : thing->slot;
     const InspectPane pane = packItemPane(pr);
     const int width = notesDetailCells(layout);
     NotesDetail& d = view.detail;
@@ -1437,8 +1466,14 @@ void Session::buildNotesPack(NotesView& view, const NotesLayout& layout) const {
     d.alert = notesFit(pane.alert, width);
     notesWrap(d.prose, pane.prose, width, NotesInk::Prose);
     for (const InspectFact& f : pane.facts) {
-        d.facts.push_back(NotesFact{notesFit(f.label, width / 2), notesFit(f.value, width / 2),
+        d.facts.push_back(NotesFact{notesFit(f.label, width / 2), upper(f.value),
                                     NotesInk::Number});
+    }
+    if (worn && thing != nullptr) {
+        d.facts.insert(d.facts.begin(),
+                       NotesFact{"WORN", std::string(sim::itemSlotSheetLabel(
+                                             wornSlotOf(kit, at.item, thing->slot))),
+                                 NotesInk::Accent});
     }
     if (thing != nullptr) {
         if (const int cond = conditionPercent(*thing); cond >= 0) {
@@ -1563,7 +1598,7 @@ void Session::buildNotesGrimoire(NotesView& view, const NotesLayout& layout) con
     table.columns = {
         NotesColumn{"LINK", 0, false, false},
         NotesColumn{"WIND", 4, true, false},
-        NotesColumn{"KIND", 11, false, false},
+        NotesColumn{"KIND", 7, false, false},
         NotesColumn{"REACH", 8, false, false},
     };
     const int free = notesFreeColumnCells(table.columns, layout.dividerCell - 1);
@@ -1577,7 +1612,7 @@ void Session::buildNotesGrimoire(NotesView& view, const NotesLayout& layout) con
         const std::int32_t cost = sim::spellWindCost(spell);
         row.cells[1] = n(cost);
         row.inks[1] = cost > wind.currentPoints() ? NotesInk::Worse : NotesInk::Number;
-        row.cells[2] = notesFit(kindOf(spell), 11);
+        row.cells[2] = notesFit(kindOf(spell), 7);
         row.inks[2] = NotesInk::Dim;
         row.cells[3] = std::string(reachWord(spell));
         row.inks[3] = NotesInk::Dim;
@@ -1627,9 +1662,8 @@ void Session::buildNotesGrimoire(NotesView& view, const NotesLayout& layout) con
     if (const sim::SkillTrack::Entry* skill = talk.skills().find(spell.skill); skill != nullptr) {
         d.facts.push_back(NotesFact{
             "SKILL",
-            notesFit(upper(skill->displayName) + " " + n(skill->level) +
-                         (spell.minLevel > 0 ? ", NEEDS " + n(spell.minLevel) : std::string{}),
-                     width - 13),
+            upper(skill->displayName) + " " + n(skill->level) +
+                (spell.minLevel > 0 ? ", NEEDS " + n(spell.minLevel) : std::string{}),
             skill->level >= spell.minLevel ? NotesInk::Number : NotesInk::Worse});
     }
     for (std::int32_t slot = 0; slot < sim::Tavern::kQuickSlotCount; ++slot) {
@@ -1747,10 +1781,10 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
     d.title = notesFit(row.title, width);
     if (row.errand) {
         d.kind = "AN ERRAND";
-        d.facts.push_back(NotesFact{notesFit(row.whoLabel, width / 2), notesFit(row.who, width / 2),
+        d.facts.push_back(NotesFact{notesFit(row.whoLabel, width / 2), upper(row.who),
                                     NotesInk::Accent});
-        d.facts.push_back(NotesFact{"WHERE", notesFit(row.where, width / 2), NotesInk::Prose});
-        d.facts.push_back(NotesFact{"PAYS", notesFit(row.pays, width / 2), NotesInk::Number});
+        d.facts.push_back(NotesFact{"WHERE", upper(row.where), NotesInk::Prose});
+        d.facts.push_back(NotesFact{"PAYS", upper(row.pays), NotesInk::Number});
         notesWrap(d.prose, kErrandFindLine, width, NotesInk::Dim);
         return;
     }
@@ -1763,7 +1797,7 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
         d.kind = notesFit(row.state, width);
         notesWrap(d.prose, raws.hook(), width, NotesInk::Prose);
         d.facts.push_back(
-            NotesFact{"DREAD", notesFit(upper(raws.dreadLabel(book.dread())), width - 7),
+            NotesFact{"DREAD", upper(raws.dreadLabel(book.dread())),
                       NotesInk::Worse});
         std::vector<std::int32_t> heard = book.known();
         std::stable_sort(heard.begin(), heard.end(), [&book](std::int32_t a, std::int32_t b) {

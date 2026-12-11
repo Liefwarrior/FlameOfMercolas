@@ -94,9 +94,22 @@ TEST_CASE("the list keeps its cursor in view, stateless, the same answer for the
     CHECK(notesScrollFor(39, 40, 10) == 30);
 }
 
-TEST_CASE("a line is cut with a mark, never mid-glyph, and prose wraps on words") {
+TEST_CASE("a long line is shortened on purpose, never clipped, and prose wraps on words") {
     CHECK(notesFit("a short line", 20) == "A SHORT LINE");
-    CHECK(notesFit("a much longer line than fits", 12) == "A MUCH LON..");
+    // THE goes first, then the small words, then a stem with a stop.
+    CHECK(notesFit("the temple of the flame", 19) == "TEMPLE OF THE FLAME");
+    CHECK(notesFit("the temple of the flame", 12) == "TEMPLE FLAME");
+    CHECK(notesFit("merchant row", 10) == "MERCH. ROW");
+    CHECK(notesFit("  outside", 9) == "  OUTSIDE");
+    for (const char* line : {"a much longer line than fits", "already the boathouse keeper",
+                             "no blow reaches them from here"}) {
+        for (int cells = 4; cells < 30; ++cells) {
+            const std::string fitted = notesFit(line, cells);
+            CHECK(static_cast<int>(fitted.size()) <= cells);
+            CHECK(fitted.find("..") == std::string::npos);
+            CHECK_FALSE(fitted.empty());
+        }
+    }
     std::vector<NotesLine> lines;
     notesWrap(lines, "the quick brown fox jumps over the lazy dog", 14, NotesInk::Prose);
     REQUIRE(lines.size() >= 3);
@@ -211,7 +224,7 @@ TEST_CASE("the pack lists, filters by the game's categories, sorts, wears and dr
             other = static_cast<int>(i);
         } else {
             CHECK(worn.table.rows[i].marked);
-            CHECK(worn.table.rows[i].cells[1] == "HELD");
+            CHECK(worn.table.rows[i].cells[1] == "HAND");  // named in its slot
         }
     }
     REQUIRE(other >= 0);
@@ -351,6 +364,37 @@ TEST_CASE("the mouse: a strip tab is a click away, a row is a hover, a column he
                                      l.interior.y + l.metric.heightOf(l.bodyRow) + 2);
     CHECK(miss.kind == NotesHit::Kind::Column);
     CHECK(miss.index == 0);
+}
+
+TEST_CASE("a worn thing is named in its slot: the purse reads TRINKET, AT THE BELT") {
+    Session session(fresh());
+    standUp(session);
+    sim::Tavern& tavern = session.tavern();
+    REQUIRE(tavern.giveItem("purse"));
+    const std::int32_t purse = tavern.items().indexOf("purse");
+    REQUIRE(purse >= 0);
+    session.openNotes(NotesTab::Pack);
+    const auto rowOf = [&]() {
+        const NotesView& view = session.notesView(1280, 720);
+        for (std::size_t i = 0; i < view.table.rows.size(); ++i) {
+            if (view.table.rows[i].ref == purse) {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    };
+    REQUIRE(rowOf() >= 0);
+    session.setNotesCursor(rowOf());
+    session.notesConfirm();
+    REQUIRE(tavern.kit().isWorn(purse));
+    const int at = rowOf();
+    REQUIRE(at >= 0);
+    session.setNotesCursor(at);
+    const NotesView& view = session.notesView(1280, 720);
+    CHECK(view.table.rows[static_cast<std::size_t>(at)].cells[1] == "TRINKET");
+    REQUIRE_FALSE(view.detail.facts.empty());
+    CHECK(view.detail.facts.front().label == "WORN");
+    CHECK(view.detail.facts.front().value == "AT THE BELT");
 }
 
 TEST_CASE("the frame: the strip's current tab is the amber fill, the page owns the screen") {
