@@ -538,7 +538,7 @@ Reproduce any of it:
    back room to the Drowned Hold (`IT WAS CUT.`). That turns the Outfall around: go back, look
    at the grate again, and the sawn bars are a door. `E` on them and you're down.
 5. **Take Gabri's ember, and keep it.** Gabri's at the bars when you drop. He hands you a
-   shuttered lantern, lit off the Flame at the grate, for the Thin One -- it sits in your left
+   shuttered lantern, lit off the Flame at the grate, for the Thin Fellow -- it sits in your left
    hand from then on. You don't have the Flame yourself; this is the only bit of it you get.
    - Down in the Parlour the Thin Fellow fights you for real. Steel, fists and links wear him
      right down, and none of them finish him. He just grins.
@@ -552,8 +552,10 @@ Reproduce any of it:
    pick Dockhand, Watchman, Priest of the Flame, or Shopkeeper. Your sleeve and the `AS` row
    take the face's colour. Walk past a watchman or a crowd and the Watch, witnesses, crime and
    the street all read the face -- people step aside for a priest and say so. Stay in
-   character: priests and the Wielder see straight through it, and a watchman lifting a purse
-   in front of the street breaks it.
+   character: a priest of the Flame who can see you sees straight through it (Father Maell in
+   the Gull of an evening, or a priest on the street), a watchman lifting a purse in front of
+   the street breaks it, and so would picking a lock where anyone could see -- no face picks
+   locks (nobody's up on the Gull's guest floor to catch you at it yet, though).
 
 ### What works now
 
@@ -561,7 +563,11 @@ Reproduce any of it:
   fighting, casting, and resting -> saving and reloading -> the nine-room Outfall Dungeon ->
   epilogue, credits, and continuing in the district all run end to end without a dead end.
   `.\dist\granadad.exe --playthrough=shots` drives the whole thing and shoots every beat, and
-  it walks the dungeon on foot.
+  it plays it the way you would: it presses through the creation screen (DEVIN's card, then
+  BEGIN), walks to Brann's and buys a knife with Devin's own coin, puts down a rat in the Gull,
+  opens a link, rents a room off Master Venn and sleeps in it, then walks the dungeon on foot.
+  (A fresh Devin's 40C won't stretch to Fenner's cutlass and a bed both -- the cutlass is 43C
+  on the ticket and still mid-thirties after a haggle.)
 - **The dungeon is walkable, start to finish.** Two levels, a rock roof over the first, one
   stair between them (the use key takes it), no walls to scramble out over and no teleports. A
   test walks a real body from the grate, down the stair, through the Parlour and Merle's fight
@@ -569,6 +575,10 @@ Reproduce any of it:
 - **The fights are fights.** The Thin Fellow, Merle, three of the agent's sleeve-knives in the
   Old Stone and its rats wake when they see you, close on you, face you and swing back. Your
   blow lands on whoever's actually in front of you, at your weapon's reach.
+- **You can read them.** Every swing is told: a foe in reach draws back for half a second
+  before it lands, and never while he's still closing; a reeling one looks it. That's enough
+  to get the guard up a quarter second late. The tests fight off that pose with that lag and
+  a hand that turns a full circle a second, on a fresh MC's own blood -- no top-ups.
 - **The ending's in order.** Only Gabri's ember finishes the Thin Fellow, the case closes in
   the Parlour (not at the Drowned Hold), the lift stays shut till he's gone, and you come up
   on Merle's floor in his boathouse, not somewhere handy on the quay.

@@ -519,3 +519,46 @@ group, so the lanes don't collide.
   still building in the tree, uncommitted.
 - 2026-12-10: Branch made; Uncbox#35 claimed. Base gated green. Before set shot. Scout map done.
   Dungeon brief and draft written and approved. Lane B started. REMAN-ARTIFACTS.md drafted (10 artifacts; the proposed first slice is the Hiring Pin, carried by the Crimp), waiting on the owner's picks.
+
+## Questions for the owner (R3 audit, 2026-12-11)
+
+Two things the audit flagged that are calls only the owner can make. Nothing's been changed
+for either -- both still play the way they do today.
+
+### 1. HESK's look blurs the PRIEST guise
+
+HESK (the GABRI quick start, renamed) still carries Gabri's `appearanceType:
+priest_of_the_flame` (`content/raws/companions/hesk.json`). Gabri's white is the Wielder's;
+Hesk's only his apprentice. So a HESK player already looks like a priest of the Flame, and the
+ring's PRIEST face shows nothing new on him -- the street reads the same body either way.
+
+Provenance: the name HESK is the owner's own, given in the chargen wizard on 2026-12-10 (the
+MC is Gabri's apprentice, never Gabri). The look is a leftover of the old GABRI sheet, not a
+ruling.
+
+- **A.** Give Hesk one of the existing non-priest looks (a dockhand's or a serf's). Cheap, the
+  PRIEST face reads clean again, and an apprentice in work clothes fits "no Flame of your own
+  yet".
+- **B.** Keep the white on Hesk and make it mean something: the street treats him as the
+  Wielder's household, and the PRIEST face is just disallowed for him. More design, and it puts
+  Hesk a step closer to Gabri than the ruling does.
+- **C.** A look of his own (apprentice's leathers). Best fit, needs new art.
+
+**Recommendation: A now, C when there's art for it.**
+
+### 2. The ember only takes a worn or broken Thin Fellow
+
+The ruling is that only Gabri's ember finishes the Thin Fellow. G3 added a precondition nobody
+ruled: the ember only catches once he's worn to a third or his guard's broken. Open it sooner
+and he slaps the shutter shut ("TOO SOON, APPRENTICE.") and gets a free swing; the ember's
+still yours to try again. The crosshair tells you which (`NOW -- HE'S OPEN` / `WEAR HIM DOWN
+FIRST`).
+
+- **A.** Keep it as built. The steel matters, the ember's the finisher, and the crosshair
+  says when.
+- **B.** Drop the precondition: the ember works the moment you're in his face. Closest to the
+  bare ruling, but the fight before it stops mattering.
+- **C.** Keep the precondition, drop the punishment: too soon just doesn't open (NOT YET),
+  no free swing.
+
+**Recommendation: A.** It's the only one where the fight is a fight and the ember still ends it.
