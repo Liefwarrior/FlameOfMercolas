@@ -683,6 +683,7 @@ void Backend::Impl::applyShading(const SceneShading& shading) {
     ensureSceneShader();
     shadingNow = shading;
     shadowsOn = false;
+    forgetLightsWritten();  // PHASE 15+ (LANE P)
     if (scene.id != 0) {
         uploadGlobals(scene, sceneLit, shading, false, Matrix{}, shadowSize);
     }
@@ -691,6 +692,7 @@ void Backend::Impl::applyShading(const SceneShading& shading) {
 /// Everything the lit shaders share, again, once the shadow map is known (or
 /// known to be off): the scene's, the blend's and the water's.
 void Backend::Impl::applyShadows() {
+    forgetLightsWritten();  // PHASE 15+ (LANE P): lightCount goes back to 0 below
     if (scene.id != 0) {
         uploadGlobals(scene, sceneLit, shadingNow, shadowsOn, lightViewProj, shadowSize);
     }
@@ -730,12 +732,12 @@ void Backend::Impl::setDrawLights(const Shader& shader, const LitLocs& l, const 
         return;
     }
     int count = 0;
+    struct Pick {
+        float distanceSq;
+        const ScenePointLight* light;
+    };
+    Pick picks[kMaxDrawLights];
     if (shadingNow.lightMix > 0.0F && sceneNow != nullptr) {
-        struct Pick {
-            float distanceSq;
-            const ScenePointLight* light;
-        };
-        Pick picks[kMaxDrawLights];
         for (const ScenePointLight& light : sceneNow->lights) {
             const float dx = std::max({lo.x - light.position.x, light.position.x - hi.x, 0.0F});
             const float dy = std::max({lo.y - light.position.y, light.position.y - hi.y, 0.0F});
@@ -759,6 +761,42 @@ void Backend::Impl::setDrawLights(const Shader& shader, const LitLocs& l, const 
             picks[at] = Pick{d2, &light};
             count = std::min(count + 1, static_cast<int>(kMaxDrawLights));
         }
+    }
+    // PHASE 15+ (LANE P): the same lamps this shader already holds (the
+    // next piece along the same wall, the same room) are not sent again.
+    // The record is per shader and forgotten every frame (applyShading).
+    {
+        LightsWritten* slot = nullptr;
+        for (LightsWritten& w : lightsWritten) {
+            if (w.shader == shader.id) {
+                slot = &w;
+                break;
+            }
+        }
+        if (slot == nullptr) {
+            for (LightsWritten& w : lightsWritten) {
+                if (w.shader == 0U) {
+                    slot = &w;
+                    break;
+                }
+            }
+        }
+        if (slot != nullptr) {
+            bool same = slot->shader == shader.id && slot->count == count;
+            for (int i = 0; same && i < count; ++i) {
+                same = slot->picks[i] == picks[i].light;
+            }
+            if (same) {
+                return;
+            }
+            slot->shader = shader.id;
+            slot->count = count;
+            for (int i = 0; i < count; ++i) {
+                slot->picks[i] = picks[i].light;
+            }
+        }
+    }
+    {
         float posR[kMaxDrawLights * 4];
         float colPeak[kMaxDrawLights * 4];
         float flick[kMaxDrawLights * 2];

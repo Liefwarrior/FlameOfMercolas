@@ -635,6 +635,13 @@ add_library(granadad-render3d-rl STATIC
     src/render3d/rl/models.cpp
     src/render3d/rl/pieces.cpp
     src/render3d/rl/passes.cpp
+    # PHASE 15+ (LANE P): the 60 fps work -- a glb body's CPU skin with the
+    # per-bone work hoisted, DrawMesh without its per-draw teardown, the placed
+    # pieces worked out once a frame, and the shadow map's pieces merged per cell.
+    src/render3d/rl/rig_skin.cpp
+    src/render3d/rl/lean_draw.cpp
+    src/render3d/rl/static_prep.cpp
+    src/render3d/rl/shadow_batch.cpp
     src/render3d/rl/viewmodel_pass.cpp
     src/render3d/rl/capture.cpp
     src/render3d/rl/offscreen.cpp

@@ -1,5 +1,9 @@
 #include "internal.hpp"
 
+#include <optional>
+
+#include "granadad/render/perf_log.hpp"
+
 // THE 3D PASS: INSTANCES AND BODIES.
 
 namespace granadad::render3d {
@@ -22,7 +26,7 @@ bool Backend::Impl::drawMeshWith(std::uint32_t meshId, std::uint32_t textureId, 
         }
         const Shader keep = material.shader;
         material.shader = *depthOverride;
-        DrawMesh(cached.mesh, material, transform);
+        drawMeshLean(cached.mesh, material, transform);
         material.shader = keep;
         return true;
     }
@@ -41,7 +45,7 @@ bool Backend::Impl::drawMeshWith(std::uint32_t meshId, std::uint32_t textureId, 
     // THE SKY: the dome through the sky shader, from the description's colours.
     if (surface == kSurfaceSky && sky.id != 0 && shadingNow.skyShader) {
         material.shader = sky;
-        DrawMesh(cached.mesh, material, transform);
+        drawMeshLean(cached.mesh, material, transform);
         material.shader = scene;
         ++stats.instancesDrawn;
         stats.trianglesDrawn += static_cast<std::size_t>(cached.mesh.triangleCount);
@@ -51,7 +55,7 @@ bool Backend::Impl::drawMeshWith(std::uint32_t meshId, std::uint32_t textureId, 
     if (surface == kSurfaceWater && water.id != 0 && litFrame) {
         setDrawLights(water, waterLit, cached.lo, cached.hi);
         material.shader = water;
-        DrawMesh(cached.mesh, material, transform);
+        drawMeshLean(cached.mesh, material, transform);
         material.shader = scene;
         ++stats.instancesDrawn;
         stats.trianglesDrawn += static_cast<std::size_t>(cached.mesh.triangleCount);
@@ -93,7 +97,7 @@ bool Backend::Impl::drawMeshWith(std::uint32_t meshId, std::uint32_t textureId, 
             }
         }
     }
-    DrawMesh(cached.mesh, material, transform);
+    drawMeshLean(cached.mesh, material, transform);  // PHASE 15+ (LANE P)
     if (unlit && scene.id != 0) {
         const float off = 0.0F;
         SetShaderValue(scene, sceneLit.unlit, &off, SHADER_UNIFORM_FLOAT);
@@ -137,13 +141,20 @@ bool Backend::Impl::drawFigure(const ActorInstance& actor, SceneStats& stats) {
     FigurePose pose{};
     if (posing) {
         pose = evaluateFigurePose(cached.joints.data(), actor.clip, actor.clipFrame);
-        skinPositions.resize(count * 3);
-        skinNormals.resize(count * 3);
-        skinFigure(cached.restPositions.data(), cached.restNormals.data(), cached.bones.data(), count,
-                   cached.joints.data(), pose, skinPositions.data(), skinNormals.data());
-        UpdateMeshBuffer(cached.mesh, 0, skinPositions.data(), bytes, 0);
-        UpdateMeshBuffer(cached.mesh, 2, skinNormals.data(), bytes, 0);
-        cached.posed = true;
+        // PHASE 15+ (LANE P): already on the card (this body in the shadow
+        // pass, or another of its look on the same frame) -- draw it as is.
+        const std::uint64_t key =
+            figurePoseKey(static_cast<std::uint32_t>(actor.clip), actor.clipFrame);
+        if (!cached.posed || cached.poseKey != key) {
+            skinPositions.resize(count * 3);
+            skinNormals.resize(count * 3);
+            skinFigure(cached.restPositions.data(), cached.restNormals.data(), cached.bones.data(),
+                       count, cached.joints.data(), pose, skinPositions.data(), skinNormals.data());
+            UpdateMeshBuffer(cached.mesh, 0, skinPositions.data(), bytes, 0);
+            UpdateMeshBuffer(cached.mesh, 2, skinNormals.data(), bytes, 0);
+            cached.posed = true;
+            cached.poseKey = key;
+        }
         if (depthOverride == nullptr) {
             ++stats.actorsSkinned;
         }
@@ -179,14 +190,20 @@ void Backend::Impl::drawKit(const ActorInstance& actor, const FigurePose* pose, 
     const int bytes = kit.mesh.vertexCount * 3 * static_cast<int>(sizeof(float));
     if (pose != nullptr && !kit.bones.empty() && kit.joints.size() == kFigureBoneCount + 1 &&
         kit.mesh.vboId != nullptr) {
-        const std::size_t count = static_cast<std::size_t>(kit.mesh.vertexCount);
-        skinPositions.resize(count * 3);
-        skinNormals.resize(count * 3);
-        skinFigure(kit.restPositions.data(), kit.restNormals.data(), kit.bones.data(), count, kit.joints.data(),
-                   *pose, skinPositions.data(), skinNormals.data());
-        UpdateMeshBuffer(kit.mesh, 0, skinPositions.data(), bytes, 0);
-        UpdateMeshBuffer(kit.mesh, 2, skinNormals.data(), bytes, 0);
-        kit.posed = true;
+        // PHASE 15+ (LANE P): the kit rides the body's pose, keyed the same.
+        const std::uint64_t key =
+            figurePoseKey(static_cast<std::uint32_t>(actor.clip), actor.clipFrame);
+        if (!kit.posed || kit.poseKey != key) {
+            const std::size_t count = static_cast<std::size_t>(kit.mesh.vertexCount);
+            skinPositions.resize(count * 3);
+            skinNormals.resize(count * 3);
+            skinFigure(kit.restPositions.data(), kit.restNormals.data(), kit.bones.data(), count,
+                       kit.joints.data(), *pose, skinPositions.data(), skinNormals.data());
+            UpdateMeshBuffer(kit.mesh, 0, skinPositions.data(), bytes, 0);
+            UpdateMeshBuffer(kit.mesh, 2, skinNormals.data(), bytes, 0);
+            kit.posed = true;
+            kit.poseKey = key;
+        }
     } else if (kit.posed && kit.mesh.vboId != nullptr) {
         UpdateMeshBuffer(kit.mesh, 0, kit.restPositions.data(), bytes, 0);
         UpdateMeshBuffer(kit.mesh, 2, kit.restNormals.data(), bytes, 0);
@@ -228,23 +245,41 @@ void Backend::Impl::drawActor(const ActorInstance& actor, SceneStats& stats) {
             const std::uint32_t frame = actorClipOneShot(actor.clip) && clipIndex == static_cast<int>(actor.clip)
                                             ? std::min(actor.clipFrame, length - 1U)
                                             : actor.clipFrame % length;
-            UpdateModelAnimation(rig->model, clip, static_cast<float>(frame));
-            rig->posed = true;
+            // PHASE 15+ (LANE P): raylib skins every vertex on the CPU per
+            // call; a pose the model already holds is drawn as it stands.
+            // The shadow map reads depth alone, so it poses the positions;
+            // the picture adds the normals for the same pose.
+            const std::uint64_t key = figurePoseKey(static_cast<std::uint32_t>(clipIndex), frame);
+            const bool wantNormals = depthOverride == nullptr;
+            const bool samePose = rig->posed && rig->poseKey == key;
+            if (!samePose) {
+                poseRigModel(*rig, clip, static_cast<int>(frame), true, wantNormals);
+                rig->posed = true;
+                rig->poseKey = key;
+                rig->normalsPosed = wantNormals;
+            } else if (wantNormals && !rig->normalsPosed) {
+                poseRigModel(*rig, clip, static_cast<int>(frame), false, true);
+                rig->normalsPosed = true;
+            }
             ++stats.actorsSkinned;
         }
     } else if (rig->posed && rig->clipCount > 0) {
         // The far draw: the rest pose, put back once and shared by every
         // unskinned body of this kind after it (they are drawn after the
         // skinned ones -- see drawScene).
-        UpdateModelAnimation(rig->model, rig->clips[0], 0.0F);
+        poseRigModel(*rig, rig->clips[0], 0, true, true);
         rig->posed = false;
+        rig->normalsPosed = false;
     }
     const Instance& instance = actor.instance;
     // A glb rig draws through raylib's own default shader unless it is given
     // ours for the draw: the depth shader in the shadow pass, the scene shader
     // (lit by the lights round the body, fogged) in the colour pass. Put back
     // after, so UnloadModel never frees a shader that is shared.
-    std::vector<Shader> kept;
+    // (PHASE 15+ LANE P: kept in the backend's own scratch, never a fresh
+    // vector per body per pass.)
+    std::vector<Shader>& kept = keptShaders;
+    kept.clear();
     const Shader* wear = depthOverride != nullptr ? depthOverride : (scene.id != 0 ? &scene : nullptr);
     if (wear != nullptr) {
         for (int i = 0; i < rig->model.materialCount; ++i) {
@@ -265,7 +300,7 @@ void Backend::Impl::drawActor(const ActorInstance& actor, SceneStats& stats) {
     if (instance.roll != 0.0F) {
         rig->model.transform = MatrixMultiply(unrolled, MatrixRotateZ(instance.roll));
     }
-    DrawModelEx(rig->model, vec(instance.position), Vector3{0.0F, 1.0F, 0.0F},
+    drawModelLean(rig->model, vec(instance.position), Vector3{0.0F, 1.0F, 0.0F},
                 -(instance.yaw + kGltfForwardYaw) * kRadToDeg,
                 Vector3{instance.scale, instance.scale, instance.scale},
                 colourOf(instance.tint));
@@ -291,6 +326,9 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
 
     // Uploads first, outside the 3D pass: a mesh whose version moved is
     // replaced whole (a recolour is a re-upload; cheap at chunk size).
+    // (PHASE 15+ LANE P: each pass below is timed into --perf-log's frame
+    // when one is running, and is one branch when not.)
+    std::optional<render::perf::Scope> timed(std::in_place, render::perf::Section::Uploads);
     for (const MeshData& data : scene.meshes) {
         if (data.vertexCount() == 0 || data.triangleCount() == 0) {
             continue;
@@ -364,8 +402,17 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     impl.sceneNow = &scene;
     impl.eyeNow = scene.camera.position;
     impl.ensureBlendShader();
+    // PHASE 15+ (LANE P): every placed piece's model and transform, once,
+    // for both passes (counted with the pieces).
+    timed.reset();
+    timed.emplace(render::perf::Section::Pieces);
+    impl.prepareStatics(scene);
+    timed.reset();
+    timed.emplace(render::perf::Section::Shadows);
     impl.renderShadows(scene);
     impl.applyShadows();
+    timed.reset();
+    timed.emplace(render::perf::Section::World);
 
     Camera3D camera{};
     camera.position = vec(scene.camera.position);
@@ -375,11 +422,16 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     camera.projection = CAMERA_PERSPECTIVE;
 
     BeginMode3D(camera);
+    // PHASE 15+ (LANE P): the view's frustum, for drawStatic's cull.
+    impl.frustumNow = frustumOf(MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection()));
+    impl.frustumLive = true;
     for (const Instance& instance : scene.instances) {
         impl.drawInstance(instance, stats);
     }
     // The building pieces over the chunks, opaque now, glass and water held
     // back until the people are in.
+    timed.reset();
+    timed.emplace(render::perf::Section::Pieces);
     impl.ensureBlendShader();
     impl.deferred.clear();
     impl.halos.clear();
@@ -387,6 +439,9 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     for (const StaticInstance& piece : scene.statics) {
         impl.drawStatic(piece, scene, stats);
     }
+    impl.frustumLive = false;
+    timed.reset();
+    timed.emplace(render::perf::Section::People);
     // The people, after the world: the skinned (near) bodies first so a
     // rig's one shared model is posed per body and then put back to rest
     // ONCE for every far body of its kind. Draw order within each set is
@@ -401,6 +456,8 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
             impl.drawActor(actor, stats);
         }
     }
+    timed.reset();
+    timed.emplace(render::perf::Section::Late);
     for (const DeferredMesh& late : impl.deferred) {
         impl.drawStaticMesh(*late.model, late.mesh, late.transform, late.tints, late.mirrored, stats);
     }
@@ -433,9 +490,14 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     }
     impl.halos.clear();
     rlEnableDepthMask();
+    impl.endLean();  // PHASE 15+ (LANE P): the lean draws' one teardown
+    impl.preparedFrom = nullptr;  // PHASE 15+ (LANE P): this frame's only
     EndMode3D();
     // The hands, last, in their own pass over everything.
+    timed.reset();
+    timed.emplace(render::perf::Section::Hands);
     impl.drawViewmodel(scene.viewmodel, stats);
+    timed.reset();
     impl.sceneNow = nullptr;
     stats.rigModelsLoaded = impl.rigsLoaded();
     stats.staticModelsLoaded = impl.staticsLoaded();

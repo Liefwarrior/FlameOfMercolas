@@ -74,7 +74,19 @@ struct CachedMesh {
     std::vector<std::uint8_t> bones;
     std::vector<Vec3> joints;
     bool posed = false;
+    /// PHASE 15+ (LANE P): WHICH pose the GPU holds while `posed` --
+    /// figurePoseKey(clip, frame). A body whose pose is already there (the
+    /// same body in the colour pass after the shadow pass, or two bodies of
+    /// one look on the same frame of the same clip) draws without skinning
+    /// and uploading it again: the bytes on the card are the same.
+    std::uint64_t poseKey = 0;
 };
+
+/// PHASE 15+ (LANE P): a skinned pose's identity, for the caches above and
+/// on RigModel. The pose is a pure function of the clip and its frame.
+[[nodiscard]] constexpr std::uint64_t figurePoseKey(std::uint32_t clip, std::uint32_t frame) noexcept {
+    return (static_cast<std::uint64_t>(clip) << 32U) | frame;
+}
 
 /// The texture slot the shadow map is bound to, beside the material's own
 /// twelve maps (raylib's own shadow-map example uses ten).
@@ -133,6 +145,15 @@ struct RigModel {
     /// True while the model holds a skinned pose: the rest pose is put back
     /// once per pass before the unskinned bodies draw.
     bool posed = false;
+    /// PHASE 15+ (LANE P): which pose it holds while `posed`
+    /// (figurePoseKey of the clip index and keyframe), so a body whose pose
+    /// is already in the model skips UpdateModelAnimation -- raylib skins
+    /// every vertex on the CPU and re-uploads it per call.
+    std::uint64_t poseKey = 0;
+    /// ...and whether its NORMALS hold that pose too: the shadow pass poses
+    /// the positions alone (depth reads nothing else), and the colour pass
+    /// then adds the normals.
+    bool normalsPosed = false;
     /// PHASE 15 G1: THE HANDS' SLEEVE, DYED. A guise's sleeve on the licensed
     /// arms: a copy of the arms' own palette texture per guise byte, with
     /// the cells only the sleeve samples (never the hand's) recoloured --
@@ -171,7 +192,23 @@ struct StaticModel {
     /// the kit's carried one): whichever loads first, the first ref that
     /// names a cut gets it applied.
     bool glassCut = false;
+    /// PHASE 15+ (LANE P): a sphere round every mesh of the model, in the
+    /// model's own space, for the colour pass's frustum test. Built on the
+    /// first draw; padded, so a piece is only ever skipped when no part of
+    /// it can reach the screen.
+    bool boundsReady = false;
+    Vector3 boundsCentre{};
+    float boundsRadius = 0.0F;
 };
+
+/// PHASE 15+ (LANE P): the colour pass's view frustum, six planes
+/// (a, b, c, d) with inward normals, off the camera's view-projection.
+struct Frustum {
+    float planes[6][4]{};
+};
+[[nodiscard]] Frustum frustumOf(const Matrix& viewProjection) noexcept;
+[[nodiscard]] bool sphereInFrustum(const Frustum& frustum, const Vector3& centre,
+                                   float radius) noexcept;
 
 /// S LANE. The four blend corners of a piece and their spans: the light
 /// at local (x, z) = (from, fromZ), (to, fromZ), (from, toZ), (to, toZ).
@@ -522,6 +559,107 @@ struct Backend::Impl {
     /// Scratch for the posed arrays, reused by every body.
     std::vector<float> skinPositions;
     std::vector<float> skinNormals;
+    /// PHASE 15+ (LANE P): a glb body's own shaders, set aside while it
+    /// wears ours -- reused by every body, never allocated per draw.
+    std::vector<Shader> keptShaders;
+    /// PHASE 15+ (LANE P): set while the colour pass is open, so drawStatic
+    /// can skip a piece wholly off screen (the shadow pass has its own
+    /// reach test and never reads this).
+    Frustum frustumNow{};
+    bool frustumLive = false;
+    /// PHASE 15+ (LANE P): DrawMesh without the per-draw teardown
+    /// (lean_draw.cpp); endLean() takes it down once, at the end of a pass.
+    void drawMeshLean(const Mesh& mesh, const Material& material, const Matrix& transform);
+    void endLean();
+    void drawModelLean(Model& model, Vector3 position, Vector3 rotationAxis, float rotationAngle,
+                       Vector3 scale, Color tint);
+    bool leanOpen = false;
+    unsigned int leanSlots = 0U;
+    /// PHASE 15+ (LANE P): the lights setDrawLights last wrote, per lit
+    /// shader, so a run of pieces under the same lamps uploads them once.
+    /// Forgotten whenever the shared uniforms are written (applyShading /
+    /// applyShadows), which is every frame.
+    struct LightsWritten {
+        unsigned int shader = 0;
+        int count = -1;
+        const ScenePointLight* picks[kMaxDrawLights]{};
+    };
+    LightsWritten lightsWritten[4]{};
+    /// PHASE 15+ (LANE P): the blend shader's per-piece tints as last
+    /// written, so a run of pieces in the same paint sends them once.
+    struct BlendWritten {
+        bool valid = false;
+        float a[4]{};
+        float b[4]{};
+        float c[4]{};
+        float d[4]{};
+        float span[4]{};
+        int mode = 0;
+    };
+    BlendWritten blendWritten{};
+    void forgetLightsWritten() noexcept {
+        for (LightsWritten& w : lightsWritten) {
+            w = LightsWritten{};
+        }
+        blendWritten = BlendWritten{};
+    }
+    /// PHASE 15+ (LANE P): the placed pieces worked out once a frame
+    /// (static_prep.cpp), read by both the shadow and the colour pass.
+    struct PieceSlot {
+        bool filled = false;
+        StaticPieceRef ref;
+        StaticModel* model = nullptr;
+    };
+    std::vector<PieceSlot> pieceSlots;
+    struct PreparedStatic {
+        StaticModel* model = nullptr;
+        Matrix full{};
+        Vector3 centre{};
+        float radius = 0.0F;
+    };
+    std::vector<PreparedStatic> prepared;
+    const StaticInstance* preparedFrom = nullptr;
+    StaticModel* staticForRow(const SceneDescription& sc, std::size_t row);
+    void ensureBounds(StaticModel& model);
+    void prepareStatics(const SceneDescription& sc);
+    [[nodiscard]] const PreparedStatic* preparedOf(const StaticInstance& piece) const noexcept;
+    /// PHASE 15+ (LANE P): the shadow map's placed pieces, merged per cell
+    /// of the ground (shadow_batch.cpp).
+    struct ShadowBatch {
+        unsigned int vao = 0;
+        unsigned int vbo = 0;
+        unsigned int ebo = 0;
+        int indexCount = 0;
+    };
+    struct ShadowMember {
+        int batch = 0;  // -1: drawn on its own
+        int firstIndex = 0;
+        int indexCount = 0;
+    };
+    struct ShadowCell {
+        bool built = false;
+        std::uint64_t signature = 0;
+        std::uint32_t lastFrame = 0;
+        std::vector<ShadowBatch> batches;
+        std::vector<ShadowMember> members;
+    };
+    std::map<std::int64_t, ShadowCell> shadowCells;
+    std::vector<std::pair<std::int64_t, std::uint32_t>> shadowCasters;
+    std::vector<float> shadowVerts;
+    std::vector<unsigned short> shadowIndices;
+    std::uint32_t shadowFrame = 0;
+    void drawStaticCasters(const SceneDescription& sc, const Vec3& eye, float reachSq);
+    bool buildShadowCell(ShadowCell& cell, const SceneDescription& sc,
+                         const std::pair<std::int64_t, std::uint32_t>* group, std::size_t count);
+    void releaseShadowCell(ShadowCell& cell);
+    void releaseShadowCells();
+    /// PHASE 15+ (LANE P): raylib's UpdateModelAnimation for a whole-numbered
+    /// keyframe, with each bone's normal matrix built once rather than per
+    /// vertex (rig_skin.cpp); `positions` / `normals` say which halves to
+    /// skin and upload.
+    void poseRigModel(RigModel& rig, const ModelAnimation& anim, int frame, bool positions,
+                      bool normals);
+    std::vector<Matrix> rigNormalMatrices;
 
     /// A static piece into the shadow map: its opaque meshes, depth only.
     void drawStaticCaster(const StaticInstance& piece, const SceneDescription& scene);

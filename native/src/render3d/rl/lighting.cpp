@@ -69,11 +69,19 @@ void Backend::Impl::drawStaticCaster(const StaticInstance& piece, const SceneDes
         piece.tint.a < 255 || !sc.pieces[piece.piece].castsShadow) {
         return;
     }
-    StaticModel* model = staticFor(sc.pieces[piece.piece]);
+    // PHASE 15+ (LANE P): the model and transform prepareStatics worked out,
+    // and nothing drawn for a piece wholly outside the light's box (it can
+    // write no texel of the map).
+    const PreparedStatic* prep = preparedOf(piece);
+    StaticModel* model = prep != nullptr ? prep->model : staticFor(sc.pieces[piece.piece]);
     if (model == nullptr || !model->loaded) {
         return;
     }
-    const Matrix full = MatrixMultiply(model->model.transform, staticTransformOf(piece));
+    if (frustumLive && prep != nullptr && !sphereInFrustum(frustumNow, prep->centre, prep->radius)) {
+        return;
+    }
+    const Matrix full =
+        prep != nullptr ? prep->full : MatrixMultiply(model->model.transform, staticTransformOf(piece));
     const bool mirrored = piece.scale.x * piece.scale.y * piece.scale.z < 0.0F;
     for (int i = 0; i < model->model.meshCount; ++i) {
         const auto index = static_cast<std::size_t>(i);
@@ -87,7 +95,7 @@ void Backend::Impl::drawStaticCaster(const StaticInstance& piece, const SceneDes
         if (mirrored) {
             rlDisableBackfaceCulling();
         }
-        DrawMesh(model->model.meshes[i], material, full);
+        drawMeshLean(model->model.meshes[i], material, full);  // PHASE 15+ (LANE P)
         if (mirrored) {
             rlEnableBackfaceCulling();
         }
@@ -150,6 +158,9 @@ void Backend::Impl::renderShadows(const SceneDescription& sc) {
     rlSetClipPlanes(1.0, static_cast<double>(back * 2.0F + 40.0F));
     BeginMode3D(light);
     lightViewProj = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    // PHASE 15+ (LANE P): the light's box, for drawStaticCaster's cull.
+    frustumNow = frustumOf(lightViewProj);
+    frustumLive = true;
     depthOverride = &depth;
     SceneStats scratch;
     const Vec3 eye = sc.camera.position;
@@ -173,23 +184,31 @@ void Backend::Impl::renderShadows(const SceneDescription& sc) {
         }
         drawInstance(instance, scratch);
     }
-    for (const StaticInstance& piece : sc.statics) {
-        const float dx = piece.position.x - eye.x;
-        const float dz = piece.position.z - eye.z;
-        if (dx * dx + dz * dz > reachSq) {
-            continue;
+    // PHASE 15+ (LANE P): the same pieces under the same reach, merged per
+    // cell of the ground (shadow_batch.cpp).
+    drawStaticCasters(sc, eye, reachSq);
+    // PHASE 15+ (LANE P): the far (rest-pose) bodies first, then the
+    // skinned ones. A rig's one shared model used to flip between a pose and
+    // the rest every time the description's order alternated -- each flip a
+    // full CPU skin and upload of the model -- and a depth-only pass comes
+    // out the same in any order. Last frame's colour pass left every model
+    // at rest, so the far bodies here cost no skin at all.
+    for (int skinned = 0; skinned < 2; ++skinned) {
+        for (const ActorInstance& actor : sc.actors) {
+            if (actor.skinned != (skinned == 1)) {
+                continue;
+            }
+            const float dx = actor.instance.position.x - eye.x;
+            const float dz = actor.instance.position.z - eye.z;
+            if (dx * dx + dz * dz > reachSq) {
+                continue;
+            }
+            drawActor(actor, scratch);
         }
-        drawStaticCaster(piece, sc);
-    }
-    for (const ActorInstance& actor : sc.actors) {
-        const float dx = actor.instance.position.x - eye.x;
-        const float dz = actor.instance.position.z - eye.z;
-        if (dx * dx + dz * dz > reachSq) {
-            continue;
-        }
-        drawActor(actor, scratch);
     }
     depthOverride = nullptr;
+    frustumLive = false;  // PHASE 15+ (LANE P)
+    endLean();  // PHASE 15+ (LANE P)
     EndMode3D();
     EndTextureMode();
     rlSetClipPlanes(0.1, 512.0);
