@@ -1894,7 +1894,8 @@ void Session::toggleCharacterPack() {
     characterPage_ = 0;
     settlePackCursor(1);
     if (audio_ != nullptr) {
-        audio_->playOneShot(audio::SoundId::BookFlip);
+        // THE SOUND MAP: opening the pack is the bag, not a page.
+        audio_->playOneShot(characterPack_ ? audio::SoundId::PackOpen : audio::SoundId::BookFlip);
     }
 }
 

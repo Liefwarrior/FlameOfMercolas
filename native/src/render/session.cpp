@@ -311,8 +311,10 @@ void Session::setAudio(audio::AudioEngine* engine) {
     // playerInside()-keyed choice step() re-asserts every step (re-asserting
     // the current bed is a documented no-op), so a body standing still on the
     // quay hears the harbour without having to move first.
-    audio_->startBed(tavern_->playerInside() ? audio::BedId::Interior
-                                             : audio::BedId::Harbour);
+    // THE SOUND MAP: the outfall has its own bed (the cave loop).
+    audio_->startBed(inOutfallDungeon()          ? audio::BedId::Underground
+                     : tavern_->playerInside() ? audio::BedId::Interior
+                                               : audio::BedId::Harbour);
     // THE LOT PASS: and the music's zone, on the same signal.
     audio_->music().setZone(tavern_->playerInside() ? audio::MusicZone::Interior
                                                     : audio::MusicZone::Docks);
