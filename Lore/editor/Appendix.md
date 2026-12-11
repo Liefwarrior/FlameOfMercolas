@@ -443,7 +443,7 @@ Rows marked **RULING** are the author's call (see Section 8). Until then the edi
 - **Wyvern bonds:** "sky knights don't bond" (1361) against the bond marks (497).
 - **Wyvern gender:** "She'll do all the work" (254) vs "He's waiting" (461).
 - **The hatchling's growth:** cat-sized (316) to two feet the next day (346). The age since hatching is "not more than two months" (1595) vs "a little over a month and a half" (1354).
-- **Sky knights and ground troops:** Vallech says he has "no ground troops in my army" (248), but Cornelian's infantry exists (427). Eric is "a foot soldier" (247) and also a sky knight in training.
+- **Sky knights and ground troops:** Vallech says he has "no ground troops in my army" (248), but Cornelian's infantry exists (427). Eric is "a foot soldier" (247) and also a sky knight in training. (Vallech putting Eric in the shield wall at 275 after "you won't be fighting tomorrow" (260) is NOT a conflict. It's ruled cover, see Section 6, "The Shan keep".)
 - **Eric's unit:** fifth infantry (147) vs twenty-second (432). The target is Mercian rebels vs Vervadian rebels, in the same paragraph (147).
 - **Eric's age:** "When I was fifteen ... only two years ago" (1473) makes him 17, but the story since Ch 1 covers about two months.
 - **Revlin's age:** see Section 2. Make him one age.
@@ -497,6 +497,17 @@ Source: `SECRET-BBEG-INFO-SECRET.html` (v3.0) and `SECRET-MATERIALS-PROPER-NOUNS
     - Droft listed among the Luxerne in the Parts (2250). Now that Devin holds Trojia, ask whether this is a slip.
   - **Name note (CONSIDER, the author's call):** Asmodeus is a well-known demon name, from the Book of Tobit through to D&D, so readers will bring those associations.
   - **Granadad (the game):** the player is Gabri's apprentice, canonically Devin, and never learns any of this in the game. No in-world text names anyone as a Luxerne, the 7th or the 8th, or says "Asmodeus".
+
+- **The Shan keep (RULED by the author on 2026-12-11).**
+  - Vallech tells Eric "you won't be fighting tomorrow" (260), then puts him in the shield wall at the gate (275). That's on purpose. It's cover: Vallech needed to slip away and get into the keep himself.
+  - He found something in there he wasn't expecting. It stays **unnamed**. It's saved for a later reveal or payoff tied to Reman engineering and his Y'marr plots (he's Golath, see Section 2).
+  - The page already loses Vallech after he opens the gate with the Reman key (277), and Eric only "found Vallech" once the looting starts (280).
+  - **Never** flag the order change as a slip. Never name the thing, and never say he went looking for it.
+  - Cheap plants the author can pick from, none of which names the thing:
+    - A: Eric notices the order change and lets it go.
+    - B: Eric glimpses Vallech slipping off alone.
+    - C: Vallech is slightly off when Eric finds him.
+  - Open: how the Reman key works, a button anyone can press or a crafter's tool. It matters for this payoff and for Eric working the key at 516.
 
 - **What the Beast is.**
   - The Dark One, the 8th: a *mortal* soul thrust into godhood by a cabal trying to push humanity beyond its limits, by ritual.
