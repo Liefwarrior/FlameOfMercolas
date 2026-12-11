@@ -27,20 +27,27 @@ Things I decided without a ruling, so you can overrule them:
 
 Things that need you:
 
-- **The morning trader (first hour).** Jorun isn't a keeper -- he's a ward
-  body with a borrowed name -- and whether a counter's keeper is AT the counter
-  at 08:00 is the population schedule, which is hashed. Opening a stall in
-  the morning moves the population baseline, so I didn't touch it. Say the
-  word and say which counter (Brann's is closest to the Tarwalk).
-- **Shared barks across boots (P8/D12).** Inside one sitting a row already
-  belongs to the first mouth that says it (`StreetVoice::owners_`), so two
-  people never share a line in a scene. The critic heard Petra, Jorun and Joss
-  say the Kingsday row in three SEPARATE boots, and the owner table starts
-  empty every boot. Making it stick across boots means saving it -- render-side,
-  not hashed, but it's a save-format change, so it's yours to call. What I did
-  fix: a stage direction like "(a small shape, gone before you look)" no
-  longer gets a colon after the name, so it reads as something the urchin did,
-  not something he said.
+- **The morning trader (first hour) -- logged as your question.** I
+  didn't touch the schedule. Turns out it's not the problem: at 08:00 all
+  seven counters are open, keepers at their posts (Anchor jobs run seven
+  bell to six). From the start tile (156,63), in tiles: Harl's Yard 17,
+  Fenner's Pawn 25, the Slop-Chest 31, Squall's Apothecary 42, the Ropewalk
+  88, the Hardtack Oven 89, Brann's Chandlery 97. Jorun isn't a keeper, so
+  he never had a trade to offer. What was missing was knowing where to go,
+  so now the counter's building and its keeper say OPEN TILL SIX BELL (or
+  SHUT TILL SEVEN BELL) on the reticle, the map's place page has a TRADE row,
+  the journal says it after WAS AT, and the first quiet moment in the street
+  says "HARL'S YARD IS OPEN -- E 17. THE COUNTERS KEEP SEVEN BELL TILL SIX."
+- **Shared barks across boots (P8/D12) -- left as is, by your call.** The
+  content fix instead: Petra Barnacre, Jorun Yardarm and Joss Ashenpier (the
+  three serfs standing by the start) have their own cells in
+  voice_barks.json -- `pass.who.<name>` five lines each, `farewell.who.<name>`
+  two each -- and their own cell is tried first. The Kingsday row moved out
+  of pass.serf into Petra's. The family's farewell.serf is the director's
+  (sim side) so I left it; the named goodbye swaps in on the voice row only.
+  Lines are mine, in the ward's register: check them.
+- A stage direction like "(a small shape, gone before you look)" no longer
+  gets a colon after the name.
 - **"GUARD UP" stands down under the lesson plate.** The guard label printed
   through the plate's body line at 720p; while the plate's up it says GUARD
   itself, so the label waits (`Session::blockLine`).

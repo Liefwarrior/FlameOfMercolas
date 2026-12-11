@@ -57,6 +57,9 @@ for ($i = 0; $i -lt $Tries; $i++) {
     }
     $log.Close()
     if ($r -eq 'won') { $won++ }
+    # A try's frames are 3.6 MB each: keep the second try's for the README,
+    # drop the rest (C: is not big).
+    if ($i -ne 1) { Remove-Item (Join-Path $tryDir '*.bmp') -ErrorAction SilentlyContinue }
     "try $i $r" | Add-Content $table
     [void][FeelDuel]::PostMessage($h, 0x0010, [IntPtr]0, [IntPtr]0)
     if (-not $p.WaitForExit(20000)) { $p.Kill() }

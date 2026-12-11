@@ -12,12 +12,16 @@ namespace granadad::render {
 
 namespace {
 
-[[nodiscard]] std::string bellWord(std::int32_t secondOfDay) {
+[[nodiscard]] std::string hourWord(std::int32_t secondOfDay) {
     static constexpr const char* kWords[] = {"TWELVE", "ONE", "TWO",   "THREE", "FOUR",
                                              "FIVE",   "SIX", "SEVEN", "EIGHT", "NINE",
                                              "TEN",    "ELEVEN"};
     const std::int32_t hour = ((secondOfDay / 3600) % 24 + 24) % 24;
-    return std::string(kWords[hour % 12]) + " BELL";
+    return std::string(kWords[hour % 12]);
+}
+
+[[nodiscard]] std::string bellWord(std::int32_t secondOfDay) {
+    return hourWord(secondOfDay) + " BELL";
 }
 
 }  // namespace
@@ -113,8 +117,8 @@ void Session::stepTradeHint() {
         pullBearing(body_->tileX(), body_->tileY(), body_->band(), door, false,
                     BandWord::Relative) +
         ". THE COUNTERS KEEP " +
-        bellWord(sim::wardJobParams(sim::WardJob::Anchor).windowFromSecond) + " TO " +
-        bellWord(sim::wardJobParams(sim::WardJob::Anchor).windowToSecond) + ".");
+        bellWord(sim::wardJobParams(sim::WardJob::Anchor).windowFromSecond) + " TILL " +
+        hourWord(sim::wardJobParams(sim::WardJob::Anchor).windowToSecond) + ".");
 }
 
 }  // namespace granadad::render

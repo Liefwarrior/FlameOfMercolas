@@ -132,7 +132,7 @@ public static class FeelDuel {
             int w, h; byte[] buf = Grab(win, out w, out h);
             long t = sw.ElapsedMilliseconds;
             var o = Look(buf, w, h);
-            if (k % 6 == 0 || o.Ring != seenRing) SaveBmp(Path.Combine(outDir, string.Format("f{0:D4}.bmp", k)), buf, w, h);
+            if (k % 30 == 0 || (o.Ring != seenRing && k < 240)) SaveBmp(Path.Combine(outDir, string.Format("f{0:D4}.bmp", k)), buf, w, h);
             if (o.Blood > peakBlood) peakBlood = o.Blood;
             bool now = false;
             if (o.NoteEdge > w / 2 + 300 && o.NoteEdge < w - 40) {

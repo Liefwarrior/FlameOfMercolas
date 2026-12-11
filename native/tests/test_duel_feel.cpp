@@ -393,6 +393,17 @@ TEST_CASE("FEEL R2: the counters say open or shut, and the opening points at one
     }
     // Nobody who keeps no counter gets a word.
     CHECK(session.tradeWordAt(-1).empty());
+    // And with a real window, the first quiet moment names the nearest one.
+    render::SessionConfig live = cfg;
+    live.duelFeel = true;
+    render::Session first(live);
+    bool said = false;
+    for (int s = 0; s < 400 && !said; ++s) {
+        first.stepMany(sim::MoveInput{}, 1);
+        said = first.lastMessage().rfind("HARL'S YARD IS OPEN -- ", 0) == 0;
+    }
+    MESSAGE(first.lastMessage());
+    CHECK(said);
 }
 
 TEST_CASE("FEEL R2: the three serfs on the Tarwalk have mouths of their own") {
