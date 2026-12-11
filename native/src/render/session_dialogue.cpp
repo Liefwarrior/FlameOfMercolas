@@ -422,12 +422,16 @@ const sim::WardActor* Session::wardAddressee() const {
     // night pot no longer decides who you are talking to. The crosshair's
     // TALK prompt asks this same question, so the name it prints before the
     // press is the one that answers it.
-    if (const sim::WardActor* ahead = people_->inFrontOf(
-            body_->x(), body_->y(), body_->band(), body_->yaw(), kWardTalkReachTiles);
-        ahead != nullptr) {
-        return ahead;
+    //
+    // PLAY2: and now the ONE talk cone (aimedPerson), shared with the Gull's
+    // roster -- a street body answers only when it is the nearest person the
+    // eye is on, so nobody behind you or off to the side answers for the
+    // one you are looking at.
+    const AimedPerson aimed = aimedPerson(kTalkAimReachQ8);
+    if (aimed.wardId < 0) {
+        return nullptr;
     }
-    return people_->nearestTo(body_->tileX(), body_->tileY(), body_->band(), kWardTalkReachTiles);
+    return &people_->actors()[static_cast<std::size_t>(aimed.wardId)];
 }
 
 bool Session::talkToWard() {

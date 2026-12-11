@@ -1,6 +1,7 @@
 #include "granadad/sim/ward_voice.hpp"
 
 #include <algorithm>
+#include <set>
 #include <fstream>
 #include <sstream>
 
@@ -403,6 +404,82 @@ void WardPopulation::bakeIdentities(const std::filesystem::path& contentDir) {
         const std::string_view epithet =
             names.epithet(group, static_cast<std::int32_t>(mix(actor.id, 5u) & 0x7FFFFFFF));
         who.epithet = std::string(epithet);
+    }
+
+    // PLAY2: ONE NAME, ONE BODY. Two ASHes and two CADGEs walked the Tarwalk
+    // at once, and the street can't tell you which one you robbed. So a
+    // second body drawn onto a name already in the district walks its own
+    // pool to the next free one; a surnamed one tries other surnames after;
+    // a wastrel whose whole pool is spoken for goes by name and epithet
+    // ("Cadge the Damp"). First come keeps it: id order, the authored names
+    // (notables) and the beasts' first. Names are the bake's -- nothing the
+    // sim hashes or decides on reads them.
+    const auto key = [](std::string_view n) {
+        std::string k(n);
+        for (char& c : k) {
+            if (c >= 'a' && c <= 'z') {
+                c = static_cast<char>(c - 'a' + 'A');
+            }
+        }
+        return k;
+    };
+    std::set<std::string> taken;
+    std::vector<std::size_t> clash;
+    for (std::size_t i = 0; i < actors_.size(); ++i) {
+        if (!taken.insert(key(identities_[i].name)).second) {
+            clash.push_back(i);
+        }
+    }
+    for (const std::size_t i : clash) {
+        const WardActor& actor = actors_[i];
+        WardIdentity& who = identities_[i];
+        if (!who.notableId.empty() || !isPerson(actor.type)) {
+            continue;
+        }
+        const std::string_view group = wardTypeRawsId(actor.type);
+        const bool surnamed = group == "serf" || group == "shopkeeper" ||
+                              group == "militia_watch" || group == "animal_keeper";
+        const std::int32_t givenAt = static_cast<std::int32_t>(mix(actor.id, 1u) & 0x3FFFFFFF);
+        const std::int32_t familyAt = static_cast<std::int32_t>(mix(actor.id, 2u) & 0x3FFFFFFF);
+        const std::int32_t epithetAt = static_cast<std::int32_t>(mix(actor.id, 5u) & 0x3FFFFFFF);
+        std::string found;
+        const auto tryName = [&](std::string candidate) {
+            if (found.empty() && !candidate.empty() && taken.count(key(candidate)) == 0U) {
+                found = std::move(candidate);
+            }
+        };
+        constexpr std::int32_t kPoolWalk = 128;
+        for (std::int32_t f = 0; f < (surnamed ? kPoolWalk : 1) && found.empty(); ++f) {
+            for (std::int32_t g = 0; g < kPoolWalk && found.empty(); ++g) {
+                const std::string_view given = names.given(group, givenAt + g);
+                if (given.empty()) {
+                    break;
+                }
+                std::string candidate(given);
+                if (surnamed) {
+                    const std::string_view family = names.surname(familyAt + f);
+                    if (!family.empty()) {
+                        candidate += ' ';
+                        candidate += family;
+                    }
+                }
+                tryName(std::move(candidate));
+            }
+        }
+        for (std::int32_t g = 0; g < kPoolWalk && found.empty(); ++g) {
+            const std::string_view given = names.given(group, givenAt + g);
+            for (std::int32_t e = 0; e < kPoolWalk && found.empty() && !given.empty(); ++e) {
+                const std::string_view epithet = names.epithet(group, epithetAt + e);
+                if (epithet.empty()) {
+                    break;
+                }
+                tryName(std::string(given) + ' ' + std::string(epithet));
+            }
+        }
+        if (!found.empty()) {
+            taken.insert(key(found));
+            who.name = std::move(found);
+        }
     }
 }
 

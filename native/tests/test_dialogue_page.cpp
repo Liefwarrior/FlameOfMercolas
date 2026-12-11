@@ -219,8 +219,9 @@ TEST_CASE("phase 12b: keyword cursor, Enter asking, 1-9 unchanged, NEW clears, h
     SessionConfig talkCfg = cfg;
     talkCfg.spawnX = target->tileX();
     talkCfg.spawnY = target->tileY() + 1;
-    talkCfg.spawnBand = 0;
+    talkCfg.spawnBand = target->band();  // on their floor: E answers the band you stand on
     Session talkSession(talkCfg);
+    talkSession.body().setYaw(kFacingNorth);  // he's a tile north: look at him
     talkSession.stepMany(MoveInput{}, 2);
 
     // Teach "the-bloodletter" through the real sim API (like examining the opening lead).

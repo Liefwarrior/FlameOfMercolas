@@ -716,6 +716,10 @@ bool Session::emberTargetReady() const {
                static_cast<std::int32_t>(sim::outfall::kThinFellowFoe);
 }
 
+bool Session::emberSafeToOpen() const {
+    return emberTargetReady() && dungeon_.emberWouldCatch();
+}
+
 bool Session::openEmber() {
     // PHASE 15 F2. GABRI'S EMBER. The Thin Fellow in front of you, in the
     // fight, at arm's reach: the use key opens the shutter in his face, and
@@ -738,6 +742,17 @@ bool Session::openEmber() {
     if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::EmberOpen);  // THE SOUND MAP: shutter + rush
         audio_->music().noteCombat();
+    }
+    // PLAY2: TOO SOON, AND WHY -- the first time, in the one line. The
+    // shutter slapped to and his swing came straight in; a queued second line
+    // would be talked over by that swing, so the why rides the slap itself.
+    if (!dungeon_.emberSpent() && !emberWhySaid_) {
+        emberWhySaid_ = true;
+        sim::DungeonActionResult quiet = hit;
+        quiet.line.clear();
+        settleDungeonHit(quiet);
+        say("\"TOO SOON.\" HE SLAPS IT SHUT. THE EMBER WANTS HIM BLED TO A THIRD, OR HIS GUARD BROKE.");
+        return true;
     }
     settleDungeonHit(hit);
     return true;
