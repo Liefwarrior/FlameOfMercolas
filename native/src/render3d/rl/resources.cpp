@@ -129,6 +129,7 @@ void Backend::Impl::release() {
     };
     unloadRigs(rigs);
     unloadRigs(handRigs);
+    releaseDress();  // R3-BODIES
     for (auto& [name, piece] : statics) {
         (void)name;
         if (piece != nullptr && piece->loaded) {

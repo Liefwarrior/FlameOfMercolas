@@ -1,6 +1,8 @@
 // Scripted capture drivers: smoke.
 #include "scripted.hpp"
 
+#include <cctype>  // R3-BODIES: std::toupper
+
 #include "granadad/render/playthrough.hpp"  // PHASE 15+ LANE M: --map-walk
 
 namespace granadad::render {
@@ -2039,6 +2041,11 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                     continue;
                                 }
                                 const std::string name(session.people().identity(actor.id).name);
+                                // R3-BODIES: his name as the reticle prints it.
+                                std::string shouting = name;
+                                for (char& ch : shouting) {
+                                    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                                }
                                 session.placeBodyAt(actor.x + at.dx, actor.y + at.dy, band);
                                 session.body().setYaw(at.facing);
                                 for (int i = 0; i < 20 * 60; ++i) {
@@ -2071,6 +2078,33 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                             sim::angle_from_degrees(static_cast<std::int32_t>(std::lround(degrees)) % 360));
                                         session.stepMany(sim::MoveInput{}, 2);
                                     };
+                                    // R3-BODIES: somebody else stood in the line from
+                                    // the eye at (ex, ey) to him (a watchman's back, a
+                                    // bear hood a foot from the lens) -- that's a frame
+                                    // of the wrong man too.
+                                    const auto crowded = [&](std::int32_t ex, std::int32_t ey) {
+                                        const sim::WardActor* him = session.people().byId(actor.id);
+                                        if (him == nullptr) {
+                                            return true;
+                                        }
+                                        const double lx = him->x - ex;
+                                        const double ly = him->y - ey;
+                                        const double len2 = lx * lx + ly * ly;
+                                        for (const sim::WardActor& other : session.people().actors()) {
+                                            if (other.id == actor.id || !other.visible() || other.band != band ||
+                                                len2 <= 0.0) {
+                                                continue;
+                                            }
+                                            const double ox = other.x - ex;
+                                            const double oy = other.y - ey;
+                                            const double t = (ox * lx + oy * ly) / len2;
+                                            const double across = std::fabs(ox * ly - oy * lx) / std::sqrt(len2);
+                                            if (t > 0.1 && t < 0.95 && across < 0.7) {
+                                                return true;
+                                            }
+                                        }
+                                        return false;
+                                    };
                                     const std::int32_t* clear = nullptr;
                                     const std::int32_t* open = nullptr;
                                     const std::int32_t* onHim = nullptr;
@@ -2078,7 +2112,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                         const std::int32_t sx = who->x + back[0];
                                         const std::int32_t sy = who->y + back[1];
                                         if (!session.tiles().standable(sx, sy, band) ||
-                                            !session.tiles().lineOfSight(sx, sy, who->x, who->y, band)) {
+                                            !session.tiles().lineOfSight(sx, sy, who->x, who->y, band) ||
+                                            crowded(sx, sy)) {
                                             continue;
                                         }
                                         if (open == nullptr) {
@@ -2090,7 +2125,10 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                         }
                                         stand(back);
                                         const Session::InteractTarget aim = session.interactTarget();
-                                        if (aim.verb == "TALK") {
+                                        // R3-BODIES: on HIM -- the crosshair on a watchman
+                                        // standing in front of the one who spoke was a
+                                        // frame of the wrong man.
+                                        if (aim.verb == "TALK" && aim.subject == shouting) {
                                             onHim = back;
                                             break;
                                         }
@@ -2116,7 +2154,11 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                                     }
                                     // A post or a cart still across the
                                     // eye: the next body on the street.
-                                    if (session.interactTarget().verb == "LOOK" && ++hidden < 8) {
+                                    // R3-BODIES: or somebody else's face across it.
+                                    const Session::InteractTarget last = session.interactTarget();
+                                    if ((last.verb == "LOOK" || (last.verb == "TALK" && last.subject != shouting) ||
+                                         crowded(session.body().tileX(), session.body().tileY())) &&
+                                        ++hidden < 12) {
                                         landed = false;
                                     }
                                 }
@@ -2212,6 +2254,14 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
         result.scriptedLanded += landed ? 1 : 0;
     }
+    // --- R3-BODIES: `--hands-up`, after every scripted line ---------------
+    if (config.raiseHands) {
+        // The guard down and back up: the raise rule's own door (rule 2),
+        // and a guard lifted again never lowers them.
+        session.tavern().setPlayerBlocking(true);
+        session.tavern().setPlayerBlocking(false);
+    }
+    // --- end R3-BODIES ---------------------------------------------------------
     // --save-roundtrip: saved, written, read back, loaded into a fresh
     // session -- and the fresh one is what gets settled and shot.
     std::unique_ptr<Session> reloaded;
@@ -2275,8 +2325,17 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         const bool onTheBlow = (config.gear && gGearShutterNow) || config.spell ||
                                config.dialoguePage || config.journal ||
                                config.savePage == "autosave-toast";
+        // --- R3-BODIES: a street bark is shot while its speaker is still
+        // there. The ward walks on through four seconds of settle -- the
+        // one who made way was out of frame behind a post by the shutter --
+        // so a "<face>-street" line settles a stance's ease and no more.
+        const bool streetBark = config.guiseCapture.size() > 7 &&
+                                config.guiseCapture.compare(config.guiseCapture.size() - 7, 7, "-street") == 0;
+        constexpr int kStreetBarkSettle = 16;
+        // --- end R3-BODIES ---------------------------------------------------
         const int steps = config.settleSteps >= 0 ? config.settleSteps
                           : onTheBlow             ? 0
+                          : streetBark            ? kStreetBarkSettle
                                                   : (config.settle ? kCaptureRestSteps : 0);
         const sim::MoveInput still{};
         for (int i = 0; i < steps; ++i) {

@@ -215,10 +215,13 @@ struct HandPose {
 };
 
 /// The rest pose for a side (-1 left, +1 right): the fists raised at the
-/// lower corners of the view, knuckles up, turned a little in.
+/// lower corners of the view, knuckles up, turned a little in. R3: a hand's
+/// breadth higher than they were, so the guard shows the forearm and its
+/// sleeve -- the guise you wear is on your own arms -- and not only the
+/// knuckles over the bottom band.
 [[nodiscard]] HandPose idlePose(float side) noexcept {
     HandPose pose;
-    pose.position = Vec3{side * 0.36F, side < 0.0F ? -0.29F : -0.27F, -0.66F};
+    pose.position = Vec3{side * 0.36F, side < 0.0F ? -0.245F : -0.225F, -0.66F};
     pose.rotation = Vec3{0.35F, side * 0.25F, 0.0F};
     return pose;
 }
@@ -550,8 +553,21 @@ constexpr ShieldAim kBucklerBlock{Vec3{-0.24F, -0.07F, -0.60F}, Vec3{0.16F, 0.08
 // bottom; raised (a block, a cast) it comes up to the middle -- shown to him.
 // The elbow is out to the left so the forearm comes in from the side and
 // the lantern hangs clear of it, not behind it.
-constexpr ShieldAim kLanternCarry{Vec3{-0.24F, -0.05F, -0.64F}, Vec3{0.50F, 0.0F, 0.87F}, Vec3{-0.80F, -0.24F, -0.50F}};
-constexpr ShieldAim kLanternRaise{Vec3{-0.12F, 0.07F, -0.56F}, Vec3{0.30F, 0.0F, 0.95F}, Vec3{-0.66F, -0.16F, -0.40F}};
+// R3: LOW IN THE LEFT HAND. The fist on the bail sits in the left third,
+// under the eye line, and the cage hangs below it into the lower-left
+// quarter -- never across the middle third, where the room is. Held out at
+// arm's length, so the cage reads small and whole above the bottom edge;
+// the forearm runs back level to the left edge, over the bail, so the
+// sleeve never hangs across the cage. Raised it comes in and up, still
+// left of the middle third.
+constexpr ShieldAim kLanternCarry{Vec3{-0.42F, -0.035F, -0.84F}, Vec3{0.50F, 0.0F, 0.87F}, Vec3{-0.66F, -0.10F, -0.46F}};
+constexpr ShieldAim kLanternRaise{Vec3{-0.31F, 0.03F, -0.70F}, Vec3{0.30F, 0.0F, 0.95F}, Vec3{-0.60F, -0.16F, -0.36F}};
+/// R3: with the ember in the left hand and the hands down, the bare right
+/// fist doesn't drop out of the frame -- it stays by the guard, a shade
+/// lower and in, ready by the hip in the lower-right quarter, so the frame
+/// holds both hands: the light in one, the fist in the other.
+constexpr Vec3 kLanternRightLift{-0.015F, -0.012F, 0.0F};
+constexpr float kLanternRightTurn = 0.3F;
 
 [[nodiscard]] Frame shieldFrame(const ShieldAim& aim) noexcept {
     // The inner face is the shield's +Z; its +Y stays as near up as it can.
@@ -731,7 +747,13 @@ std::string_view viewmodelRigFile(ViewmodelKind kind) noexcept {
     // the frame with its blade growing out of the corner. Anything in the
     // hand is the placeholder arms, closed round what they hold, in every
     // build; the licensed arms throw the bare punches.
-    return kind == ViewmodelKind::Fists ? "viewmodel_fists.glb" : std::string_view{};
+    // R3: AND THE BARE FISTS TOO. The licensed arms framed from a
+    // third-person clip drew a flat glove the size of the frame's upper
+    // right in their guard, wind-up and block frames (and under Gabri's
+    // lantern in every dungeon frame). Every hand state is the placeholder
+    // arms now -- one style, posed by the tables, the guise on the sleeve.
+    (void)kind;
+    return std::string_view{};
 }
 
 bool viewmodelBoneClippedNearEye(std::string_view boneName) noexcept {
@@ -1094,7 +1116,12 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
                     // STANCE: the raised rest with the hands up, the arms
                     // hanging with them down, eased across a flip. Then a slow
                     // breathing sway, from rest at re-entry.
-                    if (down > 0.0F) {
+                    // R3: the right fist rides by the hip beside the ember.
+                    if (shield == ViewmodelShield::Lantern && side > 0.0F) {
+                        const HandPose lowered = loweredPose(side);
+                        fist.position = add(idle.position, times(kLanternRightLift, down));
+                        fist.rotation = lerp(idle.rotation, lowered.rotation, down * kLanternRightTurn);
+                    } else if (down > 0.0F) {
                         const HandPose lowered = loweredPose(side);
                         fist.position = lerp(idle.position, lowered.position, down);
                         fist.rotation = lerp(idle.rotation, lowered.rotation, down);
@@ -1317,8 +1344,14 @@ void poseViewmodel(ViewmodelInstance& out, ViewmodelKind kind, const ViewmodelPo
         if (i == 0 && carrying) {
             // The shield is lit by the standing light (a cast's glow is the
             // hand's, not the shield's). The ember lights itself.
+            // R3: a spent ember's lantern is shuttered -- a shade under the
+            // hand that holds it.
+            const Rgba8 shut{static_cast<std::uint8_t>(tint.r * 3 / 5), static_cast<std::uint8_t>(tint.g * 3 / 5),
+                             static_cast<std::uint8_t>(tint.b * 3 / 5), tint.a};
             put(viewmodelShieldMeshId(shield), shieldAt,
-                shield == ViewmodelShield::Lantern ? Rgba8{255, 240, 220, 255} : tint);
+                shield != ViewmodelShield::Lantern ? tint
+                : dress.lanternDark                ? shut
+                                                   : Rgba8{255, 240, 220, 255});
         }
     }
     if (armed) {
@@ -1360,8 +1393,18 @@ ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKin
     // PHASE 15 (F3): under the ward with Gabri's ember unspent, the left hand
     // carries it, whatever else the off hand had.
     const bool ember = session.inOutfallDungeon() && session.dungeon().emberHeld() && !session.dungeon().emberSpent();
-    poseViewmodel(out, kind, session.viewmodel(), standingTint(sky, baked, live),
-                  ember ? ViewmodelShield::Lantern : viewmodelShieldForItem(other), room.playerHardHoldSteps(), dress);
+    // R3-BODIES: and once it is spent the lantern stays in that hand,
+    // shuttered and dark, unless the off hand has something else to hold --
+    // the hands never just go (with nothing carried, the lowered fists sit
+    // under the frame).
+    ViewmodelShield shield = ember ? ViewmodelShield::Lantern : viewmodelShieldForItem(other);
+    if (!ember && shield == ViewmodelShield::None && session.inOutfallDungeon() &&
+        session.dungeon().emberSpent()) {
+        shield = ViewmodelShield::Lantern;
+        dress.lanternDark = true;
+    }
+    poseViewmodel(out, kind, session.viewmodel(), standingTint(sky, baked, live), shield,
+                  room.playerHardHoldSteps(), dress);
     out.guise = static_cast<std::uint8_t>(guise);
     out.visible = true;
     return out;

@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "granadad/render/lighting.hpp"
+#include "granadad/render3d/actor_dress.hpp"
 #include "granadad/render3d/chunk_mesher.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render/vertical.hpp"
@@ -209,17 +210,48 @@ void pushBox(MeshData& mesh, float x0, float y0, float z0, float x1, float y1, f
 struct OutfallRig {
     std::uint8_t rig = kActorRigProcedural;
     Rgba8 tint{255, 255, 255, 255};
+    /// R3-BODIES: what he wears over the rig (actor_dress.hpp), 0 for the
+    /// crowd's draw by id.
+    std::uint32_t dress = 0;
 };
+/// R3-BODIES: a hand-made dress, packed.
+[[nodiscard]] constexpr std::uint32_t castDress(std::uint8_t coat, std::uint8_t under, std::uint8_t hair,
+                                                std::uint8_t skin, std::uint8_t legs, std::uint8_t girth,
+                                                std::uint8_t layers) noexcept {
+    ActorDress d;
+    d.coat = coat;
+    d.under = under;
+    d.hair = hair;
+    d.skin = skin;
+    d.legs = legs;
+    d.girth = girth;
+    d.layers = layers;
+    return d.key();
+}
+constexpr auto kCoatLayer = static_cast<std::uint8_t>(DressLayer::LongCoat);
+constexpr auto kApronLayer = static_cast<std::uint8_t>(DressLayer::Apron);
+constexpr auto kCapLayer = static_cast<std::uint8_t>(DressLayer::WoolCap);
 [[nodiscard]] OutfallRig outfallRigOf(std::int32_t id) noexcept {
     const auto own = [](sim::WardType type) { return static_cast<std::uint8_t>(type); };
+    // R3-BODIES: NO TWO OF THE CAST IN ONE SILHOUETTE. The smuggler is the
+    // prisoner's sacking dyed sea-grey under a knit cap, wiry; the Thin
+    // Fellow the peasant's frame cut slight, in a clerk's long grey coat to
+    // the shin, pale; Merle the same frame gone heavy, an indigo tunic under
+    // a leather apron, a brimless wool cap. The holdout keeps his rags, thin
+    // and grey. The hung wear the ward's own colours, one each.
     switch (id) {
-        case 9101: return {own(sim::WardType::Serf), Rgba8{214, 222, 236, 255}};       // smuggler
-        case 9102: return {own(sim::WardType::Wastrel), Rgba8{236, 230, 214, 255}};    // holdout
-        case 9103: return {own(sim::WardType::Serf), Rgba8{196, 206, 214, 255}};       // the Thin Fellow
-        case 9104: return {own(sim::WardType::Serf), Rgba8{232, 206, 178, 255}};       // Merle, bareheaded
-        case 9111: return {own(sim::WardType::Serf), Rgba8{200, 204, 200, 255}};       // the hung
-        case 9112: return {kActorRigTownswoman, Rgba8{200, 204, 200, 255}};
-        case 9113: return {own(sim::WardType::MilitiaWatch), Rgba8{200, 204, 200, 255}};
+        case 9101:
+            return {own(sim::WardType::Wastrel), Rgba8{214, 222, 236, 255}, castDress(kCoatSeaGrey, 0, 1, 7, 0, 2, kCapLayer)};
+        case 9102: return {own(sim::WardType::Wastrel), Rgba8{236, 230, 214, 255}, castDress(0, 0, 6, 1, 0, 1, 0)};
+        case 9103:
+            return {own(sim::WardType::Serf), Rgba8{214, 220, 226, 255},
+                    castDress(kCoatClerkGrey, 3, 2, 1, 2, kGirthSlight, kCoatLayer)};
+        case 9104:
+            return {own(sim::WardType::Serf), Rgba8{240, 222, 200, 255},
+                    castDress(kCoatIndigo, 2, 6, 4, 1, kGirthHeavy, static_cast<std::uint8_t>(kApronLayer | kCapLayer))};
+        case 9111: return {own(sim::WardType::Serf), Rgba8{200, 204, 200, 255}, castDress(8, 2, 3, 3, 1, 2, 0)};
+        case 9112: return {kActorRigTownswoman, Rgba8{200, 204, 200, 255}, castDress(kCoatSlate, 2, 4, 2, 0, 0, 0)};
+        case 9113: return {own(sim::WardType::MilitiaWatch), Rgba8{200, 204, 200, 255}, castDress(0, 0, 0, 7, 0, 3, 0)};
         default: break;
     }
     // The Old Stone's sleeve-knives (9130 + roster index): three coats, never
@@ -380,6 +412,9 @@ void dressBody(ActorInstance& body, sim::WardType type, std::int32_t id, std::st
     body.lookKey = look.key();
     body.instance.meshId = figureMeshId(look);
     body.instance.scale = actorInstanceScale(type) * actorHeightJitter(id);
+    // R3-BODIES: what the licensed body wears -- the crowd's by its id, so
+    // no two women of the street come out of one bolt of cloth.
+    body.dressKey = actorDressFor(body.rig, id, name);
 }
 
 [[nodiscard]] float yawOf(sim::Angle facing) noexcept {
@@ -470,8 +505,10 @@ void uncloneNeighbours(const sim::TileQuery& tiles, const render::Camera& eye, s
             const ActorInstance& earlier = out[j];
             // By FILE, not rig index: a sailor, a fisher and a carter all
             // wear dockhand.glb.
+            // R3-BODIES: and by dress -- the same peasant in another coat,
+            // another girth and another head of hair is another man.
             if (earlier.rig >= kActorRigCount || !earlier.skinned ||
-                actorRigFile(earlier.rig) != actorRigFile(later.rig)) {
+                actorRigFile(earlier.rig) != actorRigFile(later.rig) || earlier.dressKey != later.dressKey) {
                 continue;
             }
             if (std::fabs(earlier.instance.position.y - later.instance.position.y) < 1.0F &&
@@ -619,6 +656,98 @@ std::uint8_t actorRigFor(sim::WardType type, std::int32_t actorId, std::string_v
         return actorRigOf(type);
     }
     return actorRigFor(type, actorId);
+}
+
+std::uint32_t actorDressFor(std::uint8_t rig, std::int32_t actorId, std::string_view name) noexcept {
+    const std::string_view file = actorRigFile(rig);
+    if (file.empty()) {
+        return 0U;
+    }
+    // Brann the chandler: broad behind his counter, a moss-green coat over
+    // linen, no apron (Merle's is leather and Merle's alone), no cap. Never
+    // the clerk's long coat or the boatman's bulk.
+    if (file == "townsman.glb" && name.size() >= 5 && name.substr(0, 5) == "Brann" &&
+        (name.size() == 5 || name[5] == ' ')) {
+        ActorDress d;
+        d.coat = 5;
+        d.under = 1;
+        d.hair = 3;
+        d.skin = 2;
+        d.legs = 1;
+        d.girth = kGirthBroad;
+        return d.key();
+    }
+    return actorCrowdDress(file, actorId).key();
+}
+
+void keepBodiesOffTheEye(std::vector<ActorInstance>& actors, const render::Camera& eye) {
+    for (ActorInstance& body : actors) {
+        if (body.instance.meshId == kShedSkinMeshId || body.clip == ActorClip::Death ||
+            body.clip == ActorClip::Recover) {
+            continue;  // on the floor, not standing in the eye
+        }
+        Vec3& at = body.instance.position;
+        const float below = eye.z - at.y;
+        if (below < 0.0F || below > kPersonHeightTiles * 1.2F) {
+            continue;  // another floor
+        }
+        const float dx = at.x - eye.x;
+        const float dz = at.z - eye.y;
+        const float across = std::sqrt(dx * dx + dz * dz);
+        const bool calm = body.clip == ActorClip::Idle || body.clip == ActorClip::Walk;
+        const float clearance = calm ? kBodyEyeClearance : kFighterEyeClearance;
+        if (across >= clearance) {
+            continue;
+        }
+        float ux = std::sin(eye.yaw);
+        float uz = -std::cos(eye.yaw);
+        if (across > 1.0e-3F) {
+            ux = dx / across;
+            uz = dz / across;
+        }
+        at.x = eye.x + ux * clearance;
+        at.z = eye.y + uz * clearance;
+    }
+}
+
+std::vector<ActorInstance> castLineup(const render::Camera& eye, float surfaceY, float depth) {
+    struct Man {
+        sim::WardType type;
+        std::int32_t id;
+        std::string_view name;
+    };
+    constexpr Man kCast[] = {{sim::WardType::Shopkeeper, 7001, "Brann"},
+                             {sim::WardType::Sailor, 9101, "SMUGGLER"},
+                             {sim::WardType::Thief, 9103, "THE THIN FELLOW"},
+                             {sim::WardType::Sailor, 9104, "MERLE"}};
+    constexpr std::size_t kCount = sizeof(kCast) / sizeof(kCast[0]);
+    const float fx = std::sin(eye.yaw);
+    const float fy = -std::cos(eye.yaw);
+    const float rx = std::cos(eye.yaw);
+    const float ry = std::sin(eye.yaw);
+    const float spacing = depth > 6.0F ? 1.6F : 1.1F;
+    std::vector<ActorInstance> out;
+    for (std::size_t i = 0; i < kCount; ++i) {
+        const Man& man = kCast[i];
+        const float across = (static_cast<float>(i) - static_cast<float>(kCount - 1) * 0.5F) * spacing;
+        ActorInstance body;
+        body.rig = actorRigFor(man.type, man.id, man.name);
+        body.instance.meshId = actorRigMeshId(actorRigOf(man.type));
+        body.instance.position = toScene(eye.x + fx * depth + rx * across, eye.y + fy * depth + ry * across, surfaceY);
+        body.instance.yaw = eye.yaw + kPi;
+        dressBody(body, man.type, man.id, man.name);
+        const OutfallRig licensed = outfallRigOf(man.id);
+        body.instance.tint = licensed.tint;
+        if (licensed.rig != kActorRigProcedural) {
+            body.rig = licensed.rig;
+            body.dressKey = licensed.dress;
+        }
+        body.clip = ActorClip::Idle;
+        body.clipFrame = 30U;
+        body.skinned = true;
+        out.push_back(body);
+    }
+    return out;
 }
 
 bool actorFemale(sim::WardType type, std::int32_t actorId, std::string_view name) noexcept {
@@ -1097,6 +1226,9 @@ std::vector<ActorInstance> actorInstances(const render::Session& session,
             const OutfallRig licensed = sim::isPerson(type) ? outfallRigOf(id) : OutfallRig{};
             if (licensed.rig != kActorRigProcedural) {
                 body.rig = licensed.rig;
+                // R3-BODIES: and his own dress over it (the crowd's draw by
+                // id for the sleeve-knives).
+                body.dressKey = licensed.dress != 0U ? licensed.dress : actorDressFor(body.rig, id, name);
             }
             const float surfaceY = render::bandSurface(band);
             const float height = kPersonHeightTiles * body.instance.scale;

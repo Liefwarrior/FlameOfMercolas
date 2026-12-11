@@ -40,6 +40,7 @@
 
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/voxel_classify.hpp"
+#include "granadad/render3d/actor_dress.hpp"
 #include "granadad/render3d/backend.hpp"
 #include "granadad/render3d/figure.hpp"
 #include "granadad/render3d/shaft_square.hpp"
@@ -147,6 +148,22 @@ struct RigModel {
     bool undyeable = false;
     /// The left hand's bone (the lantern hangs from it), -1 unknown.
     int handLBone = -1;
+    // --- R3-BODIES ---
+    /// THE STANDING IDLE. The exports' clip 0 is a fighter's crouch, which
+    /// is what the street's idlers stood in. Built at first use from the
+    /// rig's own bind pose: the arms down at the sides, a little forward,
+    /// the elbows soft, a slow breath through the shoulders. Owned here
+    /// (the frames point into standPoses), never handed to raylib to free.
+    std::vector<Transform> standPoses;
+    std::vector<Transform*> standFrames;
+    ModelAnimation stand{};
+    bool standTried = false;
+    /// The rest pose has been put on the model at least once (a far body
+    /// drawn before any near one stood in the export's T-pose).
+    bool restSet = false;
+    /// kDressBoneNames in this rig's skeleton, -1 missing.
+    std::vector<int> dressBones;
+    // --- end R3-BODIES ---
 };
 
 /// S LANE. One building piece, loaded once per file. `baseColour` keeps each
@@ -509,6 +526,40 @@ struct Backend::Impl {
 
     /// One body: its rig model, animated when skinned, else its placeholder.
     void drawActor(const ActorInstance& actor, SceneStats& stats);
+
+    // --- R3-BODIES: the dress (dress_pass.cpp) ---
+    /// The scene shader's swatch swaps for one (rig file, dress): flat
+    /// arrays ready for the uniforms, built once and kept.
+    struct DressDyeSet {
+        int count = 0;
+        std::vector<float> from;
+        std::vector<float> to;
+    };
+    std::map<std::uint64_t, DressDyeSet> dressDyeSets;
+    int sceneDyeCount = -1;
+    int sceneDyeFrom = -1;
+    int sceneDyeTo = -1;
+    /// A garment layer's GPU mesh and its rest arrays, one per (layer,
+    /// cloth), shared by every body that wears it and skinned per body.
+    struct DressLayerGpu {
+        Mesh mesh{};
+        bool ready = false;
+        std::vector<float> restPositions;
+        std::vector<float> restNormals;
+        std::vector<std::uint8_t> bones;
+        std::vector<float> weights;
+    };
+    std::map<std::uint32_t, std::unique_ptr<DressLayerGpu>> dressLayers;
+    /// Builds the rig's standing idle the first time; false when it can't.
+    bool ensureStandIdle(RigModel& rig);
+    /// Sets (on) or clears the dyes for `dressKey` on the rig in `rigFile`.
+    void applyDressDyes(std::string_view rigFile, std::uint32_t dressKey, bool on);
+    /// Draws the dress's layers on the rig as it is posed now, by `full`
+    /// (the body's whole model matrix).
+    void drawDressLayers(RigModel& rig, const ActorDress& dress, const Matrix& full, const Rgba8& tint,
+                         SceneStats& stats);
+    void releaseDress();
+    // --- end R3-BODIES ---
 
     /// PHASE 6: a procedural person. The rest mesh as it is for a far body;
     /// for a near one the clip's pose skinned on the CPU into a copy of the

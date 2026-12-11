@@ -434,11 +434,12 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     CHECK(viewmodelKindOf(sim::Weapon::Blunt) == ViewmodelKind::Club);
     CHECK(viewmodelKindOf(sim::Weapon::Evictor) == ViewmodelKind::Club);
     CHECK(viewmodelKindOf(sim::Weapon::Edged) == ViewmodelKind::Sword);
-    // ROUND 3, ONE ARM STYLE: bare fists are the one kind the licensed arms
-    // draw; anything in the hand is the placeholder arms in every build, so
-    // no kind has an arms file of its own or a weapon file to hang.
-    CHECK(viewmodelRigFile(ViewmodelKind::Fists) == "viewmodel_fists.glb");
-    for (std::size_t k = 1; k < kViewmodelKindCount; ++k) {
+    // ROUND 3, ONE ARM STYLE: anything in the hand is the placeholder arms
+    // in every build, so no kind has an arms file of its own or a weapon
+    // file to hang. R3-BODIES: and bare fists too -- the licensed arms drew
+    // a flat brown paddle across the dungeon's view; the placeholder arms
+    // wear the guise's sleeve and carry the ember low in the left.
+    for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
         CHECK(viewmodelRigFile(static_cast<ViewmodelKind>(k)).empty());
     }
     for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
@@ -780,9 +781,11 @@ TEST_CASE("the raised fists render over the Docks and in front of the nearest wa
     CHECK(handPixels < static_cast<std::size_t>(kWidth * kHeight) / 3);
     CHECK(upperPixels == 0U);
     // The fists themselves, where the pose puts them: a 55-degree vertical
-    // field at 16:9, the right fist at view (0.36, -0.27, -0.66) projects
-    // to about (254, 161) and the left to about (66, 163). Skin, not wall.
-    for (const auto& at : {std::pair<int, int>{254, 161}, std::pair<int, int>{66, 163}}) {
+    // field at 16:9, the right fist at view (0.36, -0.225, -0.66) projects
+    // to about (254, 149) and the left to about (66, 151) -- R3-BODIES: a
+    // hand's breadth higher than they sat, so the guard shows its sleeve.
+    // Skin, not wall.
+    for (const auto& at : {std::pair<int, int>{254, 149}, std::pair<int, int>{66, 151}}) {
         const std::uint32_t p = pixelAt(withHands, at.first, at.second);
         CHECK(channelDistance(p, wallColour) > 20);
         CHECK(channel(p, 0) > channel(p, 8));   // r > g

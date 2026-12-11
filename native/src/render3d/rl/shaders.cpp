@@ -219,6 +219,19 @@ constexpr const char* kSceneFragmentBody =
     "uniform vec2 atlasCell;\n"
     "uniform vec4 colDiffuse;\n"
     "out vec4 finalColor;\n"
+    "// R3-BODIES: THE DRESS. A licensed body's palette swatches swapped for its\n"
+    "// dress's colours, an exact texel match; zero swaps for everything else.\n"
+    "uniform int dyeCount;\n"
+    "uniform vec3 dyeFrom[16];\n"
+    "uniform vec3 dyeTo[16];\n"
+    "vec4 dyed(vec4 c) {\n"
+    "    for (int i = 0; i < 16; ++i) {\n"
+    "        if (i >= dyeCount) break;\n"
+    "        vec3 d = abs(c.rgb - dyeFrom[i]);\n"
+    "        if (max(d.r, max(d.g, d.b)) < 0.006) return vec4(dyeTo[i], c.a);\n"
+    "    }\n"
+    "    return c;\n"
+    "}\n"
     "// A tiling atlas (the world's surfaces): fragTexCoord counts repeats of a\n"
     "// surface, fragTexCoord2 names the atlas cell it lives in. The fract() is\n"
     "// folded here, and the mip level is taken from the derivative of the UNFOLDED\n"
@@ -239,7 +252,7 @@ constexpr const char* kSceneFragmentBody =
     "    bool litAtlas = lightMix > 0.0 && emissive < 0.5 && atlasCell.x > 0.0;\n"
     "    float vis = litAtlas ? fragColor.a : 1.0;\n"
     "    vec4 vc = litAtlas ? vec4(fragColor.rgb, 1.0) : fragColor;\n"
-    "    vec4 base = sampleSurface() * colDiffuse * vc;\n"
+    "    vec4 base = (dyeCount > 0 ? dyed(sampleSurface()) : sampleSurface()) * colDiffuse * vc;\n"
     "    if (unlit > 0.5) { finalColor = base; return; }\n"
     "    vec3 rgb = base.rgb;\n"
     "    if (lightMix > 0.0 && emissive < 0.5) {\n"
@@ -602,6 +615,10 @@ void Backend::Impl::ensureSceneShader() {
     if (scene.id != 0) {
         sceneLit = fetchLitLocs(scene);
         sceneAtlasCell = GetShaderLocation(scene, "atlasCell");
+        // R3-BODIES: the dress's swatch swaps.
+        sceneDyeCount = GetShaderLocation(scene, "dyeCount");
+        sceneDyeFrom = GetShaderLocation(scene, "dyeFrom");
+        sceneDyeTo = GetShaderLocation(scene, "dyeTo");
     }
     post = loadChecked(kPostVertexShader, kPostFragmentShader, "post");
     if (post.id != 0) {

@@ -427,6 +427,11 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
             h.mixU32(0x47454152U);  // "GEAR"
             h.mixU32(actor.gearKey);
         }
+        // R3-BODIES: the dress, only when the body wears one.
+        if (actor.dressKey != 0U) {
+            h.mixU32(0x44524553U);  // "DRES"
+            h.mixU32(actor.dressKey);
+        }
     }
     // The hands: the machine's state and every part's placement. A frame of
     // a swing that moved is a different picture, so it is a different digest.
