@@ -196,6 +196,8 @@ add_library(granadad-sim STATIC
     src/sim/path_finder.cpp
     src/sim/ward_actors.cpp
     src/sim/ward_roster.cpp
+    # PHASE 15+ (LANE P): next second's route searches, on a worker thread.
+    src/sim/ward_forecast.cpp
     # #79 -- THE WARD CAN BE SPOKEN TO. Not a second dialogue system: it builds
     # the flat Speaker sim/dialogue.hpp already runs a conversation from, out of
     # the owner's own name pools and the twenty-nine of the Forty the roster was
@@ -267,8 +269,10 @@ target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/incl
 # PUBLIC, not PRIVATE: granadad/sim/world_hash.hpp includes
 # granadad/content/world.hpp in its interface, so anything linking sim needs
 # content's headers too.
+find_package(Threads REQUIRED)  # PHASE 15+ (LANE P)
 target_link_libraries(granadad-sim
-    PUBLIC granadad-content nlohmann_json::nlohmann_json miniz::miniz)
+    PUBLIC granadad-content nlohmann_json::nlohmann_json miniz::miniz
+    Threads::Threads)  # PHASE 15+ (LANE P): the ward's forecast thread
 target_compile_definitions(granadad-sim PRIVATE
     GRANADAD_VERSION="${PROJECT_VERSION}"
     GRANADAD_REVISION="${GRANADAD_REVISION}")
@@ -1004,6 +1008,8 @@ if(GRANADAD_BUILD_TESTS)
         # another world is refused without touching anything, and the proof:
         # save, load, run on == run on straight, at 01:00 and at eight.
         tests/test_population_save.cpp
+        # PHASE 15+ (LANE P): the ward's forecast thread changes no result.
+        tests/test_ward_forecast.cpp
         tests/test_ward_save.cpp
         # STREET PANIC BUILD (feel/build, 9a) -- AND WHETHER THE STREET RUNS
         # FROM A KNIFE. The alarm against the three-clause witness rule,

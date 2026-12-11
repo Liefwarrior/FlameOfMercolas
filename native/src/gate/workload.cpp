@@ -900,6 +900,8 @@ public:
             auto people = std::make_unique<sim::WardPopulation>(
                 *tiles_, config.population_start_second, config.seed, content::contentDir());
             people_ = people.get();
+            // PHASE 15+ (LANE P): --forecast.
+            people_->setForecast(config.population_forecast);
             engine_->register_system(std::move(people));
             // STREET SENSES, the violence leg: the scripted assault, registered
             // right after the people it frightens. TickBegin, so it lands the

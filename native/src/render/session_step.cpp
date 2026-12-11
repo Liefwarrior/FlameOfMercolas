@@ -870,6 +870,14 @@ void Session::step(const sim::MoveInput& input) {
         say(broken);
     }
 
+    // PHASE 15+ (LANE P): a ward just loaded, or a forecast that couldn't
+    // start because the last was still running, gets one aimed at the next
+    // tick. Normally the ward's own tick has already done it.
+    if (people_ != nullptr && people_->forecasting() &&
+        people_->forecastTick() != engine_->current_tick() + 1) {
+        people_->forecastAhead(engine_->current_tick() + 1);
+    }
+
     // One engine tick a simulated second. clockScale > 1 makes the world's
     // clock run faster than the body's, which is how a capture reaches a named
     // hour without simulating the whole afternoon.

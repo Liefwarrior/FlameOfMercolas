@@ -153,6 +153,14 @@ inline constexpr std::int32_t kSearchMaxNodes = 10000;
 class PathFinder {
 public:
     explicit PathFinder(const TileQuery& tiles) noexcept : tiles_(&tiles) {}
+    // PHASE 15+ (LANE P). A copy is a fresh finder over the same tiles: the
+    // scratch is reset by every find(), so copying megabytes of it would buy
+    // nothing (the ward's forecast copies the ward once a second).
+    PathFinder(const PathFinder& other) noexcept : tiles_(other.tiles_) {}
+    PathFinder& operator=(const PathFinder& other) noexcept {
+        tiles_ = other.tiles_;
+        return *this;
+    }
 
     /// Fills `out` with the tiles from `from` (exclusive) to `to` (inclusive).
     ///
