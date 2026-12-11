@@ -1066,7 +1066,7 @@ void print_usage() {
         "                       card), background (a biography question),\n"
         "                       review (a taken calling converged on the\n"
         "                       customize screen), customize (CUSTOM, a few\n"
-        "                       points spent), devin or gabri (fixed sheets)\n"
+        "                       points spent), devin or hesk (fixed sheets)\n"
         "  --settle             run to the AT-REST frame before the shutter\n"
         "                       (the default for a screenshot): ~4s of\n"
         "                       zero-input steps, past the page's open ease\n"
@@ -3873,8 +3873,11 @@ bool creation_pointer(render::CreationFlow& flow, int frameWidth, int frameHeigh
 // than every row reading "Undesignated", the same reason --character's own
 // capture flag spends nothing on an empty sheet.
 //
-// "devin"/"gabri" LAND ON THEIR OWN FIXED SHEET, unspent -- there is nothing
-// to spend. Added while verifying this round's LOOK row: gabri.json's
+// "devin"/"hesk" LAND ON THEIR OWN FIXED SHEET, unspent -- there is nothing
+// to spend. "gabri" still works and lands on HESK: that row was GABRI till the
+// owner's 2026-12-10 ruling (you're his apprentice, never him), and old
+// scripts shouldn't break over a rename. Added while verifying this round's
+// LOOK row: hesk.json's (then gabri.json's)
 // appearanceType is "priest_of_the_flame", whose label ("PRIEST OF THE
 // FLAME") is nineteen glyphs, longer than any CUSTOM skill row this pass
 // checked by looking, and headless was the only way to actually see whether
@@ -4008,7 +4011,7 @@ int run_creation_capture(const Options& options) {
     } else if (options.creationStep == "devin") {
         flow.moveOriginCursor(4);
         flow.chooseOrigin();
-    } else if (options.creationStep == "gabri") {
+    } else if (options.creationStep == "hesk" || options.creationStep == "gabri") {
         flow.moveOriginCursor(3);
         flow.chooseOrigin();
     } else if (options.creationStep == "calling") {
@@ -4063,7 +4066,7 @@ int run_creation_capture(const Options& options) {
         std::printf(
             "granadad: --creation wants origin, calling, quiz, verdict, background, "
             "osk, "
-            "review, customize, devin or gabri\n");
+            "review, customize, devin or hesk\n");
         return 2;
     }
 
@@ -4785,7 +4788,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     }
 
     // #84. THE SEAM #80 NAMED, CLOSED. run_creation_window() built a real
-    // point-bought Chargen sheet or handed back DEVIN's/GABRI's real fixed
+    // point-bought Chargen sheet or handed back DEVIN's/HESK's real fixed
     // one, and until now `chosen` stopped being read the moment this
     // function's own signature ended -- SEEN, ABOVE, AS A COMMENT NAMING
     // ITSELF: "Nothing downstream of this line reads either yet." It is read
@@ -4852,7 +4855,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // (the entry point built for "the seeded starting standing an authored
     // relationship implies"), CrimeLedger::addHeat over a heat of zero, and
     // Tavern::setPlayerHealth over the base the field itself declares. A
-    // default ChargenEffects -- DEVIN, GABRI, or a custom sheet that skipped
+    // default ChargenEffects -- DEVIN, HESK, or a custom sheet that skipped
     // the biography -- makes every branch below a no-op, so the three old
     // doors boot exactly the character they always did.
     //

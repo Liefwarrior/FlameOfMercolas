@@ -5,7 +5,9 @@ a name only: nothing in the source tree is called that, and nothing should be re
 
 A first-person investigation **sandbox** set in the Docks district of **Granadad**, capital of
 Trojia, from the novel *Lord of Trojia*. The player is canonically Devin but plays as whoever
-they choose, on the trail of a hidden bloodletter, with Elder-Scrolls-style freedom.
+they choose, on the trail of a hidden bloodletter, with Elder-Scrolls-style freedom. Whoever you
+pick -- a calling, your own sheet, or the Hesk and Devin quick starts -- you're Gabri's
+apprentice, never Gabri.
 
 Underneath it is a deterministic tile simulation of the district and the ~692 people in it, who
 have jobs, homes, relationships and an economy, and who carry on whether the player is watching

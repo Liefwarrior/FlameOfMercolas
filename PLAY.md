@@ -5,7 +5,7 @@ to find and finish a piece of faction work, and an honest account of what is
 fun and what is not.
 
 Written against `0.10.0`, commit `dc47aab` — the build that added character
-creation (a calling, the quiz, your own sheet, or the Devin and Gabri quick
+creation (a calling, the quiz, your own sheet, or the Devin and Hesk quick
 starts) *wired into your actual playable skills*, the "TELL ME ABOUT" topic tree, the district map, and the second
 and third radiant-quest content packs. It has not been rewritten for every
 build since: `granadad.exe --version` names the build you have.
@@ -64,7 +64,7 @@ Five rows, one screen, UP/DOWN to move and ENTER to pick. The top three are
 the Daggerfall flow's own doors — make your own; the bottom two are quick
 starts:
 
-![A NAME FOR YOURSELF: take a calling, answer for yourself, walk your own path — or the Gabri and Devin quick-start sheets](docs/frames/chargen/after-origin-960.png)
+![A NAME FOR YOURSELF: take a calling, answer for yourself, walk your own path — or the Hesk and Devin quick-start sheets (this frame predates the rename and still reads GABRI)](docs/frames/chargen/after-origin-960.png)
 
 **TAKE A CALLING** lists the ward's nine trades — Dockhand, Deckhand, Watch
 Runner, Netter, Mudlark, Roof-Tenant, Almsbearer, Stallkeep, Copy-Clerk, each
@@ -103,15 +103,17 @@ once through the engine's own setters:
 
 ![The convergence: a taken Netter reviewed on the customize screen](docs/frames/chargen/after-review-960.png)
 
-**DEVIN and GABRI are quick-start sheets** — fixed and hand-authored out of
+**DEVIN and HESK are quick-start sheets** — fixed and hand-authored out of
 Eli's own BG3/Divinity: Original Sin 2-style origin templates, not something
 you spend points on, and they skip the quiz and the biography entirely. **You
 are never Gabri.** Gabri is the Wielder of the Flame and your master; you're
-his apprentice, whichever row you pick. The GABRI row just starts you on a
-sheet cut the way he'd cut it (blade and grit up front), and DEVIN on his
-counterpart's. Pick one and the next screen shows the real skill sheet pulled
-straight out of `content/raws/companions/devin.json` or `gabri.json`,
-read-only:
+his apprentice, whichever row you pick. HESK is an apprentice he trained, on a
+sheet cut the way he'd cut it (blade and grit up front) -- it's the old GABRI
+row, renamed per the owner's 2026-12-10 ruling, same build. The DEVIN row
+starts you on Devin's own. Pick one and the next screen shows the real skill sheet
+pulled straight out of `content/raws/companions/devin.json` or `hesk.json`,
+read-only (`gabri.json` is Gabri's own sheet, and the one Hesk's is copied
+from):
 
 ![Devin's fixed sheet: SIDEARMS 30, SKYRUNNING 30, CRACKSMANSHIP 30, and nine more, paged](docs/frames/s10-14-chargen-devin.png)
 
@@ -119,7 +121,7 @@ The top band says **"A FIXED SHEET — NOT ADJUSTABLE HERE"** the moment you
 land on one, so trying LEFT/RIGHT on a row and having nothing move is not a
 bug — you were told why before you tried. Devin is three Primary skills
 (Sidearms, Skyrunning, Cracksmanship), three Major, six Minor, all citing a
-line of the novel in `docs/lore/`. Gabri's sheet is the same shape, built for
+line of the novel in `docs/lore/`. Hesk's sheet is the same shape, built for
 a different read of the character (Bladework and Channeling where Devin has
 none of either). Press `0` to page to the rest — the row list runs to twelve
 skills plus four derived attributes.
@@ -139,7 +141,7 @@ vocabulary the six hundred and fifty-odd bodies in the street are drawn out
 of, so a custom apprentice is not a seventeenth kind of person the game invents
 just for you), then one row per skill (LEFT/RIGHT steps
 NONE → PRIMARY → MAJOR → MINOR → NONE, refused the instant a tier is full —
-three Primary slots, three Major, six Minor, exactly like Devin and Gabri's
+three Primary slots, three Major, six Minor, exactly like Devin and Hesk's
 fixed sheets), then four attribute rows spending a shared point pool. `BEGIN`
 is greyed until you have typed a name; it does **not** require every slot
 filled, so you can start with an unfinished sheet on purpose. The first
@@ -509,7 +511,8 @@ Reproduce any of it:
 .\dist\granadad.exe --creation=origin --screenshot=x.png
 .\dist\granadad.exe --creation=quiz --screenshot=x.png       # also: calling,
                                     # verdict, background, review, customize,
-                                    # devin, gabri
+                                    # devin, hesk (gabri still
+                                    # works, and lands on hesk)
 .\dist\granadad.exe --street=hand --time=8 --screenshot=x.png
 .\dist\granadad.exe --contract=talk --screenshot=x.png
 .\dist\granadad.exe --map --screenshot=x.png
@@ -522,7 +525,7 @@ Reproduce any of it:
 
 ### Try first
 
-1. **Build a character and start the case.** Pick Devin, Gabri, a calling, or roll your own sheet
+1. **Build a character and start the case.** Pick Devin, Hesk, a calling, or roll your own sheet
    through the ward quiz and biography. Walk forward on the Tarwalk to tuck the notes away.
 2. **Talk to people and follow the highlighted keywords.** Press `E` on a stranger or someone in
    the Gilded Gull, use `TAB` / arrows to hop across highlighted keywords in their answer, and

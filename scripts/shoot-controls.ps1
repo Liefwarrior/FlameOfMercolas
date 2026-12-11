@@ -8,7 +8,7 @@ shoot-controls.log so a frame that fell short cannot pass as one that did.
 
 The pad frames need a window. A virtual SDL gamepad is attached and driven
 with --padscript; the rest are headless captures. The pad runs get past the
-character screen with --padcreation (down x3 to GABRI, A, then UP wraps the
+character screen with --padcreation (down x3 to HESK, A, then UP wraps the
 sheet's cursor onto BEGIN, A).
 #>
 

@@ -8,7 +8,7 @@
 // CreationFlow owns five origin rows, a name field, one sim::Chargen shared
 // by every make-your-own path, the chargen_raws.hpp registries (proved on
 // their own terms by test_chargen_raws.cpp -- tallies, zero-sums, refusals)
-// and two sim::CompanionTemplate for DEVIN/GABRI -- the real
+// and two sim::CompanionTemplate for DEVIN/HESK -- the real
 // Primary/Major/Minor skill sheet, the real attribute bonus pool, and the
 // real hand-authored fixed sheets, all of it already built and already
 // proved ON ITS OWN TERMS elsewhere (chargen.hpp/attributes.hpp by
@@ -19,7 +19,7 @@
 // PROGRESSION-SPEC.md section 5's own formula). NONE of that arithmetic is
 // re-proved here -- these cases prove the HOSTING: that CUSTOM's rows read
 // the real Chargen rather than a shadow copy and that LEFT/RIGHT actually
-// reaches it; that DEVIN's and GABRI's rows read their real fixed sheet and
+// reaches it; that DEVIN's and HESK's rows read their real fixed sheet and
 // that LEFT/RIGHT does NOT reach anything on either of them; and that the
 // flow's own state (which screen, whose name, whether text entry is open)
 // behaves the way session.hpp's other overlay pages already do.
@@ -88,7 +88,7 @@ void mustReadAsEnglish(std::string_view what, std::string_view text) {
 TEST_CASE("five origin rows in the doc mock's own order, and the cursor rings rather than "
           "stopping") {
     // docs/design/CHARGEN-DAGGERFALL-DRAFT.md section 6 (RULING 2): the
-    // Daggerfall flow's three doors on top, GABRI and DEVIN as quick starts
+    // Daggerfall flow's three doors on top, HESK and DEVIN as quick starts
     // -- canon characters, never removed. CUSTOM keeps index 2, the one
     // every existing capture flag and case in this file walks to.
     const std::vector<render::OriginTemplate>& origins = render::originTemplates();
@@ -96,7 +96,7 @@ TEST_CASE("five origin rows in the doc mock's own order, and the cursor rings ra
     CHECK(origins[0].id == "calling");
     CHECK(origins[1].id == "quiz");
     CHECK(origins[2].id == "custom");
-    CHECK(origins[3].id == "gabri");
+    CHECK(origins[3].id == "hesk");
     CHECK(origins[3].tag == "NO-NONSENSE");
     CHECK(origins[4].id == "devin");
     CHECK(origins[4].tag == "SECRETIVE");
@@ -111,7 +111,7 @@ TEST_CASE("five origin rows in the doc mock's own order, and the cursor rings ra
     CHECK(flow.originCursor() == 2);  // (0 + 7) mod 5
 }
 
-TEST_CASE("choosing DEVIN or GABRI suggests their own name; the make-your-own doors start blank") {
+TEST_CASE("choosing DEVIN or HESK suggests their own name; the make-your-own doors start blank") {
     render::CreationFlow devin = fresh();
     devin.moveOriginCursor(4);
     devin.chooseOrigin();
@@ -119,10 +119,10 @@ TEST_CASE("choosing DEVIN or GABRI suggests their own name; the make-your-own do
     CHECK(devin.name() == "DEVIN");
     CHECK(devin.chosenOrigin().id == "devin");
 
-    render::CreationFlow gabri = fresh();
-    gabri.moveOriginCursor(3);
-    gabri.chooseOrigin();
-    CHECK(gabri.name() == "GABRI");
+    render::CreationFlow hesk = fresh();
+    hesk.moveOriginCursor(3);
+    hesk.chooseOrigin();
+    CHECK(hesk.name() == "HESK");
 
     render::CreationFlow custom = fresh();
     custom.moveOriginCursor(2);
@@ -149,26 +149,26 @@ TEST_CASE("the doors' cards speak the mock's own descriptions in the top band") 
     }
 }
 
-TEST_CASE("DEVIN's and GABRI's cards speak their own real epithet, announced as quick starts") {
-    // content/raws/companions/devin.json and gabri.json are real, authored
+TEST_CASE("DEVIN's and HESK's cards speak their own real epithet, announced as quick starts") {
+    // content/raws/companions/devin.json and hesk.json are real, authored
     // files -- see creation.hpp's own header. If they can be read at all,
     // the card's line must carry the QUICK START group (the mock's header
     // row, which the topic grid cannot draw), Eli's own tag AND their words.
     render::CreationFlow flow = fresh();
     const sim::CompanionTemplate devin = sim::CompanionTemplate::load(content::contentDir(), "devin");
-    const sim::CompanionTemplate gabri = sim::CompanionTemplate::load(content::contentDir(), "gabri");
+    const sim::CompanionTemplate hesk = sim::CompanionTemplate::load(content::contentDir(), "hesk");
     REQUIRE(devin.loaded());
-    REQUIRE(gabri.loaded());
+    REQUIRE(hesk.loaded());
     REQUIRE_FALSE(devin.epithet().empty());
-    REQUIRE_FALSE(gabri.epithet().empty());
+    REQUIRE_FALSE(hesk.epithet().empty());
 
     flow.moveOriginCursor(4);  // DEVIN
     CHECK(flow.view().line == "QUICK START -- SECRETIVE -- " + devin.epithet());
     mustReadAsEnglish("devin epithet", flow.view().line);
 
-    flow.moveOriginCursor(-1);  // GABRI
-    CHECK(flow.view().line == "QUICK START -- NO-NONSENSE -- " + gabri.epithet());
-    mustReadAsEnglish("gabri epithet", flow.view().line);
+    flow.moveOriginCursor(-1);  // HESK
+    CHECK(flow.view().line == "QUICK START -- NO-NONSENSE -- " + hesk.epithet());
+    mustReadAsEnglish("hesk epithet", flow.view().line);
 }
 
 // ===========================================================================
@@ -182,9 +182,9 @@ TEST_CASE("switching origins re-suggests a name only until the player types thei
     REQUIRE(flow.name() == "DEVIN");
 
     flow.backToOrigin();
-    flow.moveOriginCursor(-1);  // GABRI
+    flow.moveOriginCursor(-1);  // HESK
     flow.chooseOrigin();
-    CHECK(flow.name() == "GABRI");  // still following the default
+    CHECK(flow.name() == "HESK");  // still following the default
 
     // NAME is customize row 0 -- see customizeRowModel(). ENTER opens
     // editing, a few letters are typed, ENTER closes it.
@@ -295,7 +295,7 @@ TEST_CASE("BEGIN refuses a blank name, routes the custom door through the biogra
 // ===========================================================================
 
 TEST_CASE("THE FLAME never appears as a skill row on this screen, on any sheet-holding origin") {
-    // 2 = CUSTOM, 3 = GABRI, 4 = DEVIN -- the three rows that land straight
+    // 2 = CUSTOM, 3 = HESK, 4 = DEVIN -- the three rows that land straight
     // on a sheet. The calling roster's own no-FLAME rule is the loader's
     // (test_chargen_raws.cpp) and the taken-calling case below re-proves the
     // hosting.
@@ -406,7 +406,7 @@ TEST_CASE("NAME and BEGIN ignore LEFT/RIGHT") {
 }
 
 // ===========================================================================
-// hosting the real sim::CompanionTemplate (DEVIN/GABRI) -- read-only, and
+// hosting the real sim::CompanionTemplate (DEVIN/HESK) -- read-only, and
 // refusing every attempt to nudge it
 // ===========================================================================
 
@@ -462,7 +462,7 @@ TEST_CASE("DEVIN's customize rows read his real fixed sheet, not a shadow copy")
     }
 }
 
-TEST_CASE("DEVIN's and GABRI's rows survive the real eighteen-glyph column, not just a "
+TEST_CASE("DEVIN's and HESK's rows survive the real eighteen-glyph column, not just a "
           "substring check") {
     // THE GAP THE CRACKSMANSHIP FIX LEFT OPEN. ec472fb fixed "4 CRACKSMANSHIP."
     // clipping one glyph over its column on DEVIN's own sheet -- found by
@@ -481,10 +481,10 @@ TEST_CASE("DEVIN's and GABRI's rows survive the real eighteen-glyph column, not 
     // longer skill displayName landing in skills.json, or a companion level
     // ever reaching three digits, silently reclipping a row with nobody
     // capturing a frame to notice.
-    for (const std::string_view id : {"devin", "gabri"}) {
+    for (const std::string_view id : {"devin", "hesk"}) {
         INFO("companion: ", id);
         render::CreationFlow flow = fresh();
-        flow.moveOriginCursor(id == "gabri" ? 3 : 4);
+        flow.moveOriginCursor(id == "hesk" ? 3 : 4);
         flow.chooseOrigin();
         REQUIRE(flow.chosenCompanion() != nullptr);
         REQUIRE(flow.chosenCompanion()->id() == id);
@@ -521,8 +521,8 @@ TEST_CASE("DEVIN's and GABRI's rows survive the real eighteen-glyph column, not 
     }
 }
 
-TEST_CASE("LEFT/RIGHT never moves a single row of DEVIN's or GABRI's sheet") {
-    for (const int originIndex : {4, 3}) {  // DEVIN, GABRI
+TEST_CASE("LEFT/RIGHT never moves a single row of DEVIN's or HESK's sheet") {
+    for (const int originIndex : {4, 3}) {  // DEVIN, HESK
         render::CreationFlow flow = fresh();
         flow.moveOriginCursor(originIndex);
         flow.chooseOrigin();
@@ -541,7 +541,7 @@ TEST_CASE("LEFT/RIGHT never moves a single row of DEVIN's or GABRI's sheet") {
     }
 }
 
-TEST_CASE("the status line says the sheet is fixed, for DEVIN and GABRI") {
+TEST_CASE("the status line says the sheet is fixed, for DEVIN and HESK") {
     render::CreationFlow flow = fresh();
     flow.moveOriginCursor(4);  // DEVIN
     flow.chooseOrigin();
@@ -604,7 +604,7 @@ TEST_CASE("the result carries the hand that drove creation -- ship note seam #2"
 }
 
 // ===========================================================================
-// LOOK: the CUSTOM path's appearance/identity step, and DEVIN/GABRI's own
+// LOOK: the CUSTOM path's appearance/identity step, and DEVIN/HESK's own
 // fixed one -- sim/appearance.hpp's eleven-option vocabulary, the same
 // ward-sprite system render::ActorSheet draws the district's own six hundred
 // out of. Not re-proving appearance.hpp's own round-trips (test_companions.cpp
@@ -643,13 +643,13 @@ TEST_CASE("CUSTOM's LOOK row cycles the real eleven, wrapping both ways") {
 }
 
 TEST_CASE("every one of the eleven LOOK labels survives the real eighteen-glyph column") {
-    // THE OTHER THREE the GABRI case above did not catch. "MILITIA WATCH" and
+    // THE OTHER THREE the HESK case above did not catch. "MILITIA WATCH" and
     // "ANIMAL KEEPER" (thirteen glyphs) and "DISCIPLE OF THE FLAME" (twenty-
     // one, one glyph longer than PRIEST's own) all ran over the same room
     // PRIEST OF THE FLAME did, and CUSTOM's cycling LOOK row is the one place
-    // this build ever prints them -- GABRI is pinned to PRIEST and nothing
+    // this build ever prints them -- HESK is pinned to PRIEST and nothing
     // authors a companion fixed to any of the other three. Same claim as the
-    // DEVIN/GABRI case above (topicRowsFor + clipLabel, not a substring
+    // DEVIN/HESK case above (topicRowsFor + clipLabel, not a substring
     // check), walked over every option appearanceOptions() has instead of
     // just the one CUSTOM happens to start on.
     render::CreationFlow flow = fresh();
@@ -670,7 +670,7 @@ TEST_CASE("every one of the eleven LOOK labels survives the real eighteen-glyph 
             const int room = std::max(1, columnWidth / glyphAdvance - 2);
             // The row this build actually draws carries a row number ahead
             // of the label, exactly as topicRowsFor composes every topic --
-            // see the DEVIN/GABRI case above for why that prefix has to be
+            // see the DEVIN/HESK case above for why that prefix has to be
             // part of what is measured.
             const std::string onScreen = "2 " + label;
             CHECK(render::clipLabel(onScreen, static_cast<std::size_t>(room)) == onScreen);
@@ -679,9 +679,9 @@ TEST_CASE("every one of the eleven LOOK labels survives the real eighteen-glyph 
     }
 }
 
-TEST_CASE("GABRI's LOOK row shows his own fixed appearance and refuses to move") {
+TEST_CASE("HESK's LOOK row shows his own fixed appearance and refuses to move") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(3);  // GABRI
+    flow.moveOriginCursor(3);  // HESK
     flow.chooseOrigin();
     REQUIRE(flow.chosenCompanion() != nullptr);
     REQUIRE(flow.chosenCompanion()->appearanceType().has_value());
@@ -738,13 +738,13 @@ TEST_CASE("confirming carries the right appearance for all three origins") {
     REQUIRE(custom.result().appearance.has_value());
     CHECK(*custom.result().appearance == expected);
 
-    // GABRI: his own fixed look, regardless of anything pressed.
-    render::CreationFlow gabri = fresh();
-    gabri.moveOriginCursor(3);
-    gabri.chooseOrigin();
-    REQUIRE(gabri.confirm());
-    REQUIRE(gabri.result().appearance.has_value());
-    CHECK(*gabri.result().appearance == sim::WardType::PriestOfTheFlame);
+    // HESK: his own fixed look, regardless of anything pressed.
+    render::CreationFlow hesk = fresh();
+    hesk.moveOriginCursor(3);
+    hesk.chooseOrigin();
+    REQUIRE(hesk.confirm());
+    REQUIRE(hesk.result().appearance.has_value());
+    CHECK(*hesk.result().appearance == sim::WardType::PriestOfTheFlame);
 
     // DEVIN: honestly nullopt -- his file has nothing to carry.
     render::CreationFlow devin = fresh();
@@ -856,7 +856,7 @@ TEST_CASE("ESC while editing closes text entry without discarding the letters, "
 
 TEST_CASE("DEVIN's fixed sheet, applied through CreationResult, reaches the live SkillTrack "
          "every mechanic in this build reads") {
-    // GABRI'S OWN SHEET DELIBERATELY LEAVES ALL FOUR MECHANICALLY-ACTIVE
+    // HESK'S SHEET (GABRI'S, COPIED) LEAVES ALL FOUR MECHANICALLY-ACTIVE
     // SKILLS AT ZERO (content/raws/companions/gabri.json's own rationale
     // quotes PROGRESSION-SPEC.md's north star: a Streetwise-0 Gabri is
     // "still obeyed everywhere but pays list price") -- a real design
@@ -1650,7 +1650,7 @@ TEST_CASE("state changes the verb rather than greying it out, on the row and on 
 
 TEST_CASE("a fixed sheet says it is fixed in the verb, not by refusing silently") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(3);  // GABRI
+    flow.moveOriginCursor(3);  // HESK
     flow.chooseOrigin();
     REQUIRE(flow.chosenCompanion() != nullptr);
     flow.setCustomizeCursor(2);
@@ -1784,7 +1784,7 @@ TEST_CASE("every creation menu screen stays fixed size across arrow keys, mouse 
         const int h = size[1];
         INFO("window ", w, "x", h);
 
-        // 1. ORIGIN (the startup menu): all 5 doors including GABRI and DEVIN
+        // 1. ORIGIN (the startup menu): all 5 doors including HESK and DEVIN
         // bios must keep identical bounds, AND hovering any row with a mouse
         // must leave that exact row under the pointer on the very next frame.
         {
@@ -2182,15 +2182,16 @@ TEST_CASE("THE DOOR measures to its own widest row and is seated 45/55 across") 
 
     // WRAP FEEDBACK: the height measure runs AFTER the width measure, against
     // the measured panes, AND holds the tallest door across the whole step
-    // (GABRI's companion bio) so arrowing or mouse-hovering across the five
-    // doors never resizes or shifts the box. At 640x360 the body must equal
-    // what measureProse says for GABRI AT THE LAYOUT'S OWN DETAIL WIDTH
-    // (badge 2 + prose + verb 2, plus the breathing row), not the shorter
-    // full-width wrap -- and door 0, GABRI, and DEVIN must all share the exact
-    // same bounds and bodyRows.
-    render::CreationFlow gabri = fresh();
-    gabri.moveOriginCursor(3);
-    const render::CreationPage quick = gabri.page();
+    // (DEVIN's companion bio -- it was GABRI's, till HESK took that row with
+    // a short one) so arrowing or mouse-hovering across the five doors never
+    // resizes or shifts the box. At 640x360 the body must equal what
+    // measureProse says for DEVIN AT THE LAYOUT'S OWN DETAIL WIDTH (badge 2 +
+    // prose + verb 2, plus the breathing row), not the shorter full-width
+    // wrap -- and door 0, HESK, and DEVIN must all share the exact same
+    // bounds and bodyRows.
+    render::CreationFlow devin = fresh();
+    devin.moveOriginCursor(4);
+    const render::CreationPage quick = devin.page();
     // THE FORMULA MOVED WITH THE DIET: the door's detail pane carries no
     // key/value facts any more (the explainer prints for the highlighted row
     // only, UI-EA-SPEC 1.1 #1), so the ask is badge + prose + verb, plus the
@@ -2209,14 +2210,14 @@ TEST_CASE("THE DOOR measures to its own widest row and is seated 45/55 across") 
     CHECK(at640.bounds.w == tall.bounds.w);
     CHECK(at640.bounds.h == tall.bounds.h);
     CHECK(at640.bodyRows == tall.bodyRows);
-    render::CreationFlow devin = fresh();
-    devin.moveOriginCursor(4);
-    const render::CreationLayout devinLayout = render::creationLayout(devin.page(), 640, 360);
-    CHECK(devinLayout.bounds.x == tall.bounds.x);
-    CHECK(devinLayout.bounds.y == tall.bounds.y);
-    CHECK(devinLayout.bounds.w == tall.bounds.w);
-    CHECK(devinLayout.bounds.h == tall.bounds.h);
-    CHECK(devinLayout.bodyRows == tall.bodyRows);
+    render::CreationFlow hesk = fresh();
+    hesk.moveOriginCursor(3);
+    const render::CreationLayout heskLayout = render::creationLayout(hesk.page(), 640, 360);
+    CHECK(heskLayout.bounds.x == tall.bounds.x);
+    CHECK(heskLayout.bounds.y == tall.bounds.y);
+    CHECK(heskLayout.bounds.w == tall.bounds.w);
+    CHECK(heskLayout.bounds.h == tall.bounds.h);
+    CHECK(heskLayout.bodyRows == tall.bodyRows);
 }
 
 TEST_CASE("THE NAME measures to its keyboard, and the narrower prose is counted taller") {

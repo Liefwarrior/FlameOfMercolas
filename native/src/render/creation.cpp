@@ -77,15 +77,18 @@ namespace {
 const std::vector<OriginTemplate>& originTemplates() {
     // FIVE, IN THE DOC MOCK'S OWN ORDER -- docs/design/CHARGEN-DAGGERFALL-
     // DRAFT.md section 6 (RULING 2): the Daggerfall flow's three doors on
-    // top, then GABRI and DEVIN as quick starts. The door tags are the
+    // top, then HESK and DEVIN as quick starts. The door tags are the
     // mock's own right-hand descriptions, verbatim; the quick starts keep
-    // Eli's own task #80 words. CUSTOM keeps its index (2), which is the
-    // one every existing capture flag and test walked to.
+    // Eli's own task #80 words -- except HESK, who was GABRI till the
+    // owner's 2026-12-10 ruling: you're Gabri's apprentice, never Gabri, so
+    // the no-nonsense start is one he trained, on his sheet (hesk.json).
+    // CUSTOM keeps its index (2), which is the one every existing capture
+    // flag and test walked to.
     static const std::vector<OriginTemplate> kTemplates = {
         {"calling", "TAKE A CALLING", "THE WARD'S NINE TRADES, PICKED BY EYE"},
         {"quiz", "ANSWER FOR YOURSELF", "TEN QUESTIONS, AND BE TOLD WHAT YOU ARE"},
         {"custom", "WALK YOUR OWN PATH", "EVERY SKILL, EVERY POINT, AND THE DAGGER"},
-        {"gabri", "GABRI", "NO-NONSENSE"},
+        {"hesk", "HESK", "NO-NONSENSE"},
         {"devin", "DEVIN", "SECRETIVE"},
     };
     return kTemplates;
@@ -120,7 +123,7 @@ CreationFlow::CreationFlow(const std::filesystem::path& contentDir)
       notables_(sim::NotableRegistry::load(contentDir)),
       biography_(sim::BiographyRegistry::load(contentDir, skills_, factions_, notables_)),
       devinTemplate_(sim::CompanionTemplate::load(contentDir, "devin")),
-      gabriTemplate_(sim::CompanionTemplate::load(contentDir, "gabri")) {
+      heskTemplate_(sim::CompanionTemplate::load(contentDir, "hesk")) {
     loadOriginDefaultName();
 }
 
@@ -181,8 +184,8 @@ const sim::CompanionTemplate* CreationFlow::chosenCompanion() const noexcept {
     if (id == "devin" && devinTemplate_.loaded()) {
         return &devinTemplate_;
     }
-    if (id == "gabri" && gabriTemplate_.loaded()) {
-        return &gabriTemplate_;
+    if (id == "hesk" && heskTemplate_.loaded()) {
+        return &heskTemplate_;
     }
     return nullptr;
 }
@@ -196,7 +199,7 @@ void CreationFlow::loadOriginDefaultName() noexcept {
     // CALLING" over as a suggested name would read as a placeholder nobody
     // wrote a real one for, which is a worse first impression than an
     // honestly blank field. Only the two quick starts have a name to offer.
-    if (id == "devin" || id == "gabri") {
+    if (id == "devin" || id == "hesk") {
         name_ = chosenOrigin().name;
     } else {
         name_.clear();
@@ -448,18 +451,18 @@ std::vector<CreationFlow::CustomizeRow> CreationFlow::customizeRowModel() const 
     const sim::CompanionTemplate* companion = chosenCompanion();
     // LOOK, RIGHT UNDER NAME -- present for CUSTOM always (a player has to
     // land somewhere in sim::appearanceOptions() to be drawn in the ward's
-    // own sprite vocabulary at all), present for DEVIN/GABRI only when their
+    // own sprite vocabulary at all), present for DEVIN/HESK only when their
     // own raw actually authors an appearanceType. ABSENCE COSTS NOTHING
     // HERE, the identical rule the skill rows below already hold to: Devin's
     // file does not author one yet, and a row that read "LOOK  NOT SET" for
     // him would claim a gap in HIS content that this screen invented rather
-    // than one gabri.json's own provenance already names honestly.
+    // than one hesk.json's own provenance already names honestly.
     if (companion == nullptr || companion->appearanceType().has_value()) {
         rows.push_back(CustomizeRow{CustomizeRow::Kind::Appearance, "", sim::AttributeId::Might,
                                    companion == nullptr});
     }
     if (companion != nullptr) {
-        // DEVIN/GABRI: read-only, and only the skills their own sheet
+        // DEVIN/HESK: read-only, and only the skills their own sheet
         // actually sets -- ABSENCE COSTS NOTHING HERE, the same rule the
         // HUD and the character sheet both already hold to. Listing all
         // nineteen with sixteen of them reading zero would tell a player
@@ -547,7 +550,7 @@ std::string CreationFlow::labelFor(const CustomizeRow& row) const {
                 // still one glyph over the eighteen-glyph column even after
                 // dropping "LV" -- "4 CRACKSMANSHIP." on DEVIN's own sheet,
                 // the exact same defect this same pass already fixed once
-                // for the two-space form on GABRI's "KIT-KEEPING". One
+                // for the two-space form on HESK's "KIT-KEEPING". One
                 // space instead of two buys back the one glyph every
                 // skill this raws file currently names needs; the attribute
                 // rows just below print a bare number with no unit either
@@ -625,7 +628,7 @@ void CreationFlow::chooseCustomizeRow() noexcept {
         // twelve questions, then back here to review -- so the first BEGIN a
         // make-your-own path presses routes through the biography once, and
         // the second one confirms. The calling and quiz doors arrive with
-        // bioDone_ already true; GABRI and DEVIN never see a biography at
+        // bioDone_ already true; HESK and DEVIN never see a biography at
         // all ("their history is the raws' own"); and a build whose
         // biography.json could not be read confirms directly, the same
         // must-still-boot fallback every door keeps. Gated on canConfirm()
@@ -659,7 +662,7 @@ void CreationFlow::chooseCustomizeRow() noexcept {
     }
     // A skill or attribute row: ENTER is deliberately a no-op here.
     // LEFT/RIGHT (adjustCustomizeRow) spend those on CUSTOM -- see the
-    // header. DEVIN and GABRI have nothing for either key to do.
+    // header. DEVIN and HESK have nothing for either key to do.
 }
 
 void CreationFlow::adjustCustomizeRow(int delta) noexcept {
@@ -672,7 +675,7 @@ void CreationFlow::adjustCustomizeRow(int delta) noexcept {
     }
     const CustomizeRow& row = rows[static_cast<std::size_t>(customizeCursor_)];
     if (!row.editable) {
-        // DEVIN's and GABRI's sheets are fixed -- see the header.
+        // DEVIN's and HESK's sheets are fixed -- see the header.
         return;
     }
     const int step = delta > 0 ? 1 : -1;
@@ -814,7 +817,7 @@ bool CreationFlow::confirm() noexcept {
     // site), so this is the truth at the moment of confirmation.
     result_.device = promptDevice_;
     // Everything the biography added up to, in chargen_raws.hpp's closed
-    // vocabulary. Default -- a no-op -- for GABRI, DEVIN and any path that
+    // vocabulary. Default -- a no-op -- for HESK, DEVIN and any path that
     // never reached the questions, which is exactly the contract
     // CreationResult::effects documents.
     result_.effects = effects_;
@@ -864,10 +867,10 @@ DialogueViewState CreationFlow::view() const {
         std::string blurb = hovered.tag;
         if (hovered.id == "devin" && devinTemplate_.loaded() && !devinTemplate_.epithet().empty()) {
             blurb = "QUICK START -- " + blurb + " -- " + devinTemplate_.epithet();
-        } else if (hovered.id == "gabri" && gabriTemplate_.loaded() &&
-                  !gabriTemplate_.epithet().empty()) {
-            blurb = "QUICK START -- " + blurb + " -- " + gabriTemplate_.epithet();
-        } else if (hovered.id == "devin" || hovered.id == "gabri") {
+        } else if (hovered.id == "hesk" && heskTemplate_.loaded() &&
+                  !heskTemplate_.epithet().empty()) {
+            blurb = "QUICK START -- " + blurb + " -- " + heskTemplate_.epithet();
+        } else if (hovered.id == "devin" || hovered.id == "hesk") {
             blurb = "QUICK START -- " + blurb;
         }
         state.line = blurb;
@@ -1332,7 +1335,7 @@ CreationPage CreationFlow::page() const {
         out.maxColumns = 1;
         out.masterShare = 40;
         // FIVE DOORS, ONE FIXED FRAME SIZE. Every door's detail payload --
-        // including GABRI's and DEVIN's full companion bios -- enters
+        // including HESK's and DEVIN's full companion bios -- enters
         // detailHoldSamples so creationLayout() sizes the frame once against
         // the tallest door at the layout's real detail width. Arrowing or
         // hovering with a mouse moves nothing but the highlight and the detail
@@ -1342,8 +1345,8 @@ CreationPage CreationFlow::page() const {
             if (id == "devin" && devinTemplate_.loaded()) {
                 return &devinTemplate_;
             }
-            if (id == "gabri" && gabriTemplate_.loaded()) {
-                return &gabriTemplate_;
+            if (id == "hesk" && heskTemplate_.loaded()) {
+                return &heskTemplate_;
             }
             return nullptr;
         };

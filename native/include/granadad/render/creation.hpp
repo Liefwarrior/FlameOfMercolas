@@ -10,16 +10,21 @@
 // custom third path, and asked for this build's own chunky pixel
 // presentation rather than a parchment sheet: see task #80's own text.
 //
+// The no-nonsense start is HESK now, an apprentice Gabri trained -- the
+// owner's 2026-12-10 ruling: the MC is Gabri's apprentice, never Gabri.
+// hesk.json carries the old GABRI build, copied straight across; gabri.json
+// stays Gabri's own sheet, untouched.
+//
 // THIS FILE IS UI/FLOW, HOSTING TWO OTHER PIECES OF WORK THAT LANDED FROM
 // SIBLING TASKS WHILE THIS ONE WAS BEING BUILT:
 //
-//   DEVIN AND GABRI ARE FIXED SHEETS, NOT POINT-BOUGHT. content/raws/
-//   companions/devin.json and gabri.json are hand-authored character sheets,
+//   DEVIN AND HESK ARE FIXED SHEETS, NOT POINT-BOUGHT. content/raws/
+//   companions/devin.json and hesk.json are hand-authored character sheets,
 //   read through sim::CompanionTemplate (companions.hpp) -- exact starting
 //   skill levels and derived MGT/AGI/VIG/WIT, a real bio and epithet in
 //   their own voice. companions.hpp's own header names this exact file as
 //   "the remaining integration work, named and left for whoever does it
-//   next": choosing DEVIN or GABRI shows their fixed sheet, read-only, and
+//   next": choosing DEVIN or HESK shows their fixed sheet, read-only, and
 //   confirming carries the CompanionTemplate itself in CreationResult.
 //
 //   CUSTOM IS THE INTERACTIVE ONE, AND sim::Chargen (chargen.hpp) PLUS
@@ -38,9 +43,9 @@
 //   WHAT YOU LOOK LIKE IS sim::appearanceOptions() (appearance.hpp) -- eleven
 //   of WardType's sixteen values, the same tag-queried vocabulary
 //   render::ActorSheet draws the ward's own six hundred out of. DEVIN and
-//   GABRI carry a FIXED look off their own CompanionTemplate::appearanceType
+//   HESK carry a FIXED look off their own CompanionTemplate::appearanceType
 //   (a read-only LOOK row, shown only when the raw actually authors one --
-//   Gabri's does, Devin's does not yet, see companions.hpp); CUSTOM gets a
+//   Hesk's does, Devin's does not yet, see companions.hpp); CUSTOM gets a
 //   real LEFT/RIGHT picker over the same eleven, right under NAME, because a
 //   custom character choosing how they present is exactly as much "who you
 //   are" as what to call yourself.
@@ -60,7 +65,7 @@
 // reuse rather than an eighth hand-rolled layout: CreationFlow::view()
 // builds the identical struct session.hpp's own dialogueView() builds, and
 // a caller draws it with the identical drawDialogue() call. Every row this
-// screen can ever show -- DEVIN/GABRI's twelve fixed skills and four
+// screen can ever show -- DEVIN/HESK's twelve fixed skills and four
 // attributes, or CUSTOM's nineteen designable skills and four spendable
 // attributes, plus NAME and BEGIN either way -- pages and clips through the
 // SAME machinery a twelve-topic conversation already does, with no new
@@ -105,7 +110,7 @@ class Framebuffer;
 /// One row of the restructured Origin screen. Structural framing only -- the
 /// five rows and their order are docs/design/CHARGEN-DAGGERFALL-DRAFT.md
 /// section 6's approved mock: the Daggerfall flow's three doors on top (TAKE
-/// A CALLING / ANSWER FOR YOURSELF / WALK YOUR OWN PATH), then GABRI and
+/// A CALLING / ANSWER FOR YOURSELF / WALK YOUR OWN PATH), then HESK and
 /// DEVIN as quick starts -- canon characters, never removed, their voice
 /// still content/raws/companions/*.json's own, read through
 /// sim::CompanionTemplate exactly as before. The mock's two group headers
@@ -114,9 +119,9 @@ class Framebuffer;
 /// top-band line carries its group instead ("QUICK START -- NO-NONSENSE --
 /// ..."), which is the same band the mock put the grouping in.
 struct OriginTemplate {
-    /// "calling", "quiz", "custom", "gabri", "devin" -- stable, never shown.
+    /// "calling", "quiz", "custom", "hesk", "devin" -- stable, never shown.
     std::string id;
-    /// "TAKE A CALLING" / "GABRI" -- shown on the card.
+    /// "TAKE A CALLING" / "HESK" -- shown on the card.
     std::string name;
     /// The card's own one-line description, spoken in the top band when the
     /// row is hovered -- the doc mock's right-hand column for the doors,
@@ -149,7 +154,7 @@ inline constexpr std::size_t kMaxNameLength = 16;
 ///               "custom"             hand, or a taken calling designated
 ///                                    through the same arithmetic. Apply with
 ///                                    `chargen.apply(track)`.
-///   originId == "devin" / "gabri" -- `companion` is the fixed sheet that
+///   originId == "devin" / "hesk" -- `companion` is the fixed sheet that
 ///                                    origin ships with, loaded() == true.
 ///                                    Apply with
 ///                                    `companion.applyStartingSkills(track)`.
@@ -159,7 +164,7 @@ inline constexpr std::size_t kMaxNameLength = 16;
 /// omitted, so a caller can read either one unconditionally and trust
 /// loaded()/an empty picks() list to say which is real.
 ///
-/// `appearance` is set independently of that switch: for DEVIN/GABRI it is
+/// `appearance` is set independently of that switch: for DEVIN/HESK it is
 /// whatever their own CompanionTemplate::appearanceType() carries (possibly
 /// std::nullopt -- Devin's file does not author one yet), and for CUSTOM it
 /// is whichever of sim::appearanceOptions()'s eleven the player left the
@@ -177,7 +182,7 @@ struct CreationResult {
     /// flow grows one) did to this character beyond the sheet: coin, heat,
     /// standings, seeds, hpMax and the dagger, in the closed vocabulary
     /// sim/chargen_raws.hpp owns. DEFAULT-CONSTRUCTED IT IS A NO-OP -- every
-    /// delta zero, the dagger neutral -- so DEVIN, GABRI and a flow that
+    /// delta zero, the dagger neutral -- so DEVIN, HESK and a flow that
     /// never reached the biography apply through the same seam and change
     /// nothing, which is the doc's own "their history is the raws' own" rule
     /// made structural.
@@ -203,7 +208,7 @@ struct CreationResult {
 ///                        decline back to Calling) -> Background -> Customize
 ///   WALK YOUR OWN PATH   Origin -> Customize (build the sheet; BEGIN routes
 ///                        through Background once) -> Background -> Customize
-///   GABRI / DEVIN        Origin -> Customize, unchanged. No quiz and no
+///   HESK / DEVIN         Origin -> Customize, unchanged. No quiz and no
 ///                        biography: their history is the raws' own.
 enum class CreationStep : std::uint8_t {
     Origin = 0,
@@ -219,7 +224,7 @@ class CreationFlow {
 public:
     /// Loads the real skill vocabulary off content/raws/skills/skills.json
     /// through sim::SkillTrack (the SAME loader Session's own conversations
-    /// already read, sim/dialogue.cpp) and DEVIN's and GABRI's fixed sheets
+    /// already read, sim/dialogue.cpp) and DEVIN's and HESK's fixed sheets
     /// off content/raws/companions/*.json through sim::CompanionTemplate.
     /// Every one of those loaders NEVER throws on a missing or unreadable
     /// file -- their own documented contract -- so a misconfigured content
@@ -333,7 +338,7 @@ public:
     // --- customize --------------------------------------------------------
 
     [[nodiscard]] const OriginTemplate& chosenOrigin() const noexcept;
-    /// DEVIN's or GABRI's loaded sheet when chosenOrigin() is one of them,
+    /// DEVIN's or HESK's loaded sheet when chosenOrigin() is one of them,
     /// nullptr for CUSTOM (whose sheet is chargen() below instead). Never
     /// returns a pointer to an unloaded() template that claims to be real --
     /// see the .cpp -- a missing content file reads exactly like CUSTOM
@@ -407,12 +412,12 @@ public:
     void commitOsk() noexcept;
 
     /// Row 0 is NAME. Row 1 is LOOK, off sim/appearance.hpp's eleven
-    /// options -- present for CUSTOM always, present for DEVIN/GABRI only
+    /// options -- present for CUSTOM always, present for DEVIN/HESK only
     /// when their own CompanionTemplate::appearanceType() actually authors
     /// one (absence costs nothing here, the same rule the skill rows
     /// already hold to below). What follows depends on chosenOrigin():
     ///
-    ///   DEVIN / GABRI  one row per skill their fixed sheet actually sets
+    ///   DEVIN / HESK   one row per skill their fixed sheet actually sets
     ///                  (CompanionTemplate::startingSkills(), typically
     ///                  twelve -- absence costs nothing here the same way it
     ///                  does on the HUD, so a skill their sheet never
@@ -426,18 +431,18 @@ public:
     ///
     /// then BEGIN. Built fresh every time it is asked for, so it can never
     /// drift from what LEFT/RIGHT is actually adjusting -- or, for DEVIN and
-    /// GABRI, from what it is refusing to.
+    /// HESK, from what it is refusing to.
     [[nodiscard]] int customizeCursor() const noexcept { return customizeCursor_; }
     void moveCustomizeCursor(int delta) noexcept;
     /// ENTER. On NAME: opens or closes text entry. On BEGIN: confirms -- see
     /// confirm(). No-op on a skill or attribute row -- LEFT/RIGHT
     /// (adjustCustomizeRow) is what spends those on CUSTOM, the same
     /// division the options page already draws between its sliders and its
-    /// bindings; DEVIN and GABRI have nothing for either key to do.
+    /// bindings; DEVIN and HESK have nothing for either key to do.
     void chooseCustomizeRow() noexcept;
     /// LEFT (negative) / RIGHT (positive) on whichever row the cursor is on.
     /// A NO-OP OUTRIGHT UNLESS chosenOrigin() IS CUSTOM -- DEVIN's and
-    /// GABRI's sheets are fixed, hand-authored numbers (companions.hpp's own
+    /// HESK's sheets are fixed, hand-authored numbers (companions.hpp's own
     /// header: "NOT point-bought"), not a rival copy this screen could drift
     /// from theirs by letting a player nudge it; their own LOOK row is
     /// exactly as fixed, for the identical reason. On CUSTOM: no-op on NAME
@@ -454,7 +459,7 @@ public:
 
     /// Which of sim::appearanceOptions()'s eleven the CUSTOM path's LOOK row
     /// is currently on. Meaningless (and untouched by adjustCustomizeRow)
-    /// for DEVIN/GABRI, whose LOOK row reads their own fixed
+    /// for DEVIN/HESK, whose LOOK row reads their own fixed
     /// CompanionTemplate::appearanceType() instead -- exposed so a test can
     /// assert the cursor moved without re-deriving it from a rendered label.
     [[nodiscard]] int appearanceIndex() const noexcept { return appearanceIndex_; }
@@ -471,7 +476,7 @@ public:
     /// sim::Chargen::skillsComplete() for CUSTOM: apply() is documented safe
     /// with any subset of the sheet designated, and a screen that refused to
     /// start a game because a bonus point was left unspent would be a wall
-    /// this first pass has not been asked to build. DEVIN and GABRI have
+    /// this first pass has not been asked to build. DEVIN and HESK have
     /// nothing to complete in the first place -- their sheet is already
     /// whole the moment it loads.
     [[nodiscard]] bool canConfirm() const noexcept { return !name_.empty(); }
@@ -485,7 +490,7 @@ public:
     /// Read-only access to the real mechanics this screen hosts, so a test
     /// (or a future caller) can assert against sim::Chargen directly rather
     /// than re-deriving its state from rendered strings. chargen() is CUSTOM's
-    /// sheet-in-progress; it exists and stays empty for DEVIN and GABRI too
+    /// sheet-in-progress; it exists and stays empty for DEVIN and HESK too
     /// (nothing refuses constructing it), which is harmless since
     /// adjustCustomizeRow() never reaches it on those two origins.
     [[nodiscard]] const sim::Chargen& chargen() const noexcept { return chargen_; }
@@ -612,7 +617,7 @@ private:
         std::string skillId;
         /// Valid when kind == Attribute.
         sim::AttributeId attribute = sim::AttributeId::Might;
-        /// False for a DEVIN/GABRI skill, attribute or LOOK row --
+        /// False for a DEVIN/HESK skill, attribute or LOOK row --
         /// adjustCustomizeRow refuses outright rather than reaching
         /// sim::Chargen or appearanceIndex_ for a row that was never either
         /// one's to move. Always true for NAME and BEGIN, which have their
@@ -624,13 +629,13 @@ private:
     /// The top band's own line whenever a name is not being typed. On
     /// CUSTOM: "PRIMARY 2/3  MAJOR 1/3  MINOR 4/6  POINTS 9 LEFT", so the
     /// slot counts and the pool are always on screen and never only implied
-    /// by the rows. On DEVIN/GABRI: says plainly that the sheet below is
+    /// by the rows. On DEVIN/HESK: says plainly that the sheet below is
     /// fixed, so a player who tries LEFT/RIGHT and sees nothing move has
     /// already been told why before they tried.
     [[nodiscard]] std::string statusLine() const;
     /// Re-suggests the highlighted template's own name into the name field,
     /// but ONLY while the player has not yet typed or backspaced one of
-    /// their own -- see nameIsDefault_. Flipping between DEVIN and GABRI to
+    /// their own -- see nameIsDefault_. Flipping between DEVIN and HESK to
     /// compare them should not cost a name that was already customised, but
     /// arriving here for the first time -- or from a door's blank field --
     /// should hand over the template's own name rather than leave the field
@@ -709,18 +714,18 @@ private:
     /// in declaration order, and the biography loader validates every effect
     /// target against them as it reads.
     sim::BiographyRegistry biography_;
-    /// DEVIN's and GABRI's fixed sheets, loaded once at construction --
+    /// DEVIN's and HESK's fixed sheets, loaded once at construction --
     /// there are only ever two of them, so there is nothing to gain from
     /// loading on demand. loaded() is false for either when the raws could
     /// not be read; chosenCompanion() never hands back a pointer to one in
     /// that state, see its own .cpp.
     sim::CompanionTemplate devinTemplate_;
-    sim::CompanionTemplate gabriTemplate_;
+    sim::CompanionTemplate heskTemplate_;
     CreationStep step_ = CreationStep::Origin;
     int originCursor_ = 0;
     int customizeCursor_ = 0;
     /// Index into sim::appearanceOptions() the CUSTOM path's LOOK row is on.
-    /// Meaningless for DEVIN/GABRI -- see appearanceIndex()'s own doc.
+    /// Meaningless for DEVIN/HESK -- see appearanceIndex()'s own doc.
     int appearanceIndex_ = 0;
     std::string name_;
     bool nameIsDefault_ = true;

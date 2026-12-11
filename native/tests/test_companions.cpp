@@ -245,6 +245,42 @@ TEST_CASE("every word Gabri's sheet can show a player is a sentence, not a raw i
     CHECK(gabri.archetype() == "no-nonsense");
 }
 
+TEST_CASE("HESK is the old GABRI quick start: Gabri's build, point for point, none of his title") {
+    // The owner's 2026-12-10 ruling: the MC is Gabri's apprentice, never
+    // Gabri. gabri.json stays Gabri's own sheet; hesk.json copies its build
+    // for the apprentice he trained. This keeps the two level -- if one
+    // sheet's picks or spend move, the other has to move with it on purpose.
+    const CompanionTemplate gabri = CompanionTemplate::load(content::contentDir(), "gabri");
+    const CompanionTemplate hesk = CompanionTemplate::load(content::contentDir(), "hesk");
+    REQUIRE(gabri.loaded());
+    REQUIRE(hesk.loaded());
+    CHECK(hesk.id() == "hesk");
+    CHECK(hesk.name() == "Hesk");
+    CHECK(hesk.archetype() == "no-nonsense");
+
+    REQUIRE(hesk.startingSkills().size() == gabri.startingSkills().size());
+    for (std::size_t i = 0; i < gabri.startingSkills().size(); ++i) {
+        INFO("skill: ", gabri.startingSkills()[i].id);
+        CHECK(hesk.startingSkills()[i].id == gabri.startingSkills()[i].id);
+        CHECK(hesk.startingSkills()[i].level == gabri.startingSkills()[i].level);
+    }
+    for (const AttributeId attribute :
+         {AttributeId::Might, AttributeId::Agility, AttributeId::Vigor, AttributeId::Wit}) {
+        CHECK(hesk.derivedAttribute(attribute) == gabri.derivedAttribute(attribute));
+    }
+    CHECK(hesk.appearanceType() == gabri.appearanceType());
+
+    // Presence is the Wielder's title, not the build. Hesk doesn't hold it.
+    CHECK(hesk.presenceAtStart() == 0);
+
+    // And the words are the apprentice's, never Gabri's own.
+    checkReadableProse(hesk.bio());
+    checkReadableProse(hesk.selfIntro());
+    CHECK(hesk.bio() != gabri.bio());
+    CHECK(hesk.bio().find("APPRENTICE") != std::string::npos);
+    CHECK(hesk.epithet() != gabri.epithet());
+}
+
 TEST_CASE("a companion id nobody authored answers loaded() == false, not a crash") {
     const CompanionTemplate ghost = CompanionTemplate::load(content::contentDir(), "nobody_wrote_this");
     CHECK_FALSE(ghost.loaded());
