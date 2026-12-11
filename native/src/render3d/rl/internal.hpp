@@ -91,6 +91,8 @@ struct CachedMesh {
 /// The texture slot the shadow map is bound to, beside the material's own
 /// twelve maps (raylib's own shadow-map example uses ten).
 constexpr int kShadowSlot = 10;
+/// PHASE 15+ (LANE P): the most bones the skin shaders hold (skin_gpu.cpp).
+constexpr int kSkinMaxBones = 64;
 
 /// Where the lit shaders' shared uniforms are (shaders.cpp kLitHeader); -1
 /// where a shader has none (the compiler drops what a shader does not read).
@@ -168,6 +170,26 @@ struct RigModel {
     bool undyeable = false;
     /// The left hand's bone (the lantern hangs from it), -1 unknown.
     int handLBone = -1;
+    /// PHASE 15+ (LANE P): GPU SKINNING (skin_gpu.cpp). The crowd's bodies
+    /// are skinned by the skin shaders from the bind pose the mesh was
+    /// loaded with, one draw per body: the bone indices and weights live in
+    /// two extra buffers on the mesh's own VAO (`gpuBuffers`), and each pose
+    /// the crowd shows is worked out once (`gpuPoses`, by figurePoseKey) and
+    /// sent as uniforms. `gpuPose*` is what the CPU path's buffer would hold
+    /// -- nothing (the bind pose, `gpuPoseValid` false) or the pose of
+    /// `gpuClip` / `gpuFrame` -- so a body draws exactly what it drew when
+    /// the vertices were skinned on the CPU.
+    struct GpuPose {
+        std::vector<Matrix> bones;
+    };
+    bool gpuReady = false;
+    bool gpuFailed = false;
+    std::vector<unsigned int> gpuBuffers;
+    std::map<std::uint64_t, GpuPose> gpuPoses;
+    std::vector<Matrix> gpuBindInverse;
+    bool gpuPoseValid = false;
+    int gpuClip = 0;
+    int gpuFrame = 0;
 };
 
 /// S LANE. One building piece, loaded once per file. `baseColour` keeps each
@@ -584,7 +606,7 @@ struct Backend::Impl {
         int count = -1;
         const ScenePointLight* picks[kMaxDrawLights]{};
     };
-    LightsWritten lightsWritten[4]{};
+    LightsWritten lightsWritten[6]{};
     /// PHASE 15+ (LANE P): the blend shader's per-piece tints as last
     /// written, so a run of pieces in the same paint sends them once.
     struct BlendWritten {
@@ -661,7 +683,23 @@ struct Backend::Impl {
     void poseRigModel(RigModel& rig, const ModelAnimation& anim, int frame, bool positions,
                       bool normals);
     std::vector<Matrix> rigNormalMatrices;
-
+    /// PHASE 15+ (LANE P): the skin shaders (the scene's and the depth's,
+    /// skinned in the vertex stage; shaders.cpp) and the crowd's GPU path
+    /// (skin_gpu.cpp). Off -- and the CPU path above stands -- when either
+    /// shader did not compile or a rig has more bones than they hold.
+    Shader skinScene{};
+    Shader skinDepth{};
+    LitLocs skinSceneLit;
+    int skinSceneBones = -1;
+    int skinDepthBones = -1;
+    const RigModel::GpuPose* skinSceneHolds = nullptr;
+    const RigModel::GpuPose* skinDepthHolds = nullptr;
+    [[nodiscard]] bool gpuSkinReady(RigModel& rig);
+    [[nodiscard]] const RigModel::GpuPose& gpuPoseOf(RigModel& rig, int clip, int frame);
+    /// Draws the body and returns true, or returns false (having changed
+    /// nothing) for a body in the bind pose, which the old path draws.
+    bool drawActorGpu(const ActorInstance& actor, RigModel& rig, SceneStats& stats);
+    void releaseGpuRig(RigModel& rig);
     /// A static piece into the shadow map: its opaque meshes, depth only.
     void drawStaticCaster(const StaticInstance& piece, const SceneDescription& scene);
 

@@ -127,6 +127,12 @@ void Backend::Impl::release() {
         }
         set.clear();
     };
+    for (auto& [name, rig] : rigs) {  // PHASE 15+ (LANE P): the skin buffers first
+        (void)name;
+        if (rig != nullptr) {
+            releaseGpuRig(*rig);
+        }
+    }
     unloadRigs(rigs);
     unloadRigs(handRigs);
     for (auto& [name, piece] : statics) {
@@ -166,7 +172,7 @@ void Backend::Impl::release() {
         UnloadShader(post);
         post = Shader{};
     }
-    for (Shader* extra : {&depth, &sky, &water, &bright, &blur}) {
+    for (Shader* extra : {&depth, &sky, &water, &bright, &blur, &skinScene, &skinDepth}) {  // + LANE P
         if (extra->id != 0) {
             UnloadShader(*extra);
             *extra = Shader{};

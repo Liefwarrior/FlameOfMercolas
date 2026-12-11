@@ -231,6 +231,11 @@ void Backend::Impl::drawActor(const ActorInstance& actor, SceneStats& stats) {
         }
         return;
     }
+    // PHASE 15+ (LANE P): the crowd skinned on the GPU (skin_gpu.cpp); the
+    // path below is the CPU's, for a rig the skin shaders cannot hold.
+    if (gpuSkinReady(*rig) && drawActorGpu(actor, *rig, stats)) {
+        return;
+    }
     // A glb has no talk clip unless the export grew one: it stands and idles.
     int clipIndex = static_cast<int>(actor.clip);
     if (clipIndex >= rig->clipCount) {

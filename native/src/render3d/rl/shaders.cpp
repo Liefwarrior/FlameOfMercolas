@@ -259,6 +259,59 @@ constexpr const char* kDepthFragmentShader =
     "out vec4 finalColor;\n"
     "void main() { finalColor = vec4(1.0); }\n";
 
+// PHASE 15+ (LANE P): THE SKIN SHADERS. The scene's vertex stage and the
+// depth's with the crowd's skinning moved onto the GPU: each vertex is the
+// weighted sum of its bones' transforms of the bind pose, in the order
+// rig_skin.cpp sums them on the CPU (a zero weight skipped). The NORMAL is
+// the bind pose's, unskinned, because that is what the CPU path has always
+// lit the crowd with: raylib's skin writes the posed normals to
+// vboId[SHADER_LOC_VERTEX_NORMAL], which is the colour buffer's slot (the
+// normal's is RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL), so they never
+// arrived (LANE-NOTES). The rest of the scene vertex stage is word for word
+// the one above, and the fragment stage is the scene's own. Each is put together as the version,
+// the position, kSkinSum and then the body below.
+constexpr const char* kSkinSum =
+    "in vec4 vertexBoneIndices;\n"
+    "in vec4 vertexBoneWeights;\n"
+    "uniform mat4 skinBones[64];\n"
+    "vec3 skinPosition() {\n"
+    "    vec3 p = vec3(0.0);\n"
+    "    for (int j = 0; j < 4; ++j) {\n"
+    "        float w = vertexBoneWeights[j];\n"
+    "        if (w == 0.0) continue;\n"
+    "        int b = int(vertexBoneIndices[j] + 0.5);\n"
+    "        p += (skinBones[b] * vec4(vertexPosition, 1.0)).xyz * w;\n"
+    "    }\n"
+    "    return p;\n"
+    "}\n";
+constexpr const char* kSkinSceneVertexShader =
+    "in vec2 vertexTexCoord;\n"
+    "in vec3 vertexNormal;\n"
+    "in vec4 vertexColor;\n"
+    "in vec2 vertexTexCoord2;\n"
+    "uniform mat4 mvp;\n"
+    "uniform mat4 matView;\n"
+    "uniform mat4 matModel;\n"
+    "uniform mat4 matNormal;\n"
+    "out vec2 fragTexCoord;\n"
+    "out vec2 fragTexCoord2;\n"
+    "out vec4 fragColor;\n"
+    "out vec3 fragNormal;\n"
+    "out vec3 fragWorld;\n"
+    "out float fragDistance;\n"
+    "void main() {\n"
+    "    vec3 position = skinPosition();\n"
+    "    fragTexCoord = vertexTexCoord;\n"
+    "    fragTexCoord2 = vertexTexCoord2;\n"
+    "    fragColor = vertexColor;\n"
+    "    fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));\n"
+    "    vec4 world = matModel * vec4(position, 1.0);\n"
+    "    fragWorld = world.xyz;\n"
+    "    fragDistance = length(vec3(matView * world));\n"
+    "    gl_Position = mvp * vec4(position, 1.0);\n"
+    "}\n";constexpr const char* kSkinDepthVertexShader =
+    "uniform mat4 mvp;\n"
+    "void main() { gl_Position = mvp * vec4(skinPosition(), 1.0); }\n";
 /// THE SKY: the dome, drawn from the description's colours and not from its
 /// vertices. A horizon-to-zenith gradient (the horizon is the fog's colour, so
 /// the far street and the sky meet seamlessly), the sun and the moon as discs
@@ -615,7 +668,28 @@ void Backend::Impl::ensureSceneShader() {
         postTint = GetShaderLocation(post, "gradeTint");
     }
     depth = loadChecked(kDepthVertexShader, kDepthFragmentShader, "shadow");
-    sky = loadChecked(kSkyVertexShader, kSkyFragmentShader, "sky");
+    // PHASE 15+ (LANE P): the skin shaders, both or neither.
+    {
+        const std::string skinVertex = std::string("#version 330\nin vec3 vertexPosition;\n") +
+                                       kSkinSum + kSkinSceneVertexShader;
+        const std::string depthVertex = std::string("#version 330\nin vec3 vertexPosition;\n") +
+                                        kSkinSum + kSkinDepthVertexShader;
+        skinScene = loadChecked(skinVertex.c_str(), sceneFragment.c_str(), "skinned scene");
+        skinDepth = loadChecked(depthVertex.c_str(), kDepthFragmentShader, "skinned shadow");
+        if (skinScene.id != 0 && skinDepth.id != 0) {
+            skinSceneLit = fetchLitLocs(skinScene);
+            skinSceneBones = GetShaderLocation(skinScene, "skinBones");
+            skinDepthBones = GetShaderLocation(skinDepth, "skinBones");
+        }
+        if (skinSceneBones < 0 || skinDepthBones < 0) {
+            for (Shader* s : {&skinScene, &skinDepth}) {
+                if (s->id != 0) {
+                    UnloadShader(*s);
+                    *s = Shader{};
+                }
+            }
+        }
+    }    sky = loadChecked(kSkyVertexShader, kSkyFragmentShader, "sky");
     if (sky.id != 0) {
         skyLoc.zenith = GetShaderLocation(sky, "skyZenith");
         skyLoc.horizon = GetShaderLocation(sky, "skyHorizon");
@@ -698,6 +772,11 @@ void Backend::Impl::applyShadows() {
     }
     if (blend.id != 0) {
         uploadGlobals(blend, blendLit, shadingNow, shadowsOn, lightViewProj, shadowSize);
+    }
+    if (skinScene.id != 0) {  // PHASE 15+ (LANE P)
+        uploadGlobals(skinScene, skinSceneLit, shadingNow, shadowsOn, lightViewProj, shadowSize);
+        skinSceneHolds = nullptr;
+        skinDepthHolds = nullptr;
     }
     if (water.id != 0) {
         uploadGlobals(water, waterLit, shadingNow, shadowsOn, lightViewProj, shadowSize);

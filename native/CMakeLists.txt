@@ -639,6 +639,7 @@ add_library(granadad-render3d-rl STATIC
     # per-bone work hoisted, DrawMesh without its per-draw teardown, the placed
     # pieces worked out once a frame, and the shadow map's pieces merged per cell.
     src/render3d/rl/rig_skin.cpp
+    src/render3d/rl/skin_gpu.cpp
     src/render3d/rl/lean_draw.cpp
     src/render3d/rl/static_prep.cpp
     src/render3d/rl/shadow_batch.cpp
