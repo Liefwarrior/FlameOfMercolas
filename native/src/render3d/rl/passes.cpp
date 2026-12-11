@@ -414,7 +414,9 @@ SceneStats Backend::drawScene(const SceneDescription& scene) {
     impl.prepareStatics(scene);
     timed.reset();
     timed.emplace(render::perf::Section::Shadows);
+    impl.gpuMark(Backend::Impl::kGpuShadowsStart);  // PHASE 15+ (LANE P): perf log only
     impl.renderShadows(scene);
+    impl.gpuMark(Backend::Impl::kGpuShadowsEnd);
     impl.applyShadows();
     timed.reset();
     timed.emplace(render::perf::Section::World);

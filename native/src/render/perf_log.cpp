@@ -78,6 +78,14 @@ void FrameLog::endFrame(bool recording) noexcept {
     }
 }
 
+void FrameLog::setGpu(std::size_t frame, float frameMs, float shadowsMs, float idleMs) noexcept {
+    if (frame < frames_.size()) {
+        frames_[frame].gpuFrameMs = frameMs;
+        frames_[frame].gpuShadowsMs = shadowsMs;
+        frames_[frame].gpuIdleMs = idleMs;
+    }
+}
+
 void FrameLog::add(Section section, float ms) noexcept {
     const auto i = static_cast<std::size_t>(section);
     if (i < kSectionCount) {
@@ -137,18 +145,24 @@ bool FrameLog::write(const std::filesystem::path& file, std::string_view label) 
             std::fprintf(out, " %.*s %.3f", static_cast<int>(kNames[by[k]].size()), kNames[by[k]].data(),
                          static_cast<double>(frame.sections[by[k]]));
         }
+        if (frame.gpuFrameMs >= 0.0F) {
+            std::fprintf(out, " | gpu %.3f shadows %.3f idle-before %.3f", static_cast<double>(frame.gpuFrameMs),
+                         static_cast<double>(frame.gpuShadowsMs), static_cast<double>(frame.gpuIdleMs));
+        }
         std::fprintf(out, "\n");
-    }    std::fprintf(out, "frame,ms");
+    }
+    std::fprintf(out, "frame,ms");
     for (const std::string_view name : kNames) {
         std::fprintf(out, ",%.*s", static_cast<int>(name.size()), name.data());
     }
-    std::fprintf(out, "\n");
+    std::fprintf(out, ",gpu,gpu_shadows,gpu_idle\n");
     for (std::size_t f = 0; f < frames_.size(); ++f) {
         std::fprintf(out, "%zu,%.3f", f, static_cast<double>(frames_[f].ms));
         for (const float ms : frames_[f].sections) {
             std::fprintf(out, ",%.3f", static_cast<double>(ms));
         }
-        std::fprintf(out, "\n");
+        std::fprintf(out, ",%.3f,%.3f,%.3f\n", static_cast<double>(frames_[f].gpuFrameMs),
+                     static_cast<double>(frames_[f].gpuShadowsMs), static_cast<double>(frames_[f].gpuIdleMs));
     }
     return std::fclose(out) == 0;
 }

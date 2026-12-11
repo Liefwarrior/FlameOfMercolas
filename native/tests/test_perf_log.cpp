@@ -95,6 +95,12 @@ TEST_CASE("perf log: the written log names its five worst frames and times the t
         log.add(perf::Section::Tick, static_cast<float>(i));
         log.endFrame(true);
     }
+    // The card's times arrive late, for a frame already kept; past the end
+    // they go nowhere.
+    log.setGpu(7, 12.5F, 3.0F, 0.5F);
+    log.setGpu(99, 1.0F, 1.0F, 1.0F);
+    CHECK(log.frames()[7].gpuFrameMs == doctest::Approx(12.5));
+    CHECK(log.frames()[6].gpuFrameMs < 0.0F);
     const std::filesystem::path file =
         std::filesystem::temp_directory_path() / "granadad-test-perf-log.csv";
     REQUIRE(log.write(file, "test"));
@@ -103,18 +109,25 @@ TEST_CASE("perf log: the written log names its five worst frames and times the t
     std::size_t worst = 0;
     bool table = false;
     bool tickColumn = false;
+    bool gpuColumns = false;
+    bool gpuRow = false;
     while (std::getline(in, line)) {
         if (line == "# worst frames") {
             table = true;
         } else if (table && line.rfind("#   frame ", 0) == 0) {
             ++worst;
+        } else if (line.rfind("7,", 0) == 0) {
+            gpuRow = line.size() >= 19 && line.compare(line.size() - 19, 19, ",12.500,3.000,0.500") == 0;
         } else if (line.rfind("frame,ms,", 0) == 0) {
             table = false;
-            tickColumn = line.size() >= 5 && line.compare(line.size() - 5, 5, ",tick") == 0;
+            tickColumn = line.find(",tick,") != std::string::npos;
+            gpuColumns = line.size() >= 25 && line.compare(line.size() - 25, 25, ",gpu,gpu_shadows,gpu_idle") == 0;
         }
     }
     in.close();
     std::filesystem::remove(file);
     CHECK(worst == 5);
     CHECK(tickColumn);
+    CHECK(gpuColumns);
+    CHECK(gpuRow);
 }

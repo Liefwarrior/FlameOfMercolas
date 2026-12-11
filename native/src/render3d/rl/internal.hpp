@@ -25,6 +25,7 @@
 #include <rlgl.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -634,6 +635,23 @@ struct Backend::Impl {
     /// PHASE 15+ (LANE P): a glb body's own shaders, set aside while it
     /// wears ours -- reused by every body, never allocated per draw.
     std::vector<Shader> keptShaders;
+    /// PHASE 15+ (LANE P). GPU timestamps for the perf log (capture.cpp,
+    /// the one file allowed to ask the card anything): mark 0 opens a frame,
+    /// 1 and 2 bracket the shadow pass, 3 closes it before the swap. Only
+    /// while a perf log is active; every other run never touches them.
+    enum GpuMark : int { kGpuFrameStart = 0, kGpuShadowsStart = 1, kGpuShadowsEnd = 2, kGpuFrameEnd = 3 };
+    void gpuMark(int mark);
+    static constexpr int kGpuRing = 8;
+    static constexpr int kGpuMarks = 4;
+    bool gpuTimersReady = false;
+    bool gpuTimersOk = false;
+    int gpuSlot = -1;
+    std::array<std::array<unsigned int, kGpuMarks>, kGpuRing> gpuQueries{};
+    std::array<std::size_t, kGpuRing> gpuFrameOf{};
+    std::array<int, kGpuRing> gpuMarked{};  ///< bit per mark issued this slot
+    std::uint64_t gpuLastEnd = 0;           ///< the last collected frame's end stamp
+    std::size_t gpuLastFrame = 0;
+
     /// PHASE 15+ (LANE P): set while the colour pass is open, so drawStatic
     /// can skip a piece wholly off screen (the shadow pass has its own
     /// reach test and never reads this).

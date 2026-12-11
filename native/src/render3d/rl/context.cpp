@@ -145,6 +145,7 @@ int Backend::height() const noexcept { return GetScreenHeight(); }
 void Backend::beginFrame(const Rgba8& clear) {
     Impl& impl = *impl_;
     BeginDrawing();
+    impl.gpuMark(Impl::kGpuFrameStart);  // PHASE 15+ (LANE P): perf log only
     // The scene is drawn offscreen and put on the window by resolveScene,
     // before the HUD (offscreen.cpp).
     impl.shadingNow = SceneShading{};

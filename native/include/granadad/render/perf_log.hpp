@@ -55,6 +55,16 @@ inline constexpr std::size_t kSectionCount = static_cast<std::size_t>(Section::C
 struct FrameSample {
     float ms = 0.0F;
     std::array<float, kSectionCount> sections{};
+    /// PHASE 15+ (LANE P): the card's own milliseconds, from GPU timestamps
+    /// that come back a few frames late (render3d/rl/capture.cpp): the frame
+    /// from its first command to the last before the swap, and the shadow
+    /// pass alone. Negative when the card hasn't said (no timer queries, or
+    /// the last frames of a hold). `gpuIdleMs` is how long the card sat with
+    /// nothing to do between the frame before and this one: a slow frame
+    /// with the card idle the whole time was the CPU waiting, not the card.
+    float gpuFrameMs = -1.0F;
+    float gpuShadowsMs = -1.0F;
+    float gpuIdleMs = -1.0F;
 };
 
 /// What a hold came to. "1% low" is the frame rate of the slowest 1% of
@@ -90,6 +100,11 @@ public:
     void add(Section section, float ms) noexcept;
 
     [[nodiscard]] const std::vector<FrameSample>& frames() const noexcept { return frames_; }
+
+    /// PHASE 15+ (LANE P): the index the frame now running will have, if
+    /// it's kept, and the card's times for a kept frame, filled in late.
+    [[nodiscard]] std::size_t nextIndex() const noexcept { return frames_.size(); }
+    void setGpu(std::size_t frame, float frameMs, float shadowsMs, float idleMs) noexcept;
 
     /// The summary as one line, the way the hold prints it.
     [[nodiscard]] static std::string describe(const Summary& summary);
