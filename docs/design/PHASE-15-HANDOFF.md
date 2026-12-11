@@ -798,6 +798,23 @@ FIRST`).
 7. **The hit-direction flash** is lane H's `Session::flashHit`; r3-play's stub is gone and its
    blows call the real one.
 
+### Lane audit1 -- the round-4 auditor's fixes
+No LANE-NOTES this time; the lane's own write-up is `docs/frames/phase15plus/audit1/README.md`.
+1. **The perf gate fails now, and it's right to.** `scripts\perf-check.ps1` runs pages, a moving
+   camera and a real fight, worst of three. Taproom, barter and walk-19 come in UNDER 60 min.
+   Barter's the first to fix (a 12.6 ms tick as Brann's page opens, then 4-5 ms of page HUD).
+2. Containers go both ways now (the STSH section, optional, SESS stays 1); the tells ride the
+   difficulty dial; CREDITS is on the title; the Outfall's floors read UPPER/LOWER.
+
+### Lane dress -- round two
+No LANE-NOTES; see `docs/frames/phase15plus/dress/README.md` ("What's still open").
+1. `native/tests/golden/lit-dusk.png` was re-blessed on purpose (V15, dusk at seven reads as
+   dusk) -- old and new side by side in `golden-lit-dusk-old-new.png`. Render-only; the twins
+   don't move.
+2. Still open: the Gull's bar is a full-height block, so Gerta behind it never shows; V17's
+   knots are render-only (the sim still files them one to a cell); the water by Merle's shed
+   sits 0.9 m under the deck by design.
+
 ### For the owner when he's back: one 60 fps check only he can run
 Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
 except for one ~22 ms frame in 2 of the runs. The card sits idle through it, and the CPU is
