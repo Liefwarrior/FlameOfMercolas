@@ -1412,6 +1412,34 @@ void Session::drawFrame(Framebuffer& target) const {
     // say for the few seconds this page is open. Everything else about the HUD
     // is untouched, and a warning still outranks the page -- it is routed into
     // the page's own header band instead of being painted over it.
+    // ==== PHASE 15+ LANE F: THE OPTIONS PAGE -- four tabs, the whole frame,
+    // the keys page's own stand-down. Ahead of the strip card, which used to
+    // draw it. A warning from the street outranks the page's own note.
+    if (optionsOpen_) {
+        const OptionsPageState& kept = optionsPageCached();
+        hud.timeOfDaySeconds = -1;
+        hud.coin = -1;
+        if (furniture) {
+            if (warned && !awaitingKey_) {
+                // A warning is rare and brief: this frame pays for a copy.
+                OptionsPageState page = kept;
+                page.note = std::string(tavern_->lastWarning());
+                page.revision = 0;
+                drawOptionsPage(target, page);
+            } else {
+                drawOptionsPage(target, kept);
+            }
+            drawHud(target, hud);
+            dipTravelSeam(target, travelFadeAnim_.value());
+            composeDeathCeremony(target);
+            composeRopeCeremony(target);
+            composeTakenPlate(target);
+        }
+        panelTailTiles_ = false;
+        panelTailCourt_ = false;
+        return;
+    }
+    // ==== end PHASE 15+ LANE F ============================================
     if (keysOpen_) {
         KeysPageState page = keysPageState();
         page.commitPulse = commitPulse_.value();  // contract (b), see the map pass
@@ -1470,10 +1498,10 @@ void Session::drawFrame(Framebuffer& target) const {
     // front pages, two bands and the same stand-down as the index below, so
     // the street holds the middle.
     if (frontPageOpen()) {
-        FrontPageState view = frontPageView();
-        if (warned && view.note.empty()) {
-            view.note = std::string(tavern_->lastWarning());
-        }
+        // PHASE 15+ (Lane F): the kept page (frontPageCached); a warning is
+        // rare and brief, and only that frame pays for a copy.
+        const FrontPageState& kept = frontPageCached();
+        const bool warnOver = warned && kept.note.empty();
         // A toast already up when the page came down over it waits; nothing
         // draws in the header band but the page.
         hud.skillToastFade = 0.0F;
@@ -1486,7 +1514,14 @@ void Session::drawFrame(Framebuffer& target) const {
         hud.showAlert = false;
         hud.voiceFade = 0.0F;
         if (furniture) {
-            drawFrontPage(target, view);
+            if (warnOver) {
+                FrontPageState view = kept;
+                view.note = std::string(tavern_->lastWarning());
+                view.revision = 0;
+                drawFrontPage(target, view);
+            } else {
+                drawFrontPage(target, kept);
+            }
             drawHud(target, hud);
             dipTravelSeam(target, travelFadeAnim_.value());
             composeDeathCeremony(target);

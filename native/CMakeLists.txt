@@ -244,6 +244,7 @@ add_library(granadad-sim STATIC
     src/sim/persona.cpp
     # PHASE 15 (Lane D) -- the nine-room Outfall Dungeon.
     src/sim/dungeon.cpp
+    src/sim/difficulty.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -368,6 +369,11 @@ add_library(granadad-render STATIC
     src/render/session_journal.cpp
     src/render/session_save.cpp
     src/render/save_slots.cpp
+    # PHASE 15+ (Lane F): the front door -- the save browser's facts, the
+    # title, the options page.
+    src/render/save_facts.cpp
+    src/render/session_front.cpp
+    src/render/options_page.cpp
     src/render/front_page.cpp
     src/render/session_map.cpp
     src/render/session_menus.cpp
@@ -638,7 +644,9 @@ add_library(granadad-render3d-rl STATIC
     src/render3d/rl/offscreen.cpp
     # PHASE 5: the shadow map the sun or the moon draws first.
     src/render3d/rl/lighting.cpp
-    src/render3d/rl/input.cpp)
+    src/render3d/rl/input.cpp
+    # PHASE 15+ (Lane F): the VIDEO tab's window mode.
+    src/render3d/rl/window_mode.cpp)
 target_link_libraries(granadad-render3d-rl
     PUBLIC granadad-render3d-core
     PRIVATE raylib)
@@ -693,6 +701,7 @@ if(GRANADAD_BUILD_TESTS)
     # generated from this variable, so the two cannot drift.
     set(GRANADAD_TEST_SOURCES
         tests/test_fixed.cpp
+        tests/test_front_door.cpp  # PHASE 15+ (Lane F)
         tests/test_wrap.cpp
         tests/test_rng.cpp
         tests/test_world_hash.cpp
