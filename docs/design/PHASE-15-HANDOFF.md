@@ -414,6 +414,11 @@ group, so the lanes don't collide.
 
 ## Log
 
+- 2026-12-11 12:45 local: **Wave 4 closed at 94cb5f06: perf3, audit2 (code and docs), main.**
+  - perf3: the far crowd's shadows posed once, shadow cell rebuilds capped. Shadow pass back to ~0.3 ms of card. 14 scenes byte-identical before and after.
+  - audit2: plates keep their text off the rail (the text probe checks it now), GUARD UP gone under the lesson, the lesson saved (`LESN`, optional), the forbidden words checked in barks, letters, quests, notables and items, the lesson plate under the compass, no street sign under the ward.
+  - Frame rate, worst of three on a quiet machine: 1% low >= 85 everywhere, eight of eleven scenes pass, three miss the min on one frame each. The table and what the frames are: PLAY.md 7b. The 60 fps box stays open.
+  - Baselines unmoved (tavern, population, save-load H1).
 - 2026-12-11 11:20 local: **Round 5 auditor: 6/10 (bar 9), on 7e2831a7. Docs pass (audit2-docs) lands.**
   - Held at 6 by three things: 60 fps unmet on the merged tree (at e460f086, worst of 3, 5 of 11 perf-check scenes under), a clipped 720p subtitle row, and docs that trailed the code.
   - Done properly: the Session-level container, barter and theft tests; the dial on the dungeon tells, proved at -100, 0 and +100.
@@ -954,6 +959,27 @@ overrule them:
    it has its own); `dialogue_topics.cpp` near line 826 cites MAGIC-CANON 5.0, which is on main and
    not in this tree.
 
+### Lane audit2 -- for the owner
+
+1. **The Fair duel question above is answered.** One exchange was the pinned test duel. Real keys
+   on Fair in the Parlour: 4-6 guards, 2-4 answers, the ember 7-11 s in, three tries, three won.
+2. **Hard: which number do we tune to?** A hand that never slips wins 28 of 40 on Hard in the sim
+   test. The screen driver with a 250 ms hand won 4 of 10. The test gates what the bot does
+   (50-85%, and under Fair). If Hard should be a coin flip for a person, the screen driver is the
+   one to chase.
+3. **At 2560x1440 a shout, the strip and the street line don't all fit** now the plates have
+   padding, so the street line is dropped whole while the other two are up. Fine, or shrink
+   something?
+4. **Trade, container and oversell pages don't take TEXT SIZE: LARGE at 720p.** At scale 4 the
+   window is 60x16 cells and they need 64x18. They grow at 1080p. Pinned as it is; a narrower
+   layout is the fix if you want it.
+5. **The lesson plate sits under the compass** (it was over the Thin Fellow's chest at 720p).
+   Say if you'd rather it lived somewhere else.
+6. The comments in audit2-docs item 3 are fixed.
+
+Build notes: the clang Windows build needs `GRANADAD_WERROR` off (`-Wmaybe-uninitialized` is
+GCC's); WSL wants `-DSDL_UNIX_CONSOLE_BUILD=ON -DPLATFORM=SDL -DOPENGL_VERSION=3.3`.
+
 ### Lane perf3 -- the far crowd's shadows
 1. **What grew in wave 4 was the shadow pass, and it was the far crowd.** Climax V5 made every
    crowd body a full glb rig with head pieces (hat, hair, beard), and every one of them was
@@ -990,8 +1016,9 @@ overrule them:
      population hour 16 x 7200, and population again with `--forecast` (same hash).
 
 ### For the owner when he's back: one 60 fps check only he can run
-Across 10 hidden-desktop runs (20 s each), the street at dusk and at night held >= 60 fps
-except for one ~22 ms frame in 2 of the runs. The card sits idle through it, and the CPU is
-blocked in the driver's first flush. Our best guess is the hidden desktop's present path. We
-can't run on your screen, so please run `scripts\perf-check.ps1` yourself, once windowed and
-once fullscreen. If it's clean, the 60 fps box is done. If not, the perf log names the frame.
+On the hidden desktop the dusk and night streets take a 20-30 ms frame in roughly one run in
+ten (94cb5f06: 3 runs of 26 had one). The thread isn't working through it -- about 5 ms of
+`cpu` in the frame -- and the card sits idle. It lands at a different moment every time, so
+nothing in the world sets it off. Our best guess is still the hidden desktop's present path.
+We can't run on your screen, so please run `scripts\perf-check.ps1` yourself, once windowed
+and once fullscreen. If it's clean, the 60 fps box is done. If not, the perf log names the frame.

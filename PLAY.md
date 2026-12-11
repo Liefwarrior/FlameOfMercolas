@@ -569,13 +569,43 @@ tick takes the answers -- same answers, so same world, the twins don't move.
 Vsync is on when you play and off in the check, and there's no frame limiter,
 because one would only hide the min.
 
-**Where it stands: frame rate on the merged tree is being re-measured,
-worst of three, and the numbers get filled in at the final commit.** An
-earlier table here was one run on an older tree and it did not reproduce on
-the merged one (the walk, in particular, was not "fixed"), so it's gone
-rather than left to mislead.
+**Where it stands (94cb5f06, RTX 5090 laptop, 1920x1080, 15 s a run, hidden
+desktop, quiet machine, worst of three): the 1% low is 85 or better in every
+scene, eight of eleven pass outright, and three miss the min on ONE frame
+each.** So `perf-check.ps1` says UNDER, and the 60 fps box stays open.
 
-`PERF-TABLE-PENDING`
+| scene | min | 1% low | avg | |
+|---|---|---|---|---|
+| street-08 | 95.0 | 127.5 | 166.1 | ok |
+| street-16 | 99.8 | 108.5 | 134.7 | ok |
+| street-19 | 38.3 | 102.9 | 137.8 | UNDER -- one 26 ms frame, run 3 |
+| street-22 | 44.3 | 106.9 | 144.6 | UNDER -- one 23 ms frame, run 2 |
+| taproom | 88.8 | 134.2 | 181.3 | ok |
+| piers | 98.7 | 143.7 | 202.6 | ok |
+| dungeon | 161.2 | 375.7 | 687.5 | ok |
+| fight | 153.0 | 306.5 | 681.5 | ok |
+| journal-19 | 166.1 | 388.8 | 646.5 | ok |
+| barter | 98.4 | 132.6 | 162.2 | ok |
+| walk-19 | 49.8 | 85.5 | 138.1 | UNDER -- one 20 ms frame, run 1 |
+
+What the three frames are, as far as the log can say:
+
+- **The two street ones are the thread waiting, not working.** 26 and 23 ms of
+  wall, about 5 ms of `cpu`, and the card idle for 20-odd ms before it. Ran
+  both scenes ten more times each: 19 of 20 clean (min 73-120), one run with
+  two more of the same, at different moments. Nothing in the world lines up
+  with them. That's the stall in the handoff's "one 60 fps check only he can
+  run" -- it wants a run on a real screen to settle.
+- **The walk one didn't come back.** 14 ms in the HUD overlay, once. Ten more
+  walks: none, and worst of ten passes (min 61.2). But three of those ten had
+  a real 15-16 ms frame in the walk's first second (ours: cpu 9-14, card
+  13-15), so the walk clears the floor by a hair. That's the next thing to
+  shave.
+- The one slow frame that DOES come back every run is a 13 ms rig update
+  about nine seconds into the dusk street. Ours, and inside the floor.
+
+What's not covered: the check runs on a hidden desktop, vsync off, on one
+machine. Nobody has run it on a screen since the merge.
 
 ---
 
