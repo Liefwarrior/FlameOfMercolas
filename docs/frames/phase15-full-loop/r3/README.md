@@ -5,7 +5,7 @@ brown paddle across the dungeon, the dungeon cast were all the same peasant, the
 on your own arms, and the street was a column of identical townswomen crouched like they were about
 to throw a punch. This folder is before and after for each.
 
-- **before/** -- the director's round-3 frames (`5baa1a0d`), plus `sheet-clips.png` and
+- **before/** -- the director's round-3 frames (`5baa1a0d`), plus `sheet-clips.png`, `dng-escape-knife.png`, `std-talk.png` and
   `std-street-08-swing.png` shot off the same commit.
 - **after/** -- `lane/p15-r3-bodies`.
 
@@ -31,6 +31,12 @@ breadth higher than before, so you see forearm and sleeve, not just knuckles ove
 - `std-street-08-swing.png` -- `--smoke=0 --hold --time=8 --charge=20 --settle-steps=0` (before
   and after). The wind-up on the placeholder arms instead of the licensed plane.
 
+- `dng-escape-knife.png` -- `--dungeon=escape-knife` (before and after). After the ember's spent in
+  the Thin Fellow's face. Before, the hands were just gone -- nothing carried, so the lowered fists
+  sat under the frame. Now the lantern stays in the left hand, shuttered and dark (a shade under the
+  hand holding it), and the right fist rides beside it. Hold anything else in the off hand and that
+  takes the lantern's place.
+
 `--hands-up` is new and verification only: it raises the guard before the shutter, no fight needed.
 
 ## The cast
@@ -52,8 +58,20 @@ apron, the cap -- built in the rigs' bind pose and skinned to their bones.
 - `cast-far.png` -- `--smoke=0 --hold --time=8 --sheet=cast-far`. The same four at ten tiles. The
   Thin Fellow is the long grey coat, Merle the apron and bulk, at a glance.
 - `dng-parlour.png`, `dng-merle.png` -- `--dungeon=parlour`, `--dungeon=merle` (before and after).
-  The Thin Fellow and Merle in their own clothes (Merle is the dark cap filling the frame). The camera still opens inside the boss's
-  space -- the duel staging is the stage lane's fix, not this one.
+  The Thin Fellow and Merle in their own clothes, at arm's length (see below).
+
+## Nobody inside your head
+
+Stand close to somebody -- a talk at the elbow, a boss in the clinch -- and the near plane used to
+slice their head open. Now any standing body is drawn no closer than 0.85 tiles across the floor,
+1.4 if it's in a fight clip (the guard and the head lean a good half tile past the feet). Drawn
+only: the sim's people stay exactly where they are, and the twins don't move. The dead and the
+downed stay where they fell.
+
+- `dng-parlour.png` -- the Thin Fellow at arm's length, face and dagger hand, instead of a scalp.
+- `dng-merle.png` -- Merle's face under the cap instead of the inside of his hair.
+- `std-talk.png` -- `--smoke=0 --hold --time=8 --talk`. A talk on the street, for the crowd and
+  the speaker standing up.
 
 `--sheet=cast` and `--sheet=cast-far` are verification only.
 
