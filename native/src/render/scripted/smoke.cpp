@@ -1675,6 +1675,7 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         } else if (config.savePage == "credits") {
             standInMerlesBoathouse();
             session.openCredits();
+            session.pageCredits(config.creditsPage);  // PHASE 15+ (LANE S): --credits=N
             landed = session.creditsOpen();
         } else if (config.savePage == "refused") {
             // pause -> SAVE, over the hearing: refused, and the card says why.

@@ -145,3 +145,15 @@ with, and its `--2d` flag, were retired in phase 7 of `docs/design/OBLIVION-PLAN
 Lore lives in `Lore\` in this repo and in the sibling repo `..\LordOfTrojia-MVP` (read-only
 reference; the novel always wins; the `Lore\*.html` files are non-canon). Derived game data in
 this repo carries provenance notes.
+
+## Sound
+
+Every sound the game makes is mapped by event in `content/raws/audio/sound_map.json` -- edit it
+(or drop files in a folder it names) and a running game swaps the new sounds in within a second,
+no rebuild. The committed pack under `content/audio/little-robot/` is what a fresh checkout hears;
+the Kenney and LOT trees are licensed, gitignored, and layered on top where they're mirrored in.
+
+**Credits.** Sound effects in part by Little Robot Sound Factory -- www.littlerobotsoundfactory.com
+-- from the "Fantasy Sound Effects Library", used under CC-BY 3.0
+(https://creativecommons.org/licenses/by/3.0/). Details and the list of changes are in
+`content/audio/little-robot/CREDITS.txt`. Further sound by Kenney (CC0).

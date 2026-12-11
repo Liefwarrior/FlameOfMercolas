@@ -228,11 +228,27 @@ void Session::movePick(int delta) { tavern_->movePick(delta); }
 void Session::probeLock() {
     const sim::Tavern::PickResult felt = tavern_->probeLock();
     say(felt.line);
+    // THE SOUND MAP: the wire was silent. Read off the result, one-way.
+    if (audio_ != nullptr) {
+        if (felt.opened) {
+            audio_->playOneShot(audio::SoundId::LockOpened);
+        } else if (felt.feel == sim::Feel::Set) {
+            audio_->playOneShot(audio::SoundId::LockPinSet);
+        } else if (felt.feel == sim::Feel::Broke || felt.feel == sim::Feel::Jammed) {
+            audio_->playOneShot(audio::SoundId::LockPickBroke);
+        } else if (felt.feel != sim::Feel::Idle) {
+            audio_->playOneShot(audio::SoundId::LockMiss);
+        }
+    }
 }
 
 void Session::forceLock() {
     syncTavernToBody();
-    say(tavern_->forceLock().line);
+    const sim::Tavern::PickResult forced = tavern_->forceLock();
+    say(forced.line);
+    if (audio_ != nullptr && forced.opened) {
+        audio_->playOneShot(audio::SoundId::LockForced);  // THE SOUND MAP
+    }
 }
 
 void Session::stopPicking() {
@@ -1182,7 +1198,7 @@ bool Session::takeNearestItem() {
         // A pickup click; a refusal ticks. The sack's own CoinHandle stays
         // the purse's.
         audio_->playOneShot(took.result == sim::ServiceResult::Served
-                                ? audio::SoundId::UiSelect
+                                ? audio::SoundId::ItemTake  // THE SOUND MAP
                                 : audio::SoundId::UiTick);
     }
     say(took.line);

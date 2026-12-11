@@ -284,8 +284,10 @@ void Session::syncPanelAnim() noexcept {
             // The ward map is paper too -- a chart unrolled reads as a book
             // opening, not as a UI blip.
             audioPanelWasMenu_ = casebookOpen_ || grimoireOpen_ || districtMapOpen_;
-            audio_->playOneShot(audioPanelWasMenu_ ? audio::SoundId::BookOpen
-                                                   : audio::SoundId::UiOpen);
+            // THE SOUND MAP: a body or a box gone through rummages.
+            audio_->playOneShot(searchActorId_ >= 0  ? audio::SoundId::SearchOpen
+                                : audioPanelWasMenu_ ? audio::SoundId::BookOpen
+                                                     : audio::SoundId::UiOpen);
         } else {
             audio_->playOneShot(audioPanelWasMenu_ ? audio::SoundId::BookClose
                                                    : audio::SoundId::UiClose);

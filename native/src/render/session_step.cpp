@@ -148,7 +148,7 @@ void Session::step(const sim::MoveInput& input) {
                                           hit.magnitude, kImpactMoteSteps, kImpactMoteSteps});
         if (audio_ != nullptr) {
             if (hit.effect == sim::EffectKind::Morale) {
-                audio_->playOneShot(audio::SoundId::UiConfirm);
+                audio_->playOneShot(audio::SoundId::BoltMorale);  // THE SOUND MAP: not a menu click
             } else if (hit.hitActor) {
                 audio_->playOneShot(audio::SoundId::PunchMedium);
             } else {
@@ -255,7 +255,8 @@ void Session::step(const sim::MoveInput& input) {
         const std::int32_t pz = body_->band();
         (void)audio_->footstep(tiles_->material(px, py, pz - 1),
                                moved.sprint && !moved.crouch,
-                               tiles_->fluidDepth(px, py, pz));
+                               tiles_->fluidDepth(px, py, pz),
+                               /*wetGround=*/inOutfallDungeon());  // THE SOUND MAP
     }
 
     // #77. A CLIMB NOBODY PRESSED A KEY FOR IS STILL A CLIMB, and the room
@@ -741,11 +742,15 @@ void Session::step(const sim::MoveInput& input) {
     if (audio_ != nullptr) {
         const std::int32_t coinNow = tavern_->playerCoin();
         if (coinNow != lastCoinForAudio_) {
-            audio_->playOneShot(audio::SoundId::CoinHandle);
+            // THE SOUND MAP: in is the gold pickup, out is coins handed over.
+            audio_->playOneShot(coinNow > lastCoinForAudio_ ? audio::SoundId::CoinGain
+                                                            : audio::SoundId::CoinHandle);
         }
         lastCoinForAudio_ = coinNow;
-        audio_->startBed(tavern_->playerInside() ? audio::BedId::Interior
-                                                 : audio::BedId::Harbour);
+        // THE SOUND MAP: the outfall has its own bed (the cave loop).
+        audio_->startBed(inOutfallDungeon()          ? audio::BedId::Underground
+                         : tavern_->playerInside() ? audio::BedId::Interior
+                                                   : audio::BedId::Harbour);
         // THE LOT PASS: the music's zone off the identical signal (re-
         // asserting is a no-op there too), and its calm clock, which counts
         // SIM steps -- brawlers standing keep it at zero; ten seconds of

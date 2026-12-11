@@ -4289,6 +4289,9 @@ struct SmokeRunConfig {
     /// fixed one so the frame is the same every run -- never the real
     /// `saves/` and never the machine's clock.
     std::string savePage;
+    /// PHASE 15+ (LANE S): `--credits=N` -- the credits card N (0-based)
+    /// the shutter lands on; 0 is the first, as plain `--credits`.
+    int creditsPage = 0;
     // PHASE 15 (Lane R): `--guise=<menu|dockhand|watchman|priest|shopkeeper>`.
     std::string guiseCapture;
     // PHASE 15 (Lane D): `--dungeon=<entry|parlour|merle>`.

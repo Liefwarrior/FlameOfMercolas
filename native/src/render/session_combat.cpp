@@ -615,7 +615,8 @@ void Session::castEquipped() {
     if (result.cast || tavern_->castCooldownLeft() > coolingBefore) {
         viewmodelCastPending_ = true;
         if (audio_ != nullptr) {
-            audio_->playOneShot(result.cast ? audio::SoundId::Whoosh : audio::SoundId::UiTick);
+            audio_->playOneShot(result.cast ? audio::SoundId::Whoosh
+                                            : audio::SoundId::CastFizzle);  // THE SOUND MAP
         }
     } else if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::UiError);
@@ -648,7 +649,7 @@ bool Session::openEmber() {
     }
     viewmodelCastPending_ = true;
     if (audio_ != nullptr) {
-        audio_->playOneShot(audio::SoundId::Whoosh);
+        audio_->playOneShot(audio::SoundId::EmberOpen);  // THE SOUND MAP: shutter + rush
         audio_->music().noteCombat();
     }
     settleDungeonHit(hit);
