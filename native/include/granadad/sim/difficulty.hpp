@@ -43,6 +43,25 @@ inline constexpr std::int32_t kDealtAtBrutalQ8 = 192;   // three quarters
 inline constexpr std::int32_t kTellAtGentleQ8 = 384;    // the wind-up half again as long
 inline constexpr std::int32_t kTellAtBrutalQ8 = 192;    // three quarters as long
 
+/// PLAY2: THE HARD GUARD TABLE -- provisional, the owner may re-tune it.
+/// What a blow CAUGHT on the guard costs on the hard side of the dial. A
+/// clean blow still walks to kTakenAtBrutalQ8 (1.5x at +50), but a caught one
+/// did too, so on Hard the guard bought next to nothing: a 250 ms hand in the
+/// real window caught EVERY blow the Thin Fellow threw and still bled out from
+/// half blood on chip alone. A caught blow walks to its own, smaller
+/// end instead. Both stay over 256 -- a catch on Hard still costs more than
+/// the same catch on Fair -- and a caught hard-band swing still breaks the
+/// guard for kBlockStaggerSteps, as on Fair.
+///
+///                         Fair (0)   Hard (+50)   Brutal (+100)
+///   clean blow             1x         1.5x         2x      (kTakenAtBrutalQ8)
+///   caught blow            1x         1.125x       1.25x   (kCaughtAtBrutalQ8)
+///   caught hard-band       1x         1.0625x      1.125x  (kCaughtHardAtBrutalQ8)
+///
+/// The gentle side and 0 don't read it (scaleDamageCaught).
+inline constexpr std::int32_t kCaughtAtBrutalQ8 = 320;       // a caught blow: 1.25x at +100
+inline constexpr std::int32_t kCaughtHardAtBrutalQ8 = 288;   // a caught hard-band swing: 1.125x
+
 /// Into [-100, +100].
 [[nodiscard]] std::int32_t clampDifficulty(std::int32_t dial) noexcept;
 
@@ -54,6 +73,12 @@ inline constexpr std::int32_t kTellAtBrutalQ8 = 192;    // three quarters as lon
 /// Damage the PLAYER takes from a landed blow (after the guard and the kit have
 /// argued), scaled. `amount` unchanged at 0 or when it is not positive.
 [[nodiscard]] std::int32_t scaleDamageTaken(std::int32_t amount, std::int32_t dial) noexcept;
+/// PLAY2: damage from a blow the PLAYER'S GUARD CAUGHT, scaled. The gentle
+/// side and 0 are scaleDamageTaken's to the bit; the hard side walks to the
+/// Hard Guard table's ends (kCaughtAtBrutalQ8, kCaughtHardAtBrutalQ8 for a
+/// hard-band swing) instead of kTakenAtBrutalQ8.
+[[nodiscard]] std::int32_t scaleDamageCaught(std::int32_t amount, std::int32_t dial,
+                                             bool hardBand) noexcept;
 /// Damage the PLAYER deals with a landed blow, scaled. Same rules.
 [[nodiscard]] std::int32_t scaleDamageDealt(std::int32_t amount, std::int32_t dial) noexcept;
 /// An NPC's wind-up before a swing, in steps: the window the player has to

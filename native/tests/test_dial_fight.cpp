@@ -109,6 +109,11 @@ constexpr std::int32_t kFairGuards = 1;
 constexpr std::int32_t kFairHpLost = 6;
 constexpr std::int64_t kFairSeconds = 1;
 constexpr std::uint64_t kFairHash = 0x200DC2E7E47708A9ULL;
+/// PLAY2: and the brutal end's, pinned once the Hard Guard table
+/// (difficulty.hpp) went in -- a caught blow no longer costs the full 2x.
+/// Before it: lost 54, hash 0x43349181F7A7FBA9. Provisional with the table.
+constexpr std::int32_t kHardHpLost = 33;
+constexpr std::uint64_t kHardHash = 0x7147643B7CE7022AULL;
 
 /// THE THIN FELLOW'S DUEL, played by the scripted hand (duelFoe: reads the
 /// tell 15 steps late, guards on it, taps when the hand's free, opens the
@@ -231,4 +236,6 @@ TEST_CASE("A4: the Thin Fellow's duel plays differently off the dial, and exactl
     CHECK(gentle.duel.won);
     CHECK(hard.duel.won);
     CHECK(hard.duel.hpLost * 2 >= fair.duel.hpLost * 5);
+    CHECK(hard.duel.hpLost == kHardHpLost);
+    CHECK(hard.hash == kHardHash);
 }

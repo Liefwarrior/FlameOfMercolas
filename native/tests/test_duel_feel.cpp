@@ -491,11 +491,14 @@ TEST_CASE("FEEL R2: the three serfs on the Tarwalk have mouths of their own") {
         }
     }
     CHECK(named >= 6U);
-    // PLAY2: and no two bodies in the district answer to the same name --
-    // two ASHes and two CADGEs walked the Tarwalk at once.
+    // PLAY2: and no two of the ward's trades answer to the same name -- a
+    // given name and a surname, both authored, go round every body that has
+    // one. (The poor's one-name pool is shallower than the poor; who shares
+    // a name there is test_ward_voice's earshot case.)
     std::vector<std::string> names;
     for (const sim::WardActor& actor : session.people().actors()) {
-        if (!sim::isPerson(actor.type)) {
+        if (!sim::isPerson(actor.type) ||
+            session.people().identity(actor.id).name.find(' ') == std::string::npos) {
             continue;
         }
         std::string upper = session.people().identity(actor.id).name;
