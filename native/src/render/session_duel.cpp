@@ -165,7 +165,7 @@ void Session::stepDuelFeel(const sim::MoveInput& input) {
                 duel.teachHold = kDuelTeachHoldSteps;
                 duel.guardHoldSpent = true;
                 duel.teachHead = "GUARD";
-                duel.teachBody = "HE'S DRAWN BACK. HOLD " + guardKey + " AND TAKE IT ON YOURS.";
+                duel.teachBody = "HE'S DRAWN BACK. HOLD " + guardKey + ". TAKE IT ON YOURS.";
             }
             break;
         case 1:
@@ -183,7 +183,7 @@ void Session::stepDuelFeel(const sim::MoveInput& input) {
                 duel.teachBody = "HIS BLADE TURNED ON YOURS. HE'S OPEN. " + swingKey + ".";
             } else if (tfTell == sim::FoeTell::WindUp) {
                 duel.teachHead = "GUARD";
-                duel.teachBody = "HE'S DRAWN BACK. HOLD " + guardKey + " AND TAKE IT ON YOURS.";
+                duel.teachBody = "HE'S DRAWN BACK. HOLD " + guardKey + ". TAKE IT ON YOURS.";
             }
             break;
         case 2:

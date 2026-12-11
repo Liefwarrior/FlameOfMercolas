@@ -743,6 +743,11 @@ std::string Session::blockLine() const {
     // THE ROOM'S OWN FACT, not the keypress: playerBlocking() is what
     // tickBrawl actually reads, so this row can never say GUARD UP while a
     // menu has quietly lowered it -- see step()'s own derivation.
+    // PHASE 15+ FEEL (P4): while the duel's lesson plate is up it IS the
+    // guard's word, and this row would print through its body line.
+    if (duelTeachStage() == 1 || duelTeachStage() == 2) {
+        return {};
+    }
     return tavern_->playerBlocking() ? "GUARD UP" : std::string();
 }
 
