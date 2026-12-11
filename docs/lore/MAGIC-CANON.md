@@ -24,6 +24,13 @@ everywhere they appeared:
 | L448, in 10 places including a shipped `canonAnchor` | **L449** | L448 is *Eric's objection* ("that can't be true... nobody should ever die"). Gerik's answer — "too much energy hurts. Plus you're applying it to a small part of his body... a small part of his arm, or head moves down" — is L449, and BOTH quotes this dossier used to split across two lines come from it. |
 | L569 — heart-links stopping hearts | **L567** | L569 is Eric looking at a square full of soldiers; there is no crafting in it. The heart-link that "killed them instantly" is L567 (with L560's five soldiers "clutching their chests"). |
 
+**The count was re-ruled on 2026-12-11, and that ruling wins** (§5.0). The secret seventh is
+NOT the Flame. It's the last mage, the one who can use all six powers. The secret eighth sits
+under everything: Asmodeus. Eric is the seventh and doesn't know it. Devin is Trojia's Luxerne.
+Where the 2026-07-30 text below says "the Flame is the seventh", §5.0 overrides it. Everything else
+in §5 still stands: the world says six, the Flame never died and lends itself to Wielders, and the
+Flame ships nothing.
+
 **Two rulings landed on 2026-07-30 and are applied throughout this file.** Both replaced an
 invention with something canon already supplies:
 
@@ -257,7 +264,49 @@ These are the load-bearing readings. Each is defensible; none is stated outright
 > description, a tooltip or the journal. **Every in-world surface says SIX.** A scholar in this
 > ward would say six and be wrong, and that is the design. See §5.4 for the rule and the check.
 
+### 5.0 The six, the hidden seventh and the hidden eighth -- RULED (Eli, 2026-12-11)
+
+This is the standing answer. It replaces the "the Flame is the 7th" half of §5.1 and §5.2.
+
+Eli's ruling, close to verbatim:
+
+> People in-world believe that it's six. There is a hidden 7th as well as an EXTRA hidden 8th at
+> the heart of reality, Asmodeus. The hidden 7th is the last mage, who can use all 6 powers. It
+> "surrounds" reality and all the other layers, and sort of lives "above" and "around" the
+> universe's dimensional layers. The 8th is hidden "below", at the "heart" of the universe's
+> dimensional layers. Eric is the hidden 7th, which can be born of any of the lands. He doesn't
+> know it yet. Devin is the Luxerne of Trojia and he will eventually use it with the Flame of
+> Mercolas. The MC of Granadad won't know it in this game at all (for now).
+
+The layers, top to bottom:
+
+| Layer | What it is | Who | Who knows |
+|---|---|---|---|
+| **above and around** | the **seventh**: the last mage, wields all six powers, wraps every dimensional layer | **Eric** (any land can bear the seventh, so his blood isn't the tell) | nobody, Eric included |
+| the six planes | the six Steward powers, one Luxerne per land, by descent (§5.2 table) | Trojia's is **Devin**. Ignis, Lief, Adelia, Sarai and Revlin hold the other five | the world knows six exist. It doesn't know who's who for sure |
+| **below, at the heart** | the **eighth**: hidden at the heart of the dimensional layers | **Asmodeus** | nobody |
+
+What it pins down:
+
+- **Eric isn't Trojia's Luxerne.** The book has people take him for Trojja's descendant ("Eric-Trojjason", Brazen at L1475; "Descendant of Trojia" in the Parts). That's what the world believes, and it's wrong, the same way "six" is wrong. Don't "fix" those lines. They're the cover the seventh hides behind.
+- **Devin is Trojia's Luxerne,** and in the end he'll wield Trojja's power together with the Flame of Mercolas. That's the shape of §5.8's book-2 plan, now with a name on it.
+- **The Flame isn't the seventh.** It still never died, still lends itself to Wielders, still has no Y'marr on record, and still ships nothing (§5.3, §5.5). Where it sits against the seventh and the eighth hasn't been ruled. Leave it open.
+- **Not ruled yet, and build nothing on it:**
+  - whether Asmodeus is the Beast's true name or something under the Beast
+  - whether the seventh or the eighth has a Y'marr-style mirror
+
+**For this game.** The player is Gabri's apprentice. Canonically that's Devin, and they never find out they're Trojia's Luxerne. Nobody in the ward knows it either, so nothing here may tell them:
+
+- no NPC line, bark, topic, letter, journal prose, item text, sign or ending card names the player, or anybody, as a Luxerne, the seventh, or the eighth
+- nothing may name Asmodeus
+
+§5.4's rule and check cover it. `asmodeus` joins the forbidden terms the content check greps for (`kForbiddenTerms` in `native/src/sim/dialogue_topics.cpp`), landing with Phase 15.
+
 ### 5.1 The count is six in the world and seven in fact — and that is not a contradiction
+
+> **Superseded in part (2026-12-11, §5.0).** The six-in-the-world half still stands. The "the
+> Flame is the 7th" half is replaced: the seventh is the last mage (Eric), and there's a hidden
+> eighth (Asmodeus).
 
 Eli's ruling, verbatim: *"The public think it's six, even experts in Mercolas think it's six, but
 no one knows that the Flame is the 7th and has never died, it shares its power with wielders."*
@@ -273,13 +322,17 @@ six/seven split is that same idea at world scale.
 
 ### 5.2 The seven are a HIERARCHY, not a set of peers
 
+> **Superseded in part (2026-12-11, §5.0).** The six Steward planes below are still right, but
+> row 1's bearer is **Devin**. Eric is only *taken* for Trojja's descendant, and he's really the
+> hidden seventh. The Flame's row stays as the Flame's, but it isn't "the seventh" any more.
+
 The Flame of Mercolas is **the strongest of the seven** and sits at the top of the list. The six
 Steward systems below it are the peers; the Flame is not one of them.
 
 | # | System | Steward plane | Bearer, in canon's own word | Cite |
 |---|---|---|---|---|
 | **—** | **the Flame of Mercolas** | *none — this is the point* | a **Wielder** (canon: "Gabri **the Wielder of the Flame**") | WB L273, L407, L494 |
-| 1 | the Source | Trojja | Luxerne / recognised descendant (Eric) | L442–459; L505, L516, L560–569; WB §3.1, L70 |
+| 1 | the Source | Trojja | Luxerne: **Devin** (2026-12-11). The world takes Eric for it, but Eric is the hidden seventh (§5.0) | L442–459; L505, L516, L560–569; WB §3.1, L70 |
 | 2 | flesh | Mercan | Luxerne (Ignis) | WB §3.2, L71 |
 | 3 | lightstuff / aether | Vervan | Luxerne (Lief) | WB L72 |
 | 4 | wards | Fran | Luxerne (Adelia) | WB L73 |
@@ -410,6 +463,9 @@ each arrive as new rows and at most a new axis, never a new engine. Adding a sys
 adding a system.
 
 ### 5.8 BOOK 2 — UNPUBLISHED AUTHOR INTENT, NOT YET CANON
+
+> **Firmed up 2026-12-11 (§5.0).** Devin is Trojia's Luxerne, and he'll eventually wield it with
+> the Flame of Mercolas. The player in Granadad doesn't learn any of it in this game.
 
 Eli's plan for book 2 is that **the Flame is absorbed entirely by Gabri or Devon**. Recorded here
 so a future sprint does not design something that contradicts it. (*Spelling note, no more than
