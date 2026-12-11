@@ -57,6 +57,7 @@
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/map_view.hpp"
 #include "granadad/render/menu_view.hpp"
+#include "granadad/render/panel.hpp"  // LAYOUT PASS (P15+): TEXT SIZE
 #include "granadad/render/perf_log.hpp"  // PHASE 15+ (LANE P)
 #include "granadad/render/playthrough.hpp"
 #include "granadad/render/session.hpp"
@@ -4791,9 +4792,18 @@ int run_creation_capture(const Options& options) {
     const int width = std::max(64, options.smoke.session.width);
     const int height = std::max(64, options.smoke.session.height);
     render::Framebuffer frame(width, height);
+    render::TextProbe textAudit;  // LAYOUT PASS (P15+): the smoke line's audit
+    render::setTextProbe(&textAudit);
     render::drawCreation(frame, flow);
+    render::setTextProbe(nullptr);
 
-    std::printf("granadad: creation flow captured, step=%s\n", options.creationStep.c_str());
+    std::printf("granadad: creation flow captured, step=%s | text cut=%zu dropped=%d off=%d "
+                "overlap=%d\n",
+                options.creationStep.c_str(), textAudit.cuts.size(), textAudit.droppedRows,
+                textAudit.offFrame, textAudit.overlaps());
+    for (std::size_t i = 0; i < textAudit.cuts.size() && i < 4; ++i) {
+        std::printf("granadad:   cut \"%s\"\n", textAudit.cuts[i].c_str());
+    }
     if (!options.smoke.screenshot.empty()) {
         const render::Framebuffer output = render::upscaleNearest(frame, options.windowScale);
         if (!render::writePng(output, options.smoke.screenshot)) {
@@ -7381,6 +7391,13 @@ int main(int argc, char** argv) {
     if (stop) {
         return exitCode;
     }
+    // LAYOUT PASS (P15+): TEXT SIZE is read before any page is drawn --
+    // creation comes before there is a session to set it per frame.
+    render::setPanelTextStep(
+        render::loadControls(options.controlsFile.empty()
+                                 ? std::filesystem::path(render::kControlsFileName)
+                                 : options.controlsFile)
+            .textSize);
 
     try {
         if (options.wantsCreation && options.creationHoldSeconds <= 0) {

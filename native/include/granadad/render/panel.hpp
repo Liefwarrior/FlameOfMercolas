@@ -144,6 +144,21 @@ struct PanelMetric {
 /// lining up with the rule above it.
 [[nodiscard]] PanelMetric panelMetric(int frameWidth, int frameHeight) noexcept;
 
+/// LAYOUT PASS (P15+): TEXT SIZE, the options page's accessibility row. Step 1
+/// sets every composed page one whole pixel scale up -- 720p reads at 1080p's
+/// letters -- but never past the scale that leaves the page 320x180 of
+/// its own units, the smallest window every page is built to compose in. So a
+/// large page is a layout the game already knows, never a new, tighter one.
+/// The session sets it from ControlSettings::textSize before it draws; the
+/// interface only, never the sim. Kept pages key on panelTextStep() too.
+void setPanelTextStep(int step) noexcept;
+[[nodiscard]] int panelTextStep() noexcept;
+/// The scale a step lands on at this frame size (panelMetric's own).
+[[nodiscard]] int panelScaleFor(int frameWidth, int frameHeight, int step) noexcept;
+/// panelMetric at an explicit step, for a page that cannot compose at the
+/// large one (the two-ledger trade and the container need 60 columns).
+[[nodiscard]] PanelMetric panelMetricAt(int frameWidth, int frameHeight, int step) noexcept;
+
 /// LAYOUT PASS (P15+): panelMetric, unless its leading would leave fewer than
 /// `rowsWanted` whole rows in the frame -- then the same scale, unleaded. For
 /// the pages whose composition holds a fixed number of rows (the hearing, the

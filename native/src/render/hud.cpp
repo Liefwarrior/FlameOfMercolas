@@ -599,14 +599,72 @@ int textWidth(std::string_view text, int scale) noexcept {
     return (static_cast<int>(text.size()) * kGlyphAdvance - 1) * scale;
 }
 
+namespace {
+TextProbe* gTextProbe = nullptr;
+}  // namespace
+
+void setTextProbe(TextProbe* probe) noexcept { gTextProbe = probe; }
+
+TextProbe* textProbe() noexcept { return gTextProbe; }
+
+int TextProbe::overlaps(std::string* first) const {
+    int count = 0;
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        for (std::size_t j = i + 1; j < runs.size(); ++j) {
+            const Run& a = runs[i];
+            const Run& b = runs[j];
+            if (a.x0 >= b.x1 || b.x0 >= a.x1 || a.y0 >= b.y1 || b.y0 >= a.y1) {
+                continue;
+            }
+            if (a.text == b.text && a.x0 == b.x0 && a.y0 == b.y0) {
+                continue;
+            }
+            if (count == 0 && first != nullptr) {
+                *first = "\"" + a.text + "\"@" + std::to_string(a.x0) + "," +
+                         std::to_string(a.y0) + " x \"" + b.text + "\"@" + std::to_string(b.x0) +
+                         "," + std::to_string(b.y0);
+            }
+            ++count;
+        }
+    }
+    return count;
+}
+
+void TextProbe::cover(int x0, int y0, int x1, int y1) {
+    std::erase_if(runs, [&](const Run& r) {
+        return r.x0 >= x0 && r.y0 >= y0 && r.x1 <= x1 && r.y1 <= y1;
+    });
+    // A run the ground covers in part keeps only what shows past its edge.
+    for (Run& r : runs) {
+        if (r.x0 >= x1 || x0 >= r.x1 || r.y0 >= y1 || y0 >= r.y1) {
+            continue;
+        }
+        if (r.x0 < x0) {
+            r.x1 = x0;
+        } else if (r.x1 > x1) {
+            r.x0 = x1;
+        } else if (r.y0 < y0) {
+            r.y1 = y0;
+        } else {
+            r.y0 = y1;
+        }
+    }
+}
+
 std::string clipToWidth(std::string_view text, int pixels, int scale) {
     const int step = kGlyphAdvance * std::max(1, scale);
     const int room = pixels / step;
     if (room <= 0) {
+        if (gTextProbe != nullptr && !text.empty()) {
+            gTextProbe->cuts.emplace_back(text);
+        }
         return {};
     }
     if (static_cast<int>(text.size()) <= room) {
         return std::string(text);
+    }
+    if (gTextProbe != nullptr) {
+        gTextProbe->cuts.emplace_back(text);
     }
     // Two glyphs of the room are the mark, so the cut line is never wider than
     // the whole line would have been -- and the mark is what says "there was
@@ -632,6 +690,24 @@ int drawText(Framebuffer& target, int x, int y, std::string_view text, const Rgb
 int drawText(Framebuffer& target, int x, int y, std::string_view text, const Rgb& colour,
              float alpha, int scale, float shadowAlpha) {
     const int step = kGlyphAdvance * scale;
+    if (gTextProbe != nullptr && alpha > 0.0F && !text.empty()) {
+        // The ink box: the glyphs' own cells, the last one's advance gap off.
+        TextProbe::Run run{x, y, x + step * static_cast<int>(text.size()) - scale,
+                           y + kGlyphH * scale, std::string(text)};
+        while (!run.text.empty() && run.text.back() == ' ') {
+            run.text.pop_back();
+            run.x1 -= step;
+        }
+        if (!run.text.empty()) {
+            if (run.x0 < 0 || run.y0 < 0 || run.x1 > target.width() || run.y1 > target.height()) {
+                if (gTextProbe->offFrame++ == 0) {
+                    gTextProbe->firstOffFrame = run.text + "@" + std::to_string(run.x0) + "," +
+                                                std::to_string(run.y0);
+                }
+            }
+            gTextProbe->runs.push_back(std::move(run));
+        }
+    }
     int cursor = x;
     for (const char c : text) {
         const Glyph* glyph = glyphFor(c);

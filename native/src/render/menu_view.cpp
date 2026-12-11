@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "granadad/render/hud.hpp"
 #include "granadad/render/panel.hpp"
 
 namespace granadad::render {
@@ -93,6 +94,9 @@ constexpr Rgb kAlertInk{0.90F, 0.52F, 0.30F};
                     text.pop_back();
                 }
                 text += "...";
+                if (TextProbe* probe = textProbe(); probe != nullptr) {
+                    probe->cuts.push_back(text);  // LAYOUT PASS (P15+): the audit
+                }
             }
             drawCellText(target, pane, metric, 0, row, text, ink.prose, 0.92F * fade);
             ++row;

@@ -134,9 +134,30 @@ PanelMetric panelMetric(int frameWidth, int frameHeight) noexcept {
     // every row (PanelMetric::lead), so a highlight is confined to its row.
     // Not at scale 1: a one-pixel lead buys nothing a reader can see and
     // costs the smallest windows whole rows.
-    const int scale =
-        std::max(1, hudMinorScale(std::max(1, frameWidth), std::max(1, frameHeight)));
+    const int scale = panelScaleFor(frameWidth, frameHeight, panelTextStep());
     return PanelMetric{scale, scale >= 2 ? 1 : 0};
+}
+
+namespace {
+int gPanelTextStep = 0;
+}  // namespace
+
+void setPanelTextStep(int step) noexcept { gPanelTextStep = std::clamp(step, 0, 1); }
+
+int panelTextStep() noexcept { return gPanelTextStep; }
+
+PanelMetric panelMetricAt(int frameWidth, int frameHeight, int step) noexcept {
+    const int scale = panelScaleFor(frameWidth, frameHeight, step);
+    return PanelMetric{scale, scale >= 2 ? 1 : 0};
+}
+
+int panelScaleFor(int frameWidth, int frameHeight, int step) noexcept {
+    const int w = std::max(1, frameWidth);
+    const int h = std::max(1, frameHeight);
+    const int base = std::max(1, hudMinorScale(w, h));
+    // The ceiling: the scale at which the frame is still 320x180 units.
+    const int ceiling = std::max(1, std::min(h / 180, w / 320));
+    return std::max(base, std::min(base + std::max(0, step), ceiling));
 }
 
 PanelMetric panelMetricFitting(int frameWidth, int frameHeight, int rowsWanted) noexcept {
@@ -510,6 +531,11 @@ void PanelFrame::draw() {
     const int fullH = metric_.heightOf(rows_ + 2);
 
     target.fillRect(bounds_.x, bounds_.y, fullW, fullH, style_.ground, style_.groundAlpha * a);
+    // LAYOUT PASS (P15+): a frame's solid ground hides whatever words were
+    // under it -- a question over a page is a layer, not an overlap.
+    if (TextProbe* probe = textProbe(); probe != nullptr && style_.groundAlpha * a >= 0.9F) {
+        probe->cover(bounds_.x, bounds_.y, bounds_.x + fullW, bounds_.y + fullH);
+    }
     if (style_.stipple) {
         drawStipple(target, interior_, metric_, style_.rule, kPaneStippleAlpha * a);
     }
@@ -615,6 +641,9 @@ int drawCellText(Framebuffer& target, const PanelRect& rect, const PanelMetric& 
     }
     const int cells = metric.cellsIn(rect.w) - cell;
     if (cells <= 0 || row < 0 || row >= metric.rowsIn(rect.h) || cell < 0) {
+        if (TextProbe* probe = textProbe(); probe != nullptr) {
+            ++probe->droppedRows;
+        }
         return 0;
     }
     // EVERY LINE GOES THROUGH THE CLIPPER, which is the rule hud.hpp's
@@ -770,9 +799,16 @@ int drawCellTextKnockout(Framebuffer& target, const PanelRect& rect, const Panel
     const int h = kRowRows * scale;
     Framebuffer scratch(std::max(1, w), std::max(1, h));
     scratch.clear(Rgb{0.0F, 0.0F, 0.0F});
+    TextProbe* const probe = textProbe();
+    setTextProbe(nullptr);  // the scratch pass is not on the page
     drawText(scratch, 0, 0, cut, Rgb{1.0F, 1.0F, 1.0F}, 1.0F, scale);
+    setTextProbe(probe);
     const int originX = rect.x + cell * metric.cellW();
     const int originY = rect.y + row * metric.cellH() + metric.textDrop();
+    if (probe != nullptr) {
+        probe->runs.push_back(TextProbe::Run{originX, originY, originX + w - 2 * scale,
+                                             originY + 6 * scale, cut});
+    }
     for (int py = 0; py < h; ++py) {
         for (int px = 0; px < w; ++px) {
             // The ink pass wrote white; the shadow pass wrote kShadow at 0.75

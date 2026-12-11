@@ -173,7 +173,7 @@ TEST_CASE("the options page: eight slider rows, then every verb, then the front 
     // PHASE 15+ (Lane F): then WINDOW, DIFFICULTY and RESET KEYS.
     REQUIRE(rows.size() == static_cast<std::size_t>(Session::kOptionRowCount));
     CHECK(Session::kOptionRowCount ==
-          Session::kSliderRows + static_cast<int>(render::kActionCount) + 7);
+          Session::kSliderRows + static_cast<int>(render::kActionCount) + 8);
     CHECK(rows[Session::kDifficultyRow] == "DIFFICULTY  FAIR");
     CHECK(Session::kSliderRows == Session::kControlSliderRows + 4);
     CHECK(rows[0].rfind("SENSITIVITY", 0) == 0);
@@ -428,6 +428,8 @@ TEST_CASE("brightness, the subtitles, their size and the window size ride the co
     CHECK(mine.subtitles == 1);
     CHECK(mine.subtitleSize == 0);
     CHECK(mine.windowSize == 0);
+    CHECK(mine.textSize == 0);
+    mine.textSize = 1;
     mine.brightness = 8;
     mine.subtitles = 0;
     mine.subtitleSize = 1;
@@ -437,22 +439,26 @@ TEST_CASE("brightness, the subtitles, their size and the window size ride the co
     CHECK(text.find("set subtitles 0\n") != std::string::npos);
     CHECK(text.find("set subtitle_size 1\n") != std::string::npos);
     CHECK(text.find("set window_size 3\n") != std::string::npos);
+    CHECK(text.find("set text_size 1\n") != std::string::npos);
     const ControlSettings back = ControlSettings::fromText(text);
     CHECK(back.brightness == 8);
     CHECK(back.subtitles == 0);
     CHECK(back.subtitleSize == 1);
     CHECK(back.windowSize == 3);
+    CHECK(back.textSize == 1);
     CHECK(back.toText() == text);
     // A hand-edited file is clamped onto the rows.
     const ControlSettings wild = ControlSettings::fromText(
-        "set brightness 99\nset subtitles 7\nset subtitle_size -3\nset window_size 40\n");
+        "set brightness 99\nset subtitles 7\nset subtitle_size -3\nset window_size 40\n"
+        "set text_size 9\n");
     CHECK(wild.brightness == render::kMaxBrightnessStep);
     CHECK(wild.subtitles == 1);
     CHECK(wild.subtitleSize == 0);
     CHECK(wild.windowSize == render::kWindowSizeCount);
+    CHECK(wild.textSize == 1);
 }
 
-TEST_CASE("the VIDEO tab holds the window, its size, brightness, view angle and the subtitles") {
+TEST_CASE("the VIDEO tab holds the window, its size, brightness, view angle, text size and the subtitles") {
     Session session(plainConfig());
     session.toggleOptions();
     session.openOptionTab(Session::OptionTab::Video);
@@ -462,7 +468,7 @@ TEST_CASE("the VIDEO tab holds the window, its size, brightness, view angle and 
         labels.push_back(row.label);
     }
     CHECK(labels == std::vector<std::string>{"WINDOW", "WINDOW SIZE", "BRIGHTNESS", "VIEW ANGLE",
-                                             "SUBTITLES", "SUBTITLE SIZE"});
+                                             "TEXT SIZE", "SUBTITLES", "SUBTITLE SIZE"});
     // Each one moves its own setting and nothing else.
     const ControlSettings before = session.controls();
     cursorTo(session, Session::kBrightnessRow);
@@ -477,6 +483,9 @@ TEST_CASE("the VIDEO tab holds the window, its size, brightness, view angle and 
     cursorTo(session, Session::kWindowSizeRow);
     session.adjustOption(-1);  // wraps off AS OPENED onto the largest
     CHECK(session.controls().windowSize == render::kWindowSizeCount);
+    cursorTo(session, Session::kTextSizeRow);
+    session.chooseOption();
+    CHECK(session.controls().textSize == 1);
     CHECK(session.controls().fovDegrees == before.fovDegrees);
     CHECK(session.controls().windowMode == before.windowMode);
     const std::vector<std::string> rows = session.optionRows();
@@ -484,4 +493,5 @@ TEST_CASE("the VIDEO tab holds the window, its size, brightness, view angle and 
     CHECK(rows[Session::kSubtitlesRow] == "SUBTITLES  OFF");
     CHECK(rows[Session::kSubtitleSizeRow] == "SUBTITLE SIZE  LARGE");
     CHECK(rows[Session::kWindowSizeRow] == "WINDOW SIZE  2560 X 1440");
+    CHECK(rows[Session::kTextSizeRow] == "TEXT SIZE  LARGE");
 }

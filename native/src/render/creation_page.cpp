@@ -159,8 +159,8 @@ void drawFigure(Framebuffer& target, const PanelRect& box, const ActorSprite& sp
 
 /// The rows the MASTER list actually wants, asked of the SAME pure planner the
 /// draw call walks rather than a second description of it.
-[[nodiscard]] int masterContentRows(const CreationPage& page, const PanelRect& master,
-                                    const PanelMetric& metric) {
+[[nodiscard]] int masterContentRows(const CreationPage& page, CreationListShape shape,
+                                    const PanelRect& master, const PanelMetric& metric) {
     // The MEASURE copy here too -- this is the height half of the same
     // judgement, and a row count that changed when the typed NAME crossed a
     // column threshold would bounce the frame's foot while typing.
@@ -168,7 +168,7 @@ void drawFigure(Framebuffer& target, const PanelRect& box, const ActorSprite& sp
     if (options.empty() || master.empty()) {
         return 0;
     }
-    if (page.shape == CreationListShape::Blocks) {
+    if (shape == CreationListShape::Blocks) {
         int used = 0;
         for (const OptionBlock& block : planOptionBlocks(options, master, metric, blockStyle())) {
             if (block.rows > 0) {
@@ -177,7 +177,7 @@ void drawFigure(Framebuffer& target, const PanelRect& box, const ActorSprite& sp
         }
         return used;
     }
-    if (page.shape == CreationListShape::Keys) {
+    if (shape == CreationListShape::Keys) {
         const KeyGridPlan grid = planKeyGrid(options, master, metric, gridStyle(page));
         if (grid.usable) {
             return (grid.rows - 1) * grid.strideRows + 1;
@@ -296,6 +296,7 @@ inline constexpr int kMinBodyRows = 6;
     out.navRow = rowOf(bands[6]);
     out.ruleRows = {rowOf(bands[1]), rowOf(bands[3]), rowOf(bands[5])};
 
+    out.shape = page.shape;
     if (page.hasDetail) {
         // THE MASTER SHARE IS A GUESS, SO IT IS ALLOWED ONE CORRECTION.
         //
@@ -353,6 +354,12 @@ inline constexpr int kMinBodyRows = 6;
                 have = true;
             }
         }
+        if (bestClipped > 0) {
+            // LAYOUT PASS (P15+): STILL CUT AT THE WIDEST SHARE -- the large
+            // letters at 720p -- so the list wraps instead: each label whole
+            // on its own lines, the value on the line under it.
+            out.shape = CreationListShape::Blocks;
+        }
         if (!have) {
             // Every share collapsed, which is the honest answer at a small
             // window: one pane, and the caller composes its fallback off
@@ -408,7 +415,7 @@ inline constexpr int kMinBodyRows = 6;
     if (!options.empty()) {
         if (full.grid.usable) {
             master = keyGridNaturalCells(full.grid);
-        } else if (page.shape == CreationListShape::Blocks) {
+        } else if (full.shape == CreationListShape::Blocks) {
             int key = 0;
             int label = 0;
             for (const PanelOption& option : options) {
@@ -504,7 +511,7 @@ CreationLayout creationLayout(const CreationPage& page, int frameWidth, int fram
     // what keeps the frame still while you arrow -- it is the same kind of
     // per-step composition decision masterShare already is, and
     // test_creation's "moving the cursor moves nothing" case is its guard.
-    const int need = std::max({masterContentRows(page, full.listRect, full.metric),
+    const int need = std::max({masterContentRows(page, full.shape, full.listRect, full.metric),
                                heldDetailContentRows(page, full.detailRect, full.metric),
                                page.bodyHoldRows});
     // One blank row of breathing space under the taller pane -- the same the
@@ -593,7 +600,7 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
         if (grid.usable) {
             usedRows = (grid.rows - 1) * grid.strideRows + 1;
             drawKeyGrid(target, layout.listRect, metric, options, page.cursor, grid, alpha);
-        } else if (page.shape == CreationListShape::Blocks) {
+        } else if (layout.shape == CreationListShape::Blocks) {
             for (const OptionBlock& block : planOptionBlocks(options, layout.listRect, metric,
                                                              blockStyle())) {
                 if (block.rows > 0) {
@@ -751,7 +758,7 @@ CreationHit creationPageHitTest(const CreationPage& page, int frameWidth, int fr
         if (layout.grid.usable) {
             index = keyGridAt(layout.listRect, layout.metric, layout.grid,
                               static_cast<int>(options.size()), px, py);
-        } else if (page.shape == CreationListShape::Blocks) {
+        } else if (layout.shape == CreationListShape::Blocks) {
             index = optionBlockAt(planOptionBlocks(options, layout.listRect, layout.metric,
                                                    blockStyle()),
                                   px, py);

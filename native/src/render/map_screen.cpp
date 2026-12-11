@@ -761,6 +761,36 @@ void drawLocalMap(Framebuffer& target, const LocalMapState& state, MapLayer laye
                                           ? compassWordOf(point)
                                           : shoutText(state.bearingName) + " - " + point,
                                       InkRole::Accent});
+            // LAYOUT PASS (P15+): a name too long to share its row with the
+            // point gives the point a row of its own, never a cut.
+            const int column = factValueColumn(facts, bodyPane, metric);
+            const int room = metric.cellsIn(bodyPane.w) - column;
+            if (!state.bearingName.empty() && static_cast<int>(facts.back().value.size()) > room) {
+                // The name turns over at its words under its own column.
+                const std::string name = shoutText(state.bearingName) + " - " + point;
+                facts.pop_back();
+                std::string label = "FOLLOWING";
+                std::string line;
+                const auto flush = [&]() {
+                    facts.push_back(PanelFact{label, line, InkRole::Accent});
+                    label.clear();
+                    line.clear();
+                };
+                std::size_t at = 0;
+                while (at <= name.size()) {
+                    const std::size_t space = std::min(name.find(' ', at), name.size());
+                    const std::string word = name.substr(at, space - at);
+                    if (!line.empty() &&
+                        static_cast<int>(line.size() + 1 + word.size()) > room) {
+                        flush();
+                    }
+                    line += (line.empty() ? "" : " ") + word;
+                    at = space + 1;
+                }
+                if (!line.empty()) {
+                    flush();
+                }
+            }
         }
         drawFacts(target, bodyPane, metric, facts, -1, alpha);
         int row = static_cast<int>(facts.size()) + 1;
@@ -938,8 +968,10 @@ std::uint64_t mapScreenCompositeSignature(const MapScreenState& state, int frame
 namespace {
 
 [[nodiscard]] std::uint64_t baseKeyOf(const MapScreenState& state, int w, int h) {
-    return state.view == MapScreenView::Ward ? districtMapBaseSignature(state.ward, w, h)
-                                             : localMapBaseSignature(state.local, w, h);
+    // LAYOUT PASS (P15+): TEXT SIZE moves every label, so it is in the key.
+    const std::uint64_t step = static_cast<std::uint64_t>(panelTextStep()) * 0x9E3779B97F4A7C15ULL;
+    return step ^ (state.view == MapScreenView::Ward ? districtMapBaseSignature(state.ward, w, h)
+                                                     : localMapBaseSignature(state.local, w, h));
 }
 
 [[nodiscard]] float pageAlpha(const MapScreenState& state);

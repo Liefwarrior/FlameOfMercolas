@@ -819,6 +819,7 @@ void ControlSettings::sanitise() noexcept {
     subtitles = clampInt(subtitles, 0, 1);
     subtitleSize = clampInt(subtitleSize, 0, 1);
     windowSize = clampInt(windowSize, 0, kWindowSizeCount);
+    textSize = clampInt(textSize, 0, 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -899,7 +900,8 @@ std::string ControlSettings::toText() const {
         << "set brightness " << brightness << '\n'
         << "set subtitles " << subtitles << '\n'
         << "set subtitle_size " << subtitleSize << '\n'
-        << "set window_size " << windowSize << '\n';
+        << "set window_size " << windowSize << '\n'
+        << "set text_size " << textSize << '\n';
     return out.str();
 }
 
@@ -1102,6 +1104,8 @@ ControlSettings ControlSettings::fromText(std::string_view text) {
                 candidate.subtitleSize = number;
             } else if (what == "window_size") {
                 candidate.windowSize = number;
+            } else if (what == "text_size") {
+                candidate.textSize = number;
             }
         }
     }

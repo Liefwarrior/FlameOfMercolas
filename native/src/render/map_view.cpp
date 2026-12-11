@@ -446,7 +446,12 @@ std::vector<int> mapIndexRows(const DistrictMapState& state) {
 // THE ONE LABEL RULE
 // ---------------------------------------------------------------------------
 
-int mapLabelScale(int frameHeight) noexcept { return std::max(1, frameHeight / 540); }
+int mapLabelScale(int frameHeight) noexcept {
+    // LAYOUT PASS (P15+): TEXT SIZE sets the map's names a step up too. A name
+    // that no longer fits its footprint is left off the face (the detail pane
+    // names the place under the cursor), never cut.
+    return std::max(1, frameHeight / 540) + panelTextStep();
+}
 
 std::vector<std::string> fitFootprintLabel(std::string_view name, int widthPx, int heightPx,
                                            int labelScale) {

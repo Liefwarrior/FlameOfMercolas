@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "granadad/render/dialogue_view.hpp"
+#include "granadad/render/hud.hpp"
 #include "granadad/render/panel.hpp"
 #include "granadad/render/trade_view.hpp"
 
@@ -44,6 +45,9 @@ constexpr int kMinCells = 64;
     }
     if (cellsOf(text) <= maxCells) {
         return std::string(text);
+    }
+    if (TextProbe* probe = textProbe(); probe != nullptr) {
+        probe->cuts.emplace_back(text);  // LAYOUT PASS (P15+): the audit
     }
     if (maxCells <= 3) {
         return std::string(text.substr(0, static_cast<std::size_t>(maxCells)));
@@ -233,15 +237,16 @@ void drawQuantity(Framebuffer& target, const ContainerLayout& layout,
 
 }  // namespace
 
-ContainerLayout containerLayout(const ContainerViewState& state, int width, int height) {
+namespace {
+
+ContainerLayout composeContainerLayout(const ContainerViewState& state, int width, int height, const PanelMetric& metric,
+                   bool tight) {
     ContainerLayout layout;
-    if (width <= 0 || height <= 0) {
-        return layout;
-    }
-    const PanelMetric metric = panelMetric(width, height);
     layout.metric = metric;
-    const int marginX = std::max(metric.cellW() * 2, width / 16);
-    const int marginY = std::max(metric.cellH() * 2, height / 14);
+    // LAYOUT PASS (P15+): `tight` gives the page the window to a cell of its
+    // edge, which is what the large letters need for the two ledgers.
+    const int marginX = tight ? metric.cellW() : std::max(metric.cellW() * 2, width / 16);
+    const int marginY = tight ? metric.cellH() : std::max(metric.cellH() * 2, height / 14);
     layout.frameBounds = PanelRect{marginX, marginY, width - marginX * 2, height - marginY * 2};
     const PanelRect interior{layout.frameBounds.x + metric.cellW(),
                              layout.frameBounds.y + metric.cellH(),
@@ -303,6 +308,27 @@ ContainerLayout containerLayout(const ContainerViewState& state, int width, int 
     layout.quantityNo = PanelRect{bx + metric.widthOf(yesCells + 3), layout.quantityYes.y,
                                   metric.widthOf(noCells), metric.cellH()};
     layout.usable = true;
+    return layout;
+}
+
+}  // namespace
+
+ContainerLayout containerLayout(const ContainerViewState& state, int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return ContainerLayout{};
+    }
+    // LAYOUT PASS (P15+): TEXT SIZE. The page at the letters asked for; then
+    // the same letters with the margins given up; then, only if neither
+    // composes, the window's own letters -- a page at its usual size beats
+    // a blank frame.
+    const PanelMetric asked = panelMetric(width, height);
+    ContainerLayout layout = composeContainerLayout(state, width, height, asked, false);
+    if (!layout.usable) {
+        layout = composeContainerLayout(state, width, height, asked, true);
+    }
+    if (!layout.usable && panelTextStep() > 0) {
+        layout = composeContainerLayout(state, width, height, panelMetricAt(width, height, 0), false);
+    }
     return layout;
 }
 

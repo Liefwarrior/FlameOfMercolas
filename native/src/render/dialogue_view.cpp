@@ -557,6 +557,9 @@ std::string clipLabel(const std::string& label, std::size_t room) {
     if (label.size() <= room) {
         return label;
     }
+    if (TextProbe* probe = textProbe(); probe != nullptr) {
+        probe->cuts.push_back(label);  // LAYOUT PASS (P15+): the audit
+    }
     // One glyph of the room is the mark, so the cut label is never wider than
     // the whole label would have been.
     const std::size_t keep = room - 1;
@@ -829,8 +832,15 @@ TopicLayout dialogueTopicLayout(const DialogueViewState& state, int width, int h
     //   2. ROWS ONLY IF THAT IS STILL NOT ENOUGH, back through
     //      topicRowsFor, which forces its last surviving row to be the
     //      MORE row rather than dropping topics in silence.
+    //
+    // LAYOUT PASS (P15+), TEXT SIZE: AND NOW ONLY ON THE SMOKE SIZES. A cut
+    // label is still a cut label; where a page is merely crowded (the large
+    // letters at 720p) it turns over instead -- the MORE row -- and every
+    // topic it shows is whole. The cut stays for windows under 640x360, where
+    // a page of one row would be no page at all.
     const int fits = layout.plan.columns * layout.plan.rows;
-    if (fits < static_cast<int>(printed.size()) && listRowsAvail > 0) {
+    const bool smokeSize = width < 640 || height < 360;
+    if (smokeSize && fits < static_cast<int>(printed.size()) && listRowsAvail > 0) {
         const int need =
             std::min(style.maxColumns,
                      (static_cast<int>(printed.size()) + listRowsAvail - 1) / listRowsAvail);

@@ -73,9 +73,10 @@ constexpr std::array<int, kControlsTabRows> kControlsTab = [] {
     rows[static_cast<std::size_t>(kControlsTabRows - 1)] = Session::kResetKeysRow;
     return rows;
 }();
-constexpr std::array<int, 6> kVideoTab{Session::kWindowRow,     Session::kWindowSizeRow,
+constexpr std::array<int, 7> kVideoTab{Session::kWindowRow,     Session::kWindowSizeRow,
                                        Session::kBrightnessRow, 2,
-                                       Session::kSubtitlesRow,  Session::kSubtitleSizeRow};
+                                       Session::kTextSizeRow,   Session::kSubtitlesRow,
+                                       Session::kSubtitleSizeRow};
 constexpr std::array<int, 3> kSoundTab{Session::kVolumeRow, Session::kEffectsRow,
                                        Session::kMusicRow};
 constexpr std::array<int, 2> kGameTab{Session::kDifficultyRow, Session::kDayLengthRow};
@@ -206,7 +207,8 @@ const FrontPageState& Session::frontPageCached() const {
     }
     const FrontViewKey key{pauseMode_,    pauseCursor_,    saveSlotsGen_,  slotArmed_,
                            quitArmed_,    deleteArmed_,    listOpener_,    promptDevice_,
-                           unsavedPlay(), saveEnabled(),   messageSteps_ > 0};
+                           unsavedPlay(), saveEnabled(),   messageSteps_ > 0,
+                           controls_.textSize};
     const bool sameWords = (messageSteps_ <= 0 || message_ == frontViewMessage_) &&
                            titleNote_ == frontViewTitleNote_;
     if (!frontViewValid_ || !(key == frontViewKey_) || !sameWords) {
@@ -351,6 +353,13 @@ OptionsPageState Session::optionsPageView() const {
                 row.fallback = fresh.subtitleSize != 0 ? "LARGE" : "SMALL";
                 row.help = "LARGE SETS THE STREET'S LINES IN THE HUD'S BIG LETTERS. A LONG ONE "
                            "BREAKS ONTO A SECOND LINE.";
+                break;
+            case kTextSizeRow:
+                row.label = "TEXT SIZE";
+                row.value = controls_.textSize != 0 ? "LARGE" : "NORMAL";
+                row.fallback = fresh.textSize != 0 ? "LARGE" : "NORMAL";
+                row.help = "LARGE SETS EVERY PAGE A SIZE UP: THE NOTES, TALK, TRADE, THE MAP. A "
+                           "PAGE THAT RUNS LONG TURNS OVER.";
                 break;
             case kDifficultyRow: {
                 const std::int32_t dial = difficulty();

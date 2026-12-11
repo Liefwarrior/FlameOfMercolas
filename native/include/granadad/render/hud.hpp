@@ -951,4 +951,31 @@ void drawTextPlate(Framebuffer& target, int x0, int y0, int x1, int y1, int bord
 /// got in. The frame knows its own width; this takes it.
 [[nodiscard]] std::string clipToWidth(std::string_view text, int pixels, int scale);
 
+/// LAYOUT PASS (P15+): AN EYE ON EVERY LINE A FRAME DRAWS, for the TEXT SIZE
+/// bar ("nothing overlaps or clips"). Armed by a test or a capture around one
+/// drawFrame; off (null) it costs one branch a line. A run of text is one box
+/// (its ink, no shadow); a cut is a line clipToWidth shortened with its mark;
+/// a dropped row is a cell row asked for under its pane's last.
+struct TextProbe {
+    struct Run {
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        std::string text;
+    };
+    std::vector<Run> runs;
+    std::vector<std::string> cuts;
+    int droppedRows = 0;
+    int offFrame = 0;
+    std::string firstOffFrame;
+    /// Pairs of runs whose boxes share a pixel, the same words in the same
+    /// place (a pulse drawn twice) excepted.
+    [[nodiscard]] int overlaps(std::string* first = nullptr) const;
+    /// An opaque ground laid over this rectangle: the runs it hides go.
+    void cover(int x0, int y0, int x1, int y1);
+};
+void setTextProbe(TextProbe* probe) noexcept;
+[[nodiscard]] TextProbe* textProbe() noexcept;
+
 }  // namespace granadad::render

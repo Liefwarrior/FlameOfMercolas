@@ -748,6 +748,9 @@ struct ControlSettings {
     std::int32_t subtitles = 1;
     std::int32_t subtitleSize = 0;
     std::int32_t windowSize = 0;
+    /// TEXT SIZE: 0 the pages' letters as the window sets them, 1 one whole
+    /// pixel step larger on every page (panelTextStep); never the sim's.
+    std::int32_t textSize = 0;
 
     /// The shipped bindings. WASD, Shift, Ctrl, Space, E, Tab, Escape, and the
     /// number row on the quick slots -- which is to say, the layout somebody who

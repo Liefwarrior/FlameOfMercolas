@@ -281,8 +281,16 @@ int Session::notesFilter() const noexcept {
     return notesFilter_[static_cast<std::size_t>(notesTab())];
 }
 
+int Session::notesFilterCountNow(NotesTab tab) const noexcept {
+    // LAYOUT PASS (P15+): the sheet has sub-tabs only while it is paged.
+    if (tab == NotesTab::Sheet) {
+        return notesSheetPaged_ ? kSheetColumns : 0;
+    }
+    return notesFilterCount(tab);
+}
+
 void Session::setNotesFilter(int filter) {
-    const int count = notesFilterCount(notesTab());
+    const int count = notesFilterCountNow(notesTab());
     if (!notesUp() || count <= 0) {
         return;
     }
@@ -905,7 +913,7 @@ Session::NotesKey Session::routeNotesKey(Key key) {
         // tabs on the triggers, zoom, travel. main.cpp's map branch has them.
         return NotesKey::Pass;
     }
-    const bool hasFilters = notesFilterCount(tab) > 0;
+    const bool hasFilters = notesFilterCountNow(tab) > 0;
     // SUB-TABS: left / right on a keyboard, the triggers on a pad.
     // The movement keys by their bindings, as every page reads them.
     const bool left = key == Key::Left || action == Action::StrafeLeft;
@@ -1053,6 +1061,7 @@ std::uint64_t Session::notesKeyFor(int width, int height) const noexcept {
     mix(static_cast<std::uint64_t>(promptDevice_));
     mix(static_cast<std::uint64_t>(width) << 32U | static_cast<std::uint32_t>(height));
     mix(notesRevision_);
+    mix(static_cast<std::uint64_t>(controls_.textSize) + 7U);  // LAYOUT PASS: TEXT SIZE
     return h;
 }
 
@@ -1091,13 +1100,15 @@ void Session::buildNotesView(NotesView& view, int width, int height) const {
     if (!view.open || !layout.usable) {
         return;
     }
-    const int count = notesFilterCount(view.tab);
+    notesSheetPaged_ = notesSheetPaged(layout);
+    const int count = notesFilterCountNow(view.tab);
     for (int i = 0; i < count; ++i) {
         view.filters.emplace_back(view.tab == NotesTab::Pack       ? packFilterName(i)
                                   : view.tab == NotesTab::Grimoire ? grimoireFilterName(i)
+                                  : view.tab == NotesTab::Sheet    ? sheetPageName(i)
                                                                    : caseFilterName(i));
     }
-    view.filter = notesFilter();
+    view.filter = count > 0 ? std::clamp(notesFilter(), 0, count - 1) : 0;
     view.filterPrevKey = pad ? "LT" : std::string(kGlyphLeft);
     view.filterNextKey = pad ? "RT" : std::string(kGlyphRight);
     view.close = NotesVerb{pad ? "B" : "TAB", "CLOSE"};
@@ -1119,6 +1130,9 @@ void Session::buildNotesView(NotesView& view, int width, int height) const {
         case NotesTab::Map:
             break;
     }
+    // LAYOUT PASS (P15+): the builders wrote whole names; the table now
+    // decides what columns it can afford and cuts only what still won't fit.
+    notesSettleTable(view.table, std::max(0, layout.dividerCell - 1));
 }
 
 void Session::buildNotesSheet(NotesView& view, const NotesLayout& layout) const {
@@ -1157,8 +1171,14 @@ void Session::buildNotesSheet(NotesView& view, const NotesLayout& layout) const 
         return r;
     };
     const Row gap{};
-    const auto cellsOf = [&layout](int column) {
-        return layout.metric.cellsIn(layout.sheet[static_cast<std::size_t>(column)].w);
+    // LAYOUT PASS (P15+): a paged sheet sets each column the full width.
+    const bool paged = notesSheetPaged(layout);
+    if (paged) {
+        view.sheetPage = view.filter;
+    }
+    const auto cellsOf = [&layout, paged](int column) {
+        return layout.metric.cellsIn(paged ? notesSheetPageRect(layout).w
+                                           : layout.sheet[static_cast<std::size_t>(column)].w);
     };
     const sim::DialogueDirector& talk = tavern_->dialogue();
     const sim::Legend book = legend();
@@ -1380,7 +1400,7 @@ void Session::buildNotesPack(NotesView& view, const NotesLayout& layout) const {
     };
     table.sortColumn = notesSortColumn_;
     table.sortDescending = notesSortDesc_;
-    const int free = notesFreeColumnCells(table.columns, layout.dividerCell - 1);
+    const int free = kNotesUncut;  // notesSettleTable cuts, once the columns are settled
     const std::vector<KitRow> rows = notesPackRows();
     table.cursor = rows.empty() ? 0 : std::clamp(notesCursor(), 0, static_cast<int>(rows.size()) - 1);
     table.rows.reserve(rows.size());
@@ -1462,9 +1482,9 @@ void Session::buildNotesPack(NotesView& view, const NotesLayout& layout) const {
     const InspectPane pane = packItemPane(pr);
     const int width = notesDetailCells(layout);
     NotesDetail& d = view.detail;
-    d.title = notesFit(pane.title, width);
-    d.kind = notesFit(pane.kind, width);
-    d.alert = notesFit(pane.alert, width);
+    d.title = std::string(pane.title);
+    d.kind = std::string(pane.kind);
+    d.alert = std::string(pane.alert);
     notesWrap(d.prose, pane.prose, width, NotesInk::Prose);
     for (const InspectFact& f : pane.facts) {
         d.facts.push_back(NotesFact{notesFit(f.label, width / 2), upper(f.value),
@@ -1483,16 +1503,15 @@ void Session::buildNotesPack(NotesView& view, const NotesLayout& layout) const {
     }
     if (!pane.compare.empty() && thing != nullptr) {
         const sim::ItemDef* inSlot = items.at(kit.worn(thing->slot));
-        d.compareTitle = notesFit(inSlot != nullptr ? "AGAINST THE " + inSlot->name +
-                                                          (thing->slot == sim::ItemSlot::Hand
-                                                               ? " IN YOUR HAND"
-                                                               : " YOU WEAR")
-                                                    : "AGAINST NOTHING IN THAT SLOT",
-                                  width);
+        d.compareTitle = inSlot != nullptr ? "AGAINST THE " + inSlot->name +
+                                                 (thing->slot == sim::ItemSlot::Hand
+                                                      ? " IN YOUR HAND"
+                                                      : " YOU WEAR")
+                                           : "AGAINST NOTHING IN THAT SLOT";
         for (std::size_t i = 0; i < pane.compare.size(); ++i) {
             const InspectPane::Tone tone =
                 i < pane.compareTone.size() ? pane.compareTone[i] : InspectPane::Tone::Plain;
-            d.compare.push_back(NotesLine{notesFit(pane.compare[i], width - 2),
+            d.compare.push_back(NotesLine{pane.compare[i],
                                           tone == InspectPane::Tone::Better ? NotesInk::Better
                                           : tone == InspectPane::Tone::Worse ? NotesInk::Worse
                                                                              : NotesInk::Prose,
@@ -1542,7 +1561,7 @@ void Session::buildNotesGrimoire(NotesView& view, const NotesLayout& layout) con
             NotesColumn{"STRENGTH", 8, true, false},
             NotesColumn{"LEFT", 7, true, false},
         };
-        const int free = notesFreeColumnCells(table.columns, layout.dividerCell - 1);
+        const int free = kNotesUncut;  // notesSettleTable cuts, once the columns are settled
         const auto& held = tavern_->heldEffects();
         const auto nameOf = [&](const sim::Tavern::ActiveHold& hold) {
             for (const sim::Spell& spell : spells) {
@@ -1585,7 +1604,7 @@ void Session::buildNotesGrimoire(NotesView& view, const NotesLayout& layout) con
         }
         const sim::Tavern::ActiveHold& hold =
             held[static_cast<std::size_t>(rows[static_cast<std::size_t>(table.cursor)])];
-        d.title = notesFit(nameOf(hold), width);
+        d.title = std::string(nameOf(hold));
         d.kind = "HOLDING ON YOU";
         d.facts.push_back(NotesFact{"WHAT IT TUNES", whatOf(hold), NotesInk::Prose});
         d.facts.push_back(NotesFact{"STRENGTH", (hold.magnitude > 0 ? "+" : "") + n(hold.magnitude),
@@ -1602,7 +1621,7 @@ void Session::buildNotesGrimoire(NotesView& view, const NotesLayout& layout) con
         NotesColumn{"KIND", 7, false, false},
         NotesColumn{"REACH", 8, false, false},
     };
-    const int free = notesFreeColumnCells(table.columns, layout.dividerCell - 1);
+    const int free = kNotesUncut;  // notesSettleTable cuts, once the columns are settled
     for (const std::int32_t index : rows) {
         const sim::Spell& spell = spells[static_cast<std::size_t>(index)];
         NotesRow row;
@@ -1628,12 +1647,12 @@ void Session::buildNotesGrimoire(NotesView& view, const NotesLayout& layout) con
     }
     const sim::Spell& spell =
         spells[static_cast<std::size_t>(rows[static_cast<std::size_t>(table.cursor)])];
-    d.title = notesFit(spell.displayName, width);
+    d.title = std::string(spell.displayName);
     std::string kind = std::string(sim::targetShapeWord(sim::targetShapeOf(spell.target)));
     if (spell.id.rfind("forged.", 0) == 0) {
         kind += "  FORGED";
     }
-    d.kind = notesFit(kind, width);
+    d.kind = std::string(kind);
     if (ready != nullptr && ready->id == spell.id) {
         d.alert = "READY IN THE HAND";
     }
@@ -1709,7 +1728,7 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
     if (filter == kCaseFilterLetters) {
         table.columns = {NotesColumn{"FROM", 0, false, false},
                          NotesColumn{"WRITTEN AT", 16, false, false}};
-        const int free = notesFreeColumnCells(table.columns, layout.dividerCell - 1);
+        const int free = kNotesUncut;  // notesSettleTable cuts, once the columns are settled
         for (const CasebookShelfRow& r : rows) {
             NotesRow row;
             row.ref = r.bookId;
@@ -1730,8 +1749,8 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
         // THE LETTER ITSELF, in the parchment ink every letter in this game
         // is read in.
         const sim::Letter& letter = letterAt(rows[static_cast<std::size_t>(table.cursor)].bookId);
-        d.title = notesFit("FROM " + letter.from, width);
-        d.kind = notesFit("TO " + letter.to, width);
+        d.title = std::string("FROM " + letter.from);
+        d.kind = std::string("TO " + letter.to);
         if (!letter.dateline.empty()) {
             notesWrap(d.prose, letter.dateline, width, NotesInk::Dim);
         }
@@ -1751,7 +1770,7 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
     }
     table.columns = {NotesColumn{"CASE", 0, false, false},
                      NotesColumn{"WHERE IT STANDS", 15, false, false}};
-    const int free = notesFreeColumnCells(table.columns, layout.dividerCell - 1);
+    const int free = kNotesUncut;  // notesSettleTable cuts, once the columns are settled
     for (const CasebookShelfRow& r : rows) {
         NotesRow row;
         row.ref = r.bookId;
@@ -1779,7 +1798,7 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
         return;
     }
     const CasebookShelfRow& row = rows[static_cast<std::size_t>(table.cursor)];
-    d.title = notesFit(row.title, width);
+    d.title = std::string(row.title);
     if (row.errand) {
         d.kind = "AN ERRAND";
         d.facts.push_back(NotesFact{notesFit(row.whoLabel, width / 2), upper(row.who),
@@ -1795,7 +1814,7 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
         const CaseBookId id = static_cast<CaseBookId>(row.bookId);
         const sim::Casebook& book = bookOf(id);
         const sim::CasebookRaws& raws = rawsOf(id);
-        d.kind = notesFit(row.state, width);
+        d.kind = std::string(row.state);
         notesWrap(d.prose, raws.hook(), width, NotesInk::Prose);
         d.facts.push_back(
             NotesFact{"DREAD", upper(raws.dreadLabel(book.dread())),
@@ -1821,11 +1840,11 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
             if (following) {
                 head += "  THE COMPASS";
             }
-            d.log.push_back(NotesLine{notesFit(head, width - 1),
-                                      state == sim::LeadState::Open ? NotesInk::Key
-                                      : state == sim::LeadState::Cold ? NotesInk::Dim
-                                                                      : NotesInk::Number,
-                                      0});
+            // LAYOUT PASS (P15+): an entry's head turns over at its words.
+            notesWrap(d.log, head, width - 1,
+                      state == sim::LeadState::Open   ? NotesInk::Key
+                      : state == sim::LeadState::Cold ? NotesInk::Dim
+                                                      : NotesInk::Number);
             notesWrap(d.log, lead.brief.empty() ? lead.place : lead.brief, width - 1,
                       state == sim::LeadState::Cold ? NotesInk::Dim : NotesInk::Prose, 2);
             if (state != sim::LeadState::Open) {
@@ -1861,16 +1880,15 @@ void Session::buildNotesCasebook(NotesView& view, const NotesLayout& layout) con
         const bool done = talk.journal().done(line.id);
         const std::int32_t at = done ? static_cast<std::int32_t>(line.stages.size()) - 1
                                      : talk.journal().stage(line.id);
-        d.kind = notesFit(row.state + (line.faction.empty() ? "" : "   " + upper(line.faction)),
-                          width);
+        d.kind = row.state + (line.faction.empty() ? "" : "   " + upper(line.faction));
         for (std::int32_t s = 0; s <= at && s < static_cast<std::int32_t>(line.stages.size());
              ++s) {
             const sim::QuestStage& stage = line.stages[static_cast<std::size_t>(s)];
             const bool current = s == at && !done;
             d.logRows.push_back(static_cast<std::int32_t>(d.log.size()));
             d.logRefs.push_back(-1);
-            d.log.push_back(NotesLine{notesFit("STAGE " + n(s + 1) + "  " + stage.label, width - 1),
-                                      current ? NotesInk::Key : NotesInk::Number, 0});
+            notesWrap(d.log, "STAGE " + n(s + 1) + "  " + stage.label, width - 1,
+                      current ? NotesInk::Key : NotesInk::Number);
             if (!stage.log.empty()) {
                 notesWrap(d.log, stage.log, width - 1, current ? NotesInk::Prose : NotesInk::Dim,
                           2);

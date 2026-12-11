@@ -393,6 +393,7 @@ std::vector<std::string> Session::optionRows() const {
                                                                 kWindowSizeCount) -
                                                        1)]
                                           .label)));
+    rows.push_back(std::string("TEXT SIZE  ") + (controls_.textSize != 0 ? "LARGE" : "NORMAL"));
     return rows;
 }
 
@@ -523,6 +524,9 @@ void Session::adjustOption(int delta) {
         case kSubtitleSizeRow:
             controls_.subtitleSize = controls_.subtitleSize != 0 ? 0 : 1;
             break;
+        case kTextSizeRow:
+            controls_.textSize = controls_.textSize != 0 ? 0 : 1;
+            break;
         case kWindowSizeRow:
             controls_.windowSize =
                 ((controls_.windowSize + delta) % (kWindowSizeCount + 1) + kWindowSizeCount + 1) %
@@ -611,7 +615,8 @@ void Session::chooseOption() {
     }
     if (optionCursor_ == kWindowRow || optionCursor_ == kDifficultyRow ||
         optionCursor_ == kBrightnessRow || optionCursor_ == kSubtitlesRow ||
-        optionCursor_ == kSubtitleSizeRow || optionCursor_ == kWindowSizeRow) {
+        optionCursor_ == kSubtitleSizeRow || optionCursor_ == kWindowSizeRow ||
+        optionCursor_ == kTextSizeRow) {
         adjustOption(1);
         return;
     }

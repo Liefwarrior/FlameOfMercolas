@@ -210,7 +210,9 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
     // =====================================================================
     // the header band
     // =====================================================================
-    const int topLimit = centre.y0;
+    // LAYOUT PASS (P15+): at TEXT SIZE LARGE the header may grow into the
+    // world's band, to two fifths of the frame, before a line is dropped.
+    const int topLimit = panelTextStep() > 0 ? std::max(centre.y0, height * 2 / 5) : centre.y0;
     // A full row of air under the top edge when the band has it, stepped
     // down (never under two units) only when the lines need the room.
     int topPad = metric.cellH();
@@ -253,11 +255,15 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
             lines.push_back(sub);
         }
         if (!state.epigraph.empty()) {
-            FrontPageLine epigraph;
-            epigraph.kind = FrontPageLine::Kind::Epigraph;
-            epigraph.text = state.epigraph;
-            epigraph.scale = m;
-            lines.push_back(epigraph);
+            // LAYOUT PASS (P15+): the epigraph turns over at its words
+            // rather than being cut, at the large letters.
+            for (const std::string& part : wrapToWidth(state.epigraph, textRoom, m)) {
+                FrontPageLine epigraph;
+                epigraph.kind = FrontPageLine::Kind::Epigraph;
+                epigraph.text = part;
+                epigraph.scale = m;
+                lines.push_back(epigraph);
+            }
         }
     } else if (!keysText.empty() && !state.pictureBox) {
         // The list pages carry their keys on the heading's own line, right-
@@ -286,11 +292,29 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
         lines.push_back(line);
     }
     if (!keysText.empty() && !keysOnHeading) {
-        FrontPageLine line;
-        line.kind = FrontPageLine::Kind::Keys;
-        line.text = keysText;
-        line.scale = m;
-        lines.push_back(line);
+        // LAYOUT PASS (P15+): as many whole keys to a line as it holds.
+        const int count = static_cast<int>(state.keys.size());
+        int first = 0;
+        while (first < count) {
+            int take = 1;
+            std::vector<FrontPageKey> run{state.keys[static_cast<std::size_t>(first)]};
+            while (first + take < count) {
+                run.push_back(state.keys[static_cast<std::size_t>(first + take)]);
+                if (textWidth(frontPageKeysText(run), m) > textRoom) {
+                    run.pop_back();
+                    break;
+                }
+                ++take;
+            }
+            FrontPageLine line;
+            line.kind = FrontPageLine::Kind::Keys;
+            line.text = frontPageKeysText(run);
+            line.scale = m;
+            line.keyFirst = first;
+            line.keyCount = take;
+            lines.push_back(line);
+            first += take;
+        }
     }
     const auto total = [&lines, &metric]() {
         int sum = 0;
@@ -323,9 +347,14 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
     while (total() + 2 * topPad > topLimit) {
         // PHASE 15+ (Lane F): the epigraph is the title's mood, the detail
         // is what the cursor will do -- the mood gives way first.
-        if (dropLast(FrontPageLine::Kind::Epigraph) || dropLast(FrontPageLine::Kind::Detail) ||
-            dropLast(FrontPageLine::Kind::Keys) ||
+        if (dropLast(FrontPageLine::Kind::Epigraph)) {
+            continue;
+        }
+        if (dropLast(FrontPageLine::Kind::Detail) || dropLast(FrontPageLine::Kind::Keys) ||
             dropLast(FrontPageLine::Kind::Subheading)) {
+            if (TextProbe* probe = textProbe(); probe != nullptr) {
+                ++probe->droppedRows;  // LAYOUT PASS (P15+): the audit
+            }
             continue;
         }
         break;
@@ -371,39 +400,57 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
     if (n == 0) {
         return out;
     }
-    const int bandLimit = height - centre.y1;
+    // LAYOUT PASS (P15+): at TEXT SIZE LARGE the list may rise into the
+    // world's band, up to the header, before a row is cut. The world shows
+    // between the bands whenever they leave it room.
+    const int bandLimit = panelTextStep() > 0
+                              ? std::max(height - centre.y1, height - out.topHeight)
+                              : height - centre.y1;
     const int pitch = rowPitch(metric);
-    int columns = 1;
-    while (columns < n && ((n + columns - 1) / columns) * pitch + 2 * minimumPad(metric) >
-                              bandLimit) {
-        ++columns;
-    }
-    const int perColumn = (n + columns - 1) / columns;
-    const int listHeight = perColumn * pitch;
-    const int pad =
-        std::max(0, std::min(metric.cellH(), (bandLimit - listHeight) / 2));
-    out.columns = columns;
-    out.bottomHeight = listHeight + 2 * pad;
-    out.bottomY = height - out.bottomHeight;
-
-    int widest = 0;
+    int widestLeft = 0;
     int widestRight = 0;
+    int widestPrefix = 0;
     for (int i = 0; i < n; ++i) {
-        widest = std::max(widest, textWidth(digitPrefix(state, i) + state.rows[
+        widestLeft = std::max(widestLeft, textWidth(digitPrefix(state, i) + state.rows[
                                                 static_cast<std::size_t>(i)], m));
+        widestPrefix = std::max(widestPrefix, textWidth(digitPrefix(state, i), m));
         if (static_cast<std::size_t>(i) < state.rowsRight.size()) {
             widestRight = std::max(
                 widestRight, textWidth(state.rowsRight[static_cast<std::size_t>(i)], m));
         }
     }
-    if (widestRight > 0) {
-        // PHASE 15+ (Lane F): the second column, three cells clear of the
-        // widest first one.
-        widest += 3 * cellW + widestRight;
-    }
     const int gap = 2 * cellW;
-    int columnW = widest + 2 * cellW;
     const int fullRoom = width - 2 * cellW;
+    const auto columnsFor = [&](int rowH) {
+        int c = 1;
+        while (c < n && ((n + c - 1) / c) * rowH + 2 * minimumPad(metric) > bandLimit) {
+            ++c;
+        }
+        return c;
+    };
+    // PHASE 15+ (Lane F): the second column, three cells clear of the
+    // widest first one.
+    const int oneLine = widestLeft + (widestRight > 0 ? 3 * cellW + widestRight : 0) + 2 * cellW;
+    const int twoLine = std::max(widestLeft, widestPrefix + widestRight) + 2 * cellW;
+    int columns = columnsFor(pitch);
+    const bool oneFits = columns * oneLine + (columns - 1) * gap <= fullRoom;
+    if (!oneFits && widestRight > 0) {
+        const int stacked = columnsFor(2 * pitch);
+        if (stacked * twoLine + (stacked - 1) * gap <= fullRoom) {
+            out.rightBelow = true;
+            columns = stacked;
+        }
+    }
+    const int rowH = out.rightBelow ? 2 * pitch : pitch;
+    const int perColumn = (n + columns - 1) / columns;
+    const int listHeight = perColumn * rowH;
+    const int pad =
+        std::max(0, std::min(metric.cellH(), (bandLimit - listHeight) / 2));
+    out.columns = columns;
+    out.bottomHeight = listHeight + 2 * pad;
+    out.bottomY = height - out.bottomHeight;
+    const int widest = (out.rightBelow ? twoLine : oneLine) - 2 * cellW;
+    int columnW = widest + 2 * cellW;
     if (columns * columnW + (columns - 1) * gap > fullRoom) {
         columnW = std::max(cellW * 3, (fullRoom - (columns - 1) * gap) / columns);
     }
@@ -413,9 +460,9 @@ FrontPageLayout frontPageLayout(const FrontPageState& state, int width, int heig
         FrontPageRowRect rect;
         rect.index = i;
         rect.x = x0 + (i / perColumn) * (columnW + gap);
-        rect.y = out.bottomY + pad + (i % perColumn) * pitch;
+        rect.y = out.bottomY + pad + (i % perColumn) * rowH;
         rect.w = columnW;
-        rect.h = pitch;
+        rect.h = rowH;
         out.rows.push_back(rect);
     }
     return out;
@@ -467,7 +514,8 @@ void paintFrontPage(Framebuffer& target, const FrontPageState& state) {
                 static_cast<std::size_t>(rect.index) < state.rowsRight.size()
                     ? std::string_view(state.rowsRight[static_cast<std::size_t>(rect.index)])
                     : std::string_view();
-            const int rightW = right.empty() ? 0 : textWidth(right, m) + 3 * cellW;
+            const int rightW =
+                right.empty() || kept.layout.rightBelow ? 0 : textWidth(right, m) + 3 * cellW;
             kept.labels.push_back(clipToWidth(
                 state.rows[static_cast<std::size_t>(rect.index)],
                 std::max(cellW, rect.w - 2 * cellW - textWidth(prefix, m) - rightW), m));
@@ -534,8 +582,10 @@ void paintFrontPage(Framebuffer& target, const FrontPageState& state) {
                 break;
             case FrontPageLine::Kind::Keys: {
                 int x = line.x;
-                for (std::size_t i = 0; i < state.keys.size(); ++i) {
-                    if (i > 0) {
+                const std::size_t keyEnd = std::min(
+                    state.keys.size(), static_cast<std::size_t>(line.keyFirst + line.keyCount));
+                for (std::size_t i = static_cast<std::size_t>(line.keyFirst); i < keyEnd; ++i) {
+                    if (i > static_cast<std::size_t>(line.keyFirst)) {
                         x += textWidth("   ", m);
                     }
                     x += drawText(target, x, y + glyphInset(metric), state.keys[i].key, ink.key,
@@ -579,7 +629,12 @@ void paintFrontPage(Framebuffer& target, const FrontPageState& state) {
         const std::string& label = kept.labels[r];
         const int textX = rect.x + cellW;
         const int textY = y + glyphInset(metric);
-        const int rightX = rect.x + rect.w - cellW - (rightW > 0 ? rightW - 3 * cellW : 0);
+        // LAYOUT PASS (P15+): stacked, the right-hand words sit under the
+        // label, lined up after the digit.
+        const int rightX = layout.rightBelow
+                               ? textX + textWidth(prefix, m)
+                               : rect.x + rect.w - cellW - (rightW > 0 ? rightW - 3 * cellW : 0);
+        const int rightY = layout.rightBelow ? textY + rowPitch(metric) : textY;
         if (picked) {
             target.fillRect(rect.x, y, rect.w, rect.h, dim ? ink.dim : kPicked,
                             (dim ? 0.55F : 0.95F) * fade);
@@ -587,7 +642,7 @@ void paintFrontPage(Framebuffer& target, const FrontPageState& state) {
                                            0.0F);
             drawText(target, x, textY, label, ink.knockout, fade, m, 0.0F);
             if (!right.empty()) {
-                drawText(target, rightX, textY, right, ink.knockout, 0.8F * fade, m, 0.0F);
+                drawText(target, rightX, rightY, right, ink.knockout, 0.8F * fade, m, 0.0F);
             }
             continue;
         }
@@ -596,7 +651,7 @@ void paintFrontPage(Framebuffer& target, const FrontPageState& state) {
         drawText(target, x, textY, label, dim ? ink.dim : kProseInk, (dim ? 0.7F : 0.96F) * fade,
                  m);
         if (!right.empty()) {
-            drawText(target, rightX, textY, right, dim ? ink.dim : kSubInk,
+            drawText(target, rightX, rightY, right, dim ? ink.dim : kSubInk,
                      (dim ? 0.7F : 0.9F) * fade, m);
         }
     }

@@ -958,11 +958,25 @@ void Session::drawFrame(Framebuffer& target) const {
     // same scripted session captures the same frame every time.
     const float phase = static_cast<float>(body_->stepCount()) / 60.0F;
     const Camera view = camera();
+    // LAYOUT PASS (P15+): TEXT SIZE, before any page reads its metric.
+    setPanelTextStep(controls_.textSize);
     // THE WORLD IS THE RAYLIB BACKEND'S FRAME, and this target is the OVERLAY
     // it composites on top: cleared to nothing, then every pass below draws
     // over it. There is no depth under it, which is why the signage is
     // handed a line of sight instead (below).
-    target.clearTransparent();
+    //
+    // LAYOUT PASS (P15+): EXCEPT UNDER A HELD OPTIONS PAGE, which owns every
+    // pixel of the overlay: nothing is drawn under it (no signs, no flash, no
+    // other page), so the page lays itself down as the overlay in one copy
+    // rather than a clear and a composite -- two full passes over the frame.
+    const bool optionsOwnOverlay =
+        optionsOpen_ && config_.hud && !hudStandDown_ && !notesUp() && !districtMapOpen_ &&
+        districtMapAnim_.value() <= 0.0F && !(bouncerWarned() && !awaitingKey_) &&
+        punchLandedPulse_.value() <= 0.0F && punchTakenPulse_.value() <= 0.0F &&
+        blockPulse_.value() <= 0.0F;
+    if (!optionsOwnOverlay) {
+        target.clearTransparent();
+    }
 
     // World content, not interface -- drawn rather than gated behind
     // config_.hud, and BEFORE the HUD/menu/dialogue passes below so none of
@@ -1045,7 +1059,12 @@ void Session::drawFrame(Framebuffer& target) const {
     // PHASE 14: and every front page -- the title, the pause menu, the slot
     // lists and their questions. A full page is the page; the street's signs
     // don't talk through it.
-    if (!hudStandDown_ && !frontPageOpen()) {
+    // LAYOUT PASS (P15+): the options page is a full page too, and the
+    // quick ring dims them as it opens (SignageSettings::fade), and so does
+    // every page that rides panelAnim_ (the notes, talk, trade, a chest):
+    // a name in the street must not read through a page's words.
+    signage.fade = (1.0F - radial_.anim.value()) * (1.0F - panelAnim_.value());
+    if (!hudStandDown_ && !frontPageOpen() && !optionsOpen_ && signage.fade > 0.0F) {
         drawSignage(target, view, signage);
     }
 
@@ -1496,7 +1515,7 @@ void Session::drawFrame(Framebuffer& target) const {
                 page.revision = 0;
                 drawOptionsPage(target, page);
             } else {
-                drawOptionsPage(target, kept);
+                drawOptionsPage(target, kept, optionsOwnOverlay);
             }
             drawHud(target, hud);
             dipTravelSeam(target, travelFadeAnim_.value());
@@ -1729,6 +1748,9 @@ void Session::drawFrame(Framebuffer& target) const {
     if (containerOpen()) {
         ContainerViewState page = containerView();
         page.openAmount = panelAnim_.value();
+        // LAYOUT PASS (P15+): the crosshair's name and E - TAKE are the
+        // world's; they don't print over the page's own rows.
+        hud.interactFade = 0.0F;
         hud.coin = -1;
         hud.showCompass = false;
         hud.placePlateFade = 0.0F;
@@ -1852,6 +1874,7 @@ void Session::drawFrame(Framebuffer& target) const {
     if (furniture) {
         if (tradeOpen()) {
             drawTrade(target, tradeView());
+            hud.interactFade = 0.0F;  // LAYOUT PASS (P15+): as the chest page
         } else {
             drawDialogue(target, panel);
         }

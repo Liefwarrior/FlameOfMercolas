@@ -116,7 +116,9 @@ std::array<int, kNotesMaxColumns + 1> columnCells(const NotesTable& table,
     for (int i = 0; i < n; ++i) {
         at[static_cast<std::size_t>(i)] = cell;
         const NotesColumn& c = table.columns[static_cast<std::size_t>(i)];
-        cell += (c.cells > 0 ? c.cells : free) + 1;
+        if (!c.hidden) {
+            cell += (c.cells > 0 ? c.cells : free) + 1;
+        }
     }
     at[static_cast<std::size_t>(n)] = cell;
     return at;
@@ -142,6 +144,27 @@ std::string_view packFilterName(int filter) noexcept {
 std::string_view grimoireFilterName(int filter) noexcept {
     return filter >= 0 && filter < kGrimoireFilterCount ? kGrimoireFilters[filter]
                                                          : std::string_view{};
+}
+
+std::string_view sheetPageName(int page) noexcept {
+    // The columns' own first words: who you are, what you can do, who
+    // you are to the ward.
+    constexpr std::array<std::string_view, kSheetColumns> kPages{"THE BODY", "SKILLS",
+                                                                 "STANDING"};
+    return page >= 0 && page < kSheetColumns ? kPages[static_cast<std::size_t>(page)]
+                                             : std::string_view{};
+}
+
+bool notesSheetPaged(const NotesLayout& layout) noexcept {
+    // TEXT SIZE LARGE always pages: three columns of skill names at the
+    // large letters cut at every window size this game opens at.
+    return panelTextStep() > 0 || layout.cells < kSheetWideCells;
+}
+
+PanelRect notesSheetPageRect(const NotesLayout& layout) noexcept {
+    const PanelRect& first = layout.sheet[0];
+    const PanelRect& last = layout.sheet[kSheetColumns - 1];
+    return PanelRect{first.x, first.y, last.x + last.w - first.x, first.h};
 }
 
 std::string_view caseFilterName(int filter) noexcept {
@@ -251,11 +274,44 @@ int notesFreeColumnCells(const std::vector<NotesColumn>& columns, int masterCell
     int fixed = 2;  // the mark
     int frees = 0;
     for (const NotesColumn& c : columns) {
+        if (c.hidden) {
+            continue;
+        }
         fixed += c.cells + 1;
         frees += c.cells > 0 ? 0 : 1;
     }
     // One cell kept at the right for the scroll marks.
     return frees > 0 ? std::max(4, masterCellsWide - fixed - 1) : 0;
+}
+
+void notesSettleTable(NotesTable& table, int masterCellsWide) {
+    std::size_t free = 0;
+    for (std::size_t i = 0; i < table.columns.size(); ++i) {
+        if (table.columns[i].cells <= 0) {
+            free = i;
+            break;
+        }
+    }
+    if (table.columns.empty() || table.columns[free].cells > 0) {
+        return;
+    }
+    int longest = 0;
+    for (const NotesRow& row : table.rows) {
+        longest = std::max(longest, len(row.cells[free]));
+    }
+    // Right to left, never the free column itself.
+    for (std::size_t i = table.columns.size(); i-- > 0;) {
+        if (notesFreeColumnCells(table.columns, masterCellsWide) >= longest) {
+            break;
+        }
+        if (i != free) {
+            table.columns[i].hidden = true;
+        }
+    }
+    const int room = notesFreeColumnCells(table.columns, masterCellsWide);
+    for (NotesRow& row : table.rows) {
+        row.cells[free] = notesFit(row.cells[free], room);
+    }
 }
 
 int notesDetailCells(const NotesLayout& layout) noexcept {
@@ -335,6 +391,23 @@ int notesStripTabAt(const PanelRect& bounds, const PanelMetric& m, std::string_v
 
 namespace {
 
+/// LAYOUT PASS (P15+): the cells the header's left side runs to -- the
+/// filters and their keys, or the heading.
+int headerUsed(const NotesView& v) {
+    if (v.filters.empty()) {
+        return len(v.heading);
+    }
+    int last = 0;
+    walkFilters(v, [&](int, int cell, int w) { last = cell + w; });
+    return last + kStripKeyGap - 1 + len(v.filterNextKey);
+}
+
+/// Whether the readout (LOAD, WIND...) sits at the header's right, or -- when
+/// the filters reach it (TEXT SIZE LARGE) -- on the note row above the foot.
+bool readoutOnHeader(const NotesLayout& l, const NotesView& v) {
+    return headerUsed(v) + 2 + len(v.readout) <= l.cells;
+}
+
 void drawHeader(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a) {
     const int row = l.headerRow;
     if (!v.filters.empty()) {
@@ -353,15 +426,22 @@ void drawHeader(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
     } else {
         text(t, l, 0, row, v.heading, NotesInk::Accent, a);
     }
-    textRight(t, l, l.cells, row, v.readout, NotesInk::Dim, a);
+    if (readoutOnHeader(l, v)) {
+        textRight(t, l, l.cells, row, v.readout, NotesInk::Dim, a);
+    }
 }
 
 void drawFoot(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a,
               std::string_view warning) {
+    int noteCells = l.cells;
+    if (!v.readout.empty() && !readoutOnHeader(l, v)) {
+        textRight(t, l, l.cells, l.noteRow, v.readout, NotesInk::Dim, a);
+        noteCells = std::max(0, l.cells - len(v.readout) - 2);
+    }
     if (warning.empty()) {
-        text(t, l, 0, l.noteRow, notesFit(v.note, l.cells), v.noteInk, a);
+        text(t, l, 0, l.noteRow, notesFit(v.note, noteCells), v.noteInk, a);
     } else {
-        text(t, l, 0, l.noteRow, notesFit(warning, l.cells), NotesInk::Worse, a);
+        text(t, l, 0, l.noteRow, notesFit(warning, noteCells), NotesInk::Worse, a);
     }
     int cell = 0;
     for (const NotesVerb& verb : v.foot) {
@@ -401,7 +481,11 @@ void drawBar(Framebuffer& t, const NotesLayout& l, int cell, int row, int cells,
 
 void drawSheet(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a) {
     for (int c = 0; c < kSheetColumns; ++c) {
-        const PanelRect& pane = l.sheet[static_cast<std::size_t>(c)];
+        if (v.sheetPage >= 0 && c != v.sheetPage) {
+            continue;
+        }
+        const PanelRect pane =
+            v.sheetPage >= 0 ? notesSheetPageRect(l) : l.sheet[static_cast<std::size_t>(c)];
         const int left = (pane.x - l.interior.x) / l.metric.cellW();
         const int width = l.metric.cellsIn(pane.w);
         const std::vector<NotesSheetRow>& rows = v.sheet[static_cast<std::size_t>(c)];
@@ -488,6 +572,9 @@ void drawTable(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a
     const int free = notesFreeColumnCells(table.columns, cells);
     for (int c = 0; c < ncol; ++c) {
         const NotesColumn& col = table.columns[static_cast<std::size_t>(c)];
+        if (col.hidden) {
+            continue;
+        }
         const int w = col.cells > 0 ? col.cells : free;
         const int x = at[static_cast<std::size_t>(c)];
         const bool sorted = c == table.sortColumn;
@@ -533,7 +620,7 @@ void drawTable(Framebuffer& t, const NotesLayout& l, const NotesView& v, float a
         for (int c = 0; c < ncol; ++c) {
             const NotesColumn& col = table.columns[static_cast<std::size_t>(c)];
             const std::string& s = r.cells[static_cast<std::size_t>(c)];
-            if (s.empty()) {
+            if (s.empty() || col.hidden) {
                 continue;
             }
             const int w = col.cells > 0 ? col.cells : free;
@@ -562,11 +649,28 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
     const int width = notesDetailCells(l);
     const int last = l.bodyRow + l.bodyRows - (d.verbs.empty() ? 0 : 2);
     int row = l.bodyRow;
-    const auto line = [&](std::string_view s, NotesInk ink, int indent) {
+    TextProbe* const probe = textProbe();
+    const auto put = [&](std::string_view s, NotesInk ink, int indent) {
         if (row < last) {
             text(t, l, left + indent, row, s, ink, a);
+        } else if (probe != nullptr) {
+            ++probe->droppedRows;  // LAYOUT PASS (P15+): the audit
         }
         ++row;
+    };
+    // LAYOUT PASS (P15+): a line longer than the pane turns over at its
+    // words (the builders hand the pane whole lines).
+    std::vector<NotesLine> turned;
+    const auto line = [&](std::string_view s, NotesInk ink, int indent) {
+        if (len(s) <= width - indent) {
+            put(s, ink, indent);
+            return;
+        }
+        turned.clear();
+        notesWrap(turned, s, width, ink, indent);
+        for (const NotesLine& part : turned) {
+            put(part.text, ink, indent);
+        }
     };
     if (!d.title.empty()) {
         line(d.title, NotesInk::Accent, 0);
@@ -668,6 +772,9 @@ void drawDetail(Framebuffer& t, const NotesLayout& l, const NotesView& v, float 
         const int vrow = l.bodyRow + l.bodyRows - 1;
         for (const NotesVerb& verb : d.verbs) {
             if (cell + len(verb.key) + len(verb.label) + 1 > left + width) {
+                if (probe != nullptr) {
+                    ++probe->droppedRows;  // LAYOUT PASS (P15+): the audit
+                }
                 break;
             }
             text(t, l, cell, vrow, verb.key, NotesInk::Key, a);
@@ -697,8 +804,10 @@ void drawNotesPage(Framebuffer& target, const NotesView& view, std::string_view 
     frame.addRule(1);
     frame.addRule(l.noteRow + 1);
     if (view.tab == NotesTab::Sheet) {
-        frame.addDivider(l.sheetDividers[0], l.bodyRow, l.bodyRows);
-        frame.addDivider(l.sheetDividers[1], l.bodyRow, l.bodyRows);
+        if (view.sheetPage < 0) {
+            frame.addDivider(l.sheetDividers[0], l.bodyRow, l.bodyRows);
+            frame.addDivider(l.sheetDividers[1], l.bodyRow, l.bodyRows);
+        }
     } else {
         frame.addDivider(l.dividerCell, l.bodyRow, l.bodyRows);
     }
@@ -779,7 +888,23 @@ NotesHit notesHitAt(const NotesView& view, int px, int py) noexcept {
 // building helpers
 // ---------------------------------------------------------------------------
 
+namespace {
+std::string notesFitWords(std::string_view text, int cells);
+}  // namespace
+
 std::string notesFit(std::string_view text, int cells) {
+    std::string out = notesFitWords(text, cells);
+    // LAYOUT PASS (P15+): a line shortened on purpose is still shortened --
+    // the TEXT SIZE audit counts it with the cuts (hud.hpp's TextProbe).
+    if (TextProbe* probe = textProbe(); probe != nullptr && out.size() < text.size()) {
+        probe->cuts.emplace_back(text);
+    }
+    return out;
+}
+
+namespace {
+
+std::string notesFitWords(std::string_view text, int cells) {
     // NEVER A CLIPPED WORD. A line too long is shortened on purpose, in the
     // order a clerk would: the leading THE goes, then the small words, then
     // the longest word is cut to a stem with a stop (MERCHANT -> MERCH.),
@@ -882,6 +1007,8 @@ std::string notesFit(std::string_view text, int cells) {
     }
     return out;
 }
+
+}  // namespace
 
 void notesWrap(std::vector<NotesLine>& out, std::string_view text, int cells, NotesInk ink,
                int indent) {

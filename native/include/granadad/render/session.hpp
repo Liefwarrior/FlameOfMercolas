@@ -1473,7 +1473,9 @@ public:
     static constexpr int kSubtitlesRow = kWindowRow + 4;
     static constexpr int kSubtitleSizeRow = kWindowRow + 5;
     static constexpr int kWindowSizeRow = kWindowRow + 6;
-    static constexpr int kOptionRowCount = kWindowRow + 7;
+    /// TEXT SIZE, the VIDEO tab's last: the pages' letters, one step up.
+    static constexpr int kTextSizeRow = kWindowRow + 7;
+    static constexpr int kOptionRowCount = kWindowRow + 8;
     enum class OptionTab : std::uint8_t { Controls = 0, Video = 1, Sound = 2, Game = 3 };
     static constexpr int kOptionTabCount = 4;
     /// The flat rows of one tab, in the order the page lists them.
@@ -3968,6 +3970,7 @@ private:
         bool unsaved = false;
         bool saveOn = false;
         bool said = false;
+        std::int32_t textSize = 0;  // LAYOUT PASS (P15+): TEXT SIZE re-lays the page
         bool operator==(const FrontViewKey&) const = default;
     };
     mutable OptionsViewKey optionsViewKey_{};
@@ -4740,6 +4743,10 @@ private:
     void notesSlotWith(int delta, int direct);
     NotesTab notesRemembered_ = NotesTab::Sheet;
     std::array<int, kNotesTabCount> notesFilter_{};
+    /// LAYOUT PASS (P15+): the last notes page built had its sheet paged
+    /// (journal_view's kSheetWideCells) -- the sheet's sub-tabs live while so.
+    mutable bool notesSheetPaged_ = false;
+    [[nodiscard]] int notesFilterCountNow(NotesTab tab) const noexcept;
     std::array<int, kNotesTabCount> notesCursor_{};
     int notesSortColumn_ = 0;
     bool notesSortDesc_ = false;
@@ -4840,6 +4847,10 @@ struct SmokeRunConfig {
     /// and the census transcribes captures, so it had to leave this path too.
     /// The field stays so every existing caller and capture script parses.
     bool stamp = true;
+    /// LAYOUT PASS (P15+), VERIFICATION ONLY: snap the pages' open eases
+    /// (settleOverlaysForInspection) before the shutter, so the text audit
+    /// reads the page where it comes to rest, not partway down its slide.
+    bool settleOverlays = false;
     /// Walk the scripted route forward. Off holds position, which is what a
     /// capture of a room wants.
     bool walk = true;
@@ -5854,6 +5865,17 @@ struct StreetLineResult {
 struct SmokeRunResult {
     bool ok = false;
     std::string summary;
+    /// LAYOUT PASS (P15+): the shutter frame's words, audited (TextProbe):
+    /// lines cut with the mark, rows off a pane's foot, runs off the frame,
+    /// runs on runs, and the first of each for a failing case to name.
+    int textRuns = 0;
+    int textCuts = 0;
+    int textDropped = 0;
+    int textOffFrame = 0;
+    int textOverlaps = 0;
+    std::string textFirstCut;
+    std::string textFirstOverlap;
+    std::string textFirstOffFrame;
     std::size_t lampCount = 0;
     std::int32_t endTileX = 0;
     std::int32_t endTileY = 0;
