@@ -2,7 +2,9 @@
 
 Things this lane hit that nobody has ruled on. Nothing here is canon.
 
-- **Every windowed exe now asks for the discrete GPU** (`granadad.exe` and`n  `granadad-workbench.exe`). The tools that open no window don't need it.`n- **`run-hidden.ps1` isn't on this branch.** `scripts/perf-check.ps1` looks
+- **Every windowed exe now asks for the discrete GPU** (`granadad.exe` and
+  `granadad-workbench.exe`). The tools that open no window don't need it.
+- **`run-hidden.ps1` isn't on this branch.** `scripts/perf-check.ps1` looks
   for it beside itself first, then at `C:\repositories\fom-s1\scripts\`. When
   sprint/s1 lands the launcher, the fallback can go.
 - **Still under 60 on the 5090 laptop: the street and the taproom.** What's
