@@ -283,17 +283,32 @@ inline void personalSpaceNudge(std::int32_t selfId, std::int32_t tileX, std::int
                                float& px, float& py) noexcept {
     std::int32_t awayX = 0;
     std::int32_t awayY = 0;
+    // P15+ STAGE (round 5's aim-npc: loiterers stood through each other):
+    // two on ONE tile were skipped, and drew as one body with four arms. The
+    // neighbour is right here, so it's no coin flip: the higher id steps
+    // east and south of the tile's middle, the lower west and north.
+    std::int32_t shareX = 0;
     for (const sim::WardActor& other : actors) {
         if (other.id == selfId || other.band != band || (!other.visible() && !other.floored())) {
             continue;
         }
         const std::int32_t dx = other.x - tileX;
         const std::int32_t dy = other.y - tileY;
-        if (dx < -1 || dx > 1 || dy < -1 || dy > 1 || (dx == 0 && dy == 0)) {
+        if (dx < -1 || dx > 1 || dy < -1 || dy > 1) {
+            continue;
+        }
+        if (dx == 0 && dy == 0) {
+            shareX += other.id < selfId ? 1 : -1;
             continue;
         }
         awayX -= (dx > 0) - (dx < 0);
         awayY -= (dy > 0) - (dy < 0);
+    }
+    if (shareX != 0) {
+        constexpr float kShareTiles = 0.26F;
+        const float s = static_cast<float>((shareX > 0) - (shareX < 0)) * kShareTiles;
+        px += s;
+        py += s * 0.5F;
     }
     if (awayX == 0 && awayY == 0) {
         return;

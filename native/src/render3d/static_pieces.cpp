@@ -3309,6 +3309,14 @@ private:
                       static_cast<float>(y) + 0.5F + kNormalZ[side] * push};
         const float yaw = static_cast<float>((h >> 12) & 3U) * kHalfPi +
                           (static_cast<float>((h >> 16) & 15U) - 7.5F) * 0.02F;
+        // P15+ STAGE: the crates were one pale crate stamped down the quay
+        // (round 5). Three woods, by hash: new deal, weathered, tarred.
+        if (role == PieceRole::PropCrate) {
+            constexpr Rgba8 kWoods[3] = {Rgba8{236, 222, 196, 255}, Rgba8{176, 160, 140, 255},
+                                         Rgba8{120, 104, 92, 255}};
+            pointPiece(role, spec, at, yaw, x, y, z, kWoods[(h >> 20) % 3U]);
+            return;
+        }
         pointPiece(role, spec, at, yaw, x, y, z);
     }
 
@@ -4000,14 +4008,18 @@ private:
         // there is near black, so a black slit vanished into it: the slit
         // holds the outfall's cold glimmer beyond, drawn at its own dim
         // colour, with its ragged shoulders black against that.
+        // P15+ STAGE: the ragged shoulders were two black quads rolled
+        // through the glimmer's plane, and they drew as black shards stuck
+        // to the wall (round 5's escape-knife). Now the slit's dark edge is
+        // one upright quad set back behind the glimmer -- four centimetres,
+        // so neither fights the other or the wall for the depth buffer.
         constexpr Rgba8 kOutfallGlimmer{46, 60, 70, 255};
         if (plaster != nullptr) {
-            quad(62.5F, 66.93F, kL2, 0.9F, 0.3F, 1.8F, kPi, kOutfallGlimmer);
+            quad(62.5F, 66.94F, kL2, 0.94F, 0.46F, 1.92F, kPi, Rgba8{10, 9, 9, 255});
+            quad(62.5F, 66.90F, kL2, 0.9F, 0.3F, 1.8F, kPi, kOutfallGlimmer);
             out_.placements.back().selfLit = true;
             out_.placements.back().mode = kDrawPlain;
         }
-        quad(62.44F, 66.90F, kL2, 1.62F, 0.2F, 0.6F, kPi, Rgba8{8, 7, 7, 255}, 0.12F);
-        quad(62.58F, 66.90F, kL2, 0.22F, 0.38F, 0.42F, kPi, Rgba8{8, 7, 7, 255}, -0.2F);
         put(PieceRole::RoofTile, rubble, 62.1F, 66.55F, kL2, 0.4F, Vec3{0.8F, 0.8F, 0.8F});
         put(PieceRole::RoofTile, rubble, 63.0F, 66.65F, kL2, 2.1F, Vec3{0.7F, 0.7F, 0.7F});
 
