@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdio>
 #include <nlohmann/json.hpp>
 
@@ -482,7 +483,14 @@ bool Backend::Impl::drawLicensedLantern(const ViewmodelInstance& hands, Vector3 
         if (m < 0 || m >= lamp->model.materialCount) {
             continue;
         }
+        // A copy of the maps, not the model's own: Material::maps is a
+        // pointer, and the glass and the cage share one material -- writing
+        // through it put the pane's blank texture on every lantern after.
+        constexpr int kMaps = 12;  // raylib's MAX_MATERIAL_MAPS (config.h, not exported)
+        MaterialMap maps[kMaps];
+        std::copy_n(lamp->model.materials[m].maps, kMaps, maps);
         Material worn = lamp->model.materials[m];
+        worn.maps = maps;
         worn.shader = scene.id != 0 ? scene : material.shader;  // unlit below: no world lights in view space
         const auto at = static_cast<std::size_t>(i);
         const bool pane = at < lamp->glass.size() && lamp->glass[at];

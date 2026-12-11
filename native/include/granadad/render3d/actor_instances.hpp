@@ -194,7 +194,7 @@ void keepBodiesOffTheEye(std::vector<ActorInstance>& actors, const render::Camer
 /// lip. The body may stand closer than that (the sim's own business, and
 /// its hash); the lens never sits inside the bars or a house's wall.
 /// Render-only.
-inline constexpr float kEyeWallClearance = 0.34F;
+inline constexpr float kEyeWallClearance = 0.44F;
 [[nodiscard]] render::Camera clearEyeOfWalls(const render::Camera& eye, const sim::TileQuery& tiles,
                                              std::int32_t band) noexcept;
 // --- end R3-BODIES ---
