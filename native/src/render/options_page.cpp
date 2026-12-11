@@ -243,21 +243,9 @@ void prepare(KeptOptions& kept, const OptionsPageState& state, int width, int he
     kept.navPlan = planOptionList(kept.nav, kept.comp.navBand, metric, navStyle);
 }
 
-}  // namespace
-
-void drawOptionsPage(Framebuffer& target, const OptionsPageState& state) {
-    if (!state.open || state.openAmount <= 0.0F) {
-        return;
-    }
-    static KeptOptions kept;
-    if (state.revision == 0 || kept.revision != state.revision || kept.width != target.width() ||
-        kept.height != target.height()) {
-        prepare(kept, state, target.width(), target.height());
-    }
+/// Everything the page paints, into `target` (the frame, or the kept layer).
+void paintPage(Framebuffer& target, const OptionsPageState& state, KeptOptions& kept) {
     const Composition& comp = kept.comp;
-    if (!comp.usable) {
-        return;
-    }
     const float alpha = std::clamp(state.openAmount, 0.0F, 1.0F);
     const PanelMetric metric = comp.metric;
     const PanelInk& ink = panelInk();
@@ -352,6 +340,43 @@ void drawOptionsPage(Framebuffer& target, const OptionsPageState& state) {
 
     // --- the foot ------------------------------------------------------------
     drawOptionListPlanned(target, comp.navBand, metric, kept.nav, -1, kept.navPlan, alpha);
+}
+
+}  // namespace
+
+void drawOptionsPage(Framebuffer& target, const OptionsPageState& state) {
+    if (!state.open || state.openAmount <= 0.0F) {
+        return;
+    }
+    static KeptOptions kept;
+    if (state.revision == 0 || kept.revision != state.revision || kept.width != target.width() ||
+        kept.height != target.height()) {
+        prepare(kept, state, target.width(), target.height());
+    }
+    if (!kept.comp.usable) {
+        return;
+    }
+    // THE 60 FPS RULE. A page sliding in, pulsing, or carrying a one-frame
+    // warning is painted straight onto the frame. A page that is just being
+    // read is painted ONCE into a kept layer and laid over the frame after
+    // that -- a copy, not a full-screen raster of frame, stipple and text.
+    const bool still = state.revision != 0 && state.openAmount >= 1.0F && state.commitPulse <= 0.0F;
+    if (!still) {
+        paintPage(target, state, kept);
+        return;
+    }
+    static Framebuffer layer(1, 1);
+    static std::uint64_t layerRevision = 0;
+    if (layer.width() != target.width() || layer.height() != target.height()) {
+        layer = Framebuffer(target.width(), target.height());
+        layerRevision = 0;
+    }
+    if (layerRevision != state.revision) {
+        layer.clearTransparent();
+        paintPage(layer, state, kept);
+        layerRevision = state.revision;
+    }
+    compositeOver(target, layer);
 }
 
 int optionsRowAtPixel(const OptionsPageState& state, int frameWidth, int frameHeight, int px,

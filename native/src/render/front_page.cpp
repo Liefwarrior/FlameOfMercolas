@@ -435,7 +435,9 @@ struct KeptFrontLayout {
 
 }  // namespace
 
-void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
+namespace {
+
+void paintFrontPage(Framebuffer& target, const FrontPageState& state) {
     if (!state.open) {
         return;
     }
@@ -595,6 +597,34 @@ void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
                      (dim ? 0.7F : 0.9F) * fade, m);
         }
     }
+}
+
+}  // namespace
+
+void drawFrontPage(Framebuffer& target, const FrontPageState& state) {
+    if (!state.open) {
+        return;
+    }
+    // THE 60 FPS RULE. Sliding in or out, or carrying a one-frame warning,
+    // the page is painted straight onto the frame; held still, it's painted
+    // once into a kept layer and laid over the frame from then on.
+    const bool still = state.revision != 0 && state.openAmount >= 1.0F;
+    if (!still) {
+        paintFrontPage(target, state);
+        return;
+    }
+    static Framebuffer layer(1, 1);
+    static std::uint64_t layerRevision = 0;
+    if (layer.width() != target.width() || layer.height() != target.height()) {
+        layer = Framebuffer(target.width(), target.height());
+        layerRevision = 0;
+    }
+    if (layerRevision != state.revision) {
+        layer.clearTransparent();
+        paintFrontPage(layer, state);
+        layerRevision = state.revision;
+    }
+    compositeOver(target, layer);
 }
 
 int frontPageRowAt(const FrontPageState& state, int width, int height, int px, int py) {

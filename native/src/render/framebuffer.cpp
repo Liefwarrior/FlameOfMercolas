@@ -98,4 +98,30 @@ void Framebuffer::fillRect(int x, int y, int w, int h, const Rgb& colour, float 
     }
 }
 
+void compositeOver(Framebuffer& target, const Framebuffer& layer) noexcept {
+    std::vector<std::uint32_t>& out = target.pixels();
+    const std::vector<std::uint32_t>& in = layer.pixels();
+    const std::size_t count = std::min(out.size(), in.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::uint32_t src = in[i];
+        const std::uint32_t srcA = src >> 24;
+        if (srcA == 0U) {
+            continue;
+        }
+        const std::uint32_t under = out[i];
+        if (srcA == 0xFFU || (under >> 24) == 0U) {
+            out[i] = src;
+            continue;
+        }
+        const float a = static_cast<float>(srcA) / 255.0F;
+        const float ua = unpackAlpha(under);
+        const float oa = a + ua * (1.0F - a);
+        const float sw = a / oa;
+        const float uw = ua * (1.0F - a) / oa;
+        const Rgb s = unpackRgb(src);
+        const Rgb u = unpackRgb(under);
+        out[i] = packRgba(Rgb{s.r * sw + u.r * uw, s.g * sw + u.g * uw, s.b * sw + u.b * uw}, oa);
+    }
+}
+
 }  // namespace granadad::render

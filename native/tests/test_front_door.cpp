@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -338,5 +339,95 @@ TEST_CASE("a save that won't open is dimmed, still takes the cursor, and DELETE 
     session.deleteSelectedSave();
     CHECK_FALSE(std::filesystem::exists(dir / "slot2.granasav"));
     CHECK(session.pauseRows().size() == 1U);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("the 60 fps rule: a held page is built once, and drawing it costs a sliver of a frame") {
+    render::Session session(at(20));
+    session.toggleOptions();
+    REQUIRE(session.optionsOpen());
+    // Held: the same kept page, frame after frame -- nothing rebuilt.
+    const std::uint64_t first = session.optionsPageCached().revision;
+    CHECK(first != 0);
+    for (int i = 0; i < 5; ++i) {
+        CHECK(session.optionsPageCached().revision == first);
+    }
+    // A change rebuilds it, once.
+    session.moveOptionCursor(1);
+    const std::uint64_t moved = session.optionsPageCached().revision;
+    CHECK(moved != first);
+    CHECK(session.optionsPageCached().revision == moved);
+
+    // The whole overlay at 1920x1080 -- the HUD and the page, every pixel the
+    // client uploads -- timed over a held second. On the CPU, off the GPU's
+    // clock; the number goes in the frames README.
+    session.stepMany(sim::MoveInput{}, 60);  // the page done sliding in
+    render::Framebuffer frame(1920, 1080);
+    session.drawFrame(frame);  // the first frame pays the build
+    const auto t0 = std::chrono::steady_clock::now();
+    constexpr int kFrames = 60;
+    for (int i = 0; i < kFrames; ++i) {
+        session.drawFrame(frame);
+    }
+    const double ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() /
+        kFrames;
+    MESSAGE("the options page, held, draws at 1920x1080 in " << ms << " ms a frame");
+    CHECK(ms < 16.6);  // a whole 60 fps frame is the ceiling; it measures far under
+}
+
+TEST_CASE("the 60 fps rule: the title, held, is built once and draws in a sliver of a frame") {
+    render::Session session(at(20));
+    session.openTitle();
+    REQUIRE(session.titleOpen());
+    const std::uint64_t first = session.frontPageCached().revision;
+    CHECK(first != 0);
+    CHECK(session.frontPageCached().revision == first);
+    session.movePauseCursor(1);
+    CHECK(session.frontPageCached().revision != first);
+    session.stepMany(sim::MoveInput{}, 60);  // the page done sliding in
+    render::Framebuffer frame(1920, 1080);
+    session.drawFrame(frame);
+    const auto t0 = std::chrono::steady_clock::now();
+    constexpr int kFrames = 60;
+    for (int i = 0; i < kFrames; ++i) {
+        session.drawFrame(frame);
+    }
+    const double ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() /
+        kFrames;
+    MESSAGE("the title, held, draws at 1920x1080 in " << ms << " ms a frame");
+    CHECK(ms < 16.6);
+}
+
+TEST_CASE("the 60 fps rule: the LOAD list with a picture, held, draws in a sliver of a frame") {
+    const std::filesystem::path dir = scratch("granadad-front-fps-test");
+    render::Session session(at(20));
+    session.stepMany(sim::MoveInput{}, 30);
+    session.setSaveContext(dir, [] { return std::uint64_t{5000}; });
+    render::SaveThumb thumb;
+    thumb.width = render::kThumbWidth;
+    thumb.height = render::kThumbHeight;
+    thumb.rgb.assign(static_cast<std::size_t>(thumb.width * thumb.height * 3), 90);
+    session.stageSaveThumbnail(std::move(thumb));
+    REQUIRE(session.saveToSlot(1));
+    session.togglePause();
+    session.movePauseCursor(5);
+    session.choosePause();
+    REQUIRE(session.saveListOpen());
+    REQUIRE(session.frontPageCached().picture != nullptr);
+    session.stepMany(sim::MoveInput{}, 60);  // the page done sliding in
+    render::Framebuffer frame(1920, 1080);
+    session.drawFrame(frame);
+    const auto t0 = std::chrono::steady_clock::now();
+    constexpr int kFrames = 60;
+    for (int i = 0; i < kFrames; ++i) {
+        session.drawFrame(frame);
+    }
+    const double ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() /
+        kFrames;
+    MESSAGE("the LOAD list, held, draws at 1920x1080 in " << ms << " ms a frame");
+    CHECK(ms < 16.6);
     std::filesystem::remove_all(dir);
 }
