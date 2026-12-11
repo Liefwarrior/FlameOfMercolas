@@ -608,7 +608,13 @@ Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
     const std::int32_t eyeTileX = sim::q8_tile(px);
     const std::int32_t eyeTileY = sim::q8_tile(py);
     std::int64_t bestLen2 = 0;
+    std::int64_t bestOff = 0;
     std::int64_t underLen2 = 0;
+    // How far off the eye's line the last body considered stood, in buckets
+    // of about four degrees: the body the crosshair is ON beats one it
+    // merely clips, whoever is nearer -- a customer at your elbow can't take
+    // the press meant for the keeper across the counter you're looking at.
+    std::int64_t off = 0;
     // -2: underfoot. -1: not on them.
     const std::int64_t reach2 = static_cast<std::int64_t>(reachQ8) * reachQ8;
     const auto consider = [&](std::int32_t tx, std::int32_t ty, std::int32_t tileX,
@@ -630,6 +636,7 @@ Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
             const std::int64_t along = (dx * fx + dy * fy) / sim::kTrigOne;
             std::int64_t across = (dx * fy - dy * fx) / sim::kTrigOne;
             across = across < 0 ? -across : across;
+            off = along > 0 ? (across * 1024 / along) / 64 : 0;
             if (along <= 0 ||
                 across * 1000 > kTalkBodyRadiusQ8 * 1000 + along * kTalkConeTanMilli) {
                 return -1;
@@ -650,11 +657,13 @@ Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
             continue;
         }
         const std::int64_t len2 = consider(actor.x(), actor.y(), actor.tileX(), actor.tileY());
-        // Strictly nearer: ties keep the roster's order, then the street's.
-        if (len2 >= 0 && (!out.any() || len2 < bestLen2)) {
+        // Nearest to the line, then strictly nearer: ties keep the roster's
+        // order, then the street's.
+        if (len2 >= 0 && (!out.any() || off < bestOff || (off == bestOff && len2 < bestLen2))) {
             out = AimedPerson{};
             out.houseId = actor.id();
             bestLen2 = len2;
+            bestOff = off;
         } else if (len2 <= -2 && (!under.any() || -2 - len2 < underLen2)) {
             under = AimedPerson{};
             under.houseId = actor.id();
@@ -667,10 +676,11 @@ Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
         }
         const std::int64_t len2 = consider(sim::q8_tile_centre(actor.x), sim::q8_tile_centre(actor.y),
                                            actor.x, actor.y);
-        if (len2 >= 0 && (!out.any() || len2 < bestLen2)) {
+        if (len2 >= 0 && (!out.any() || off < bestOff || (off == bestOff && len2 < bestLen2))) {
             out = AimedPerson{};
             out.wardId = actor.id;
             bestLen2 = len2;
+            bestOff = off;
         } else if (len2 <= -2 && (!under.any() || -2 - len2 < underLen2)) {
             under = AimedPerson{};
             under.wardId = actor.id;
