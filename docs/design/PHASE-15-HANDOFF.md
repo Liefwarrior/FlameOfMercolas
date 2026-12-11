@@ -186,6 +186,12 @@ like Oblivion's UX:
    - the container split view and the barter screen
    Nothing is named "Magicka" or "Birthsign". Anything unruled goes in this file as a
    question, never invented.
+10. **Sounds (owner, 2026-12-10):** replace "the weird beeps and such" with a sound pack the
+    owner is sending. **WAITING:** his message arrived without the attachment, so we still
+    need the link, path or name. When it comes:
+    - treat it like the licensed art: mirror it in and keep it gitignored, never committed
+    - map every beep or placeholder cue to a real sound, by event
+    - don't swap sounds before then
 
 ## Where it lives
 
