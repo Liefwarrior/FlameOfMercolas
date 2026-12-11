@@ -3,7 +3,7 @@ shoot-notes.ps1 -- the notes' proof set (Phase 15+, the five tabs on Tab).
 
 Every frame is the real exe on a hidden desktop (run-hidden.ps1), so nothing
 lands on your screen. The headless lines open the notes through
-`--refocus=notes:TAB[:FILTER[:ROW[:SORT[:log|stock]]]]`, which makes the same
+`--refocus=notes:TAB[:FILTER[:ROW[:SORT[:log|stock|follow]]]]`, which makes the same
 calls Tab, Q/E, the arrows and Enter make. The pad frames attach a virtual
 SDL gamepad and press the real buttons.
 
@@ -58,6 +58,7 @@ $shots = @(
     @('map',                '--refocus=notes:map'),
     @('casebook-open',      '--case=gull --refocus=notes:casebook:0:0'),
     @('casebook-log',       '--trail --refocus=notes:casebook:0:0:0:log'),
+    @('casebook-follow',    '--trail --refocus=notes:casebook:0:0:0:log:follow'),
     @('casebook-closed',    '--refocus=notes:casebook:1'),
     @('casebook-letters',   '--refocus=notes:casebook:2:0')
 )

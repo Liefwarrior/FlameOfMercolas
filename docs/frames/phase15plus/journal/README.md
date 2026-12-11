@@ -5,7 +5,7 @@ Tab opens the notes. Five full-screen tabs, the four tiles are gone: SHEET, PACK
 The tabs:
 
 - **SHEET** -- attributes as bars, green when fortified and red when drained, with the difference beside them. The body (health, wind). The Legend's five tracks and their titles. Major, minor and the other skills, each with a bar toward the next point and its governing attribute. No levels anywhere. Standing with every faction, the rank or OUTSIDE, and where the next rung is. The ward's counts: reputation, coin, heat, load, cases closed, letters kept, craftings known.
-- **PACK** -- ALL / ARMS / WEAR / REMEDIES / ODDS. Columns NAME, worn/held badge, WT, WORTH, COND. Z sorts (name, weight, worth, condition), a click on a head sorts by it. Load against the limit and coin up top. Focus anything you could wear and the right side reads it against what you've got on, green for better, red for worse. Enter wears, takes up, uses or takes off. X drops. A digit puts it in a quick slot.
+- **PACK** -- ALL / ARMS / WEAR / REMEDIES / ODDS. Columns NAME, the slot it's on (HAND, OFF-HAND, HEAD, BODY, HANDS, FEET, TRINKET -- anything on you is named in its slot, even a ring the carried list never counted), WT, WORTH, COND. Z sorts (name, weight, worth, condition), a click on a head sorts by it. Load against the limit and coin up top. Focus anything you could wear and the right side reads it against what you've got on, green for better, red for worse. Enter wears, takes up, uses or takes off. X drops. A digit puts it in a quick slot.
 - **GRIMOIRE** -- ALL / AT A TARGET / BY TOUCH / ON YOURSELF / HOLDING NOW. Cost in wind, kind, reach, strength, how long it lasts, recovery, difficulty, the skill it needs. Enter readies it, a digit slots it. HOLDING NOW is what's on you this minute and how long it has left.
 - **MAP** -- Lane M's ward map, untouched, with the strip over it. Its own keys work as they always did.
 - **CASEBOOK** -- OPEN / CLOSED / LETTERS. Every case, the one you follow wears the diamond. Enter steps into the case's log, oldest first, every lead with its day and hour. F follows the picked lead (puts it on the compass). I still opens the journal index. Letters read in the parchment ink.
@@ -22,7 +22,7 @@ Each frame is `granadad.exe --smoke=0 --hold --width=1280 --height=720 --scale=1
 | Frame | Line | What it shows |
 |---|---|---|
 | `sheet-*.png` | `--flame=away --refocus=notes:sheet` | The sheet after the Flame's line: FLAME on the Legend, LINKCRAFT moving, the Temple at ACOLYTE |
-| `pack-all-1280x720.png` | `--pack=load --refocus=notes:pack:0:0` | The pack line's haul, coat WORN, knife HELD, a THEIRS item in the detail |
+| `pack-all-1280x720.png` | `--pack=load --refocus=notes:pack:0:0` | The pack line's haul, coat on the BODY, knife in the HAND, a THEIRS item in the detail |
 | `pack-arms` / `-wear` / `-remedies` / `-odds` | `--pack=load --refocus=notes:pack:N:0` | The four filters (REMEDIES is empty on this line, so it's also an empty state) |
 | `pack-sorted-weight-1280x720.png` | `--pack=load --refocus=notes:pack:0:0:1` | One press of Z: heaviest first, the arrow on WT |
 | `pack-compare-*.png` | `--gear=twohand --refocus=notes:pack:1:0` | The diff: the cutlass against the maul in your hand. DMG worse, reach shorter, speed faster, puts the maul down |
@@ -34,11 +34,16 @@ Each frame is `granadad.exe --smoke=0 --hold --width=1280 --height=720 --scale=1
 | `map-*.png` | `--refocus=notes:map` | Lane M's map in the shell |
 | `casebook-open-1280x720.png` | `--case=gull --refocus=notes:casebook:0:0` | Two cases, the followed one marked |
 | `casebook-log-*.png` | `--trail --refocus=notes:casebook:0:0:0:log` | Inside the Bloodletter's log after the trail, scrolled to the newest lead, the compass on it |
+| `casebook-follow-1280x720.png` | `--trail --refocus=notes:casebook:0:0:0:log:follow` | F pressed inside the log: the compass answer takes the note row, the foot keeps every label |
 | `casebook-closed-1280x720.png` | `--refocus=notes:casebook:1` | Empty state |
 | `casebook-letters-1280x720.png` | `--refocus=notes:casebook:2:0` | Empty state |
 | `notes-pad-*.png` | the script's pad run (`--padscript=...up,...rb,...rb,rt...`) | The pad's own path: D-pad up opens, RB turns, RT steps the sub-tab (AT A TARGET, empty for a fresh hand). Strip reads LB RB, LT RT |
 
-`--refocus=notes:TAB[:FILTER[:ROW[:SORT[:log|stock]]]]` makes the same calls the keys do. TAB is sheet, pack, grimoire, map or casebook.
+`--refocus=notes:TAB[:FILTER[:ROW[:SORT[:log|stock|follow]]]]` makes the same calls the keys do. TAB is sheet, pack, grimoire, map or casebook.
+
+## Nothing gets clipped
+
+No label ends in "..". A line too long for its room is shortened on purpose, the way a clerk would: the leading THE goes, then the small words, then the longest word is cut to a stem with a stop (MERCHANT ROW -> MERCH. ROW). A fact's value that doesn't fit wraps under itself instead, and a number keeps its unit with it.
 
 ## Speed
 
