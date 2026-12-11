@@ -1,0 +1,16 @@
+{
+  "id": "trojian",
+  "land": "TROJIA",
+  "people": "TROJIAN",
+  "oneLine": "Born in the empire's own country. Granadad is your capital, whatever it thinks of you.",
+  "canon": "Trojia rules the continent 'with an iron fist' (novel L144); Granadad is the Trojian capital on the Trojian coast (L2326-2327); 'the shield-wall of Trojia' (L729); the Trojian spear 'form of the dove' (L429).",
+  "notes": "Leanings: VIG and MGT for the shield-wall's people; shieldwall for L729, lancework for the Trojian spear forms (L429, and skills.json's own lancework anchor, L1537).",
+  "attributes": { "VIG": 2, "MGT": 1 },
+  "skills": { "shieldwall": 3, "lancework": 3 },
+  "trait": {
+    "name": "THE EMPIRE'S OWN",
+    "text": "The Watch is Trojian and so are you. It starts out a little warmer to your face.",
+    "canon": "Trojia 'now rules with an iron fist' (L144); Granadad is Trojia's capital (L2326-2327). The Watch is the empire's city watch (factions.json).",
+    "effects": [ { "kind": "factionStanding", "target": "watch", "amount": 5 } ]
+  }
+}

@@ -142,6 +142,24 @@ struct Lock {
     std::int32_t wards = 0;
 };
 
+/// PHASE 15+ LANE H. THE LOCK'S TIER IN PLAIN WORDS, for the reticle's note:
+/// what a body would say looking at it, never a number. Keyed on the wards,
+/// the one field that makes one lock harder than another (pickStrain); the
+/// pins are three on every lock in the ward. Out-of-range wards clamp, so a
+/// lock authored past 3 still reads as the hardest word rather than nothing.
+[[nodiscard]] constexpr std::string_view lockTierName(const Lock& lock) noexcept {
+    if (lock.wards <= 0) {
+        return "PLAIN LOCK";
+    }
+    if (lock.wards == 1) {
+        return "WARDED LOCK";
+    }
+    if (lock.wards == 2) {
+        return "STOUT LOCK";
+    }
+    return "MASTER'S LOCK";
+}
+
 /// The secret depth of one pin. PURE: (worldSeed, lock id, pin index) in, a
 /// depth in 0..kPinDepths-1 out, no state anywhere and no draw consumed.
 [[nodiscard]] std::int32_t pinDepth(std::uint64_t worldSeed, const Lock& lock,

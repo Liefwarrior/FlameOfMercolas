@@ -434,11 +434,12 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     CHECK(viewmodelKindOf(sim::Weapon::Blunt) == ViewmodelKind::Club);
     CHECK(viewmodelKindOf(sim::Weapon::Evictor) == ViewmodelKind::Club);
     CHECK(viewmodelKindOf(sim::Weapon::Edged) == ViewmodelKind::Sword);
-    // ROUND 3, ONE ARM STYLE: bare fists are the one kind the licensed arms
-    // draw; anything in the hand is the placeholder arms in every build, so
-    // no kind has an arms file of its own or a weapon file to hang.
-    CHECK(viewmodelRigFile(ViewmodelKind::Fists) == "viewmodel_fists.glb");
-    for (std::size_t k = 1; k < kViewmodelKindCount; ++k) {
+    // ROUND 3, ONE ARM STYLE: anything in the hand is the placeholder arms
+    // in every build, so no kind has an arms file of its own or a weapon
+    // file to hang. R3-BODIES: and bare fists too -- the licensed arms drew
+    // a flat brown paddle across the dungeon's view; the placeholder arms
+    // wear the guise's sleeve and carry the ember low in the left.
+    for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
         CHECK(viewmodelRigFile(static_cast<ViewmodelKind>(k)).empty());
     }
     for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
@@ -459,7 +460,7 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     putViewmodelMeshes(scene);
     const std::size_t meshCount = scene.meshes.size();
     // Four arm parts and two glove cuffs per kind, a weapon for all but
-    // fists -- and, phase 9, the two shields.
+    // fists -- and, phase 9, the two shields (phase 15: and Gabri's ember).
     CHECK(meshCount == kViewmodelKindCount * 6U + (kViewmodelKindCount - 1U) + kViewmodelShieldCount);
     std::set<std::uint32_t> ids;
     for (const MeshData& mesh : scene.meshes) {
@@ -780,9 +781,11 @@ TEST_CASE("the raised fists render over the Docks and in front of the nearest wa
     CHECK(handPixels < static_cast<std::size_t>(kWidth * kHeight) / 3);
     CHECK(upperPixels == 0U);
     // The fists themselves, where the pose puts them: a 55-degree vertical
-    // field at 16:9, the right fist at view (0.36, -0.27, -0.66) projects
-    // to about (254, 161) and the left to about (66, 163). Skin, not wall.
-    for (const auto& at : {std::pair<int, int>{254, 161}, std::pair<int, int>{66, 163}}) {
+    // field at 16:9, the right fist at view (0.36, -0.225, -0.66) projects
+    // to about (254, 149) and the left to about (66, 151) -- R3-BODIES: a
+    // hand's breadth higher than they sat, so the guard shows its sleeve.
+    // Skin, not wall.
+    for (const auto& at : {std::pair<int, int>{254, 149}, std::pair<int, int>{66, 151}}) {
         const std::uint32_t p = pixelAt(withHands, at.first, at.second);
         CHECK(channelDistance(p, wallColour) > 20);
         CHECK(channel(p, 0) > channel(p, 8));   // r > g
@@ -1481,4 +1484,32 @@ TEST_CASE("first-person arms rig trims clavicle, shoulder, and elbow-attachment 
     CHECK_FALSE(viewmodelBoneClippedNearEye("Finger_01"));
     CHECK_FALSE(viewmodelBoneClippedNearEye("Thumb_01"));
     CHECK_FALSE(viewmodelBoneClippedNearEye("IndexFinger_01"));
+}
+
+TEST_CASE("Gabri's ember rides the left hand: a lantern under the fist, raised on a block") {
+    // PHASE 15 (F3). The ember is the off hand's seat, not a new hand: one
+    // mesh in the shield range, the left fist closed on its bail, and a block
+    // brings it up toward the face -- shown to him.
+    const MeshData lantern = buildViewmodelShield(ViewmodelShield::Lantern);
+    CHECK(lantern.id == kViewmodelShieldMeshIdBase + 3U);
+    CHECK(isViewmodelShieldMeshId(lantern.id));
+    CHECK_FALSE(lantern.positions.empty());
+
+    ViewmodelPose carry;
+    ViewmodelInstance held;
+    poseViewmodel(held, ViewmodelKind::Fists, carry, Rgba8{40, 40, 40, 255}, ViewmodelShield::Lantern);
+    const ViewmodelPart* lamp = shieldOf(held);
+    REQUIRE(lamp != nullptr);
+    CHECK(lamp->meshId == lantern.id);
+    CHECK(lamp->position.x < 0.0F);
+    // It lights itself: not the dark standing tint the arms wear.
+    CHECK(lamp->tint.r > 200U);
+
+    ViewmodelPose block;
+    block.state = ViewmodelState::Block;
+    block.stateSteps = 30;
+    ViewmodelInstance raised;
+    poseViewmodel(raised, ViewmodelKind::Fists, block, Rgba8{40, 40, 40, 255}, ViewmodelShield::Lantern);
+    REQUIRE(shieldOf(raised) != nullptr);
+    CHECK(shieldOf(raised)->position.y > lamp->position.y);
 }

@@ -38,6 +38,7 @@ constexpr Entry kTable[] = {
     {"mace", sim::ItemSlot::Hand, v(GearProp::Mace)},
     {"maul", sim::ItemSlot::Hand, v(GearProp::Maul)},
     {"boarding_axe", sim::ItemSlot::Hand, v(GearProp::BoardingAxe)},
+    {"sleeve_knife", sim::ItemSlot::Hand, v(GearProp::SleeveKnife)},
     // On the other arm.
     {"buckler", sim::ItemSlot::OffHand, v(GearShield::Buckler)},
     {"round_shield", sim::ItemSlot::OffHand, v(GearShield::RoundShield)},
@@ -135,6 +136,7 @@ std::string_view gearPropName(GearProp prop) noexcept {
         case GearProp::Mace: return "mace";
         case GearProp::Maul: return "maul";
         case GearProp::BoardingAxe: return "boarding_axe";
+        case GearProp::SleeveKnife: return "sleeve_knife";
     }
     return "none";
 }

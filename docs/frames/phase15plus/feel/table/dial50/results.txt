@@ -1,0 +1,12 @@
+dial=50 react=250ms+[-40,+60] tries=10 seed=7
+try 0 won
+try 1 lost
+try 2 won
+try 3 lost
+try 4 won
+try 5 won
+try 6 lost
+try 7 lost
+try 8 lost
+try 9 lost
+WON 4 / 10

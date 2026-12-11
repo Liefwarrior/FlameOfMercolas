@@ -42,6 +42,7 @@ art packs installed (see <a href="#art-packs">Art packs</a>).</sub>
 
 You're on the trail of a bloodletter hiding somewhere in the Docks. The book's Devin is the canon lead,
 but you play whoever you want. Elder-Scrolls-style freedom. Nobody marks the culprit on your map.
+Whoever you pick, you're Gabri's apprentice, never Gabri.
 
 Underneath it is a deterministic tile simulation of the whole district. Six hundred and sixty-one people
 live in the ward, plus the Gilded Gull's own seventeen. They sleep in the compounds and the hovels, work
@@ -61,8 +62,10 @@ you can work, never through levels. Skills get better the more you use them.
 
 - **Investigate.** The casebook (`J`) keeps every lead, who gave it to you and where it points. The
   bloodletter trail runs twelve leads deep, from the Mission's back room to the doors of a warehouse
-  that's been condemned for nine years, and two of those leads are dead ends on purpose. The journal
-  indexes everything you've been told, by person and by topic, and you can search it.
+  that's been condemned for nine years, and two of those leads are dead ends on purpose. It doesn't stop
+  at the warehouse. It goes under the Docks, nine rooms of it, and it ends. The ward's still there after,
+  and you can keep playing in it. The journal (`I`) indexes everything you've been told, by person and by
+  topic, and you can search it.
 - **Talk.** `E` on anybody, in the street or the taproom. Ask them about a place, a person, a thing or
   their work. The answer depends on who they are, how they feel about you and what hour it is. Set your
   tone to polite, normal or blunt, and it moves what people are willing to offer.
@@ -81,7 +84,7 @@ you can work, never through levels. Skills get better the more you use them.
   what it heard.
 - **Answer for it.** Get tagged and the Watch walks you to the Mission for a hearing. Plead, deny, pay
   the fine, serve your days. Kill somebody and the paper asks for the rope at the Saltgate post.
-- **Make somebody.** Play Devin or Gabri off their fixed sheets, or build your own. Take one of nine
+- **Make somebody.** Play Devin or Hesk off their fixed sheets, or build your own. Take one of nine
   callings or answer the ward's ten questions, then a twelve-question past that sets your purse, your
   standing and who already knows your face.
 - **Save it.** Three slots and an autosave. Save from the pause menu, pick it back up from the title
@@ -159,7 +162,8 @@ next place the trail wants you.
 | `E` | use whatever's in front of you. Talk, open, lift, pick, rob, look |
 | `MOUSE1` / `MOUSE2` | swing (hold it to swing hard) / guard |
 | `C` | cast |
-| `J` | your notes. The sheet, the chart, the letters, the casebook, the grimoire |
+| `J` / `I` | your notes. The sheet, the chart, the letters, the casebook, the grimoire / the journal index |
+| `TAB`, arrows / `ENTER` / `PgUp` `PgDn` | in a conversation: step across the lit-up words / ask about one / scroll back |
 | `M` | the ward map |
 | `T` | wait |
 | `ESC` | pause. Save, load, settings, controls, quit |
@@ -191,16 +195,24 @@ along with everything the gate covers and doesn't.
 
 ### Art packs
 
-A fresh clone builds, runs and plays. It won't look like most of the shots up top, and it'll be silent.
+A fresh clone builds, runs and plays. It won't look like most of the shots up top, but it won't be
+silent: a small sound pack is committed (see [Sound](#sound)).
 
-The 3D models and the sound come from asset packs. The bought ones (Synty POLYGON, Malbers Animations,
+The 3D models and most of the sound come from asset packs. The bought ones (Synty POLYGON, Malbers Animations,
 Artsystack and the rest of the Lord of Trojia lane) can't sit in a public repo, so `content/art/lot/`
 and `content/art/lot-3d/` are gitignored. The sound effects come from Kenney's all-in-1 pack, which is
 free but a gigabyte, so `content/art/kenney-all-in-1/` is ignored too. The game loads all of them at
 runtime when they're there. When they aren't, the people are low-poly figures built in code, the
-building kit's lanterns and windows don't draw, and nothing makes a sound. The tests never need any of
+building kit's lanterns and windows don't draw, and you hear only the committed pack. The tests never need any of
 it. [`tools/lot-pipeline/`](tools/lot-pipeline/README.md) is how the packs get staged, and
 [`docs/asset-manifest-lot.md`](docs/asset-manifest-lot.md) lists every staged file.
+
+### Sound
+
+Every sound the game makes is mapped by event in `content/raws/audio/sound_map.json`. Edit it, or drop
+files in a folder it names, and a running game swaps the new sounds in within a second, no rebuild. The
+committed pack under `content/audio/little-robot/` is what a fresh clone hears. The Kenney and LOT trees
+are layered on top where they're mirrored in.
 
 ### Scripted lines
 
@@ -215,7 +227,11 @@ keypress makes. That's how a feature proves itself with a picture.
 .\dist\granadad.exe --nemesis --screenshot=rival.png        # lose three fights, watch him rise
 .\dist\granadad.exe --ward                                  # the compounds, two years, as text
 .\dist\granadad.exe --smoke=0 --hold --court=rope --screenshot=rope.png   # hang for it
+.\dist\granadad.exe --dungeon=entry --screenshot=hold.png  # first room under the Docks
+.\dist\granadad.exe --playthrough                          # creation to the ending, saved and reloaded midway
 ```
+
+There are more: `--guise=...`, `--epilogue`, `--credits`, `--pause=settings`. `--help` has them all.
 
 ## Under the hood
 
@@ -271,10 +287,10 @@ The constraints that aren't negotiable, and why, are in [`native/README.md`](nat
 ## Status
 
 Version 0.10.0, early and playable. One district, the bloodletter trail and a couple of smaller cases,
-the ward's own errands, and nearly seven hundred people living their lives around you. Phases 1 to 14 of
+the ward's own errands, and nearly seven hundred people living their lives around you. Phases 1 to 15 of
 [`docs/design/OBLIVION-PLAN.md`](docs/design/OBLIVION-PLAN.md) are merged. That's the real 3D renderer,
-the pack, weapons and armour, shops, spells, Morrowind-style dialogue, the journal index, and save and
-load.
+the pack, weapons and armour, shops, spells, Morrowind-style dialogue, the journal index, save and load,
+and the whole loop: creation, the trail, the dungeon under the Docks, an ending, and the ward after it.
 
 Still rough. Fetch errands are half done, the shop stock is placeholder until it gets ruled on, and most
 of the look depends on art packs that can't live in a public repo.
@@ -291,6 +307,11 @@ Built on [raylib](https://github.com/raysan5/raylib), [SDL3](https://github.com/
 [miniz](https://github.com/richgel999/miniz), [nlohmann/json](https://github.com/nlohmann/json),
 [doctest](https://github.com/doctest/doctest) and [stb](https://github.com/nothings/stb), every one
 pinned to a commit. Headless frames are drawn by [Mesa](https://www.mesa3d.org/)'s llvmpipe.
+
+Sound effects in part by Little Robot Sound Factory ([www.littlerobotsoundfactory.com](https://www.littlerobotsoundfactory.com)),
+from the "Fantasy Sound Effects Library", used under
+[CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/). Details and the list of changes are in
+[`content/audio/little-robot/CREDITS.txt`](content/audio/little-robot/CREDITS.txt).
 
 Art and sound from [Kenney](https://kenney.nl), all CC0. The input prompts, the 1-bit pack and the
 light masks are in the repo, the big all-in-1 pack isn't. More art from Synty, Malbers Animations and

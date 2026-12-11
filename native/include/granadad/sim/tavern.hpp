@@ -58,6 +58,9 @@
 // for exactly the reason the crime ledger lives beside the dialogue: the state
 // and the rule that moves it belong together.
 #include "granadad/sim/nemesis.hpp"
+#include "granadad/sim/omen.hpp"
+// PHASE 15 (Lane R): the Ring of Illusion and core act-as Persona.
+#include "granadad/sim/persona.hpp"
 // The roof moves' own vocabulary: a landing is charged HERE, in the room that
 // owns the player's hit points, so RoofResult and safeDropBands are part of
 // this header's interface. See Tavern::settleLanding.
@@ -671,6 +674,11 @@ public:
     /// Q8, the same units the body uses -- see actor.hpp on why this is not
     /// reconstructed at draw time.
     void setPlayer(std::int32_t xQ8, std::int32_t yQ8, std::int32_t band) noexcept;
+    /// PHASE 15 G3: where the room last heard the body was -- read back so a
+    /// load can leave it exactly as it was saved (Session::loadSave).
+    [[nodiscard]] std::int32_t playerXQ8() const noexcept { return playerX_; }
+    [[nodiscard]] std::int32_t playerYQ8() const noexcept { return playerY_; }
+    [[nodiscard]] std::int32_t playerBand() const noexcept { return playerBand_; }
     void setPlayerCombat(Weapon weapon, Intent intent) noexcept;
 
     /// Tells the room WHICH WAY the body is facing, Q16-BAM yaw, pushed every
@@ -868,6 +876,11 @@ public:
 
     /// Opens a conversation with whoever is in reach. False when nobody is.
     bool talkTo();
+    /// PLAY2: opens a conversation with this roster body -- the one the eye
+    /// is on, picked by the render layer's talk cone -- rather than whoever
+    /// is nearest. False when that id is not a present, standing person.
+    /// talkTo() is untouched, so a run that never aims hashes as it did.
+    bool talkToActor(std::int32_t actorId);
     /// VOICE LANE. Who the open conversation is with, by roster id, or -1.
     /// Exposed for the walk-off close (whoever owns the body re-checks the
     /// reach each step) and for the hold's own case; the Speaker's actorId
@@ -1573,6 +1586,15 @@ public:
     /// on the line on THIS roster, or -1 for an empty line -- so the client can
     /// pick the nearer of the Gull's target and the street's. Draw-free.
     [[nodiscard]] std::int64_t playerSightlineAlong() const noexcept;
+    /// PHASE 15 (F2). THE SWING, ON A BODY NO ROSTER KEEPS -- the outfall's
+    /// cast (sim/dungeon.hpp), whose client cast its own look-ray and found
+    /// one. The head is playerAttackUp's (armPlayerSwing), and the blow is the
+    /// player's own (strikeAsPlayer: the held grip's span, MGT, the wind, the
+    /// tier) on the ONE roll drawForPlayerAction spends. No house opinion --
+    /// no brawl list, no ledger, no offence: a crypt under the outfall has no
+    /// Watch and nobody to tell, the silence the vermin path keeps. `sheet.hp`
+    /// comes back as what the blow left; the caller applies it.
+    PlayerSwingResult playerAttackUpAt(Fighter& sheet, std::string_view name);
     /// STREET SENSES leg (b). A BLOW THROWN AT THE PLAYER by a street body,
     /// landed on the player's sheet through the Gull's own player-side rules
     /// (stepBrawl's landing, in one place): strike() with the thrower's own
@@ -1643,6 +1665,72 @@ public:
     [[nodiscard]] bool playerPresentsAsWielder() const noexcept {
         return playerPresentsAsWielder_;
     }
+
+    // --- PHASE 15+ (Lane F): the difficulty dial (sim/difficulty.hpp) ---
+    /// -100 (GENTLE) to +100 (BRUTAL); clamped. 0 is the game as tuned, to
+    /// the bit: hash_into folds it (behind kDifficultyHashMarker) only when it
+    /// is not zero. Saved in its own optional section, never in TVRN.
+    void setDifficulty(std::int32_t dial) noexcept;
+    [[nodiscard]] std::int32_t difficulty() const noexcept { return difficulty_; }
+
+    // --- PHASE 15 (Lane R): the Ring of Illusion and core act-as ---
+    [[nodiscard]] const GuiseTable& guises() const noexcept { return guises_; }
+    [[nodiscard]] const Persona& persona() const noexcept { return persona_; }
+    [[nodiscard]] Persona& persona() noexcept { return persona_; }
+    /// True when the ring named by guises.json is currently worn in a slot.
+    [[nodiscard]] bool wearingIllusionRing() const noexcept;
+    /// Grants `count` units of an authored item directly into the player's Kit
+    /// (used for quest/boss loot drops like Merle's Ring of Illusion).
+    bool grantItem(std::string_view id, std::int32_t count = 1);
+    /// Active presented guise (Guise::None if the ring is off or dropped).
+    [[nodiscard]] Guise presentedGuise() const noexcept;
+    /// Puts a face up (requires wearing the ring, or Guise::None to drop).
+    /// Returns true on change/valid pick; writes the ring's line when given.
+    bool setGuise(Guise guise, std::string* line = nullptr);
+    /// Street posture of the active guise (None / Part / Revere).
+    [[nodiscard]] StreetPosture presentedPosture() const noexcept;
+    /// Whether the Watch frisks the active guise for contraband.
+    [[nodiscard]] bool presentedFrisked() const noexcept;
+    /// Whether the Watch counts the active guise as one of its own.
+    [[nodiscard]] bool presentedWatchKin() const noexcept;
+    /// Sharpest eyes witnessing the player in this room (Priest vs Stranger).
+    [[nodiscard]] Seer witnessSeer(std::int32_t exceptId) const noexcept;
+    /// Judges an act done on the street (or in a test) against the active guise.
+    /// Reports heat to the guise when it fits, or breaks the face and charges
+    /// the MC's true ledger when pierced or out of character.
+    ActVerdict noteStreetAct(GuiseAct act, std::int32_t heatDelta, bool witnessed,
+                             Seer seer = Seer::Stranger);
+    /// A crime done to a street body (PICK THEIR POCKET, LEAN ON THEM), read
+    /// against the presented face the way the Gull's own crimes are
+    /// (noteCrimeUnderPersona), with the street's sharpest eyes handed in. No
+    /// face, or nobody saw: the plain ledger. A face the act fits: the face
+    /// takes the heat. A face it doesn't fit, or a priest watching: the face
+    /// breaks and the true man is charged.
+    void noteStreetCrime(Crime crime, bool witnessed, Seer seer);
+    /// R3-PLAY (D4): AN ACT OUT OF CHARACTER, SEEN. The player just did
+    /// `act` (a punch thrown, a blade held bare) under whatever face is up;
+    /// the witnesses are whoever can see him right now -- the room's roster
+    /// inside the Gull (witnessCount, witnessSeer), the street's bodies in
+    /// sight outside (witnessesInSight, seerInSight). Judged by judgeAct:
+    /// a face the act fits keeps (no heat for the gesture itself), one it
+    /// doesn't fit drops ("THE FACE SLIPS..."), a priest in sight pierces.
+    /// True when the face broke. No face up, or nobody looking: nothing.
+    bool noteSeenActUnderPersona(GuiseAct act);
+    /// Last guise-break reason and read-once voice line for the client HUD.
+    [[nodiscard]] GuiseBreak lastGuiseBreak() const noexcept { return lastGuiseBreak_; }
+    [[nodiscard]] std::string takeGuiseBreakLine();
+
+    // --- PHASE 15+ LANE C: where you came from, what you were born under ---
+    // sim/omen.hpp says what each gift does and why an unset origin hashes
+    // and saves nothing. The creation seam bestows it once; the three gifts
+    // fire from inside the paths they bend (a witnessed crime, a killing
+    // blow, an emptied wind), never from a key.
+    [[nodiscard]] const PlayerOrigin& origin() const noexcept { return origin_; }
+    [[nodiscard]] PlayerOrigin& origin() noexcept { return origin_; }
+    /// Read-once: which gift fired since the last ask, for the client to
+    /// speak its line (the raws' firedLine). Omen::None when nothing did.
+    /// Client courtesy -- never hashed, never saved.
+    [[nodiscard]] Omen takeFiredOmen() noexcept;
 
     /// Latched to Lethal at the moment a fight crosses the brawl line. There is
     /// no combat screen to route to -- the fight keeps resolving in the world
@@ -1755,7 +1843,19 @@ public:
         /// back, not a screen taking over.
         FightClass fight = FightClass::Brawl;
         std::int32_t targetId = -1;
+        /// PHASE 15 (F2): what a link bridged by playerCastEquippedAt would
+        /// have moved on that body, summed over its doses (negative harms).
+        /// Always 0 from playerCastEquipped.
+        std::int32_t bodyDose = 0;
     };
+    /// PHASE 15 (F2). THE LINK, ON A BODY NO ROSTER KEEPS. playerCastEquipped
+    /// exactly -- every refusal, the wind, the one draw, the cooldown, the
+    /// skill -- with a TOUCH bridged to the body the caller found on its own
+    /// look-ray instead of this room's. Nothing lands on anybody here: the
+    /// vitality the link would have moved comes back in `bodyDose`, for the
+    /// caller to apply. Only ever called underground, so the surface's draw
+    /// stream never sees it.
+    CastResult playerCastEquippedAt(std::string_view name);
     /// Casts the equipped crafting. Refuses, in order and out loud: an empty
     /// grimoire, a link still cooling, an axis or target nothing can hold yet
     /// (temperature, another body's tuning, a forged tuning with no named
@@ -1970,6 +2070,10 @@ public:
 
     [[nodiscard]] const ItemRegistry& items() const noexcept { return items_; }
     [[nodiscard]] const Kit& kit() const noexcept { return kit_; }
+    /// PHASE 15 F1: the player's whole pack put back as another room had it --
+    /// counts, worn slots and THEIRS marks -- for the walk out from under the
+    /// ward onto the surface that was waiting. Same registry, same rows.
+    void adoptPlayerKit(const Kit& kit) { kit_ = kit; }
     /// Everything lying on a tile: the authored stands the raws seeded, less
     /// what was taken, plus what was dropped. Hashed. Read by the crosshair,
     /// the verbs and the 3D world (which draws it and never removes it).
@@ -2098,7 +2202,48 @@ public:
     /// TAKE row `kitRow` off a corpse. Refused past the load and for a row
     /// already taken. Never a crime: the dead do not witness and nothing in
     /// the ward's law names the taking (v1; the ceiling says so).
+    /// A row at kCorpseStashRow or above is one of the things PUT on the body
+    /// (putOnCorpse), taken back the same way.
     StealResult takeFromCorpse(std::int32_t actorId, std::int32_t kitRow);
+
+    // --- PHASE 15+ (A3): PUTTING THINGS BACK ON A BODY ----------------------
+    //
+    // The container page's other half. A thing put on a body goes back into
+    // the row it came out of, if it came off this body (the taken bit
+    // clears, and it's in its authored place again); anything else lands in
+    // the body's STASH, a stack per item. Either way it's on the body now:
+    // corpseRows lists it, takeFromCorpse takes it back. A THEIRS unit stays
+    // THEIRS in the stash and comes back THEIRS -- a body is not a fence.
+    // Never a crime either way. Hashed only once a stash exists (behind its
+    // own marker, the dial's shape), so the default game and both twin
+    // baselines write no new byte; saved in the session's optional STSH.
+
+    /// The first kitRow a stash row is given (32 + its index in the stash):
+    /// past every bit of the authored mask.
+    static constexpr std::int32_t kCorpseStashRow = 32;
+    /// One stack on one body that wasn't in its kit. A stack taken empty
+    /// keeps its place at count 0, so a kitRow read before a take stays good.
+    struct CorpseStash {
+        std::int32_t actorId = -1;
+        /// Registry index.
+        std::int32_t item = -1;
+        std::int32_t count = 0;
+        /// Of `count`, the THEIRS ones.
+        std::int32_t stolen = 0;
+    };
+    [[nodiscard]] const std::vector<CorpseStash>& corpseStash() const noexcept {
+        return corpseStash_;
+    }
+    /// PUT one of Kit row `index` on dead body `actorId`. Refused for the
+    /// living, a row you don't carry, the last of a worn row (take it off
+    /// first), and the things that stay on you (the sack, the picks, a bale).
+    StealResult putOnCorpse(std::int32_t actorId, std::int32_t index);
+    /// The stash as bytes ("CS" v1: by item id), and back. decode is atomic:
+    /// false and untouched on anything it doesn't recognise.
+    void encodeCorpseStash(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeCorpseStash(std::span<const std::uint8_t> in);
+    /// The marker the stash is hashed behind ("CS15").
+    static constexpr std::uint32_t kCorpseStashHashMarker = 0x43533135U;
 
     /// Binds a Kit row to a quick slot as "item:<id>". False for a slot out
     /// of range, a row not carried, or a row with no slot -- a slot can
@@ -2136,6 +2281,8 @@ private:
     Kit kit_;
     std::vector<GroundItem> ground_;
     std::vector<CorpseLoot> corpseLoot_;
+    /// PHASE 15+ (A3): what's been put on bodies (putOnCorpse).
+    std::vector<CorpseStash> corpseStash_;
     /// The registry rows the composed views read by name, resolved once.
     std::int32_t picksItem_ = -1;
     std::int32_t baleItem_ = -1;
@@ -2367,6 +2514,11 @@ private:
 
     // the guard and the cast -- first-person combat's own player state
     bool playerBlocking_ = false;
+    // PHASE 15 (F2): live only for the length of one playerCastEquippedAt
+    // call -- never between steps, so never hashed or saved.
+    bool castAtBody_ = false;
+    std::string castAtBodyName_;
+    std::int32_t castAtBodyDose_ = 0;
     std::int32_t blowsBlocked_ = 0;
 
     // the swing machine and the sightline -- ACTION-COMBAT BUILD. All hashed
@@ -2386,6 +2538,32 @@ private:
     /// DEFERENCE: the player presents as a Wielder. Default false; no play path
     /// sets it yet (section 4.4). Hashed -- it changes the Watch.
     bool playerPresentsAsWielder_ = false;
+    /// PHASE 15 (Lane R): the Ring of Illusion's table and Persona state.
+    /// Conditionally hashed via Persona::hashInto() (0 bytes while !active()).
+    GuiseTable guises_;
+    Persona persona_;
+    /// PHASE 15+ (Lane F): the difficulty dial. 0 = identity; see setDifficulty.
+    std::int32_t difficulty_ = 0;
+    GuiseBreak lastGuiseBreak_ = GuiseBreak::None;
+    std::string guiseBreakLine_;
+    void recordGuiseBreak(GuiseBreak why);
+    /// PHASE 15+ LANE C. Hashed only while active() (see sim/omen.hpp).
+    PlayerOrigin origin_;
+    Omen firedOmen_ = Omen::None;
+    /// ECLIPSE: true when today's gift swallows this witnessed crime -- the
+    /// caller then notes it unseen. Only ever asked about a WITNESSED act.
+    [[nodiscard]] bool omenHushesWitness();
+    /// OFFERING NIGHT: a killing blow has just put the player at or under
+    /// zero; today's gift, if held, leaves them on one.
+    void omenSparesPlayer();
+    /// ALMIGHTY: the wind is empty; today's gift, if held, refills it.
+    void omenRestoresWind();
+    void noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exceptId);
+    /// R3: a wire in a lock under a face, judged (GuiseAct::Pick). Seen by
+    /// anybody, it breaks the face (no face carries a pick); seen by a priest,
+    /// it's the pierce. Unseen, or no face up: nothing at all -- the shipped
+    /// path, so a run without the ring moves no byte.
+    void notePickUnderPersona(bool seen);
     /// STANCE & ROOM BUILD: fighting mode and its lull countdown. Both hashed
     /// (part of the declared tavern/gate-workload baseline move this build
     /// makes): the bit is what the room, the street and the Watch react to,

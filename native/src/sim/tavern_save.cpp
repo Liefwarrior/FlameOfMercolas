@@ -165,6 +165,8 @@ void Tavern::encodeSave(std::vector<std::uint8_t>& out) const {
     putStr(out, lastDemand_);
     putStr(out, lastJoin_);
     putStr(out, lastFlee_);
+    // PHASE 15: the Persona isn't in here. It rides its own optional "PRSN"
+    // section (session_save.cpp), so this one is byte-for-byte Phase 14's.
 
     // NOT STORED, one line each:
     //   equippedSpellId_, castCoolUntil_, quickSlotIds_, trickles_,
@@ -417,6 +419,10 @@ bool Tavern::decodeSave(std::span<const std::uint8_t> in) {
     recoverySteps_ = recoverySteps;
     sightlineFlag_ = sightlineFlag;
     playerPresentsAsWielder_ = presentsAsWielder;
+    // The face is the "PRSN" section's to put back, after this one.
+    persona_ = Persona{};
+    lastGuiseBreak_ = GuiseBreak::None;
+    guiseBreakLine_.clear();
     handsUp_ = handsUp;
     lowerTimer_ = lowerTimer;
     recoilSteps_ = recoilSteps;
@@ -427,6 +433,9 @@ bool Tavern::decodeSave(std::span<const std::uint8_t> in) {
     shopStock_ = std::move(shopStock);
     ground_ = std::move(ground);
     corpseLoot_ = std::move(corpseLoot);
+    // PHASE 15+ (A3): the stash isn't in TVRN; the session's STSH puts it
+    // back after this, when the save has one.
+    corpseStash_.clear();
     blowsTurned_ = blowsTurned;
     lastTurned_ = lastTurned;
     nemesis_ = std::move(nemesis);
@@ -449,6 +458,54 @@ bool Tavern::decodeSave(std::span<const std::uint8_t> in) {
     lastServed_ = SentenceReport{};
     runEnd_ = RunEnd{};
     lastDefeat_ = Rise{};
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15+ (A3): what's been put on bodies -- "CS" v1, its own optional
+// section (the session's STSH), so TVRN's layout and every old save stand.
+// ---------------------------------------------------------------------------
+
+void Tavern::encodeCorpseStash(std::vector<std::uint8_t>& out) const {
+    putHead(out, 'C', 'S', 1);
+    putU32(out, static_cast<std::uint32_t>(corpseStash_.size()));
+    for (const CorpseStash& stack : corpseStash_) {
+        putI32(out, stack.actorId);
+        const ItemDef* item = items_.at(stack.item);
+        putStr(out, item != nullptr ? std::string_view(item->id) : std::string_view());
+        putI32(out, stack.count);
+        putI32(out, stack.stolen);
+    }
+}
+
+bool Tavern::decodeCorpseStash(std::span<const std::uint8_t> in) {
+    Reader r(in);
+    if (!r.head('C', 'S', 1)) {
+        return false;
+    }
+    const std::uint32_t n = r.u32();
+    if (!r.ok() || n > 4096U) {
+        return false;
+    }
+    std::vector<CorpseStash> stash;
+    stash.reserve(n);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        CorpseStash stack;
+        stack.actorId = r.i32();
+        const std::string id = r.str();
+        stack.count = r.i32();
+        stack.stolen = r.i32();
+        stack.item = items_.indexOf(id);
+        if (!r.ok() || stack.item < 0 || stack.count < 0 || stack.stolen < 0 ||
+            stack.stolen > stack.count || actorById(stack.actorId) == nullptr) {
+            return false;
+        }
+        stash.push_back(stack);
+    }
+    if (!r.done()) {
+        return false;
+    }
+    corpseStash_ = std::move(stash);
     return true;
 }
 

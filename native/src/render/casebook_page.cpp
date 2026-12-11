@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "granadad/render/hud.hpp"
 #include "granadad/render/panel.hpp"
 
 namespace granadad::render {
@@ -768,6 +769,9 @@ void drawLeadDetail(Framebuffer& target, const PanelRect& detail, const PanelMet
     const int used = cut && flavourRoom > 1 ? flavourRoom : wrote;
     if (cut && flavourRoom > 1) {
         drawCellText(target, prose, metric, 0, flavourRoom - 1, "...", ink.dim, alpha);
+        if (TextProbe* probe = textProbe(); probe != nullptr) {
+            probe->cuts.emplace_back("CASEBOOK FLAVOUR");  // LAYOUT PASS (P15+): the audit
+        }
     }
     const PanelRect effectRect{prose.x, prose.y + metric.heightOf(flavourRoom), prose.w,
                                metric.heightOf(effectRows)};

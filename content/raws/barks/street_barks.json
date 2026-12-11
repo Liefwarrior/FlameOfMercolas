@@ -1,6 +1,6 @@
 {
   "id": "street_barks",
-  "notes": "STREET SENSES (lane/street), legs (b) and (c). Four keys the street needed and the Gull's own files could not honestly lend it, in the salted city-folk register and never a borrowed line from anybody else's game. NOTHING in the code writes a spoken line: Session::step says these off the ward's own events and falls through to the Gull's watch.* rows until each key is on the sheet. street.halt is what a watchman on the beats says the second he SEES a blow land or a body drop on the open street (he is Closing; the arrest follows at reach, through the same hearing Cull's does). street.sheathe is the demand a raised blade gets first, with its six seconds of grace (D5). street.offence is what he says when the six run out with the blade still up (heat, no arrest by itself). street.routed is a struck docker who has just decided to run. Common folk, common words: nobody here names the thing by its learned name.",
+  "notes": "STREET SENSES (lane/street), legs (b) and (c). Four keys the street needed and the Gull's own files could not honestly lend it, in the salted city-folk register and never a borrowed line from anybody else's game. NOTHING in the code writes a spoken line: Session::step says these off the ward's own events and falls through to the Gull's watch.* rows until each key is on the sheet. street.halt is what a watchman on the beats says the second he SEES a blow land or a body drop on the open street (he is Closing; the arrest follows at reach, through the same hearing Cull's does). street.sheathe is the demand a raised blade gets first, with its six seconds of grace (D5). street.offence is what he says when the six run out with the blade still up (heat, no arrest by itself). street.routed is a struck docker who has just decided to run. Common folk, common words: nobody here names the thing by its learned name. street.defer.watchman and street.defer.priest are what a common body says stepping out of the way of a Watch coat or a priest's white (the ring's face, Part and Revere); street.defer is the fallback. R3: street.unmasked is what the nearest common body says the moment a guise slips in front of them (Session::answerGuiseSlip) -- they saw a face go, they don't know the word for it. The defer and routed tables got more rows because every row now belongs to the first mouth that says it (one row, one mouth), and three rows for a whole ward ran dry in a minute.",
   "tables": [
     {
       "key": "street.halt",
@@ -39,7 +39,77 @@
         "Watch! Somebody call the Watch!",
         "Get off me. Get off me.",
         "I am done. Let me be.",
-        "Flame keep me. Run."
+        "Flame keep me. Run.",
+        "Take it. Whatever you want, take it.",
+        "I've got nothing. I've got nothing!",
+        "Not my fight. Not my fight!",
+        "Help! He's gone mad!",
+        "Leave off! I never did you wrong.",
+        "Somebody! Anybody!"
+      ]
+    },
+    {
+      "key": "street.defer.watchman",
+      "rows": [
+        "Morning, sergeant. I'm going, I'm going.",
+        "Nothing here, sir. Just my cart.",
+        "Mind the step, officer. After you.",
+        "I've paid my stall. Ask the Weighhouse.",
+        "Make way, the Watch is through.",
+        "Didn't see a thing, sir. Never do.",
+        "Sir. Nothing to report from me.",
+        "All square here, officer. Ask anyone.",
+        "I'm moving. Look, I'm moving.",
+        "Coat's through, lads. Shift the barrow.",
+        "Not stopping, sir. On my way."
+      ]
+    },
+    {
+      "key": "street.defer.priest",
+      "rows": [
+        "Father. The Flame keep you.",
+        "Bless the house, Father. Mind the gutter.",
+        "Pardon, Father. Go first.",
+        "Light on your road, Father.",
+        "Hats off, lads. A priest.",
+        "Father. Say one for my mother.",
+        "The Flame on you, Father.",
+        "Go gentle, Father. The step's broken.",
+        "Mind your robe, Father. It's mud all the way down.",
+        "A blessing, Father? Just a small one.",
+        "Flame keep you, Father. And me."
+      ]
+    },
+    {
+      "key": "street.defer",
+      "rows": [
+        "After you.",
+        "Mind yourself, friend.",
+        "Go on, then.",
+        "Room for you. Go on.",
+        "Sorry. Didn't see you there.",
+        "Past me, then. I'm in no hurry.",
+        "Watch the cobbles, they're greasy.",
+        "Go ahead. I'll wait on the cart.",
+        "Squeeze by. There's room.",
+        "You first. I've nowhere to be.",
+        "Step round me, I'm loaded.",
+        "Mind the puddle."
+      ]
+    },
+    {
+      "key": "street.unmasked",
+      "rows": [
+        "His face. His face just went.",
+        "I saw it slip. He's somebody else under there.",
+        "Wait. That's not who-- Watch! Over here!",
+        "His face ran like wax. I saw it.",
+        "That's not him. That was never him.",
+        "Get the Watch. He's wearing somebody's face.",
+        "Flame keep us. What is he?",
+        "I knew that walk was wrong.",
+        "He's not what he looked like. Back off him.",
+        "Did you see that? Did anybody else see that?"
       ]
     }
   ]

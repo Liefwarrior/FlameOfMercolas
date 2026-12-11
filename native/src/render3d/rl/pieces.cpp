@@ -18,20 +18,65 @@ void setEmissive(const Shader& shader, const LitLocs& locs, float value) {
 
 }  // namespace
 
+// PHASE 15+ (LANE P): THE COLOUR PASS'S FRUSTUM. The street hands the pass
+// ~4,000 placed pieces round the eye, and every one cost a draw call, a light
+// pick over every lamp in the description and a run of uniforms -- most of
+// a frame's CPU, for pieces behind you. The planes come straight off the
+// view-projection (Gribb-Hartmann); a sphere wholly outside any one of them
+// cannot put a pixel on the screen.
+Frustum rl::frustumOf(const Matrix& m) noexcept {
+    // raymath's MatrixMultiply(view, projection): clip = rows . (x, y, z, 1)
+    // with rows (m0 m4 m8 m12), (m1 m5 m9 m13), (m2 m6 m10 m14), (m3 m7 m11 m15).
+    const float r0[4] = {m.m0, m.m4, m.m8, m.m12};
+    const float r1[4] = {m.m1, m.m5, m.m9, m.m13};
+    const float r2[4] = {m.m2, m.m6, m.m10, m.m14};
+    const float r3[4] = {m.m3, m.m7, m.m11, m.m15};
+    Frustum f;
+    for (int k = 0; k < 4; ++k) {
+        f.planes[0][k] = r3[k] + r0[k];  // left
+        f.planes[1][k] = r3[k] - r0[k];  // right
+        f.planes[2][k] = r3[k] + r1[k];  // bottom
+        f.planes[3][k] = r3[k] - r1[k];  // top
+        f.planes[4][k] = r3[k] + r2[k];  // near
+        f.planes[5][k] = r3[k] - r2[k];  // far
+    }
+    for (auto& p : f.planes) {
+        const float length = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        if (length > 0.0F) {
+            for (float& v : p) {
+                v /= length;
+            }
+        }
+    }
+    return f;
+}
+
+bool rl::sphereInFrustum(const Frustum& f, const Vector3& c, float radius) noexcept {
+    for (const auto& p : f.planes) {
+        if (p[0] * c.x + p[1] * c.y + p[2] * c.z + p[3] < -radius) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void Backend::Impl::drawStatic(const StaticInstance& piece, const SceneDescription& scene,
                 SceneStats& stats) {
     if (piece.piece >= scene.pieces.size()) {
         ++stats.staticsMissing;
         return;
     }
-    StaticModel* model = staticFor(scene.pieces[piece.piece]);
+    // PHASE 15+ (LANE P): the model and the transform as prepareStatics
+    // worked them out this frame (the same staticFor, the same product).
+    const PreparedStatic* prep = preparedOf(piece);
+    StaticModel* model = prep != nullptr ? prep->model : staticFor(scene.pieces[piece.piece]);
     if (model == nullptr || !model->loaded) {
         ++stats.staticsMissing;
         return;
     }
     // Scale, roll about the piece's own Z, pitch about its X, yaw, place.
-    const Matrix transform = staticTransformOf(piece);
-    const Matrix full = MatrixMultiply(model->model.transform, transform);
+    const Matrix full =
+        prep != nullptr ? prep->full : MatrixMultiply(model->model.transform, staticTransformOf(piece));
     // A mirrored piece (one negative scale axis: a ceiling quad laid as
     // a floor, a flat quad drawn both sides) has its winding reversed,
     // so it is drawn both-sided.
@@ -66,6 +111,16 @@ void Backend::Impl::drawStatic(const StaticInstance& piece, const SceneDescripti
         }
         ++stats.staticsDrawn;
         ++stats.instancesDrawn;
+        return;
+    }
+    // PHASE 15+ (LANE P): wholly off screen, it costs nothing here (its
+    // shadow is the shadow pass's, which never reads the frustum). The
+    // halo and the pane ramp above keep their own draws -- their quads are
+    // sized off the tints, not the model.
+    // ...and so does one the room's walls hide (room_cull.cpp).
+    if (frustumLive && prep != nullptr && (!sphereInFrustum(frustumNow, prep->centre, prep->radius) ||
+                                           (roomCull.live && !roomSees(prep->centre, prep->radius)))) {
+        ++stats.staticsCulled;
         return;
     }
     // A translucent instance (a lit pane, the water) is held back whole,
@@ -231,7 +286,7 @@ void Backend::Impl::drawStaticMesh(StaticModel& model, int i, const Matrix& tran
             material.shader = scene;
             setEmissive(scene, sceneLit, 1.0F);
         }
-        DrawMesh(model.model.meshes[i], material, transform);
+        drawMeshLean(model.model.meshes[i], material, transform);  // PHASE 15+ (LANE P)
         if (emitFog) {
             setEmissive(scene, sceneLit, 0.0F);
             material.shader = keep;
@@ -240,6 +295,16 @@ void Backend::Impl::drawStaticMesh(StaticModel& model, int i, const Matrix& tran
             rlEnableBackfaceCulling();
         }
         material.maps[MATERIAL_MAP_DIFFUSE].texture = keepTexture;
+        stats.trianglesDrawn += static_cast<std::size_t>(model.model.meshes[i].triangleCount);
+        return;
+    }
+    if (blended && !glass && instLive) {
+        // PHASE 15+ (LANE P): queued, and drawn with its own kind in one
+        // instanced draw (instanced_pieces.cpp).
+        queueInstanced(model, i, transform, tints, mirrored, material.maps[MATERIAL_MAP_DIFFUSE].color);
+        if (mirrored) {
+            rlEnableBackfaceCulling();
+        }
         stats.trianglesDrawn += static_cast<std::size_t>(model.model.meshes[i].triangleCount);
         return;
     }
@@ -255,13 +320,38 @@ void Backend::Impl::drawStaticMesh(StaticModel& model, int i, const Matrix& tran
         const float span[4] = {tints.from, tints.to > tints.from ? 1.0F / (tints.to - tints.from) : 0.0F,
                                tints.fromZ,
                                tints.toZ > tints.fromZ ? 1.0F / (tints.toZ - tints.fromZ) : 0.0F};
-        SetShaderValue(blend, blendTintA, a, SHADER_UNIFORM_VEC4);
-        SetShaderValue(blend, blendTintB, b, SHADER_UNIFORM_VEC4);
-        SetShaderValue(blend, blendTintC, c, SHADER_UNIFORM_VEC4);
-        SetShaderValue(blend, blendTintD, d, SHADER_UNIFORM_VEC4);
-        SetShaderValue(blend, blendSpan, span, SHADER_UNIFORM_VEC4);
         const int mode = static_cast<int>(tints.mode);
-        SetShaderValue(blend, blendMode, &mode, SHADER_UNIFORM_INT);
+        // PHASE 15+ (LANE P): only what differs from the last piece's paint
+        // goes to the shader (forgotten every frame, in applyShading).
+        const auto differs = [](const float* x, const float* y) {
+            return x[0] != y[0] || x[1] != y[1] || x[2] != y[2] || x[3] != y[3];
+        };
+        BlendWritten& w = blendWritten;
+        if (!w.valid || differs(w.a, a)) {
+            SetShaderValue(blend, blendTintA, a, SHADER_UNIFORM_VEC4);
+            std::copy(a, a + 4, w.a);
+        }
+        if (!w.valid || differs(w.b, b)) {
+            SetShaderValue(blend, blendTintB, b, SHADER_UNIFORM_VEC4);
+            std::copy(b, b + 4, w.b);
+        }
+        if (!w.valid || differs(w.c, c)) {
+            SetShaderValue(blend, blendTintC, c, SHADER_UNIFORM_VEC4);
+            std::copy(c, c + 4, w.c);
+        }
+        if (!w.valid || differs(w.d, d)) {
+            SetShaderValue(blend, blendTintD, d, SHADER_UNIFORM_VEC4);
+            std::copy(d, d + 4, w.d);
+        }
+        if (!w.valid || differs(w.span, span)) {
+            SetShaderValue(blend, blendSpan, span, SHADER_UNIFORM_VEC4);
+            std::copy(span, span + 4, w.span);
+        }
+        if (!w.valid || w.mode != mode) {
+            SetShaderValue(blend, blendMode, &mode, SHADER_UNIFORM_INT);
+            w.mode = mode;
+        }
+        w.valid = true;
         if (litFrame) {
             // The lights that reach the piece: its own place in the world, a few
             // tiles about it (a wall run is longer, and its far end is lit by
@@ -272,7 +362,7 @@ void Backend::Impl::drawStaticMesh(StaticModel& model, int i, const Matrix& tran
                           Vec3{at.x + reach, at.y + reach, at.z + reach});
         }
     }
-    DrawMesh(model.model.meshes[i], material, transform);
+    drawMeshLean(model.model.meshes[i], material, transform);  // PHASE 15+ (LANE P)
     material.shader = keep;
     if (mirrored) {
         rlEnableBackfaceCulling();

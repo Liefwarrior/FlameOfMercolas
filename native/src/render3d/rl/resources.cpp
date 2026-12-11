@@ -117,13 +117,25 @@ void Backend::Impl::release() {
                 if (rig->clips != nullptr) {
                     UnloadModelAnimations(rig->clips, rig->clipCount);
                 }
+                for (std::size_t d = 1; d < rig->dyed.size(); ++d) {
+                    if (rig->dyed[d].id != 0U) {
+                        UnloadTexture(rig->dyed[d]);
+                    }
+                }
                 UnloadModel(rig->model);
             }
         }
         set.clear();
     };
+    for (auto& [name, rig] : rigs) {  // PHASE 15+ (LANE P): the skin buffers first
+        (void)name;
+        if (rig != nullptr) {
+            releaseGpuRig(*rig);
+        }
+    }
     unloadRigs(rigs);
     unloadRigs(handRigs);
+    releaseDress();  // R3-BODIES
     for (auto& [name, piece] : statics) {
         (void)name;
         if (piece != nullptr && piece->loaded) {
@@ -131,6 +143,11 @@ void Backend::Impl::release() {
         }
     }
     statics.clear();
+    pieceSlots.clear();  // PHASE 15+ (LANE P): they pointed into statics
+    releaseShadowCells();
+    rigsPreloaded = false;
+    prepared.clear();
+    preparedFrom = nullptr;
     deferred.clear();
     halos.clear();
     lateGlass.clear();
@@ -144,6 +161,7 @@ void Backend::Impl::release() {
         paneRamp = Mesh{};
         paneRampReady = false;
     }
+    releaseInstanced();  // PHASE 15+ (LANE P)
     if (blend.id != 0) {
         UnloadShader(blend);
         blend = Shader{};
@@ -156,7 +174,7 @@ void Backend::Impl::release() {
         UnloadShader(post);
         post = Shader{};
     }
-    for (Shader* extra : {&depth, &sky, &water, &bright, &blur}) {
+    for (Shader* extra : {&depth, &sky, &water, &bright, &blur, &skinScene, &skinDepth}) {  // + LANE P
         if (extra->id != 0) {
             UnloadShader(*extra);
             *extra = Shader{};

@@ -196,6 +196,8 @@ add_library(granadad-sim STATIC
     src/sim/path_finder.cpp
     src/sim/ward_actors.cpp
     src/sim/ward_roster.cpp
+    # PHASE 15+ (LANE P): next second's route searches, on a worker thread.
+    src/sim/ward_forecast.cpp
     # #79 -- THE WARD CAN BE SPOKEN TO. Not a second dialogue system: it builds
     # the flat Speaker sim/dialogue.hpp already runs a conversation from, out of
     # the owner's own name pools and the twenty-nine of the Forty the roster was
@@ -222,6 +224,11 @@ add_library(granadad-sim STATIC
     # because it generalizes that file's chargenPreset idea and shares its
     # dependencies.
     src/sim/chargen_raws.cpp
+    # PHASE 15+ LANE C -- homelands, omens, the three registers and the custom
+    # calling (chargen_origin.cpp), and the run's origin record with the
+    # omen's once-a-day gift (omen.cpp). See both headers.
+    src/sim/chargen_origin.cpp
+    src/sim/omen.cpp
     # #81 -- THE RADIANT QUEST GENERATOR CORE. Not a second ContractBoard:
     # contract.cpp's patrons and sources are the Forty, bound to a site field
     # read once out of notables.json at load. This draws its giver and target
@@ -240,6 +247,15 @@ add_library(granadad-sim STATIC
     src/sim/savefile.cpp
     src/sim/save_codecs.cpp
     src/sim/tavern_save.cpp
+    # PHASE 15 (Lane R) -- the Ring of Illusion and core act-as Persona.
+    src/sim/persona.cpp
+    # PHASE 15 (Lane D) -- the nine-room Outfall Dungeon.
+    src/sim/dungeon.cpp
+    src/sim/difficulty.cpp
+    # PHASE 15+ (Lane M) -- paid passage (the one fast travel) and the local
+    # map's fog of war.
+    src/sim/passage.cpp
+    src/sim/map_fog.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -263,8 +279,10 @@ target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/incl
 # PUBLIC, not PRIVATE: granadad/sim/world_hash.hpp includes
 # granadad/content/world.hpp in its interface, so anything linking sim needs
 # content's headers too.
+find_package(Threads REQUIRED)  # PHASE 15+ (LANE P)
 target_link_libraries(granadad-sim
-    PUBLIC granadad-content nlohmann_json::nlohmann_json miniz::miniz)
+    PUBLIC granadad-content nlohmann_json::nlohmann_json miniz::miniz
+    Threads::Threads)  # PHASE 15+ (LANE P): the ward's forecast thread
 target_compile_definitions(granadad-sim PRIVATE
     GRANADAD_VERSION="${PROJECT_VERSION}"
     GRANADAD_REVISION="${GRANADAD_REVISION}")
@@ -325,8 +343,12 @@ add_library(granadad-render STATIC
     src/render/signage_renderer.cpp
     src/render/controls.cpp
     src/render/hud.cpp
+    src/render/duel_feel.cpp
+    src/render/hud_feel.cpp
+    src/render/radial_view.cpp
     src/render/dialogue_view.cpp
     src/render/trade_view.cpp
+    src/render/container_view.cpp
     # PANES PASS -- the terminal-panel drawing vocabulary every later UI phase
     # composes its screens out of: the +~-~- rules and alternating |/! edges,
     # the breadcrumb header, the tab row, the numbered option list with
@@ -340,10 +362,18 @@ add_library(granadad-render STATIC
     # Morrowind round -- the tiled Menu (Character/Map/Letters top, Journal
     # full-width bottom, all four drawn at once). See the file's own header.
     src/render/menu_view.cpp
+    # PHASE 15+ (LANE J) -- THE NOTES: five full-screen tabs on Tab (SHEET,
+    # PACK, GRIMOIRE, MAP, CASEBOOK), retiring the tiles. The pure view and
+    # the session's half of it. See journal_view.hpp's own header.
+    src/render/journal_view.cpp
+    src/render/session_notes.cpp
     # Core action #13 -- THE WARD MAP: the full-screen top-down district plan
     # the M key opens, with the authored sign names decluttered onto it. See
     # the file's own header on why it is navigation, not the Chart tile.
     src/render/map_view.cpp
+    # PHASE 15+ (Lane M) -- the map screen: ward + local map + the passage
+    # confirm through one call, cached so a still map costs one copy a frame.
+    src/render/map_screen.cpp
     src/render/capture.cpp
     # THE DEMO PASS -- the curated, self-running route through the ward: a
     # table of beats and the playhead that walks it, driving the session
@@ -357,15 +387,26 @@ add_library(granadad-render STATIC
     src/render/session_casebook.cpp
     src/render/session_cases.cpp
     src/render/session_combat.cpp
+    src/render/session_duel.cpp
+    src/render/session_trade.cpp
+    src/render/session_outfall_stage.cpp
+    src/render/session_r3_play.cpp
     src/render/session_court.cpp
     src/render/session_dialogue.cpp
+    src/render/session_container.cpp
     src/render/session_hud.cpp
     src/render/session_interact.cpp
     src/render/session_journal.cpp
     src/render/session_save.cpp
     src/render/save_slots.cpp
+    # PHASE 15+ (Lane F): the front door -- the save browser's facts, the
+    # title, the options page.
+    src/render/save_facts.cpp
+    src/render/session_front.cpp
+    src/render/options_page.cpp
     src/render/front_page.cpp
     src/render/session_map.cpp
+    src/render/session_passage.cpp
     src/render/session_menus.cpp
     src/render/session_movement.cpp
     src/render/session_panels.cpp
@@ -390,11 +431,14 @@ add_library(granadad-render STATIC
     src/render/scripted/dialogue_page.cpp
     src/render/scripted/journal.cpp
     src/render/scripted/smoke.cpp
+    src/render/scripted/playthrough.cpp
     src/render/scripted/street.cpp
     src/render/scripted/threshold_petition.cpp
     src/render/scripted/trail.cpp
     src/render/scripted/voice.cpp
     src/render/step_pump.cpp
+    # PHASE 15+ (LANE P): the frame clock behind --perf-log. Off by default.
+    src/render/perf_log.cpp
     src/render/stb_impl.cpp
     # Task #83 -- the steps-based ease every panel's open/close and the HUD's
     # own alert row now animate through, instead of popping. See the header.
@@ -415,6 +459,11 @@ add_library(granadad-render STATIC
     # them -- see the file's own header on why.
     src/render/creation.cpp
     src/render/creation_page.cpp
+    src/render/creation_portrait.cpp
+    # PHASE 15+ LANE C -- the guided steps (name, homeland, omen, calling,
+    # review) and the one seam that hands the build spec to the sim.
+    src/render/creation_guided.cpp
+    src/render/character_build.cpp
     # THE CASEBOOK PASS -- the investigation's own book, converted off the tiled
     # Menu's bottom strip into the master/detail frame the spec names it for.
     # This is the surface the owner's playthrough stalled on: three leads opened
@@ -487,6 +536,7 @@ add_library(granadad-audio STATIC
     src/audio/mixer.cpp
     src/audio/decode_vorbis.cpp
     src/audio/sound_bank.cpp
+    src/audio/sound_map.cpp
     src/audio/music_director.cpp
     src/audio/audio_engine.cpp
     src/audio/backend_null.cpp
@@ -497,6 +547,8 @@ target_include_directories(granadad-audio PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/in
 # (std::async); the mixer's mutex already wanted pthread on older glibc.
 find_package(Threads REQUIRED)
 target_link_libraries(granadad-audio PUBLIC granadad-content stb::stb Threads::Threads)
+# THE SOUND MAP (content/raws/audio/sound_map.json) is parsed in sound_map.cpp.
+target_link_libraries(granadad-audio PRIVATE nlohmann_json::nlohmann_json)
 granadad_apply_determinism(granadad-audio)
 
 # The audio smoke probe — bake_lamps' pattern: a dev tool, run by hand.
@@ -572,8 +624,10 @@ add_library(granadad-render3d-core STATIC
     # recoloured on the minute, instanced near the eye, the sky dome, the
     # camera from the body.
     src/render3d/world_scene.cpp
+    src/render3d/room_portals.cpp  # PHASE 15+ (LANE P): the room the eye stands in
     # The Session -> SceneDescription assembly the client and the workbench share.
     src/render3d/scene_rig.cpp
+    src/render3d/outfall_stage.cpp
     # PHASE 5: lighting and atmosphere as pure functions (the lamp falloff the
     # sim and the shader share, the sun, the moon, the sky, the fog).
     src/render3d/light_model.cpp
@@ -588,6 +642,7 @@ add_library(granadad-render3d-core STATIC
     # per frame, never written back.
     src/render3d/ground_items.cpp
     src/render3d/actor_instances.cpp
+    src/render3d/actor_dress.cpp
     src/render3d/viewmodel.cpp
     src/render3d/gear_meshes.cpp
     # PHASE 6: the procedural people and the solids they and the hands are
@@ -628,12 +683,25 @@ add_library(granadad-render3d-rl STATIC
     src/render3d/rl/models.cpp
     src/render3d/rl/pieces.cpp
     src/render3d/rl/passes.cpp
+    src/render3d/rl/dress_pass.cpp
+    # PHASE 15+ (LANE P): the 60 fps work -- a glb body's CPU skin with the
+    # per-bone work hoisted, DrawMesh without its per-draw teardown, the placed
+    # pieces worked out once a frame, and the shadow map's pieces merged per cell.
+    src/render3d/rl/rig_skin.cpp
+    src/render3d/rl/skin_gpu.cpp
+    src/render3d/rl/room_cull.cpp
+    src/render3d/rl/instanced_pieces.cpp
+    src/render3d/rl/lean_draw.cpp
+    src/render3d/rl/static_prep.cpp
+    src/render3d/rl/shadow_batch.cpp
     src/render3d/rl/viewmodel_pass.cpp
     src/render3d/rl/capture.cpp
     src/render3d/rl/offscreen.cpp
     # PHASE 5: the shadow map the sun or the moon draws first.
     src/render3d/rl/lighting.cpp
-    src/render3d/rl/input.cpp)
+    src/render3d/rl/input.cpp
+    # PHASE 15+ (Lane F): the VIDEO tab's window mode.
+    src/render3d/rl/window_mode.cpp)
 target_link_libraries(granadad-render3d-rl
     PUBLIC granadad-render3d-core
     PRIVATE raylib)
@@ -645,7 +713,10 @@ granadad_apply_determinism(granadad-render3d-rl)
 # device and the gamepad, and is never initialised with VIDEO any more.
 # ---------------------------------------------------------------------------
 if(GRANADAD_BUILD_CLIENT)
-    add_executable(granadad src/client/main.cpp)
+    # PHASE 15+ (LANE P): gpu_preference.cpp asks a two-GPU laptop for its
+    # fast card (the NVIDIA/AMD export symbols); without it the game ran on
+    # the integrated chip at ~10 fps.
+    add_executable(granadad src/client/main.cpp src/client/gpu_preference.cpp)
     # granadad-audio-sdl per audio_engine.hpp's wiring plan: the client is the
     # ONE target that reaches a real sound device. granadad-render3d-rl for
     # video; ${GRANADAD_SDL_TARGET} for the gamepad and the event queue the
@@ -669,7 +740,8 @@ endif()
 add_library(granadad-workbench STATIC src/workbench/workbench.cpp)
 target_link_libraries(granadad-workbench PUBLIC granadad-render)
 granadad_apply_determinism(granadad-workbench)
-add_executable(granadad-workbench-app src/workbench/main.cpp)
+# PHASE 15+ (LANE P): it opens a window too, so it asks for the fast GPU too.
+add_executable(granadad-workbench-app src/workbench/main.cpp src/client/gpu_preference.cpp)
 set_target_properties(granadad-workbench-app PROPERTIES OUTPUT_NAME granadad-workbench)
 target_link_libraries(granadad-workbench-app PRIVATE granadad-workbench granadad-render3d-rl)
 granadad_apply_determinism(granadad-workbench-app)
@@ -688,6 +760,7 @@ if(GRANADAD_BUILD_TESTS)
     # generated from this variable, so the two cannot drift.
     set(GRANADAD_TEST_SOURCES
         tests/test_fixed.cpp
+        tests/test_front_door.cpp  # PHASE 15+ (Lane F)
         tests/test_wrap.cpp
         tests/test_rng.cpp
         tests/test_world_hash.cpp
@@ -928,6 +1001,7 @@ if(GRANADAD_BUILD_TESTS)
         # session actually settles into, and the Q-hold tutor toast's
         # two-showings-then-retired life. The diet cannot regress silently.
         tests/test_hud_diet.cpp
+        tests/test_hud_lane_h.cpp
         # THE PULL PACK -- the followed lead is provably outside every hash
         # (tavern and world byte-identical with and without one), the ribbon
         # line reads the page's own bearing, the toast fires on a real level
@@ -982,6 +1056,8 @@ if(GRANADAD_BUILD_TESTS)
         # another world is refused without touching anything, and the proof:
         # save, load, run on == run on straight, at 01:00 and at eight.
         tests/test_population_save.cpp
+        # PHASE 15+ (LANE P): the ward's forecast thread changes no result.
+        tests/test_ward_forecast.cpp
         tests/test_ward_save.cpp
         # STREET PANIC BUILD (feel/build, 9a) -- AND WHETHER THE STREET RUNS
         # FROM A KNIFE. The alarm against the three-clause witness rule,
@@ -1019,6 +1095,10 @@ if(GRANADAD_BUILD_TESTS)
         # -- see creation.hpp's own header on why this reuses
         # render::drawDialogue instead of a new widget.
         tests/test_creation.cpp
+        # PHASE 15+ LANE C -- the guided creation steps, the homelands and
+        # omens raws, the three gifts in the sim, the BORN save section.
+        tests/test_creation_guided.cpp
+        tests/test_omen.cpp
         # #80 -- THE FIXED SHEETS. content/raws/companions/devin.json and
         # gabri.json proved against the real SkillTrack and, independently,
         # against a from-the-doc reimplementation of PROGRESSION-SPEC.md
@@ -1054,6 +1134,10 @@ if(GRANADAD_BUILD_TESTS)
         # states surviving the reframe. Pure layout + framebuffer cases; the
         # Menu's Session behaviour stays in test_vertical_menu.cpp above.
         tests/test_menu_view.cpp
+        # PHASE 15+ (LANE J) -- the notes: the strip, the layout, the mouse's
+        # inverse of the draw, the sort and the filters, the pause, and the
+        # Esc grammar, driven through the session's real calls.
+        tests/test_notes.cpp
         # The Docks signage pass: the generated 83-sign table matches the
         # survey's own count, docks::kPlaces wins the priority order over a
         # sign's own tmx name where both exist, and a label actually draws
@@ -1068,6 +1152,12 @@ if(GRANADAD_BUILD_TESTS)
         # the vendored Kenney tree wherever it exists, and graceful silence
         # where it does not.
         tests/test_audio_engine.cpp
+        # THE SOUND MAP (Phase 15+): content/raws/audio/sound_map.json parses,
+        # names every SoundId, every committed Little Robot file it names is
+        # on disk (and every committed file is named), the tier fallback,
+        # the per-event tuning, "with", the outfall's wet step and cave bed,
+        # and the hot swap proved headless.
+        tests/test_sound_map.cpp
         # 3D BUILD -- THE SCENE DESCRIPTION AS THE THING THAT GETS HASHED.
         # Identical state hashes identically, any byte moved is a different
         # hash, the frame convention every lane builds against (north -Z,
@@ -1116,6 +1206,9 @@ if(GRANADAD_BUILD_TESTS)
         tests/test_figure.cpp
         # PHASE 9 -- the look off the Kit's worn rows, and its hash.
         tests/test_gear_look.cpp
+        # R3-BODIES -- the dress over the licensed rigs: the crowd's by id,
+        # the cast's by hand, the dyes, the garment layers, the hash.
+        tests/test_actor_dress.cpp
         # WEATHER, RENDER-ONLY (roadmap D15). The four skies as a pure
         # function of (seed, day, clock): the shipped seed's first days pinned
         # period by period and swept for four hundred, the clear sky proved
@@ -1130,6 +1223,71 @@ if(GRANADAD_BUILD_TESTS)
         # the spot and still equal after both run on; the refusals; the slot
         # folder; the title and the SAVE / LOAD lists and their questions.
         tests/test_save_session.cpp
+        # PHASE 15 -- THE SETTINGS ROWS AND THE DOOR. VOLUME, EFFECTS, MUSIC
+        # and DAY through the controls file and back, the clamps, the row
+        # indices with the bindings after the new sliders, the step-to-bus
+        # table, the day length as a clock scale (only a non-default one moves
+        # the hash), and the Gull's door heard on a headless engine.
+        tests/test_settings.cpp
+        # LAYOUT PASS (P15+) -- TEXT SIZE: one whole step, never past the
+        # 320x180 page, and every page whole at LARGE (the TextProbe audit).
+        tests/test_text_size.cpp
+        tests/test_plate_rail.cpp
+        tests/test_sign_space.cpp
+        tests/test_layout_audit.cpp
+        tests/test_sign_anchor.cpp
+        tests/test_talk_view.cpp
+        tests/test_eye_clear.cpp
+        # PHASE 15 (Lane A) -- THE ENDING AND THE REOPENED OUTFALL. Epilogue
+        # variants, credits, continue / new game, SESS v2/v1 saves, and the
+        # Drowned Hold reopening the Outfall grate.
+        tests/test_epilogue.cpp
+        # PHASE 15 (Lane R) -- THE RING OF ILLUSION AND CORE ACT-AS. GuiseTable,
+        # judgeAct truth table, Persona hash/save isolation, Watch frisk/warrant/
+        # watchKin, Flame pierce & out-of-character breaks, street parting/reverence.
+        tests/test_persona.cpp
+        # PHASE 15 (Lane D) -- THE OUTFALL DUNGEON. Baked nine-room world, BFS
+        # reachability across both dry lit levels, Thin Fellow + Tam Sedge's skin +
+        # sleeve_knife, Merle + ring_of_illusion + ending close, save/load, canon.
+        tests/test_dungeon.cpp
+        # PHASE 15 (Lane C) -- SCRIPTED PLAYTHROUGH AND BAND-18 Z-AWARE WALK.
+        tests/test_playthrough.cpp
+        # PHASE 15 (F2) -- THE FIGHT UNDER THE WARD AND THE RING ON THE STREET.
+        # Facing decides the blow, the bosses and the Old Stone hit back, steel
+        # can't finish the Thin Fellow and the Flame can, the fight rides the
+        # save, and a watchman lifting a purse in front of the street breaks
+        # the ring (a priest still sees through it).
+        tests/test_dungeon_fight.cpp
+        # PHASE 15 (F1) -- REACHABLE, ORDERED, PERSISTENT. The real body walks
+        # the grate to the Parlour to Merle and out with no placement anywhere,
+        # level 1's roof, the lift lock, the close in the Parlour, the ward kept
+        # across the round trip, SESS v1 + optional sections, a real P14 save.
+        tests/test_outfall_walk.cpp
+        # PHASE 15 (G3) -- THE FIGHT, PLAYED FAIR. A fresh MC's own hit points,
+        # no top-ups, from the stair's foot through the Old Stone, the Parlour
+        # and Merle; the ember only on a worn or broken Thin Fellow; the death
+        # ceremony under the ward; the fight holding still under a page; the
+        # rest spots; the save at the moment after the ember.
+        tests/test_outfall_fight.cpp
+        tests/test_duel_feel.cpp
+        # PHASE 15+ (Lane M) -- paid passage (fares, hours, every refusal, the
+        # trip itself), the local map's fog of war, and the cached map screen.
+        tests/test_passage.cpp
+        tests/test_map_fog.cpp
+        tests/test_map_screen.cpp
+        # PHASE 15+ (LANE T) -- TALK AND TRADE. The haggle slider's reach,
+        # ground and deeds with the coin-loop guard; the conversation's
+        # service row; the barter and container pages' hit-tests.
+        tests/test_talk_trade.cpp
+        # PHASE 15+ (LANE P) -- the frame clock's arithmetic: min, 1% low,
+        # average, and a Scope that costs nothing with no log active.
+        tests/test_perf_log.cpp
+        tests/test_r3_play.cpp
+        # PHASE 15+ (AUDIT 1) -- the dial in a real fight under the ward (the
+        # dungeon's tell, the Thin Fellow's duel), and the container and
+        # barter pages driven through the Session.
+        tests/test_dial_fight.cpp
+        tests/test_container_barter.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
@@ -1291,6 +1449,11 @@ if(GRANADAD_BUILD_TESTS)
         # walks home in between.
         add_test(NAME granadad-twin-run-gate-population
             COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200)
+        # PHASE 15+ (A5): the same population run with the forecast worker on.
+        # Same hash as the plain one (the baseline doesn't move), and it fails
+        # if the forecast's memo answered no search at all.
+        add_test(NAME granadad-twin-run-gate-population-forecast
+            COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200 --forecast)
         # RADIANT BUILD: the taproom AND the district's people on one engine,
         # wired together the way the client wires them (Tavern::attachPeople),
         # which is the ONLY live twin run in the build whose radiant board is

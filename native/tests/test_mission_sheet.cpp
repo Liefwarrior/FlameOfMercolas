@@ -250,18 +250,19 @@ TEST_CASE("the Bloodletter case still loads its own twelve, unmoved by the secon
     REQUIRE(bloodletter.loaded());
     CHECK(bloodletter.leads().size() == 12);
     CHECK(bloodletter.indexOf("drowned-hold") >= 0);
-    // Exactly one start and one close, the shape test_casebook.cpp pins -- a
-    // second case file in the same directory changed none of it.
+    // Exactly one start and one end, the shape test_casebook.cpp pins -- a
+    // second case file in the same directory changed none of it. (PHASE 15
+    // F1: the Drowned Hold ENDS the trail; the case closes in the Parlour.)
     std::int32_t starts = 0;
-    std::int32_t closes = 0;
+    std::int32_t ends = 0;
     for (const Lead& lead : bloodletter.leads()) {
         if (lead.start) {
             ++starts;
         }
-        if (lead.close) {
-            ++closes;
+        if (lead.close || lead.endsTrail) {
+            ++ends;
         }
     }
     CHECK(starts == 1);
-    CHECK(closes == 1);
+    CHECK(ends == 1);
 }

@@ -302,6 +302,9 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
         mixVec3(h, shade.ambientGround);
         h.mixF32(shade.lightGain);
         h.mixF32(shade.lightClock);
+        if (shade.openSky != 1.0F) {
+            h.mixF32(shade.openSky);
+        }
         h.mixF32(shade.shadowStrength);
         h.mixF32(shade.shadowReach);
         h.mixU8(shade.skyShader ? 1U : 0U);
@@ -401,6 +404,10 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
         if (instance.surface != kSurfaceLit) {
             h.mixU8(instance.surface);
         }
+        if (instance.roll != 0.0F) {
+            h.mixU32(0x524F4C4CU);  // "ROLL"
+            h.mixF32(instance.roll);
+        }
     };
     h.mixU64(static_cast<std::uint64_t>(scene.instances.size()));
     for (const Instance& instance : scene.instances) {
@@ -423,6 +430,11 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
             h.mixU32(0x47454152U);  // "GEAR"
             h.mixU32(actor.gearKey);
         }
+        // R3-BODIES: the dress, only when the body wears one.
+        if (actor.dressKey != 0U) {
+            h.mixU32(0x44524553U);  // "DRES"
+            h.mixU32(actor.dressKey);
+        }
     }
     // The hands: the machine's state and every part's placement. A frame of
     // a swing that moved is a different picture, so it is a different digest.
@@ -444,6 +456,16 @@ std::uint64_t sceneHash(const SceneDescription& scene) noexcept {
     if (hands.shield != 0U) {
         h.mixU32(0x53484C44U);  // "SHLD"
         h.mixU8(hands.shield);
+    }
+    if (hands.guise != 0U) {
+        h.mixU32(0x47554953U);  // "GUIS"
+        h.mixU8(hands.guise);
+    }
+    if (hands.lanternPiece >= 0) {  // CLIMAX (V10)
+        h.mixU32(0x4C414E54U);  // "LANT"
+        h.mixU32(static_cast<std::uint32_t>(hands.lanternPiece));
+        h.mixF32(hands.lanternScale);
+        mixRgba(h, hands.lanternPane);
     }
     h.mixU64(static_cast<std::uint64_t>(hands.parts.size()));
     for (const ViewmodelPart& part : hands.parts) {

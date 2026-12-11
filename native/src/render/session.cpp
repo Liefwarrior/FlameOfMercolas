@@ -17,11 +17,20 @@ namespace {
         out.contentDir = content::contentDir();
     }
     if (out.spawnX < 0 || out.spawnY < 0 || out.spawnBand < 0) {
-        out.spawnX = sim::docks::kSpawnTileX;
-        out.spawnY = sim::docks::kSpawnTileY;
-        out.spawnBand = sim::docks::kSpawnBand;
-        if (!out.spawnYawGiven) {
-            out.spawnYaw = sim::docks::kSpawnYaw;
+        if (out.world == "outfall_dungeon") {
+            out.spawnX = sim::outfall::kEntryTileX;
+            out.spawnY = sim::outfall::kEntryTileY;
+            out.spawnBand = sim::outfall::kLevel1Band;
+            if (!out.spawnYawGiven) {
+                out.spawnYaw = sim::outfall::kEntryYaw;
+            }
+        } else {
+            out.spawnX = sim::docks::kSpawnTileX;
+            out.spawnY = sim::docks::kSpawnTileY;
+            out.spawnBand = sim::docks::kSpawnBand;
+            if (!out.spawnYawGiven) {
+                out.spawnYaw = sim::docks::kSpawnYaw;
+            }
         }
     }
     out.clockScale = std::max(1, out.clockScale);
@@ -46,7 +55,8 @@ Session::Session(const SessionConfig& config)
     // S5. The district declares its own floor: everything under the harbour
     // surface is unbuilt dungeon, and a body that fell into it could not climb
     // back out. See PlayerBody::setLandingFloor for the shaft this closes.
-    body_->setLandingFloor(sim::docks::kLandingFloor);
+    body_->setLandingFloor(inOutfallDungeon() ? sim::outfall::kLevel2Band
+                                              : sim::docks::kLandingFloor);
     timeOfDay_ = ((config_.timeOfDay % sim::kSecondsPerDay) + sim::kSecondsPerDay) %
                  sim::kSecondsPerDay;
 
@@ -90,6 +100,11 @@ Session::Session(const SessionConfig& config)
     // day's errands are up before anybody has taken a step.
     tavern_->attachPeople(people_);
     engine_->boot();
+    // PHASE 15+ (LANE P): the ward works next second's routes out on a worker
+    // thread (ward_forecast.hpp) -- the first second's starting now, while
+    // the world is still coming up. Results are the same with it on or off.
+    people_->setForecast(true);
+    people_->forecastAhead(engine_->current_tick() + 1);
     // Phase 11: grant starter bare-hand Heal crafting (`knit_the_skin`) on a
     // real new game (SessionConfig::grantStarterSpells).
     if (config_.grantStarterSpells) {
@@ -132,6 +147,40 @@ Session::Session(const SessionConfig& config)
     evictBook_.begin(evictRaws_, caseNowSeconds());
     evictLetterRaws_ =
         sim::LetterRaws::loadFile(sim::evictionLetterRawsPath(config_.contentDir));
+    // PHASE 15 (Lane D): the nine-room Outfall Dungeon raws and initial entry.
+    dungeonRaws_ = sim::OutfallDungeonRaws::load(config_.contentDir);
+    dungeon_.bind(dungeonRaws_);
+    if (inOutfallDungeon()) {
+        const std::string entry = dungeon_.enter();
+        (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
+        // G1: the ruled line on its own, at the row's full size -- too long
+        // for it whole, so a beat at a time: the bars, then NOT A GRATE. A
+        // DOOR. on a row of its own.
+        // LAYOUT PASS (P15+, V9): the line is about the bars you just came
+        // through, so it is said only where they are -- a boot that lands
+        // in another room (a save, a shot) does not carry it there.
+        const bool atTheBars =
+            dungeon_.roomNameAt(body_->tileX(), body_->tileY(), body_->band()) ==
+            dungeon_.roomNameAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
+                                sim::outfall::kLevel1Band);
+        if (!entry.empty() && atTheBars) {
+            std::vector<std::string> beats = rowBeats(entry);
+            message_ = std::move(beats.front());
+            messageSteps_ = 60 * 5;
+            messageScope_ = roomScopeNow();  // LAYOUT PASS (V9): the entry room's line
+            sayQueue_.insert(sayQueue_.end(), std::make_move_iterator(beats.begin() + 1),
+                             std::make_move_iterator(beats.end()));
+        }
+        // G1: then Gabri at the bars, a moment of his own, the once.
+        // executeWorldTransition drops it again for a dungeon carried back
+        // down (the hand-over happened the first time).
+        // ROUND 5 (the director's V9): said at the bars, where he is. A boot
+        // in another room (the fight, Oldstone) had "GABRI'S AT THE BARS."
+        // on its band.
+        if (dungeon_.handOverEmber() && atTheBars) {
+            sayInTurn(gabriBeats());
+        }
+    }
     // THE FIRST RUN OPENS ON THE HOOK.
     //
     // Every sprint before this one dropped the player onto the Tarwalk facing a
@@ -165,6 +214,7 @@ Session::Session(const SessionConfig& config)
         // seconds are four seconds in whichever hand holds the machine.
         message_ = openingHintLine(controls_, promptDevice_);
         messageSteps_ = 60 * 4;
+        messageScope_ = RoomScope{};  // LAYOUT PASS (V9): the hint goes anywhere
     }
     // PHASE 14: the frame-one snaps live in one function now, because a
     // LOAD needs the identical pass over the state it just decoded. Same
@@ -278,8 +328,10 @@ void Session::setAudio(audio::AudioEngine* engine) {
     // playerInside()-keyed choice step() re-asserts every step (re-asserting
     // the current bed is a documented no-op), so a body standing still on the
     // quay hears the harbour without having to move first.
-    audio_->startBed(tavern_->playerInside() ? audio::BedId::Interior
-                                             : audio::BedId::Harbour);
+    // THE SOUND MAP: the outfall has its own bed (the cave loop).
+    audio_->startBed(inOutfallDungeon()          ? audio::BedId::Underground
+                     : tavern_->playerInside() ? audio::BedId::Interior
+                                               : audio::BedId::Harbour);
     // THE LOT PASS: and the music's zone, on the same signal.
     audio_->music().setZone(tavern_->playerInside() ? audio::MusicZone::Interior
                                                     : audio::MusicZone::Docks);
@@ -288,6 +340,12 @@ void Session::setAudio(audio::AudioEngine* engine) {
     // client re-pushes both every frame; this is the value the first frame
     // has before it does.
     audio_->setWind(weather().windGain());
+    // PHASE 15: the volume rows onto the buses, and the door's baseline --
+    // which side of the Gull we're on as the ears arrive, so attaching them
+    // indoors (a load, the title's backdrop) isn't heard as walking in.
+    applySoundSettings();
+    doorWasInside_ = tavern_->playerInside();
+    doorCloseSteps_ = 0;
 }
 
 Weather Session::weather() const noexcept {
@@ -321,6 +379,12 @@ void Session::setControls(const ControlSettings& settings) {
     // The camera reads the field of view every frame off controls_, so a
     // settings file with an FOV in it is applied by the act of loading it and
     // there is no second copy to forget to update.
+    // PHASE 15: the volume rows ride the same file, and the engine (when
+    // there is one yet) hears them now. The DAY row does NOT apply here --
+    // every capture and test loads a controls file through this door, and a
+    // file's day length must never move their clocks; the client seeds it
+    // with setClockScale for a plain run only.
+    applySoundSettings();
 }
 
 std::uint64_t Session::simHash() const {
@@ -336,11 +400,22 @@ std::uint64_t Session::simHash() const {
     casebook_.hashInto(books);
     sheetBook_.hashInto(books);
     evictBook_.hashInto(books);
+    dungeon_.hashInto(books);
     books.put_int(static_cast<std::uint32_t>(body_->tileX()));
     books.put_int(static_cast<std::uint32_t>(body_->tileY()));
     books.put_int(static_cast<std::uint32_t>(body_->band()));
     return hasher.combined_hash();
 }
+
+namespace {
+// PHASE 15 G1 -- the ending's eye: the old quay exit F3 tuned the vista on,
+// facing the cranes, lit at eight in the evening whatever the clock says.
+constexpr std::int32_t kEndingVistaX = sim::outfall::kEndingVistaCameraX;
+constexpr std::int32_t kEndingVistaY = sim::outfall::kEndingVistaCameraY;
+constexpr std::int32_t kEndingVistaBand = sim::outfall::kEndingVistaCameraBand;
+constexpr int kEndingVistaYawDegrees = 295;
+constexpr std::int32_t kEndingVistaHour = 20;
+}  // namespace
 
 Camera Session::camera() const noexcept {
     // FROM THE LIVE SETTINGS, not from the config the session was built with.
@@ -368,8 +443,41 @@ Camera Session::camera() const noexcept {
     const std::int32_t nudge =
         static_cast<std::int32_t>(std::lround(blockPulse_.value() * kBlockNudgeBam));
     const std::int32_t pitchBam = body_->pitch() - dip + taken + nudge;
-    return Camera::fromBody(body_->x(), body_->y(), body_->eyeZ(), body_->yaw(), pitchBam,
-                            std::tan(half));
+    if (endingVistaUp()) {
+        // PHASE 15 G1: THE ENDING'S OWN EYE. You come up through Merle's
+        // floor into a roofless shed with strangers in it; the cards don't
+        // play there. They play over the quay at dusk from the old exit, the
+        // shot F3 composed -- the cranes, the water, nobody in frame. The
+        // body stays in the boathouse (the sim never sees this).
+        return Camera::fromBody(sim::q8_tile_centre(kEndingVistaX),
+                                sim::q8_tile_centre(kEndingVistaY),
+                                sim::q8_of_tile(kEndingVistaBand) + sim::kEyeHeight,
+                                sim::angle_from_degrees(kEndingVistaYawDegrees), 0,
+                                std::tan(half));
+    }
+    Camera eye = Camera::fromBody(body_->x(), body_->y(), body_->eyeZ(), body_->yaw(), pitchBam,
+                                  std::tan(half));
+    // P15+ STAGE: THE TALK VIEW, eased in and out (talkViewAnim_). Render
+    // only: the body's yaw and pitch never move.
+    if (talkViewAimed_ && talkViewAnim_.value() > 0.0F) {
+        const float v = talkViewAnim_.value();
+        const float t = v * v * (3.0F - 2.0F * v);
+        float turn = talkViewYaw_ - eye.yaw;
+        turn = std::remainder(turn, 2.0F * kPi);
+        eye.yaw += turn * t;
+        eye.pitch += (talkViewPitch_ - eye.pitch) * t;
+        eye.hfovTan *= 1.0F + (talkViewFovScale_ - 1.0F) * t;
+    }
+    return eye;
+}
+
+bool Session::endingVistaUp() const noexcept {
+    return (epilogueOpen() || creditsOpen()) && !inOutfallDungeon() &&
+           config_.world == "docks_surface";
+}
+
+std::int32_t Session::renderTimeOfDay() const noexcept {
+    return endingVistaUp() ? kEndingVistaHour * 3600 : timeOfDay_;
 }
 
 std::vector<Lamp> Session::tavernLights() const {

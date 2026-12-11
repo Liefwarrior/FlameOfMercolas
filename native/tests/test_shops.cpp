@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -18,6 +19,13 @@
 #include "granadad/sim/world_hash.hpp"
 
 namespace {
+
+/// The facing straight at a tile offset (north is 0, east a quarter turn).
+granadad::sim::Angle facingToward(std::int32_t dx, std::int32_t dy) {
+    const double bearing = std::atan2(static_cast<double>(dx), static_cast<double>(-dy));
+    const long bam = std::lround(bearing / (2.0 * 3.14159265358979323846) * 65536.0);
+    return static_cast<granadad::sim::Angle>(((bam % 65536) + 65536) % 65536);
+}
 
 using namespace granadad;
 
@@ -314,15 +322,10 @@ TEST_CASE("PHASE 10: all four new K-site counters live in the Docks, open trade,
                 continue;
             }
             session.placeBodyAt(sx, sy, brann->band);
-            if (brann->x > sx) {
-                session.body().setYaw(sim::angle_from_degrees(0));
-            } else if (brann->x < sx) {
-                session.body().setYaw(sim::angle_from_degrees(180));
-            } else if (brann->y > sy) {
-                session.body().setYaw(sim::angle_from_degrees(90));
-            } else {
-                session.body().setYaw(sim::angle_from_degrees(270));
-            }
+            // Square on to him (north is 0, east 90): the talk key answers
+            // a fifteen-degree cone, so a diagonal stand looks along the
+            // diagonal.
+            session.body().setYaw(facingToward(brann->x - sx, brann->y - sy));
             session.stepMany(sim::MoveInput{}, 1);
             session.interact();
             if (session.talking() && session.wardTalkingTo() == brann->id) {
@@ -476,8 +479,10 @@ TEST_CASE("PHASE 10: failed item haggle grants no Streetwise XP and zero-coin ha
                 continue;
             }
             session.placeBodyAt(sx, sy, brann->band);
-            session.body().setYaw(sim::angle_from_degrees(
-                brann->x > sx ? 0 : (brann->x < sx ? 180 : (brann->y > sy ? 90 : 270))));
+            // Square on to him (north is 0, east 90): the talk key answers
+            // a fifteen-degree cone, so a diagonal stand looks along the
+            // diagonal.
+            session.body().setYaw(facingToward(brann->x - sx, brann->y - sy));
             session.stepMany(sim::MoveInput{}, 1);
             session.interact();
             if (session.talking() && session.wardTalkingTo() == brann->id) {

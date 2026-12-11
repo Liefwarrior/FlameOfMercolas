@@ -572,6 +572,9 @@ TEST_CASE("the ward's people render as figures in the 3D frame") {
     float expectedZ = static_cast<float>(subject->y) + 0.5F;
     personalSpaceNudge(subject->id, subject->x, subject->y, subject->band,
                        session.people().actors(), expectedX, expectedZ);
+    float subjectYaw = 0.0F;
+    waitingPose(*subject, session.tiles(), session.people().actors(), false, expectedX, expectedZ,
+                subjectYaw);
     bool subjectInstanced = false;
     for (const ActorInstance& body : scene.actors) {
         if (std::fabs(body.instance.position.x - expectedX) < 1e-4F &&

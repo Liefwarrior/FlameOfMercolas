@@ -1,0 +1,1 @@
+w:7000, t:2, w:2500, t:2, w:4000, face:211, shot:00-grate-arm, k:w:1500, w:300, shot:01-at-the-sack, t:e, w:500, shot:02-lie-up

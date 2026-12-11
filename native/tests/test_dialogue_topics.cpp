@@ -107,6 +107,37 @@ TEST_CASE("Shipped Phase 12a dialogue catalog loads and passes linter with zero 
     CHECK(issues.empty());
 }
 
+TEST_CASE("the prose check refuses asmodeus, and keeps the bare 'seventh' to dialogue") {
+    // AUDIT ROUND 5 (A20): asmodeus joined the list (61830831) with no test.
+    const auto dir = content::contentDir();
+    const NotableRegistry notables = NotableRegistry::load(dir);
+    const FactionRegistry factions = FactionRegistry::load(dir);
+    const CasebookRaws casebook = CasebookRaws::load(dir);
+    const LetterRaws letters = LetterRaws::load(dir);
+    const std::string topics = R"({
+        "topics": [
+            {"id":"alpha","title":"ALPHA","publicRumor":true,"general":"They say Asmodeus walks the Tarwalk.","canon":"c","provenance":"p"}
+        ]
+    })";
+    const TopicCatalog cat =
+        TopicCatalog::loadFromStrings(topics, R"({"answers":[]})", R"({"answers":[]})",
+                                      R"({"answers":[]})", makeBaseDeflectionsJson());
+    const auto issues = lintDialogueCatalog(cat, notables, factions, casebook, letters);
+    CHECK(hasIssueContaining(issues, "forbidden canon term 'asmodeus'"));
+
+    // The term itself, both scopes, any case.
+    CHECK(forbiddenCanonTerm("ASMODEUS KNOWS", false) == "asmodeus");
+    CHECK(forbiddenCanonTerm("asmodeus knows", true) == "asmodeus");
+    CHECK(forbiddenCanonTerm("THE Y'MARR'S ECLIPSE", false) == "y'marr");
+    CHECK(forbiddenCanonTerm("ONE OF THE SEVEN POWERS", false) == "seven powers");
+    // "seventh" as a plain ordinal is fine outside a conversation, and still
+    // forbidden in one -- the rule's old scope, kept.
+    CHECK(forbiddenCanonTerm("THE SEVENTH SLOT", false).empty());
+    CHECK(forbiddenCanonTerm("ON THE SEVENTH NIGHT", false).empty());
+    CHECK(forbiddenCanonTerm("THE SEVENTH SLOT", true) == "seventh");
+    CHECK(forbiddenCanonTerm("A BOWL KEPT BACK FOR YOU", true).empty());
+}
+
 TEST_CASE("Negative dialogue linter cases catch malformed markers, missing answers, broken refs, bad glyphs, and canon breaks") {
     const auto dir = content::contentDir();
     const NotableRegistry notables = NotableRegistry::load(dir);

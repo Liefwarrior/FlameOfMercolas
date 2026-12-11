@@ -1,0 +1,28 @@
+{
+  "id": "hesk",
+  "name": "Hesk",
+  "epithet": "GABRI'S APPRENTICE",
+  "role": "originTemplate",
+  "archetype": "no-nonsense",
+  "counterpart": { "id": "devin", "archetype": "secretive" },
+
+  "bio": "GABRI'S APPRENTICE. HE GAVE YOU THE BLADE, THE LEATHER, AND THE HABIT OF GETTING UP OFF THE FLOOR STILL SWINGING. HE NEVER TAUGHT YOU LOCKS. NO FLAME OF YOUR OWN YET. NO NONSENSE EITHER.",
+
+  "selfIntro": "HESK. GABRI'S. ASK ME STRAIGHT AND I'LL ANSWER STRAIGHT.",
+
+  "chargenPreset": {
+    "_schema": "Same schema as gabri.json and devin.json -- see native/include/granadad/sim/chargen.hpp. Every pick and every point below is gabri.json's own, copied straight across: 3 Primary, 3 Major, 5 of 6 Minor, the bonus pool all on Might and Vigor.",
+    "primary": ["grit", "bladework", "harness"],
+    "major": ["open_hand", "kit_keeping", "channeling"],
+    "minor": ["sidearms", "lancework", "heavy_arms", "dire_bows", "shieldwall"],
+    "untouched": ["cracksmanship", "skyrunning", "streetwise", "mixtures", "linkcraft", "fieldcraft", "seacraft", "fishing"],
+    "attributeBonusSpend": { "MGT": 10, "AGI": 0, "VIG": 14, "WIT": 0 },
+    "attributeBonusSpendNote": "Sums to 24, same as gabri.json: MGT 50, AGI 40, VIG 54, WIT 40. Gabri trained Hesk the way he fights, so the sheet's his, skill for skill. The why behind every pick lives in gabri.json's chargenPresetRationale -- not copied here so the two can't drift on the reasons."
+  },
+
+  "presenceNote": "No presenceAtStart on purpose. Gabri's 100 is the Wielder's title, not part of the build, and Hesk doesn't hold it -- same call devin.json makes for the same reason.",
+
+  "appearanceType": "priest_of_the_flame",
+
+  "provenance": "The old GABRI quick start, renamed per the owner's 2026-12-10 ruling: the MC is Gabri's apprentice, never Gabri. gabri.json stays Gabri's own sheet (Devin's counterpart, the canon tests in tests/test_companions.cpp), so this file copies its build instead of renaming it. Same skills, same spend, same look. tests/test_companions.cpp checks the two sheets stay level."
+}

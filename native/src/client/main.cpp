@@ -48,6 +48,7 @@
 #include "granadad/render/case_watch.hpp"
 #include "granadad/render/casebook_page.hpp"
 #include "granadad/render/controls.hpp"
+#include "granadad/render/character_build.hpp"
 #include "granadad/render/creation.hpp"
 #include "granadad/render/demo.hpp"
 #include "granadad/render/dialogue_view.hpp"
@@ -56,6 +57,9 @@
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/map_view.hpp"
 #include "granadad/render/menu_view.hpp"
+#include "granadad/render/panel.hpp"  // LAYOUT PASS (P15+): TEXT SIZE
+#include "granadad/render/perf_log.hpp"  // PHASE 15+ (LANE P)
+#include "granadad/render/playthrough.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render/step_pump.hpp"
 #include "granadad/render/scene_types.hpp"
@@ -71,13 +75,20 @@
 #include "granadad/render3d/world_scene.hpp"
 #include "granadad/sim/angle.hpp"
 #include "granadad/sim/build_info.hpp"
+#include "granadad/sim/chargen_raws.hpp"  // PHASE 15+ (Lane F): calling_word_for
 #include "granadad/sim/docks.hpp"
+#include "granadad/sim/dungeon.hpp"  // PHASE 15+ (A2): the perf fight drive
+#include "granadad/sim/stealth.hpp"  // PHASE 15+ (A2): bearingTo
 #include "granadad/sim/engine.hpp"
 #include "granadad/sim/fixed.hpp"
 #include "granadad/sim/player.hpp"
 #include "granadad/sim/tavern.hpp"
 #include "granadad/sim/tile_query.hpp"
 #include "granadad/sim/ward_actors.hpp"
+
+// PHASE 15+: THE FAST GPU, NOT THE BATTERY ONE -- lane H's exports and
+// lane P's were the same two symbols; they live in gpu_preference.cpp now,
+// linked into every windowed exe.
 
 namespace {
 
@@ -324,6 +335,13 @@ int run_audio_selftest() {
     std::printf("audio-selftest: bank LOT files=%zu (missing %zu), Kenney missing=%zu\n",
                 audio->bank().lotFiles(), audio->bank().lotMissingFiles(),
                 audio->bank().missingFiles());
+    // PHASE 15+ (LANE S): the sound map the bank was built from.
+    std::printf("audio-selftest: sound map %s, %zu files (%zu not on disk), UiTick from %s\n",
+                audio->bank().fromMap() ? "loaded" : "ABSENT (compiled fallback)",
+                audio->bank().mapFiles(), audio->bank().mapMissingFiles(),
+                audio->bank().tierRoot(granadad::audio::SoundId::UiTick).empty()
+                    ? "nothing"
+                    : std::string(audio->bank().tierRoot(granadad::audio::SoundId::UiTick)).c_str());
     audio->music().setZone(granadad::audio::MusicZone::Docks);
     const auto t0 = std::chrono::steady_clock::now();
     int waitedMs = 0;
@@ -383,10 +401,46 @@ struct Options {
     /// one thing the Linux gate can never say (OBLIVION-PLAN 10.1 item 2).
     /// 0 = off. Reads nothing back into the session.
     int benchFrames = 0;
+    /// PHASE 15+ LANE M: `--bench-redraw` asked every bench frame to redraw
+    /// the session's own overlay (Session::drawFrame). Lane F made that the
+    /// bench's only mode, so the flag is accepted and changes nothing.
+    bool benchRedraw = false;
+    // PHASE 15+ LANE H (begin): `--bench-hud` asked for the same redraw (the
+    // HUD, the signs, the washes, as the live loop draws them); it's always
+    // on now, so the flag is accepted and changes nothing -- HUD on vs
+    // --nohud is still the HUD's whole per-frame price. `--hud-fade=off` pins
+    // the vitals up. `--radial[=SLOT]` holds the quick wheel open at the
+    // shutter, leaned toward SLOT (1-10).
+    bool benchHud = false;
+    // PHASE 15+ LANE H (end)
+    // ---- PHASE 15+ (LANE P): THE PERF HOLD --------------------------------
+    /// `--perf-log=FILE`: after the scripted line (and its shutter, if any),
+    /// keep the session running LIVE through the backend -- the world steps
+    /// at 60 Hz, the HUD and the 3D are drawn every frame, vsync off -- and
+    /// write every frame's milliseconds, split by system, to FILE. Empty =
+    /// off. `--perf-seconds=N` is the timed length (default 15), after one
+    /// untimed second that pays the loads.
+    std::filesystem::path perfLog;
+    int perfSeconds = 15;
+    // ---- PHASE 15+ (A2): what the hold DOES. `--perf-page=journal` opens the
+    // Tab notes before the clock starts (a page over the live world).
+    // `--perf-drive=walk` walks and turns the whole hold (the camera never
+    // still); `--perf-drive=fight` faces the nearest foe under the ward,
+    // guards on his tell and swings when he's open, and counts the blows
+    // both ways into the log. Empty = the idle hold, as before.
+    std::string perfPage;
+    std::string perfDrive;
+    // ---- end PHASE 15+ (LANE P) -------------------------------------------
     /// THE LOT PASS: --music-off. The MusicDirector loads and plays nothing;
     /// every other sound stays. Audio-side only, never in the settings file
     /// (a launch flag, like --nohud).
     bool musicOff = false;
+    // ---- PHASE 15+ (LANE S): --fps-hold=N ---------------------------------
+    /// The windowed game, timed: after two untimed seconds, N seconds of real
+    /// frames (vsync as the player has it, audio live), then the min / avg
+    /// fps is printed and the game quits. 0 = off.
+    int fpsHold = 0;
+    // ---- end PHASE 15+ (LANE S) -------------------------------------------
     /// Mouse look sensitivity, BAM per mouse count. Only used when NAMED: the
     /// settings file is the source of truth, and a command line that always
     /// overrode it would silently undo the options page on every launch.
@@ -411,6 +465,14 @@ struct Options {
     /// creationStep is "origin" or "customize".
     bool wantsCreation = false;
     std::string creationStep = "origin";
+    /// PHASE 15+ LANE C, VERIFICATION ONLY: `--creation-hold=SECONDS` opens
+    /// the real window on the --creation= step, holds it that long after a
+    /// one-second warm-up (vsync off) and prints the frame rate -- min and
+    /// average -- and the CPU draw time. 0 = off.
+    int creationHoldSeconds = 0;
+    /// `--creation-hold-churn`: the hold recomposes, redraws and re-uploads
+    /// the page EVERY frame -- the worst case, a held arrow key.
+    bool creationHoldChurn = false;
     /// THE PARITY PASS, VERIFICATION ONLY. A comma-separated pad script -- see
     /// PadScript below. Empty means no virtual pad is attached at all and the
     /// windowed loop is byte-for-byte the shipped one.
@@ -421,6 +483,11 @@ struct Options {
     std::string padCreation;
     /// Where a pad script's `shot:NAME` beats land.
     std::filesystem::path padShotDir;
+    /// --pad-saves=DIR, VERIFICATION ONLY. A pad drive saves and loads through
+    /// the real menu, into DIR and nowhere else -- so a scripted run can prove
+    /// new game, save, browse, load in one go. Off, a pad run never touches a
+    /// save, as before.
+    bool padSaves = false;
     /// THE DEMO. Plays the curated route in render/demo.hpp, unattended, at a
     /// fixed cadence, and closes itself when the route ends. `demoSection`
     /// empty starts at the top; naming one skips straight to it, which is how
@@ -452,6 +519,10 @@ struct Options {
     /// build before this one did. The title is a plain interactive start's
     /// only -- see titleAllowed().
     bool noTitle = false;
+    /// PHASE 15 (Lane C): `--playthrough[=DIR]` plays creation -> ending with a
+    /// mid-run reload, writing one PNG per beat when DIR is non-empty.
+    bool playthrough = false;
+    std::filesystem::path playthroughDir;
 };
 
 // ---------------------------------------------------------------------------
@@ -819,12 +890,37 @@ void print_usage() {
         "                       capture a row of figures in front of the eye: one per\n"
         "                       animation clip, or one per kind of body; gear adds\n"
         "                       your own figure, in what you wear, to the crowd\n"
+        "  --sheet=cast|cast-far VERIFICATION ONLY: Brann, the smuggler, the Thin\n"
+        "                       Fellow and Merle in a row, at 4 tiles or 10\n"
         "  --hands=KIND         capture with fists, club, dagger, sword, cutlass,\n"
         "                       hatchet, mace, maul or boarding_axe (or boardingaxe)\n"
         "                       in the hands\n"
+        "  --creation-hold=S    VERIFICATION ONLY: hold the real window on the\n"
+        "                       --creation= step for S seconds (vsync off) and print\n"
+        "                       the min/avg frame rate. --creation-hold-churn\n"
+        "                       redraws the page every frame (the worst case).\n"
         "  --bench-frames=N     VERIFICATION ONLY: after the --screenshot, draw the\n"
         "                       same frame N more times (vsync off) and print the\n"
         "                       milliseconds per frame and the frame rate\n"
+        "  --bench-hud          accepted; every bench frame redraws the overlay\n"
+        "                       (HUD, signs, washes) as the live loop does, and\n"
+        "                       its share is printed -- pair with and without\n"
+        "                       --nohud for the HUD's own price\n"
+        "  --hud-fade=off       keep the health and wind bars up when calm\n"
+        "  --radial[=SLOT]      VERIFICATION ONLY: hold the quick wheel open at\n"
+        "                       the shutter, leaned toward SLOT (1-10)\n"
+        "  --perf-log=FILE      VERIFICATION ONLY: after the line (and the\n"
+        "                       shutter), hold the world LIVE through the window\n"
+        "                       -- stepping at 60 Hz, HUD and 3D every frame,\n"
+        "                       vsync off -- and write every frame's ms, split\n"
+        "                       by system, to FILE; prints min / 1%% low / avg fps\n"
+        "  --perf-seconds=N     the timed length of that hold (default 15), after\n"
+        "                       one untimed second for the loads\n"
+        "  --perf-page=journal  VERIFICATION ONLY: the hold runs with the Tab\n"
+        "                       notes open over the world\n"
+        "  --perf-drive=MODE    VERIFICATION ONLY: walk (walk and turn the whole\n"
+        "                       hold) or fight (face the nearest foe, guard his\n"
+        "                       tell, swing when he's open; blows counted)\n"
         "  --flat-light         the 3D world lit as it was before the lighting\n"
         "                       phase (vertex colour): no per-pixel lamps, shadows,\n"
         "                       sky shader or bloom\n"
@@ -878,6 +974,16 @@ void print_usage() {
         "                       the hashes matched. Captures save into a temp\n"
         "                       folder (or --save-dir) with a fixed date stamp\n"
         "  --autosave-toast     trigger an autosave and shoot the AUTOSAVED toast\n"
+        // PHASE 15 (Lane A): ending captures.
+        "  --epilogue           capture the ending epilogue card\n"
+        "  --credits[=N]        capture the ending credits card (N: which card,\n"
+        "                       0-based)\n"
+        // PHASE 15 (Lane R): Ring of Illusion guise capture.
+        "  --guise=NAME         capture the Ring of Illusion (menu, dockhand, watchman, priest, shopkeeper)\n"
+        "  --dungeon=BEAT       capture the Outfall Dungeon (entry, parlour, merle)\n"
+        "  --hands-up           VERIFICATION ONLY: raise the hands before the\n"
+        "                       shutter (the guard-up idle, no fight needed)\n"
+        "  --playthrough[=DIR]  play creation -> reload -> dungeon -> ending (PNG per beat in DIR)\n"
         "  --pause[=WHERE]      open the pause menu before the shutter goes.\n"
         "                       WHERE is menu (freshly opened), controls\n"
         "                       (CONTROLS chosen, so the keys page is what\n"
@@ -897,6 +1003,12 @@ void print_usage() {
         "                       PASS; implies --map-overlay\n"
         "  --map-tab=VIEW       overview, people, index or legend\n"
         "  --map-zoom=N         rungs in from the whole ward, 0..3\n"
+        "  --map-walk=X,Y,B;..  walk these tiles on the body's own legs first\n"
+        "  --map-view=local     open the map on the local view (or ward)\n"
+        "  --map-local-zoom=N   local map rung, 0 (widest) up\n"
+        "  --map-pan=DX,DY      pan presses on the local map\n"
+        "  --passage=NAME       ask the ward map for PASSAGE to a stage\n"
+        "  --passage-go         ...and pay the fare\n"
         "  --travel=NAME        press the ward map's TRAVEL verb on an\n"
         "                       authored place: the clock advances by the\n"
         "                       walk's real cost and the body arrives -- or\n"
@@ -1022,6 +1134,9 @@ void print_usage() {
         "                       being skipped -- a capture that quietly\n"
         "                       dropped the press it was taken to prove is\n"
         "                       worse than no capture. Windowed runs only\n"
+        "  --pad-saves=DIR      VERIFICATION ONLY: let a --padscript run save\n"
+        "                       and load through the real menu, into DIR\n"
+        "                       only. A pad run without it never saves\n"
         "  --padcreation=BEATS  the same, for the CHARACTER SCREEN -- the\n"
         "                       window a windowed launch opens first, and so\n"
         "                       the one a --padscript has to get past\n"
@@ -1049,12 +1164,11 @@ void print_usage() {
         "                       what the window presented\n"
         "  --creation[=STEP]    capture the character-creation flow with no\n"
         "                       window and no world. STEP is origin (default),\n"
-        "                       calling (the nine-trade roster), quiz (question\n"
-        "                       five, meters mid-tally), verdict (the tally's\n"
-        "                       card), background (a biography question),\n"
-        "                       review (a taken calling converged on the\n"
-        "                       customize screen), customize (CUSTOM, a few\n"
-        "                       points spent), devin or gabri (fixed sheets)\n"
+        "                       name, osk, homeland, omen, calling (the roster),\n"
+        "                       calling-own, custom, custom-mid (the builder\n"
+        "                       mid-validation), custom-take, quiz, verdict,\n"
+        "                       background, review, review-own, review-missing,\n"
+        "                       devin or hesk (fixed sheets)\n"
         "  --settle             run to the AT-REST frame before the shutter\n"
         "                       (the default for a screenshot): ~4s of\n"
         "                       zero-input steps, past the page's open ease\n"
@@ -1242,6 +1356,9 @@ void print_usage() {
         "                       a script without a human pressing a button\n"
         "  --music-off          no music: the director loads and plays no\n"
         "                       track; footsteps, beds and combat stay\n"
+        "  --fps-hold=N         VERIFICATION ONLY: the windowed game (or its\n"
+        "                       --demo), after 2 untimed seconds, timed for N\n"
+        "                       seconds; prints min / avg fps and quits\n"
         "  --audio-selftest     open the real SDL audio engine, no window --\n"
         "                       prints whether a device opened (no device is\n"
         "                       a fact, not a failure: the game runs silent)\n"
@@ -1392,13 +1509,42 @@ void print_usage() {
             options.sheet = std::strcmp(value, "clips") == 0   ? 1
                             : std::strcmp(value, "looks") == 0 ? 2
                             : std::strcmp(value, "gear") == 0  ? 3
-                                                               : 0;
+                            // R3-BODIES: the story's men in a row, near and at 10 m.
+                            : std::strcmp(value, "cast") == 0     ? 4
+                            : std::strcmp(value, "cast-far") == 0 ? 5
+                            : std::strcmp(value, "cast-gull") == 0 ? 6  // CLIMAX (V5)
+                            : std::strcmp(value, "cast-gull-house") == 0 ? 7
+                            : std::strcmp(value, "cast-gull-room") == 0  ? 8
+                                                                  : 0;
             // PHASE 9: looking at your own figure is not aiming at anybody;
             // the crosshair offers no verb under --sheet=gear, and the
             // street's voice band is held -- set after the parse, for a
             // headless capture only (render::applyCaptureStaging).
+        } else if (std::strcmp(arg, "--bench-redraw") == 0) {
+            options.benchRedraw = true;  // PHASE 15+ LANE M
         } else if (starts_with(arg, "--bench-frames=", &value)) {
             options.benchFrames = std::max(0, std::atoi(value));
+        // PHASE 15+ LANE H (begin)
+        } else if (std::strcmp(arg, "--bench-hud") == 0) {
+            options.benchHud = true;
+        } else if (std::strcmp(arg, "--hud-fade=off") == 0) {
+            options.smoke.session.hudAutoFade = false;
+        } else if (std::strcmp(arg, "--radial") == 0) {
+            options.smoke.radialSlot = -1;
+        } else if (starts_with(arg, "--radial=", &value)) {
+            options.smoke.radialSlot = std::clamp(std::atoi(value), 1, 10);
+        // PHASE 15+ LANE H (end)
+        // PHASE 15+ (LANE P): the timed live hold.
+        } else if (starts_with(arg, "--perf-log=", &value)) {
+            options.perfLog = value;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--perf-seconds=", &value)) {
+            options.perfSeconds = std::clamp(std::atoi(value), 1, 600);
+        // PHASE 15+ (A2): the hold's page and drive.
+        } else if (starts_with(arg, "--perf-page=", &value)) {
+            options.perfPage = value;
+        } else if (starts_with(arg, "--perf-drive=", &value)) {
+            options.perfDrive = value;
         } else if (starts_with(arg, "--hands=", &value)) {
             // The hand models' own names (viewmodelKindName), so a kind
             // appended to the table is a name here the same day.
@@ -1414,6 +1560,8 @@ void print_usage() {
             options.smoke.walk = false;
         } else if (std::strcmp(arg, "--music-off") == 0) {
             options.musicOff = true;
+        } else if (starts_with(arg, "--fps-hold=", &value)) {  // PHASE 15+ (LANE S)
+            options.fpsHold = std::clamp(std::atoi(value), 1, 600);
         } else if (std::strcmp(arg, "--nohud") == 0) {
             options.smoke.session.hud = false;
             options.smoke.stamp = false;
@@ -1451,6 +1599,46 @@ void print_usage() {
         } else if (std::strcmp(arg, "--autosave-toast") == 0) {
             options.smoke.savePage = "autosave-toast";
             options.wantsSmoke = true;
+        // PHASE 15 (Lane A): ending captures.
+        } else if (std::strcmp(arg, "--epilogue") == 0) {
+            options.smoke.savePage = "epilogue";
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--credits") == 0) {
+            options.smoke.savePage = "credits";
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--credits=", &value)) {  // PHASE 15+ (LANE S)
+            options.smoke.savePage = "credits";
+            options.smoke.creditsPage = std::clamp(std::atoi(value), 0, 32);
+            options.wantsSmoke = true;
+        // ==== PHASE 15+ LANE F: the front door's frames. See
+        // SmokeRunConfig::front. ====
+        } else if (starts_with(arg, "--front=", &value)) {
+            options.smoke.front = value;
+            options.wantsSmoke = true;
+        // ==== end PHASE 15+ LANE F ====
+        // PHASE 15 (Lane R): Ring of Illusion guise capture.
+        } else if (starts_with(arg, "--guise=", &value)) {
+            options.smoke.guiseCapture = value;
+            options.wantsSmoke = true;
+        // --- R3-BODIES: the guard-up idle, for a frame ---------------------
+        } else if (std::strcmp(arg, "--hands-up") == 0) {
+            options.smoke.raiseHands = true;
+            options.wantsSmoke = true;
+        // --- end R3-BODIES ---------------------------------------------------
+        // PHASE 15 (Lane D): Outfall Dungeon capture.
+        } else if (starts_with(arg, "--dungeon=", &value)) {
+            // R3-STAGE: "grate" is the quay's end of it, up top.
+            if (std::strcmp(value, "grate") != 0) {
+                options.smoke.session.world = "outfall_dungeon";
+            }
+            options.smoke.dungeonCapture = value;
+            options.wantsSmoke = true;
+        // PHASE 15 (Lane C): Full end-to-end playthrough with optional beat PNG dir.
+        } else if (std::strcmp(arg, "--playthrough") == 0) {
+            options.playthrough = true;
+        } else if (starts_with(arg, "--playthrough=", &value)) {
+            options.playthrough = true;
+            options.playthroughDir = value;
         } else if (std::strcmp(arg, "--pause") == 0) {
             options.smoke.pause = true;
             options.wantsSmoke = true;
@@ -1495,6 +1683,29 @@ void print_usage() {
             options.smoke.mapZoom = std::atoi(value);
             options.smoke.mapOverlay = true;
             options.wantsSmoke = true;
+        // ===== PHASE 15+ LANE M: the map screen and paid passage =====
+        } else if (starts_with(arg, "--map-walk=", &value)) {
+            options.smoke.mapWalk = value;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--map-view=", &value)) {
+            options.smoke.mapView = value;
+            options.smoke.mapOverlay = true;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--map-local-zoom=", &value)) {
+            options.smoke.mapLocalZoom = std::atoi(value);
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--map-pan=", &value)) {
+            options.smoke.mapPanX = std::atoi(value);
+            const char* comma = std::strchr(value, ',');
+            options.smoke.mapPanY = comma != nullptr ? std::atoi(comma + 1) : 0;
+            options.wantsSmoke = true;
+        } else if (starts_with(arg, "--passage=", &value)) {
+            options.smoke.passageTo = value;
+            options.wantsSmoke = true;
+        } else if (std::strcmp(arg, "--passage-go") == 0) {
+            options.smoke.passageGo = true;
+            options.wantsSmoke = true;
+        // ===== END PHASE 15+ LANE M =====
         } else if (starts_with(arg, "--travel=", &value)) {
             // FAST TRAVEL (TRAVEL lane). See SmokeRunConfig::travelTo: the
             // ward map's TRAVEL verb pressed on an authored place, the
@@ -1674,6 +1885,18 @@ void print_usage() {
             options.padCreation = value;
         } else if (starts_with(arg, "--padshots=", &value)) {
             options.padShotDir = value;
+        } else if (starts_with(arg, "--pad-saves=", &value)) {
+            // VERIFICATION ONLY. The folder is required: a pad drive must
+            // never write into the player's own saves beside the exe.
+            if (*value == '\0') {
+                std::printf("granadad: --pad-saves= needs a folder\n");
+                stop = true;
+                exitCode = 2;
+                return options;
+            }
+            options.padSaves = true;
+            options.saveDir = value;
+            options.smoke.saveDir = value;
         } else if (std::strcmp(arg, "--demo") == 0) {
             options.demo = true;
         } else if (starts_with(arg, "--demo=", &value)) {
@@ -1689,6 +1912,11 @@ void print_usage() {
         } else if (starts_with(arg, "--creation=", &value)) {
             options.wantsCreation = true;
             options.creationStep = value;
+        } else if (starts_with(arg, "--creation-hold=", &value)) {
+            // PHASE 15+ LANE C.
+            options.creationHoldSeconds = std::max(0, std::atoi(value));
+        } else if (std::strcmp(arg, "--creation-hold-churn") == 0) {
+            options.creationHoldChurn = true;  // PHASE 15+ LANE C
         } else if (std::strcmp(arg, "--settle") == 0) {
             options.smoke.settle = true;
             options.wantsSmoke = true;
@@ -1966,7 +2194,11 @@ void print_usage() {
 /// press as an ordinary game verb -- every one of which puts the page away
 /// first (Session::dismissOverlays). A player who presses a game key with their
 /// notes up gets the game.
-[[nodiscard]] bool route_menu_key(render::Session& session, render::Key key) {
+// R3-PLAY (begin): `repeat` -- a HELD key's auto-repeat walks a list and
+// commits nothing. The E that opened the epilogue (Merle's lift) kept
+// repeating into it and turned the first card with no key pressed.
+[[nodiscard]] bool route_menu_key(render::Session& session, render::Key key, bool repeat = false) {
+// R3-PLAY (end)
     if (key == render::Key::None) {
         return false;
     }
@@ -2041,7 +2273,8 @@ void print_usage() {
                           action == render::Action::StrafeLeft;
     const bool rightward = key == render::Key::Right || key == render::Key::PadRight ||
                            action == render::Action::StrafeRight;
-    const bool confirm = key == render::Key::Enter || action == render::Action::Interact;
+    const bool confirm =
+        !repeat && (key == render::Key::Enter || action == render::Action::Interact);  // R3-PLAY
     // NINE AND THE STICKS: the two sideways steps of the page grammar, RAW,
     // ahead of any binding -- LB/RB and `[` `]` turn the PAGE (the six pages
     // of NOTES), LT/RT and TAB step the SUB-TABS inside one page. Read here
@@ -2073,6 +2306,14 @@ void print_usage() {
         // its own branch rather than folded into moveTopicCursor/chooseTopic,
         // because ESC and every navigation key here also has to disarm QUIT
         // (see Session::movePauseCursor) and none of the other surfaces do.
+        // ==== PHASE 15+ LANE F: the save browser's DELETE (BACKSPACE / X),
+        // asked in the row and answered by the same key again. ====
+        if (session.saveListOpen() &&
+            (key == render::Key::Backspace || key == render::Key::PadWest)) {
+            session.deleteSelectedSave();
+            return true;
+        }
+        // ==== end PHASE 15+ LANE F ====
         if (up) {
             session.movePauseCursor(-1);
             return true;
@@ -2114,6 +2355,12 @@ void print_usage() {
         // a bumper that reached pressed() from a page that has no pages would
         // put the page down and cast the readied crafting at whoever is in
         // front of you. Every page that is not in the NOTES ring swallows it.
+        // PHASE 15 (F3): THE CREDITS TURN, on the page keys and the arrows
+        // alike -- the rows below them stay CONTINUE and NEW GAME.
+        if (session.creditsOpen() && (page != 0 || leftward || rightward)) {
+            session.pageCredits(page != 0 ? page : (leftward ? -1 : 1));
+            return true;
+        }
         if (tab != 0 || page != 0) {
             return true;
         }
@@ -2121,8 +2368,8 @@ void print_usage() {
         // back a half-pressed QUIT there) and the screenshot. The Menu, Map
         // and Wait keys would put the title down over a world that isn't a
         // game yet.
-        if (session.titleOpen() && action != render::Action::Pause &&
-            action != render::Action::Screenshot) {
+        if ((session.titleOpen() || session.epilogueOpen() || session.creditsOpen()) &&
+            action != render::Action::Pause && action != render::Action::Screenshot) {
             return true;
         }
         // ESCAPE FALLS THROUGH ON PURPOSE, same as the options page below: the
@@ -2145,6 +2392,26 @@ void print_usage() {
         return session.routeCourtKey(key);
     }
 
+    // ---- PHASE 15+ (LANE J): THE NOTES -------------------------------------
+    // Tab opens them from the world (owner ruling R6: five tabs on Tab). While
+    // they're up their own router answers first; Pass hands the map its own
+    // keys and the journal index its page, further down.
+    if (session.notesUp()) {
+        const render::Session::NotesKey notes = session.routeNotesKey(key);
+        if (notes == render::Session::NotesKey::Taken) {
+            return true;
+        }
+        if (notes == render::Session::NotesKey::Declined) {
+            return declined();
+        }
+    } else if (key == render::Key::Tab && !session.menuOpen() && !session.pauseOpen() &&
+               !session.optionsOpen() && !session.keysOpen() && !session.talking() &&
+               !session.picking() && !session.waitOpen()) {
+        session.toggleNotesRemembered();
+        return true;
+    }
+    // ---- end PHASE 15+ (LANE J) ---------------------------------------------
+
     if (session.optionsOpen()) {
         // UI-EA-SPEC sec. 4 violation #2: KEYS AND OPTIONS ARE SIBLING TABS,
         // stepped on TAB and the bumpers like every other tabbed pair --
@@ -2153,14 +2420,15 @@ void print_usage() {
         // direction lands the other one. The pause-return note travels with
         // the swap: toggleKeys/toggleOptions re-derive it from pauseReturn_
         // (see Session::pageOpenedFromPause_'s own header).
-        if (tab != 0) {
+        // ==== PHASE 15+ LANE F: the options page has four tabs of its own
+        // now (CONTROLS, VIDEO, SOUND, GAME) -- TAB and the bumpers step
+        // them; the keys reference stays on the pause menu's CONTROLS. ====
+        if (tab != 0 || page != 0) {
             session.armCommitPulse();  // rule 2: a tab step answers instantly
-            session.toggleKeys();
+            session.stepOptionTab(tab != 0 ? tab : page);
             return true;
         }
-        if (page != 0) {
-            return true;  // not a page of NOTES -- swallowed, see the pause branch
-        }
+        // ==== end PHASE 15+ LANE F ====
         if (up) {
             session.moveOptionCursor(-1);
             return true;
@@ -2185,17 +2453,60 @@ void print_usage() {
             return true;
         }
         if (numbered) {
-            session.chooseVisibleTopic(slot);
+            // PHASE 15+ (Lane F): the digit is the row's place on its tab.
+            const std::span<const int> rows = render::Session::optionTabRows(session.optionTab());
+            if (static_cast<std::size_t>(slot) < rows.size()) {
+                session.pointOptionRow(rows[static_cast<std::size_t>(slot)]);
+            }
             return true;
         }
         if (pageKey) {
-            session.nextTopicPage();
             return true;
         }
         // ESCAPE AND F2 FALL THROUGH on purpose, so the key that opened the
         // page always closes it and Menu always backs out of it.
         return declined();
     }
+
+    // ===== PHASE 15+ (LANE T): the container page -- begin =====
+    if (session.containerOpen()) {
+        if (session.containerQuantityOpen()) {
+            if (leftward || downward) {
+                session.containerQuantityStep(-1);
+            } else if (rightward || up) {
+                session.containerQuantityStep(1);
+            } else if (confirm) {
+                session.containerQuantityAnswer(true);
+            } else if (key == render::Key::Escape) {
+                session.containerQuantityAnswer(false);
+            }
+            return true;
+        }
+        if (render::isAltCommitKey(key)) {
+            session.containerTakeAll();
+        } else if (up) {
+            session.containerMoveCursor(-1);
+        } else if (downward) {
+            session.containerMoveCursor(1);
+        } else if (leftward) {
+            session.containerSetColumn(0);
+        } else if (rightward) {
+            session.containerSetColumn(1);
+        } else if (key == render::Key::Tab || tab != 0 || key == render::Key::PadNorth) {
+            session.containerSwapColumn();
+        } else if (page != 0) {
+            session.containerCycleFilter(page > 0 ? 1 : -1);
+        } else if (confirm) {
+            session.armCommitPulse();
+            session.containerTake();
+        } else if (key == render::Key::Escape) {
+            session.closeContainer();
+        } else {
+            return declined();
+        }
+        return true;
+    }
+    // ===== PHASE 15+ (LANE T): the container page -- end =====
 
     if (session.grimoireOpen()) {
         // SPELLS BUILD. The Grimoire page: up/down walk the craftings,
@@ -2258,7 +2569,13 @@ void print_usage() {
         // printed number or ENTER passes them (or is refused out loud), 0
         // pages the list. ESC falls through, so the key that closes every
         // page closes this one.
-        if (tab != 0 || page != 0) {
+        // ROUND 5 (the player): LEFT/RIGHT and the page keys turn the list
+        // too -- 21:00 and on sat behind the "+12" with only 0 to reach them.
+        if (leftward || rightward || page != 0) {
+            session.nextWaitPage();
+            return true;
+        }
+        if (tab != 0) {
             return true;  // no sub-tabs, not a page of NOTES -- swallowed, see the pause branch
         }
         if (up) {
@@ -2288,6 +2605,55 @@ void print_usage() {
     }
 
     if (session.districtMapOpen()) {
+        // ===== PHASE 15+ LANE M: the passage confirm, the view swap, the
+        // local map. =====
+        if (session.passageConfirmOpen()) {
+            // The modal owns every key: ENTER / A pays, ESC / B steps back.
+            if (confirm) {
+                session.armCommitPulse();
+                session.confirmPassage();
+            } else if (key == render::Key::Escape) {
+                session.cancelPassage();
+            }
+            return true;
+        }
+        if (key == render::Key::L || key == render::Key::PadNorth) {
+            session.toggleMapView();
+            return true;
+        }
+        if (session.mapView() == render::MapScreenView::Local) {
+            if (up || downward || leftward || rightward) {
+                session.panLocalMap(leftward ? -1 : rightward ? 1 : 0,
+                                    up ? -1 : downward ? 1 : 0);
+                return true;
+            }
+            if (key == render::Key::Equals) {
+                session.adjustLocalMapZoom(1);
+                return true;
+            }
+            if (key == render::Key::Minus) {
+                session.adjustLocalMapZoom(-1);
+                return true;
+            }
+            if (key == render::Key::C || confirm) {
+                session.centreLocalMap();
+                return true;
+            }
+            if (page != 0) {
+                session.armCommitPulse();
+                if (page > 0) {
+                    session.menuPageNext();
+                } else {
+                    session.menuPagePrev();
+                }
+                return true;
+            }
+            if (tab != 0 || numbered || render::isAltCommitKey(key)) {
+                return true;  // the ward page's verbs sleep under the local map
+            }
+            return declined();
+        }
+        // ===== END PHASE 15+ LANE M =====
         // THE MAP PASS. THE WARD MAP IS DRIVEN NOW. It was a static picture
         // (v1: no pan, no zoom, digits swallowed) and the owner's complaint
         // about it -- "Makes it hard to figure out where the place you're
@@ -2358,7 +2724,10 @@ void print_usage() {
         if (render::isAltCommitKey(key)) {
             // Contract (b): the commit beat, armed at commit routing.
             session.armCommitPulse();
-            session.travelDistrictMapSelection();
+            // PHASE 15+ LANE M: PAID PASSAGE is the second commit now -- the
+            // only fast travel (owner ruling). Opens the confirm, or says why
+            // not; the walk-time travel is left unbound.
+            session.askPassage();
             return true;
         }
         if (confirm) {
@@ -2425,9 +2794,26 @@ void print_usage() {
         // swap), Up/Down (row cursor), Enter (buy/sell), H (haggle sub-mode),
         // and Esc (close trade back to conversation). Haggle sub-mode runs
         // first when active.
+        // ===== PHASE 15+ (LANE T): the barter screen -- begin =====
+        // Up/Down walk the side you're on, Left/Right move the HAGGLE slider,
+        // Tab (pad Y) is BUY|SELL, [ ] (LB RB) the pack filter, Enter buys or
+        // sells at the slider, Esc goes back to the talk. The oversell box
+        // takes Enter (sell for what they have) and Esc (keep it).
         if (session.tradeOpen() && !session.haggling()) {
-            if (key == render::Key::Tab || tab != 0) {
+            if (session.tradeConfirmOpen()) {
+                if (confirm) {
+                    session.tradeConfirmAnswer(true);
+                } else if (key == render::Key::Escape) {
+                    session.tradeConfirmAnswer(false);
+                }
+                return true;
+            }
+            if (key == render::Key::Tab || tab != 0 || key == render::Key::PadNorth) {
                 session.tradeSwapColumn();
+                return true;
+            }
+            if (page != 0) {
+                session.tradeCycleFilter(page > 0 ? 1 : -1);
                 return true;
             }
             if (up) {
@@ -2438,12 +2824,16 @@ void print_usage() {
                 session.tradeMoveCursor(1);
                 return true;
             }
-            if (confirm) {
-                (void)session.tradeCommit();
+            if (leftward) {
+                session.tradeSlide(-5);
                 return true;
             }
-            if (key == render::Key::H) {
-                (void)session.tradeOpenHaggle();
+            if (rightward) {
+                session.tradeSlide(5);
+                return true;
+            }
+            if (confirm) {
+                (void)session.tradeCommit();
                 return true;
             }
             if (key == render::Key::Escape) {
@@ -2452,6 +2842,7 @@ void print_usage() {
             }
             return true;
         }
+        // ===== PHASE 15+ (LANE T): the barter screen -- end =====
         if (session.forging()) {
             // The workbench takes the keyboard the way the counter does. Up and
             // down walk the five fields, left and right change the one under the
@@ -2783,7 +3174,132 @@ void print_usage() {
 /// "no page wanted this pixel", and the caller then leaves the press alone.
 bool session_pointer(render::Session& session, int frameWidth, int frameHeight, int px, int py,
                      bool click) {
+    // ---- PHASE 15+ (LANE J): the notes' strip and pages; Pass = the map's.
+    if (session.notesUp()) {
+        const render::Session::NotesKey notes =
+            session.notesPointer(frameWidth, frameHeight, px, py, click);
+        if (notes == render::Session::NotesKey::Taken) {
+            return true;
+        }
+        if (notes == render::Session::NotesKey::Declined) {
+            return false;
+        }
+    }
+    // ---- end PHASE 15+ (LANE J) ---------------------------------------------
+    // ===== PHASE 15+ (LANE T): container, barter and service-row pointer -- begin =====
+    // Each page's own hit-test inverts its own layout (container_view.hpp,
+    // trade_view.hpp, dialogue_view.hpp). Hover moves the cursor; a click acts.
+    if (session.containerOpen()) {
+        const render::ContainerViewState page = session.containerView();
+        const render::ContainerHit hit =
+            render::containerHitAt(page, frameWidth, frameHeight, px, py);
+        switch (hit.kind) {
+            case render::ContainerHitKind::Row:
+                session.containerPickRow(hit.column, hit.value);
+                if (click && hit.column == 0) {
+                    session.armCommitPulse();
+                    session.containerTake();
+                }
+                break;
+            case render::ContainerHitKind::Filter:
+                if (click) {
+                    session.containerSetFilter(hit.column);
+                }
+                break;
+            case render::ContainerHitKind::TakeAll:
+                if (click) {
+                    session.armCommitPulse();
+                    session.containerTakeAll();
+                }
+                break;
+            case render::ContainerHitKind::QuantityLess:
+                if (click) {
+                    session.containerQuantityStep(-1);
+                }
+                break;
+            case render::ContainerHitKind::QuantityMore:
+                if (click) {
+                    session.containerQuantityStep(1);
+                }
+                break;
+            case render::ContainerHitKind::QuantityYes:
+                if (click) {
+                    session.containerQuantityAnswer(true);
+                }
+                break;
+            case render::ContainerHitKind::QuantityNo:
+                if (click) {
+                    session.containerQuantityAnswer(false);
+                }
+                break;
+            case render::ContainerHitKind::None:
+                break;
+        }
+        return true;
+    }
+    if (session.tradeOpen() && !session.haggling()) {
+        const render::TradeViewState page = session.tradeView();
+        const render::TradeHit hit = render::tradeHitAt(page, frameWidth, frameHeight, px, py);
+        if (!click) {
+            if (hit.kind == render::TradeHitKind::Row) {
+                session.tradePickRow(hit.column, hit.value);
+            }
+            return true;
+        }
+        switch (hit.kind) {
+            case render::TradeHitKind::Row: {
+                const bool again = hit.column == page.activeColumn &&
+                                   hit.value == (hit.column == 0 ? page.leftCursor
+                                                                 : page.rightCursor);
+                session.tradePickRow(hit.column, hit.value);
+                if (again) {
+                    session.armCommitPulse();
+                    (void)session.tradeCommit();
+                }
+                break;
+            }
+            case render::TradeHitKind::Buy:
+                session.tradeSetColumn(0);
+                break;
+            case render::TradeHitKind::Sell:
+                session.tradeSetColumn(1);
+                break;
+            case render::TradeHitKind::Filter:
+                session.tradeSetFilter(hit.column);
+                break;
+            case render::TradeHitKind::Slider:
+                session.tradeSetSlider(hit.value);
+                break;
+            case render::TradeHitKind::ConfirmYes:
+                session.tradeConfirmAnswer(true);
+                break;
+            case render::TradeHitKind::ConfirmNo:
+                session.tradeConfirmAnswer(false);
+                break;
+            case render::TradeHitKind::None:
+                break;
+        }
+        return true;
+    }
+    if (session.talking() && !session.forging() && !session.haggling() && !session.tradeOpen()) {
+        const int service = render::dialogueServiceAtPixel(session.dialogueView(), frameWidth,
+                                                           frameHeight, px, py);
+        if (service >= 0) {
+            if (click) {
+                session.armCommitPulse();
+                session.chooseDialogueService(service);
+            }
+            return true;
+        }
+    }
+    // ===== PHASE 15+ (LANE T): container, barter and service-row pointer -- end =====
     if (session.districtMapOpen()) {
+        // PHASE 15+ LANE M: the local map and the passage confirm take no
+        // clicks; the pointer only drives the ward page.
+        if (session.passageConfirmOpen() ||
+            session.mapView() == render::MapScreenView::Local) {
+            return true;
+        }
         // THE WARD MAP. mapPageLayout() is the same layout drawDistrictMap()
         // composes from -- map_view.hpp exposes it for exactly this reason
         // ("a mouse, a test and the scrolling arithmetic all need the same
@@ -2857,6 +3373,35 @@ bool session_pointer(render::Session& session, int frameWidth, int frameHeight, 
         // two rows are the keys' and the pad's.
         return true;
     }
+    // ==== PHASE 15+ LANE F: THE OPTIONS PAGE. Hover puts the cursor on a
+    // row, a click on the row under it is its ENTER; a click on a tab opens
+    // the tab. Held still while a key is being listened for. ====
+    if (session.optionsOpen()) {
+        if (session.awaitingKey()) {
+            return true;
+        }
+        const render::OptionsPageState page = session.optionsPageView();
+        const int tabAt = render::optionsTabAtPixel(page, frameWidth, frameHeight, px, py);
+        if (click && tabAt >= 0) {
+            session.openOptionTab(static_cast<render::Session::OptionTab>(tabAt));
+            return true;
+        }
+        const int at = render::optionsRowAtPixel(page, frameWidth, frameHeight, px, py);
+        if (at >= 0) {
+            const std::span<const int> rows = render::Session::optionTabRows(session.optionTab());
+            if (static_cast<std::size_t>(at) < rows.size()) {
+                const int flat = rows[static_cast<std::size_t>(at)];
+                const bool already = session.optionCursor() == flat;
+                session.pointOptionRow(flat);
+                if (click && already) {
+                    session.armCommitPulse();
+                    session.chooseOption();
+                }
+            }
+        }
+        return true;
+    }
+    // ==== end PHASE 15+ LANE F ====
     if (session.keysOpen()) {
         // THE CONTROLS PAGE. keysRowAtPixel is the exact inverse of what
         // drawKeysPage drew (same composition, same whole-list plan, same
@@ -3467,7 +4012,8 @@ bool creation_input(render::CreationFlow& flow, render::Key key) {
     // TEXT ENTRY OWNS THE INPUT WHOLE, on every device -- the same rule the
     // options page's own awaitingKey() keeps for a binding. WASD have to be
     // letters here, not arrows, which is exactly why this branch comes first.
-    if (flow.step() == render::CreationStep::Customize && flow.editingName()) {
+    // PHASE 15+ LANE C: on the quick starts' sheet AND the guided NAME step.
+    if (flow.editingName()) {
         // THE ON-SCREEN KEYBOARD, WHEN IT IS UP, OWNS THE INPUT IN ITS TURN.
         // Nested inside text entry rather than beside it, because it is the
         // name field's own grid and not a seventh step of the flow.
@@ -3501,7 +4047,7 @@ bool creation_input(render::CreationFlow& flow, render::Key key) {
                     // away and closes text entry with the name kept -- which is
                     // exactly what chooseCustomizeRow() on the NAME row does.
                     flow.closeOsk();
-                    flow.chooseCustomizeRow();
+                    flow.commitNameEntry();
                     return true;
                 case render::Key::PadEast:
                 case render::Key::Escape:
@@ -3528,7 +4074,7 @@ bool creation_input(render::CreationFlow& flow, render::Key key) {
             return true;
         }
         if (key == render::Key::Enter) {
-            flow.chooseCustomizeRow();
+            flow.commitNameEntry();
             return true;
         }
         if (key == render::Key::Escape || key == render::Key::PadEast) {
@@ -3588,6 +4134,61 @@ bool creation_input(render::CreationFlow& flow, render::Key key) {
         }
         return true;
     }
+
+    // ---- PHASE 15+ LANE C: the step bar and the guided steps ---------------
+    if (flow.guidedStage().has_value()) {
+        if (key == render::Key::Q || key == render::Key::PageUp ||
+            key == render::Key::PadLeftBumper) {
+            flow.stepBar(-1);
+            return true;
+        }
+        if (key == render::Key::E || key == render::Key::PageDown ||
+            key == render::Key::PadRightBumper) {
+            flow.stepBar(1);
+            return true;
+        }
+    }
+    if (step == render::CreationStep::Name || step == render::CreationStep::Homeland ||
+        step == render::CreationStep::Omen || step == render::CreationStep::Custom ||
+        step == render::CreationStep::Review) {
+        switch (verb) {
+            case CreationVerb::Up:
+                flow.moveGuidedCursor(-1);
+                return true;
+            case CreationVerb::Down:
+                flow.moveGuidedCursor(1);
+                return true;
+            case CreationVerb::Left:
+                flow.adjustGuided(-1);
+                return true;
+            case CreationVerb::Right:
+                flow.adjustGuided(1);
+                return true;
+            case CreationVerb::Confirm:
+                flow.chooseGuided();
+                // A PAD that opened text entry gets the on-screen keyboard
+                // with it, the sheet's own rule.
+                if (creation_key_is_pad(key) && flow.editingName()) {
+                    flow.openOsk();
+                }
+                return true;
+            case CreationVerb::Cancel:
+                flow.back();
+                return true;
+            default:
+                break;
+        }
+        // The builder's rows carry no numbers (twenty-seven of them); every
+        // other guided list's do.
+        if (digit > 0 && step != render::CreationStep::Custom) {
+            flow.setGuidedCursor(digit - 1);
+            if (flow.guidedCursor() == digit - 1) {
+                flow.chooseGuided();
+            }
+        }
+        return true;
+    }
+    // ---- end PHASE 15+ LANE C -------------------------------------------------
 
     if (step == render::CreationStep::Calling || step == render::CreationStep::Quiz ||
         step == render::CreationStep::Background) {
@@ -3710,13 +4311,37 @@ struct CreationReel {
         }
         switch (flow.step()) {
             case render::CreationStep::Origin:
-                // Row 1 is ANSWER FOR YOURSELF -- the quiz door.
-                if (flow.originCursor() != 1) {
+                // PHASE 15+ LANE C: row 0 is MAKE YOUR OWN.
+                if (flow.originCursor() != 0) {
                     wait = 26;
-                    return render::Key::Down;
+                    return render::Key::Up;
                 }
                 wait = 60;
                 return render::Key::Enter;
+            // PHASE 15+ LANE C: name it, take the first homeland and omen,
+            // ANSWER FOR YOURSELF on the roster, BEGIN off the review.
+            case render::CreationStep::Name:
+                if (!nameDone) {
+                    break;  // the text-entry path below
+                }
+                wait = 30;
+                return render::Key::E;
+            case render::CreationStep::Homeland:
+            case render::CreationStep::Omen:
+                wait = 40;
+                return render::Key::Enter;
+            case render::CreationStep::Review:
+                if (flow.guidedCursor() != render::kGuidedStageCount) {
+                    // BEGIN is the last row; the cursor lands on it when the
+                    // build is whole.
+                    wait = 22;
+                    return render::Key::Down;
+                }
+                wait = 50;
+                return render::Key::Enter;
+            case render::CreationStep::Custom:
+                wait = 22;
+                return render::Key::Escape;
             case render::CreationStep::Quiz: {
                 const bool slow = answered < 3;
                 if (slow && flow.choiceCursor() != answered % 3) {
@@ -3728,6 +4353,15 @@ struct CreationReel {
                 return render::Key::Enter;
             }
             case render::CreationStep::Calling:
+                // PHASE 15+ LANE C: walk to ANSWER FOR YOURSELF, the row
+                // after the nine trades.
+                if (flow.choiceCursor() !=
+                    static_cast<int>(flow.callings().callings().size())) {
+                    wait = 22;
+                    return render::Key::Up;
+                }
+                wait = 40;
+                return render::Key::Enter;
             case render::CreationStep::Background:
                 wait = 22;
                 return render::Key::Enter;
@@ -3791,6 +4425,14 @@ bool creation_pointer(render::CreationFlow& flow, int frameWidth, int frameHeigh
                 case render::CreationStep::Customize:
                     flow.setCustomizeCursor(hit.index);
                     break;
+                // PHASE 15+ LANE C: the guided steps share their own cursor.
+                case render::CreationStep::Name:
+                case render::CreationStep::Homeland:
+                case render::CreationStep::Omen:
+                case render::CreationStep::Custom:
+                case render::CreationStep::Review:
+                    flow.setGuidedCursor(hit.index);
+                    break;
                 default:
                     flow.setChoiceCursor(hit.index);
                     break;
@@ -3809,6 +4451,12 @@ bool creation_pointer(render::CreationFlow& flow, int frameWidth, int frameHeigh
         case render::CreationHit::Zone::Back:
             if (click) {
                 return creation_input(flow, render::Key::Escape);
+            }
+            return true;
+        case render::CreationHit::Zone::Tab:
+            // PHASE 15+ LANE C: a click on the step bar goes to that stage.
+            if (click && hit.index >= 0 && hit.index < render::kGuidedStageCount) {
+                flow.jumpToStage(static_cast<render::GuidedStage>(hit.index));
             }
             return true;
         case render::CreationHit::Zone::None:
@@ -3833,206 +4481,373 @@ bool creation_pointer(render::CreationFlow& flow, int frameWidth, int frameHeigh
 // than every row reading "Undesignated", the same reason --character's own
 // capture flag spends nothing on an empty sheet.
 //
-// "devin"/"gabri" LAND ON THEIR OWN FIXED SHEET, unspent -- there is nothing
-// to spend. Added while verifying this round's LOOK row: gabri.json's
+// "devin"/"hesk" LAND ON THEIR OWN FIXED SHEET, unspent -- there is nothing
+// to spend. "gabri" still works and lands on HESK: that row was GABRI till the
+// owner's 2026-12-10 ruling (you're his apprentice, never him), and old
+// scripts shouldn't break over a rename. Added while verifying this round's
+// LOOK row: hesk.json's (then gabri.json's)
 // appearanceType is "priest_of_the_flame", whose label ("PRIEST OF THE
 // FLAME") is nineteen glyphs, longer than any CUSTOM skill row this pass
 // checked by looking, and headless was the only way to actually see whether
 // it clips the identical way the skill rows did before this round's fix.
-int run_creation_capture(const Options& options) {
-    render::CreationFlow flow(granadad::content::contentDir());
-    // TASK #92: answers one quiz question by its AUTHORED index (0=A, 1=B,
-    // 2=C -- the raws author the axes in order) through the same public
-    // calls a keyboard reaches, translating through the display shuffle the
-    // screen itself applies. Pure walking, no back door.
-    const auto answerQuiz = [&flow](int authored) {
-        const std::array<int, 3> order =
-            render::quizDisplayOrder(static_cast<int>(flow.quizAnswers().size()));
-        for (int pos = 0; pos < 3; ++pos) {
-            if (order[static_cast<std::size_t>(pos)] == authored) {
-                while (flow.choiceCursor() != pos) {
-                    flow.moveChoiceCursor(1);
-                }
-                flow.chooseChoice();
-                return;
+// ---- PHASE 15+ LANE C: the creation walks, shared by the capture and the hold
+//
+// Every walk goes through the public calls a key, a pad or a pointer reaches
+// -- creation_input(), creation_pointer(), the flow's own choose/move calls --
+// never a field set from outside. The capture photographs where a walk lands;
+// --creation-hold= holds a real window there and times it.
+namespace {
+
+/// Answers one quiz question by its AUTHORED index (0=A, 1=B, 2=C), through the
+/// display shuffle the screen itself applies.
+void creation_answer_quiz(render::CreationFlow& flow, int authored) {
+    const std::array<int, 3> order =
+        render::quizDisplayOrder(static_cast<int>(flow.quizAnswers().size()));
+    for (int pos = 0; pos < 3; ++pos) {
+        if (order[static_cast<std::size_t>(pos)] == authored) {
+            while (flow.choiceCursor() != pos) {
+                flow.moveChoiceCursor(1);
             }
+            flow.chooseChoice();
+            return;
         }
-    };
-    // Walks the calling door to NETTER (roster index 3 in the raws' own
-    // authored order) -- a mixed-axis sheet, so the preview and the review
-    // both show something less symmetric than the first row would.
-    const auto takeNetter = [&flow] {
-        flow.chooseOrigin();  // cursor 0 = TAKE A CALLING
-        for (int i = 0; i < 3; ++i) {
-            flow.moveChoiceCursor(1);
-        }
-        flow.chooseChoice();
-    };
-    // #93. THE PARITY WALKS. Three devices, ONE journey, and the proof is that
-    // the three frames come out byte-identical.
-    //
-    // A claim that a screen is drivable by controller, mouse and keyboard is
-    // worth nothing without a frame behind it, and a real SDL window cannot be
-    // driven inside a headless gate. So each of these replays the SAME journey
-    // -- open the quiz door, answer four questions, hover the second answer --
-    // through creation_input()/creation_pointer(), which is the EXACT code the
-    // SDL loop calls; the only thing skipped is SDL's event pump handing them
-    // the key. Different keys, different device, same destination.
-    //
-    // The mouse walk finds its own pixels by asking the screen's own hit-test
-    // where a row is, so it is clicking what a player would click and not a
-    // coordinate typed in by hand.
-    const auto pixelOfRow = [](const render::CreationFlow& flow, int w, int h, int row, int* px,
-                               int* py) {
-        const render::CreationPage page = flow.page();
-        const render::CreationLayout layout = render::creationLayout(page, w, h);
-        if (!layout.usable) {
-            return false;
-        }
-        const int stepY = std::max(1, layout.metric.cellH() / 2);
-        const int stepX = std::max(1, layout.metric.cellW());
-        for (int y = layout.listRect.y; y < layout.listRect.bottom(); y += stepY) {
-            for (int x = layout.listRect.x; x < layout.listRect.right(); x += stepX) {
-                const render::CreationHit hit = render::creationPageHitTest(page, w, h, x, y);
-                if (hit.zone == render::CreationHit::Zone::Row && hit.index == row) {
-                    *px = x;
-                    *py = y;
-                    return true;
-                }
-            }
-        }
+    }
+}
+
+/// Where a master row or a step-bar tab is, asked of the screen's own hit-test
+/// -- so the mouse walk clicks what a player would click.
+bool creation_pixel_of(const render::CreationFlow& flow, int w, int h,
+                       render::CreationHit::Zone zone, int index, int* px, int* py) {
+    const render::CreationPage page = flow.page();
+    const render::CreationLayout layout = render::creationLayout(page, w, h);
+    if (!layout.usable) {
         return false;
-    };
-    if (options.creationStep == "input-keyboard" || options.creationStep == "input-pad" ||
-        options.creationStep == "input-mouse") {
-        const int w = std::max(64, options.smoke.session.width);
-        const int h = std::max(64, options.smoke.session.height);
-        if (options.creationStep == "input-mouse") {
-            const auto press = [&](int row) {
+    }
+    const int stepY = std::max(1, layout.metric.cellH() / 2);
+    const int stepX = std::max(1, layout.metric.cellW());
+    const render::PanelRect area =
+        zone == render::CreationHit::Zone::Tab ? layout.interior : layout.listRect;
+    for (int y = area.y; y < area.bottom(); y += stepY) {
+        for (int x = area.x; x < area.right(); x += stepX) {
+            const render::CreationHit hit = render::creationPageHitTest(page, w, h, x, y);
+            if (hit.zone == zone && hit.index == index) {
+                *px = x;
+                *py = y;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void creation_type(render::CreationFlow& flow, std::string_view name) {
+    for (const char c : name) {
+        flow.typeNameChar(c);
+    }
+}
+
+/// MAKE YOUR OWN, named and placed: MARLE, a Mercian born under the eclipse.
+void creation_walk_named(render::CreationFlow& flow) {
+    flow.setOriginCursor(0);
+    flow.chooseOrigin();
+    flow.chooseGuided();  // NAME: open entry
+    creation_type(flow, "MARLE");
+    flow.commitNameEntry();
+    flow.jumpToStage(render::GuidedStage::Homeland);
+    flow.setGuidedCursor(1);  // MERCIAN, in the folder's own order
+    flow.chooseGuided();
+    flow.setGuidedCursor(0);  // THE ECLIPSE
+    flow.chooseGuided();
+}
+
+/// The roster's NETTER (index 3): a mixed-axis sheet.
+void creation_take_netter(render::CreationFlow& flow) {
+    flow.setChoiceCursor(3);
+    flow.chooseChoice();
+}
+
+/// The custom builder, part-filled: THE MUDLARK, AGILITY favoured, four majors.
+void creation_walk_custom(render::CreationFlow& flow, bool finish) {
+    flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()) + 1);
+    flow.chooseChoice();  // MAKE YOUR OWN -> the builder
+    flow.setGuidedCursor(1);  // THE MUDLARK
+    flow.chooseGuided();
+    flow.setGuidedCursor(3 + 1);  // AGILITY
+    flow.chooseGuided();
+    // The register's own skills come first after the four attributes, HAND's
+    // nine and then MUDLARK's six: rows 7.. are HAND, 16.. MUDLARK.
+    const int mudlark = 3 + 4 + static_cast<int>(flow.registers().skillsOf(sim::ChargenAxis::A).size());
+    for (int i = 0; i < 4; ++i) {
+        flow.setGuidedCursor(mudlark + i);
+        flow.chooseGuided();
+    }
+    if (finish) {
+        flow.setGuidedCursor(3 + 3);  // WIT
+        flow.chooseGuided();
+        for (int i = 4; i < 6; ++i) {
+            flow.setGuidedCursor(mudlark + i);
+            flow.chooseGuided();
+        }
+        flow.setGuidedCursor(3 + 4 + 5);  // a HAND skill outside the register
+        flow.chooseGuided();
+        flow.setGuidedCursor(flow.guidedRowCount() - 1);  // TAKE IT
+        flow.chooseGuided();
+        return;
+    }
+    // Mid-validation: hover the fifth MUDLARK skill, three majors and a
+    // favoured attribute still short.
+    flow.setGuidedCursor(mudlark + 4);
+}
+
+}  // namespace
+
+/// Walks `flow` to `step` the way the capture flag names it. False for a step
+/// it does not know.
+bool walk_creation(render::CreationFlow& flow, const std::string& step, int w, int h) {
+    if (step == "input-keyboard" || step == "input-pad" || step == "input-mouse") {
+        // #93's PARITY WALKS, rerouted for the guided door: MAKE YOUR OWN, the
+        // step bar to CALLING, ANSWER FOR YOURSELF, four answers, the second
+        // row hovered. Three devices, one journey, byte-identical frames.
+        const int answerRow = static_cast<int>(flow.callings().callings().size());
+        if (step == "input-mouse") {
+            const auto press = [&](render::CreationHit::Zone zone, int index) {
                 int px = 0;
                 int py = 0;
-                if (!pixelOfRow(flow, w, h, row, &px, &py)) {
-                    std::printf("granadad: no pixel found for row %d\n", row);
+                if (!creation_pixel_of(flow, w, h, zone, index, &px, &py)) {
+                    std::printf("granadad: no pixel found for %d\n", index);
                     return;
                 }
-                std::printf("granadad: pointer row %d at (%d,%d)\n", row, px, py);
+                std::printf("granadad: pointer %d at (%d,%d)\n", index, px, py);
                 (void)creation_pointer(flow, w, h, px, py, false);
                 (void)creation_pointer(flow, w, h, px, py, true);
             };
-            press(1);  // ANSWER FOR YOURSELF
+            press(render::CreationHit::Zone::Row, 0);  // MAKE YOUR OWN
+            press(render::CreationHit::Zone::Tab, static_cast<int>(render::GuidedStage::Calling));
+            press(render::CreationHit::Zone::Row, answerRow);
             for (int i = 0; i < 4; ++i) {
-                press(0);
+                press(render::CreationHit::Zone::Row, 0);
             }
             int px = 0;
             int py = 0;
-            if (pixelOfRow(flow, w, h, 1, &px, &py)) {
+            if (creation_pixel_of(flow, w, h, render::CreationHit::Zone::Row, 1, &px, &py)) {
                 std::printf("granadad: hover row 1 at (%d,%d)\n", px, py);
                 (void)creation_pointer(flow, w, h, px, py, false);
             }
         } else {
-            const bool viaPad = options.creationStep == "input-pad";
+            const bool viaPad = step == "input-pad";
+            const render::Key up = viaPad ? render::Key::PadUp : render::Key::Up;
             const render::Key down = viaPad ? render::Key::PadDown : render::Key::Down;
             const render::Key confirm = viaPad ? render::Key::PadSouth : render::Key::Enter;
-            (void)creation_input(flow, down);
+            const render::Key bar = viaPad ? render::Key::PadRightBumper : render::Key::E;
+            (void)creation_input(flow, confirm);  // MAKE YOUR OWN
+            for (int i = 0; i < 3; ++i) {
+                (void)creation_input(flow, bar);  // NAME -> HOMELAND -> OMEN -> CALLING
+            }
+            // UP rings off the top to the last row; two of them reach ANSWER.
+            (void)creation_input(flow, up);
+            (void)creation_input(flow, up);
             (void)creation_input(flow, confirm);
             for (int i = 0; i < 4; ++i) {
                 (void)creation_input(flow, confirm);
             }
             (void)creation_input(flow, down);
         }
-    } else if (options.creationStep == "customize") {
-        flow.moveOriginCursor(2);  // CUSTOM
+        return flow.step() == render::CreationStep::Quiz;
+    }
+    if (step == "name") {
+        // NAME mid-type: the field open, four letters in.
         flow.chooseOrigin();
-        for (int i = 0; i < 3; ++i) {
-            flow.moveCustomizeCursor(1);
-            flow.adjustCustomizeRow(1);
+        flow.chooseGuided();
+        creation_type(flow, "MARL");
+        return true;
+    }
+    // CLIMAX (P12): "look-N" -- the NAME step, the cursor on LOOK, stepped
+    // N looks along (N 0..10), so the bust can be shot changing with it.
+    if (step.size() > 5 && step.compare(0, 5, "look-") == 0) {
+        const int steps = std::atoi(step.c_str() + 5);
+        if (steps < 0 || steps > 10) {
+            return false;
         }
-    } else if (options.creationStep == "osk") {
-        // THE ON-SCREEN KEYBOARD, WALKED BY THE PAD'S OWN CALLS. Nothing here
-        // reaches past the public surface a d-pad reaches: the cursor is moved
-        // and committed, never the name assigned.
-        flow.moveOriginCursor(2);  // CUSTOM
+        creation_walk_named(flow);  // homeland and omen on the bust
+        flow.jumpToStage(render::GuidedStage::Name);
+        flow.setGuidedCursor(1);
+        for (int i = 0; i < steps; ++i) {
+            flow.adjustGuided(1);
+        }
+        return true;
+    }
+    if (step == "osk") {
+        // THE ON-SCREEN KEYBOARD on the NAME step, walked by the pad's own
+        // calls: the cursor moved and committed, never the name assigned.
         flow.chooseOrigin();
-        flow.chooseCustomizeRow();  // the cursor lands on NAME; this opens entry
+        flow.chooseGuided();
         flow.openOsk();
-        // Rub out the template's suggested name, then spell four letters.
-        for (int i = 0; i < static_cast<int>(render::kMaxNameLength); ++i) {
-            flow.setOskCursor(29);  // the rub-out
-            flow.commitOsk();
-        }
         for (const int cell : {12, 0, 17, 11}) {  // M A R L
             flow.setOskCursor(cell);
             flow.commitOsk();
         }
-        flow.setOskCursor(4);  // the cursor rests on E, one press from MARLE
-    } else if (options.creationStep == "devin") {
-        flow.moveOriginCursor(4);
-        flow.chooseOrigin();
-    } else if (options.creationStep == "gabri") {
-        flow.moveOriginCursor(3);
-        flow.chooseOrigin();
-    } else if (options.creationStep == "calling") {
-        // The roster, hovering NETTER so the top band speaks a one-liner and
-        // the centre shows a real mixed sheet.
-        flow.chooseOrigin();
-        for (int i = 0; i < 3; ++i) {
-            flow.moveChoiceCursor(1);
+        flow.setOskCursor(4);  // one press from MARLE
+        return true;
+    }
+    if (step == "homeland") {
+        creation_walk_named(flow);
+        flow.jumpToStage(render::GuidedStage::Homeland);
+        flow.setGuidedCursor(2);  // hover REMAN, MERCIAN taken
+        return true;
+    }
+    if (step == "omen") {
+        creation_walk_named(flow);
+        flow.jumpToStage(render::GuidedStage::Omen);
+        flow.setGuidedCursor(1);  // hover THE OFFERING NIGHT, THE ECLIPSE taken
+        return true;
+    }
+    if (step == "calling") {
+        // The guided roster, hovering NETTER.
+        creation_walk_named(flow);
+        flow.setChoiceCursor(3);
+        return true;
+    }
+    if (step == "calling-own") {
+        creation_walk_named(flow);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()) + 1);
+        return true;
+    }
+    if (step == "custom") {
+        creation_walk_named(flow);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()) + 1);
+        flow.chooseChoice();
+        return true;
+    }
+    if (step == "custom-mid") {
+        creation_walk_named(flow);
+        creation_walk_custom(flow, false);
+        return true;
+    }
+    if (step == "custom-take") {
+        // Everything but the seventh major, the cursor on TAKE IT.
+        creation_walk_named(flow);
+        creation_walk_custom(flow, false);
+        flow.setGuidedCursor(3 + 3);  // WIT
+        flow.chooseGuided();
+        const int mudlark =
+            3 + 4 + static_cast<int>(flow.registers().skillsOf(sim::ChargenAxis::A).size());
+        for (int i = 4; i < 6; ++i) {
+            flow.setGuidedCursor(mudlark + i);
+            flow.chooseGuided();
         }
-    } else if (options.creationStep == "quiz") {
-        // Four answers in (A, A, B, C), question five on screen, meters at a
-        // genuinely mid-quiz 2/1/1 -- and the hovered answer is row two, so
-        // the centre text and the highlight both photograph off the default.
-        flow.moveOriginCursor(1);  // ANSWER FOR YOURSELF
-        flow.chooseOrigin();
-        answerQuiz(0);
-        answerQuiz(0);
-        answerQuiz(1);
-        answerQuiz(2);
+        flow.setGuidedCursor(flow.guidedRowCount() - 1);
+        return true;
+    }
+    if (step == "quiz") {
+        // Four answers in (A, A, B, C), question five on screen, the second
+        // row hovered.
+        creation_walk_named(flow);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()));
+        flow.chooseChoice();
+        creation_answer_quiz(flow, 0);
+        creation_answer_quiz(flow, 0);
+        creation_answer_quiz(flow, 1);
+        creation_answer_quiz(flow, 2);
         flow.moveChoiceCursor(1);
-    } else if (options.creationStep == "verdict") {
-        // All ten: 5 A, 3 B, 2 C -- A dominant short of pure, B over C, the
-        // tally table's DECKHAND row -- so the card photographs the
-        // accept-or-decline choice over a with-secondary verdict.
-        flow.moveOriginCursor(1);
-        flow.chooseOrigin();
+        return true;
+    }
+    if (step == "verdict") {
+        // 5 A, 3 B, 2 C -- the tally's DECKHAND row.
+        creation_walk_named(flow);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()));
+        flow.chooseChoice();
         for (int i = 0; i < 5; ++i) {
-            answerQuiz(0);
+            creation_answer_quiz(flow, 0);
         }
         for (int i = 0; i < 3; ++i) {
-            answerQuiz(1);
+            creation_answer_quiz(flow, 1);
         }
         for (int i = 0; i < 2; ++i) {
-            answerQuiz(2);
+            creation_answer_quiz(flow, 2);
         }
-    } else if (options.creationStep == "background") {
-        // The calling door into the biography: three questions answered, B4
-        // on screen mid-past.
-        takeNetter();
+        return true;
+    }
+    if (step == "review-missing") {
+        // Named, nothing else: REVIEW lists what is still to do.
+        flow.chooseOrigin();
+        flow.chooseGuided();
+        creation_type(flow, "MARLE");
+        flow.commitNameEntry();
+        flow.jumpToStage(render::GuidedStage::Review);
+        return true;
+    }
+    if (step == "background") {
+        // REVIEW's YOUR PAST row: three questions in, the fourth on screen.
+        creation_walk_named(flow);
+        creation_take_netter(flow);
+        flow.setGuidedCursor(4);
+        flow.chooseGuided();
         for (int i = 0; i < 3; ++i) {
-            flow.chooseChoice();  // answer (a) of each -- authored order
+            flow.chooseChoice();
         }
-    } else if (options.creationStep == "review") {
-        // THE CONVERGENCE: a taken calling, all twelve questions answered,
-        // landing on the same customize/review screen every other door ends
-        // on -- pre-designated sheet, dagger readout in the status line.
-        takeNetter();
+        return true;
+    }
+    if (step == "review") {
+        // The whole build: MARLE, Mercian, the eclipse, NETTER, a past told,
+        // the cursor on BEGIN.
+        creation_walk_named(flow);
+        creation_take_netter(flow);
+        flow.setGuidedCursor(4);
+        flow.chooseGuided();
         for (int i = 0; i < 12; ++i) {
             flow.chooseChoice();
         }
-    } else if (options.creationStep != "origin") {
+        return true;
+    }
+    if (step == "review-own") {
+        // The same, with a custom calling: REVIEW on the CALLING row.
+        creation_walk_named(flow);
+        creation_walk_custom(flow, true);
+        flow.setGuidedCursor(3);
+        return true;
+    }
+    if (step == "devin") {
+        flow.setOriginCursor(2);
+        flow.chooseOrigin();
+        return true;
+    }
+    if (step == "hesk" || step == "gabri") {
+        flow.setOriginCursor(1);
+        flow.chooseOrigin();
+        return true;
+    }
+    return step == "origin";
+}
+// ---- end PHASE 15+ LANE C walks ---------------------------------------------
+
+int run_creation_capture(const Options& options) {
+    render::CreationFlow flow(granadad::content::contentDir());
+    const int walkW = std::max(64, options.smoke.session.width);
+    const int walkH = std::max(64, options.smoke.session.height);
+    if (!walk_creation(flow, options.creationStep, walkW, walkH)) {
         std::printf(
-            "granadad: --creation wants origin, calling, quiz, verdict, background, "
-            "osk, "
-            "review, customize, devin or gabri\n");
+            "granadad: --creation wants origin, name, osk, homeland, omen, calling, "
+            "calling-own, custom, custom-mid, custom-take, look-0..look-10, quiz, verdict, background, "
+            "review, review-own, review-missing, input-keyboard, input-pad, input-mouse, "
+            "devin or hesk\n");
         return 2;
     }
 
     const int width = std::max(64, options.smoke.session.width);
     const int height = std::max(64, options.smoke.session.height);
     render::Framebuffer frame(width, height);
+    render::TextProbe textAudit;  // LAYOUT PASS (P15+): the smoke line's audit
+    render::setTextProbe(&textAudit);
     render::drawCreation(frame, flow);
+    render::setTextProbe(nullptr);
 
-    std::printf("granadad: creation flow captured, step=%s\n", options.creationStep.c_str());
+    std::printf("granadad: creation flow captured, step=%s | text cut=%zu dropped=%d off=%d "
+                "overlap=%d rail=%d\n",
+                options.creationStep.c_str(), textAudit.cuts.size(), textAudit.droppedRows,
+                textAudit.offFrame, textAudit.overlaps(), textAudit.borderHits());
+    for (std::size_t i = 0; i < textAudit.cuts.size() && i < 4; ++i) {
+        std::printf("granadad:   cut \"%s\"\n", textAudit.cuts[i].c_str());
+    }
     if (!options.smoke.screenshot.empty()) {
         const render::Framebuffer output = render::upscaleNearest(frame, options.windowScale);
         if (!render::writePng(output, options.smoke.screenshot)) {
@@ -4157,16 +4972,73 @@ struct VideoBridge {
 render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig& rig,
                                    const render::Session& session,
                                    const render::Framebuffer& overlay,
-                                   render::Framebuffer* capture) {
+                                   render::Framebuffer* capture,
+                                   render::SaveThumb* thumb = nullptr) {
     const float aspect = static_cast<float>(std::max(1, video.width())) /
                          static_cast<float>(std::max(1, video.height()));
-    rig.refresh(session, aspect);
+    // ===== PHASE 15+ LANE M (and LANE J): a page that owns the whole frame --
+    // the ward map, or the notes -- hides the world entirely, so the world
+    // isn't drawn under it -- the 60 fps bar. =====
+    // (PHASE 15+ LANE P: each stage timed into --perf-log's frame when a hold
+    // is running; one branch each when not.)
+    const bool hidden = session.mapCoversFrame() || session.notesCoverWorld();
+    if (!hidden) {
+        const render::perf::Scope timed(render::perf::Section::Rig);
+        rig.refresh(session, aspect);
+    }
     video.beginFrame(rig.scene.clearColour);
-    const render3d::SceneStats stats = video.drawScene(rig.scene);
-    video.drawOverlay(overlay);
-    video.endFrame(capture);
+    const render3d::SceneStats stats =
+        hidden ? render3d::SceneStats{} : video.drawScene(rig.scene);
+    // ===== END PHASE 15+ LANE M =====
+    // PHASE 15+ (Lane F): the save's picture, read off the scene BEFORE the
+    // HUD goes over it -- only on the frames the client asks (a page just
+    // came up over play), never every frame. A map that hides the world
+    // (Lane M) leaves no scene to read, so that save carries no picture.
+    if (thumb != nullptr) {
+        thumb->width = render::kThumbWidth;
+        thumb->height = render::kThumbHeight;
+        if (hidden || !video.captureSceneThumbnail(thumb->width, thumb->height, thumb->rgb)) {
+            *thumb = render::SaveThumb{};
+        }
+    }
+    {
+        const render::perf::Scope timed(render::perf::Section::Overlay);
+        video.drawOverlay(overlay);
+    }
+    {
+        const render::perf::Scope timed(render::perf::Section::Present);
+        video.endFrame(capture);
+    }
     return stats;
 }
+
+// ==== PHASE 15+ LANE F: A SAVE'S PICTURE, FOR A SCRIPTED SAVE. ==============
+// The --front= drive seeds saves from sessions of its own; each one's picture
+// comes through the same backend and the same readback the live client uses
+// (present_frame's thumb), on a 1280x720 frame with nothing over it.
+[[nodiscard]] bool thumb_through_backend(const Options& options, const render::Session& session,
+                                         render::SaveThumb& thumb) {
+    render3d::BackendConfig config;
+    config.width = 1280;
+    config.height = 720;
+    config.windowScale = 1;
+    config.resizable = false;
+    config.vsync = false;
+    config.headless = render3d::Backend::headlessCapable();
+    config.modelDir = render3d::rigModelDir();
+    config.staticDir = render3d::staticModelDir();
+    std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
+    if (video == nullptr) {
+        return false;
+    }
+    render3d::SceneRig rig;
+    rig.perPixel = options.perPixelLight;
+    rig.sheet = options.sheet;
+    const render::Framebuffer clear(config.width, config.height);
+    (void)present_frame(*video, rig, session, clear, nullptr, &thumb);
+    return !thumb.empty();
+}
+// ==== end PHASE 15+ LANE F ====
 
 /// 3D BUILD. THE SMOKE PATH'S SHUTTER: runSmoke drove the session and drew
 /// its HUD frame (the overlay); this composites that frame over the 3D world
@@ -4213,21 +5085,69 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     if (options.benchFrames > 0) {
         using Clock = std::chrono::steady_clock;
         double worstMs = 0.0;
+        int worstAt = -1;  // PHASE 15+ LANE M: which frame was slowest
+        int over16 = 0;    // PHASE 15+ LANE M: frames slower than 1/60 s
+        std::vector<double> frameMs;  // PHASE 15+ LANE M: for the 99th percentile
+        frameMs.reserve(static_cast<std::size_t>(options.benchFrames));
+        // R3-STAGE: the worst frame after the first -- the first redraw
+        // pays a one-off hitch every scene shares, which hid the real min.
+        double steadyWorstMs = 0.0;
         const Clock::time_point start = Clock::now();
+        // ==== PHASE 15+ LANE F: the HUD and its page are drawn again every
+        // counted frame too, as the live loop draws them -- a page's own cost
+        // (its layout, its text, the overlay upload) is in the number. Lane
+        // M's --bench-redraw and lanes H's and T's --bench-hud asked for the
+        // same thing; it is now always on and both flags stay accepted. Lane H's
+        // overlay share is timed on its own. ====
+        render::Framebuffer live(software.width(), software.height());
+        double worstHudMs = 0.0;
+        double totalHudMs = 0.0;
+        // ==== end PHASE 15+ LANE F ====
         for (int i = 0; i < options.benchFrames; ++i) {
             const Clock::time_point t0 = Clock::now();
-            (void)present_frame(*video, rig, session, software, nullptr);
+            session.drawFrame(live);  // PHASE 15+ (Lane F), see above
+            const double hudMs =
+                std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+            worstHudMs = std::max(worstHudMs, hudMs);  // PHASE 15+ LANE H
+            totalHudMs += hudMs;
+            (void)present_frame(*video, rig, session, live, nullptr);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+            if (ms > worstMs) {
+                worstAt = i;  // PHASE 15+ LANE M
+            }
             worstMs = std::max(worstMs, ms);
+            over16 += ms > 1000.0 / 60.0 ? 1 : 0;  // PHASE 15+ LANE M
+            frameMs.push_back(ms);
+            if (i > 0) {
+                steadyWorstMs = std::max(steadyWorstMs, ms);
+            }
         }
         const double totalMs =
             std::chrono::duration<double, std::milli>(Clock::now() - start).count();
         const double avgMs = totalMs / static_cast<double>(options.benchFrames);
         std::printf("granadad: bench -- %d frame(s) at %dx%d on %s, %.3f ms avg, %.3f ms worst, "
-                    "%.1f fps\n",
+                    "%.1f fps (min %.1f)\n",
                     options.benchFrames, video->width(), video->height(),
                     video->rendererName().c_str(), avgMs, worstMs,
-                    avgMs > 0.0 ? 1000.0 / avgMs : 0.0);
+                    avgMs > 0.0 ? 1000.0 / avgMs : 0.0, worstMs > 0.0 ? 1000.0 / worstMs : 0.0);
+        // PHASE 15+ LANE M: the floor too -- the slowest frame as a rate, and
+        // the 99th percentile.
+        const std::size_t p99 = frameMs.size() * 99 / 100;
+        std::nth_element(frameMs.begin(), frameMs.begin() + static_cast<std::ptrdiff_t>(p99),
+                         frameMs.end());
+        const double p99Ms = frameMs.empty() ? 0.0 : frameMs[p99];
+        std::printf("granadad: bench fps -- min %.1f, avg %.1f, 99%% of frames at %.1f or better, "
+                    "over %.2f s, slowest frame #%d, %d frame(s) over 16.7 ms (overlay redrawn "
+                    "each frame)\n",
+                    worstMs > 0.0 ? 1000.0 / worstMs : 0.0, avgMs > 0.0 ? 1000.0 / avgMs : 0.0,
+                    p99Ms > 0.0 ? 1000.0 / p99Ms : 0.0, totalMs / 1000.0, worstAt, over16);
+        // PHASE 15+ LANE H: the overlay's own share of the frame.
+        std::printf("granadad: bench overlay redraw -- %.3f ms avg, %.3f ms worst\n",
+                    totalHudMs / static_cast<double>(options.benchFrames), worstHudMs);
+        // R3-STAGE: the worst frame after the first -- the first redraw pays a
+        // one-off hitch every scene shares, which hid the real min.
+        std::printf("granadad: bench steady -- min %.1f fps after the first frame\n",
+                    steadyWorstMs > 0.0 ? 1000.0 / steadyWorstMs : 0.0);
     }
     // THE SCENE HASH IS PRINTED ON PURPOSE: it is the whole SceneDescription
     // (chunks, sky, the crowd, the hands, the camera) folded to one number,
@@ -4251,7 +5171,8 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
                 session.viewmodel().handsUp ? "up" : "down", stats.viewmodelPartsDrawn,
                 stats.viewmodelSkinned ? " (skinned glb)" : "",
                 static_cast<unsigned long long>(render3d::sceneHash(rig.scene)),
-                " (the Docks in 3D under the HUD)");
+                session.inOutfallDungeon() ? " (the Outfall in 3D under the HUD)"
+                                           : " (the Docks in 3D under the HUD)");
     // THE BODIES IN FRAME, by rig: the nearest of each look to the eye and
     // its tile, so a frame of a townswoman, a wastrel or an urchin can be
     // composed from the shutter's own report rather than by walking the
@@ -4296,6 +5217,254 @@ render3d::SceneStats present_frame(render3d::Backend& video, render3d::SceneRig&
     return ok;
 }
 
+// ---- PHASE 15+ (LANE P): THE PERF HOLD ------------------------------------
+}  // namespace
+namespace granadad::client {
+void raisePerfPriority() noexcept;  // gpu_preference.cpp
+}  // namespace granadad::client
+namespace {
+/// `--perf-log`. The scripted line has put the session where it was asked
+/// (a street at an hour, the taproom, the piers, the dungeon, a fight); this
+/// keeps it running the way the window's own loop does -- StepPump's 60 Hz
+/// steps off the wall clock, idle input, Session::drawFrame, present_frame --
+/// for one untimed second (the loads) and then `--perf-seconds` timed ones,
+/// vsync off, so the number is what a frame COSTS this machine rather than
+/// what the panel paces it to. Render-side only: it steps the same session
+/// the same way the window would, and never feeds anything back.
+// ---- PHASE 15+ (A2): the hold's drives ----------------------------------
+/// One step's input for `--perf-drive`, and the tally that proves it did
+/// something: tiles walked and turns made, blows landed each way. Reads the
+/// sim, never writes it except through the verbs a player has.
+struct PerfDrive {
+    std::string mode;
+    std::int64_t step = 0;
+    std::int32_t lastX = 0;
+    std::int32_t lastY = 0;
+    std::int64_t tilesMoved = 0;
+    std::int64_t yawTurned = 0;
+    std::int32_t lastHp = -1;
+    std::vector<std::int32_t> foeHp;
+    std::int64_t blowsTaken = 0;
+    std::int64_t blowsLanded = 0;
+    std::int64_t swings = 0;
+    std::int32_t pressHeld = 0;
+    bool putDown = false;
+
+    [[nodiscard]] sim::MoveInput next(render::Session& session) {
+        sim::MoveInput move;
+        ++step;
+        if (mode == "walk") {
+            // Four seconds ahead, then a quarter turn over one, walking on:
+            // a square through the street, the view swinging every corner.
+            move.forward = 1;
+            if (step % 300 >= 240) {
+                move.yawDelta = sim::kTurnQuarter / 60;
+                yawTurned += move.yawDelta;
+            }
+            return move;
+        }
+        if (mode != "fight" || !session.inOutfallDungeon()) {
+            return move;
+        }
+        const sim::PlayerBody& body = session.body();
+        const auto& foes = session.dungeon().foes();
+        std::size_t best = foes.size();
+        std::int32_t bestApart = 1 << 30;
+        for (std::size_t i = 0; i < foes.size(); ++i) {
+            if (foes[i].band != body.band() || foes[i].hp <= 0 ||
+                session.dungeon().tellOf(i) == sim::FoeTell::Down) {
+                continue;
+            }
+            const std::int32_t apart = std::max(std::abs(foes[i].x - body.tileX()),
+                                                std::abs(foes[i].y - body.tileY()));
+            if (apart < bestApart) {
+                bestApart = apart;
+                best = i;
+            }
+        }
+        if (best == foes.size()) {
+            return move;
+        }
+        const sim::DungeonFoe& foe = foes[best];
+        session.body().setYaw(sim::bearingTo(body.tileX(), body.tileY(), foe.x, foe.y));
+        if (pressHeld > 0) {
+            if (++pressHeld > 2) {
+                session.attackUp();
+                pressHeld = 0;
+            }
+            return move;
+        }
+        const bool windUp = session.dungeon().tellOf(best) == sim::FoeTell::WindUp;
+        session.setBlocking(windUp && bestApart <= 1);
+        if (bestApart > 1) {
+            return move;  // let him come
+        }
+        if (!windUp && session.tavern().playerCombatIdle()) {
+            session.attackDown();
+            pressHeld = 1;
+            ++swings;
+        }
+        return move;
+    }
+
+    /// After each step: what moved.
+    void tally(const render::Session& session) {
+        const std::int32_t x = session.body().tileX();
+        const std::int32_t y = session.body().tileY();
+        if (step > 1 && (x != lastX || y != lastY)) {
+            ++tilesMoved;
+        }
+        lastX = x;
+        lastY = y;
+        const std::int32_t hp = session.tavern().playerHp();
+        if (lastHp >= 0 && hp < lastHp) {
+            ++blowsTaken;
+        }
+        if (lastHp >= 0 && hp > lastHp + 10) {
+            putDown = true;  // up whole from nowhere: the revive
+        }
+        lastHp = hp;
+        if (session.inOutfallDungeon()) {
+            const auto& foes = session.dungeon().foes();
+            foeHp.resize(foes.size(), -1);
+            for (std::size_t i = 0; i < foes.size(); ++i) {
+                if (foeHp[i] >= 0 && foes[i].hp < foeHp[i]) {
+                    ++blowsLanded;
+                }
+                foeHp[i] = foes[i].hp;
+            }
+        }
+    }
+};
+// ---- end PHASE 15+ (A2) ---------------------------------------------------
+
+[[nodiscard]] bool perf_hold(const Options& options, render::Session& session) {
+    render3d::BackendConfig config;
+    config.width = session.config().width;
+    config.height = session.config().height;
+    config.windowScale = options.smoke.captureScale;
+    config.resizable = false;
+    config.vsync = false;
+    config.headless = render3d::Backend::headlessCapable();
+    config.modelDir = render3d::rigModelDir();
+    config.staticDir = render3d::staticModelDir();
+    std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
+    if (video == nullptr) {
+        std::printf("granadad: perf -- the 3D backend could not open\n");
+        return false;
+    }
+    render3d::SceneRig rig;
+    rig.perPixel = options.perPixelLight;
+    rig.handsKind = options.handsKind;
+    rig.sheet = options.sheet;
+    render::Framebuffer frame(session.config().width, session.config().height);
+    render::StepPump pump;
+    // Room for a few thousand frames a second, reserved before the clock
+    // starts, so the hold never allocates for its own bookkeeping.
+    render::perf::FrameLog log(static_cast<std::size_t>(options.perfSeconds) * 4000U);
+    render::perf::setActive(&log);
+    granadad::client::raisePerfPriority();
+    // PHASE 15+ (A2): the page up and the drive set, before the clock.
+    PerfDrive drive;
+    drive.mode = options.perfDrive;
+    if (options.perfPage == "journal" && !session.notesUp()) {
+        session.toggleNotesRemembered();
+    }
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point start = Clock::now();
+    // The untimed lead-in: at least a second AND at least 60 frames, since
+    // the first frame alone can spend seconds loading models.
+    constexpr double kWarmupSeconds = 1.0;
+    constexpr int kWarmupFrames = 60;
+    int warmFrames = 0;
+    bool timing = false;
+    Clock::time_point timedFrom = start;
+    Clock::time_point last = start;
+    render3d::SceneStats lastStats;
+    for (;;) {
+        const Clock::time_point now = Clock::now();
+        if (!timing && warmFrames >= kWarmupFrames &&
+            std::chrono::duration<double>(now - start).count() >= kWarmupSeconds) {
+            timing = true;
+            timedFrom = now;
+        }
+        if (timing && std::chrono::duration<double>(now - timedFrom).count() >=
+                          static_cast<double>(options.perfSeconds)) {
+            break;
+        }
+        ++warmFrames;
+        log.beginFrame();
+        const double frameSeconds = std::chrono::duration<double>(now - last).count();
+        last = now;
+        {
+            const render::perf::Scope timed(render::perf::Section::Sim);
+            const std::int32_t steps = pump.advance(frameSeconds);
+            for (std::int32_t i = 0; i < steps; ++i) {
+                session.step(pump.nextStepInput(drive.next(session)));
+                drive.tally(session);
+            }
+        }
+        {
+            const render::perf::Scope timed(render::perf::Section::Hud);
+            session.drawFrame(frame);
+        }
+        lastStats = present_frame(*video, rig, session, frame, nullptr);
+        log.endFrame(timing);
+    }
+    render::perf::setActive(nullptr);
+    const render::perf::Summary summary = render::perf::summarise(log.frames());
+    const std::string label = "perf hold at " + std::to_string(video->width()) + "x" +
+                              std::to_string(video->height()) + " on " + video->rendererName();
+    std::printf("granadad: perf -- %s, %s\n", label.c_str(),
+                render::perf::FrameLog::describe(summary).c_str());
+    std::string sections;
+    for (std::size_t s = 0; s < render::perf::kSectionCount; ++s) {
+        char part[48];
+        const std::string_view name =
+            render::perf::sectionName(static_cast<render::perf::Section>(s));
+        (void)std::snprintf(part, sizeof part, " %.*s %.2f/%.2f", static_cast<int>(name.size()),
+                            name.data(), summary.sectionAvgMs[s], summary.sectionWorstMs[s]);
+        sections += part;
+    }
+    std::printf("granadad: perf -- ms avg/worst:%s\n", sections.c_str());
+    std::printf("granadad: perf -- last frame: %zu instance(s), %zu triangle(s), %zu piece(s) drawn, "
+                "%zu off view, %zu bod%s (%zu skinned)\n",
+                lastStats.instancesDrawn, lastStats.trianglesDrawn, lastStats.staticsDrawn,
+                lastStats.staticsCulled, lastStats.actorsDrawn,
+                lastStats.actorsDrawn == 1 ? "y" : "ies", lastStats.actorsSkinned);
+    if (!log.write(options.perfLog, label)) {
+        std::printf("granadad: perf -- could not write %s\n", options.perfLog.string().c_str());
+        return false;
+    }
+    std::printf("granadad: perf -- wrote %s\n", options.perfLog.string().c_str());
+    // PHASE 15+ (A2): the drive's own proof, after the frames, as # lines.
+    if (!drive.mode.empty() || !options.perfPage.empty()) {
+        const bool pageUp = options.perfPage != "journal" || session.notesUp();
+        std::FILE* tail = std::fopen(options.perfLog.string().c_str(), "a");
+        if (tail != nullptr) {
+            std::fprintf(tail,
+                         "# drive %s\n# page_up %d\n# tiles_moved %lld\n# yaw_turned %lld\n"
+                         "# swings %lld\n# blows_landed %lld\n# blows_taken %lld\n# put_down %d\n",
+                         drive.mode.empty() ? "idle" : drive.mode.c_str(), pageUp ? 1 : 0,
+                         static_cast<long long>(drive.tilesMoved),
+                         static_cast<long long>(drive.yawTurned),
+                         static_cast<long long>(drive.swings),
+                         static_cast<long long>(drive.blowsLanded),
+                         static_cast<long long>(drive.blowsTaken), drive.putDown ? 1 : 0);
+            (void)std::fclose(tail);
+        }
+        std::printf("granadad: perf -- drive %s: page up %d, %lld tile(s) walked, %lld BAM turned, "
+                    "%lld swing(s), %lld blow(s) landed, %lld taken%s\n",
+                    drive.mode.empty() ? "idle" : drive.mode.c_str(), pageUp ? 1 : 0,
+                    static_cast<long long>(drive.tilesMoved),
+                    static_cast<long long>(drive.yawTurned), static_cast<long long>(drive.swings),
+                    static_cast<long long>(drive.blowsLanded),
+                    static_cast<long long>(drive.blowsTaken), drive.putDown ? ", PUT DOWN" : "");
+    }
+    return true;
+}
+// ---- end PHASE 15+ (LANE P) -----------------------------------------------
+
 // ---------------------------------------------------------------------------
 // #80: the origin-select/customize flow, in its own small window
 // ---------------------------------------------------------------------------
@@ -4335,6 +5504,10 @@ struct ClientHandoff {
     std::unique_ptr<render::Session> loaded;
     bool title = false;
     std::string titleNote;
+    /// A pad drive that LOADED A SAVE picks its script up where it left it in
+    /// the next window, rather than replaying it from the top over the loaded
+    /// game. 0: from the top.
+    std::size_t padResume = 0;
 };
 
 /// PHASE 14. The title shows on a PLAIN interactive start and nowhere else:
@@ -4345,6 +5518,16 @@ struct ClientHandoff {
 [[nodiscard]] bool plainInteractive(const Options& options) {
     return !options.demo && !options.caseWatch && options.padScript.empty() &&
            options.padCreation.empty() && options.frameDumpDir.empty();
+}
+
+/// Whether this run reads and writes saves: a plain interactive run, or a pad
+/// drive that asked for it with --pad-saves= (and only that -- the demo, the
+/// case watch and a frame dump never do). Everything else a plain run takes
+/// off the machine (the day length, the dial, the window mode) stays
+/// plainInteractive's, so a pad drive's clock is still its own.
+[[nodiscard]] bool savesOn(const Options& options) {
+    return plainInteractive(options) || (options.padSaves && !options.demo &&
+                                          !options.caseWatch && options.frameDumpDir.empty());
 }
 
 [[nodiscard]] bool titleAllowed(const Options& options) {
@@ -4358,6 +5541,95 @@ struct ClientHandoff {
     const auto secs = std::chrono::duration_cast<std::chrono::seconds>(now).count();
     return secs > 0 ? static_cast<std::uint64_t>(secs) : 0U;
 }
+
+// ---- PHASE 15+ LANE C: --creation-hold ---------------------------------------
+//
+// THE 60 IS MEASURED, NOT ASSUMED. The real window, the real loop's work per
+// frame (pump the input, advance the flow, draw the page, present it), held on
+// one step of the walk for N seconds with vsync off, so the number is the
+// headroom and not the panel's refresh. The first second is warm-up and is not
+// counted. Prints one line; reads nothing back into any sim.
+int run_creation_hold(const Options& options, render3d::Backend& video) {
+    render::CreationFlow flow(granadad::content::contentDir());
+    const int width = options.smoke.session.width;
+    const int height = options.smoke.session.height;
+    if (!walk_creation(flow, options.creationStep, width, height)) {
+        std::printf("granadad: --creation-hold does not know the step %s\n",
+                    options.creationStep.c_str());
+        return 2;
+    }
+    if (!SDL_Init(SDL_INIT_GAMEPAD)) {
+        std::printf("SDL_Init (creation hold) failed: %s\n", SDL_GetError());
+        return 1;
+    }
+    VideoBridge bridge;
+    video.setRelativeMouse(false);
+    render::Framebuffer frame(width, height);
+    constexpr Uint64 kWarmNs = 1'000'000'000ULL;
+    const Uint64 holdNs = static_cast<Uint64>(options.creationHoldSeconds) * 1'000'000'000ULL;
+    const Uint64 startNs = SDL_GetTicksNS();
+    Uint64 lastNs = startNs;
+    Uint64 worstNs = 0;
+    Uint64 drawTotalNs = 0;
+    Uint64 drawWorstNs = 0;
+    std::int64_t frames = 0;
+    std::int64_t redraws = 0;
+    std::int64_t slow = 0;
+    Uint64 countedNs = 0;
+    const auto nowWarm = [startNs](Uint64 at) { return at - startNs >= kWarmNs; };
+    for (;;) {
+        bridge.pump(video, width, height);
+        SDL_Event drained;
+        while (SDL_PollEvent(&drained)) {
+        }
+        flow.advance();
+        if (options.creationHoldChurn) {
+            flow.invalidateCache();
+            flow.invalidateDrawn();
+        }
+        const Uint64 drawStart = SDL_GetTicksNS();
+        const bool changed = render::drawCreationIfChanged(frame, flow);
+        const Uint64 drawEnd = SDL_GetTicksNS();
+        if (changed && nowWarm(drawEnd)) {
+            ++redraws;
+        }
+        video.beginFrame(render3d::Rgba8{0, 0, 0, 255});
+        video.drawOverlay(frame, changed);
+        video.endFrame();
+        const Uint64 nowNs = SDL_GetTicksNS();
+        const Uint64 frameNs = nowNs - lastNs;
+        lastNs = nowNs;
+        if (nowNs - startNs < kWarmNs) {
+            continue;
+        }
+        ++frames;
+        if (frameNs > 1'000'000'000ULL / 60ULL) {
+            ++slow;
+        }
+        countedNs += frameNs;
+        worstNs = std::max(worstNs, frameNs);
+        drawTotalNs += drawEnd - drawStart;
+        drawWorstNs = std::max(drawWorstNs, drawEnd - drawStart);
+        if (nowNs - startNs >= kWarmNs + holdNs) {
+            break;
+        }
+    }
+    const double seconds = static_cast<double>(countedNs) / 1e9;
+    const double avgFps = seconds > 0.0 ? static_cast<double>(frames) / seconds : 0.0;
+    const double minFps = worstNs > 0 ? 1e9 / static_cast<double>(worstNs) : 0.0;
+    std::printf(
+        "granadad: creation hold -- step=%s %dx%d, %.1f s, %lld frame(s), avg %.1f fps, "
+        "min %.1f fps (worst frame %.2f ms), page draw avg %.3f ms worst %.3f ms, "
+        "%lld redraw(s), %lld frame(s) over 16.7 ms%s\n",
+        options.creationStep.c_str(), width, height, seconds, static_cast<long long>(frames),
+        avgFps, minFps, static_cast<double>(worstNs) / 1e6,
+        frames > 0 ? static_cast<double>(drawTotalNs) / 1e6 / static_cast<double>(frames) : 0.0,
+        static_cast<double>(drawWorstNs) / 1e6, static_cast<long long>(redraws),
+        static_cast<long long>(slow), options.creationHoldChurn ? " (churn)" : "");
+    SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+    return 0;
+}
+// ---- end PHASE 15+ LANE C ---------------------------------------------------
 
 render::CreationResult run_creation_window(const Options& options, render3d::Backend& video) {
     render::CreationFlow flow(granadad::content::contentDir());
@@ -4540,7 +5812,8 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
         }
 
         flow.advance();
-        render::drawCreation(frame, flow);
+        // PHASE 15+ LANE C, 60 FPS: compose and upload only when the frame moved.
+        bool overlayChanged = render::drawCreationIfChanged(frame, flow);
         // THE DEMO'S OWN SHUTTER on this screen, taken a beat AFTER the state
         // it names arrives -- the answer-commit pulse and the panel fades are
         // steps-based, so a frame grabbed on the instant of a change is a
@@ -4556,6 +5829,13 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
                     break;
                 case render::CreationStep::Customize:
                     want = reel.nameDone ? "creation-sheet" : "creation-name";
+                    break;
+                // PHASE 15+ LANE C: the guided route's own two beats.
+                case render::CreationStep::Name:
+                    want = "creation-name";
+                    break;
+                case render::CreationStep::Review:
+                    want = "creation-sheet";
                     break;
                 default:
                     break;
@@ -4582,10 +5862,12 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
             frame.fillRect(0, 0, frame.width(), frame.height(), render::Rgb{0.0F, 0.0F, 0.0F},
                            static_cast<float>(bootVeilFrame) /
                                static_cast<float>(kCreationVeilFrames));
+            flow.invalidateDrawn();  // the veil is on the frame now (lane C)
+            overlayChanged = true;
         }
         // No 3D pass on this screen: the sheet is the whole frame, opaque.
         video.beginFrame(render3d::Rgba8{0, 0, 0, 255});
-        video.drawOverlay(frame);
+        video.drawOverlay(frame, overlayChanged);
         video.endFrame();
         if (reel.active) {
             // The same 60 Hz floor the world loop keeps while the demo is up,
@@ -4689,6 +5971,7 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
         }
     } else {
         start.openingPage = true;
+        start.duelFeel = !options.demo;  // PHASE 15+ FEEL (P4)
         // COURIER CASE (lane: case). The windowed game gets the courier; the
         // demo does NOT -- its route and its committed frames predate the
         // sheet, and a hail landing mid-reel would move street frames the ship
@@ -4705,6 +5988,45 @@ render::CreationResult run_creation_window(const Options& options, render3d::Bac
     return start;
 }
 
+// ==== PHASE 15+ LANE F: THE CALLING, IN THE SAVE BROWSER'S WORDS. ====
+// CreationResult carries the sheet, not the calling's name, so the name is
+// found again the way the flow found it: the calling whose three Primary
+// skills the sheet designates (callings.json, the raws' own order). A
+// companion is their epithet; a sheet built by hand is OWN PATH.
+std::string calling_word_for(const render::CreationResult& chosen) {
+    const auto upper = [](std::string text) {
+        for (char& c : text) {
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        return text;
+    };
+    if (chosen.companion.loaded()) {
+        return upper(chosen.companion.epithet().empty() ? chosen.companion.name()
+                                                        : chosen.companion.epithet());
+    }
+    if (chosen.originId == "custom") {
+        return "OWN PATH";
+    }
+    try {
+        const std::filesystem::path dir = granadad::content::contentDir();
+        const sim::SkillTrack skills = sim::SkillTrack::load(dir);
+        const sim::CallingRegistry callings = sim::CallingRegistry::load(dir, skills);
+        for (const sim::CallingTemplate& calling : callings.callings()) {
+            bool all = !calling.primary.empty();
+            for (const std::string& skill : calling.primary) {
+                all = all && chosen.chargen.designationOf(skill) == sim::SkillDesignation::Primary;
+            }
+            if (all) {
+                return upper(calling.name);
+            }
+        }
+    } catch (const std::exception&) {
+        // No raws, no name: the browser just leaves the calling off.
+    }
+    return {};
+}
+// ==== end PHASE 15+ LANE F ====
+
 int run_client(const Options& options, const render::CreationResult& chosen,
                render3d::Backend& video, ClientHandoff& handoff) {
     render::SessionConfig start = client_session_config(options);
@@ -4714,6 +6036,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     const bool loadedRun = handoff.loaded != nullptr;
     const bool titleRun = !loadedRun && handoff.title;
     const bool savesAllowed = plainInteractive(options);
+    const bool savesLive = savesOn(options);  // the disk: + a --pad-saves drive
     std::unique_ptr<render::Session> owned;
     if (loadedRun) {
         owned = std::move(handoff.loaded);
@@ -4744,7 +6067,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     }
 
     // #84. THE SEAM #80 NAMED, CLOSED. run_creation_window() built a real
-    // point-bought Chargen sheet or handed back DEVIN's/GABRI's real fixed
+    // point-bought Chargen sheet or handed back DEVIN's/HESK's real fixed
     // one, and until now `chosen` stopped being read the moment this
     // function's own signature ended -- SEEN, ABOVE, AS A COMMENT NAMING
     // ITSELF: "Nothing downstream of this line reads either yet." It is read
@@ -4775,31 +6098,10 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // CASE WATCH SKIPS THE WHOLE SHEET: the harness applies no chargen, so the
     // watch must not either -- a Wielder who punches harder than the drive's
     // default sheet would put Finch down on a different blow.
-    if (!options.caseWatch && !loadedRun && !titleRun) {
-        sim::SkillTrack& playerSkills = session.tavern().dialogue().skills();
-        sim::AttributeBlock sheet;
-        if (chosen.companion.loaded()) {
-            const std::int32_t matched = chosen.companion.applyStartingSkills(playerSkills);
-            for (std::size_t i = 0; i < sim::kAttributeCount; ++i) {
-                const auto attribute = static_cast<sim::AttributeId>(i);
-                sheet.setValue(attribute, chosen.companion.derivedAttribute(attribute));
-            }
-            std::printf("granadad: %s's sheet set %d skill(s)\n", chosen.companion.name().c_str(),
-                        static_cast<int>(matched));
-        } else {
-            sheet = chosen.chargen.apply(playerSkills);
-            std::printf("granadad: custom sheet set %d skill(s)\n",
-                        static_cast<int>(chosen.chargen.picks().size()));
-        }
-        session.applyPlayerAttributes(sheet);
-        std::printf("granadad: attributes crossed: MGT %d AGI %d VIG %d WIT %d -- fatigue %d\n",
-                    static_cast<int>(sheet.value(sim::AttributeId::Might)),
-                    static_cast<int>(sheet.value(sim::AttributeId::Agility)),
-                    static_cast<int>(sheet.value(sim::AttributeId::Vigor)),
-                    static_cast<int>(sheet.value(sim::AttributeId::Wit)),
-                    static_cast<int>(session.tavern().playerFatigue().maxPoints()));
-    }
-
+    // ---- PHASE 15+ LANE C: the build spec, handed over in ONE place --------
+    // Both blocks that used to live here (#84's sheet, #92's effects) are
+    // render::onCharacterCreated now, moved whole and extended with the
+    // homeland and the omen; a quick start applies exactly what it did.
     // #92, THE SIM HALF OF THE DAGGERFALL FLOW. Everything the biography (or
     // the custom path's advantage shop) did to this character BEYOND the
     // sheet rides CreationResult::effects -- see chargen_raws.hpp -- and is
@@ -4811,7 +6113,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // (the entry point built for "the seeded starting standing an authored
     // relationship implies"), CrimeLedger::addHeat over a heat of zero, and
     // Tavern::setPlayerHealth over the base the field itself declares. A
-    // default ChargenEffects -- DEVIN, GABRI, or a custom sheet that skipped
+    // default ChargenEffects -- DEVIN, HESK, or a custom sheet that skipped
     // the biography -- makes every branch below a no-op, so the three old
     // doors boot exactly the character they always did.
     //
@@ -4824,73 +6126,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // reason -- though a default-constructed ChargenEffects is a no-op in
     // every branch anyway, per its own header.)
     if (!options.caseWatch && !loadedRun && !titleRun) {
-        const sim::ChargenEffects& fx = chosen.effects;
-        sim::DialogueDirector& talk = session.tavern().dialogue();
-        sim::SkillTrack& playerSkills = talk.skills();
-
-        const std::int32_t skillsTouched = sim::applySkillDeltas(playerSkills, fx);
-
-        // The dagger. At zero points this computes EXACTLY the neutral 256
-        // (daggerMultiplierQ8ForPoints's own guarantee), so setting it
-        // unconditionally is the same track every earlier build booted.
-        playerSkills.setAdvanceMultiplierQ8(
-            sim::daggerMultiplierQ8ForPoints(fx.daggerPoints));
-
-        if (fx.coinDelta != 0) {
-            session.tavern().setPlayerCoin(
-                std::max(0, session.tavern().playerCoin() + fx.coinDelta));
-        }
-
-        std::int32_t factionRows = 0;
-        if (!fx.factionStandings.empty() && talk.standings().registry() != nullptr) {
-            for (const auto& [factionId, delta] : fx.factionStandings) {
-                const std::int32_t index = talk.standings().registry()->indexOf(factionId);
-                if (index >= 0 && delta != 0) {
-                    // Rows are zero at boot, so the authored delta IS the
-                    // seeded standing.
-                    talk.standings().seedStanding(index, delta);
-                    ++factionRows;
-                }
-            }
-        }
-
-        // The seeds name notables.json ids; the ledger keys ward actor ids.
-        // The roster already bound twenty-nine of the Forty to real bodies
-        // (WardIdentity::notableId), so the join is a walk, once, at boot. A
-        // notable the roster did not bind is skipped and the count below is
-        // how a verifier reading stdout finds out.
-        std::int32_t seeded = 0;
-        for (const auto& [notableId, disposition] : fx.dispositionSeeds) {
-            for (const sim::WardActor& actor : session.people().actors()) {
-                if (session.people().identity(actor.id).notableId == notableId) {
-                    talk.ledger().seed(actor.id, disposition);
-                    ++seeded;
-                    break;
-                }
-            }
-        }
-
-        if (fx.heat != 0) {
-            talk.crimes().addHeat(fx.heat);
-        }
-
-        if (fx.hpMaxDelta != 0) {
-            const std::int32_t hpMax =
-                std::max(1, session.tavern().playerHpMax() + fx.hpMaxDelta);
-            session.tavern().setPlayerHealth(hpMax, hpMax);
-        }
-
-        if (skillsTouched > 0 || fx.coinDelta != 0 || factionRows > 0 || seeded > 0 ||
-            fx.heat != 0 || fx.hpMaxDelta != 0 || fx.daggerPoints != 0) {
-            std::printf(
-                "granadad: biography applied -- %d skill delta(s), coin %+d, "
-                "%d faction row(s), %d seed(s), heat %+d, hpMax %+d, dagger q8=%d\n",
-                static_cast<int>(skillsTouched), static_cast<int>(fx.coinDelta),
-                static_cast<int>(factionRows), static_cast<int>(seeded),
-                static_cast<int>(fx.heat), static_cast<int>(fx.hpMaxDelta),
-                static_cast<int>(playerSkills.advanceMultiplierQ8()));
-        }
+        render::onCharacterCreated(session, chosen);
     }
+    // ---- end PHASE 15+ LANE C ---------------------------------------------
 
     // THE CONTROLS SURVIVE THE PROCESS. Beside the executable, because this game
     // has no installer and no user-profile directory yet, and a file the player
@@ -4915,6 +6153,28 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     }
     controls.sanitise();
     session.setControls(controls);
+    // ==== PHASE 15+ LANE F: the dial a new game starts on (the last one set
+    // on this machine -- a loaded save keeps its own), and who you are, for
+    // the save browser. ====
+    if (savesAllowed && !loadedRun) {
+        session.setDifficulty(controls.difficulty);
+    }
+    if (!options.caseWatch && !loadedRun && !titleRun && chosen.confirmed) {
+        session.setCharacterIdentity(chosen.name, calling_word_for(chosen));
+    }
+    // ==== end PHASE 15+ LANE F ====
+    // ---- PHASE 15: THE DAY LENGTH, OFF THE CONTROLS FILE ------------------
+    // The OPTIONS page's DAY row is per machine, like the volumes (those
+    // reach the engine when setAudio attaches it, below), so a new game, a
+    // loaded save and the title's backdrop all run at the pace this machine
+    // picked.
+    // A plain run only: the demo, the case watch and the pad drives are
+    // committed lines and keep their own clocks. And --clock= wins when it's
+    // given (anything but its default 1, which is real time anyway).
+    if (savesAllowed && options.smoke.session.clockScale == 1) {
+        session.setClockScale(render::dayLengthScale(controls.dayMinutes));
+    }
+    // ---- end PHASE 15 -------------------------------------------------------
     // PHASE 14: THE SAVE FOLDER AND THE WALL CLOCK, a plain interactive
     // run's only -- the demo, the case watch and a scripted pad drive never
     // write a save. Then the title, if this window is it.
@@ -4922,7 +6182,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // same lookup the content directory uses), never the working directory
     // -- a shortcut that starts the game from somewhere else still finds the
     // saves. --save-dir= overrides it.
-    if (savesAllowed) {
+    if (savesLive) {
         session.setSaveContext(options.saveDir.empty()
                                    ? render::defaultSaveDir(granadad::content::executableDir())
                                    : options.saveDir,
@@ -5071,6 +6331,16 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // mid-game does.
     PadDriver padDriver;
     (void)padDriver.attach(options.padScript, options.padShotDir);
+    // A --pad-saves drive that loaded a save picks the script up where the
+    // last window left it (ClientHandoff::padResume), not from the top.
+    if (handoff.padResume > 0 && padDriver.live()) {
+        padDriver.at = std::min(handoff.padResume, padDriver.beats.size());
+        std::printf("granadad: --padscript: resumed at beat %d after the load\n",
+                    static_cast<int>(padDriver.at));
+        (void)std::fflush(stdout);
+    }
+    handoff.padResume = 0;
+    bool padResumesAfter = false;
 
     // --- THE SCRIPTED DEMO -------------------------------------------------
     //
@@ -5202,11 +6472,46 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     bool newGame = false;
     bool loadNext = false;
     std::int64_t frames = 0;
+    // PHASE 15+ (Lane F): the picture's edge, and the window mode applied.
+    bool thumbWasWanted = false;
+    int appliedWindowMode = video.fillScreen() ? 1 : 0;
+    int appliedWindowSize = 0;  // LAYOUT PASS (P15+): 0 = as opened
     /// The demo's next frame deadline. See the throttle at the foot of the loop.
     Uint64 demoDeadlineNs = 0;
+    // ---- PHASE 15+ (LANE S): --fps-hold -----------------------------------
+    double fpsHoldWarm = 0.0;
+    double fpsHoldTimed = 0.0;
+    double fpsHoldWorstMs = 0.0;
+    std::int64_t fpsHoldFrames = 0;
+    int fpsHoldVoicesPeak = 0;
+    // ---- end PHASE 15+ (LANE S) -------------------------------------------
+    // ==== PHASE 15+ FEEL (P1/P2): A KEY BELONGS TO THE SCREEN IT WAS PRESSED
+    // ON. For a few frames after any screen change -- the world coming up off
+    // the character screen or a load, a page opening or closing -- fresh
+    // presses and the mouse's look are dropped, so BEGIN's Enter can't talk
+    // to Petra and a cursor recentre can't turn the opening's head. The
+    // title is the one first screen with nothing before it: never eaten.
+    // A plain run only; the scripted drives are committed lines. ====
+    const bool swallowLive = plainInteractive(options);
+    constexpr int kSwallowBootFrames = 20;
+    constexpr int kSwallowPageFrames = 8;
+    int swallowFrames = (swallowLive && !titleRun) ? kSwallowBootFrames : 0;
+    bool swallowPageWas = pointer_page_open(session);
+    // ==== end PHASE 15+ FEEL ====
     while (running) {
         sim::MoveInput held;
         SDL_Event event;
+        // ==== PHASE 15+ FEEL (P1): the page edge starts the swallow. ====
+        {
+            const bool pageNow = pointer_page_open(session);
+            if (pageNow != swallowPageWas) {
+                swallowPageWas = pageNow;
+                if (swallowLive && swallowFrames < kSwallowPageFrames) {
+                    swallowFrames = kSwallowPageFrames;
+                }
+            }
+        }
+        // ==== end PHASE 15+ FEEL ====
         // WHICH MOUSE THE WINDOW HAS, decided once, before a single event is
         // read. Ahead of the pump on purpose: the page this pointer will click
         // on is the page that was DRAWN last frame, so the hit-tests and the
@@ -5288,7 +6593,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 // and brackets inside route_menu_key now (the ring), so there
                 // is no PagePrev/PageNext case here any more.
                 case render::Action::Menu:
-                    session.toggleMenu();
+                    session.toggleNotesRemembered();  // PHASE 15+ (LANE J): the notes
                     return;
                 // S13. THE COMBAT PAIR. Cast is an ordinary press, exactly
                 // like Attack; Block is HELD, a plain bool rather than a
@@ -5306,7 +6611,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 // B) closes it through the Pause branch below (districtMapOpen
                 // is part of menuOpen()). A pad reaches it as a page of NOTES.
                 case render::Action::Map:
-                    session.toggleDistrictMap();
+                    session.toggleNotes(render::NotesTab::Map);  // PHASE 15+ (LANE J)
                     return;
                 // WAIT. Oblivion's own T and SELECT; the pause menu's WAIT row
                 // is the same door. toggleWait() closes it when it is up.
@@ -5356,6 +6661,11 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                     }
                     session.togglePause();
                     return;
+                // PHASE 15+ LANE H (begin): THE QUICK WHEEL opens on the press.
+                case render::Action::QuickRadial:
+                    session.openRadial();
+                    return;
+                // PHASE 15+ LANE H (end)
                 default:
                     break;
             }
@@ -5402,6 +6712,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 // S13. LOWERS THE GUARD. Held means blocking, up means not,
                 // no latch -- see the press side's own note.
                 session.setBlocking(false);
+            } else if (action == render::Action::QuickRadial) {
+                // PHASE 15+ LANE H: letting go takes up the leaned-toward slot.
+                session.closeRadial(true);
             }
         };
 
@@ -5422,6 +6735,17 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 }
                 continue;
             }
+            // ==== PHASE 15+ FEEL (P1/P2): eaten while the screen settles.
+            // Ups still pass -- every release handler is a no-op for a key it
+            // never saw go down. ====
+            if (swallowFrames > 0 &&
+                ((event.type == SDL_EVENT_KEY_DOWN && event.key.scancode != SDL_SCANCODE_F12) ||
+                 event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                 event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+                 (event.type == SDL_EVENT_MOUSE_MOTION && !pointerLive))) {
+                continue;
+            }
+            // ==== end PHASE 15+ FEEL ====
             switch (event.type) {
                 case SDL_EVENT_QUIT:
                     running = false;
@@ -5504,7 +6828,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                         // A held key is not a stream of presses. The one place
                         // repeat is wanted is walking a long list, and the menu
                         // router below takes it.
-                        (void)route_menu_key(session, key);
+                        (void)route_menu_key(session, key, /*repeat=*/true);  // R3-PLAY
                         break;
                     }
                     // NINE AND THE STICKS: NOTHING IS HARD-CODED HERE ANY
@@ -5599,6 +6923,13 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                         pointerMoved = true;
                         break;
                     }
+                    // PHASE 15+ LANE H (begin): while the quick wheel is held
+                    // the mouse leans the pick instead of turning the head.
+                    if (session.radialOpen()) {
+                        session.radialPoint(event.motion.xrel, event.motion.yrel);
+                        break;
+                    }
+                    // PHASE 15+ LANE H (end)
                     if (mouseLook && !session.awaitingKey()) {
                         // THROUGH THE SETTINGS, AND RAW. Sensitivity and
                         // invert-Y are applied once, here, by
@@ -5618,6 +6949,9 @@ int run_client(const Options& options, const render::CreationResult& chosen,
             }
         }
 
+        if (swallowFrames > 0) {
+            --swallowFrames;  // PHASE 15+ FEEL (P1/P2)
+        }
         // THE HOVER, ONCE, off the last position of whatever batch of motion
         // events this frame brought in. See the MOUSE_MOTION case.
         if (pointerMoved) {
@@ -5698,6 +7032,17 @@ int run_client(const Options& options, const render::CreationResult& chosen,
             if (down(render::Action::TurnLeft)) {
                 held.turn -= 1;
             }
+            // ==== PHASE 15+ FEEL (P7): keyboard pitch, at half the pad's
+            // full-push look rate, through the same pump the mouse feeds. ====
+            {
+                const int tilt = (down(render::Action::LookUp) ? 1 : 0) -
+                                 (down(render::Action::LookDown) ? 1 : 0);
+                if (tilt != 0) {
+                    pump.addLook(0, render::padLook(tilt * render::kStickMax,
+                                                    controls_now.pad.lookBamPerSecond / 2, 1));
+                }
+            }
+            // ==== end PHASE 15+ FEEL ====
             // NINE AND THE STICKS: PACE IS A HOLD. Down is sprinting, up is
             // the ordinary jog; the tap-to-walk toggle is cut (see
             // sprintHeld's own note). A pad still picks its gait off the
@@ -5705,6 +7050,13 @@ int run_client(const Options& options, const render::CreationResult& chosen,
             // a controller.
             held.walk = false;
             held.sprint = sprintHeld;
+            // ==== PHASE 15+ FEEL (P7): a plain walk into a wall is a walk
+            // into a wall. Climbing is JUMP's (Session::vertical tries the
+            // haul first), never something the legs do on their own. ====
+            if (swallowLive) {
+                held.autoTraverse = false;
+            }
+            // ==== end PHASE 15+ FEEL ====
         }
 
         // --- the pad --------------------------------------------------------
@@ -5733,6 +7085,13 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 render::Stick{SDL_GetGamepadAxis(livePad, SDL_GAMEPAD_AXIS_RIGHTX),
                               SDL_GetGamepadAxis(livePad, SDL_GAMEPAD_AXIS_RIGHTY)},
                 padTuning);
+            // PHASE 15+ LANE H (begin): the right stick leans the quick
+            // wheel while it is held, and turns nothing.
+            if (session.radialOpen()) {
+                session.radialStickAt(static_cast<float>(look.x) / static_cast<float>(render::kStickMax),
+                                      static_cast<float>(look.y) / static_cast<float>(render::kStickMax));
+            } else
+            // PHASE 15+ LANE H (end)
             if (look.x != 0 || look.y != 0) {
                 pump.addLook(render::padLook(look.x, padTuning.lookBamPerSecond, 1),
                              render::padLook(controls_now.mouse.invertY ? look.y : -look.y,
@@ -5881,11 +7240,11 @@ int run_client(const Options& options, const render::CreationResult& chosen,
         // is BUILT HERE, before anything comes down: a save that refuses
         // leaves the player exactly where they were, with the reason said
         // (on the title, on its own note row).
-        if (savesAllowed && session.takeNewGameRequest()) {
+        if (savesLive && session.takeNewGameRequest()) {
             newGame = true;
             running = false;
         }
-        if (savesAllowed) {
+        if (savesLive) {
             if (const std::optional<std::filesystem::path> file = session.takeLoadRequest()) {
                 std::string problem;
                 std::unique_ptr<render::Session> next =
@@ -5894,9 +7253,21 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                     handoff.loaded = std::move(next);
                     loadNext = true;
                     running = false;
+                    padResumesAfter = true;
                 } else {
                     session.noteLoadRefused(problem);
                 }
+            }
+        }
+        // PHASE 15 (Lane D): live world transition (sawn Outfall grate ->
+        // outfall_dungeon, or Merle's lift floor -> docks_surface Epilogue).
+        if (running && session.hasWorldTransition()) {
+            std::unique_ptr<render::Session> next =
+                session.executeWorldTransition(client_session_config(options));
+            if (next != nullptr) {
+                handoff.loaded = std::move(next);
+                loadNext = true;
+                running = false;
             }
         }
         // JUSTICE BUILD (HEARING PAGE LANE). THE ROPE'S OTHER ROW. A NEW MAN
@@ -5943,11 +7314,56 @@ int run_client(const Options& options, const render::CreationResult& chosen,
         const Clock::time_point now = Clock::now();
         const double frameSeconds = std::chrono::duration<double>(now - last).count();
         last = now;
+        // ---- PHASE 15+ (LANE S): --fps-hold -------------------------------
+        // Whole loop iterations, wall clock: input, steps, audio, the frame.
+        if (options.fpsHold > 0) {
+            if (fpsHoldWarm < 2.0) {
+                fpsHoldWarm += frameSeconds;
+            } else {
+                if (fpsHoldFrames == 0 && audio != nullptr) {
+                    audio->resetFrameCost();  // the timed window only
+                }
+                fpsHoldTimed += frameSeconds;
+                ++fpsHoldFrames;
+                fpsHoldWorstMs = std::max(fpsHoldWorstMs, frameSeconds * 1000.0);
+                if (audio != nullptr) {
+                    fpsHoldVoicesPeak = std::max(fpsHoldVoicesPeak, audio->mixer().activeVoices());
+                }
+                if (fpsHoldTimed >= static_cast<double>(options.fpsHold)) {
+                    std::printf("granadad: fps hold -- %.1f s, %lld frames, min %.1f fps "
+                                "(worst %.2f ms), avg %.1f fps, audio voices peak %d\n",
+                                fpsHoldTimed, static_cast<long long>(fpsHoldFrames),
+                                1000.0 / fpsHoldWorstMs, fpsHoldWorstMs,
+                                static_cast<double>(fpsHoldFrames) / fpsHoldTimed,
+                                fpsHoldVoicesPeak);
+                    if (audio != nullptr) {
+                        const auto& cost = audio->frameCost();
+                        std::printf("granadad: fps hold -- audio on the frame thread: %llu calls, "
+                                    "%.1f us avg, %.1f us worst, %.2f ms total (%.3f%% of the hold)\n",
+                                    static_cast<unsigned long long>(cost.calls),
+                                    cost.calls > 0 ? cost.totalUs / static_cast<double>(cost.calls) : 0.0,
+                                    cost.worstUs, cost.totalUs / 1000.0,
+                                    cost.totalUs / (fpsHoldTimed * 1.0e6) * 100.0);
+                    }
+                    running = false;
+                }
+            }
+        }
+        // ---- end PHASE 15+ (LANE S) ---------------------------------------
         // ONE STEP PER FRAME WHILE THE DEMO IS UP. See the director's
         // declaration: this is the whole of the demo's determinism, and it
         // costs the ordinary game nothing because the branch is never taken.
         // The watch takes the same gate with its 0-or-1 count, above.
-        const std::int32_t steps = demo != nullptr    ? 1
+        // ---- PHASE 15+ (LANE J): THE NOTES HOLD THE WORLD STILL (owner
+        // ruling R6). Their own eases run; the world, its clock and the pump
+        // don't, so closing them doesn't spend the held seconds in a burst.
+        const bool notesHold = demo == nullptr && watch == nullptr && session.notesPausesWorld();
+        if (notesHold) {
+            session.stepNotesPaused();
+        }
+        // ---- end PHASE 15+ (LANE J) -----------------------------------------
+        const std::int32_t steps = notesHold          ? 0
+                                   : demo != nullptr  ? 1
                                    : watch != nullptr ? watchSteps
                                                       : pump.advance(frameSeconds);
         for (std::int32_t i = 0; i < steps; ++i) {
@@ -6041,7 +7457,39 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                 std::printf("granadad: FAILED to write granadad-screenshot.png\n");
             }
         } else {
-            (void)present_frame(video, rig, session, frame, nullptr);
+            // ==== PHASE 15+ LANE F: the save's picture, on the frame a page
+            // comes up over play (the pause menu, the wait card, the options),
+            // and the window mode the VIDEO tab asked for. ====
+            const bool thumbWanted = savesLive && session.wantsSaveThumbnail();
+            // ON THE EDGE A PAGE COMES UP -- and again on every frame after
+            // while the run still has NO picture at all (the first capture
+            // came back empty), so a save off the real menu always carries
+            // one. A run that has a picture pays the readback once a page.
+            if (thumbWanted && (!thumbWasWanted || !session.hasSaveThumbnail())) {
+                render::SaveThumb thumb;
+                (void)present_frame(video, rig, session, frame, nullptr, &thumb);
+                session.stageSaveThumbnail(std::move(thumb));
+            } else {
+                (void)present_frame(video, rig, session, frame, nullptr);
+            }
+            thumbWasWanted = thumbWanted;
+            if (savesAllowed && session.controls().windowMode != appliedWindowMode) {
+                appliedWindowMode = session.controls().windowMode;
+                video.setFillScreen(appliedWindowMode == 1);
+            }
+            // ==== end PHASE 15+ LANE F ====
+            // ==== LAYOUT PASS (P15+): the VIDEO tab's brightness and window
+            // size. Display only; nothing here reaches the sim. ====
+            video.setBrightness(render::brightnessGamma(session.controls().brightness));
+            if (savesAllowed && session.controls().windowSize != appliedWindowSize) {
+                appliedWindowSize = session.controls().windowSize;
+                if (appliedWindowSize > 0 && appliedWindowSize <= render::kWindowSizeCount) {
+                    const render::WindowSizeChoice& size =
+                        render::kWindowSizes[static_cast<std::size_t>(appliedWindowSize - 1)];
+                    video.setWindowSize(size.width, size.height);
+                }
+            }
+            // ==== end LAYOUT PASS ====
         }
 
         // PACED FOR AN EYE, NOT FOR A BENCHMARK. VSync alone is whatever the
@@ -6080,7 +7528,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // to a load or a new game (the player chose to leave this one), not
     // after the rope, and silently not at all where a save is refused
     // (talking, custody): an autosave nobody asked for never says no.
-    if (savesAllowed && !titleRun && !newGame && !loadNext && !newMan && !session.runEnded()) {
+    if (savesLive && !titleRun && !newGame && !loadNext && !newMan && !session.runEnded()) {
         if (session.autosave()) {
             std::printf("granadad: autosaved\n");
         }
@@ -6126,6 +7574,11 @@ int run_client(const Options& options, const render::CreationResult& chosen,
 
     if (pad != nullptr) {
         SDL_CloseGamepad(pad);
+    }
+    if (padResumesAfter && padDriver.live()) {
+        // The press that loaded is still held: the next window starts on the
+        // beat after it.
+        handoff.padResume = padDriver.at + (padDriver.held ? 1U : 0U);
     }
     padDriver.detach();
     // The window itself is main()'s and closes after this returns.
@@ -6177,9 +7630,16 @@ int main(int argc, char** argv) {
     if (stop) {
         return exitCode;
     }
+    // LAYOUT PASS (P15+): TEXT SIZE is read before any page is drawn --
+    // creation comes before there is a session to set it per frame.
+    render::setPanelTextStep(
+        render::loadControls(options.controlsFile.empty()
+                                 ? std::filesystem::path(render::kControlsFileName)
+                                 : options.controlsFile)
+            .textSize);
 
     try {
-        if (options.wantsCreation) {
+        if (options.wantsCreation && options.creationHoldSeconds <= 0) {
             return run_creation_capture(options);
         }
         // CASE WATCH, ahead of the smoke branch on purpose: `--case-watch` on
@@ -6207,6 +7667,22 @@ int main(int argc, char** argv) {
             }
             return video;
         };
+        // ---- PHASE 15+ LANE C: --creation-hold, the frame-rate proof -------
+        if (options.wantsCreation && options.creationHoldSeconds > 0) {
+            render3d::BackendConfig config;
+            config.width = options.smoke.session.width;
+            config.height = options.smoke.session.height;
+            config.windowScale = options.windowScale;
+            config.modelDir = render3d::rigModelDir();
+            config.staticDir = render3d::staticModelDir();
+            config.vsync = false;
+            std::unique_ptr<render3d::Backend> video = render3d::Backend::open(config);
+            if (video == nullptr) {
+                return 1;
+            }
+            return run_creation_hold(options, *video);
+        }
+        // ---- end PHASE 15+ LANE C ---------------------------------------------
         if (options.caseWatch) {
             std::unique_ptr<render3d::Backend> video = open_video();
             if (video == nullptr) {
@@ -6214,6 +7690,36 @@ int main(int argc, char** argv) {
             }
             ClientHandoff watchHandoff;
             return run_client(options, render::CreationResult{}, *video, watchHandoff);
+        }
+        if (options.playthrough) {
+            if (!options.playthroughDir.empty()) {
+                std::error_code ec;
+                std::filesystem::create_directories(options.playthroughDir, ec);
+            }
+            render::PlaythroughShutter shutter;
+            if (!options.playthroughDir.empty()) {
+                shutter = [&options](const render::Session& sess, std::string_view beat) {
+                    Options beatOpts = options;
+                    beatOpts.smoke.screenshot =
+                        options.playthroughDir / (std::string(beat) + ".png");
+                    render::Framebuffer software(sess.config().width, sess.config().height);
+                    sess.drawFrame(software);
+                    const bool ok = shutter_through_backend(beatOpts, sess, software);
+                    if (ok) {
+                        std::printf("granadad: wrote %s\n",
+                                    beatOpts.smoke.screenshot.string().c_str());
+                    }
+                    return ok;
+                };
+            }
+            const render::PlaythroughResult res =
+                render::runPlaythroughLine(options.smoke.session, shutter);
+            for (const render::PlaythroughBeat& b : res.beats) {
+                std::printf("granadad: playthrough [%s] %s -- %s\n", b.ok ? "OK" : "FAIL",
+                            b.name.c_str(), b.detail.c_str());
+            }
+            std::printf("granadad: %s\n", res.summary.c_str());
+            return res.ok ? 0 : 1;
         }
         if (options.wantsSmoke) {
             render::SmokeRunConfig smoke = options.smoke;
@@ -6229,6 +7735,21 @@ int main(int argc, char** argv) {
                 smoke.shutter = [&options](const render::Session& session,
                                            const render::Framebuffer& software) {
                     return shutter_through_backend(options, session, software);
+                };
+            }
+            // ==== PHASE 15+ LANE F: the seeded saves' pictures, read off
+            // the 3D frame the way the live game reads them. ====
+            if (!smoke.front.empty()) {
+                smoke.thumbShutter = [&options](const render::Session& session,
+                                                render::SaveThumb& thumb) {
+                    return thumb_through_backend(options, session, thumb);
+                };
+            }
+            // ==== end PHASE 15+ LANE F ====
+            // PHASE 15+ (LANE P): --perf-log's timed live hold.
+            if (!options.perfLog.empty()) {
+                smoke.perfHold = [&options](render::Session& session) {
+                    return perf_hold(options, session);
                 };
             }
             const render::SmokeRunResult result = render::runSmoke(smoke);

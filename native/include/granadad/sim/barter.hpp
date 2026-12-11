@@ -92,6 +92,69 @@ inline constexpr std::int32_t kHagglePatience = 3;
 /// The share of what the goods are worth that reserve can never go below.
 inline constexpr std::int32_t kReserveFloorPercent = 35;
 
+// ---------------------------------------------------------------------------
+// PHASE 15+ (LANE T): THE BARTER SCREEN'S HAGGLE SLIDER
+// ---------------------------------------------------------------------------
+//
+// The rounds-and-patience argument above stays the Gull's (a mug, a bed). The
+// barter screen haggles with a SLIDER instead: 0..100 is how much of the
+// keeper's haggle ground the player claims, and the keeper's REACH -- how
+// much of it they'll give up without a word -- comes from two things and only
+// two, the same two the argument reads: what they think of you (the attitude
+// band off the SocialLedger) and the Streetwise gap.
+//
+// THE GROUND IS THE ARGUMENT'S OWN GROUND, so the two can never disagree about
+// what a thing is worth: a buy slides from askingPrice() down to reservePrice()
+// (never below it, so the shop's no-loss floor and the coin-loop guard hold);
+// a sale slides from the opening offer up to the same cap Haggle::open()
+// computes (never above `maxSellReserve`, which sits strictly below the
+// counter's own buy reserve -- buy low, sell high still cannot mint coin).
+//
+// NO DICE. Inside the reach the deal is struck at exactly the slid price;
+// past it there is no deal and nothing moves. The DEED is what pushing costs:
+// taking the price is PaidAsking, up to half the reach is HaggledFair, past
+// half is HaggledHard -- the ledger rows the argument already writes, so
+// disposition moves through deeds and nothing else (owner ruling 7).
+
+/// The slider's full travel, in whole percent of the keeper's haggle ground.
+inline constexpr std::int32_t kHaggleSlideMax = 100;
+
+/// How much of the haggle ground this attitude band gives up on its own, in
+/// whole percent of the slider. A hostile keeper won't move at all.
+[[nodiscard]] std::int32_t attitudeReachPercent(Attitude attitude) noexcept;
+/// How far the Streetwise gap moves the reach, in whole percent: half the gap,
+/// clamped to -30..+20 so no skill opens the whole slider on its own.
+[[nodiscard]] std::int32_t skillReachPercent(std::int32_t playerSkill,
+                                             std::int32_t merchantSkill) noexcept;
+/// The keeper's reach, 0..kHaggleSlideMax: attitude plus Streetwise, clamped.
+[[nodiscard]] std::int32_t haggleReach(const HaggleTerms& terms) noexcept;
+
+/// Where the slider starts and ends, in coin. For a buy `atZero` is the asking
+/// price and `atFull` the reserve (atFull <= atZero); for a sale `atZero` is
+/// the opening offer and `atFull` the most they'd ever pay (atFull >= atZero).
+struct SlideGround {
+    std::int32_t atZero = 0;
+    std::int32_t atFull = 0;
+};
+[[nodiscard]] SlideGround slideGround(const HaggleTerms& terms) noexcept;
+
+/// The price at slider position `slider` (clamped 0..kHaggleSlideMax). Rounded
+/// to nearest, askingPrice's own rule; it never leaves the ground.
+[[nodiscard]] std::int32_t slidPrice(const HaggleTerms& terms, std::int32_t slider) noexcept;
+
+/// What a slider deal comes to. `struck` false is "not that far" -- no price,
+/// no deed, nothing moved.
+struct SlideVerdict {
+    bool struck = false;
+    std::int32_t slider = 0;
+    std::int32_t reach = 0;
+    std::int32_t price = 0;
+    Deed deed = Deed::Spoke;
+    /// Streetwise practice the deal earns: 0 at the asking price, 1 fair, 2 hard.
+    std::int32_t effort = 0;
+};
+[[nodiscard]] SlideVerdict slideVerdict(const HaggleTerms& terms, std::int32_t slider) noexcept;
+
 /// What one move in the argument produced.
 enum class HaggleOutcome : std::uint8_t {
     /// Nothing open to answer.

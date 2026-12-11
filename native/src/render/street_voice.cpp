@@ -129,6 +129,21 @@ std::string_view reactDeedKey(sim::Deed deed) noexcept {
 // the selection
 // ---------------------------------------------------------------------------
 
+std::string personalVoiceKey(std::string_view prefix, std::string_view name) {
+    // The whole name, lower-case, a space to an underscore: "Petra Barnacre"
+    // -> pass.who.petra_barnacre. Whole, because the pools hand out Petra to
+    // six bodies and only one of them stands on the Tarwalk.
+    std::string first;
+    for (const char c : name) {
+        first.push_back(c == ' ' ? '_'
+                                 : static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+    }
+    if (first.empty()) {
+        return {};
+    }
+    return std::string(prefix) + ".who." + first;
+}
+
 std::int32_t voiceRowIndex(std::int32_t actorId, std::int32_t step, std::int32_t talks,
                            std::int32_t skip) noexcept {
     // The mouth's own offset (who, and how often talked to), then the
@@ -221,8 +236,17 @@ void StreetVoice::say(VoiceLine line) {
     }
     noteSpeaker(line.actorId, line.step);
     noteSaid(line.text, line.step);
+    // R3-PLAY (D12): the first mouth to say a row keeps it.
+    if (line.actorId >= 0 && owners_.find(line.text) == owners_.end()) {
+        owners_.emplace(line.text, line.actorId);
+    }
     ++spoken_;
     current_ = std::move(line);
+}
+
+std::int32_t StreetVoice::ownerOf(std::string_view text) const noexcept {
+    const auto found = owners_.find(text);
+    return found == owners_.end() ? -1 : found->second;
 }
 
 bool StreetVoice::saidLately(std::string_view text, std::int32_t step) const noexcept {
@@ -274,6 +298,10 @@ VoiceLine StreetVoice::pickFresh(const sim::BarkTables& barks,
             const std::string text =
                 fillVictim(barks.line(key, voiceRowIndex(actorId, step, talks, skip)), victim);
             if (text.empty() || saidLately(text, step)) {
+                continue;
+            }
+            // R3-PLAY (D12): somebody else's line is not this mouth's.
+            if (const std::int32_t owner = ownerOf(text); owner >= 0 && owner != actorId) {
                 continue;
             }
             out.key = key;
@@ -705,7 +733,9 @@ bool StreetVoice::stepPass(const VoiceScene& scene) {
         }
         near.push_back(std::move(who));
     }
-    if (scene.people != nullptr) {
+    // LAYOUT PASS (P15+, V9): a passer-by speaks where you can hear him --
+    // not through a wall, and not into a building from the street.
+    if (scene.people != nullptr && !scene.playerIndoors) {
         for (const sim::WardActor& actor : scene.people->actors()) {
             if (actor.band != scene.playerBand || !wardSpeaker(actor, scene.wardTalkId)) {
                 continue;
@@ -713,6 +743,11 @@ bool StreetVoice::stepPass(const VoiceScene& scene) {
             const std::int32_t apart =
                 tilesApart(actor.x, actor.y, scene.playerTileX, scene.playerTileY);
             if (apart > kPassReachTiles) {
+                continue;
+            }
+            if (scene.tiles != nullptr &&
+                !scene.tiles->lineOfSight(scene.playerTileX, scene.playerTileY, actor.x, actor.y,
+                                          scene.playerBand)) {
                 continue;
             }
             Candidate who{sim::kWardSpeakerIdBase + actor.id, apart,
@@ -791,9 +826,18 @@ bool StreetVoice::stepPass(const VoiceScene& scene) {
             continue;
         }
         const sim::Attitude attitude = attitudeToward(ledger, who.speakerId);
-        const std::vector<std::string> chain =
+        std::vector<std::string> chain =
             who.indoors ? sim::voiceChain("pass.room", "", who.family, attitude)
                         : sim::voiceChain("pass", who.typeKey, who.family, attitude);
+        // PHASE 15+ FEEL R2: a body with lines of its own says those first
+        // (pass.who.<name>, voice_barks.json), so the three serfs by
+        // the Tarwalk stop sharing one mouth. A spent cell falls through to
+        // the trade's and the family's as before.
+        if (!who.indoors) {
+            if (std::string own = personalVoiceKey("pass", who.name); !own.empty()) {
+                chain.insert(chain.begin(), std::move(own));
+            }
+        }
         VoiceLine line = pickFresh(room.dialogue().barks(), chain, who.speakerId, scene.step,
                                    talksWith(ledger, who.speakerId));
         if (line.empty()) {

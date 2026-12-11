@@ -90,6 +90,7 @@ constexpr const char* kLitHeader =
     "uniform vec3 fogColour;\n"
     "uniform float lightGain;\n"
     "uniform float lightClock;\n"
+    "uniform float openSky;\n"
     "uniform int lightCount;\n"
     "uniform vec4 lightPosR[12];\n"
     "uniform vec4 lightColPeak[12];\n"
@@ -121,11 +122,20 @@ constexpr const char* kLitHeader =
     "    vec3 p = ls.xyz / ls.w * 0.5 + 0.5;\n"
     "    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;\n"
     "    float bias = 0.0004 + 0.0012 * (1.0 - nd);\n"
+    "    // P15+ STAGE ROUND 2: the 3x3 taps are weighted by where the point\n"
+    "    // falls between texels (a bilinear PCF over a 4x4 block), so a near\n"
+    "    // surface's shadow edge is a ramp, not a staircase of 5 cm blocks.\n"
+    "    vec2 uv = p.xy / shadowTexel - 0.5;\n"
+    "    vec2 cell = floor(uv);\n"
+    "    vec2 f = uv - cell;\n"
     "    float lit = 0.0;\n"
-    "    for (int y = -1; y <= 1; ++y) {\n"
-    "        for (int x = -1; x <= 1; ++x) {\n"
-    "            float depth = texture(shadowMap, p.xy + vec2(float(x), float(y)) * shadowTexel).r;\n"
-    "            lit += (p.z - bias > depth) ? 0.0 : 1.0;\n"
+    "    for (int y = 0; y < 4; ++y) {\n"
+    "        float wy = y == 0 ? 1.0 - f.y : (y == 3 ? f.y : 1.0);\n"
+    "        for (int x = 0; x < 4; ++x) {\n"
+    "            float wx = x == 0 ? 1.0 - f.x : (x == 3 ? f.x : 1.0);\n"
+    "            vec2 at = (cell + vec2(float(x) - 0.5, float(y) - 0.5)) * shadowTexel;\n"
+    "            float depth = texture(shadowMap, at).r;\n"
+    "            lit += (p.z - bias > depth ? 0.0 : 1.0) * wx * wy;\n"
     "        }\n"
     "    }\n"
     "    lit /= 9.0;\n"
@@ -143,10 +153,32 @@ constexpr const char* kLitHeader =
     "        float fall = lampFalloff(dist, lightPosR[i].w, lightColPeak[i].w);\n"
     "        if (fall > 0.0) {\n"
     "            float facing = max(dot(n, d / max(dist, 0.0001)), 0.0);\n"
-    "            total += lightColPeak[i].rgb * (lightGain * fall * flameFlicker(i) * (0.25 + 0.75 * facing));\n"
+    "            total += lightColPeak[i].rgb * (lightGain * fall * flameFlicker(i) * (0.10 + 0.90 * facing));\n"
     "        }\n"
     "    }\n"
     "    return total;\n"
+    "}\n"
+    "// P15+ STAGE: THE MATERIAL'S OWN LIMITS. White cloth and fresh plaster are\n"
+    "// never a perfect reflector: past 0.62 a channel's albedo is compressed\n"
+    "// (1.0 lands at 0.79), so a white robe under a lantern keeps its folds.\n"
+    "vec3 albedoFloor(vec3 c) {\n"
+    "    float m = max(c.r, max(c.g, c.b));\n"
+    "    if (m <= 0.62) return c;\n"
+    "    return c * ((0.62 + (m - 0.62) * 0.45) / m);\n"
+    "}\n"
+    "// And an upright face darkens toward the floor it stands on and under the\n"
+    "// storey above (a band is three tiles). Lime-wash takes it hardest: smoke\n"
+    "// under the ceiling, scuffs down to the wainscot, a slow mottle and a\n"
+    "// wider wash between, so cream plaster is never one flat sheet.\n"
+    "float wallShade(vec3 world, vec3 n, float pale) {\n"
+    "    if (abs(n.y) > 0.5) return 1.0;\n"
+    "    float hb = mod(world.y + 0.001, 3.0);\n"
+    "    float foot = mix(smoothstep(0.0, 0.95, hb), smoothstep(0.9, 2.0, hb), pale);\n"
+    "    float head = smoothstep(3.0, mix(2.45, 2.05, pale), hb);\n"
+    "    float k = mix(mix(0.72, 0.64, pale), 1.0, foot) * mix(mix(0.9, 0.62, pale), 1.0, head);\n"
+    "    float mottle = sin(dot(world, vec3(1.7, 0.9, 2.3))) * sin(dot(world, vec3(-1.1, 1.9, 0.7)));\n"
+    "    float wash = sin(dot(world, vec3(0.37, 0.53, 0.23)) + 1.3) * sin(dot(world, vec3(-0.19, 0.29, 0.41)));\n"
+    "    return k * (1.0 - pale * (0.07 + 0.06 * mottle + 0.06 * wash));\n"
     "}\n"
     "vec3 fogged(vec3 rgb, float dist) {\n"
     "    float fog = clamp(1.0 - exp(-fogDensity * dist), 0.0, 1.0);\n"
@@ -168,7 +200,11 @@ constexpr const char* kBlendFragmentBody =
     "    vec4 base = texelColor * colDiffuse * fragColor;\n"
     "    vec3 rgb = base.rgb;\n"
     "    if (lightMix > 0.0 && emissive < 0.5) {\n"
-    "        rgb *= mix(vec3(1.0), litColour(fragWorld, normalize(fragNormal), 1.0), lightMix);\n"
+    "        vec3 n = normalize(fragNormal);\n"
+    "        rgb = albedoFloor(rgb);\n"
+    "        float pale = smoothstep(0.45, 0.75, max(rgb.r, max(rgb.g, rgb.b)));\n"
+    "        rgb *= mix(1.0, wallShade(fragWorld, n, pale), lightMix);\n"
+    "        rgb *= mix(vec3(1.0), litColour(fragWorld, n, openSky), lightMix);\n"
     "    }\n"
     "    if (fogDensity > 0.0) rgb = fogged(rgb, fragDistance);\n"
     "    finalColor = vec4(rgb, base.a);\n"
@@ -219,6 +255,19 @@ constexpr const char* kSceneFragmentBody =
     "uniform vec2 atlasCell;\n"
     "uniform vec4 colDiffuse;\n"
     "out vec4 finalColor;\n"
+    "// R3-BODIES: THE DRESS. A licensed body's palette swatches swapped for its\n"
+    "// dress's colours, an exact texel match; zero swaps for everything else.\n"
+    "uniform int dyeCount;\n"
+    "uniform vec3 dyeFrom[16];\n"
+    "uniform vec3 dyeTo[16];\n"
+    "vec4 dyed(vec4 c) {\n"
+    "    for (int i = 0; i < 16; ++i) {\n"
+    "        if (i >= dyeCount) break;\n"
+    "        vec3 d = abs(c.rgb - dyeFrom[i]);\n"
+    "        if (max(d.r, max(d.g, d.b)) < 0.006) return vec4(dyeTo[i], c.a);\n"
+    "    }\n"
+    "    return c;\n"
+    "}\n"
     "// A tiling atlas (the world's surfaces): fragTexCoord counts repeats of a\n"
     "// surface, fragTexCoord2 names the atlas cell it lives in. The fract() is\n"
     "// folded here, and the mip level is taken from the derivative of the UNFOLDED\n"
@@ -237,13 +286,19 @@ constexpr const char* kSceneFragmentBody =
     "void main() {\n"
     "    // A lit chunk carries what the sky reaches in its vertex alpha (it is not a blend).\n"
     "    bool litAtlas = lightMix > 0.0 && emissive < 0.5 && atlasCell.x > 0.0;\n"
-    "    float vis = litAtlas ? fragColor.a : 1.0;\n"
+    "    float vis = litAtlas ? fragColor.a : openSky;\n"
     "    vec4 vc = litAtlas ? vec4(fragColor.rgb, 1.0) : fragColor;\n"
-    "    vec4 base = sampleSurface() * colDiffuse * vc;\n"
+    "    vec4 base = (dyeCount > 0 ? dyed(sampleSurface()) : sampleSurface()) * colDiffuse * vc;\n"
     "    if (unlit > 0.5) { finalColor = base; return; }\n"
     "    vec3 rgb = base.rgb;\n"
     "    if (lightMix > 0.0 && emissive < 0.5) {\n"
-    "        rgb *= mix(vec3(1.0), litColour(fragWorld, normalize(fragNormal), vis), lightMix);\n"
+    "        vec3 n = normalize(fragNormal);\n"
+    "        if (litAtlas || openSky < 1.0) rgb = albedoFloor(rgb);\n"
+    "        if (litAtlas) {\n"
+    "            float pale = smoothstep(0.45, 0.75, max(rgb.r, max(rgb.g, rgb.b)));\n"
+    "            rgb *= mix(1.0, wallShade(fragWorld, n, pale), lightMix);\n"
+    "        }\n"
+    "        rgb *= mix(vec3(1.0), litColour(fragWorld, n, vis), lightMix);\n"
     "    }\n"
     "    finalColor = vec4(fogged(rgb, fragDistance), base.a);\n"
     "}\n";
@@ -259,6 +314,59 @@ constexpr const char* kDepthFragmentShader =
     "out vec4 finalColor;\n"
     "void main() { finalColor = vec4(1.0); }\n";
 
+// PHASE 15+ (LANE P): THE SKIN SHADERS. The scene's vertex stage and the
+// depth's with the crowd's skinning moved onto the GPU: each vertex is the
+// weighted sum of its bones' transforms of the bind pose, in the order
+// rig_skin.cpp sums them on the CPU (a zero weight skipped). The NORMAL is
+// the bind pose's, unskinned, because that is what the CPU path has always
+// lit the crowd with: raylib's skin writes the posed normals to
+// vboId[SHADER_LOC_VERTEX_NORMAL], which is the colour buffer's slot (the
+// normal's is RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL), so they never
+// arrived (LANE-NOTES). The rest of the scene vertex stage is word for word
+// the one above, and the fragment stage is the scene's own. Each is put together as the version,
+// the position, kSkinSum and then the body below.
+constexpr const char* kSkinSum =
+    "in vec4 vertexBoneIndices;\n"
+    "in vec4 vertexBoneWeights;\n"
+    "uniform mat4 skinBones[64];\n"
+    "vec3 skinPosition() {\n"
+    "    vec3 p = vec3(0.0);\n"
+    "    for (int j = 0; j < 4; ++j) {\n"
+    "        float w = vertexBoneWeights[j];\n"
+    "        if (w == 0.0) continue;\n"
+    "        int b = int(vertexBoneIndices[j] + 0.5);\n"
+    "        p += (skinBones[b] * vec4(vertexPosition, 1.0)).xyz * w;\n"
+    "    }\n"
+    "    return p;\n"
+    "}\n";
+constexpr const char* kSkinSceneVertexShader =
+    "in vec2 vertexTexCoord;\n"
+    "in vec3 vertexNormal;\n"
+    "in vec4 vertexColor;\n"
+    "in vec2 vertexTexCoord2;\n"
+    "uniform mat4 mvp;\n"
+    "uniform mat4 matView;\n"
+    "uniform mat4 matModel;\n"
+    "uniform mat4 matNormal;\n"
+    "out vec2 fragTexCoord;\n"
+    "out vec2 fragTexCoord2;\n"
+    "out vec4 fragColor;\n"
+    "out vec3 fragNormal;\n"
+    "out vec3 fragWorld;\n"
+    "out float fragDistance;\n"
+    "void main() {\n"
+    "    vec3 position = skinPosition();\n"
+    "    fragTexCoord = vertexTexCoord;\n"
+    "    fragTexCoord2 = vertexTexCoord2;\n"
+    "    fragColor = vertexColor;\n"
+    "    fragNormal = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));\n"
+    "    vec4 world = matModel * vec4(position, 1.0);\n"
+    "    fragWorld = world.xyz;\n"
+    "    fragDistance = length(vec3(matView * world));\n"
+    "    gl_Position = mvp * vec4(position, 1.0);\n"
+    "}\n";constexpr const char* kSkinDepthVertexShader =
+    "uniform mat4 mvp;\n"
+    "void main() { gl_Position = mvp * vec4(skinPosition(), 1.0); }\n";
 /// THE SKY: the dome, drawn from the description's colours and not from its
 /// vertices. A horizon-to-zenith gradient (the horizon is the fog's colour, so
 /// the far street and the sky meet seamlessly), the sun and the moon as discs
@@ -408,6 +516,8 @@ constexpr const char* kWaterFragmentBody =
     "    float fresnel = 0.04 + 0.96 * pow(1.0 - cosv, 5.0);\n"
     "    vec3 r = reflect(-v, n);\n"
     "    vec3 skyRefl = mix(skyHorizon, skyZenith, pow(max(r.y, 0.0), 0.55));\n"
+    "    // Under a roof there is no sky to see in it (openSky, the dungeon's 0.18).\n"
+    "    skyRefl *= mix(0.12, 1.0, clamp(openSky, 0.0, 1.0));\n"
     "    // The body: a dark tint, a little lighter over the shallows, lit by the\n"
     "    // hemisphere and the light that casts.\n"
     "    float shallow = smoothstep(2.2, 0.0, shore);\n"
@@ -469,6 +579,7 @@ constexpr const char* kPostFragmentShader =
     "uniform float saturation;\n"
     "uniform float contrast;\n"
     "uniform vec3 gradeTint;\n"
+    "uniform float gammaInv;\n"
     "out vec4 finalColor;\n"
     "vec3 filmic(vec3 x) {\n"
     "    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);\n"
@@ -485,7 +596,16 @@ constexpr const char* kPostFragmentShader =
     "    }\n"
     "    vec2 d = fragTexCoord - vec2(0.5);\n"
     "    rgb *= 1.0 - vignette * clamp(4.0 * dot(d, d), 0.0, 1.0);\n"
-    "    finalColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);\n"
+    "    // P15+ STAGE: A SHOULDER UNDER WHITE. Nothing lit clips flat: past\n"
+    "    // 0.78 a channel rolls off toward 0.98, so 1.0 lands at 0.91 and a\n"
+    "    // white robe in a lamp keeps its folds.\n"
+    "    if (toneCurve > 0.0) {\n"
+    "        vec3 over = max(rgb - 0.78, 0.0);\n"
+    "        rgb = min(rgb, vec3(0.78)) + 0.2 * (1.0 - exp(-over / 0.2));\n"
+    "    }\n"
+    "    rgb = clamp(rgb, 0.0, 1.0);\n"
+    "    if (gammaInv != 1.0) rgb = pow(rgb, vec3(gammaInv));\n"
+    "    finalColor = vec4(rgb, 1.0);\n"
     "}\n";
 
 /// THE BLOOM'S TWO SMALL PASSES, at quarter resolution: what is over the
@@ -579,6 +699,7 @@ rl::LitLocs rl::fetchLitLocs(const Shader& shader) {
     l.fogColour = GetShaderLocation(shader, "fogColour");
     l.lightGain = GetShaderLocation(shader, "lightGain");
     l.lightClock = GetShaderLocation(shader, "lightClock");
+    l.openSky = GetShaderLocation(shader, "openSky");
     l.lightCount = GetShaderLocation(shader, "lightCount");
     l.lightPosR = GetShaderLocation(shader, "lightPosR[0]");
     l.lightColPeak = GetShaderLocation(shader, "lightColPeak[0]");
@@ -602,6 +723,10 @@ void Backend::Impl::ensureSceneShader() {
     if (scene.id != 0) {
         sceneLit = fetchLitLocs(scene);
         sceneAtlasCell = GetShaderLocation(scene, "atlasCell");
+        // R3-BODIES: the dress's swatch swaps.
+        sceneDyeCount = GetShaderLocation(scene, "dyeCount");
+        sceneDyeFrom = GetShaderLocation(scene, "dyeFrom");
+        sceneDyeTo = GetShaderLocation(scene, "dyeTo");
     }
     post = loadChecked(kPostVertexShader, kPostFragmentShader, "post");
     if (post.id != 0) {
@@ -613,9 +738,37 @@ void Backend::Impl::ensureSceneShader() {
         postSaturation = GetShaderLocation(post, "saturation");
         postContrast = GetShaderLocation(post, "contrast");
         postTint = GetShaderLocation(post, "gradeTint");
+        postGamma = GetShaderLocation(post, "gammaInv");
     }
     depth = loadChecked(kDepthVertexShader, kDepthFragmentShader, "shadow");
-    sky = loadChecked(kSkyVertexShader, kSkyFragmentShader, "sky");
+    // PHASE 15+ (LANE P): the skin shaders, both or neither.
+    {
+        const std::string skinVertex = std::string("#version 330\nin vec3 vertexPosition;\n") +
+                                       kSkinSum + kSkinSceneVertexShader;
+        const std::string depthVertex = std::string("#version 330\nin vec3 vertexPosition;\n") +
+                                        kSkinSum + kSkinDepthVertexShader;
+        skinScene = loadChecked(skinVertex.c_str(), sceneFragment.c_str(), "skinned scene");
+        skinDepth = loadChecked(depthVertex.c_str(), kDepthFragmentShader, "skinned shadow");
+        if (skinScene.id != 0 && skinDepth.id != 0) {
+            skinSceneLit = fetchLitLocs(skinScene);
+            skinSceneBones = GetShaderLocation(skinScene, "skinBones");
+            skinDepthBones = GetShaderLocation(skinDepth, "skinBones");
+            // WAVE 3: R3-BODIES' dress swaps and the atlas cell, on the
+            // skinned crowd too.
+            skinSceneDyeCount = GetShaderLocation(skinScene, "dyeCount");
+            skinSceneDyeFrom = GetShaderLocation(skinScene, "dyeFrom");
+            skinSceneDyeTo = GetShaderLocation(skinScene, "dyeTo");
+            skinSceneAtlasCell = GetShaderLocation(skinScene, "atlasCell");
+        }
+        if (skinSceneBones < 0 || skinDepthBones < 0) {
+            for (Shader* s : {&skinScene, &skinDepth}) {
+                if (s->id != 0) {
+                    UnloadShader(*s);
+                    *s = Shader{};
+                }
+            }
+        }
+    }    sky = loadChecked(kSkyVertexShader, kSkyFragmentShader, "sky");
     if (sky.id != 0) {
         skyLoc.zenith = GetShaderLocation(sky, "skyZenith");
         skyLoc.horizon = GetShaderLocation(sky, "skyHorizon");
@@ -664,6 +817,7 @@ void uploadGlobals(const Shader& shader, const LitLocs& l, const SceneShading& s
     setVec3(shader, l.fogColour, s.fogColour);
     setFloat(shader, l.lightGain, s.lightGain);
     setFloat(shader, l.lightClock, s.lightClock);
+    setFloat(shader, l.openSky, s.openSky);
     setFloat(shader, l.shadowStrength, shadows ? s.shadowStrength : 0.0F);
     if (shadows) {
         setInt(shader, l.shadowMap, kShadowSlot);
@@ -683,6 +837,7 @@ void Backend::Impl::applyShading(const SceneShading& shading) {
     ensureSceneShader();
     shadingNow = shading;
     shadowsOn = false;
+    forgetLightsWritten();  // PHASE 15+ (LANE P)
     if (scene.id != 0) {
         uploadGlobals(scene, sceneLit, shading, false, Matrix{}, shadowSize);
     }
@@ -691,11 +846,20 @@ void Backend::Impl::applyShading(const SceneShading& shading) {
 /// Everything the lit shaders share, again, once the shadow map is known (or
 /// known to be off): the scene's, the blend's and the water's.
 void Backend::Impl::applyShadows() {
+    forgetLightsWritten();  // PHASE 15+ (LANE P): lightCount goes back to 0 below
     if (scene.id != 0) {
         uploadGlobals(scene, sceneLit, shadingNow, shadowsOn, lightViewProj, shadowSize);
     }
     if (blend.id != 0) {
         uploadGlobals(blend, blendLit, shadingNow, shadowsOn, lightViewProj, shadowSize);
+    }
+    if (blendInst.id != 0) {  // PHASE 15+ (LANE P)
+        uploadGlobals(blendInst, blendInstLit, shadingNow, shadowsOn, lightViewProj, shadowSize);
+    }
+    if (skinScene.id != 0) {  // PHASE 15+ (LANE P)
+        uploadGlobals(skinScene, skinSceneLit, shadingNow, shadowsOn, lightViewProj, shadowSize);
+        skinSceneHolds = nullptr;
+        skinDepthHolds = nullptr;
     }
     if (water.id != 0) {
         uploadGlobals(water, waterLit, shadingNow, shadowsOn, lightViewProj, shadowSize);
@@ -724,18 +888,16 @@ void Backend::Impl::applyShadows() {
 /// reach the box (`lo`..`hi`, scene space), at most kMaxDrawLights, nearest first
 /// (OBLIVION-PLAN 6.6), written to the shader's arrays. Nothing is read back; the
 /// choice is a pure function of the description and the draw's own bounds.
-void Backend::Impl::setDrawLights(const Shader& shader, const LitLocs& l, const Vec3& lo,
-                                  const Vec3& hi) {
-    if (l.lightCount < 0) {
-        return;
-    }
+/// PHASE 15+ (LANE P): the choice alone, shared with the instanced pieces
+/// (instanced_pieces.cpp): the lights in the order the shader is sent them.
+int Backend::Impl::pickDrawLights(const Vec3& lo, const Vec3& hi, const ScenePointLight** out) const {
     int count = 0;
+    struct Pick {
+        float distanceSq;
+        const ScenePointLight* light;
+    };
+    Pick picks[kMaxDrawLights];
     if (shadingNow.lightMix > 0.0F && sceneNow != nullptr) {
-        struct Pick {
-            float distanceSq;
-            const ScenePointLight* light;
-        };
-        Pick picks[kMaxDrawLights];
         for (const ScenePointLight& light : sceneNow->lights) {
             const float dx = std::max({lo.x - light.position.x, light.position.x - hi.x, 0.0F});
             const float dy = std::max({lo.y - light.position.y, light.position.y - hi.y, 0.0F});
@@ -759,11 +921,60 @@ void Backend::Impl::setDrawLights(const Shader& shader, const LitLocs& l, const 
             picks[at] = Pick{d2, &light};
             count = std::min(count + 1, static_cast<int>(kMaxDrawLights));
         }
+    }
+    for (int i = 0; i < count; ++i) {
+        out[i] = picks[i].light;
+    }
+    return count;
+}
+
+void Backend::Impl::setDrawLights(const Shader& shader, const LitLocs& l, const Vec3& lo,
+                                  const Vec3& hi) {
+    if (l.lightCount < 0) {
+        return;
+    }
+    const ScenePointLight* chosen[kMaxDrawLights]{};
+    const int count = pickDrawLights(lo, hi, chosen);
+    // PHASE 15+ (LANE P): the same lamps this shader already holds (the
+    // next piece along the same wall, the same room) are not sent again.
+    // The record is per shader and forgotten every frame (applyShading).
+    {
+        LightsWritten* slot = nullptr;
+        for (LightsWritten& w : lightsWritten) {
+            if (w.shader == shader.id) {
+                slot = &w;
+                break;
+            }
+        }
+        if (slot == nullptr) {
+            for (LightsWritten& w : lightsWritten) {
+                if (w.shader == 0U) {
+                    slot = &w;
+                    break;
+                }
+            }
+        }
+        if (slot != nullptr) {
+            bool same = slot->shader == shader.id && slot->count == count;
+            for (int i = 0; same && i < count; ++i) {
+                same = slot->picks[i] == chosen[i];
+            }
+            if (same) {
+                return;
+            }
+            slot->shader = shader.id;
+            slot->count = count;
+            for (int i = 0; i < count; ++i) {
+                slot->picks[i] = chosen[i];
+            }
+        }
+    }
+    {
         float posR[kMaxDrawLights * 4];
         float colPeak[kMaxDrawLights * 4];
         float flick[kMaxDrawLights * 2];
         for (int i = 0; i < count; ++i) {
-            const ScenePointLight& light = *picks[i].light;
+            const ScenePointLight& light = *chosen[i];
             posR[i * 4] = light.position.x;
             posR[i * 4 + 1] = light.position.y;
             posR[i * 4 + 2] = light.position.z;
@@ -784,6 +995,128 @@ void Backend::Impl::setDrawLights(const Shader& shader, const LitLocs& l, const 
     setInt(shader, l.lightCount, count);
 }
 
+// PHASE 15+ (LANE P): THE BLEND SHADER, INSTANCED (instanced_pieces.cpp). The
+// same two stages made from the same text: what was a uniform per piece --
+// the model matrix, the four tints, their span, the mode and the lights the
+// piece picked -- comes from its row of the instance table (a float texture,
+// the matrices made on the CPU exactly as drawMeshLean makes them), and the
+// lights are every light of the frame in one float table (three rows:
+// position and radius, colour and peak, flicker), each piece looping over its
+// own picks in the order setDrawLights would have sent them.
+void Backend::Impl::ensureInstShader() {
+    if (instTried) {
+        return;
+    }
+    instTried = true;
+    if (blend.id == 0) {
+        return;
+    }
+    bool ok = true;
+    const auto swap = [&ok](std::string& text, const std::string& from, const std::string& to) {
+        const std::size_t at = text.find(from);
+        if (at == std::string::npos) {
+            ok = false;
+            return;
+        }
+        text.replace(at, from.size(), to);
+    };
+    const auto swapAll = [&ok](std::string& text, const std::string& from, const std::string& to) {
+        std::size_t at = text.find(from);
+        if (at == std::string::npos) {
+            ok = false;
+        }
+        while (at != std::string::npos) {
+            text.replace(at, from.size(), to);
+            at = text.find(from, at + to.size());
+        }
+    };
+    std::string vertex(kBlendVertexShader);
+    swap(vertex,
+         "uniform mat4 mvp;\n"
+         "uniform mat4 matNormal;\n"
+         "uniform mat4 matModel;\n"
+         "uniform mat4 matView;\n"
+         "uniform vec4 tintA;\n"
+         "uniform vec4 tintB;\n"
+         "uniform vec4 tintC;\n"
+         "uniform vec4 tintD;\n"
+         "uniform vec4 tintSpan;\n"
+         "uniform int pieceMode;\n",
+         "uniform mat4 matView;\n"
+         "uniform sampler2D instRows;\n"
+         "uniform int instBase;\n"
+         "flat out int lightCountIn;\n"
+         "flat out ivec4 lightPick0;\n"
+         "flat out ivec4 lightPick1;\n"
+         "flat out ivec4 lightPick2;\n");
+    swap(vertex, "void main() {\n",
+         "ivec2 pair(float v) { int k = int(v + 0.5); return ivec2(k / 4096, k - (k / 4096) * 4096); }\n"
+         "vec4 instAt(int k) { return texelFetch(instRows, ivec2(k, instBase + gl_InstanceID), 0); }\n"
+         "void main() {\n"
+         "    mat4 mvp = mat4(instAt(0), instAt(1), instAt(2), instAt(3));\n"
+         "    mat4 matModel = mat4(instAt(4), instAt(5), instAt(6), instAt(7));\n"
+         "    mat4 matNormal = mat4(instAt(8), instAt(9), instAt(10), instAt(11));\n"
+         "    vec4 t0 = instAt(12);\n"
+         "    vec4 t1 = instAt(13);\n"
+         "    vec4 t2 = instAt(14);\n"
+         "    vec4 tintA = vec4(t0.xyz, 1.0);\n"
+         "    vec4 tintB = vec4(t0.w, t1.xy, 1.0);\n"
+         "    vec4 tintC = vec4(t1.zw, t2.x, 1.0);\n"
+         "    vec4 tintD = vec4(t2.yzw, 1.0);\n"
+         "    vec4 tintSpan = instAt(15);\n"
+         "    vec4 p0 = instAt(16);\n"
+         "    vec4 p1 = instAt(17);\n"
+         "    ivec2 head = pair(p0.x);\n"
+         "    int pieceMode = head.x;\n"
+         "    lightCountIn = head.y;\n"
+         "    lightPick0 = ivec4(pair(p0.y), pair(p0.z));\n"
+         "    lightPick1 = ivec4(pair(p0.w), pair(p1.x));\n"
+         "    lightPick2 = ivec4(pair(p1.y), pair(p1.z));\n");
+    std::string header(kLitHeader);
+    swap(header, "uniform int lightCount;\n",
+         "flat in int lightCountIn;\n"
+         "flat in ivec4 lightPick0;\n"
+         "flat in ivec4 lightPick1;\n"
+         "flat in ivec4 lightPick2;\n"
+         "uniform sampler2D lightTable;\n"
+         "int lightPick(int j) {\n"
+         "    ivec4 v = j < 4 ? lightPick0 : (j < 8 ? lightPick1 : lightPick2);\n"
+         "    int r = j - (j / 4) * 4;\n"
+         "    return r == 0 ? v.x : (r == 1 ? v.y : (r == 2 ? v.z : v.w));\n"
+         "}\n");
+    swap(header, "uniform vec4 lightPosR[12];\n", "");
+    swap(header, "uniform vec4 lightColPeak[12];\n", "");
+    swap(header, "uniform vec2 lightFlick[12];\n", "");
+    swap(header, "    for (int i = 0; i < lightCount; ++i) {\n",
+         "    for (int j = 0; j < lightCountIn; ++j) {\n"
+         "        int i = lightPick(j);\n");
+    swapAll(header, "lightPosR[i]", "texelFetch(lightTable, ivec2(i, 0), 0)");
+    swapAll(header, "lightColPeak[i]", "texelFetch(lightTable, ivec2(i, 1), 0)");
+    swapAll(header, "lightFlick[i]", "texelFetch(lightTable, ivec2(i, 2), 0).xy");
+    if (!ok) {
+        std::printf("granadad: render3d: the instanced blend shader's source did not match; drawing per piece\n");
+        return;
+    }
+    char facingX[16];
+    char facingY[16];
+    std::snprintf(facingX, sizeof facingX, "%.4f", static_cast<double>(render::kFacingX));
+    std::snprintf(facingY, sizeof facingY, "%.4f", static_cast<double>(render::kFacingY));
+    std::vector<char> vertexSource(vertex.size() + 64U);
+    std::snprintf(vertexSource.data(), vertexSource.size(), vertex.c_str(), facingX, facingY);
+    const std::string fragment = std::string("#version 330\n") + header + kBlendFragmentBody;
+    blendInst = loadChecked(vertexSource.data(), fragment.c_str(), "instanced blend");
+    if (blendInst.id != 0) {
+        blendInstLit = fetchLitLocs(blendInst);
+        blendInstLights = GetShaderLocation(blendInst, "lightTable");
+        blendInstRows = GetShaderLocation(blendInst, "instRows");
+        blendInstBase = GetShaderLocation(blendInst, "instBase");
+        if (blendInstLights < 0 || blendInstRows < 0 || blendInstBase < 0 ||
+            (blendInst.locs != nullptr && blendInst.locs[SHADER_LOC_MATRIX_VIEW] < 0)) {
+            UnloadShader(blendInst);
+            blendInst = Shader{};
+        }
+    }
+}
 void Backend::Impl::ensureBlendShader() {
     if (blendTried) {
         return;
@@ -811,6 +1144,7 @@ void Backend::Impl::ensureBlendShader() {
     } else {
         blend = Shader{};
     }
+    ensureInstShader();  // PHASE 15+ (LANE P): made with it, so the first frame has its globals
 }
 
 }  // namespace granadad::render3d

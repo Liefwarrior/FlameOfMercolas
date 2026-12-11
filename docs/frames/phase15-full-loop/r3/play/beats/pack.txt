@@ -1,0 +1,1 @@
+w:7000, t:2, w:2500, t:2, w:7000, t:j, w:800, t:lbr, w:500, t:lbr, w:500, t:lbr, w:500, t:tab, w:600, shot:00-pack

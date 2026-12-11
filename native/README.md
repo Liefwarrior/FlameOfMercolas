@@ -103,7 +103,7 @@ on foot:
 
 ```
 trail read=10/10 leads=12 cold=3 unreached=0 dread=100 closed=yes
-flame=3 called=WIELDER OF THE FLAME notes=shut
+flame=3 called=GABRI'S RIGHT HAND notes=shut
 ```
 
 Ten leads close the case without leaving the quayside plane; the remaining two

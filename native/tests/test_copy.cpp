@@ -32,6 +32,9 @@
 #include "granadad/sim/casebook.hpp"
 #include "granadad/sim/contraband.hpp"
 #include "granadad/sim/dialogue_topics.hpp"
+#include "granadad/sim/items.hpp"
+#include "granadad/sim/letters.hpp"
+#include "granadad/sim/notables.hpp"
 #include "granadad/sim/legend.hpp"
 #include "granadad/sim/player.hpp"
 #include "granadad/sim/questline.hpp"
@@ -65,6 +68,16 @@ void mustNotBeAnIdentifier(std::string_view what, std::string_view text) {
     INFO("in ", what, ": ", text);
     CHECK(text.find('_') == std::string_view::npos);
     CHECK(text != "?");
+}
+
+/// AUDIT ROUND 5 (A20): and it doesn't say what nobody in the ward knows.
+/// The dialogue lint held only dialogue rows to the forbidden canon terms;
+/// this holds every other authored in-world string to the same list, at
+/// the world's scope (forbiddenCanonTerm: "seventh" alone is an ordinal out
+/// here, THE SEVENTH SLOT).
+void mustKeepCanon(std::string_view what, std::string_view text) {
+    INFO("in ", what, ": ", text);
+    CHECK(forbiddenCanonTerm(text, false).empty());
 }
 
 }  // namespace
@@ -318,4 +331,72 @@ TEST_CASE("every authored line in every raws file is drawable") {
         REQUIRE(parsed.valid);
         mustDraw("dialogue deflection", parsed.plainText);
     }
+}
+
+TEST_CASE("no authored in-world string names the lore nobody in the ward knows") {
+    const auto dir = content::contentDir();
+    std::size_t strings = 0;
+    const auto keep = [&](std::string_view what, std::string_view text) {
+        mustKeepCanon(what, text);
+        ++strings;
+    };
+    const BarkTables barks = BarkTables::load(dir);
+    REQUIRE(barks.loaded());
+    for (const BarkTables::Table& table : barks.tables()) {
+        for (const std::string& row : table.rows) {
+            keep(table.key, row);
+        }
+    }
+    const CasebookRaws casebook = CasebookRaws::load(dir);
+    REQUIRE(casebook.loaded());
+    keep("case title", casebook.title());
+    keep("case hook", casebook.hook());
+    keep("case close", casebook.close());
+    for (const Lead& lead : casebook.leads()) {
+        keep("lead place", lead.place);
+        keep("lead brief", lead.brief);
+        keep("lead what", lead.what);
+        keep("lead found", lead.found);
+        keep("lead detail", lead.detail);
+    }
+    const QuestBook quests = QuestBook::load(dir);
+    REQUIRE(quests.loaded());
+    for (const Questline& line : quests.lines()) {
+        keep("quest title", line.title);
+        for (const QuestStage& stage : line.stages) {
+            keep("stage label", stage.label);
+            keep("stage objective", stage.objective);
+            keep("stage log", stage.log);
+        }
+    }
+    const LetterRaws letters = LetterRaws::load(dir);
+    REQUIRE(letters.loaded());
+    for (const Letter& letter : letters.letters()) {
+        for (const std::string* field : {&letter.from, &letter.to, &letter.dateline,
+                                         &letter.salutation, &letter.closing,
+                                         &letter.signature}) {
+            keep(letter.id, *field);
+        }
+        for (const std::string& para : letter.body) {
+            keep(letter.id, para);
+        }
+    }
+    const NotableRegistry notables = NotableRegistry::load(dir);
+    REQUIRE(notables.loaded());
+    for (const Notable& n : notables.notables()) {
+        keep(n.id, n.name);
+        keep(n.id, n.epithet);
+        keep(n.id, n.bio);
+    }
+    for (const History& h : notables.histories()) {
+        keep(h.id, h.bioA);
+        keep(h.id, h.bioB);
+    }
+    const ItemRegistry items = ItemRegistry::load(dir);
+    REQUIRE(items.loaded());
+    for (const ItemDef& item : items.items()) {
+        keep(item.id, item.name);
+    }
+    // The whole of it, not a corner.
+    CHECK(strings > 900U);
 }

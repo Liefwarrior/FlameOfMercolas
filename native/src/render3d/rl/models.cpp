@@ -501,6 +501,7 @@ RigModel* Backend::Impl::handRigFor(std::uint8_t kind) {
     if (FileExists(path.c_str())) {
         auto candidate = std::make_unique<RigModel>();
         candidate->model = LoadModel(path.c_str());
+        candidate->path = path;
         if (candidate->model.meshCount > 0) {
             const int trimmed = trimViewmodelNearEyeBones(candidate->model);
             candidate->clips = LoadModelAnimations(path.c_str(), &candidate->clipCount);

@@ -149,8 +149,6 @@ class SimulationSystem {
 public:
     SimulationSystem() = default;
     virtual ~SimulationSystem() = default;
-    SimulationSystem(const SimulationSystem&) = delete;
-    SimulationSystem& operator=(const SimulationSystem&) = delete;
 
     [[nodiscard]] virtual const SystemId& id() const noexcept = 0;
     [[nodiscard]] virtual TickPhase phase() const noexcept = 0;
@@ -164,6 +162,14 @@ public:
     /// This is the method where an unordered container stops being a style
     /// preference and starts being a divergent world hash.
     virtual void hash_into(HashSink& sink) const = 0;
+
+protected:
+    // PHASE 15+ (LANE P). Nobody copies a system from outside -- but a system
+    // may copy ITSELF: the ward's forecast (ward_forecast.hpp) works next
+    // second's routes out on a private copy. Protected, so that copy is the
+    // derived class's own decision and a stray `auto s = *system` still fails.
+    SimulationSystem(const SimulationSystem&) = default;
+    SimulationSystem& operator=(const SimulationSystem&) = default;
 };
 
 // ---------------------------------------------------------------------------

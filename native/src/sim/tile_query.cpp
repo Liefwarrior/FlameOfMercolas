@@ -69,6 +69,17 @@ bool TileQuery::standable(std::int32_t x, std::int32_t y, std::int32_t z) const 
     return walkable(x, y, z) && headroom(x, y, z);
 }
 
+TileQuery::Traits TileQuery::traits(std::int32_t x, std::int32_t y, std::int32_t z) const noexcept {
+    // PHASE 15+ (LANE P): solid(), climbable() and standable() above, off one
+    // form() -- the same clauses in the same words.
+    const TileForm f = form(x, y, z);
+    Traits t;
+    t.solid = f == TileForm::Wall || f == TileForm::Void;
+    t.climbable = f == TileForm::Ramp || f == TileForm::Stair;
+    const bool walkableForm = f == TileForm::Floor || f == TileForm::Ramp || f == TileForm::Stair;
+    t.standable = walkableForm && fluidDepth(x, y, z) < kBlockingFluidDepth && headroom(x, y, z);
+    return t;
+}
 bool TileQuery::lineOfSight(std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1,
                             std::int32_t z) const noexcept {
     if (x0 == x1 && y0 == y1) {

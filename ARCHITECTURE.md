@@ -1,7 +1,7 @@
 <!--
   HISTORY OF THIS FILE.
 
-  2026-07-12 — written by the 15-agent design workflow (7 subsystem designs, 7 adversarial
+  2026-07-12 — written by the design workflow (7 subsystem designs, 7 adversarial
   critiques, 1 reconciling synthesis) and marked AUTHORITATIVE. It was a forward-looking
   design: at the time of writing almost none of it existed yet.
 

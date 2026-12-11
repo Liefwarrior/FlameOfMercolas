@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "creation_internal.hpp"
 #include "granadad/render/creation_page.hpp"
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/panel.hpp"
@@ -19,7 +20,7 @@
 
 namespace granadad::render {
 
-namespace {
+namespace creation_detail {
 
 // THE WARM POOL AND THE BRONZE BEZEL ARE GONE, AND THAT IS THE POINT.
 //
@@ -72,20 +73,26 @@ namespace {
     return "-";
 }
 
-}  // namespace
+}  // namespace creation_detail
+
+using namespace creation_detail;
 
 const std::vector<OriginTemplate>& originTemplates() {
     // FIVE, IN THE DOC MOCK'S OWN ORDER -- docs/design/CHARGEN-DAGGERFALL-
     // DRAFT.md section 6 (RULING 2): the Daggerfall flow's three doors on
-    // top, then GABRI and DEVIN as quick starts. The door tags are the
+    // top, then HESK and DEVIN as quick starts. The door tags are the
     // mock's own right-hand descriptions, verbatim; the quick starts keep
-    // Eli's own task #80 words. CUSTOM keeps its index (2), which is the
-    // one every existing capture flag and test walked to.
+    // Eli's own task #80 words -- except HESK, who was GABRI till the
+    // owner's 2026-12-10 ruling: you're Gabri's apprentice, never Gabri, so
+    // the no-nonsense start is one he trained, on his sheet (hesk.json).
+    // CUSTOM keeps its index (2), which is the one every existing capture
+    // flag and test walked to.
     static const std::vector<OriginTemplate> kTemplates = {
-        {"calling", "TAKE A CALLING", "THE WARD'S NINE TRADES, PICKED BY EYE"},
-        {"quiz", "ANSWER FOR YOURSELF", "TEN QUESTIONS, AND BE TOLD WHAT YOU ARE"},
-        {"custom", "WALK YOUR OWN PATH", "EVERY SKILL, EVERY POINT, AND THE DAGGER"},
-        {"gabri", "GABRI", "NO-NONSENSE"},
+        // PHASE 15+ LANE C: the three Daggerfall doors fold into one guided
+        // route. The roster and the quiz live on as its CALLING stage; the
+        // point-buy sheet gives way to the seven-major custom calling.
+        {"guided", "MAKE YOUR OWN", "WHERE YOU'RE FROM, WHAT YOU WERE BORN UNDER, WHAT YOU DO"},
+        {"hesk", "HESK", "NO-NONSENSE"},
         {"devin", "DEVIN", "SECRETIVE"},
     };
     return kTemplates;
@@ -120,7 +127,13 @@ CreationFlow::CreationFlow(const std::filesystem::path& contentDir)
       notables_(sim::NotableRegistry::load(contentDir)),
       biography_(sim::BiographyRegistry::load(contentDir, skills_, factions_, notables_)),
       devinTemplate_(sim::CompanionTemplate::load(contentDir, "devin")),
-      gabriTemplate_(sim::CompanionTemplate::load(contentDir, "gabri")) {
+      heskTemplate_(sim::CompanionTemplate::load(contentDir, "hesk")) {
+    // PHASE 15+ LANE C. Assigned here, not in the list above: they are
+    // declared ahead of skills_ and factions_, which they validate against.
+    homelands_ = sim::HomelandRegistry::load(contentDir, skills_, factions_);
+    omens_ = sim::OmenRegistry::load(contentDir);
+    registers_ = sim::SpecialisationRegistry::load(contentDir, skills_);
+    actors_ = &creationActors(contentDir);
     loadOriginDefaultName();
 }
 
@@ -181,8 +194,8 @@ const sim::CompanionTemplate* CreationFlow::chosenCompanion() const noexcept {
     if (id == "devin" && devinTemplate_.loaded()) {
         return &devinTemplate_;
     }
-    if (id == "gabri" && gabriTemplate_.loaded()) {
-        return &gabriTemplate_;
+    if (id == "hesk" && heskTemplate_.loaded()) {
+        return &heskTemplate_;
     }
     return nullptr;
 }
@@ -196,7 +209,7 @@ void CreationFlow::loadOriginDefaultName() noexcept {
     // CALLING" over as a suggested name would read as a placeholder nobody
     // wrote a real one for, which is a worse first impression than an
     // honestly blank field. Only the two quick starts have a name to offer.
-    if (id == "devin" || id == "gabri") {
+    if (id == "devin" || id == "hesk") {
         name_ = chosenOrigin().name;
     } else {
         name_.clear();
@@ -210,21 +223,15 @@ void CreationFlow::chooseOrigin() noexcept {
     choiceCursor_ = 0;
     editingName_ = false;
     const std::string& id = chosenOrigin().id;
-    if (id == "calling" && callings_.loaded()) {
-        step_ = CreationStep::Calling;
+    if (id == "guided") {
+        // PHASE 15+ LANE C. Picks already made survive a walk back out to the
+        // door and in again, the way the name always has.
+        guidedCursor_ = 0;
+        osk_ = false;
+        step_ = CreationStep::Name;
         return;
     }
-    if (id == "quiz" && callings_.loaded() && quiz_.loaded()) {
-        // A fresh entry is a fresh quiz -- backing all the way out and
-        // walking in again should not resume half an interrogation.
-        quizAnswers_.clear();
-        verdict_.reset();
-        step_ = CreationStep::Quiz;
-        return;
-    }
-    // CUSTOM, the two quick starts -- and either Daggerfall door whose
-    // content could not be read, which falls through to the plain sheet
-    // rather than a roster of nothing (the header's must-still-boot rule).
+    // The two quick starts.
     step_ = CreationStep::Customize;
 }
 
@@ -239,7 +246,7 @@ const OriginTemplate& CreationFlow::chosenOrigin() const noexcept {
 int CreationFlow::choiceRowCount() const noexcept {
     switch (step_) {
         case CreationStep::Calling:
-            return static_cast<int>(callings_.callings().size());
+            return static_cast<int>(callings_.callings().size()) + extraCallingRows();
         case CreationStep::Quiz:
             // The verdict card's two rows (take it / another trade), or a
             // question's three answers -- the loader proved exactly three.
@@ -287,6 +294,14 @@ void CreationFlow::applyCalling(const sim::CallingTemplate& calling) noexcept {
     commitPulse_.trigger();
     choiceCursor_ = 0;
     customizeCursor_ = 0;
+    if (guided()) {
+        // PHASE 15+ LANE C: a preset taken replaces a custom one, and the
+        // route goes on to REVIEW (the past is optional there).
+        customTaken_ = false;
+        callingStep_ = CreationStep::Calling;
+        enterStep(CreationStep::Review);
+        return;
+    }
     // The doc's own flow: calling -> biography -> review. Straight to review
     // when the biography was already answered (a verdict declined after the
     // fact keeps its past) or could not be loaded (must-still-boot).
@@ -305,6 +320,10 @@ void CreationFlow::finishBiography() noexcept {
     bioDone_ = true;
     choiceCursor_ = 0;
     customizeCursor_ = 0;
+    if (guided()) {
+        enterStep(CreationStep::Review);
+        return;
+    }
     step_ = CreationStep::Customize;
 }
 
@@ -314,6 +333,22 @@ void CreationFlow::chooseChoice() noexcept {
         return;
     }
     if (step_ == CreationStep::Calling) {
+        const int trades = static_cast<int>(callings_.callings().size());
+        if (choiceCursor_ >= trades) {
+            // PHASE 15+ LANE C: the route's two extra rows.
+            if (choiceCursor_ == trades && quiz_.loaded()) {
+                quizAnswers_.clear();
+                verdict_.reset();
+                choiceCursor_ = 0;
+                step_ = CreationStep::Quiz;
+                callingStep_ = step_;
+            } else {
+                guidedCursor_ = 0;
+                step_ = CreationStep::Custom;
+                callingStep_ = step_;
+            }
+            return;
+        }
         applyCalling(callings_.callings()[static_cast<std::size_t>(choiceCursor_)]);
         return;
     }
@@ -380,6 +415,10 @@ void CreationFlow::back() noexcept {
         case CreationStep::Origin:
             return;
         case CreationStep::Calling:
+            if (guided()) {
+                backGuided();
+                return;
+            }
             choiceCursor_ = 0;
             step_ = CreationStep::Origin;
             return;
@@ -401,7 +440,8 @@ void CreationFlow::back() noexcept {
                 return;
             }
             choiceCursor_ = 0;
-            step_ = CreationStep::Origin;
+            step_ = guided() ? CreationStep::Calling : CreationStep::Origin;
+            callingStep_ = CreationStep::Calling;
             return;
         case CreationStep::Background:
             if (!bioAnswers_.empty()) {
@@ -410,6 +450,12 @@ void CreationFlow::back() noexcept {
                 return;
             }
             choiceCursor_ = 0;
+            if (guided()) {
+                // The past is a row on REVIEW; backing off its first question
+                // goes back there.
+                enterStep(CreationStep::Review);
+                return;
+            }
             // Back the way the player came in: the custom door's sheet, or
             // the roster (which is also where a declined verdict lands, so
             // the quiz path backs out somewhere it can still act).
@@ -421,6 +467,13 @@ void CreationFlow::back() noexcept {
             return;
         case CreationStep::Customize:
             backToOrigin();
+            return;
+        case CreationStep::Name:
+        case CreationStep::Homeland:
+        case CreationStep::Omen:
+        case CreationStep::Custom:
+        case CreationStep::Review:
+            backGuided();
             return;
     }
 }
@@ -448,18 +501,18 @@ std::vector<CreationFlow::CustomizeRow> CreationFlow::customizeRowModel() const 
     const sim::CompanionTemplate* companion = chosenCompanion();
     // LOOK, RIGHT UNDER NAME -- present for CUSTOM always (a player has to
     // land somewhere in sim::appearanceOptions() to be drawn in the ward's
-    // own sprite vocabulary at all), present for DEVIN/GABRI only when their
+    // own sprite vocabulary at all), present for DEVIN/HESK only when their
     // own raw actually authors an appearanceType. ABSENCE COSTS NOTHING
     // HERE, the identical rule the skill rows below already hold to: Devin's
     // file does not author one yet, and a row that read "LOOK  NOT SET" for
     // him would claim a gap in HIS content that this screen invented rather
-    // than one gabri.json's own provenance already names honestly.
+    // than one hesk.json's own provenance already names honestly.
     if (companion == nullptr || companion->appearanceType().has_value()) {
         rows.push_back(CustomizeRow{CustomizeRow::Kind::Appearance, "", sim::AttributeId::Might,
                                    companion == nullptr});
     }
     if (companion != nullptr) {
-        // DEVIN/GABRI: read-only, and only the skills their own sheet
+        // DEVIN/HESK: read-only, and only the skills their own sheet
         // actually sets -- ABSENCE COSTS NOTHING HERE, the same rule the
         // HUD and the character sheet both already hold to. Listing all
         // nineteen with sixteen of them reading zero would tell a player
@@ -547,7 +600,7 @@ std::string CreationFlow::labelFor(const CustomizeRow& row) const {
                 // still one glyph over the eighteen-glyph column even after
                 // dropping "LV" -- "4 CRACKSMANSHIP." on DEVIN's own sheet,
                 // the exact same defect this same pass already fixed once
-                // for the two-space form on GABRI's "KIT-KEEPING". One
+                // for the two-space form on HESK's "KIT-KEEPING". One
                 // space instead of two buys back the one glyph every
                 // skill this raws file currently names needs; the attribute
                 // rows just below print a bare number with no unit either
@@ -625,7 +678,7 @@ void CreationFlow::chooseCustomizeRow() noexcept {
         // twelve questions, then back here to review -- so the first BEGIN a
         // make-your-own path presses routes through the biography once, and
         // the second one confirms. The calling and quiz doors arrive with
-        // bioDone_ already true; GABRI and DEVIN never see a biography at
+        // bioDone_ already true; HESK and DEVIN never see a biography at
         // all ("their history is the raws' own"); and a build whose
         // biography.json could not be read confirms directly, the same
         // must-still-boot fallback every door keeps. Gated on canConfirm()
@@ -659,7 +712,7 @@ void CreationFlow::chooseCustomizeRow() noexcept {
     }
     // A skill or attribute row: ENTER is deliberately a no-op here.
     // LEFT/RIGHT (adjustCustomizeRow) spend those on CUSTOM -- see the
-    // header. DEVIN and GABRI have nothing for either key to do.
+    // header. DEVIN and HESK have nothing for either key to do.
 }
 
 void CreationFlow::adjustCustomizeRow(int delta) noexcept {
@@ -672,7 +725,7 @@ void CreationFlow::adjustCustomizeRow(int delta) noexcept {
     }
     const CustomizeRow& row = rows[static_cast<std::size_t>(customizeCursor_)];
     if (!row.editable) {
-        // DEVIN's and GABRI's sheets are fixed -- see the header.
+        // DEVIN's and HESK's sheets are fixed -- see the header.
         return;
     }
     const int step = delta > 0 ? 1 : -1;
@@ -804,6 +857,10 @@ bool CreationFlow::confirm() noexcept {
     if (!canConfirm()) {
         return false;
     }
+    // PHASE 15+ LANE C: the guided route confirms only whole.
+    if (guided() && firstMissingStage().has_value()) {
+        return false;
+    }
     result_.confirmed = true;
     result_.originId = chosenOrigin().id;
     result_.name = name_;
@@ -814,7 +871,7 @@ bool CreationFlow::confirm() noexcept {
     // site), so this is the truth at the moment of confirmation.
     result_.device = promptDevice_;
     // Everything the biography added up to, in chargen_raws.hpp's closed
-    // vocabulary. Default -- a no-op -- for GABRI, DEVIN and any path that
+    // vocabulary. Default -- a no-op -- for HESK, DEVIN and any path that
     // never reached the questions, which is exactly the contract
     // CreationResult::effects documents.
     result_.effects = effects_;
@@ -830,6 +887,30 @@ bool CreationFlow::confirm() noexcept {
         result_.chargen = chargen_;
         result_.companion = sim::CompanionTemplate{};
         result_.appearance = sim::appearanceOptions()[static_cast<std::size_t>(appearanceIndex_)].type;
+    }
+    // PHASE 15+ LANE C: the guided route's own picks. A quick start leaves
+    // all three at their empty defaults -- see CharacterBuildSpec.
+    result_.homeland.reset();
+    result_.omen = sim::Omen::None;
+    result_.custom.reset();
+    if (guided()) {
+        if (const sim::Homeland* land = homelands_.find(homelandId_)) {
+            result_.homeland = *land;
+        }
+        result_.omen = omen_;
+        if (customTaken_) {
+            CharacterBuildSpec::CustomSheet sheet;
+            sheet.calling = custom_;
+            for (const std::string& id : custom_.majors()) {
+                sheet.starts.emplace_back(id, custom_.startOf(id, registers_));
+            }
+            // The block off the calling's own apply(), run on a scratch track
+            // so the flow's vocabulary stays untouched.
+            sim::SkillTrack scratch = skills_;
+            sheet.attributes = custom_.apply(scratch, registers_);
+            result_.custom = std::move(sheet);
+            result_.chargen = sim::Chargen{};
+        }
     }
     return true;
 }
@@ -864,10 +945,10 @@ DialogueViewState CreationFlow::view() const {
         std::string blurb = hovered.tag;
         if (hovered.id == "devin" && devinTemplate_.loaded() && !devinTemplate_.epithet().empty()) {
             blurb = "QUICK START -- " + blurb + " -- " + devinTemplate_.epithet();
-        } else if (hovered.id == "gabri" && gabriTemplate_.loaded() &&
-                  !gabriTemplate_.epithet().empty()) {
-            blurb = "QUICK START -- " + blurb + " -- " + gabriTemplate_.epithet();
-        } else if (hovered.id == "devin" || hovered.id == "gabri") {
+        } else if (hovered.id == "hesk" && heskTemplate_.loaded() &&
+                  !heskTemplate_.epithet().empty()) {
+            blurb = "QUICK START -- " + blurb + " -- " + heskTemplate_.epithet();
+        } else if (hovered.id == "devin" || hovered.id == "hesk") {
             blurb = "QUICK START -- " + blurb;
         }
         state.line = blurb;
@@ -948,9 +1029,9 @@ DialogueViewState CreationFlow::view() const {
         state.speaker = "YOUR OWN PAST";
         if (at < biography_.questions().size()) {
             const sim::BiographyQuestion& question = biography_.questions()[at];
-            // "B4 - 4 OF 12": the doc's own numbering, so the owner's
-            // line-edit and the screen agree about which question this is.
-            state.epithet = question.id + " - " + std::to_string(at + 1) + " OF " +
+            // "YOUR PAST -- 4 OF 12": the game's words. The doc's own id
+            // ("B4") read as a debug label on the screen (the director).
+            state.epithet = "YOUR PAST -- " + std::to_string(at + 1) + " OF " +
                             std::to_string(biography_.questions().size());
             state.line = question.prompt;
             for (const sim::BiographyAnswer& answer : question.answers) {
@@ -1006,7 +1087,7 @@ DialogueViewState CreationFlow::view() const {
 // spelled out beside it: flavour first, then the named effect, then the number,
 // with the colour doing the sorting.
 
-namespace {
+namespace creation_detail {
 
 /// The three quiz axes, each in its own colour, so the meters and an answer's
 /// consequence are the same hue wherever they appear. Cool for the mudlark
@@ -1029,14 +1110,8 @@ namespace {
 /// behind them; the two quick starts share the paper tone, because they are a
 /// different KIND of thing rather than a third trade.
 [[nodiscard]] Rgb doorAccent(const std::string& id) noexcept {
-    if (id == "calling") {
+    if (id == "guided") {
         return Rgb{0.98F, 0.86F, 0.42F};
-    }
-    if (id == "quiz") {
-        return Rgb{0.52F, 0.72F, 0.92F};
-    }
-    if (id == "custom") {
-        return Rgb{0.52F, 0.82F, 0.48F};
     }
     return Rgb{0.86F, 0.74F, 0.52F};
 }
@@ -1075,22 +1150,13 @@ namespace {
     return (value >= 0 ? "+" : "") + std::to_string(value);
 }
 
-/// THE STUBS LAW (UI-EA-SPEC 1.1). An answer in the master list is a SHORT
-/// STUB -- its opening words and a mark -- and the highlighted answer's full
-/// text lives in the detail pane, whole. Nothing is deleted; it moves behind
-/// the highlight, which is the register's own master/detail prescription. The
-/// stub cuts on a word boundary, never mid-word ("1 YOU TOLD THE." is the
-/// defect this flow was rebuilt to kill, and a diet must not resurrect it).
+/// THE STUBS LAW (UI-EA-SPEC 1.1), RETIRED BY THE LAYOUT PASS (P15+, the
+/// round-4 player): "NO ONE. THE.." beside half a page of empty pane read as a
+/// clipped label, not a stub. The answers are the master list's blocks now,
+/// WHOLE and wrapped (CreationListShape::Blocks), and the pane keeps the full
+/// answer over its costs. This answers the answer's own text, unchanged.
 [[nodiscard]] std::string answerStub(const std::string& text) {
-    constexpr std::size_t kStubGlyphs = 11;
-    if (text.size() <= kStubGlyphs + 2) {
-        return text;
-    }
-    std::size_t cut = text.rfind(' ', kStubGlyphs);
-    if (cut == std::string::npos || cut < 6) {
-        cut = kStubGlyphs;
-    }
-    return text.substr(0, cut) + "..";
+    return text;
 }
 
 /// WHERE YOU ARE IN THE FLOW, as the reference's tab row.
@@ -1141,7 +1207,9 @@ namespace {
     return std::string(promptConfirmKey(dev)) + " - " + std::string(verb);
 }
 
-}  // namespace
+}  // namespace creation_detail
+
+using namespace creation_detail;
 
 std::string CreationFlow::pageEffectName(const sim::ChargenEffect& effect) const {
     switch (effect.kind) {
@@ -1306,7 +1374,7 @@ std::vector<PanelLine> CreationFlow::pageTierLines(const sim::CallingTemplate& c
             tier("MINOR", calling.minor)};
 }
 
-CreationPage CreationFlow::page() const {
+CreationPage CreationFlow::pageClassic() const {
     CreationPage out;
     out.title = "CREATION";
     out.tabs = stageTabs();
@@ -1332,7 +1400,7 @@ CreationPage CreationFlow::page() const {
         out.maxColumns = 1;
         out.masterShare = 40;
         // FIVE DOORS, ONE FIXED FRAME SIZE. Every door's detail payload --
-        // including GABRI's and DEVIN's full companion bios -- enters
+        // including HESK's and DEVIN's full companion bios -- enters
         // detailHoldSamples so creationLayout() sizes the frame once against
         // the tallest door at the layout's real detail width. Arrowing or
         // hovering with a mouse moves nothing but the highlight and the detail
@@ -1342,8 +1410,8 @@ CreationPage CreationFlow::page() const {
             if (id == "devin" && devinTemplate_.loaded()) {
                 return &devinTemplate_;
             }
-            if (id == "gabri" && gabriTemplate_.loaded()) {
-                return &gabriTemplate_;
+            if (id == "hesk" && heskTemplate_.loaded()) {
+                return &heskTemplate_;
             }
             return nullptr;
         };
@@ -1359,12 +1427,8 @@ CreationPage CreationFlow::page() const {
             lines.push_back(std::move(blurb));
             PanelLine route;
             route.bodyInk = InkRole::Dim;
-            if (door.id == "calling") {
-                route.body = "A TRADE, YOUR PAST, THE SHEET.";
-            } else if (door.id == "quiz") {
-                route.body = "QUESTIONS, A VERDICT, YOUR PAST.";
-            } else if (door.id == "custom") {
-                route.body = "THE WHOLE SHEET, YOUR PAST.";
+            if (door.id == "guided") {
+                route.body = "NAME, HOMELAND, OMEN, CALLING, REVIEW.";
             } else {
                 route.body = "A WRITTEN SHEET. STRAIGHT TO REVIEW.";
             }
@@ -1395,6 +1459,17 @@ CreationPage CreationFlow::page() const {
         }
         out.cursor = originCursor_;
         out.detailBadge = hovered.name;
+        // PHASE 15+ LANE C: the band is never empty -- the door's own line,
+        // the one the old headline carried -- and the door shows who walks
+        // through it: your look for MAKE YOUR OWN, HESK's own for his.
+        out.instruction = "THE WARD HAD WORK FOR YOU BEFORE YOU HAD A NAME FOR IT.";
+        if (hovered.id == "guided") {
+            out.figure = &actors_->forType(
+                sim::appearanceOptions()[static_cast<std::size_t>(appearanceIndex_)].type, 0);
+        } else if (const sim::CompanionTemplate* who = companionForDoor(hovered.id);
+                   who != nullptr && who->appearanceType().has_value()) {
+            out.figure = &actors_->forType(*who->appearanceType(), 0);
+        }
         out.lines = doorDetailLines(hovered);
         out.commitVerb = confirmVerbOf(promptDevice_, "OPEN");
         out.nav = navFeet(promptDevice_, "LEAVE", "OPEN", "");
@@ -1567,7 +1642,7 @@ CreationPage CreationFlow::page() const {
         // pane over its consequence. Nothing deleted; moved behind the
         // highlight. Geometry is stiller than the blocks ever were: three
         // one-row stubs whatever the cursor does.
-        out.shape = CreationListShape::Columns;
+        out.shape = CreationListShape::Blocks;
         out.maxColumns = 1;
         out.masterShare = 40;
         // The detail half's floor: every answer across all ten questions enters
@@ -1617,11 +1692,8 @@ CreationPage CreationFlow::page() const {
                 std::array<std::int32_t, sim::kChargenAxisCount> after = counts;
                 ++after[static_cast<std::size_t>(picked.axis)];
                 out.detailBadge = pageAxisName(picked.axis);
-                // THE FULL ANSWER, WHOLE -- what the stub in the list stands
-                // for. World words; never cut.
-                PanelLine full;
-                full.body = picked.text;
-                out.lines.push_back(std::move(full));
+                // The answer itself is whole in the list now (LAYOUT PASS,
+                // P15+), so the pane says only what it buys.
                 // THE CONSEQUENCE AS BARS AND A SIGNED DELTA (29 -> 8):
                 // watching the axis bar move IS the consequence; the clauses
                 // and the running verdict are gone, and the verdict step still
@@ -1650,9 +1722,9 @@ CreationPage CreationFlow::page() const {
         const std::vector<sim::BiographyQuestion>& questions = biography_.questions();
         out.currentTab = 2;
         out.accent = Rgb{0.86F, 0.74F, 0.52F};
-        // THE STUBS LAW, same as the quiz (UI-EA-SPEC 1.1 #5): stubs in the
-        // list, the highlighted answer whole in the pane over its costs.
-        out.shape = CreationListShape::Columns;
+        // The answers whole in the list, the same as the quiz (LAYOUT PASS,
+        // P15+); the pane keeps the highlighted one's flavour and costs.
+        out.shape = CreationListShape::Blocks;
         out.maxColumns = 1;
         out.masterShare = 40;
         out.bodyHoldRows = 14;
@@ -1724,15 +1796,12 @@ CreationPage CreationFlow::page() const {
                        choiceCursor_ < static_cast<int>(question.answers.size())) {
                 const sim::BiographyAnswer& answer =
                     question.answers[static_cast<std::size_t>(choiceCursor_)];
-                // The question id badges the pane; the hint clause and the
+                // The count badges the pane (ROUND 5: not the doc's id); the hint clause and the
                 // WHAT IT COSTS type-label are dead (hint 9 -> 2, sec. 5).
-                out.detailBadge = question.id + " - " + std::to_string(at + 1) + "/" +
-                                  std::to_string(questions.size());
-                // THE FULL ANSWER, WHOLE, then flavour, then the costs as
-                // signed numbers (cost list 25 -> 8).
-                PanelLine full;
-                full.body = answer.text;
-                out.lines.push_back(std::move(full));
+                // The page's header says YOUR PAST; the pane counts.
+                out.detailBadge = std::to_string(at + 1) + "/" + std::to_string(questions.size());
+                // The answer is whole in the list (LAYOUT PASS, P15+); the
+                // pane carries the flavour, then the costs as signed numbers.
                 if (!answer.note.empty()) {
                     PanelLine note;
                     note.bodyInk = InkRole::Dim;
@@ -1807,7 +1876,7 @@ CreationPage CreationFlow::pageForOsk() const {
     // line and what it shows is what has been taken so far.
     out.facts = {PanelFact{"SO FAR", name_.empty() ? std::string("--") : name_ + "_",
                            name_.empty() ? InkRole::Dim : InkRole::Accent},
-                 PanelFact{"ROOM", std::to_string(kMaxNameLength - name_.size()),
+                 PanelFact{"LETTERS LEFT", std::to_string(kMaxNameLength - name_.size()),
                            InkRole::Number}};
     // STATE CHANGES THE VERB. A blank name does not grey this out; it says what
     // is missing, and pressing it does nothing because there is nothing yet to
@@ -1857,6 +1926,19 @@ CreationPage CreationFlow::pageForSheet() const {
     // the player is IN wants naming.
     out.instruction = editingName_ ? std::string("TYPE A NAME.") : std::string();
     out.readout = pageSheetReadout();
+    // PHASE 15+ LANE C: a quick start speaks for itself in the band -- its
+    // own authored line from content/raws/companions, the opening sentences
+    // that fit -- and stands in the pane, big, in the look it is fixed to.
+    if (companion != nullptr) {
+        out.maxColumns = 1;
+        out.masterShare = 32;  // the one column, and the pane gets the rest
+        if (!editingName_ && !companion->selfIntro().empty()) {
+            out.instruction = "\"" + upperAscii(leadSentences(companion->selfIntro(), 72)) + "\"";
+        }
+        if (companion->appearanceType().has_value()) {
+            out.figure = &actors_->forType(*companion->appearanceType(), 0);
+        }
+    }
 
     const std::vector<CustomizeRow> rows = customizeRowModel();
     out.rows.reserve(rows.size());
@@ -1871,6 +1953,10 @@ CreationPage CreationFlow::pageForSheet() const {
                navOf(promptMoveKeys(promptDevice_), "MOVE"),
                navOf(std::string(kGlyphLeft) + std::string(kGlyphRight), "SPEND"),
                navOf(promptConfirmKey(promptDevice_), "OPEN")};
+    if (companion != nullptr) {
+        // A fixed sheet spends nothing: a foot that does nothing is a lie.
+        out.nav.erase(out.nav.begin() + 2);
+    }
 
     if (customizeCursor_ < 0 || customizeCursor_ >= static_cast<int>(rows.size())) {
         return out;
@@ -1883,9 +1969,23 @@ CreationPage CreationFlow::pageForSheet() const {
             out.detailStatus = editingName_ ? "TYPING" : "";
             // Name pane 26 -> 8 (UI-EA-SPEC 1.1): the typed value and the
             // room left. The ward-will-use-it clause is gone.
-            out.facts = {PanelFact{"TYPED", name_.empty() ? "--" : name_,
+            out.facts = {PanelFact{companion != nullptr ? "CALLED" : "TYPED",
+                                   name_.empty() ? "--" : name_,
                                    name_.empty() ? InkRole::Dim : InkRole::Accent},
-                         PanelFact{"ROOM", std::to_string(kMaxNameLength), InkRole::Number}};
+                         PanelFact{"LETTERS LEFT", std::to_string(kMaxNameLength - name_.size()),
+                                   InkRole::Number}};
+            // A quick start's past, in the owner's own words off its file.
+            if (companion != nullptr && !companion->bio().empty()) {
+                PanelLine past;
+                past.body = upperAscii(companion->bio());
+                // HESK's file opens its bio on its own epithet; a name in front
+                // of it would say it twice.
+                const std::string epithet = upperAscii(companion->epithet());
+                if (past.body.rfind(epithet, 0) != 0) {
+                    past.name = epithet;
+                }
+                out.lines.push_back(std::move(past));
+            }
             out.commitVerb = confirmVerbOf(
                 promptDevice_, editingName_ ? "THAT IS MY NAME" : "TYPE A NAME");
             break;
@@ -1901,9 +2001,14 @@ CreationPage CreationFlow::pageForSheet() const {
             out.facts = {
                 PanelFact{"SHOWING",
                           option != nullptr ? std::string(option->label) : std::string("UNKNOWN"),
-                          InkRole::Accent},
-                PanelFact{"OF", std::to_string(sim::appearanceOptions().size()),
-                          InkRole::Number}};
+                          InkRole::Accent}};
+            if (!fixed) {
+                out.facts.push_back(PanelFact{
+                    "CHOICE",
+                    std::to_string(appearanceIndex_ + 1) + " OF " +
+                        std::to_string(sim::appearanceOptions().size()),
+                    InkRole::Number});
+            }
             out.commitVerb =
                 fixed ? "FIXED" : std::string(kGlyphLeft) + std::string(kGlyphRight) + " - CHANGE";
             break;
@@ -2131,12 +2236,22 @@ void drawCreation(Framebuffer& target, const CreationFlow& flow) {
     // from the door to the roster to a question reads as motion rather than
     // a swap -- while a flow that is never advanced still draws settled at
     // full strength, which keeps every headless capture what it was.
-    drawCreationPage(target, flow.page());
+    // PHASE 15+ LANE C: the cached composition -- recomposed only when the
+    // flow's visible state moved (CreationFlow::cachedPage).
+    drawCreationPage(target, flow.cachedPage());
+}
+
+bool drawCreationIfChanged(Framebuffer& target, const CreationFlow& flow) {
+    if (!flow.redrawNeeded(target)) {
+        return false;
+    }
+    drawCreation(target, flow);
+    return true;
 }
 
 CreationHit creationHitTest(const CreationFlow& flow, int frameWidth, int frameHeight, int px,
                             int py) {
-    return creationPageHitTest(flow.page(), frameWidth, frameHeight, px, py);
+    return creationPageHitTest(flow.cachedPage(), frameWidth, frameHeight, px, py);
 }
 
 }  // namespace granadad::render

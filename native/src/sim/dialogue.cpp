@@ -2551,6 +2551,54 @@ Reply DialogueDirector::openItemHaggle(bool buying, std::string_view itemId,
     return out;
 }
 
+HaggleTerms DialogueDirector::itemHaggleTerms(bool buying, std::int32_t basePrice,
+                                              std::int32_t maxSellPrice) const noexcept {
+    HaggleTerms terms;
+    terms.basePrice = std::max(1, basePrice);
+    terms.attitude = ledger_.attitudeOf(speaker_.actorId);
+    terms.playerSkill = skills_.level(kHaggleSkill);
+    terms.merchantSkill = speaker_.haggleSkill;
+    terms.goods = buying ? Goods::BuyItem : Goods::SellItem;
+    terms.guildPercent = guildPricePercent(standings_, speakerFaction());
+    if (!buying && maxSellPrice > 0) {
+        terms.maxSellReserve = maxSellPrice;
+    }
+    return terms;
+}
+
+Reply DialogueDirector::strikeSlid(bool buying, std::string_view itemId,
+                                   std::string_view itemName, std::int32_t basePrice,
+                                   std::int32_t maxSellPrice, std::int32_t slider) {
+    if (!open_ || itemId.empty() || basePrice <= 0) {
+        return Reply{};
+    }
+    pendingItemHaggle_ = false;
+    pendingHaggleEffort_ = 0;
+    const HaggleTerms terms = itemHaggleTerms(buying, basePrice, maxSellPrice);
+    const SlideVerdict verdict = slideVerdict(terms, slider);
+    const std::string name(itemName.empty() ? itemId : itemName);
+    if (!verdict.struck) {
+        // Not a deed: the keeper names where they stop, which the slider's
+        // own reach mark already showed. Nothing moves on either side.
+        Reply out = reply(TopicKind::Trade,
+                          verdict.reach <= 0
+                              ? std::string("NOT A COPPER OFF. TAKE IT OR LEAVE IT.")
+                              : "NOT THAT FAR. " + std::to_string(verdict.reach) +
+                                    " IN A HUNDRED, NO MORE.");
+        out.ok = false;
+        return out;
+    }
+    pendingItemHaggle_ = true;
+    pendingHaggleDeed_ = verdict.deed;
+    pendingHaggleEffort_ = verdict.effort;
+    Reply out = reply(buying ? TopicKind::BuyItem : TopicKind::SellItem,
+                      "DONE - " + coins(verdict.price) + " FOR THE " + name + ".");
+    out.itemId = std::string(itemId);
+    out.itemPrice = verdict.price;
+    out.coinDelta = 0;
+    return out;
+}
+
 void DialogueDirector::confirmItemHaggle(bool settled) {
     if (!pendingItemHaggle_) {
         return;

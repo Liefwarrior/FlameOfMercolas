@@ -17,6 +17,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -967,7 +969,7 @@ TEST_CASE("the composed-shot flags belong to a headless capture and never leak i
 }
 
 TEST_CASE("a gear frame that ends on a blow skips the at-rest settle; a loadout frame keeps it") {
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "granadad-settle";
+    const std::filesystem::path dir = granadad::testing::scratchPath("granadad-settle");
     std::filesystem::create_directories(dir);
     render::SmokeRunConfig run;
     run.gear = true;

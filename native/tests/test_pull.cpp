@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <utility>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -185,17 +186,16 @@ TEST_CASE("the followed lead, the fronted case and the toast move no hash: taver
 // 2. THE RIBBON LINE IS THE PAGE'S OWN BEARING, AND NAMES A PLACE
 // ===========================================================================
 
-TEST_CASE("the ribbon reads the followed lead in the page's own bearing, and the default is the authored next lead") {
+TEST_CASE("the ribbon reads the followed lead by the way on foot, and nothing rides it until the player picks one") {
     Session session(configAt("mission-backroom"));
     session.stepMany(sim::MoveInput{}, 2);
-    // Before the look: the start lead is Open and the body stands on it, so
-    // the default pull is that lead and the line says HERE.
+    // PLAY2: FOLLOW IS OPT-IN. The start lead is Open and the body stands
+    // on it, and the compass says nothing -- nobody picked it.
     const std::int32_t start = raws().indexOf("mission-backroom");
     REQUIRE(start >= 0);
-    CHECK(session.pullTarget().set);
-    CHECK(session.pullTarget().lead == start);
+    CHECK_FALSE(session.pullTarget().set);
     CHECK_FALSE(session.pullTarget().chosen);
-    CHECK(session.pullLineNow() == "HERE  MISSION OF THE FLAME");
+    CHECK(session.pullLineNow().empty());
 
     session.examine();
     session.stepMany(sim::MoveInput{}, 2);
@@ -207,21 +207,31 @@ TEST_CASE("the ribbon reads the followed lead in the page's own bearing, and the
     const std::int32_t next = newestOpenLead(session.casebook());
     REQUIRE(next >= 0);
     CHECK(next == session.casebook().nextOpen());
-    CHECK(session.pullTarget().lead == next);
-    CHECK_FALSE(session.pullTarget().chosen);
-    // TWO LEADS IN ONE BUILDING: the default is the flagstones, six tiles
-    // west inside the Mission the body is standing in, so the street carries
-    // the lead's own short name, not the sign of the house you are in --
-    // while the page keeps the sign on the row.
-    CHECK(session.pullLineNow() == "W 6  FLAGSTONES");
+    // Three leads opened and the needle still waits: no silent pick.
+    CHECK_FALSE(session.pullTarget().set);
+    CHECK(session.pullLineNow().empty());
+    // TWO LEADS IN ONE BUILDING: picked, the flagstones are six tiles west
+    // inside the Mission the body is standing in, so the street carries the
+    // lead's own short name, not the sign of the house you are in. PLAY2:
+    // and the way on foot -- the back room's wall stands between, so the
+    // ribbon reads round it (north, out of the room), never "W 6" into the
+    // plaster.
+    REQUIRE(session.followLead(CaseBookId::Bloodletter, next));
+    {
+        const std::string line = session.pullLineNow();
+        INFO(line);
+        CHECK(line.rfind("  FLAGSTONES") == line.size() - std::string("  FLAGSTONES").size());
+        CHECK(line.rfind("W 6", 0) != 0);
+        CHECK(std::atoi(line.c_str() + line.find(' ') + 1) > 6);
+    }
+    REQUIRE(session.followLead(CaseBookId::Bloodletter, next));  // let go
+    CHECK(session.pullLineNow().empty());
     {
         const CasebookPageState fresh = session.casebookPageState();
         const CasebookLeadRow* flags = rowFor(fresh, "FLAGSTONES");
         REQUIRE(flags != nullptr);
         CHECK(flags->place == "MISSION OF THE FLAME");
-        CHECK(flags->followed);
-        // THE DEFAULT ROW IS FOLLOWED, NOT CHOSEN: the band offers FOLLOW on
-        // it (the press holds), never LET GO.
+        CHECK_FALSE(flags->followed);
         CHECK_FALSE(flags->chosen);
         CasebookPageState onFlags = fresh;
         onFlags.cursor = static_cast<int>(flags - fresh.rows.data());
@@ -237,8 +247,19 @@ TEST_CASE("the ribbon reads the followed lead in the page's own bearing, and the
     REQUIRE(row != nullptr);
     CHECK(row->followed);
     CHECK(row->chosen);
-    CHECK(session.pullLineNow() == pullLine(row->bearing, row->place));
-    CHECK(session.pullLineNow() == row->bearing + "  THE OUTFALL");
+    // PLAY2: the page keeps the crow's bearing; the ribbon walks it -- a
+    // point of the compass, the route's paces (never fewer than the crow's),
+    // and the place.
+    {
+        const std::string line = session.pullLineNow();
+        CHECK(line.size() > std::string("  THE OUTFALL").size());
+        CHECK(line.rfind("  THE OUTFALL") == line.size() - std::string("  THE OUTFALL").size());
+        const std::size_t gap = line.find(' ');
+        REQUIRE(gap != std::string::npos);
+        const int paces = std::atoi(line.c_str() + gap + 1);
+        const int crow = std::atoi(row->bearing.c_str() + row->bearing.find(' ') + 1);
+        CHECK(paces >= crow);
+    }
     // LET GO only on the chosen row; FOLLOW on every other, the default
     // included.
     {
@@ -289,12 +310,12 @@ TEST_CASE("the ribbon reads the followed lead in the page's own bearing, and the
     }
 
     // FOLLOW IS ITS OWN UNDO: the followed lead again lets it go, and the
-    // newest-heard default is back.
+    // compass goes quiet (PLAY2).
     const PullTarget chosen = session.pullTarget();
     REQUIRE(chosen.chosen);
     REQUIRE(session.followLead(chosen.book, chosen.lead));
     CHECK_FALSE(session.followedLead().chosen());
-    CHECK(session.pullTarget().lead == newestOpenLead(session.casebook()));
+    CHECK_FALSE(session.pullTarget().set);
     CHECK(session.casebookPageState().alert == "THE COMPASS LETS IT GO.");
 
     // A READ LEAD IS NOT A DIRECTION: the start lead refuses, in the band.
@@ -331,6 +352,10 @@ TEST_CASE("after TAKE HIM UP the compass reads the Mission, not the stool beside
     (void)session.sheetBook().hear(close, 2 * 3600);
     session.stepMany(sim::MoveInput{}, 1);
     CHECK(session.sheetBook().nextOpen() != close);  // the old rule: the stool
+    // PLAY2: nothing rides the compass until it's picked; picked, it's the
+    // Mission.
+    CHECK_FALSE(session.pullTarget().set);
+    REQUIRE(session.followLead(CaseBookId::Courier, close));
     CHECK(session.pullTarget().book == CaseBookId::Courier);
     CHECK(session.pullTarget().lead == close);
     CHECK(session.pullLineNow().find("MISSION OF THE FLAME") != std::string::npos);
@@ -347,8 +372,9 @@ TEST_CASE("after TAKE HIM UP the compass reads the Mission, not the stool beside
     const SmokeRunResult result = runSmoke(run);
     INFO(result.summary);
     CHECK(result.summary.find("carry=yes") != std::string::npos);
-    CHECK(result.pullLineAtCapture.find("MISSION OF THE FLAME") != std::string::npos);
-    CHECK(result.summary.find("compass \"") != std::string::npos);
+    // Nobody pressed FOLLOW in the drive: the compass is quiet (PLAY2).
+    CHECK(result.pullLineAtCapture.empty());
+    CHECK(result.summary.find("compass \"") == std::string::npos);
 }
 
 TEST_CASE("the choice lapses when the followed lead is stood over, and the bearing is the one arithmetic") {
@@ -405,6 +431,16 @@ TEST_CASE("the choice lapses when the followed lead is stood over, and the beari
         REQUIRE(session.casebook().state(flags) != sim::LeadState::Open);
         CHECK_FALSE(session.pullTarget().chosen);
         CHECK(session.pullTarget().lead != flags);
+        // PLAY2: and it lets go out loud, once, and nothing takes its place.
+        session.stepMany(sim::MoveInput{}, 1);
+        CHECK_FALSE(session.followedLead().chosen());
+        CHECK_FALSE(session.pullTarget().set);
+        bool said = session.lastMessage().find("THE COMPASS LETS IT GO.") != std::string::npos;
+        for (int i = 0; i < 2000 && !said; ++i) {
+            session.stepMany(sim::MoveInput{}, 1);
+            said = session.lastMessage().find("THE COMPASS LETS IT GO.") != std::string::npos;
+        }
+        CHECK(said);
     }
 }
 
@@ -570,7 +606,7 @@ TEST_CASE("the CASES shelf lists the three books, fronts one the player has, ref
     CHECK(page.shelf[0].title == "THE BLOODLETTER");
     CHECK(page.shelf[0].bookId == static_cast<int>(CaseBookId::Bloodletter));
     CHECK(page.shelf[0].fronted);
-    CHECK(page.shelf[0].followed);
+    CHECK_FALSE(page.shelf[0].followed);  // PLAY2: nothing followed till picked
     CHECK(page.shelf[0].state == "READ 1/4");
     CHECK(page.shelf[0].tally == "1/4");
     CHECK_FALSE(session.frontCase(CaseBookId::Courier));
@@ -605,7 +641,7 @@ TEST_CASE("the CASES shelf lists the three books, fronts one the player has, ref
     CHECK(page.shelf[1].bookId == static_cast<int>(CaseBookId::Courier));
     CHECK(page.shelf[1].fronted);
     CHECK(page.shelf[1].state == "READ 0/1");
-    CHECK(page.shelf[1].followed);
+    CHECK_FALSE(page.shelf[1].followed);
     CHECK_FALSE(page.shelf[0].fronted);
 
     // THE SWITCHER: walk the shelf with the page's own cursor and READ the
@@ -676,9 +712,11 @@ TEST_CASE("discovered named places tick the ribbon, the followed lead's tick is 
     // twice over (stood in, named by the book) and the pull's own tick is
     // suppressed while the body is on the site.
     HudState hud = session.pullHud();
-    CHECK(hud.pullLabel == "HERE  MISSION OF THE FLAME");
+    CHECK(hud.pullLabel.empty());  // PLAY2: nothing followed, nothing said
     session.examine();
     session.stepMany(sim::MoveInput{}, 2);
+    // PLAY2: FOLLOW the flagstones (what the old default picked).
+    REQUIRE(session.followLead(CaseBookId::Bloodletter, newestOpenLead(session.casebook())));
     hud = session.pullHud();
     // Three leads opened. The Weighhouse ticks. The Outfall is a WAY on the
     // sign table (the sewer mouth in the seawall), and ways are ground, not
@@ -691,7 +729,8 @@ TEST_CASE("discovered named places tick the ribbon, the followed lead's tick is 
     const std::int32_t outfall = raws().indexOf("the-outfall");
     REQUIRE(session.followLead(CaseBookId::Bloodletter, outfall));
     CHECK(session.pullHud().placeTickBams.size() == 2);
-    REQUIRE(session.followLead(CaseBookId::Bloodletter, outfall));  // let go: back to the default
+    REQUIRE(session.followLead(CaseBookId::Bloodletter, outfall));  // let go
+    REQUIRE(session.followLead(CaseBookId::Bloodletter, newestOpenLead(session.casebook())));
     hud = session.pullHud();
     CHECK(hud.placeTickBams.size() == 1);
     for (const std::int32_t bam : hud.placeTickBams) {
@@ -701,7 +740,10 @@ TEST_CASE("discovered named places tick the ribbon, the followed lead's tick is 
     const PullTarget target = session.pullTarget();
     REQUIRE(target.set);
     const sim::Lead& lead = raws().leads()[static_cast<std::size_t>(target.lead)];
-    CHECK(hud.pullTickBam == pullTickBam(session.body().tileX(), session.body().tileY(),
+    // PLAY2: the tick is the way on foot -- round the back room's wall, not
+    // the crow's line through it -- so it is set and is NOT the crow's.
+    CHECK(hud.pullTickBam >= 0);
+    CHECK(hud.pullTickBam != pullTickBam(session.body().tileX(), session.body().tileY(),
                                          lead.site.x, lead.site.y));
 
     // THE TICKS DRAW ON THE STRIP'S OWN RAIL AND NOWHERE ELSE, at both pinned

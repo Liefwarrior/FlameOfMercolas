@@ -12,6 +12,7 @@
 #include "granadad/render3d/gear_look.hpp"
 #include "granadad/render3d/ground_items.hpp"
 #include "granadad/render3d/light_model.hpp"
+#include "granadad/render3d/outfall_stage.hpp"
 #include "granadad/render3d/viewmodel.hpp"
 
 namespace granadad::render3d {
@@ -247,7 +248,7 @@ void putSpellEffects(SceneDescription& scene, const render::Session& session,
                              static_cast<float>(colour.b) / 255.0F};
             pl.radius = 6.2F;
             pl.peak = 1.65F;
-            pl.flicker = static_cast<std::uint32_t>(bolt.id * 2654435761U);
+            pl.flicker = static_cast<std::uint32_t>(bolt.id) * 2654435761U;
             pl.flickerDepth = 0.08F;
             scene.lights.push_back(pl);
         }
@@ -289,7 +290,7 @@ void putSpellEffects(SceneDescription& scene, const render::Session& session,
                              static_cast<float>(colour.b) / 255.0F};
             pl.radius = 2.6F;
             pl.peak = 0.85F;
-            pl.flicker = static_cast<std::uint32_t>(seedId * 2654435761U);
+            pl.flicker = static_cast<std::uint32_t>(seedId) * 2654435761U;
             pl.flickerDepth = 0.05F;
             scene.lights.push_back(pl);
         }
@@ -458,7 +459,7 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
             &session.lamps());
     }
     WorldSceneParams params;
-    params.timeOfDaySeconds = session.timeOfDay();
+    params.timeOfDaySeconds = session.renderTimeOfDay();  // G1: dusk under the ending
     // WEATHER: the session's sky -- live off the seed, the day and the
     // clock, or pinned by --weather. Render-only; the sim never sees it.
     params.weather = session.weather();
@@ -468,7 +469,9 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     // sixty a second, so a scripted capture is the same frame twice. It
     // is read by the flicker and by nothing in the sim.
     params.renderClock = static_cast<float>(session.body().stepCount() % 360000) / 60.0F;
-    world->refresh(scene, session.camera(), aspect, params);
+    // CLIMAX (V7/P6): the lens kept off the walls and the bars beside it.
+    const render::Camera lens = clearEyeOfWalls(session.camera(), session.tiles(), session.body().band());
+    world->refresh(scene, lens, aspect, params);
     // KIT BUILD: the things on the tiles -- the room's hashed ground
     // list, the four strongboxes and the snug's bale -- as Item pieces
     // off the same catalogue, appended after the placed pieces (whose
@@ -502,9 +505,28 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     actorParams.spill = &world->spill();
     actorParams.perPixel = perPixel;
     scene.actors = actorInstances(session, session.camera(), actorParams);
+    // PHASE 15 R3-STAGE: the Outfall's staged moments -- Gabri at the bars,
+    // the ember in the Thin Fellow's face, the clue props' lights.
+    putOutfallStage(scene, session, catalogue, perPixel);
+    // PHASE 15 G1: the ending's quay is a set. Nobody walks through the
+    // cards -- no backs to the camera, no bear pelt over the last line.
+    if (session.endingVistaUp()) {
+        scene.actors.clear();
+    }
+    // --- R3-BODIES: nobody drawn inside the eye (render-only) ---
+    keepBodiesOffTheEye(scene.actors, session.camera());
+    // --- end R3-BODIES ---
     // PHASE 6: and the figure of every person in sight (one mesh a look).
     if (sheet == 1 || sheet == 2) {
         scene.actors = figure_sheet(session, sheet);
+    // --- R3-BODIES: --sheet=cast (4) and cast-far (5) ---
+    } else if (sheet >= 4 && sheet <= 8) {
+        // CLIMAX (V5): 6 is --sheet=cast-gull, the Gull's people; 7 and 8
+        // its two halves, a rank each.
+        scene.actors = castLineup(session.camera(), render::bandSurface(session.body().band()),
+                                  sheet == 5 ? 10.0F : 4.0F, sheet >= 6 ? sheet - 5 : 0, &session.tiles(),
+                                  session.body().band());
+    // --- end R3-BODIES ---
     } else if (sheet == 3) {
         // PHASE 9, --sheet=gear: the player's own figure, dressed in what
         // the Kit says he is wearing, stood in front of the eye and facing
@@ -534,12 +556,10 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
     // step() runs beside the sim, so a scripted swing photographs the
     // same frame on every machine.
     putViewmodelMeshes(scene);
-    scene.viewmodel = viewmodelInstance(session, handsKind);
-    if (sheet == 3) {
-        // --sheet=gear is a look at yourself: your own hands in front of the
-        // eye would stand over the figure they belong to.
-        scene.viewmodel.visible = false;
-    }
+    // CLIMAX (P5): the light at the eye, the 3D frame's, which every part
+    // of the hands is dressed in (not only the licensed arms' tint).
+    Rgba8 eyeLight{255, 255, 255, 255};
+    const Rgba8* lightAt = nullptr;
     if (perPixel) {
         // The hands are drawn in their own pass, in view space, where the
         // per-pixel light cannot reach: they wear the light at the eye, by
@@ -549,8 +569,36 @@ void SceneRig::refresh(const render::Session& session, float aspect) {
         const auto channel = [](float l) {
             return static_cast<std::uint8_t>(std::clamp(l, 0.0F, 1.0F) * 255.0F + 0.5F);
         };
-        scene.viewmodel.tint =
-            Rgba8{channel(light.x), channel(light.y), channel(light.z), 255};
+        // CLIMAX (V4): with a shoulder, hue kept -- the hands light past
+        // the tint (lightViewmodelPart's 1.26 key), so a tint at one blew
+        // the left fist out to pure white in the ember's flare (escape.png).
+        const float peak = std::max({light.x, light.y, light.z});
+        constexpr float kKnee = 0.72F;
+        constexpr float kCap = 0.86F;
+        const float scale = peak > kKnee
+                                ? (kKnee + (kCap - kKnee) * (1.0F - std::exp(-(peak - kKnee) / (kCap - kKnee)))) / peak
+                                : 1.0F;
+        eyeLight = Rgba8{channel(light.x * scale), channel(light.y * scale), channel(light.z * scale), 255};
+        lightAt = &eyeLight;
+    }
+    scene.viewmodel = viewmodelInstance(session, handsKind, lightAt);
+    // CLIMAX (V10): Gabri's lantern in your fist is the camp lantern the
+    // quay hangs and he held out through the bars -- the licensed model,
+    // its glass lit while the ember's in it -- not the placeholder box.
+    if (scene.viewmodel.shield == static_cast<std::uint8_t>(ViewmodelShield::Lantern)) {
+        if (const PieceSpec* lamp = catalogue.itemPiece("lantern"); lamp != nullptr) {
+            scene.viewmodel.lanternPiece = catalogue.pieceIndex(lamp->role, lamp->variant);
+            scene.viewmodel.lanternScale = lamp->scale * 0.62F;
+            scene.viewmodel.lanternPane =
+                session.emberInHand() ? Rgba8{255, 232, 178, 255} : Rgba8{58, 54, 46, 255};
+        }
+    }
+    if (sheet == 3 || session.epilogueOpen() || session.creditsOpen() ||
+        session.guiseMenuOpen() || session.titleOpen() || session.tradeOpen()) {
+        // --sheet=gear, full-screen front pages (title, guise picker, epilogue,
+        // credits), and the trade modal hide the player's held weapon/hands so
+        // nothing bleeds across framed overlays or panes.
+        scene.viewmodel.visible = false;
     }
 }
 

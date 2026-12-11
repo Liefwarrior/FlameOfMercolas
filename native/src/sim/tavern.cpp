@@ -1,4 +1,5 @@
 #include "granadad/sim/tavern.hpp"
+#include "granadad/sim/difficulty.hpp"
 
 #include <algorithm>
 #include <array>
@@ -384,6 +385,7 @@ Tavern::Tavern(const TileQuery& tiles, std::int32_t timeOfDaySeconds, std::uint6
     // step. An absent items.json is an empty registry: nothing to take, the
     // sheet prints IN HAND FISTS, and the game boots exactly as before.
     items_ = ItemRegistry::load(contentDir);
+    guises_ = GuiseTable::load(contentDir);
     kit_.resize(items_.size());
     // SHOPS (2026-10-09). The counters, every shelf row checked against the
     // registry -- a fixed thing, a sack good or an id items.json does not have
@@ -537,6 +539,9 @@ void Tavern::skipTo(std::int32_t secondOfDay) {
         wrapped >= timeOfDay_ ? wrapped - timeOfDay_ : kSecondsPerDay - timeOfDay_ + wrapped;
     elapsed_ += forward;
     dialogue_.crimes().cool(elapsed_);
+    if (persona_.active()) {
+        persona_.cool(elapsed_);
+    }
     setTimeOfDay(secondOfDay);
     // A night has gone by in one step, so the cellar has been restocked and the
     // room re-seated. Nothing in between is simulated and this is the one place
@@ -819,7 +824,7 @@ void Tavern::stepMovement() {
         const std::int32_t pay = crimes.deliverBale(ownBuyer);
         playerCoin_ = wrap_add(playerCoin_, pay);
         dialogue_.setPlayerCoin(playerCoin_);
-        dialogue_.noteCrime(Crime::Smuggle, seen);
+        noteCrimeUnderPersona(Crime::Smuggle, seen, kPlayerActorId);
         if (seen) {
             spreadWitness(kPlayerActorId, Deed::Robbed);
         }
@@ -847,6 +852,9 @@ void Tavern::advanceSecond() {
     // clock on the wall, because the clock wraps at midnight and a memory that
     // wrapped with it would hand the Watch a clean sheet every night.
     dialogue_.crimes().cool(elapsed_);
+    if (persona_.active()) {
+        persona_.cool(elapsed_);
+    }
     // A new day is new work. refresh() answers instantly on a day it has
     // already posted, so this is a comparison and not a rebuild.
     //
@@ -1509,6 +1517,14 @@ void Tavern::slayActor(Actor& target) {
     dialogue_.ledger().record(target.id(), Deed::Slew);
     spreadWitness(target.id(), Deed::Slew);
     if (witnesses > 0) {
+        if (presentedGuise() != Guise::None) {
+            const ActVerdict v =
+                judgeAct(presentedGuise(), guises_, GuiseAct::Killing, true,
+                         witnessSeer(target.id()));
+            if (v.breaks != GuiseBreak::None) {
+                recordGuiseBreak(v.breaks);
+            }
+        }
         dialogue_.crimes().markMurderer(witnesses);
     }
 }
@@ -1758,6 +1774,21 @@ Tavern::PlayerSwingResult Tavern::playerAttackUp() {
 // STREET SENSES leg (b) -- the swing on the other roster, and its answer
 // ---------------------------------------------------------------------------
 
+Tavern::PlayerSwingResult Tavern::playerAttackUpAt(Fighter& sheet, std::string_view name) {
+    PlayerSwingResult result;
+    std::int32_t chargeQ8 = kSwingChargeQ8;
+    std::int32_t swingTerm = kFatigueTermFullQ8;
+    if (!armPlayerSwing(result, chargeQ8, swingTerm)) {
+        return result;
+    }
+    result.targetId = sheet.actorId;
+    result.targetName = std::string(name);
+    const std::int32_t bonus =
+        meleeDamageBonus(effectiveAttributes().value(AttributeId::Might));
+    result.blow = strikeAsPlayer(sheet, drawForPlayerAction(), bonus, swingTerm, chargeQ8);
+    return result;
+}
+
 std::int64_t Tavern::playerSightlineAlong() const noexcept {
     // sightlineTarget's own projection, answering the DISTANCE down the ray
     // rather than the body, so the client can weigh this roster's target
@@ -1860,6 +1891,18 @@ Tavern::PlayerSwingResult Tavern::playerAttackUpStreet(Fighter& sheet, std::int3
             dialogue_.ledger().record(kWardSpeakerIdBase + wardId, Deed::Slew);
             spreadWitness(kWardSpeakerIdBase + wardId, Deed::Slew);
             if (witnesses > 0) {
+                if (presentedGuise() != Guise::None) {
+                    const Seer streetSeer =
+                        wardPeople_ != nullptr
+                            ? wardPeople_->seerInSight(q8_tile(playerX_), q8_tile(playerY_),
+                                                       playerBand_, kWatchSightTiles, wardId)
+                            : Seer::Stranger;
+                    const ActVerdict v =
+                        judgeAct(presentedGuise(), guises_, GuiseAct::Killing, true, streetSeer);
+                    if (v.breaks != GuiseBreak::None) {
+                        recordGuiseBreak(v.breaks);
+                    }
+                }
                 dialogue_.crimes().markMurderer(witnesses);
             }
         } else {
@@ -1908,7 +1951,15 @@ bool Tavern::takeStreetBlow(const Fighter& attacker, std::uint64_t roll) {
             blockStaggerSteps_ = kBlockStaggerSteps;
         }
     }
+    // PHASE 15+ (Lane F): the difficulty dial, last -- it argues what the
+    // blow that got through is worth. The identity at 0. PLAY2: a blow the
+    // guard caught walks to the Hard Guard table's end on the hard side.
+    dmg = guardHeld ? scaleDamageCaught(dmg, difficulty_, hard) : scaleDamageTaken(dmg, difficulty_);
     playerHp_ = std::max(floor, playerHp_ - dmg);
+    // PHASE 15+ LANE C: the OFFERING NIGHT's gift, on a killing blow only.
+    if (lethal) {
+        omenSparesPlayer();
+    }
     // STANCE (raise rule 3): a blow CAUGHT puts the hands up.
     raisePlayerHands();
     if (playerHp_ <= floor) {
@@ -2061,7 +2112,15 @@ void Tavern::stepBrawl() noexcept {
                 blowsTurned_ = wrap_add(blowsTurned_, 1);
                 dialogue_.skills().use(kHarnessSkill);
             }
+            // PHASE 15+ (Lane F): identity at 0. PLAY2: a caught blow reads
+            // the Hard Guard table, the same rule takeStreetBlow keeps.
+            dmg = guardHeld ? scaleDamageCaught(dmg, difficulty_, hard)
+                            : scaleDamageTaken(dmg, difficulty_);
             playerHp_ = std::max(floor, playerHp_ - dmg);
+            // PHASE 15+ LANE C: the OFFERING NIGHT's gift, on a killing blow.
+            if (lethal) {
+                omenSparesPlayer();
+            }
             lastBlowBy_ = id;
             // STANCE (raise rule 3): a blow CAUGHT -- guarded or not -- puts
             // the hands up, so a player being punched has GUARD without
@@ -2111,10 +2170,13 @@ void Tavern::stepBrawl() noexcept {
             isProfessional(*actor) ? kNpcProfessionalGuardBand256 : kNpcGuardBand256;
         actor->setNpcGuard(((roll >> kNpcGuardRollShift) & 0xFFU) < guardBand);
         const bool hard = ((roll >> kNpcHardRollShift) & 0xFFU) < kNpcHardBand256;
-        const std::int32_t tell = hard ? kNpcHardWindupSteps : kNpcWindupSteps;
+        // PHASE 15+ (Lane F): the difficulty dial stretches or shortens the
+        // tell (the identity at 0); the cadence still holds blow to blow.
+        const std::int32_t tell =
+            scaleTellSteps(hard ? kNpcHardWindupSteps : kNpcWindupSteps, difficulty_);
         actor->setNpcWindupHard(hard);
         actor->setNpcWindup(tell);
-        actor->setNpcSwingTimer(kNpcSwingIntervalSteps - tell);
+        actor->setNpcSwingTimer(std::max(0, kNpcSwingIntervalSteps - tell));
     }
     for (const std::int32_t id : arrived) {
         // Off the list, on the street, and still routing until tickBrawl says
@@ -2919,6 +2981,26 @@ bool Tavern::holdsForTalk(const Actor& actor) const noexcept {
     return std::find(brawlers_.begin(), brawlers_.end(), actor.id()) == brawlers_.end();
 }
 
+bool Tavern::talkToActor(std::int32_t actorId) {
+    const Actor* actor = actorById(actorId);
+    if (actor == nullptr || !actor->present() || isFloored(actor->activity()) ||
+        actor->role() == ActorRole::Vermin) {
+        return false;
+    }
+    dialogue_.setPlayerCoin(playerCoin_);
+    dialogue_.setElapsedSeconds(static_cast<std::int32_t>(talkClock_ >= 0 ? talkClock_ : elapsed_));
+    if (!dialogue_.open(speakerFor(*actor), timeOfDay_)) {
+        talkingToId_ = -1;
+        return false;
+    }
+    talkingToId_ = actor->id();
+    lowerPlayerHands();
+    if (Actor* turning = mutableActorById(actor->id()); turning != nullptr) {
+        turning->faceToward(playerX_, playerY_);
+    }
+    return true;
+}
+
 bool Tavern::talkTo() {
     const Actor* actor = nearestTo(playerX_, playerY_, 2 * kSubOne);
     if (actor == nullptr) {
@@ -3179,7 +3261,7 @@ void Tavern::applyReply(Reply& reply) {
         if (reply.kind == TopicKind::Lean && reply.ok) {
             spreadWitness(talkingToId_, Deed::Robbed);
         }
-        dialogue_.noteCrime(reply.crime, seen);
+        noteCrimeUnderPersona(reply.crime, seen, talkingToId_);
     }
     if (reply.closes) {
         talkingToId_ = -1;
@@ -3382,6 +3464,7 @@ void Tavern::injurePlayer(std::int32_t amount) {
     if (amount <= 0 || dialogue_.crimes().executed()) {
         return;
     }
+    amount = scaleDamageTaken(amount, difficulty_);  // PHASE 15+ (Lane F): identity at 0
     playerHp_ = std::max(kPlayerBrawlFloor, playerHp_ - amount);
     if (playerHp_ <= kPlayerBrawlFloor) {
         playerFloored_ = true;
@@ -3400,6 +3483,10 @@ void Tavern::setPlayerAttributes(const AttributeBlock& attributes) noexcept {
 }
 
 void Tavern::stepPlayerFatigue(bool moving, bool sprinting) noexcept {
+    // PHASE 15+ LANE C: the ALMIGHTY's gift reads the wind the last step left.
+    if (fatigue_.currentFine() <= 0 && origin_.omen() == Omen::Almighty) {
+        omenRestoresWind();
+    }
     if (moving && sprinting) {
         // The sprinting step pays its drain and earns nothing back -- the
         // reference's own "regen while not draining" rule.
@@ -3561,7 +3648,7 @@ Tavern::StealResult Tavern::crackStrongbox() {
     // the player was actually carrying it. nullptr means nobody had asked --
     // then it is anonymous loot and a fence's problem.
     const Contract* wanted = piece > 0 ? dialogue_.contracts().recoverPiece() : nullptr;
-    dialogue_.noteCrime(Crime::Burgle, out.seen);
+    noteCrimeUnderPersona(Crime::Burgle, out.seen, kPlayerActorId);
     if (out.seen) {
         spreadWitness(kPlayerActorId, Deed::Robbed);
         reportOffence(Offence::Stole);
@@ -3658,6 +3745,10 @@ Tavern::PickResult Tavern::beginPick() {
     }
     picking_.begin(strongboxLock(room), worldSeed_, dialogue_.skills().level(kThieverySkill));
     pickingRoom_ = room;
+    // R3: the wire going in is the act. Somebody in the room watching a
+    // dockhand -- or a watchman, a priest, a shopkeeper -- kneel at a strange
+    // box with a pick drops the face (the owner's own example).
+    notePickUnderPersona(witnessCount(kPlayerActorId) > 0);
     // STANCE (lower rule 3): the wire is in; the fists come down.
     lowerPlayerHands();
     out.result = ServiceResult::Served;
@@ -3735,6 +3826,8 @@ Tavern::PickResult Tavern::probeLock() {
     // still in it is a different act from probing one at four in the morning,
     // and it is the same rule that decides both.
     out.seen = witnessCount(kPlayerActorId) > 0;
+    // R3: and every probe after it, read against the face.
+    notePickUnderPersona(out.seen);
     if (out.seen) {
         spreadWitness(kPlayerActorId, Deed::Robbed);
         reportOffence(Offence::Stole);
@@ -3839,7 +3932,7 @@ Tavern::StealResult Tavern::liftFrom() {
         out.line = upperCase(mark->name()) +
                    (notice.seen ? " WAS WATCHING YOUR HANDS." : " FEELS THE HAND AND TURNS.");
         dialogue_.ledger().witness(mark->id(), Deed::Robbed);
-        dialogue_.noteCrime(Crime::Lift, true);
+        noteCrimeUnderPersona(Crime::Lift, true, kPlayerActorId);
         spreadWitness(mark->id(), Deed::Robbed);
         reportOffence(Offence::Stole);
         return out;
@@ -3863,7 +3956,7 @@ Tavern::StealResult Tavern::liftFrom() {
     // rest of the room is a separate question and it is the room's own rule
     // that answers it.
     out.seen = witnessCount(markId) > 0;
-    dialogue_.noteCrime(Crime::Lift, out.seen);
+    noteCrimeUnderPersona(Crime::Lift, out.seen, markId);
     if (out.seen) {
         spreadWitness(markId, Deed::Robbed);
         reportOffence(Offence::Stole);
@@ -4060,7 +4153,7 @@ void Tavern::tickWatch() {
     // (watchmanWatchingPlayer -> canSeePlayer). What follows is exactly the
     // contraband path: Closing, the halt bark, arrest at reach through
     // applyArrest. The deference gate above is untouched and absolute.
-    if (violenceInView()) {
+    if (violenceInView() && !presentedWatchKin()) {
         if (Actor* officer = watchmanWatchingPlayer(); officer != nullptr) {
             watchStance_ = WatchStance::Closing;
             watchmanId_ = officer->id();
@@ -4089,15 +4182,22 @@ void Tavern::tickWatch() {
         return;
     }
     const Stash& sack = crimes.stash();
+    const Guise guise = presentedGuise();
+    const bool frisked = presentedFrisked();
     const std::int32_t permille =
-        noticePermille(sack.illicitWeight(), dialogue_.skills().level(kHaggleSkill),
-                       rosterSkillOf(*officer));
-    const bool noticed = passes(rng_.draw(static_cast<std::uint64_t>(officer->id()) ^ 0x5741U,
-                                          static_cast<std::int32_t>(tick_ % 4096)),
-                                permille);
+        frisked ? noticePermille(sack.illicitWeight(), dialogue_.skills().level(kHaggleSkill),
+                                 rosterSkillOf(*officer))
+                : 0;
+    const bool noticed =
+        frisked && passes(rng_.draw(static_cast<std::uint64_t>(officer->id()) ^ 0x5741U,
+                                    static_cast<std::int32_t>(tick_ % 4096)),
+                          permille);
     // A WARRANT IS NOT A BEACON. He has to connect the face to the paper, and
     // that is its own roll -- see kRecognisePermille on why paper alone being
     // instant cause would make "wanted" mean "the game is over".
+    //
+    // PHASE 15 (Lane R): when wearing another face through the Ring of Illusion,
+    // the Watch checks the PRESENTED face's warrant, not the MC's true sheet.
     //
     // A CONDEMNED FACE IS. There is no paper to connect any more: the ward
     // passed sentence on this man in public and every watchman in it was told
@@ -4105,14 +4205,16 @@ void Tavern::tickWatch() {
     // not a warrant is out, which is what makes the rope a punishment rather
     // than the amnesty S6 shipped.
     const std::int32_t recognisePermille =
-        crimes.condemned() ? kCondemnedRecognisePermille
-                           : (crimes.warrant() ? kRecognisePermille : 0);
+        guise != Guise::None
+            ? (persona_.wanted(guise) ? kRecognisePermille : 0)
+            : (crimes.condemned() ? kCondemnedRecognisePermille
+                                  : (crimes.warrant() ? kRecognisePermille : 0));
     const bool recognised =
         recognisePermille > 0 &&
         passes(rng_.draw(static_cast<std::uint64_t>(officer->id()) ^ 0x57415252U,
                          static_cast<std::int32_t>(tick_ % 4096)),
                recognisePermille);
-    const WatchCause cause = watchCause(recognised, noticed, sack.illicitUnits());
+    const WatchCause cause = watchCause(recognised, noticed, frisked ? sack.illicitUnits() : 0);
     if (cause == WatchCause::None) {
         return;
     }
@@ -4149,11 +4251,26 @@ void Tavern::arrestByStreetWatch(std::string_view officerName) {
 void Tavern::noteStreetOffence() {
     // D5: an unsheathed blade with no blow, past the grace, is an Offence --
     // heat the Watch heard, no paper by itself (ten is a sixth of a warrant).
-    dialogue_.crimes().addHeat(kSheatheOffenceHeat);
+    // PHASE 15 (Lane R): routed through the presented guise when wearing the ring.
+    const Seer streetSeer =
+        wardPeople_ != nullptr
+            ? wardPeople_->seerInSight(q8_tile(playerX_), q8_tile(playerY_), playerBand_,
+                                       kWatchSightTiles)
+            : Seer::Stranger;
+    (void)noteStreetAct(GuiseAct::Steel, kSheatheOffenceHeat, true, streetSeer);
 }
 
 void Tavern::arrestPlayer(std::string_view officerName, WatchCause cause) {
     CrimeLedger& crimes = dialogue_.crimes();
+    // PHASE 15 (Lane R): the bench pierces any illusion. Whatever heat the
+    // Watch had on the face transfers onto the true man and the face drops.
+    if (const Guise guise = presentedGuise(); guise != Guise::None) {
+        const std::int32_t carried = persona_.clearHeat(guise);
+        if (carried > 0) {
+            crimes.addHeat(carried);
+        }
+        recordGuiseBreak(GuiseBreak::Bench);
+    }
     const Stash before = crimes.stash();
     const std::int32_t roofs = dialogue_.factions().indexOf("skyrunners");
     const bool skyrunner = dialogue_.standings().isMember(roofs);
@@ -4979,18 +5096,24 @@ Tavern::CastResult Tavern::playerCastEquipped() {
         // the flip is the one line it was always going to be. Draw-free, as
         // the swing's is: a cast still costs exactly the one draw its check
         // takes, and nothing before it.
-        const Actor* found = sightlineTarget();
-        if (found == nullptr) {
-            out.line = "NOBODY IN REACH TO LINK.";
-            return out;
+        // PHASE 15 (F2): bridged to a body the caller found on its own ray
+        // (playerCastEquippedAt) -- no roster actor is touched, and the doses
+        // are summed into castAtBodyDose_ below instead of landing here.
+        if (!castAtBody_) {
+            const Actor* found = sightlineTarget();
+            if (found == nullptr) {
+                out.line = "NOBODY IN REACH TO LINK.";
+                return out;
+            }
+            touched = mutableActorById(found->id());
+            if (touched == nullptr) {
+                out.line = "NOBODY IN REACH TO LINK.";
+                return out;
+            }
+            out.targetId = touched->id();
         }
-        touched = mutableActorById(found->id());
-        if (touched == nullptr) {
-            out.line = "NOBODY IN REACH TO LINK.";
-            return out;
-        }
-        out.targetId = touched->id();
     }
+    const bool doseToBody = castAtBody_ && shape == TargetShape::Touch;
     // Wind gate BEFORE assault escalation or RNG draw: an empty or insufficient
     // wind pool cannot open a link, so nothing is spent, drawn, or provoked.
     const std::int32_t windPoints = spellWindCost(*spell);
@@ -5146,9 +5269,18 @@ Tavern::CastResult Tavern::playerCastEquipped() {
         const EffectKind kind = effectKindOf(component.effect);
         switch (effectModeOf(component.mode)) {
             case EffectMode::Instant:
+                if (doseToBody) {
+                    castAtBodyDose_ += component.magnitude;
+                    break;
+                }
                 applySpellDose(out.targetId, component.magnitude);
                 break;
             case EffectMode::OverTime: {
+                if (doseToBody) {
+                    castAtBodyDose_ += component.magnitude *
+                                       std::max(1, component.durationTicks / kOverTimePeriodTicks);
+                    break;
+                }
                 // Every dose the cost model priced, delivered on the cadence
                 // it priced them at. The first lands one period in: a trickle
                 // is a trickle, not a blow with a tail.
@@ -5206,7 +5338,21 @@ Tavern::CastResult Tavern::playerCastEquipped() {
         reportOffence(Offence::Brawled);
     }
     out.line = upperCase(spell->displayName) +
-               (touched != nullptr ? " -- ON " + upperCase(touched->name()) : " -- HELD.");
+               (touched != nullptr ? " -- ON " + upperCase(touched->name())
+                                   : (doseToBody ? " -- ON " + upperCase(castAtBodyName_)
+                                                 : std::string(" -- HELD.")));
+    return out;
+}
+
+Tavern::CastResult Tavern::playerCastEquippedAt(std::string_view name) {
+    castAtBody_ = true;
+    castAtBodyName_ = std::string(name);
+    castAtBodyDose_ = 0;
+    CastResult out = playerCastEquipped();
+    out.bodyDose = out.cast ? castAtBodyDose_ : 0;
+    castAtBody_ = false;
+    castAtBodyName_.clear();
+    castAtBodyDose_ = 0;
     return out;
 }
 
@@ -6041,8 +6187,23 @@ Blow Tavern::strikeAsPlayer(Fighter& target, std::uint64_t roll, std::int32_t bo
     // items.json weapon and every class armed straight, that span is the
     // class's own three-wide span and strikeWithSpan is strike() to the bit;
     // only an extra file's row (items_gear.json) can roll anything else.
-    return strikeWithSpan(playerWeapon(), playerDamageLo(), playerDamageHi(), target, roll, bonus,
-                          swingTerm, chargeQ8);
+    if (difficulty_ == 0) {
+        return strikeWithSpan(playerWeapon(), playerDamageLo(), playerDamageHi(), target, roll,
+                              bonus, swingTerm, chargeQ8);
+    }
+    // PHASE 15+ (Lane F): THE DIAL ON THE PLAYER'S OWN BLOW. Same roll, same
+    // whiff, same crown -- only what a landed blow is worth moves, and the
+    // bloodied/downed reading is re-derived from the scaled number.
+    const Fighter before = target;
+    Blow blow = strikeWithSpan(playerWeapon(), playerDamageLo(), playerDamageHi(), target, roll,
+                               bonus, swingTerm, chargeQ8);
+    if (blow.landed && !blow.crowned && blow.damage > 0) {
+        blow.damage = scaleDamageDealt(blow.damage, difficulty_);
+        target.hp = std::max(0, before.hp - blow.damage);
+        blow.bloodied = !isBloodied(before) && isBloodied(target);
+        blow.downed = isDowned(target.hp);
+    }
+    return blow;
 }
 
 bool Tavern::loadRefuses(std::int32_t drams) const noexcept {
@@ -6359,7 +6520,7 @@ Tavern::StealResult Tavern::takeGroundItem(std::int32_t at) {
     // heard, the roofs' standing and, through the mirror, the garrison's.
     // The stance never decides whether this is a crime -- only who noticed.
     out.seen = witnessCount(kPlayerActorId) > 0;
-    dialogue_.noteCrime(Crime::Lift, out.seen);
+    noteCrimeUnderPersona(Crime::Lift, out.seen, kPlayerActorId);
     if (out.seen) {
         spreadWitness(kPlayerActorId, Deed::Robbed);
         reportOffence(Offence::Stole);
@@ -6568,11 +6729,8 @@ std::vector<Tavern::CorpseRow> Tavern::corpseRows(std::int32_t actorId) const {
         return rows;
     }
     const CorpseKit* kit = corpseKitFor(*actor);
-    if (kit == nullptr) {
-        return rows;
-    }
     const std::uint32_t taken = corpseTaken(actorId);
-    for (std::size_t i = 0; i < kit->items.size() && i < 32; ++i) {
+    for (std::size_t i = 0; kit != nullptr && i < kit->items.size() && i < 32; ++i) {
         if ((taken & (1U << i)) != 0) {
             continue;
         }
@@ -6585,13 +6743,134 @@ std::vector<Tavern::CorpseRow> Tavern::corpseRows(std::int32_t actorId) const {
         row.kitRow = static_cast<std::int32_t>(i);
         rows.push_back(row);
     }
+    // PHASE 15+ (A3): then what was put on him, a row per unit, in the order
+    // it was put there.
+    for (std::size_t s = 0; s < corpseStash_.size(); ++s) {
+        const CorpseStash& stack = corpseStash_[s];
+        if (stack.actorId != actorId || items_.at(stack.item) == nullptr) {
+            continue;
+        }
+        for (std::int32_t n = 0; n < stack.count; ++n) {
+            CorpseRow row;
+            row.item = stack.item;
+            row.kitRow = kCorpseStashRow + static_cast<std::int32_t>(s);
+            rows.push_back(row);
+        }
+    }
     return rows;
+}
+
+Tavern::StealResult Tavern::putOnCorpse(std::int32_t actorId, std::int32_t index) {
+    StealResult out;
+    out.result = ServiceResult::Refused;
+    const Actor* actor = actorById(actorId);
+    const ItemDef* item = items_.at(index);
+    if (actor == nullptr || actor->activity() != Activity::Dead) {
+        out.result = ServiceResult::TooFar;
+        out.line = "NOBODY THERE.";
+        return out;
+    }
+    if (item == nullptr || kit_.count(index) <= 0) {
+        out.line = "NOTHING TO PUT THERE.";
+        return out;
+    }
+    if (!item->contraband.empty() || index == picksItem_ || index == baleItem_ || item->fixed) {
+        // dropItem's own rule: the sack, the picks and the bale stay on you.
+        out.line = "THAT STAYS ON YOU.";
+        return out;
+    }
+    if (kit_.isWorn(index) && kit_.count(index) <= 1) {
+        out.line = "YOU'RE WEARING IT. TAKE IT OFF FIRST.";
+        return out;
+    }
+    // Which unit goes: the clean ones leave first (Kit::take's own rule), so
+    // a THEIRS unit only goes in when it's all you've got of the thing.
+    const std::int32_t stolenBefore = kit_.stolen(index);
+    if (kit_.take(index, 1) != 1) {
+        out.line = "NOTHING TO PUT THERE.";
+        return out;
+    }
+    const bool theirs = kit_.stolen(index) < stolenBefore;
+    out.result = ServiceResult::Served;
+    out.line = "PUT BACK - " + item->name + ". " + loadWord() + ".";
+    // BACK WHERE IT CAME FROM: a clean unit of a thing this body's kit
+    // carried, and that row's been taken -- the bit clears, and it's in its
+    // authored place again.
+    if (!theirs) {
+        const CorpseKit* kit = corpseKitFor(*actor);
+        for (CorpseLoot& loot : corpseLoot_) {
+            if (loot.actorId != actorId || kit == nullptr) {
+                continue;
+            }
+            for (std::size_t i = 0; i < kit->items.size() && i < 32; ++i) {
+                const std::uint32_t bit = 1U << static_cast<std::uint32_t>(i);
+                if ((loot.takenMask & bit) != 0 && kit->items[i] == item->id) {
+                    loot.takenMask &= ~bit;
+                    return out;
+                }
+            }
+        }
+    }
+    // Otherwise it's on the body as itself: onto its stack, or a new one.
+    for (CorpseStash& stack : corpseStash_) {
+        if (stack.actorId == actorId && stack.item == index) {
+            stack.count += 1;
+            stack.stolen += theirs ? 1 : 0;
+            return out;
+        }
+    }
+    CorpseStash stack;
+    stack.actorId = actorId;
+    stack.item = index;
+    stack.count = 1;
+    stack.stolen = theirs ? 1 : 0;
+    corpseStash_.push_back(stack);
+    return out;
 }
 
 Tavern::StealResult Tavern::takeFromCorpse(std::int32_t actorId, std::int32_t kitRow) {
     StealResult out;
     const Actor* actor = actorById(actorId);
     const CorpseKit* kit = actor != nullptr ? corpseKitFor(*actor) : nullptr;
+    if (actor != nullptr && actor->activity() == Activity::Dead && kitRow >= kCorpseStashRow) {
+        // PHASE 15+ (A3): one of the things put on him.
+        const auto s = static_cast<std::size_t>(kitRow - kCorpseStashRow);
+        if (s >= corpseStash_.size() || corpseStash_[s].actorId != actorId ||
+            corpseStash_[s].count <= 0) {
+            out.result = ServiceResult::TooFar;
+            out.line = "NOTHING THERE.";
+            return out;
+        }
+        CorpseStash& stack = corpseStash_[s];
+        const ItemDef* item = items_.at(stack.item);
+        if (item == nullptr) {
+            out.result = ServiceResult::TooFar;
+            out.line = "NOTHING THERE.";
+            return out;
+        }
+        if (loadRefuses(item->drams)) {
+            out.result = ServiceResult::Refused;
+            out.line = "TOO MUCH ON YOU ALREADY. " + std::to_string(loadDrams()) + " OF " +
+                       std::to_string(loadBudget()) + " DRAMS.";
+            return out;
+        }
+        if (!giveItem(item->id, 1)) {
+            out.result = ServiceResult::Refused;
+            out.line = "THE SACK IS FULL.";
+            return out;
+        }
+        // The clean ones come back first; a THEIRS one comes back THEIRS.
+        if (stack.count <= stack.stolen) {
+            kit_.markStolen(stack.item, 1);
+            stack.stolen -= 1;
+        }
+        // An emptied stack keeps its place (count 0, listed as nothing): a
+        // list a caller read before this take still names the right rows.
+        stack.count -= 1;
+        out.result = ServiceResult::Served;
+        out.line = "TAKEN - " + item->name + ". " + dramsWord(item->drams) + ". " + loadWord() + ".";
+        return out;
+    }
     if (actor == nullptr || actor->activity() != Activity::Dead || kit == nullptr || kitRow < 0 ||
         static_cast<std::size_t>(kitRow) >= kit->items.size() || kitRow >= 32) {
         out.result = ServiceResult::TooFar;
@@ -6797,6 +7076,12 @@ void Tavern::hash_into(HashSink& sink) const {
     // live twin-run/cross-toolchain gates compare THIS shape against itself.
     playerAttributes_.hashInto(sink);
     fatigue_.hashInto(sink);
+    // PHASE 15+ LANE C: where you came from and today's gift. ZERO BYTES for
+    // an unset origin -- every twin workload and both quick starts -- so the
+    // baselines cannot move (sim/omen.hpp's identity rule).
+    if (origin_.active()) {
+        origin_.hashInto(sink);
+    }
     // HELD-EFFECTS BUILD: every live hold -- which crafting laid it, which
     // string it tunes, by how much, and the tick it lapses on. A live tuning
     // is read by every attribute reader in the game, so two runs that
@@ -6891,6 +7176,291 @@ void Tavern::hash_into(HashSink& sink) const {
     sink.put_int(static_cast<std::uint32_t>(lastTurned_));
     nemesis_.hashInto(sink);
     dialogue_.hashInto(sink);
+    // PHASE 15 (Lane R): conditional "PRSN" tail -- writes zero bytes while
+    // !persona_.active(), keeping the tavern twin baseline unmoved.
+    persona_.hashInto(sink);
+    // PHASE 15+ (Lane F): the difficulty dial, behind its own marker, and
+    // ONLY when it is not zero -- the default game writes no bytes here, so
+    // both twin baselines and every pinned hash stand.
+    if (difficulty_ != 0) {
+        sink.put_int(kDifficultyHashMarker);
+        sink.put_int(static_cast<std::uint32_t>(difficulty_));
+    }
+    // PHASE 15+ (A3): what's been put on bodies, behind its own marker and
+    // only once there is any -- the default game writes nothing here.
+    if (!corpseStash_.empty()) {
+        sink.put_int(kCorpseStashHashMarker);
+        sink.put_int(static_cast<std::uint32_t>(corpseStash_.size()));
+        for (const CorpseStash& stack : corpseStash_) {
+            sink.put_int(static_cast<std::uint32_t>(stack.actorId));
+            sink.put_int(static_cast<std::uint32_t>(stack.item));
+            sink.put_int(static_cast<std::uint32_t>(stack.count));
+            sink.put_int(static_cast<std::uint32_t>(stack.stolen));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15 (Lane R): the Ring of Illusion and core act-as
+// ---------------------------------------------------------------------------
+
+bool Tavern::wearingIllusionRing() const noexcept {
+    if (guises_.ringId().empty()) {
+        return false;
+    }
+    const std::int32_t ringIndex = items_.indexOf(guises_.ringId());
+    if (ringIndex < 0) {
+        return false;
+    }
+    return kit_.worn(ItemSlot::Trinket) == ringIndex;
+}
+
+bool Tavern::grantItem(std::string_view id, std::int32_t count) {
+    const std::int32_t idx = items_.indexOf(id);
+    if (idx < 0 || count <= 0) {
+        return false;
+    }
+    kit_.add(idx, count);
+    return true;
+}
+
+Guise Tavern::presentedGuise() const noexcept {
+    if (!wearingIllusionRing()) {
+        return Guise::None;
+    }
+    return persona_.presented();
+}
+
+bool Tavern::setGuise(Guise guise, std::string* line) {
+    if (guise == Guise::None) {
+        persona_.drop();
+        if (line != nullptr) {
+            *line = "YOU DROP THE FACE. BACK TO YOUR OWN.";
+        }
+        return true;
+    }
+    if (!wearingIllusionRing()) {
+        if (line != nullptr) {
+            *line = "PUT THE RING ON FIRST.";
+        }
+        return false;
+    }
+    const GuiseRow* row = guises_.row(guise);
+    if (row == nullptr) {
+        return false;
+    }
+    persona_.put(guise);
+    if (line != nullptr) {
+        *line = row->line;
+    }
+    return true;
+}
+
+StreetPosture Tavern::presentedPosture() const noexcept {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None) {
+        return StreetPosture::None;
+    }
+    const GuiseRow* row = guises_.row(guise);
+    return row != nullptr ? row->posture : StreetPosture::None;
+}
+
+bool Tavern::presentedFrisked() const noexcept {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None) {
+        return true;
+    }
+    const GuiseRow* row = guises_.row(guise);
+    return row != nullptr ? row->frisked : true;
+}
+
+bool Tavern::presentedWatchKin() const noexcept {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None) {
+        return false;
+    }
+    const GuiseRow* row = guises_.row(guise);
+    return row != nullptr && row->watchKin;
+}
+
+Seer Tavern::witnessSeer(std::int32_t exceptId) const noexcept {
+    if (!playerKnown_) {
+        return Seer::Stranger;
+    }
+    for (const Actor& actor : actors_) {
+        if (actor.id() == exceptId) {
+            continue;
+        }
+        if (noticeBy(actor).seen && actor.role() == ActorRole::PriestOfTheFlame) {
+            return Seer::Priest;
+        }
+    }
+    return Seer::Stranger;
+}
+
+void Tavern::recordGuiseBreak(GuiseBreak why) {
+    if (why == GuiseBreak::None) {
+        return;
+    }
+    persona_.breakIllusion();
+    lastGuiseBreak_ = why;
+    switch (why) {
+        case GuiseBreak::Pierced:
+            guiseBreakLine_ = guises_.pierceLine().empty()
+                                  ? std::string("A PRIEST SEES STRAIGHT THROUGH THE RING.")
+                                  : guises_.pierceLine();
+            break;
+        case GuiseBreak::Bench:
+            guiseBreakLine_ = guises_.benchLine().empty()
+                                  ? std::string("THE BENCH SEES THE MAN UNDER THE RING.")
+                                  : guises_.benchLine();
+            break;
+        case GuiseBreak::OutOfCharacter:
+            guiseBreakLine_ = guises_.breakLine().empty()
+                                  ? std::string("THE FACE SLIPS. EVERYBODY SAW.")
+                                  : guises_.breakLine();
+            break;
+        case GuiseBreak::None:
+            break;
+    }
+}
+
+void Tavern::noteCrimeUnderPersona(Crime crime, bool witnessed, std::int32_t exceptId) {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None || !witnessed) {
+        // PHASE 15+ LANE C: the ECLIPSE's gift asks only about a seen act.
+        dialogue_.noteCrime(crime, witnessed && !omenHushesWitness());
+        return;
+    }
+    const Seer seer = witnessSeer(exceptId);
+    const ActVerdict verdict = judgeAct(guise, guises_, guiseActOf(crime), true, seer);
+    if (verdict.report == ActReport::Guise) {
+        persona_.addHeat(guise, crimeHeat(crime));
+        dialogue_.noteCrime(crime, false);
+        return;
+    }
+    if (verdict.breaks != GuiseBreak::None) {
+        recordGuiseBreak(verdict.breaks);
+    }
+    dialogue_.noteCrime(crime, !omenHushesWitness());
+}
+
+void Tavern::notePickUnderPersona(bool seen) {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None || !seen) {
+        return;
+    }
+    const ActVerdict verdict =
+        judgeAct(guise, guises_, GuiseAct::Pick, true, witnessSeer(kPlayerActorId));
+    if (verdict.breaks != GuiseBreak::None) {
+        recordGuiseBreak(verdict.breaks);
+    }
+}
+
+void Tavern::noteStreetCrime(Crime crime, bool witnessed, Seer seer) {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None || !witnessed) {
+        dialogue_.noteCrime(crime, witnessed && !omenHushesWitness());
+        return;
+    }
+    const ActVerdict verdict = judgeAct(guise, guises_, guiseActOf(crime), true, seer);
+    if (verdict.report == ActReport::Guise) {
+        persona_.addHeat(guise, crimeHeat(crime));
+        dialogue_.noteCrime(crime, false);
+        return;
+    }
+    if (verdict.breaks != GuiseBreak::None) {
+        recordGuiseBreak(verdict.breaks);
+    }
+    dialogue_.noteCrime(crime, !omenHushesWitness());
+}
+
+ActVerdict Tavern::noteStreetAct(GuiseAct act, std::int32_t heatDelta, bool witnessed, Seer seer) {
+    const Guise guise = presentedGuise();
+    const ActVerdict verdict = judgeAct(guise, guises_, act, witnessed, seer);
+    if (verdict.report == ActReport::Guise) {
+        if (heatDelta > 0) {
+            persona_.addHeat(guise, heatDelta);
+        }
+        return verdict;
+    }
+    if (verdict.report == ActReport::True) {
+        if (verdict.breaks != GuiseBreak::None) {
+            recordGuiseBreak(verdict.breaks);
+        }
+        if (heatDelta > 0) {
+            dialogue_.crimes().addHeat(heatDelta);
+        }
+    }
+    return verdict;
+}
+
+bool Tavern::noteSeenActUnderPersona(GuiseAct act) {
+    const Guise guise = presentedGuise();
+    if (guise == Guise::None) {
+        return false;
+    }
+    bool witnessed = false;
+    Seer seer = Seer::Stranger;
+    if (playerInside() || wardPeople_ == nullptr) {
+        witnessed = witnessCount(kPlayerActorId) > 0;
+        seer = witnessSeer(kPlayerActorId);
+    } else {
+        const std::int32_t px = q8_tile(playerX_);
+        const std::int32_t py = q8_tile(playerY_);
+        witnessed = wardPeople_->witnessesInSight(px, py, playerBand_, kWatchSightTiles, -1) > 0;
+        seer = wardPeople_->seerInSight(px, py, playerBand_, kWatchSightTiles);
+    }
+    if (!witnessed) {
+        return false;
+    }
+    const ActVerdict verdict = judgeAct(guise, guises_, act, true, seer);
+    if (verdict.breaks == GuiseBreak::None) {
+        return false;
+    }
+    recordGuiseBreak(verdict.breaks);
+    return true;
+}
+
+std::string Tavern::takeGuiseBreakLine() {
+    std::string out = std::move(guiseBreakLine_);
+    guiseBreakLine_.clear();
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15+ LANE C: the omen's once-a-day gifts (sim/omen.hpp)
+// ---------------------------------------------------------------------------
+
+Omen Tavern::takeFiredOmen() noexcept {
+    const Omen out = firedOmen_;
+    firedOmen_ = Omen::None;
+    return out;
+}
+
+bool Tavern::omenHushesWitness() {
+    // A hanged man commits nothing; the gift is not spent on a corpse.
+    if (dialogue_.crimes().executed() || !origin_.gift().spend(Omen::Eclipse, dayNumber())) {
+        return false;
+    }
+    firedOmen_ = Omen::Eclipse;
+    return true;
+}
+
+void Tavern::omenSparesPlayer() {
+    if (playerHp_ > 0 || !origin_.gift().spend(Omen::OfferingNight, dayNumber())) {
+        return;
+    }
+    playerHp_ = 1;
+    firedOmen_ = Omen::OfferingNight;
+}
+
+void Tavern::omenRestoresWind() {
+    if (!origin_.gift().spend(Omen::Almighty, dayNumber())) {
+        return;
+    }
+    fatigue_.regen(fatigue_.maxFine());
+    firedOmen_ = Omen::Almighty;
 }
 
 }  // namespace granadad::sim

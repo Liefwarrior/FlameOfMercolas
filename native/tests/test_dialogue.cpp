@@ -14,6 +14,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <fstream>
 #include <memory>
@@ -95,6 +97,9 @@ TEST_CASE("a second bark file adds to the ward's voice and can never overwrite i
     CHECK(barks().has("street.sheathe"));
     CHECK(barks().has("street.offence"));
     CHECK(barks().has("street.routed"));
+    CHECK(barks().has("street.defer"));
+    CHECK(barks().has("street.defer.watchman"));
+    CHECK(barks().has("street.defer.priest"));
 }
 
 TEST_CASE("the owner's bark tables load, all of them") {
@@ -110,9 +115,11 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // tone_barks.json and the 26 in topic_barks.json (both #82), and the 16 in
     // contract_tone_barks.json (#81 -- the register reaching a radiant offer)
     // and the 3 in combat_barks.json (feel/build, the Barks lane: watch.halt,
-    // brawl.join, crowd.flee) beside it, and the 4 in street_barks.json
+    // brawl.join, crowd.flee) beside it, and the 7 in street_barks.json
     // (lane/street: street.halt, street.sheathe, street.offence,
-    // street.routed -- the street Watch's mouth and a routed docker's), the
+    // street.routed -- the street Watch's mouth and a routed docker's; PHASE
+    // 15 F3: street.defer, .watchman and .priest, the street making way; R3:
+    // street.unmasked, a witness to a guise slipping -- 8 now), the
     // 21 in legend_barks.json (lane/rung: legend.<track>.<rung>, one row per
     // rung per track for the rung plate, plus legend.top), and the VOICE
     // LANE's 142 (lane/voice, the one voice channel): 112 in
@@ -126,7 +133,8 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // sprint adds a SECOND file rather than editing 59KB of canon, and
     // BarkTables::load reads the whole directory. Pinned: content added
     // should be a visible change here, and content LOST should be red.
-    CHECK(barks().tableCount() == 560);
+    // PHASE 15+ FEEL R2: +6, the Tarwalk three's own pass and farewell cells.
+    CHECK(barks().tableCount() == 570);
     CHECK(barks().rowCount() > 500);
     // Sorted by key, which is what makes lookup a binary search rather than a
     // hash whose iteration order is the standard library's business.
@@ -1223,8 +1231,7 @@ namespace {
 class TempTree {
 public:
     explicit TempTree(const std::string& name)
-        : root_(std::filesystem::temp_directory_path() /
-                ("granadad-dialogue-" + name)) {
+        : root_(granadad::testing::scratchPath("granadad-dialogue-" + name)) {
         std::error_code error;
         std::filesystem::remove_all(root_, error);
         std::filesystem::create_directories(root_, error);

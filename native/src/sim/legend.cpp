@@ -25,8 +25,10 @@ constexpr const char* kTitles[kLegendTracks][kLegendRungs + 1] = {
     {"NOBODY", "LIGHT FINGERS", "CUTPURSE", "ROBBER", "THE QUIET TENANT"},
     // Roofs -- the road nobody looks up at.
     {"NOBODY", "TENANT", "ROOF-WALKER", "SKYRUNNER", "THE WARD'S OWN SHADOW"},
-    // Flame -- the white garb the locals distrust.
-    {"NOBODY", "DISCIPLE", "THE FLAME'S MAN", "WIELDER OF THE FLAME",
+    // Flame -- the white garb the locals distrust. PHASE 15 G1: never the
+    // Wielder's own title. That's Gabri's; you're his apprentice, and the
+    // most the quay will give you is his hand.
+    {"NOBODY", "DISCIPLE", "THE FLAME'S MAN", "GABRI'S RIGHT HAND",
      "THE ONE WHO WENT DOWN THERE"},
     // Trade -- coin, and the paper behind it.
     {"NOBODY", "STALLKEEP", "TRADER", "CRAFTLORD", "THE WARD'S CREDITOR"},

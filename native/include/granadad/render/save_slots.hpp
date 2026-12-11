@@ -36,10 +36,12 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "granadad/render/save_facts.hpp"
 #include "granadad/sim/savefile.hpp"
 
 namespace granadad::render {
@@ -69,7 +71,19 @@ struct SaveSlotInfo {
     std::string problem;
     sim::SaveHeader header;
     std::filesystem::path file;
+    /// PHASE 15+ (Lane F): the browser's facts and picture (save_facts.hpp),
+    /// absent on a save from before them -- listed with a placeholder.
+    std::optional<SaveFacts> facts;
+    std::optional<SaveThumb> thumb;
 };
+
+/// PHASE 15+ (Lane F). The slots holding a file, newest first (a damaged one,
+/// with no stamp to trust, sinks below every readable one, in slot order);
+/// empty slots are left out. Slot numbers only -- an info carries its picture,
+/// and the list is asked for every frame.
+[[nodiscard]] std::vector<int> slotsNewestFirst(const std::vector<SaveSlotInfo>& slots);
+/// Moves a save off the disk (the file is removed: the browser asks first).
+bool deleteSaveSlot(const std::filesystem::path& dir, int slot, std::string* error);
 
 [[nodiscard]] SaveSlotInfo readSaveSlot(const std::filesystem::path& dir, int slot);
 /// The autosave first, then 1..3.
@@ -112,6 +126,9 @@ bool replaceSaveFile(const std::filesystem::path& from, const std::filesystem::p
 /// name can't be read as an in-game day the way "2026-01-01" next to
 /// "DAY 1 20:00" could.
 [[nodiscard]] std::string realDateWords(std::uint64_t secondsSince1970);
+/// The same instant moved onto the player's own wall clock, for display only
+/// (the formatters above read their argument as UTC). 0 stays 0.
+[[nodiscard]] std::uint64_t localClockSeconds(std::uint64_t secondsSince1970);
 /// "DAY 3 21:40" -- the header's day (already 1-based) and second of day.
 [[nodiscard]] std::string gameTimeLabel(std::int32_t day, std::int32_t secondOfDay);
 /// "AUTOSAVE", "SLOT 2" or "OLDER AUTOSAVE".

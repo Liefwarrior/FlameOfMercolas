@@ -8,7 +8,7 @@
 // CreationFlow owns five origin rows, a name field, one sim::Chargen shared
 // by every make-your-own path, the chargen_raws.hpp registries (proved on
 // their own terms by test_chargen_raws.cpp -- tallies, zero-sums, refusals)
-// and two sim::CompanionTemplate for DEVIN/GABRI -- the real
+// and two sim::CompanionTemplate for DEVIN/HESK -- the real
 // Primary/Major/Minor skill sheet, the real attribute bonus pool, and the
 // real hand-authored fixed sheets, all of it already built and already
 // proved ON ITS OWN TERMS elsewhere (chargen.hpp/attributes.hpp by
@@ -19,7 +19,7 @@
 // PROGRESSION-SPEC.md section 5's own formula). NONE of that arithmetic is
 // re-proved here -- these cases prove the HOSTING: that CUSTOM's rows read
 // the real Chargen rather than a shadow copy and that LEFT/RIGHT actually
-// reaches it; that DEVIN's and GABRI's rows read their real fixed sheet and
+// reaches it; that DEVIN's and HESK's rows read their real fixed sheet and
 // that LEFT/RIGHT does NOT reach anything on either of them; and that the
 // flow's own state (which screen, whose name, whether text entry is open)
 // behaves the way session.hpp's other overlay pages already do.
@@ -59,6 +59,27 @@ namespace {
     return render::CreationFlow(content::contentDir());
 }
 
+/// PHASE 15+ LANE C: the three Daggerfall doors live on as the guided route's
+/// CALLING stage. MAKE YOUR OWN, then the step bar straight to CALLING.
+void toRoster(render::CreationFlow& flow) {
+    flow.setOriginCursor(0);
+    flow.chooseOrigin();
+    flow.jumpToStage(render::GuidedStage::Calling);
+}
+
+/// ANSWER FOR YOURSELF: the row after the nine trades.
+void toQuiz(render::CreationFlow& flow) {
+    toRoster(flow);
+    flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()));
+    flow.chooseChoice();
+}
+
+/// From REVIEW, the optional YOUR PAST row.
+void toPast(render::CreationFlow& flow) {
+    flow.setGuidedCursor(4);
+    flow.chooseGuided();
+}
+
 /// Every character of it has a glyph, and it is not a machine's name for
 /// something -- the identical two rules test_copy.cpp already holds every
 /// other player-facing surface to.
@@ -85,90 +106,77 @@ void mustReadAsEnglish(std::string_view what, std::string_view text) {
 // origin select
 // ===========================================================================
 
-TEST_CASE("five origin rows in the doc mock's own order, and the cursor rings rather than "
-          "stopping") {
-    // docs/design/CHARGEN-DAGGERFALL-DRAFT.md section 6 (RULING 2): the
-    // Daggerfall flow's three doors on top, GABRI and DEVIN as quick starts
-    // -- canon characters, never removed. CUSTOM keeps index 2, the one
-    // every existing capture flag and case in this file walks to.
+TEST_CASE("three origin rows -- MAKE YOUR OWN and the two quick starts -- and the cursor rings") {
+    // PHASE 15+ LANE C: the three Daggerfall doors fold into MAKE YOUR OWN's
+    // CALLING stage; HESK and DEVIN stay -- canon characters, never removed.
     const std::vector<render::OriginTemplate>& origins = render::originTemplates();
-    REQUIRE(origins.size() == 5);
-    CHECK(origins[0].id == "calling");
-    CHECK(origins[1].id == "quiz");
-    CHECK(origins[2].id == "custom");
-    CHECK(origins[3].id == "gabri");
-    CHECK(origins[3].tag == "NO-NONSENSE");
-    CHECK(origins[4].id == "devin");
-    CHECK(origins[4].tag == "SECRETIVE");
+    REQUIRE(origins.size() == 3);
+    CHECK(origins[0].id == "guided");
+    CHECK(origins[1].id == "hesk");
+    CHECK(origins[1].tag == "NO-NONSENSE");
+    CHECK(origins[2].id == "devin");
+    CHECK(origins[2].tag == "SECRETIVE");
 
     render::CreationFlow flow = fresh();
     REQUIRE(flow.originCursor() == 0);
     flow.moveOriginCursor(-1);
-    CHECK(flow.originCursor() == 4);  // UP from the top wraps to DEVIN
+    CHECK(flow.originCursor() == 2);  // UP from the top wraps to DEVIN
     flow.moveOriginCursor(1);
     CHECK(flow.originCursor() == 0);
     flow.moveOriginCursor(7);
-    CHECK(flow.originCursor() == 2);  // (0 + 7) mod 5
+    CHECK(flow.originCursor() == 1);  // (0 + 7) mod 3
 }
 
-TEST_CASE("choosing DEVIN or GABRI suggests their own name; the make-your-own doors start blank") {
+TEST_CASE("choosing DEVIN or HESK suggests their own name; MAKE YOUR OWN starts blank") {
     render::CreationFlow devin = fresh();
-    devin.moveOriginCursor(4);
+    devin.setOriginCursor(2);
     devin.chooseOrigin();
     CHECK(devin.step() == render::CreationStep::Customize);
     CHECK(devin.name() == "DEVIN");
     CHECK(devin.chosenOrigin().id == "devin");
 
-    render::CreationFlow gabri = fresh();
-    gabri.moveOriginCursor(3);
-    gabri.chooseOrigin();
-    CHECK(gabri.name() == "GABRI");
+    render::CreationFlow hesk = fresh();
+    hesk.setOriginCursor(1);
+    hesk.chooseOrigin();
+    CHECK(hesk.name() == "HESK");
 
-    render::CreationFlow custom = fresh();
-    custom.moveOriginCursor(2);
-    custom.chooseOrigin();
-    CHECK(custom.chosenOrigin().id == "custom");
-    CHECK(custom.name().empty());
-
-    // The other two doors name PATHS, not characters, the same rule.
-    render::CreationFlow calling = fresh();
-    calling.chooseOrigin();  // row 0: TAKE A CALLING
-    CHECK(calling.name().empty());
+    // MAKE YOUR OWN names a PATH, not a character.
+    render::CreationFlow guided = fresh();
+    guided.chooseOrigin();
+    CHECK(guided.chosenOrigin().id == "guided");
+    CHECK(guided.step() == render::CreationStep::Name);
+    CHECK(guided.name().empty());
 }
 
 TEST_CASE("the doors' cards speak the mock's own descriptions in the top band") {
     render::CreationFlow flow = fresh();
-    CHECK(flow.view().line == "THE WARD'S NINE TRADES, PICKED BY EYE");
-    flow.moveOriginCursor(1);
-    CHECK(flow.view().line == "TEN QUESTIONS, AND BE TOLD WHAT YOU ARE");
-    flow.moveOriginCursor(1);
-    CHECK(flow.view().line == "EVERY SKILL, EVERY POINT, AND THE DAGGER");
+    CHECK(flow.view().line == render::originTemplates()[0].tag);
     for (int i = 0; i < 3; ++i) {
         mustReadAsEnglish("door blurb", flow.view().line);
         flow.moveOriginCursor(-1);
     }
 }
 
-TEST_CASE("DEVIN's and GABRI's cards speak their own real epithet, announced as quick starts") {
-    // content/raws/companions/devin.json and gabri.json are real, authored
+TEST_CASE("DEVIN's and HESK's cards speak their own real epithet, announced as quick starts") {
+    // content/raws/companions/devin.json and hesk.json are real, authored
     // files -- see creation.hpp's own header. If they can be read at all,
     // the card's line must carry the QUICK START group (the mock's header
     // row, which the topic grid cannot draw), Eli's own tag AND their words.
     render::CreationFlow flow = fresh();
     const sim::CompanionTemplate devin = sim::CompanionTemplate::load(content::contentDir(), "devin");
-    const sim::CompanionTemplate gabri = sim::CompanionTemplate::load(content::contentDir(), "gabri");
+    const sim::CompanionTemplate hesk = sim::CompanionTemplate::load(content::contentDir(), "hesk");
     REQUIRE(devin.loaded());
-    REQUIRE(gabri.loaded());
+    REQUIRE(hesk.loaded());
     REQUIRE_FALSE(devin.epithet().empty());
-    REQUIRE_FALSE(gabri.epithet().empty());
+    REQUIRE_FALSE(hesk.epithet().empty());
 
-    flow.moveOriginCursor(4);  // DEVIN
+    flow.setOriginCursor(2);  // DEVIN
     CHECK(flow.view().line == "QUICK START -- SECRETIVE -- " + devin.epithet());
     mustReadAsEnglish("devin epithet", flow.view().line);
 
-    flow.moveOriginCursor(-1);  // GABRI
-    CHECK(flow.view().line == "QUICK START -- NO-NONSENSE -- " + gabri.epithet());
-    mustReadAsEnglish("gabri epithet", flow.view().line);
+    flow.moveOriginCursor(-1);  // HESK
+    CHECK(flow.view().line == "QUICK START -- NO-NONSENSE -- " + hesk.epithet());
+    mustReadAsEnglish("hesk epithet", flow.view().line);
 }
 
 // ===========================================================================
@@ -177,14 +185,14 @@ TEST_CASE("DEVIN's and GABRI's cards speak their own real epithet, announced as 
 
 TEST_CASE("switching origins re-suggests a name only until the player types their own") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(4);  // DEVIN
+    flow.setOriginCursor(2);  // DEVIN
     flow.chooseOrigin();
     REQUIRE(flow.name() == "DEVIN");
 
     flow.backToOrigin();
-    flow.moveOriginCursor(-1);  // GABRI
+    flow.moveOriginCursor(-1);  // HESK
     flow.chooseOrigin();
-    CHECK(flow.name() == "GABRI");  // still following the default
+    CHECK(flow.name() == "HESK");  // still following the default
 
     // NAME is customize row 0 -- see customizeRowModel(). ENTER opens
     // editing, a few letters are typed, ENTER closes it.
@@ -212,10 +220,9 @@ TEST_CASE("switching origins re-suggests a name only until the player types thei
 
 TEST_CASE("typing refuses a leading space, refuses non-name characters, and stops at the cap") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM, blank name
-    flow.chooseOrigin();
+    flow.chooseOrigin();  // MAKE YOUR OWN: NAME, blank
     REQUIRE(flow.name().empty());
-    flow.chooseCustomizeRow();  // open NAME for editing
+    flow.chooseGuided();  // open NAME for editing
     REQUIRE(flow.editingName());
 
     flow.typeNameChar(' ');
@@ -240,68 +247,18 @@ TEST_CASE("typing refuses a leading space, refuses non-name characters, and stop
     mustReadAsEnglish("typed name", flow.name());
 }
 
-TEST_CASE("BEGIN refuses a blank name, routes the custom door through the biography once, "
-          "and confirms the second time") {
-    render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM
-    flow.chooseOrigin();
-    REQUIRE_FALSE(flow.canConfirm());
-    CHECK_FALSE(flow.confirm());
-    CHECK_FALSE(flow.done());
-
-    flow.chooseCustomizeRow();  // NAME row: start editing
-    flow.typeNameChar('N');
-    flow.typeNameChar('O');
-    flow.chooseCustomizeRow();  // NAME row: stop editing
-    REQUIRE(flow.canConfirm());
-
-    // Walk the cursor to BEGIN, the last row of the model: NAME (1) + every
-    // eligible skill + one row per attribute (kAttributeCount) + BEGIN.
-    const std::size_t rowCount = flow.view().topics.size();
-    REQUIRE(rowCount > 1);
-    flow.moveCustomizeCursor(static_cast<int>(rowCount) - 1);
-    CHECK(flow.view().topics.back() == "BEGIN");
-
-    // THE DOC'S OWN ORDER (section 6): sheet first, then the twelve
-    // questions, then back here to review -- the first BEGIN a
-    // make-your-own path presses is the door into the biography, not the
-    // confirmation.
-    flow.chooseCustomizeRow();
-    REQUIRE(flow.biography().loaded());
-    REQUIRE(flow.step() == render::CreationStep::Background);
-    CHECK_FALSE(flow.done());
-    const std::size_t questionCount = flow.biography().questions().size();
-    for (std::size_t i = 0; i < questionCount; ++i) {
-        flow.chooseChoice();  // answer (a) of each
-    }
-    REQUIRE(flow.biographyDone());
-    REQUIRE(flow.step() == render::CreationStep::Customize);
-
-    flow.moveCustomizeCursor(static_cast<int>(flow.view().topics.size()) - 1);
-    REQUIRE(flow.view().topics.back() == "BEGIN");
-    flow.chooseCustomizeRow();
-    CHECK(flow.done());
-    CHECK(flow.result().confirmed);
-    CHECK(flow.result().name == "NO");
-    CHECK(flow.result().originId == "custom");
-    // The answered biography rides out on the result -- the seam
-    // main.cpp's boot block applies through.
-    CHECK(flow.result().effects == flow.effects());
-}
-
 // ===========================================================================
 // hosting the real sim::Chargen (CUSTOM) -- not re-proving its own rules,
 // only that this screen actually reaches it
 // ===========================================================================
 
 TEST_CASE("THE FLAME never appears as a skill row on this screen, on any sheet-holding origin") {
-    // 2 = CUSTOM, 3 = GABRI, 4 = DEVIN -- the three rows that land straight
-    // on a sheet. The calling roster's own no-FLAME rule is the loader's
-    // (test_chargen_raws.cpp) and the taken-calling case below re-proves the
-    // hosting.
-    for (const int origin : {2, 3, 4}) {
+    // 1 = HESK, 2 = DEVIN -- the two rows that land straight on a sheet. The
+    // calling roster's own no-FLAME rule is the loader's (test_chargen_raws.cpp)
+    // and the custom builder's is test_creation_guided.cpp's.
+    for (const int origin : {1, 2}) {
         render::CreationFlow flow = fresh();
-        flow.moveOriginCursor(origin);
+        flow.setOriginCursor(origin);
         flow.chooseOrigin();
         const render::DialogueViewState view = flow.view();
         for (const std::string& topic : view.topics) {
@@ -312,101 +269,8 @@ TEST_CASE("THE FLAME never appears as a skill row on this screen, on any sheet-h
     }
 }
 
-TEST_CASE("LEFT/RIGHT on a skill row actually moves the real Chargen, and a full tier refuses") {
-    render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM -- the only origin Chargen is live on
-    flow.chooseOrigin();
-
-    // Row 0 is NAME, row 1 is LOOK (sim/appearance.hpp's picker -- always
-    // present on CUSTOM), row 2 is the first skill in SkillTrack's own
-    // ascending order (see social.hpp) -- "bladework", off
-    // content/raws/skills.
-    REQUIRE(flow.skills().loaded());
-    const std::string firstSkillId = flow.skills().entries().front().id;
-    flow.moveCustomizeCursor(2);
-    REQUIRE(flow.chargen().designationOf(firstSkillId) == sim::SkillDesignation::None);
-
-    flow.adjustCustomizeRow(1);
-    CHECK(flow.chargen().designationOf(firstSkillId) == sim::SkillDesignation::Primary);
-    flow.adjustCustomizeRow(1);
-    CHECK(flow.chargen().designationOf(firstSkillId) == sim::SkillDesignation::Major);
-    flow.adjustCustomizeRow(-1);
-    CHECK(flow.chargen().designationOf(firstSkillId) == sim::SkillDesignation::Primary);
-    flow.adjustCustomizeRow(-1);
-    CHECK(flow.chargen().designationOf(firstSkillId) == sim::SkillDesignation::None);
-
-    // Fill the three Primary slots on three OTHER skills, then confirm a
-    // fourth is refused -- Chargen::designate's own rule, reached through
-    // this screen's LEFT/RIGHT rather than called directly.
-    const std::vector<sim::SkillTrack::Entry>& entries = flow.skills().entries();
-    std::vector<std::string> nonFlame;
-    for (const sim::SkillTrack::Entry& entry : entries) {
-        if (entry.aptitudeTier != sim::AptitudeTier::Flame) {
-            nonFlame.push_back(entry.id);
-        }
-    }
-    REQUIRE(nonFlame.size() >= 4);
-
-    render::CreationFlow slots = fresh();
-    slots.moveOriginCursor(2);  // CUSTOM
-    slots.chooseOrigin();
-    for (int i = 0; i < 3; ++i) {
-        // Row (i+2) is the i-th skill in the model (row 0 is NAME, row 1 is
-        // LOOK).
-        slots.moveCustomizeCursor(0);  // no-op, keeps intent explicit
-        while (slots.customizeCursor() != i + 2) {
-            slots.moveCustomizeCursor(1);
-        }
-        slots.adjustCustomizeRow(1);
-        REQUIRE(slots.chargen().designationOf(nonFlame[static_cast<std::size_t>(i)]) ==
-               sim::SkillDesignation::Primary);
-    }
-    CHECK(slots.chargen().slotsFilled(sim::SkillDesignation::Primary) == sim::kPrimarySkillSlots);
-
-    while (slots.customizeCursor() != 5) {
-        slots.moveCustomizeCursor(1);
-    }
-    slots.adjustCustomizeRow(1);  // the fourth Primary attempt
-    CHECK(slots.chargen().designationOf(nonFlame[3]) == sim::SkillDesignation::None);
-    CHECK(slots.chargen().slotsFilled(sim::SkillDesignation::Primary) == sim::kPrimarySkillSlots);
-}
-
-TEST_CASE("an attribute row spends and returns a real point off the real pool") {
-    render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM
-    flow.chooseOrigin();
-    REQUIRE(flow.chargen().attributePointsRemaining() == sim::kAttributeBonusPool);
-
-    // The first attribute row sits right after NAME and every skill row --
-    // walk there the same way a player would, one press at a time.
-    const std::size_t attributeRowIndex = flow.view().topics.size() - 1 - sim::kAttributeCount;
-    while (static_cast<std::size_t>(flow.customizeCursor()) != attributeRowIndex) {
-        flow.moveCustomizeCursor(1);
-    }
-    const std::string beforeLabel = flow.view().topics[attributeRowIndex];
-    flow.adjustCustomizeRow(1);
-    CHECK(flow.chargen().attributePointsRemaining() == sim::kAttributeBonusPool - 1);
-    CHECK(flow.chargen().attributeBonus(sim::AttributeId::Might) == 1);
-    const std::string afterLabel = flow.view().topics[attributeRowIndex];
-    CHECK(beforeLabel != afterLabel);  // the row's own printed value moved
-
-    flow.adjustCustomizeRow(-1);
-    CHECK(flow.chargen().attributePointsRemaining() == sim::kAttributeBonusPool);
-    CHECK(flow.chargen().attributeBonus(sim::AttributeId::Might) == 0);
-}
-
-TEST_CASE("NAME and BEGIN ignore LEFT/RIGHT") {
-    render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM
-    flow.chooseOrigin();
-    REQUIRE(flow.customizeCursor() == 0);  // NAME
-    flow.adjustCustomizeRow(1);
-    flow.adjustCustomizeRow(-1);
-    CHECK(flow.chargen().attributePointsRemaining() == sim::kAttributeBonusPool);
-}
-
 // ===========================================================================
-// hosting the real sim::CompanionTemplate (DEVIN/GABRI) -- read-only, and
+// hosting the real sim::CompanionTemplate (DEVIN/HESK) -- read-only, and
 // refusing every attempt to nudge it
 // ===========================================================================
 
@@ -435,7 +299,7 @@ TEST_CASE("DEVIN's customize rows read his real fixed sheet, not a shadow copy")
         }
     }
 
-    flow.moveOriginCursor(4);  // DEVIN
+    flow.setOriginCursor(2);  // DEVIN
     flow.chooseOrigin();
     REQUIRE(flow.chosenCompanion() != nullptr);
     REQUIRE(flow.chosenCompanion()->id() == "devin");
@@ -462,7 +326,7 @@ TEST_CASE("DEVIN's customize rows read his real fixed sheet, not a shadow copy")
     }
 }
 
-TEST_CASE("DEVIN's and GABRI's rows survive the real eighteen-glyph column, not just a "
+TEST_CASE("DEVIN's and HESK's rows survive the real eighteen-glyph column, not just a "
           "substring check") {
     // THE GAP THE CRACKSMANSHIP FIX LEFT OPEN. ec472fb fixed "4 CRACKSMANSHIP."
     // clipping one glyph over its column on DEVIN's own sheet -- found by
@@ -481,10 +345,10 @@ TEST_CASE("DEVIN's and GABRI's rows survive the real eighteen-glyph column, not 
     // longer skill displayName landing in skills.json, or a companion level
     // ever reaching three digits, silently reclipping a row with nobody
     // capturing a frame to notice.
-    for (const std::string_view id : {"devin", "gabri"}) {
+    for (const std::string_view id : {"devin", "hesk"}) {
         INFO("companion: ", id);
         render::CreationFlow flow = fresh();
-        flow.moveOriginCursor(id == "gabri" ? 3 : 4);
+        flow.setOriginCursor(id == "hesk" ? 1 : 2);
         flow.chooseOrigin();
         REQUIRE(flow.chosenCompanion() != nullptr);
         REQUIRE(flow.chosenCompanion()->id() == id);
@@ -521,10 +385,10 @@ TEST_CASE("DEVIN's and GABRI's rows survive the real eighteen-glyph column, not 
     }
 }
 
-TEST_CASE("LEFT/RIGHT never moves a single row of DEVIN's or GABRI's sheet") {
-    for (const int originIndex : {4, 3}) {  // DEVIN, GABRI
+TEST_CASE("LEFT/RIGHT never moves a single row of DEVIN's or HESK's sheet") {
+    for (const int originIndex : {2, 1}) {  // DEVIN, HESK
         render::CreationFlow flow = fresh();
-        flow.moveOriginCursor(originIndex);
+        flow.setOriginCursor(originIndex);
         flow.chooseOrigin();
         REQUIRE(flow.chosenCompanion() != nullptr);
 
@@ -541,9 +405,9 @@ TEST_CASE("LEFT/RIGHT never moves a single row of DEVIN's or GABRI's sheet") {
     }
 }
 
-TEST_CASE("the status line says the sheet is fixed, for DEVIN and GABRI") {
+TEST_CASE("the status line says the sheet is fixed, for DEVIN and HESK") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(4);  // DEVIN
+    flow.setOriginCursor(2);  // DEVIN
     flow.chooseOrigin();
     CHECK(flow.view().line == "A FIXED SHEET -- THEIRS, NOT YOURS TO SPEND.");
     mustReadAsEnglish("companion status line", flow.view().line);
@@ -551,7 +415,7 @@ TEST_CASE("the status line says the sheet is fixed, for DEVIN and GABRI") {
 
 TEST_CASE("confirming DEVIN carries his real CompanionTemplate, and no Chargen picks") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(4);  // DEVIN
+    flow.setOriginCursor(2);  // DEVIN
     flow.chooseOrigin();
     REQUIRE(flow.canConfirm());  // name defaulted to "DEVIN"
 
@@ -576,7 +440,7 @@ TEST_CASE("the result carries the hand that drove creation -- ship note seam #2"
     // noteInputDevice with it at spawn.
     {
         render::CreationFlow flow = fresh();
-        flow.moveOriginCursor(4);  // DEVIN
+        flow.setOriginCursor(2);  // DEVIN
         flow.chooseOrigin();
         REQUIRE(flow.canConfirm());
         // A pad drove the flow: the last thing creation heard was a pad key.
@@ -591,7 +455,7 @@ TEST_CASE("the result carries the hand that drove creation -- ship note seam #2"
         // And a keyboard drive stays the default -- the same wording every
         // capture and every earlier case already gets.
         render::CreationFlow flow = fresh();
-        flow.moveOriginCursor(4);
+        flow.setOriginCursor(2);
         flow.chooseOrigin();
         REQUIRE(flow.canConfirm());
         flow.noteInputKey(render::Key::Enter);
@@ -604,7 +468,7 @@ TEST_CASE("the result carries the hand that drove creation -- ship note seam #2"
 }
 
 // ===========================================================================
-// LOOK: the CUSTOM path's appearance/identity step, and DEVIN/GABRI's own
+// LOOK: the CUSTOM path's appearance/identity step, and DEVIN/HESK's own
 // fixed one -- sim/appearance.hpp's eleven-option vocabulary, the same
 // ward-sprite system render::ActorSheet draws the district's own six hundred
 // out of. Not re-proving appearance.hpp's own round-trips (test_companions.cpp
@@ -612,55 +476,42 @@ TEST_CASE("the result carries the hand that drove creation -- ship note seam #2"
 // draws for skills and attributes.
 // ===========================================================================
 
-TEST_CASE("CUSTOM's LOOK row cycles the real eleven, wrapping both ways") {
+TEST_CASE("MAKE YOUR OWN's LOOK row cycles the real eleven, wrapping both ways") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM
-    flow.chooseOrigin();
+    flow.chooseOrigin();  // MAKE YOUR OWN: NAME
     REQUIRE(flow.appearanceIndex() == 0);
 
-    flow.moveCustomizeCursor(1);  // row 1: LOOK
-    const std::string firstLabel = flow.view().topics[1];
-    CHECK(firstLabel.rfind("LOOK  ", 0) == 0);
+    flow.setGuidedCursor(1);  // row 1: LOOK
+    const std::string firstLabel = flow.page().rows[1].value;
+    CHECK_FALSE(firstLabel.empty());
 
-    flow.adjustCustomizeRow(1);
+    flow.adjustGuided(1);
     CHECK(flow.appearanceIndex() == 1);
-    const std::string secondLabel = flow.view().topics[1];
+    const std::string secondLabel = flow.page().rows[1].value;
     CHECK(secondLabel != firstLabel);  // the row's own printed value moved
 
-    flow.adjustCustomizeRow(-1);
+    flow.adjustGuided(-1);
     CHECK(flow.appearanceIndex() == 0);
-    CHECK(flow.view().topics[1] == firstLabel);
+    CHECK(flow.page().rows[1].value == firstLabel);
 
     // WRAPS, THE SAME RING moveOriginCursor USES -- LEFT off the first
     // option reaches the last, RIGHT off the last reaches the first.
     const int count = static_cast<int>(sim::appearanceOptions().size());
-    flow.adjustCustomizeRow(-1);
+    flow.adjustGuided(-1);
     CHECK(flow.appearanceIndex() == count - 1);
     for (int i = 0; i < count; ++i) {
-        flow.adjustCustomizeRow(1);
+        flow.adjustGuided(1);
     }
     CHECK(flow.appearanceIndex() == count - 1);  // one full ring back to where it started
 }
 
 TEST_CASE("every one of the eleven LOOK labels survives the real eighteen-glyph column") {
-    // THE OTHER THREE the GABRI case above did not catch. "MILITIA WATCH" and
-    // "ANIMAL KEEPER" (thirteen glyphs) and "DISCIPLE OF THE FLAME" (twenty-
-    // one, one glyph longer than PRIEST's own) all ran over the same room
-    // PRIEST OF THE FLAME did, and CUSTOM's cycling LOOK row is the one place
-    // this build ever prints them -- GABRI is pinned to PRIEST and nothing
-    // authors a companion fixed to any of the other three. Same claim as the
-    // DEVIN/GABRI case above (topicRowsFor + clipLabel, not a substring
-    // check), walked over every option appearanceOptions() has instead of
-    // just the one CUSTOM happens to start on.
-    render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM
-    flow.chooseOrigin();
-    flow.moveCustomizeCursor(1);  // row 1: LOOK
-
-    const int count = static_cast<int>(sim::appearanceOptions().size());
-    for (int i = 0; i < count; ++i) {
-        const std::string label = flow.view().topics[1];
-        INFO("option ", i, ": ", label);
+    // "MILITIA WATCH", "ANIMAL KEEPER" and "DISCIPLE OF THE FLAME" all once ran
+    // over the room PRIEST OF THE FLAME did. The labels are walked straight off
+    // appearanceOptions(), the same strings every LOOK row prints.
+    for (const sim::AppearanceOption& option : sim::appearanceOptions()) {
+        const std::string label = "LOOK  " + std::string(option.label);
+        INFO(label);
         for (const int height : {180, 360}) {
             const int width = height * 16 / 9;
             const int scale = std::max(1, height / 180);
@@ -668,20 +519,15 @@ TEST_CASE("every one of the eleven LOOK labels survives the real eighteen-glyph 
             const int glyphAdvance = 5 * scale;
             const int columnWidth = (width - 2 * margin) / render::kTopicColumns;
             const int room = std::max(1, columnWidth / glyphAdvance - 2);
-            // The row this build actually draws carries a row number ahead
-            // of the label, exactly as topicRowsFor composes every topic --
-            // see the DEVIN/GABRI case above for why that prefix has to be
-            // part of what is measured.
             const std::string onScreen = "2 " + label;
             CHECK(render::clipLabel(onScreen, static_cast<std::size_t>(room)) == onScreen);
         }
-        flow.adjustCustomizeRow(1);
     }
 }
 
-TEST_CASE("GABRI's LOOK row shows his own fixed appearance and refuses to move") {
+TEST_CASE("HESK's LOOK row shows his own fixed appearance and refuses to move") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(3);  // GABRI
+    flow.setOriginCursor(1);  // HESK
     flow.chooseOrigin();
     REQUIRE(flow.chosenCompanion() != nullptr);
     REQUIRE(flow.chosenCompanion()->appearanceType().has_value());
@@ -706,7 +552,7 @@ TEST_CASE("DEVIN has no LOOK row at all -- his file authors no appearanceType") 
     // COSTS NOTHING is the same rule his skill rows already hold to
     // (customizeRowModel's own comment), extended to LOOK.
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(4);  // DEVIN
+    flow.setOriginCursor(2);  // DEVIN
     flow.chooseOrigin();
     REQUIRE(flow.chosenCompanion() != nullptr);
     REQUIRE(flow.chosenCompanion()->id() == "devin");
@@ -718,37 +564,40 @@ TEST_CASE("DEVIN has no LOOK row at all -- his file authors no appearanceType") 
 }
 
 TEST_CASE("confirming carries the right appearance for all three origins") {
-    // CUSTOM: whichever of the eleven the player left the cursor on.
+    // MAKE YOUR OWN: whichever of the eleven the player left the cursor on.
     render::CreationFlow custom = fresh();
-    custom.moveOriginCursor(2);
     custom.chooseOrigin();
-    custom.moveCustomizeCursor(1);  // LOOK
-    custom.adjustCustomizeRow(1);
-    custom.adjustCustomizeRow(1);  // two steps in, away from the default
+    custom.setGuidedCursor(1);  // LOOK
+    custom.adjustGuided(1);
+    custom.adjustGuided(1);  // two steps in, away from the default
     const sim::WardType expected = sim::appearanceOptions()[static_cast<std::size_t>(
                                                                  custom.appearanceIndex())]
                                        .type;
-    custom.moveCustomizeCursor(-1);  // back to NAME
-    custom.chooseCustomizeRow();     // start editing
+    custom.setGuidedCursor(0);  // back to NAME
+    custom.chooseGuided();      // start editing
     custom.typeNameChar('A');
     custom.typeNameChar('S');
     custom.typeNameChar('H');
-    custom.chooseCustomizeRow();     // stop editing
+    custom.commitNameEntry();
+    custom.jumpToStage(render::GuidedStage::Homeland);
+    custom.chooseGuided();
+    custom.chooseGuided();
+    custom.chooseChoice();  // the first trade: REVIEW
     REQUIRE(custom.confirm());
     REQUIRE(custom.result().appearance.has_value());
     CHECK(*custom.result().appearance == expected);
 
-    // GABRI: his own fixed look, regardless of anything pressed.
-    render::CreationFlow gabri = fresh();
-    gabri.moveOriginCursor(3);
-    gabri.chooseOrigin();
-    REQUIRE(gabri.confirm());
-    REQUIRE(gabri.result().appearance.has_value());
-    CHECK(*gabri.result().appearance == sim::WardType::PriestOfTheFlame);
+    // HESK: his own fixed look, regardless of anything pressed.
+    render::CreationFlow hesk = fresh();
+    hesk.setOriginCursor(1);
+    hesk.chooseOrigin();
+    REQUIRE(hesk.confirm());
+    REQUIRE(hesk.result().appearance.has_value());
+    CHECK(*hesk.result().appearance == sim::WardType::PriestOfTheFlame);
 
     // DEVIN: honestly nullopt -- his file has nothing to carry.
     render::CreationFlow devin = fresh();
-    devin.moveOriginCursor(4);
+    devin.setOriginCursor(2);
     devin.chooseOrigin();
     REQUIRE(devin.confirm());
     CHECK_FALSE(devin.result().appearance.has_value());
@@ -766,54 +615,26 @@ TEST_CASE("the view carries the right headline in the right place, on both scree
     // the group hint, the ward's line on the marked-cut caseRef row.
     CHECK(origin.speaker == "A NAME FOR YOURSELF");
     CHECK(origin.caseRef == "THE WARD HAD WORK FOR YOU BEFORE YOU HAD A NAME FOR IT.");
-    REQUIRE(origin.topics.size() == 5);
+    REQUIRE(origin.topics.size() == 3);
     mustReadAsEnglish("origin epithet", origin.epithet);
     mustReadAsEnglish("origin caseRef", origin.caseRef);
     for (const std::string& topic : origin.topics) {
         mustReadAsEnglish("origin card", topic);
     }
 
-    flow.moveOriginCursor(2);  // CUSTOM
+    flow.setOriginCursor(1);  // HESK
     flow.chooseOrigin();
     const render::DialogueViewState custom = flow.view();
     CHECK(custom.speaker == "CUSTOMIZE");
-    CHECK(custom.epithet == "WALK YOUR OWN PATH");
-    // NAME + LOOK + every non-FLAME skill + one row per attribute + BEGIN.
-    std::size_t nonFlame = 0;
-    for (const sim::SkillTrack::Entry& entry : flow.skills().entries()) {
-        if (entry.aptitudeTier != sim::AptitudeTier::Flame) {
-            ++nonFlame;
-        }
-    }
-    CHECK(custom.topics.size() == 1 + 1 + nonFlame + sim::kAttributeCount + 1);
     for (const std::string& topic : custom.topics) {
         mustReadAsEnglish("customize row", topic);
     }
     mustReadAsEnglish("customize status line", custom.line);
 }
 
-TEST_CASE("the status line reports the real slot counts and the real pool, for CUSTOM") {
-    render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM
-    flow.chooseOrigin();
-    const std::string line = flow.view().line;
-    CHECK(line.find("PRIMARY 0/") != std::string::npos);
-    CHECK(line.find("POINTS " + std::to_string(sim::kAttributeBonusPool) + " LEFT") !=
-         std::string::npos);
-    // The dagger readout, at its honest neutral -- task #92. The multiplier
-    // is live in the sim (SkillTrack's Q8 advance multiplier); the points
-    // stay 0 until the section-5 advantage shop's prices are signed off.
-    CHECK(line.find("DAGGER +0 PACE X1.00") != std::string::npos);
-
-    flow.moveCustomizeCursor(2);  // row 1 is LOOK; the first skill is row 2
-    flow.adjustCustomizeRow(1);  // one skill designated Primary
-    const std::string after = flow.view().line;
-    CHECK(after.find("PRIMARY 1/") != std::string::npos);
-}
-
 TEST_CASE("while editing a name, the top line says so instead of the status") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(4);  // DEVIN
+    flow.setOriginCursor(2);  // DEVIN
     flow.chooseOrigin();
     flow.chooseCustomizeRow();  // open NAME
     REQUIRE(flow.editingName());
@@ -823,7 +644,7 @@ TEST_CASE("while editing a name, the top line says so instead of the status") {
 TEST_CASE("ESC while editing closes text entry without discarding the letters, "
          "and only steps back to origin the second time") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM -- NAME starts blank, easy to prove nothing was lost
+    flow.setOriginCursor(1);  // HESK
     flow.chooseOrigin();
     flow.chooseCustomizeRow();
     flow.typeNameChar('E');
@@ -831,7 +652,7 @@ TEST_CASE("ESC while editing closes text entry without discarding the letters, "
     flow.backToOrigin();
     CHECK_FALSE(flow.editingName());
     CHECK(flow.step() == render::CreationStep::Customize);  // still on customize
-    CHECK(flow.name() == "ED");  // nothing lost
+    CHECK(flow.name() == "HESKED");  // nothing lost
 
     flow.backToOrigin();
     CHECK(flow.step() == render::CreationStep::Origin);
@@ -856,7 +677,7 @@ TEST_CASE("ESC while editing closes text entry without discarding the letters, "
 
 TEST_CASE("DEVIN's fixed sheet, applied through CreationResult, reaches the live SkillTrack "
          "every mechanic in this build reads") {
-    // GABRI'S OWN SHEET DELIBERATELY LEAVES ALL FOUR MECHANICALLY-ACTIVE
+    // HESK'S SHEET (GABRI'S, COPIED) LEAVES ALL FOUR MECHANICALLY-ACTIVE
     // SKILLS AT ZERO (content/raws/companions/gabri.json's own rationale
     // quotes PROGRESSION-SPEC.md's north star: a Streetwise-0 Gabri is
     // "still obeyed everywhere but pays list price") -- a real design
@@ -867,7 +688,7 @@ TEST_CASE("DEVIN's fixed sheet, applied through CreationResult, reaches the live
     // social.hpp names, so his sheet is the one that proves the seam by
     // actually moving a number off zero.
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(4);  // DEVIN
+    flow.setOriginCursor(2);  // DEVIN
     flow.chooseOrigin();
     const std::size_t rowCount = flow.view().topics.size();
     flow.moveCustomizeCursor(static_cast<int>(rowCount) - 1);
@@ -931,74 +752,6 @@ TEST_CASE("DEVIN's fixed sheet, applied through CreationResult, reaches the live
     CHECK(found);
 }
 
-TEST_CASE("CUSTOM's point-bought Chargen sheet, applied through CreationResult, reaches the "
-         "same live SkillTrack") {
-    render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM
-    flow.chooseOrigin();
-    REQUIRE(flow.skills().loaded());
-    const std::string firstSkillId = flow.skills().entries().front().id;
-
-    // Row 0 is NAME, row 1 is LOOK, row 2 is the first skill in ascending
-    // order -- the same layout "LEFT/RIGHT on a skill row actually moves the
-    // real Chargen" above already pins.
-    flow.moveCustomizeCursor(2);
-    flow.adjustCustomizeRow(1);  // Primary
-    REQUIRE(flow.chargen().designationOf(firstSkillId) == sim::SkillDesignation::Primary);
-
-    // CUSTOM's NAME starts blank (creation.cpp's own loadOriginDefaultName)
-    // and canConfirm() refuses BEGIN on an empty one -- open NAME, type a
-    // real one, close it, exactly the round trip "switching origins
-    // re-suggests a name" above already proves.
-    flow.moveCustomizeCursor(-2);
-    REQUIRE(flow.customizeCursor() == 0);
-    flow.chooseCustomizeRow();
-    REQUIRE(flow.editingName());
-    for (const char c : std::string("ASH")) {
-        flow.typeNameChar(c);
-    }
-    flow.chooseCustomizeRow();
-    REQUIRE_FALSE(flow.editingName());
-    REQUIRE(flow.name() == "ASH");
-
-    const std::size_t rowCount = flow.view().topics.size();
-    flow.moveCustomizeCursor(static_cast<int>(rowCount) - 1);
-    REQUIRE(flow.view().topics.back() == "BEGIN");
-    flow.chooseCustomizeRow();
-    // THE FIRST BEGIN A MAKE-YOUR-OWN PATH PRESSES IS THE DOOR INTO THE
-    // BIOGRAPHY, NOT THE CONFIRMATION -- the doc's own order, and exactly
-    // what "BEGIN refuses a blank name, routes the custom door through the
-    // biography once..." above already proves at length. This case pressed
-    // BEGIN once and required done() until the ward-map round's first gate
-    // run caught it stale: the biography leg (49fb234) had landed while
-    // this drive-through still assumed the pre-biography flow.
-    REQUIRE_FALSE(flow.done());
-    REQUIRE(flow.step() == render::CreationStep::Background);
-    const std::size_t questionCount = flow.biography().questions().size();
-    for (std::size_t i = 0; i < questionCount; ++i) {
-        flow.chooseChoice();  // answer (a) of each, deterministic
-    }
-    REQUIRE(flow.biographyDone());
-    REQUIRE(flow.step() == render::CreationStep::Customize);
-    flow.moveCustomizeCursor(static_cast<int>(flow.view().topics.size()) - 1);
-    REQUIRE(flow.view().topics.back() == "BEGIN");
-    flow.chooseCustomizeRow();
-    REQUIRE(flow.done());
-    const render::CreationResult& chosen = flow.result();
-    CHECK_FALSE(chosen.companion.loaded());  // CUSTOM carries no fixed sheet
-
-    render::SessionConfig config;
-    config.contentDir = content::contentDir();
-    render::Session session(config);
-    sim::SkillTrack& live = session.tavern().dialogue().skills();
-    REQUIRE(live.level(firstSkillId) == 0);
-
-    const sim::AttributeBlock block = chosen.chargen.apply(live);
-    (void)block;  // no runtime reader yet -- see run_client()'s own note
-
-    CHECK(live.level(firstSkillId) == sim::kPrimaryStartLevel);
-}
-
 // ===========================================================================
 // TASK #92: THE DAGGERFALL DOORS. The registries' own arithmetic (the tally
 // table, the zero-sum bookkeeping, every refusal) is test_chargen_raws.cpp's;
@@ -1033,12 +786,14 @@ void answerQuizAuthored(render::CreationFlow& flow, int authored) {
 TEST_CASE("the calling roster lists the nine trades and taking one designates the real sheet") {
     render::CreationFlow flow = fresh();
     REQUIRE(flow.callings().loaded());
-    flow.chooseOrigin();  // row 0: TAKE A CALLING
+    toRoster(flow);
     REQUIRE(flow.step() == render::CreationStep::Calling);
 
     const render::DialogueViewState roster = flow.view();
     REQUIRE(roster.topics.size() == flow.callings().callings().size());
     REQUIRE(roster.topics.size() == 9);
+    // The page adds ANSWER FOR YOURSELF and MAKE YOUR OWN under the nine.
+    CHECK(flow.page().rows.size() == roster.topics.size() + 2);
     // The hovered trade speaks its own one line in the top band.
     CHECK(roster.line == flow.callings().callings().front().oneLine);
     for (const std::string& topic : roster.topics) {
@@ -1053,7 +808,7 @@ TEST_CASE("the calling roster lists the nine trades and taking one designates th
     REQUIRE(netter.id == "netter");
     flow.chooseChoice();
     CHECK(flow.chosenCallingId() == "netter");
-    REQUIRE(flow.step() == render::CreationStep::Background);
+    REQUIRE(flow.step() == render::CreationStep::Review);
 
     // The sheet is the calling's own, through Chargen's real arithmetic --
     // every Primary at Primary, the pool exactly spent.
@@ -1068,11 +823,12 @@ TEST_CASE("the calling roster lists the nine trades and taking one designates th
     // Twelve answers later the flow converges on the review screen, and the
     // effects carried are EXACTLY what the pure accumulator says the same
     // answers mean -- the hosting claim, not a re-proof of the sums.
+    toPast(flow);
     for (int i = 0; i < 12; ++i) {
         flow.chooseChoice();  // answer (a) of each, in authored order
     }
     REQUIRE(flow.biographyDone());
-    REQUIRE(flow.step() == render::CreationStep::Customize);
+    REQUIRE(flow.step() == render::CreationStep::Review);
     const std::vector<std::int32_t> answered(12, 0);
     CHECK(flow.biographyAnswers() == answered);
     const std::optional<sim::ChargenEffects> expected =
@@ -1080,20 +836,19 @@ TEST_CASE("the calling roster lists the nine trades and taking one designates th
     REQUIRE(expected.has_value());
     CHECK(flow.effects() == *expected);
 
-    // The review screen names the trade it is reviewing, and the status
-    // line carries the dagger at its honest neutral -- no advantage shop
-    // ships until the doc's section-5 prices are signed off.
-    const render::DialogueViewState review = flow.view();
-    CHECK(review.epithet == "TAKE A CALLING - Netter");
-    CHECK(review.line.find("DAGGER +0 PACE X1.00") != std::string::npos);
+    // REVIEW names the trade it is reviewing.
+    bool named = false;
+    for (const render::CreationPageRow& row : flow.page().rows) {
+        named = named || row.value == netter.name;
+    }
+    CHECK(named);
 }
 
 TEST_CASE("the quiz commits the authored answer its shuffled row displays, and the meters "
           "count it") {
     render::CreationFlow flow = fresh();
     REQUIRE(flow.quiz().loaded());
-    flow.moveOriginCursor(1);  // ANSWER FOR YOURSELF
-    flow.chooseOrigin();
+    toQuiz(flow);
     REQUIRE(flow.step() == render::CreationStep::Quiz);
     REQUIRE(flow.quiz().questions().size() == 10);
 
@@ -1132,18 +887,17 @@ TEST_CASE("the quiz commits the authored answer its shuffled row displays, and t
     flow.back();
     CHECK(flow.quizAnswers().size() == 2);
     CHECK(flow.view().epithet == "3 OF 10");
-    // ...and backing all the way out lands on the origin screen.
+    // ...and backing all the way out lands on the CALLING roster it came off.
     flow.back();
     flow.back();
     CHECK(flow.quizAnswers().empty());
     flow.back();
-    CHECK(flow.step() == render::CreationStep::Origin);
+    CHECK(flow.step() == render::CreationStep::Calling);
 }
 
 TEST_CASE("the verdict card is never a trap: the doc's own tally row, accept or decline") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(1);
-    flow.chooseOrigin();
+    toQuiz(flow);
     // 5 A, 3 B, 2 C: A dominant short of pure, B >= C -- the table's
     // DECKHAND row (doc section 3.3, transcribed into questions.json's own
     // verdict block and proved at load).
@@ -1175,8 +929,7 @@ TEST_CASE("the verdict card is never a trap: the doc's own tally row, accept or 
 
     // A second run that ACCEPTS carries the verdict's own sheet forward.
     render::CreationFlow taker = fresh();
-    taker.moveOriginCursor(1);
-    taker.chooseOrigin();
+    toQuiz(taker);
     for (int i = 0; i < 6; ++i) {
         answerQuizAuthored(taker, 0);  // A pure at six -- DOCKHAND
     }
@@ -1188,7 +941,7 @@ TEST_CASE("the verdict card is never a trap: the doc's own tally row, accept or 
     REQUIRE(taker.quizVerdict()->calling == "dockhand");
     taker.chooseChoice();  // row 0: TAKE THE CALLING
     CHECK(taker.chosenCallingId() == "dockhand");
-    CHECK(taker.step() == render::CreationStep::Background);
+    CHECK(taker.step() == render::CreationStep::Review);
     const sim::CallingTemplate* dockhand = taker.callings().find("dockhand");
     REQUIRE(dockhand != nullptr);
     for (const std::string& id : dockhand->primary) {
@@ -1199,8 +952,9 @@ TEST_CASE("the verdict card is never a trap: the doc's own tally row, accept or 
 TEST_CASE("the biography offers A PAST AT RANDOM on its first question only, and the random "
           "past still accumulates purely") {
     render::CreationFlow flow = fresh();
-    flow.chooseOrigin();  // TAKE A CALLING
-    flow.chooseChoice();  // DOCKHAND, straight into the biography
+    toRoster(flow);
+    flow.chooseChoice();  // DOCKHAND: REVIEW
+    toPast(flow);
     REQUIRE(flow.step() == render::CreationStep::Background);
 
     const render::DialogueViewState b1 = flow.view();
@@ -1208,7 +962,7 @@ TEST_CASE("the biography offers A PAST AT RANDOM on its first question only, and
     const std::size_t b1Answers = flow.biography().questions()[0].answers.size();
     REQUIRE(b1.topics.size() == b1Answers + 1);
     CHECK(b1.topics.back() == "A PAST AT RANDOM");
-    CHECK(b1.epithet == "B1 - 1 OF 12");
+    CHECK(b1.epithet == "YOUR PAST -- 1 OF 12");
     mustReadAsEnglish("biography prompt", b1.line);
     for (const std::string& topic : b1.topics) {
         mustReadAsEnglish("biography answer", topic);
@@ -1229,7 +983,7 @@ TEST_CASE("the biography offers A PAST AT RANDOM on its first question only, and
     REQUIRE(flow.choiceCursor() == static_cast<int>(b1Answers));
     flow.chooseChoice();
     REQUIRE(flow.biographyDone());
-    REQUIRE(flow.step() == render::CreationStep::Customize);
+    REQUIRE(flow.step() == render::CreationStep::Review);
     REQUIRE(flow.biographyAnswers().size() == 12);
     const std::optional<sim::ChargenEffects> expected =
         sim::accumulateBiography(flow.biography(), flow.biographyAnswers());
@@ -1275,8 +1029,7 @@ TEST_CASE("every word the doors can ever show survives the 4x6 font -- the em-da
 
 TEST_CASE("the answer-commit pulse fires once and decays -- DECISIONS.md rule 3's own shape") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(1);
-    flow.chooseOrigin();
+    toQuiz(flow);
     CHECK(flow.commitPulse() == 0.0F);
     flow.chooseChoice();
     CHECK(flow.commitPulse() == 1.0F);
@@ -1329,21 +1082,19 @@ TEST_CASE("drawCreation survives every Daggerfall screen at both resolutions") {
     };
 
     render::CreationFlow roster = fresh();
-    roster.chooseOrigin();  // TAKE A CALLING
+    toRoster(roster);
     REQUIRE(roster.step() == render::CreationStep::Calling);
     drawBoth(roster);
 
     render::CreationFlow quiz = fresh();
-    quiz.moveOriginCursor(1);
-    quiz.chooseOrigin();
+    toQuiz(quiz);
     quiz.chooseChoice();
     quiz.chooseChoice();
     REQUIRE(quiz.step() == render::CreationStep::Quiz);
     drawBoth(quiz);
 
     render::CreationFlow verdict = fresh();
-    verdict.moveOriginCursor(1);
-    verdict.chooseOrigin();
+    toQuiz(verdict);
     for (int i = 0; i < 10; ++i) {
         verdict.chooseChoice();
     }
@@ -1351,8 +1102,9 @@ TEST_CASE("drawCreation survives every Daggerfall screen at both resolutions") {
     drawBoth(verdict);
 
     render::CreationFlow past = fresh();
-    past.chooseOrigin();
-    past.chooseChoice();  // a calling, straight into the biography
+    toRoster(past);
+    past.chooseChoice();  // a calling: REVIEW
+    toPast(past);
     REQUIRE(past.step() == render::CreationStep::Background);
     drawBoth(past);
 }
@@ -1440,14 +1192,13 @@ namespace {
 
 [[nodiscard]] render::CreationFlow atCalling() {
     render::CreationFlow flow = fresh();
-    flow.chooseOrigin();
+    toRoster(flow);
     return flow;
 }
 
 [[nodiscard]] render::CreationFlow atQuiz(int answers) {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(1);
-    flow.chooseOrigin();
+    toQuiz(flow);
     for (int i = 0; i < answers; ++i) {
         flow.chooseChoice();
     }
@@ -1456,15 +1207,24 @@ namespace {
 
 [[nodiscard]] render::CreationFlow atBackground() {
     render::CreationFlow flow = fresh();
-    flow.chooseOrigin();
-    flow.chooseChoice();  // take the first calling, which lands on the biography
+    toRoster(flow);
+    flow.chooseChoice();  // take the first calling: REVIEW
+    toPast(flow);
     return flow;
 }
 
+/// PHASE 15+ LANE C: the sheet with an EMPTY name is HESK's now, rubbed out --
+/// the point-buy door is gone, and these cases are about the name field, the
+/// on-screen keyboard and BEGIN, which the quick starts' sheet still carries.
 [[nodiscard]] render::CreationFlow atSheet() {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(2);  // CUSTOM
+    flow.setOriginCursor(1);  // HESK
     flow.chooseOrigin();
+    flow.chooseCustomizeRow();  // NAME: open entry
+    while (!flow.name().empty()) {
+        flow.backspaceName();
+    }
+    flow.chooseCustomizeRow();  // and close it, blank
     return flow;
 }
 
@@ -1502,19 +1262,19 @@ TEST_CASE("every step composes a page, and every string on it can actually be dr
         // flow -- the reference's own rule, and the reason a deeply nested text
         // menu stays navigable.
         CHECK(page.currentTab >= 0);
-        CHECK(page.tabs.size() == 4U);
+        // Four on a quick start's sheet, five under MAKE YOUR OWN's bar.
+        CHECK(page.tabs.size() >= 4U);
         for (const std::string& text : pageStrings(page)) {
             mustReadAsEnglish("creation page", text);
         }
     }
 }
 
-TEST_CASE("the stubs law: stubs never cut a word, and the full answer is behind the highlight") {
-    // UI-EA-SPEC 1.1: the answers collapse to short STUBS in the master list
-    // and the HIGHLIGHTED answer's full text prints whole in the detail pane.
-    // Nothing is deleted; it moves behind the highlight. The old defect this
-    // must never resurrect is the mid-word cut -- "1 YOU TOLD THE." was not a
-    // choice anybody could make.
+TEST_CASE("the answers are whole in the list, wrapped, and said once") {
+    // LAYOUT PASS (P15+, the round-4 player): the stubs law is retired. A
+    // stub ("NO ONE. THE..") beside half a page of empty pane read as a
+    // clipped label; the master list carries every answer whole, as wrapped
+    // blocks, and the pane still prints the highlighted one over its costs.
     render::CreationFlow flow = atQuiz(0);
     REQUIRE(flow.quiz().loaded());
     const sim::QuizQuestion& question = flow.quiz().questions().front();
@@ -1523,27 +1283,14 @@ TEST_CASE("the stubs law: stubs never cut a word, and the full answer is behind 
         flow.setChoiceCursor(at);
         const render::CreationPage page = flow.page();
         REQUIRE(page.rows.size() == 3U);
+        CHECK(page.shape == render::CreationListShape::Blocks);
         const std::string& authored =
             question.answers[static_cast<std::size_t>(order[static_cast<std::size_t>(at)])].text;
-        // The stub is the answer's own opening -- a prefix on a word
-        // boundary, marked -- or the whole short answer.
-        const std::string& stub = page.rows[static_cast<std::size_t>(at)].label;
-        if (stub != authored) {
-            REQUIRE(stub.size() > 2U);
-            const std::string prefix = stub.substr(0, stub.size() - 2);
-            CHECK(stub.compare(stub.size() - 2, 2, "..") == 0);
-            CHECK(authored.compare(0, prefix.size(), prefix) == 0);
-            // Never mid-word: the authored text continues with a space, or
-            // the cut fell on a boundary the stub kept whole.
-            CHECK((prefix.size() >= authored.size() ||
-                   authored[prefix.size()] == ' ' || prefix.back() != ' '));
-        }
-        // THE FULL ANSWER, WHOLE, in the detail pane's own lines.
-        bool whole = false;
+        CHECK(page.rows[static_cast<std::size_t>(at)].label == authored);
+        // And said once: the pane does not print it a second time.
         for (const render::PanelLine& line : page.lines) {
-            whole = whole || line.body == authored;
+            CHECK(line.body != authored);
         }
-        CHECK(whole);
         // And the question itself is the instruction row, not a clipped header.
         CHECK(page.instruction == question.prompt);
     }
@@ -1638,19 +1385,23 @@ TEST_CASE("state changes the verb rather than greying it out, on the row and on 
     const render::CreationPage named = flow.page();
     CHECK(named.commitVerb != blank.commitVerb);
 
-    // A skill row's verb follows its designation -- the slot-room restatement
-    // is retired (UI-EA-SPEC 1.1 #7: the header readout IS the slot count).
-    flow.setCustomizeCursor(2);
-    const render::CreationPage undesignated = flow.page();
-    flow.adjustCustomizeRow(1);
-    const render::CreationPage designated = flow.page();
-    CHECK(undesignated.commitVerb != designated.commitVerb);
-    CHECK(designated.commitCost.empty());
+    // A register row's verb follows its state on the custom builder too --
+    // MAKE YOUR OWN's CALLING, the one sheet left that takes choices.
+    render::CreationFlow own = fresh();
+    toRoster(own);
+    own.setChoiceCursor(static_cast<int>(own.callings().callings().size()) + 1);
+    own.chooseChoice();
+    REQUIRE(own.step() == render::CreationStep::Custom);
+    own.setGuidedCursor(0);
+    const render::CreationPage unpicked = own.page();
+    own.chooseGuided();
+    const render::CreationPage picked = own.page();
+    CHECK(unpicked.commitVerb != picked.commitVerb);
 }
 
 TEST_CASE("a fixed sheet says it is fixed in the verb, not by refusing silently") {
     render::CreationFlow flow = fresh();
-    flow.moveOriginCursor(3);  // GABRI
+    flow.setOriginCursor(1);  // HESK
     flow.chooseOrigin();
     REQUIRE(flow.chosenCompanion() != nullptr);
     flow.setCustomizeCursor(2);
@@ -1784,7 +1535,7 @@ TEST_CASE("every creation menu screen stays fixed size across arrow keys, mouse 
         const int h = size[1];
         INFO("window ", w, "x", h);
 
-        // 1. ORIGIN (the startup menu): all 5 doors including GABRI and DEVIN
+        // 1. ORIGIN (the startup menu): all 5 doors including HESK and DEVIN
         // bios must keep identical bounds, AND hovering any row with a mouse
         // must leave that exact row under the pointer on the very next frame.
         {
@@ -1848,8 +1599,7 @@ TEST_CASE("every creation menu screen stays fixed size across arrow keys, mouse 
         // 4. BACKGROUND (PAST): all answers (including AT RANDOM and 7-effect
         // answers) across all 12 questions hold one fixed box.
         {
-            render::CreationFlow flow = atCalling();
-            flow.chooseChoice();  // take first calling -> Background
+            render::CreationFlow flow = atBackground();
             REQUIRE(flow.step() == render::CreationStep::Background);
             const render::CreationLayout base = render::creationLayout(flow.page(), w, h);
             REQUIRE(base.usable);
@@ -2150,149 +1900,54 @@ TEST_CASE("the keyboard is a block, not a spread list, at every window size") {
 // placement pass gave it a seat
 // ===========================================================================
 
-TEST_CASE("THE DOOR measures to its own widest row and is seated 45/55 across") {
-    // The arithmetic at 640x360, in full: the door list's widest row is a
-    // one-digit key and its gap (2) + ANSWER FOR YOURSELF (19) + the value
-    // column (BUILD plus its two-cell gutter, 7) = 28 cells. Share 40 with the
-    // detail pane held at panelHeldDetailCells(40, 18) = 42 asks
-    // masterDetailCellsFor for a 75-cell interior; the tab row (46), the nav
-    // band (58) and the crumb path (19) all fit inside that; plus the border
-    // it is 77 cells -- 385 of 640px, where this page shipped at 639px
-    // whatever it held.
-    const render::CreationPage page = fresh().page();
-    const render::CreationLayout at640 = render::creationLayout(page, 640, 360);
-    REQUIRE(at640.usable);
-    CHECK(at640.metric.cellsIn(at640.bounds.w) == 77);
-    CHECK(at640.bounds.w == 385);
-    // Seated by the one rule, slightly left of centre -- 114 left, 141 right.
-    CHECK(at640.bounds.x == render::panelSeatX(640, at640.bounds.w));
-    CHECK(at640.bounds.x == 114);
-    CHECK(at640.bounds.x <= 640 - at640.bounds.right());
-    // The split is of the MEASURED width, and the held detail floor survives
-    // it -- prose wraps in there, it does not set the frame.
-    REQUIRE(at640.body.split);
-    CHECK(at640.metric.cellsIn(at640.detailRect.w) > 42);
-    CHECK(at640.listRect.right() <= at640.bounds.right());
-
-    // 320x180 is narrower than the measure would ever choose: full width,
-    // exactly as before, and the master's 18-cell floor untouched.
-    const render::CreationLayout small = render::creationLayout(page, 320, 180);
+TEST_CASE("every creation page fills the window, nine tenths both ways, at every size") {
+    // PHASE 15+ LANE C. The director's round-3 read of the HESK sheet at 1080:
+    // a thin strip with 40% black around it. Size-to-content is retired on
+    // this screen; the frame takes at least kCreationFillPercent of the window
+    // across and down and the content sizes inside it. 320x180 still lands on
+    // the whole window, by the same clamp as before.
+    render::CreationFlow sheet = atSheet();
+    render::CreationFlow osk = atSheet();
+    osk.chooseCustomizeRow();
+    osk.openOsk();
+    render::CreationFlow guided = fresh();
+    guided.chooseOrigin();
+    const std::vector<render::CreationPage> pages = {fresh().page(), sheet.page(), osk.page(),
+                                                     guided.page()};
+    for (const auto& size :
+         {std::pair{640, 360}, std::pair{1280, 720}, std::pair{1920, 1080}}) {
+        for (std::size_t p = 0; p < pages.size(); ++p) {
+            INFO("window ", size.first, "x", size.second, " page ", p);
+            const render::CreationLayout layout =
+                render::creationLayout(pages[p], size.first, size.second);
+            REQUIRE(layout.usable);
+            CHECK(layout.metric.cellsIn(layout.bounds.w) * 100 >=
+                  layout.metric.cellsIn(size.first) * 89);
+            CHECK(layout.bounds.h * 100 >= size.second * 85);
+            CHECK(layout.bounds.x == render::panelSeatX(size.first, layout.bounds.w));
+        }
+    }
+    const render::CreationLayout small = render::creationLayout(fresh().page(), 320, 180);
     REQUIRE(small.usable);
     CHECK(small.metric.cellsIn(small.bounds.w) == small.metric.cellsIn(320));
-
-    // WRAP FEEDBACK: the height measure runs AFTER the width measure, against
-    // the measured panes, AND holds the tallest door across the whole step
-    // (GABRI's companion bio) so arrowing or mouse-hovering across the five
-    // doors never resizes or shifts the box. At 640x360 the body must equal
-    // what measureProse says for GABRI AT THE LAYOUT'S OWN DETAIL WIDTH
-    // (badge 2 + prose + verb 2, plus the breathing row), not the shorter
-    // full-width wrap -- and door 0, GABRI, and DEVIN must all share the exact
-    // same bounds and bodyRows.
-    render::CreationFlow gabri = fresh();
-    gabri.moveOriginCursor(3);
-    const render::CreationPage quick = gabri.page();
-    // THE FORMULA MOVED WITH THE DIET: the door's detail pane carries no
-    // key/value facts any more (the explainer prints for the highlighted row
-    // only, UI-EA-SPEC 1.1 #1), so the ask is badge + prose + verb, plus the
-    // breathing row -- the old +4 facts term counted rows the diet deleted.
-    REQUIRE(quick.facts.empty());
-    const render::CreationLayout tall = render::creationLayout(quick, 640, 360);
-    REQUIRE(tall.usable);
-    REQUIRE(tall.body.split);
-    const int prose = render::measureProse(
-        render::PanelRect{0, 0, tall.detailRect.w, tall.metric.heightOf(60)}, tall.metric,
-        quick.lines);
-    REQUIRE(prose >= 6);  // not vacuous: the bio genuinely wraps
-    CHECK(tall.bodyRows == 2 + prose + 2 + 1);
-    CHECK(at640.bounds.x == tall.bounds.x);
-    CHECK(at640.bounds.y == tall.bounds.y);
-    CHECK(at640.bounds.w == tall.bounds.w);
-    CHECK(at640.bounds.h == tall.bounds.h);
-    CHECK(at640.bodyRows == tall.bodyRows);
-    render::CreationFlow devin = fresh();
-    devin.moveOriginCursor(4);
-    const render::CreationLayout devinLayout = render::creationLayout(devin.page(), 640, 360);
-    CHECK(devinLayout.bounds.x == tall.bounds.x);
-    CHECK(devinLayout.bounds.y == tall.bounds.y);
-    CHECK(devinLayout.bounds.w == tall.bounds.w);
-    CHECK(devinLayout.bounds.h == tall.bounds.h);
-    CHECK(devinLayout.bodyRows == tall.bodyRows);
 }
 
-TEST_CASE("THE NAME measures to its keyboard, and the narrower prose is counted taller") {
-    // THE ACID TEST -- the 639px letterbox that measured 71.9% black. The
-    // keyboard block wants 19 cells (ten one-glyph caps, one-cell gaps);
-    // share 28 with the detail held at panelHeldDetailCells(28, 18) = 51 asks
-    // for a 75-cell interior, 77 with the border: 385 of 640px, seated 114
-    // left -- a composed card where a full-frame ribbon shipped.
-    render::CreationFlow flow = atSheet();
-    flow.chooseCustomizeRow();
-    flow.openOsk();
-    const render::CreationPage page = flow.page();
-    const render::CreationLayout layout = render::creationLayout(page, 640, 360);
-    REQUIRE(layout.usable);
-    REQUIRE(layout.grid.usable);
-    CHECK(layout.metric.cellsIn(layout.bounds.w) == 77);
-    CHECK(layout.bounds.x == render::panelSeatX(640, layout.bounds.w));
-    CHECK(layout.bounds.x == 114);
-    // The body: three grid rows against a detail of badge (2), two facts and
-    // their air (3), and the commit verb (2), sized with a breathing row by
-    // the height measure run at the MEASURED width. The pane's old sentence
-    // died in the diet (OSK prose 10 -> 0, UI-EA-SPEC 1.1 #10), and its row
-    // went with it.
-    CHECK(layout.bodyRows == 8);
-
-    // The measure is in CELLS, so it holds at every window whose cell count
-    // affords it. 1920x1080 used to be the one capture size that did NOT --
-    // the register stepped up faster than the height and dealt it 76 cells
-    // against a 77-cell measure, so the clamp landed at the window there --
-    // and it deals 96 now (hudMinorScale is the smaller of height/240 and
-    // width/425, and no window at least 425 px wide deals under 85), so the
-    // biggest window composes the
-    // same 77-cell card as the two under it, seated by the one rule. The
-    // clamp-at-the-window half of the contract is 320x180's now, and the
-    // next case proves it.
-    for (const auto& size : {std::pair{960, 540}, std::pair{1280, 720}, std::pair{1920, 1080}}) {
-        const render::CreationLayout wide =
-            render::creationLayout(page, size.first, size.second);
-        INFO("window ", size.first, "x", size.second);
-        REQUIRE(wide.usable);
-        CHECK(wide.metric.cellsIn(wide.bounds.w) == 77);
-        CHECK(wide.bounds.x == render::panelSeatX(size.first, wide.bounds.w));
+TEST_CASE("arrowing across the three doors never moves the box") {
+    for (const auto& size : {std::pair{640, 360}, std::pair{1920, 1080}}) {
+        render::CreationFlow flow = fresh();
+        const render::CreationLayout first =
+            render::creationLayout(flow.page(), size.first, size.second);
+        for (int door = 1; door < 3; ++door) {
+            flow.setOriginCursor(door);
+            const render::CreationLayout other =
+                render::creationLayout(flow.page(), size.first, size.second);
+            CHECK(other.bounds.x == first.bounds.x);
+            CHECK(other.bounds.y == first.bounds.y);
+            CHECK(other.bounds.w == first.bounds.w);
+            CHECK(other.bounds.h == first.bounds.h);
+            CHECK(other.bodyRows == first.bodyRows);
+        }
     }
-}
-
-TEST_CASE("a page that earns the window keeps it by construction, not by special case") {
-    // A window with fewer cells across than a measured step wants lands the
-    // page on the window, full width, with no is-this-page branch anywhere;
-    // that is the whole point of the clamp, and it is also why the ward map
-    // and the controls page (which never call the measure) cannot be touched
-    // by it. That window used to be the BIGGEST one -- the register stepped
-    // up faster than the height, so 1920x1080 dealt 76 cells where every
-    // measured step wants 77 or more -- and it is the SMALLEST now:
-    // hudMinorScale is the smaller of height/240 and width/425, no window at
-    // least 425 px wide deals under 85, and 320x180's 64 is the one capture
-    // size narrower than any
-    // measure. So the proof is 320x180's, for both pages.
-    render::CreationFlow sheet = atSheet();
-    for (const render::CreationPage& page : {fresh().page(), sheet.page()}) {
-        const render::CreationLayout layout = render::creationLayout(page, 320, 180);
-        REQUIRE(layout.usable);
-        CHECK(layout.metric.cellsIn(layout.bounds.w) == layout.metric.cellsIn(320));
-        // And the seat degenerates to the sub-cell remainder, just as the
-        // centring it replaced did.
-        CHECK(layout.bounds.x <= layout.metric.cellW());
-    }
-    // And the other half, at the size that used to be the proof: a window
-    // with cells to spare deals the measure and seats it by the one rule.
-    // It does not hand the door the whole frame because the frame is big --
-    // 96 cells across at 1920x1080 now, and the door's card is 77 of them,
-    // the same 77 it is at 640x360.
-    const render::CreationLayout door = render::creationLayout(fresh().page(), 1920, 1080);
-    REQUIRE(door.usable);
-    CHECK(door.metric.cellsIn(1920) == 96);
-    CHECK(door.metric.cellsIn(door.bounds.w) == 77);
-    CHECK(door.bounds.x == render::panelSeatX(1920, door.bounds.w));
 }
 
 // ---------------------------------------------------------------------------
@@ -2337,17 +1992,14 @@ TEST_CASE("the creation feet re-word for the pad, live, on every step") {
     CHECK(flow.page().commitVerb == "A - OPEN");
 
     // The sheet -- the critical path the ship note shot keyboard-worded
-    // around a pad (pad-sheet-begin-640.png). WALK YOUR OWN PATH is two
-    // DOWNs and a confirm from the door, per the note's own fastest path.
-    flow.moveOriginCursor(1);
-    flow.moveOriginCursor(1);
+    // around a pad (pad-sheet-begin-640.png). HESK's quick-start sheet now.
+    flow.setOriginCursor(1);
     flow.chooseOrigin();
-    if (flow.step() == render::CreationStep::Customize) {
+    REQUIRE(flow.step() == render::CreationStep::Customize);
+    {
         pad = navLine(flow.page());
         CHECK(pad.find("B BACK") != std::string::npos);
         CHECK(pad.find("\x06 MOVE") != std::string::npos);
-        // The spend key wears the arrowhead keycaps now (UI-EA-SPEC sec. 5).
-        CHECK(pad.find("\x04\x05 SPEND") != std::string::npos);
         CHECK(pad.find("LEFT RIGHT") == std::string::npos);
         CHECK(pad.find("A OPEN") != std::string::npos);
         // And back to the keyboard the instant a key speaks.

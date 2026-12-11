@@ -1,6 +1,8 @@
 #include "granadad/sim/ward_voice.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <map>
 #include <fstream>
 #include <sstream>
 
@@ -403,6 +405,155 @@ void WardPopulation::bakeIdentities(const std::filesystem::path& contentDir) {
         const std::string_view epithet =
             names.epithet(group, static_cast<std::int32_t>(mix(actor.id, 5u) & 0x7FFFFFFF));
         who.epithet = std::string(epithet);
+    }
+
+    // PLAY2: ONE NAME, ONE BODY, AS FAR AS THE RAWS GO. Two ASHes and two
+    // CADGEs walked the Tarwalk at once, and the street can't tell you which
+    // one you robbed. The names are the owner's: a body that drew a name
+    // already in the district walks ITS OWN pool to the next free one (a
+    // surnamed trade walks given and surname both, every pairing authored).
+    // Nothing is invented -- no surname on the poor, no by-name in the name.
+    //
+    // The poor run out: a pool twenty deep can't name a hundred and fifty
+    // wastrels apart. There a name is shared, and the bake picks WHICH one so
+    // the bodies sharing it live their days far apart -- the name whose
+    // holders' beds and posts are furthest from this body's. First come keeps
+    // its name: id order, the notables and the beasts first. Names are the
+    // bake's -- nothing the sim hashes or decides on reads them.
+    const auto key = [](std::string_view n) {
+        std::string k(n);
+        for (char& c : k) {
+            if (c >= 'a' && c <= 'z') {
+                c = static_cast<char>(c - 'a' + 'A');
+            }
+        }
+        return k;
+    };
+    // name -> the bodies answering to it, in id order. A std::map: ordered,
+    // the determinism rule the pools themselves keep.
+    std::map<std::string, std::vector<std::size_t>> holders;
+    std::vector<std::size_t> clash;
+    for (std::size_t i = 0; i < actors_.size(); ++i) {
+        std::vector<std::size_t>& who = holders[key(identities_[i].name)];
+        const bool mayMove = identities_[i].notableId.empty() && isPerson(actors_[i].type);
+        if (!who.empty() && mayMove) {
+            clash.push_back(i);
+        } else {
+            who.push_back(i);
+        }
+    }
+    // How near two bodies' days run: the closest their walks between bed and
+    // post come (five stops along each), Chebyshev tiles.
+    const auto apart = [&](std::size_t a, std::size_t b) {
+        const WardActor& p = actors_[a];
+        const WardActor& q = actors_[b];
+        std::int32_t best = 1 << 30;
+        for (std::int32_t i = 0; i <= 4; ++i) {
+            const std::int32_t px = p.homeX + (p.anchorX - p.homeX) * i / 4;
+            const std::int32_t py = p.homeY + (p.anchorY - p.homeY) * i / 4;
+            for (std::int32_t j = 0; j <= 4; ++j) {
+                const std::int32_t qx = q.homeX + (q.anchorX - q.homeX) * j / 4;
+                const std::int32_t qy = q.homeY + (q.anchorY - q.homeY) * j / 4;
+                best = std::min(best, std::max(std::abs(px - qx), std::abs(py - qy)));
+            }
+        }
+        return best;
+    };
+    // A pool too shallow for its people is dealt out again whole, not first
+    // come: every movable body of that group gives its name back, and they
+    // take them in id order, each the name whose holders live furthest off.
+    // Dealt that way the shared names land across the ward, not wherever a
+    // hash dropped them.
+    {
+        std::map<std::string, std::int32_t> heads;
+        for (std::size_t i = 0; i < actors_.size(); ++i) {
+            if (identities_[i].notableId.empty() && isPerson(actors_[i].type)) {
+                ++heads[std::string(wardTypeRawsId(actors_[i].type))];
+            }
+        }
+        for (const auto& [group, count] : heads) {
+            const bool surnamed = group == "serf" || group == "shopkeeper" ||
+                                  group == "militia_watch" || group == "animal_keeper";
+            std::int32_t rows = 0;
+            const std::string_view first = names.given(group, 0);
+            for (std::int32_t g = 0; g < 256 && !first.empty(); ++g) {
+                if (g > 0 && names.given(group, g) == first) {
+                    break;
+                }
+                ++rows;
+            }
+            if (surnamed || rows == 0 || count <= rows) {
+                continue;
+            }
+            for (std::size_t i = 0; i < actors_.size(); ++i) {
+                if (identities_[i].notableId.empty() && isPerson(actors_[i].type) &&
+                    wardTypeRawsId(actors_[i].type) == group) {
+                    std::vector<std::size_t>& had = holders[key(identities_[i].name)];
+                    had.erase(std::remove(had.begin(), had.end(), i), had.end());
+                    clash.push_back(i);
+                }
+            }
+        }
+        std::sort(clash.begin(), clash.end());
+        clash.erase(std::unique(clash.begin(), clash.end()), clash.end());
+    }
+    for (const std::size_t i : clash) {
+        const WardActor& actor = actors_[i];
+        WardIdentity& who = identities_[i];
+        const std::string_view group = wardTypeRawsId(actor.type);
+        const bool surnamed = group == "serf" || group == "shopkeeper" ||
+                              group == "militia_watch" || group == "animal_keeper";
+        const std::int32_t givenAt = static_cast<std::int32_t>(mix(actor.id, 1u) & 0x3FFFFFFF);
+        const std::int32_t familyAt = static_cast<std::int32_t>(mix(actor.id, 2u) & 0x3FFFFFFF);
+        // The pool's own rows, in this body's rotation, once each.
+        std::vector<std::string> given;
+        for (std::int32_t g = 0; g < 256; ++g) {
+            const std::string_view row = names.given(group, givenAt + g);
+            if (row.empty() || (!given.empty() && row == given.front())) {
+                break;
+            }
+            given.emplace_back(row);
+        }
+        if (given.empty()) {
+            holders[key(who.name)].push_back(i);
+            continue;
+        }
+        std::vector<std::string> candidates;
+        const std::size_t families = surnamed ? std::max<std::size_t>(1, names.surnames().size()) : 1;
+        for (std::size_t f = 0; f < families; ++f) {
+            for (const std::string& g : given) {
+                std::string candidate = g;
+                if (surnamed && !names.surnames().empty()) {
+                    candidate += ' ';
+                    candidate += std::string(names.surname(familyAt + static_cast<std::int32_t>(f)));
+                }
+                candidates.push_back(std::move(candidate));
+            }
+        }
+        // A free one, first.
+        std::size_t pick = candidates.size();
+        for (std::size_t c = 0; c < candidates.size() && pick == candidates.size(); ++c) {
+            const auto at = holders.find(key(candidates[c]));
+            if (at == holders.end() || at->second.empty()) {
+                pick = c;
+            }
+        }
+        // None free: the shared name whose holders live furthest off.
+        if (pick == candidates.size()) {
+            std::int32_t bestApart = -1;
+            for (std::size_t c = 0; c < candidates.size(); ++c) {
+                std::int32_t nearest = 1 << 30;
+                for (const std::size_t h : holders[key(candidates[c])]) {
+                    nearest = std::min(nearest, apart(i, h));
+                }
+                if (nearest > bestApart) {
+                    bestApart = nearest;
+                    pick = c;
+                }
+            }
+        }
+        who.name = candidates[pick];
+        holders[key(who.name)].push_back(i);
     }
 }
 

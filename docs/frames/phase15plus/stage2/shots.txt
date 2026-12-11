@@ -1,0 +1,19 @@
+spawn | --smoke=0 --hold --time=8 --width=1920 --height=1080
+st-08-e | --smoke=0 --hold --time=8 --yaw=90 --width=1920 --height=1080
+st-19-e | --smoke=0 --hold --time=19 --yaw=90 --width=1920 --height=1080
+st-22-e | --smoke=0 --hold --time=22 --yaw=90 --width=1920 --height=1080
+grate | --smoke=0 --hold --time=20 --trail=outfall --dungeon=grate --width=1920 --height=1080
+st-talk | --smoke=0 --hold --time=8 --talk --width=1920 --height=1080
+street-hand-720 | --street=hand --width=1280 --height=720
+taproom | --threshold=gull --time=20 --width=1920 --height=1080
+gabri-bars | --smoke=0 --hold --dungeon=entry-gabri --width=1920 --height=1080
+gabri-hand | --smoke=0 --hold --dungeon=entry-hand --width=1920 --height=1080
+escape-skin | --smoke=0 --hold --dungeon=escape-skin --width=1920 --height=1080
+escape-knife | --smoke=0 --hold --dungeon=escape-knife --width=1920 --height=1080
+piers | --threshold=piers --time=9 --width=1920 --height=1080
+saltgate-720 | --threshold=saltgate --time=9 --width=1280 --height=720
+tiderun | --smoke=0 --hold --dungeon=entry --spawn=46,60,8 --yaw=0 --width=1920 --height=1080
+aim-npc | --spawn=153,64,19 --yaw=240 --time=8 --width=1920 --height=1080
+hud-wheel-720 | --flame --quickbar --radial=3 --width=1280 --height=720
+holdout-w | --smoke=0 --hold --dungeon=entry --spawn=107,64,9 --yaw=270 --width=1920 --height=1080
+gull-wall | --smoke=0 --hold --time=8 --spawn=151,72,19 --yaw=0 --width=1280 --height=720

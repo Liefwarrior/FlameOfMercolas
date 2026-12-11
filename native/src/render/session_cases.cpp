@@ -88,7 +88,10 @@ void Session::stepSheetCase() {
     // the opening page, a menu, a conversation or a lock -- so the hail can
     // never land on a surface that would swallow it, and never lands in a
     // scripted capture at all unless the config asked for a courier.
-    if (config_.courier && courierStage_ < 2 && !firstRun_ && !conversingNow() && !picking()) {
+    // PHASE 15 F1: and never under the ward. Nobody follows you down the grate
+    // with paper; the count waits for the surface.
+    if (config_.courier && courierStage_ < 2 && !firstRun_ && !conversingNow() && !picking() &&
+        !inOutfallDungeon()) {
         if (courierStage_ == 0) {
             if (++courierSteps_ >= kCourierDelaySteps) {
                 courierDeliverNow();

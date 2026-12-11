@@ -47,7 +47,9 @@
 // is seen doing, and clipForActivity / wardClip are pure so a case can pin
 // it without a session.
 
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <string_view>
 #include <map>
 #include <vector>
@@ -156,6 +158,49 @@ inline constexpr std::uint32_t kSaltLook = 0x4C4F4F4BU;  // "LOOK"
 /// men. A pure function of kind, id and name.
 [[nodiscard]] bool actorFemale(sim::WardType type, std::int32_t actorId, std::string_view name) noexcept;
 
+// --- R3-BODIES ---
+/// What a licensed body wears over its rig (actor_dress.hpp ActorDress::key):
+/// a story's named man by his name (Brann the chandler), everybody else the
+/// crowd's draw off the rig's file and the id. Render-side only, never the
+/// sim's. 0 for a rig with no licensed file (a beast, the procedural figure).
+[[nodiscard]] std::uint32_t actorDressFor(std::uint8_t rig, std::int32_t actorId, std::string_view name) noexcept;
+/// CLIMAX (V5): a named man's or woman's own dress on `file` (Brann, the
+/// Gull's people), 0 for anybody the table doesn't name.
+[[nodiscard]] std::uint32_t namedDress(std::string_view file, std::string_view name) noexcept;
+/// CLIMAX (V5): true when `dressKey` is one of the named dresses on `file`.
+[[nodiscard]] bool isNamedDress(std::string_view file, std::uint32_t dressKey) noexcept;
+/// VERIFICATION ONLY (--sheet=cast, --sheet=cast-far): the story's four men
+/// stood in a row `depth` tiles in front of the eye and facing it, each in
+/// the rig and dress the game draws him in -- Brann the chandler, the Cut's
+/// smuggler, the Thin Fellow, Merle. Render-only; nobody in the sim moves.
+[[nodiscard]] std::vector<ActorInstance> castLineup(const render::Camera& eye, float surfaceY, float depth,
+                                                    int roster = 0, const sim::TileQuery* tiles = nullptr,
+                                                    std::int32_t band = 0);
+/// The closest a standing body is DRAWN to the eye, in tiles, across the
+/// floor: a fist's reach and a bit. Inside it the near plane cut the head
+/// open -- a talk at the elbow. A body in a fight clip leans its head and
+/// guard a good half tile forward of its feet, so it stands further off.
+inline constexpr float kBodyEyeClearance = 0.85F;
+inline constexpr float kFighterEyeClearance = 1.4F;
+/// CLIMAX (V7): the rings for a body inside the eye's frame.
+inline constexpr float kBodyFramedClearance = 1.5F;
+inline constexpr float kFighterFramedClearance = 1.75F;
+/// Render-only: every standing body whose feet are within a person's height
+/// under the eye and closer than its clearance across the floor is drawn
+/// pushed straight back to it (straight ahead, if it stands in the eye).
+/// The sim's bodies stay where they are; only the drawn instance moves.
+void keepBodiesOffTheEye(std::vector<ActorInstance>& actors, const render::Camera& eye);
+
+/// CLIMAX (V7/P6): the eye the 3D frame is drawn from, kept kEyeWallClearance
+/// off every blocked tile beside it on its band -- a wall, the bars, a pit's
+/// lip. The body may stand closer than that (the sim's own business, and
+/// its hash); the lens never sits inside the bars or a house's wall.
+/// Render-only.
+inline constexpr float kEyeWallClearance = 0.44F;
+[[nodiscard]] render::Camera clearEyeOfWalls(const render::Camera& eye, const sim::TileQuery& tiles,
+                                             std::int32_t band) noexcept;
+// --- end R3-BODIES ---
+
 // actorRigFile(rig) and actorClipOneShot(clip) -- the two facts the adapter
 // needs about a body -- live on scene.hpp, so the one raylib TU sees them
 // without pulling a sim header in. Defined in actor_instances.cpp.
@@ -238,23 +283,133 @@ inline void personalSpaceNudge(std::int32_t selfId, std::int32_t tileX, std::int
                                float& px, float& py) noexcept {
     std::int32_t awayX = 0;
     std::int32_t awayY = 0;
+    // P15+ STAGE (round 5's aim-npc: loiterers stood through each other):
+    // two on ONE tile were skipped, and drew as one body with four arms. The
+    // neighbour is right here, so it's no coin flip: the higher id steps
+    // east and south of the tile's middle, the lower west and north.
+    std::int32_t shareX = 0;
     for (const sim::WardActor& other : actors) {
         if (other.id == selfId || other.band != band || (!other.visible() && !other.floored())) {
             continue;
         }
         const std::int32_t dx = other.x - tileX;
         const std::int32_t dy = other.y - tileY;
-        if (dx < -1 || dx > 1 || dy < -1 || dy > 1 || (dx == 0 && dy == 0)) {
+        if (dx < -1 || dx > 1 || dy < -1 || dy > 1) {
+            continue;
+        }
+        if (dx == 0 && dy == 0) {
+            shareX += other.id < selfId ? 1 : -1;
             continue;
         }
         awayX -= (dx > 0) - (dx < 0);
         awayY -= (dy > 0) - (dy < 0);
+    }
+    if (shareX != 0) {
+        constexpr float kShareTiles = 0.26F;
+        const float s = static_cast<float>((shareX > 0) - (shareX < 0)) * kShareTiles;
+        px += s;
+        py += s * 0.5F;
     }
     if (awayX == 0 && awayY == 0) {
         return;
     }
     px += static_cast<float>((awayX > 0) - (awayX < 0)) * kPersonalSpaceTiles;
     py += static_cast<float>((awayY > 0) - (awayY < 0)) * kPersonalSpaceTiles;
+}
+
+/// P15+ DRESS: A BODY WAITING ON ITS WAY FACES WHERE IT'S GOING. The sim's
+/// sidestep makes a crowd at a door a single file, and each of them stood
+/// looking wherever the last step left them -- the line along the Gull's
+/// front read as people staring at the wall. Drawn only, for a body that
+/// hasn't moved this step:
+///  - with its target close on its own band, it turns to it (a breath off
+///    true by its id) and stands a little to one side of the line;
+///  - with no errand at all and its face to a solid cell, it turns its
+///    back to the wall, a lean either way by its id, and stands off it;
+///  - with no errand and the sim's unset facing (BAM 0, due north -- the
+///    loiterers along the Gull's front, every one of them squared to the
+///    same compass point like a lineup), it turns to its nearest standing
+///    neighbour within a tile and a half and stands off the line: the file
+///    breaks into knots of two and three talking.
+/// Either way it stays inside its own cell, so the file reads as a knot.
+/// The sim's facing and tile are untouched. Exposed for the tests, like the
+/// nudge.
+inline constexpr std::int32_t kWaitFacingReach = 12;
+
+inline bool waitingPose(const sim::WardActor& actor, const sim::TileQuery& tiles,
+                        const std::vector<sim::WardActor>& actors, bool talking, float& px, float& py,
+                        float& yaw) noexcept {
+    if (talking || actor.dead || actor.floored() || actor.x != actor.prevX || actor.y != actor.prevY) {
+        return false;
+    }
+    constexpr float kTurn = 6.28318530717958647692F;
+    const std::uint32_t h = static_cast<std::uint32_t>(actor.id) * 2654435761U;
+    const float lean = (static_cast<float>((h >> 8U) & 255U) / 255.0F - 0.5F);
+    const float aside = (static_cast<float>((h >> 16U) & 255U) / 255.0F - 0.5F) * 0.4F;
+    const bool errand = actor.targetX != 0 || actor.targetY != 0 || actor.targetBand != 0;
+    float tx = 0.0F;
+    float ty = 0.0F;
+    float off = 0.0F;
+    if (errand) {
+        if (actor.targetBand != actor.band || (actor.targetX == actor.x && actor.targetY == actor.y) ||
+            std::abs(actor.targetX - actor.x) > kWaitFacingReach ||
+            std::abs(actor.targetY - actor.y) > kWaitFacingReach) {
+            return false;
+        }
+        tx = static_cast<float>(actor.targetX - actor.x);
+        ty = static_cast<float>(actor.targetY - actor.y);
+    } else {
+        // The cell its face is to, from the sim's BAM (0 north, clockwise).
+        const float face = static_cast<float>(actor.facing) * (kTurn / 65536.0F);
+        const auto dx = static_cast<std::int32_t>(std::lround(std::sin(face)));
+        const auto dy = static_cast<std::int32_t>(std::lround(-std::cos(face)));
+        if ((dx != 0 || dy != 0) && tiles.solid(actor.x + dx, actor.y + dy, actor.band)) {
+            tx = static_cast<float>(-dx);
+            ty = static_cast<float>(-dy);
+            // Off the wall by a hand or two, never out of the cell.
+            off = 0.08F + 0.14F * (static_cast<float>((h >> 24U) & 255U) / 255.0F);
+        } else if (actor.facing == 0) {
+            // The nearest one standing within a tile and a half, the lower
+            // id on a tie, so the pick is the same on every machine.
+            const sim::WardActor* mate = nullptr;
+            std::int32_t best = 0;
+            for (const sim::WardActor& other : actors) {
+                if (other.id == actor.id || other.band != actor.band || !other.visible() ||
+                    other.x != other.prevX || other.y != other.prevY) {
+                    continue;
+                }
+                const std::int32_t ox = other.x - actor.x;
+                const std::int32_t oy = other.y - actor.y;
+                const std::int32_t d2 = ox * ox + oy * oy;
+                if (d2 == 0 || d2 > 2) {
+                    continue;
+                }
+                if (mate == nullptr || d2 < best || (d2 == best && other.id < mate->id)) {
+                    mate = &other;
+                    best = d2;
+                }
+            }
+            if (mate == nullptr) {
+                return false;
+            }
+            tx = static_cast<float>(mate->x - actor.x);
+            ty = static_cast<float>(mate->y - actor.y);
+        } else {
+            return false;
+        }
+    }
+    const float len = std::sqrt(tx * tx + ty * ty);
+    float turned = std::atan2(tx, -ty) + lean * (errand ? 0.5F : 1.4F);
+    if (turned < 0.0F) {
+        turned += kTurn;
+    }
+    if (turned >= kTurn) {
+        turned -= kTurn;
+    }
+    yaw = turned;
+    px += (-ty * aside + tx * off) / len;
+    py += (tx * aside + ty * off) / len;
+    return true;
 }
 
 /// The placeholder figure for a kind: a closed box figure standing on y = 0,

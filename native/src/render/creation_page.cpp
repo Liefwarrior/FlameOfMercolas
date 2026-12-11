@@ -1,10 +1,13 @@
 #include "granadad/render/creation_page.hpp"
 
+#include "granadad/render/actor_sheet.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <string>
 #include <vector>
 
+#include "granadad/render/actor_sheet.hpp"
 #include "granadad/render/framebuffer.hpp"
 
 namespace granadad::render {
@@ -19,6 +22,16 @@ namespace {
 /// rule below it in exactly the same place on every step of the flow, so
 /// walking origin -> calling -> quiz -> review does not make the frame twitch.
 inline constexpr int kHeaderRows = 2;
+/// PHASE 15+ LANE C: see the nav block in drawCreationPage.
+inline constexpr bool kCreationFeetAlwaysWorded = true;
+/// PHASE 15+ LANE C: THE PAGE FILLS THE WINDOW. Size-to-content left a 1080p
+/// sheet as a thin strip with 40% black around it; the frame now takes at least
+/// this share of the window both ways, and the content sizes inside it.
+/// LAYOUT PASS (P15+, the round-4 player): ALL OF IT. At ninety the frame
+/// still grew to the window on any step whose content measured wider or
+/// taller, so it jumped between steps; at a hundred every step is the same
+/// frame in the same place, and the content sizes inside it.
+inline constexpr int kCreationFillPercent = 100;
 
 /// Twenty-two cells is a wrapped sentence that still reads. Deliberately not
 /// larger: a split that only survives at one resolution is not a split. The
@@ -77,6 +90,36 @@ inline constexpr int kMinMasterCells = 18;
     return out;
 }
 
+/// The figure, nearest-neighbour, as big as whole texels allow inside `box`,
+/// centred, standing on the box's floor. A cutout: half-alpha and up is the
+/// figure, the rest is the pane behind it. 256 rects at most -- no allocation,
+/// no upload; the overlay this lands in is uploaded once a frame anyway.
+void drawFigure(Framebuffer& target, const PanelRect& box, const ActorSprite& sprite,
+                float alpha) {
+    const int figW = sprite.lastCol - sprite.firstCol + 1;
+    const int figH = sprite.lastRow - sprite.firstRow + 1;
+    if (figW <= 0 || figH <= 0) {
+        return;
+    }
+    const int scale = std::min(box.w / figW, box.h / figH);
+    if (scale < 2) {
+        return;
+    }
+    const int x0 = box.x + (box.w - figW * scale) / 2;
+    const int y0 = box.y + (box.h - figH * scale);
+    for (int v = 0; v < figH; ++v) {
+        for (int u = 0; u < figW; ++u) {
+            const std::uint32_t texel = sprite.texels[static_cast<std::size_t>(
+                (sprite.firstRow + v) * ActorSprite::kPx + sprite.firstCol + u)];
+            if ((texel >> 24) < 128U) {
+                continue;
+            }
+            target.fillRect(x0 + u * scale, y0 + v * scale, scale, scale, unpackRgb(texel),
+                            alpha);
+        }
+    }
+}
+
 [[nodiscard]] OptionListStyle columnStyle(const CreationPage& page) {
     OptionListStyle style;
     style.maxColumns = std::max(1, page.maxColumns);
@@ -87,6 +130,7 @@ inline constexpr int kMinMasterCells = 18;
     style.minRows = 0;
     style.alignValues = true;
     style.showKeys = true;
+    style.leadedRows = true;  // every knocked-out letter keeps its edges (panel.hpp)
     for (const CreationPageRow& row : page.rows) {
         if (!row.key.empty()) {
             return style;
@@ -99,6 +143,9 @@ inline constexpr int kMinMasterCells = 18;
 [[nodiscard]] KeyGridStyle gridStyle(const CreationPage& page) {
     KeyGridStyle style;
     style.columns = std::max(1, page.maxColumns);
+    // A gap row between the caps, so the lit cap's block has room above its
+    // letter (panel.cpp drawKeyGrid).
+    style.rowGapRows = 1;
     return style;
 }
 
@@ -112,8 +159,8 @@ inline constexpr int kMinMasterCells = 18;
 
 /// The rows the MASTER list actually wants, asked of the SAME pure planner the
 /// draw call walks rather than a second description of it.
-[[nodiscard]] int masterContentRows(const CreationPage& page, const PanelRect& master,
-                                    const PanelMetric& metric) {
+[[nodiscard]] int masterContentRows(const CreationPage& page, CreationListShape shape,
+                                    const PanelRect& master, const PanelMetric& metric) {
     // The MEASURE copy here too -- this is the height half of the same
     // judgement, and a row count that changed when the typed NAME crossed a
     // column threshold would bounce the frame's foot while typing.
@@ -121,7 +168,7 @@ inline constexpr int kMinMasterCells = 18;
     if (options.empty() || master.empty()) {
         return 0;
     }
-    if (page.shape == CreationListShape::Blocks) {
+    if (shape == CreationListShape::Blocks) {
         int used = 0;
         for (const OptionBlock& block : planOptionBlocks(options, master, metric, blockStyle())) {
             if (block.rows > 0) {
@@ -130,7 +177,7 @@ inline constexpr int kMinMasterCells = 18;
         }
         return used;
     }
-    if (page.shape == CreationListShape::Keys) {
+    if (shape == CreationListShape::Keys) {
         const KeyGridPlan grid = planKeyGrid(options, master, metric, gridStyle(page));
         if (grid.usable) {
             return (grid.rows - 1) * grid.strideRows + 1;
@@ -138,7 +185,7 @@ inline constexpr int kMinMasterCells = 18;
         // The grid could not take the pane's shape, so the fallback is the one
         // that gets drawn and the one that gets measured. See drawCreationPage.
     }
-    return planOptionList(options, master, metric, columnStyle(page)).rows;
+    return optionListGridRows(planOptionList(options, master, metric, columnStyle(page)), metric);
 }
 
 /// The rows one detail-pane payload wants at `detail`'s width -- badge, facts,
@@ -249,6 +296,7 @@ inline constexpr int kMinBodyRows = 6;
     out.navRow = rowOf(bands[6]);
     out.ruleRows = {rowOf(bands[1]), rowOf(bands[3]), rowOf(bands[5])};
 
+    out.shape = page.shape;
     if (page.hasDetail) {
         // THE MASTER SHARE IS A GUESS, SO IT IS ALLOWED ONE CORRECTION.
         //
@@ -265,8 +313,15 @@ inline constexpr int kMinBodyRows = 6;
         // use more width (every one-column list on this screen) keeps the share
         // it asked for and nothing moves.
         int bestRows = -1;
+        int bestClipped = -1;
         bool have = false;
-        for (const int share : {page.masterShare, page.masterShare + 6, page.masterShare + 12}) {
+        // LAYOUT PASS (P15+, the round-4 player's SB2): AND A CLIPPED LABEL
+        // COSTS MORE THAN A ROW. "HOMEL..", "YOUR.." and "NO ONE. THE.." were
+        // cut with half the page's width standing empty beside them, so the
+        // share may widen until every label is whole (the detail pane keeps
+        // its floor), and fewest cut labels wins before fewest rows.
+        for (const int share : {page.masterShare, page.masterShare + 6, page.masterShare + 12,
+                                page.masterShare + 18, page.masterShare + 24}) {
             const MasterDetail candidate = splitMasterDetail(out.bodyBand, out.metric, share,
                                                              kMinMasterCells, kMinDetailCells);
             if (!candidate.split) {
@@ -284,13 +339,26 @@ inline constexpr int kMinBodyRows = 6;
             // the width measure buys: a share choice that flipped when the
             // typed NAME crossed a column threshold would move the divider
             // under the player's hands mid-keystroke.
-            const OptionListPlan plan = planOptionList(measureListOptions(page), candidate.master,
-                                                       out.metric, columnStyle(page));
-            if (!have || plan.rows < bestRows) {
+            const std::vector<PanelOption> measured = measureListOptions(page);
+            const OptionListPlan plan =
+                planOptionList(measured, candidate.master, out.metric, columnStyle(page));
+            int clipped = 0;
+            for (const PanelOption& option : measured) {
+                clipped += static_cast<int>(option.label.size()) > plan.labelCells ? 1 : 0;
+            }
+            if (!have || clipped < bestClipped ||
+                (clipped == bestClipped && plan.rows < bestRows)) {
                 out.body = candidate;
                 bestRows = plan.rows;
+                bestClipped = clipped;
                 have = true;
             }
+        }
+        if (bestClipped > 0) {
+            // LAYOUT PASS (P15+): STILL CUT AT THE WIDEST SHARE -- the large
+            // letters at 720p -- so the list wraps instead: each label whole
+            // on its own lines, the value on the line under it.
+            out.shape = CreationListShape::Blocks;
         }
         if (!have) {
             // Every share collapsed, which is the honest answer at a small
@@ -347,7 +415,7 @@ inline constexpr int kMinBodyRows = 6;
     if (!options.empty()) {
         if (full.grid.usable) {
             master = keyGridNaturalCells(full.grid);
-        } else if (page.shape == CreationListShape::Blocks) {
+        } else if (full.shape == CreationListShape::Blocks) {
             int key = 0;
             int label = 0;
             for (const PanelOption& option : options) {
@@ -416,7 +484,8 @@ CreationLayout creationLayout(const CreationPage& page, int frameWidth, int fram
     // measured panes, so prose that re-wraps taller in a narrower detail pane
     // is COUNTED taller. That ordering is the wrap feedback; without it a
     // measured page would clip the exact lines the height rule exists to keep.
-    int gridCells = measuredGridCells(page, full, frameWidth);
+    int gridCells = std::max(measuredGridCells(page, full, frameWidth),
+                             fullCells * kCreationFillPercent / 100);
     if (gridCells < fullCells) {
         const CreationLayout sized =
             composeCreation(page, frameWidth, frameHeight, gridCells, rows, topY);
@@ -442,12 +511,13 @@ CreationLayout creationLayout(const CreationPage& page, int frameWidth, int fram
     // what keeps the frame still while you arrow -- it is the same kind of
     // per-step composition decision masterShare already is, and
     // test_creation's "moving the cursor moves nothing" case is its guard.
-    const int need = std::max({masterContentRows(page, full.listRect, full.metric),
+    const int need = std::max({masterContentRows(page, full.shape, full.listRect, full.metric),
                                heldDetailContentRows(page, full.detailRect, full.metric),
                                page.bodyHoldRows});
     // One blank row of breathing space under the taller pane -- the same the
     // panes already leave between their content and their stippled field.
-    const int want = std::clamp(need + 1, kMinBodyRows, full.bodyRows);
+    const int fillRows = full.bodyRows - (rows - rows * kCreationFillPercent / 100);
+    const int want = std::clamp(std::max(need + 1, fillRows), kMinBodyRows, full.bodyRows);
     if (want >= full.bodyRows) {
         return full;
     }
@@ -530,7 +600,7 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
         if (grid.usable) {
             usedRows = (grid.rows - 1) * grid.strideRows + 1;
             drawKeyGrid(target, layout.listRect, metric, options, page.cursor, grid, alpha);
-        } else if (page.shape == CreationListShape::Blocks) {
+        } else if (layout.shape == CreationListShape::Blocks) {
             for (const OptionBlock& block : planOptionBlocks(options, layout.listRect, metric,
                                                              blockStyle())) {
                 if (block.rows > 0) {
@@ -541,7 +611,8 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
             drawOptionBlocks(target, layout.listRect, metric, options, page.cursor, blockStyle(),
                              alpha);
         } else {
-            usedRows = planOptionList(options, layout.listRect, metric, columnStyle(page)).rows;
+            usedRows = optionListGridRows(
+                planOptionList(options, layout.listRect, metric, columnStyle(page)), metric);
             drawOptionList(target, layout.listRect, metric, options, page.cursor,
                            columnStyle(page), alpha);
         }
@@ -573,7 +644,7 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
             // THE SUBJECT, INVERTED -- the identical shape the selected row in
             // the list wears, so the two read as the same object seen twice.
             const int badge = static_cast<int>(page.detailBadge.size()) + 2;
-            drawInvertedFill(target, detail, metric, 0, at, badge, page.accent, alpha);
+            drawInvertedFillPadded(target, detail, metric, 0, at, badge, page.accent, alpha);
             drawCellTextKnockout(target, detail, metric, 1, at, page.detailBadge, ink.knockout,
                                  alpha);
             if (!page.detailStatus.empty()) {
@@ -614,6 +685,15 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
                                  metric.heightOf(spare - 1)};
             drawStipple(target, rest, metric, ink.rule, kPaneStippleAlpha * alpha);
         }
+        if (page.hasPortrait && spare >= 4) {  // CLIMAX (V11): your own bust
+            drawCreationPortrait(target, detail.x, detail.y + metric.heightOf(at + used + 1), detail.w,
+                                 metric.heightOf(spare - 1), page.portrait, alpha);
+        } else if (page.figure != nullptr && spare >= 4) {
+            drawFigure(target,
+                       PanelRect{detail.x, detail.y + metric.heightOf(at + used + 1), detail.w,
+                                 metric.heightOf(spare - 1)},
+                       *page.figure, alpha);
+        }
         if (!page.commitVerb.empty()) {
             drawCommitVerb(target, detail, metric, page.commitVerb, page.commitCost, ink.key,
                            alpha);
@@ -638,7 +718,10 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
         navStyle.minRows = 1;
         const OptionListPlan navPlan =
             planOptionList(page.nav, layout.navBand, metric, navStyle);
-        if (page.tutorLocked) {
+        // PHASE 15+ LANE C: the feet are always worded on this screen. Bare
+        // keycaps read as a debug terminal to a player who has not pressed
+        // anything yet, and creation is exactly that player's first screen.
+        if (page.tutorLocked || kCreationFeetAlwaysWorded) {
             drawOptionListPlanned(target, layout.navBand, metric, page.nav, -1, navPlan, alpha);
         } else {
             std::vector<PanelOption> caps = page.nav;
@@ -660,13 +743,25 @@ CreationHit creationPageHitTest(const CreationPage& page, int frameWidth, int fr
     if (!layout.usable) {
         return CreationHit{};
     }
+    // PHASE 15+ LANE C: the step bar, when this page's tabs are clickable --
+    // the same placement walk drawTabRow makes, on the same band.
+    if (page.tabsClickable && !page.tabs.empty()) {
+        const PanelRect tabBand{layout.interior.x,
+                                layout.interior.y + layout.metric.heightOf(layout.tabRow),
+                                layout.interior.w, layout.metric.cellH()};
+        const int tab = tabRowTabAt(tabBand, layout.metric, page.title, page.tabs,
+                                    page.currentTab, page.readout, px, py);
+        if (tab >= 0) {
+            return CreationHit{CreationHit::Zone::Tab, tab};
+        }
+    }
     const std::vector<PanelOption> options = listOptions(page);
     if (!options.empty()) {
         int index = -1;
         if (layout.grid.usable) {
             index = keyGridAt(layout.listRect, layout.metric, layout.grid,
                               static_cast<int>(options.size()), px, py);
-        } else if (page.shape == CreationListShape::Blocks) {
+        } else if (layout.shape == CreationListShape::Blocks) {
             index = optionBlockAt(planOptionBlocks(options, layout.listRect, layout.metric,
                                                    blockStyle()),
                                   px, py);

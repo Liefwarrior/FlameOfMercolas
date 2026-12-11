@@ -25,6 +25,7 @@
 #include <rlgl.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -40,6 +41,7 @@
 
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/voxel_classify.hpp"
+#include "granadad/render3d/actor_dress.hpp"
 #include "granadad/render3d/backend.hpp"
 #include "granadad/render3d/figure.hpp"
 #include "granadad/render3d/shaft_square.hpp"
@@ -74,11 +76,25 @@ struct CachedMesh {
     std::vector<std::uint8_t> bones;
     std::vector<Vec3> joints;
     bool posed = false;
+    /// PHASE 15+ (LANE P): WHICH pose the GPU holds while `posed` --
+    /// figurePoseKey(clip, frame). A body whose pose is already there (the
+    /// same body in the colour pass after the shadow pass, or two bodies of
+    /// one look on the same frame of the same clip) draws without skinning
+    /// and uploading it again: the bytes on the card are the same.
+    std::uint64_t poseKey = 0;
 };
+
+/// PHASE 15+ (LANE P): a skinned pose's identity, for the caches above and
+/// on RigModel. The pose is a pure function of the clip and its frame.
+[[nodiscard]] constexpr std::uint64_t figurePoseKey(std::uint32_t clip, std::uint32_t frame) noexcept {
+    return (static_cast<std::uint64_t>(clip) << 32U) | frame;
+}
 
 /// The texture slot the shadow map is bound to, beside the material's own
 /// twelve maps (raylib's own shadow-map example uses ten).
 constexpr int kShadowSlot = 10;
+/// PHASE 15+ (LANE P): the most bones the skin shaders hold (skin_gpu.cpp).
+constexpr int kSkinMaxBones = 64;
 
 /// Where the lit shaders' shared uniforms are (shaders.cpp kLitHeader); -1
 /// where a shader has none (the compiler drops what a shader does not read).
@@ -92,6 +108,7 @@ struct LitLocs {
     int fogColour = -1;
     int lightGain = -1;
     int lightClock = -1;
+    int openSky = -1;
     int lightCount = -1;
     int lightPosR = -1;
     int lightColPeak = -1;
@@ -133,7 +150,93 @@ struct RigModel {
     /// True while the model holds a skinned pose: the rest pose is put back
     /// once per pass before the unskinned bodies draw.
     bool posed = false;
+    /// PHASE 15+ (LANE P): which pose it holds while `posed`
+    /// (figurePoseKey of the clip index and keyframe), so a body whose pose
+    /// is already in the model skips UpdateModelAnimation -- raylib skins
+    /// every vertex on the CPU and re-uploads it per call.
+    std::uint64_t poseKey = 0;
+    /// ...and whether its NORMALS hold that pose too: the shadow pass poses
+    /// the positions alone (depth reads nothing else), and the colour pass
+    /// then adds the normals.
+    bool normalsPosed = false;
+    /// PHASE 15 G1: THE HANDS' SLEEVE, DYED. A guise's sleeve on the licensed
+    /// arms: a copy of the arms' own palette texture per guise byte, with
+    /// the cells only the sleeve samples (never the hand's) recoloured --
+    /// the Watch's blue, a priest's white. Built on first use; index 0 is
+    /// the arms' own. Only the hand rigs use these. The palette is decoded
+    /// on the CPU from the file's own embedded image (`path`), never read
+    /// back from the GPU.
+    std::vector<Texture2D> dyed;
+    /// The file the rig was loaded from.
+    std::string path;
+    /// Its palette could not be decoded: the sleeve keeps the arms' own.
+    bool undyeable = false;
+    /// The left hand's bone (the lantern hangs from it), -1 unknown.
+    int handLBone = -1;
+    // --- R3-BODIES ---
+    /// THE STANDING IDLE. The exports' clip 0 is a fighter's crouch, which
+    /// is what the street's idlers stood in. Built at first use from the
+    /// rig's own bind pose: the arms down at the sides, a little forward,
+    /// the elbows soft, a slow breath through the shoulders. Owned here
+    /// (the frames point into standPoses), never handed to raylib to free.
+    std::vector<Transform> standPoses;
+    std::vector<Transform*> standFrames;
+    ModelAnimation stand{};
+    bool standTried = false;
+    /// The rest pose has been put on the model at least once (a far body
+    /// drawn before any near one stood in the export's T-pose).
+    bool restSet = false;
+    /// kDressBoneNames in this rig's skeleton, -1 missing.
+    std::vector<int> dressBones;
+    // --- end R3-BODIES ---
+    /// PHASE 15+ (LANE P): GPU SKINNING (skin_gpu.cpp). The crowd's bodies
+    /// are skinned by the skin shaders from the bind pose the mesh was
+    /// loaded with, one draw per body: the bone indices and weights live in
+    /// two extra buffers on the mesh's own VAO (`gpuBuffers`), and each pose
+    /// the crowd shows is worked out once (`gpuPoses`, by figurePoseKey) and
+    /// sent as uniforms. `gpuPose*` is what the CPU path's buffer would hold
+    /// -- nothing (the bind pose, `gpuPoseValid` false) or the pose of
+    /// `gpuClip` / `gpuFrame` -- so a body draws exactly what it drew when
+    /// the vertices were skinned on the CPU.
+    struct GpuPose {
+        std::vector<Matrix> bones;
+    };
+    bool gpuReady = false;
+    bool gpuFailed = false;
+    std::vector<unsigned int> gpuBuffers;
+    std::map<std::uint64_t, GpuPose> gpuPoses;
+    std::vector<Matrix> gpuBindInverse;
+    bool gpuPoseValid = false;
+    int gpuClip = 0;
+    int gpuFrame = 0;
+    /// WAVE 3 (R3-BODIES x LANE P): the dress's garment layers on THIS rig,
+    /// skinned by the skin shaders like the body -- one mesh per (layer,
+    /// cloth), its slots mapped onto this skeleton's bones at upload, the
+    /// indices and weights on two extra buffers of its own VAO. `gpu` false
+    /// (a vertex whose bones the rig lacks) draws on the CPU instead.
+    struct DressSkin {
+        Mesh mesh{};
+        std::vector<unsigned int> vbos;
+        bool ready = false;
+        bool gpu = false;
+        /// PERF3: the bind pose, bones and weights the GPU skins it from,
+        /// kept so the shadow map can pose it once on the CPU (castFor).
+        std::vector<float> castPositions;
+        std::vector<unsigned char> castBones;
+        std::vector<float> castWeights;
+    };
+    std::map<std::uint32_t, DressSkin> dressSkins;
+    /// CLIMAX (V5): per dress key, the attachment bones its draw collapses
+    /// (the rig's own hair under another cut, a beard shaved), bit per bone.
+    std::map<std::uint32_t, std::uint64_t> hideMasks;
 };
+
+/// WAVE 3: the clip a pose id names -- the export's clips by index, and the
+/// R3 standing idle as one past the last (`rig.clipCount`), so the pose
+/// keys of the stand and of clip 0 never meet.
+[[nodiscard]] inline const ModelAnimation& rigAnim(const RigModel& rig, int poseClip) noexcept {
+    return poseClip >= rig.clipCount ? rig.stand : rig.clips[poseClip];
+}
 
 /// S LANE. One building piece, loaded once per file. `baseColour` keeps each
 /// material's own colour factor (the water's 0.7 alpha, a glass pane's) so
@@ -157,7 +260,32 @@ struct StaticModel {
     /// the kit's carried one): whichever loads first, the first ref that
     /// names a cut gets it applied.
     bool glassCut = false;
+    /// PHASE 15+ (LANE P): a sphere round every mesh of the model, in the
+    /// model's own space, for the colour pass's frustum test. Built on the
+    /// first draw; padded, so a piece is only ever skipped when no part of
+    /// it can reach the screen.
+    bool boundsReady = false;
+    Vector3 boundsCentre{};
+    float boundsRadius = 0.0F;
+    /// CLIMAX (round 2): the unpadded box, for the eye's push off props.
+    Vector3 boundsLo{};
+    Vector3 boundsHi{};
+    /// PHASE 15+ (LANE P): the order this model was first queued for the
+    /// instanced draw this frame (instanced_pieces.cpp). The runs sort by it,
+    /// not by the model's address, so the draw order -- and so every depth
+    /// tie -- is the same every run, not wherever the heap put things.
+    std::uint32_t instFrame = 0;
+    std::uint32_t instOrder = 0;
 };
+
+/// PHASE 15+ (LANE P): the colour pass's view frustum, six planes
+/// (a, b, c, d) with inward normals, off the camera's view-projection.
+struct Frustum {
+    float planes[6][4]{};
+};
+[[nodiscard]] Frustum frustumOf(const Matrix& viewProjection) noexcept;
+[[nodiscard]] bool sphereInFrustum(const Frustum& frustum, const Vector3& centre,
+                                   float radius) noexcept;
 
 /// S LANE. The four blend corners of a piece and their spans: the light
 /// at local (x, z) = (from, fromZ), (to, fromZ), (from, toZ), (to, toZ).
@@ -314,6 +442,10 @@ struct Backend::Impl {
     int postSaturation = -1;
     int postContrast = -1;
     int postTint = -1;
+    /// LAYOUT PASS (P15+): the options page's BRIGHTNESS, as 1/gamma on the
+    /// post pass's last line. 1 is the picture as graded, and skips the pow.
+    int postGamma = -1;
+    float gammaInv = 1.0F;
     /// PHASE 5. The shadow pass's depth shader, the sky, the water and the
     /// bloom's two small passes.
     Shader depth{};
@@ -377,6 +509,12 @@ struct Backend::Impl {
     int overlayWidth = 0;
     int overlayHeight = 0;
     bool relativeMouse = false;
+    /// P15+ FEEL (P2): polls left whose mouse delta is thrown away -- the
+    /// cursor's recentre when relative mode comes on or the window takes
+    /// focus is a jump, not a look, and it used to turn the opening's head.
+    int skipMouseDeltaPolls = 0;
+    /// P15+ FEEL (P2): the focus the last poll saw.
+    bool wasFocused = false;
     void ensureMaterial();
 
     /// Loads the scene and post shaders the first time (shaders.cpp).
@@ -387,6 +525,50 @@ struct Backend::Impl {
     void applyShadows();
     /// The point lights that reach a box, nearest first, to a shader's arrays.
     void setDrawLights(const Shader& shader, const LitLocs& locs, const Vec3& lo, const Vec3& hi);
+    /// PHASE 15+ (LANE P): setDrawLights' choice alone (shaders.cpp).
+    int pickDrawLights(const Vec3& lo, const Vec3& hi, const ScenePointLight** out) const;
+    /// PHASE 15+ (LANE P): THE INSTANCED PIECES (instanced_pieces.cpp). While
+    /// `instLive` (the colour pass's opaque pieces), a blended mesh is queued
+    /// rather than drawn; flushInstanced draws each run of one mesh in one
+    /// paint as one instanced draw through `blendInst`, every piece's own values
+    /// a row of the instance table, the frame's lights the light table.
+    static constexpr int kInstLights = 4096;  // the picks pack two indices to a float
+    static constexpr int kLightTableSlot = 12;
+    static constexpr int kInstTableSlot = 13;
+    static constexpr int kInstFloats = 72;  // per instance: 18 texels of the instance table
+    Shader blendInst{};
+    bool instTried = false;
+    LitLocs blendInstLit;
+    int blendInstLights = -1;  // the sampler locations, and the run's first row
+    int blendInstRows = -1;
+    int blendInstBase = -1;
+    unsigned int lightTable = 0;
+    int lightTableWidth = 0;
+    std::vector<float> lightTableData;
+    std::vector<float> lightTableSent;
+    struct InstRec {
+        StaticModel* model = nullptr;
+        std::uint32_t order = 0;  ///< model->instOrder
+        int mesh = 0;
+        std::uint32_t colour = 0;
+        bool mirrored = false;
+        std::uint32_t at = 0;
+    };
+    bool instLive = false;
+    std::uint32_t instFrame = 0;      ///< bumped by every beginInstanced
+    std::uint32_t instNextOrder = 0;  ///< the next model's first-seen order
+    std::vector<InstRec> instRecs;
+    std::vector<float> instData;
+    std::vector<float> instSorted;
+    unsigned int instTable = 0;
+    int instTableWidth = 0;
+    int instTableHeight = 0;
+    void ensureInstShader();
+    [[nodiscard]] bool beginInstanced();
+    void queueInstanced(StaticModel& model, int mesh, const Matrix& transform, const PieceTints& tints,
+                        bool mirrored, Color colour);
+    void flushInstanced();
+    void releaseInstanced();
     /// The shadow pass (lighting.cpp): sets shadowsOn and lightViewProj.
     void renderShadows(const SceneDescription& scene);
     void ensureShadowMap();
@@ -490,9 +672,67 @@ struct Backend::Impl {
 
     /// V LANE. THE HANDS, in their own pass -- see the file header, item 4.
     void drawViewmodel(const ViewmodelInstance& hands, SceneStats& stats);
+    /// PHASE 15 G1: Gabri's lantern on the licensed arms' left hand.
+    void drawLanternFromHand(const ViewmodelInstance& hands, RigModel& rig, const Matrix& rigFull, SceneStats& stats);
+    /// CLIMAX (V10): the licensed camp lantern hung by its ring at `ring`
+    /// (view space); false when it can't be drawn.
+    bool drawLicensedLantern(const ViewmodelInstance& hands, Vector3 ring, float yaw, SceneStats& stats);
 
     /// One body: its rig model, animated when skinned, else its placeholder.
     void drawActor(const ActorInstance& actor, SceneStats& stats);
+
+    // --- R3-BODIES: the dress (dress_pass.cpp) ---
+    /// The scene shader's swatch swaps for one (rig file, dress): flat
+    /// arrays ready for the uniforms, built once and kept.
+    struct DressDyeSet {
+        int count = 0;
+        std::vector<float> from;
+        std::vector<float> to;
+    };
+    std::map<std::uint64_t, DressDyeSet> dressDyeSets;
+    int sceneDyeCount = -1;
+    int sceneDyeFrom = -1;
+    int sceneDyeTo = -1;
+    /// WAVE 3: the same swaps on the skin shader (lane P's GPU-skinned crowd).
+    int skinSceneDyeCount = -1;
+    int skinSceneDyeFrom = -1;
+    int skinSceneDyeTo = -1;
+    int skinSceneAtlasCell = -1;
+    /// A garment layer's GPU mesh and its rest arrays, one per (layer,
+    /// cloth), shared by every body that wears it and skinned per body.
+    struct DressLayerGpu {
+        Mesh mesh{};
+        bool ready = false;
+        std::vector<float> restPositions;
+        std::vector<float> restNormals;
+        std::vector<std::uint8_t> bones;
+        std::vector<float> weights;
+    };
+    std::map<std::uint32_t, std::unique_ptr<DressLayerGpu>> dressLayers;
+    /// Builds the rig's standing idle the first time; false when it can't.
+    bool ensureStandIdle(RigModel& rig);
+    /// Sets (on) or clears the dyes for `dressKey` on the rig in `rigFile`.
+    /// `skinned`: on the skin shader (drawActorGpu) rather than the scene's.
+    void applyDressDyes(std::string_view rigFile, std::uint32_t dressKey, bool on, bool skinned);
+    /// Draws the dress's layers on the rig as it is posed now, by `full`
+    /// (the body's whole model matrix).
+    /// `bones` is the pose's bone matrices (bind to pose). `onGpu`: the skin
+    /// shader for this pass already holds them (drawActorGpu), so the layers
+    /// are skinned there too; else they are skinned here on the CPU.
+    void drawDressLayers(RigModel& rig, const ActorDress& dress, const Matrix& full, const Rgba8& tint,
+                         const Matrix* bones, bool onGpu, SceneStats& stats);
+    /// The layer's mesh on this rig for the skin shaders (made once).
+    RigModel::DressSkin& dressSkinOf(RigModel& rig, DressLayer layer, const Rgba8& cloth, std::uint32_t key);
+    /// CLIMAX (V5): uploads `built` as the rig's dress skin under `key`.
+    RigModel::DressSkin& dressSkinFrom(RigModel& rig, std::uint32_t key, const DressLayerMesh& built);
+    /// CLIMAX (V5): the bones `dressKey` hides on the rig (hideMasks).
+    std::uint64_t dressHideMask(RigModel& rig, std::string_view rigFile, std::uint32_t dressKey);
+    /// CLIMAX (V5): the head's pieces -- the hat and another rig's hair or
+    /// beard -- on the GPU skin path, skinned by the bones just sent.
+    void drawDressHead(RigModel& rig, std::string_view rigFile, const ActorDress& dress, const Matrix& full,
+                       const Rgba8& tint, SceneStats& stats);
+    void releaseDress();
+    // --- end R3-BODIES ---
 
     /// PHASE 6: a procedural person. The rest mesh as it is for a far body;
     /// for a near one the clip's pose skinned on the CPU into a copy of the
@@ -506,7 +746,198 @@ struct Backend::Impl {
     /// Scratch for the posed arrays, reused by every body.
     std::vector<float> skinPositions;
     std::vector<float> skinNormals;
+    /// PHASE 15+ (LANE P): a glb body's own shaders, set aside while it
+    /// wears ours -- reused by every body, never allocated per draw.
+    std::vector<Shader> keptShaders;
+    /// PHASE 15+ (LANE P). GPU timestamps for the perf log (capture.cpp,
+    /// the one file allowed to ask the card anything): mark 0 opens a frame,
+    /// 1 and 2 bracket the shadow pass, 3 closes it before the swap. Only
+    /// while a perf log is active; every other run never touches them.
+    enum GpuMark : int { kGpuFrameStart = 0, kGpuShadowsStart = 1, kGpuShadowsEnd = 2, kGpuFrameEnd = 3 };
+    void gpuMark(int mark);
+    static constexpr int kGpuRing = 8;
+    static constexpr int kGpuMarks = 4;
+    bool gpuTimersReady = false;
+    bool gpuTimersOk = false;
+    int gpuSlot = -1;
+    std::array<std::array<unsigned int, kGpuMarks>, kGpuRing> gpuQueries{};
+    std::array<std::size_t, kGpuRing> gpuFrameOf{};
+    std::array<int, kGpuRing> gpuMarked{};  ///< bit per mark issued this slot
+    std::uint64_t gpuLastEnd = 0;           ///< the last collected frame's end stamp
+    std::size_t gpuLastFrame = 0;
 
+    /// PHASE 15+ (LANE P): set while the colour pass is open, so drawStatic
+    /// can skip a piece wholly off screen (the shadow pass has its own
+    /// reach test and never reads this).
+    Frustum frustumNow{};
+    bool frustumLive = false;
+    /// PHASE 15+ (LANE P): DrawMesh without the per-draw teardown
+    /// (lean_draw.cpp); endLean() takes it down once, at the end of a pass.
+    void drawMeshLean(const Mesh& mesh, const Material& material, const Matrix& transform);
+    void endLean();
+    void drawModelLean(Model& model, Vector3 position, Vector3 rotationAxis, float rotationAngle,
+                       Vector3 scale, Color tint);
+    bool leanOpen = false;
+    unsigned int leanSlots = 0U;
+    /// PHASE 15+ (LANE P): the lights setDrawLights last wrote, per lit
+    /// shader, so a run of pieces under the same lamps uploads them once.
+    /// Forgotten whenever the shared uniforms are written (applyShading /
+    /// applyShadows), which is every frame.
+    struct LightsWritten {
+        unsigned int shader = 0;
+        int count = -1;
+        const ScenePointLight* picks[kMaxDrawLights]{};
+    };
+    LightsWritten lightsWritten[6]{};
+    /// PHASE 15+ (LANE P): the blend shader's per-piece tints as last
+    /// written, so a run of pieces in the same paint sends them once.
+    struct BlendWritten {
+        bool valid = false;
+        float a[4]{};
+        float b[4]{};
+        float c[4]{};
+        float d[4]{};
+        float span[4]{};
+        int mode = 0;
+    };
+    BlendWritten blendWritten{};
+    void forgetLightsWritten() noexcept {
+        for (LightsWritten& w : lightsWritten) {
+            w = LightsWritten{};
+        }
+        blendWritten = BlendWritten{};
+    }
+    /// PHASE 15+ (LANE P): the placed pieces worked out once a frame
+    /// (static_prep.cpp), read by both the shadow and the colour pass.
+    struct PieceSlot {
+        bool filled = false;
+        StaticPieceRef ref;
+        StaticModel* model = nullptr;
+    };
+    std::vector<PieceSlot> pieceSlots;
+    bool rigsPreloaded = false;
+    struct PreparedStatic {
+        StaticModel* model = nullptr;
+        Matrix full{};
+        Vector3 centre{};
+        float radius = 0.0F;
+    };
+    std::vector<PreparedStatic> prepared;
+    /// PHASE 15+ (LANE P): the description's room (scene.hpp SceneRoom)
+    /// made ready for the colour pass (room_cull.cpp): its box, and four
+    /// planes (nx, ny, nz, d; inward) per portal through the eye.
+    struct RoomCull {
+        bool live = false;
+        Vector3 lo{};
+        Vector3 hi{};
+        std::vector<float> planes;
+    };
+    RoomCull roomCull;
+    void prepareRoomCull(const SceneDescription& sc);
+    [[nodiscard]] bool roomSees(const Vector3& centre, float radius) const noexcept;
+    const StaticInstance* preparedFrom = nullptr;
+    StaticModel* staticForRow(const SceneDescription& sc, std::size_t row);
+    void ensureBounds(StaticModel& model);
+    void prepareStatics(const SceneDescription& sc);
+    /// CLIMAX (V7, round 2): `eye` stood clear of any prepared piece it
+    /// would sit inside (a pit prop, a post, a barrel) -- the tile grid's
+    /// push (clearEyeOfWalls) can't see placed props. Horizontal only.
+    [[nodiscard]] Vector3 eyeClearOfProps(Vector3 eye) const;
+    [[nodiscard]] const PreparedStatic* preparedOf(const StaticInstance& piece) const noexcept;
+    /// PHASE 15+ (LANE P): the shadow map's placed pieces, merged per cell
+    /// of the ground (shadow_batch.cpp).
+    struct ShadowBatch {
+        unsigned int vao = 0;
+        unsigned int vbo = 0;
+        unsigned int ebo = 0;
+        int indexCount = 0;
+    };
+    /// PHASE 15+ (LANE P, round 5): a member keeps its piece's model and
+    /// world transform and a key hashed from both, so a frame can find the
+    /// pieces it still holds while it waits for a rebuild.
+    struct ShadowMember {
+        std::uint64_t key = 0;
+        StaticModel* model = nullptr;
+        Matrix full{};
+        bool mirrored = false;
+        int batch = 0;  // -1: drawn on its own
+        int firstIndex = 0;
+        int indexCount = 0;
+    };
+    struct ShadowCell {
+        bool built = false;
+        std::uint64_t signature = 0;
+        std::uint32_t lastFrame = 0;
+        std::vector<ShadowBatch> batches;
+        /// In the description's order; found by key through `byKey`
+        /// (key, member), sorted.
+        std::vector<ShadowMember> members;
+        std::vector<std::pair<std::uint64_t, std::uint32_t>> byKey;
+    };
+    /// One run of a batch to draw: which batch, where in it, how many.
+    struct ShadowRun {
+        int batch = 0;
+        int firstIndex = 0;
+        int indexCount = 0;
+    };
+    std::map<std::int64_t, ShadowCell> shadowCells;
+    std::vector<std::pair<std::int64_t, std::uint32_t>> shadowCasters;
+    std::vector<float> shadowVerts;
+    std::size_t shadowBuiltVerts = 0;  ///< PERF3: vertices carried into cells this frame
+    std::vector<unsigned short> shadowIndices;
+    std::vector<ShadowMember> shadowWanted;  ///< a rebuild's members (scratch)
+    std::vector<ShadowRun> shadowRuns;       ///< a cell's runs this frame (scratch)
+    std::uint32_t shadowFrame = 0;
+    void drawStaticCasters(const SceneDescription& sc, const Vec3& eye, float reachSq);
+    /// Rebuilds the cell's buffers from `wanted` (the description's order),
+    /// which becomes its members.
+    bool buildShadowCell(ShadowCell& cell, std::vector<ShadowMember>& wanted);
+    void releaseShadowCell(ShadowCell& cell);
+    void releaseShadowCells();
+    /// PHASE 15+ (LANE P): raylib's UpdateModelAnimation for a whole-numbered
+    /// keyframe, with each bone's normal matrix built once rather than per
+    /// vertex (rig_skin.cpp); `positions` / `normals` say which halves to
+    /// skin and upload.
+    void poseRigModel(RigModel& rig, const ModelAnimation& anim, int frame, bool positions,
+                      bool normals);
+    std::vector<Matrix> rigNormalMatrices;
+    /// PHASE 15+ (LANE P): the skin shaders (the scene's and the depth's,
+    /// skinned in the vertex stage; shaders.cpp) and the crowd's GPU path
+    /// (skin_gpu.cpp). Off -- and the CPU path above stands -- when either
+    /// shader did not compile or a rig has more bones than they hold.
+    Shader skinScene{};
+    Shader skinDepth{};
+    LitLocs skinSceneLit;
+    int skinSceneBones = -1;
+    int skinDepthBones = -1;
+    const RigModel::GpuPose* skinSceneHolds = nullptr;
+    const RigModel::GpuPose* skinDepthHolds = nullptr;
+    [[nodiscard]] bool gpuSkinReady(RigModel& rig);
+    [[nodiscard]] const RigModel::GpuPose& gpuPoseOf(RigModel& rig, int clip, int frame, std::uint64_t hide = 0);
+    /// Draws the body and returns true, or returns false (having changed
+    /// nothing) for a body in the bind pose, which the old path draws.
+    bool drawActorGpu(const ActorInstance& actor, RigModel& rig, SceneStats& stats);
+    void releaseGpuRig(RigModel& rig);
+    /// PERF3: THE FAR BODIES' SHADOWS, POSED ONCE. A far body stands in its
+    /// rig's rest pose (and its dress's hidden bones), so every one of a kind
+    /// sends the card the same skinned vertices. Skinning them in the depth
+    /// shader, 64 bones a vertex, for ~200 bodies was 2-3 ms of card a frame.
+    /// Here a skinned mesh in one pose is summed on the CPU once -- the sum
+    /// the skin shader does, bone for bone -- kept as a plain mesh, and drawn
+    /// through the plain depth shader. Keyed by the source mesh's vertex array
+    /// and the pose. `castPose` is the far body's pose while it draws into the
+    /// shadow map (null otherwise), for its dress pieces.
+    struct CastMesh {
+        Mesh mesh{};
+        bool ready = false;
+    };
+    std::map<std::pair<unsigned int, std::uintptr_t>, CastMesh> castMeshes;
+    const RigModel::GpuPose* castPose = nullptr;
+    int castBuilds = 0;            ///< built this frame (a few a frame)
+    std::uint32_t castFrame = 0;   ///< shadowFrame castBuilds counts for
+    [[nodiscard]] const Mesh* castFor(const Mesh& source, const float* positions, const unsigned char* bones,
+                                      const float* weights, const RigModel::GpuPose& pose);
+    void releaseCastMeshes();
     /// A static piece into the shadow map: its opaque meshes, depth only.
     void drawStaticCaster(const StaticInstance& piece, const SceneDescription& scene);
 

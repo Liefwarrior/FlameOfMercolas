@@ -219,8 +219,9 @@ TEST_CASE("phase 12b: keyword cursor, Enter asking, 1-9 unchanged, NEW clears, h
     SessionConfig talkCfg = cfg;
     talkCfg.spawnX = target->tileX();
     talkCfg.spawnY = target->tileY() + 1;
-    talkCfg.spawnBand = 0;
+    talkCfg.spawnBand = target->band();  // on their floor: E answers the band you stand on
     Session talkSession(talkCfg);
+    talkSession.body().setYaw(kFacingNorth);  // he's a tile north: look at him
     talkSession.stepMany(MoveInput{}, 2);
 
     // Teach "the-bloodletter" through the real sim API (like examining the opening lead).
@@ -246,16 +247,29 @@ TEST_CASE("phase 12b: keyword cursor, Enter asking, 1-9 unchanged, NEW clears, h
     }
     REQUIRE(bloodletterIdx >= 0);
 
+    // PHASE 15+ (LANE T): the view's list is the TALK rows only -- the
+    // services (WARES, LEAVE...) are buttons on their own row -- so a sim
+    // index maps to the view by counting the talk rows ahead of it.
+    const auto viewRowOf = [&talkSession](int simIdx) {
+        int row = 0;
+        for (int i = 0; i < simIdx; ++i) {
+            if (!talkSession.topicIsService(static_cast<std::size_t>(i))) {
+                ++row;
+            }
+        }
+        return row;
+    };
+    const int bloodletterRow = viewRowOf(bloodletterIdx);
     const DialogueViewState viewBefore = talkSession.dialogueView();
-    REQUIRE(static_cast<std::size_t>(bloodletterIdx) < viewBefore.topicIsNew.size());
-    CHECK(viewBefore.topicIsNew[static_cast<std::size_t>(bloodletterIdx)] == true);
+    REQUIRE(static_cast<std::size_t>(bloodletterRow) < viewBefore.topicIsNew.size());
+    CHECK(viewBefore.topicIsNew[static_cast<std::size_t>(bloodletterRow)] == true);
 
     // Verify NEW mark shows in dialogueTopicLayout as dim value column.
     DialogueViewState onPage = viewBefore;
-    onPage.page = topicPageOf(bloodletterIdx);
+    onPage.page = topicPageOf(bloodletterRow);
     const TopicLayout layoutBefore = dialogueTopicLayout(onPage, 1280, 720);
     CHECK(layoutBefore.plan.valueCells > 0);
-    const int slotBefore = bloodletterIdx % kTopicPageSize;
+    const int slotBefore = bloodletterRow % kTopicPageSize;
     REQUIRE(static_cast<std::size_t>(slotBefore) < layoutBefore.options.size());
     CHECK(layoutBefore.options[static_cast<std::size_t>(slotBefore)].value == "NEW");
     CHECK(layoutBefore.options[static_cast<std::size_t>(slotBefore)].valueInk == InkRole::Dim);
@@ -277,7 +291,8 @@ TEST_CASE("phase 12b: keyword cursor, Enter asking, 1-9 unchanged, NEW clears, h
         }
     }
     REQUIRE(bloodletterIdxAfter >= 0);
-    CHECK(viewAfter.topicIsNew[static_cast<std::size_t>(bloodletterIdxAfter)] == false);
+    CHECK(viewAfter.topicIsNew[static_cast<std::size_t>(viewRowOf(bloodletterIdxAfter))] ==
+          false);
 
     // Multiple keywords highlighted, cursor starts at 0.
     const auto& kws = talkSession.replyHistory().back().keywords;

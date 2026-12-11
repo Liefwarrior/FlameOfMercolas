@@ -4,6 +4,8 @@
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
+#include "granadad/render/character_build.hpp"
+#include "granadad/render/perf_log.hpp"  // PHASE 15+ (LANE P)
 
 namespace granadad::render {
 
@@ -41,6 +43,23 @@ void Session::step(const sim::MoveInput& input) {
         watchTape_->push_back(op);
     }
     const WatchDepthGuard watchGuard(watchDepth_);
+    ++playSteps_;  // PHASE 15+ (Lane F): the save browser's PLAYED. Never hashed.
+    // LAYOUT PASS (P15+, the director's V9): THE BAND CLEARS ON A THRESHOLD.
+    // Checked before anything this step can speak, so only a line said in
+    // the room just left goes: "THE BARS ARE SAWN THROUGH" stayed up in every
+    // room of the Outfall, and a cart bark followed the player into the Gull.
+    {
+        const RoomScope here = roomScopeNow();
+        if (!lastScope_.any && !here.sameAs(lastScope_)) {
+            voice_.standDown();
+        }
+        if (!message_.empty() && !messageScope_.sameAs(here)) {
+            message_.clear();
+            messageMouth_.clear();
+            messageSteps_ = 0;
+        }
+        lastScope_ = here;
+    }
     // The room moves first, then the shove it asked for is applied to the body
     // that owns its own collision, then the player's own input. That order is
     // deliberate: a bouncer's shove and a player's step in the same movement
@@ -148,7 +167,7 @@ void Session::step(const sim::MoveInput& input) {
                                           hit.magnitude, kImpactMoteSteps, kImpactMoteSteps});
         if (audio_ != nullptr) {
             if (hit.effect == sim::EffectKind::Morale) {
-                audio_->playOneShot(audio::SoundId::UiConfirm);
+                audio_->playOneShot(audio::SoundId::BoltMorale);  // THE SOUND MAP: not a menu click
             } else if (hit.hitActor) {
                 audio_->playOneShot(audio::SoundId::PunchMedium);
             } else {
@@ -193,6 +212,10 @@ void Session::step(const sim::MoveInput& input) {
     } else {
         windedSprintSaid_ = false;
     }
+    // PHASE 15 F1: no walking up walls under the ward -- see dungeonStairMove.
+    if (inOutfallDungeon()) {
+        moved.autoTraverse = false;
+    }
     const bool sprinting = moved.sprint && !moved.crouch;
     tavern_->setPlayerMotion(walking, sprinting);
     // The pool's own step, with the SAME flags the stealth model was just
@@ -226,6 +249,22 @@ void Session::step(const sim::MoveInput& input) {
     }
     body_->step(moved);
     syncTavernToBody();
+    if (inOutfallDungeon()) {
+        (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
+        // PHASE 15 F2: and whoever down there is awake closes, faces you, swings.
+        stepDungeonFoes();
+    }
+    stepDuelFeel(moved);  // PHASE 15+ FEEL (P4, c23): the lesson, the edges, the head
+    stepTradeHint();      // PHASE 15+ FEEL R2: the nearest open counter, once
+    if (inOutfallDungeon()) {
+        // PHASE 15 F1. THE CASE CLOSES IN THE PARLOUR (DUNGEON-DRAFT room 8):
+        // the moment the Thin Fellow is settled -- marked and gone through the
+        // gap -- whatever settled him. Not at the Drowned Hold, not on the way out.
+        if (dungeon_.thinFellowState() == sim::DungeonBossState::Settled &&
+            !casebook_.closed()) {
+            casebook_.markClosed();
+        }
+    }
 
     // AUDIO WIRING: FOOTSTEPS, exactly per audio_engine.hpp's plan -- the
     // material of the tile UNDER the feet, whether the body is at a run, and
@@ -239,7 +278,8 @@ void Session::step(const sim::MoveInput& input) {
         const std::int32_t pz = body_->band();
         (void)audio_->footstep(tiles_->material(px, py, pz - 1),
                                moved.sprint && !moved.crouch,
-                               tiles_->fluidDepth(px, py, pz));
+                               tiles_->fluidDepth(px, py, pz),
+                               /*wetGround=*/inOutfallDungeon());  // THE SOUND MAP
     }
 
     // #77. A CLIMB NOBODY PRESSED A KEY FOR IS STILL A CLIMB, and the room
@@ -398,8 +438,10 @@ void Session::step(const sim::MoveInput& input) {
     // set it eagerly) is what catches a conversation the SIMULATION closed --
     // a bouncer walking somebody out, say -- and not only one a keypress did.
     syncPanelAnim();
+    stepHudFeel();  // PHASE 15+ LANE H: the HUD's once-a-step memory (session_hud.cpp)
     panelAnim_.advance();
     alertAnim_.advance();
+    stepTalkView();  // P15+ STAGE: the eye onto the speaker
     // HARDENING PASS. THE SAME PER-STEP ADVANCE, ONE PER ROW.
     interactAnim_.advance();
     lockAnim_.advance();
@@ -553,6 +595,7 @@ void Session::step(const sim::MoveInput& input) {
     // resolve with the plate up and the toast waiting behind it.
     stepRungPlate();
     stepPull();  // THE PULL PACK: the one step hook (render/pull.hpp).
+    stepMapFog();  // PHASE 15+ LANE M: the local map's fog -- looks round from a new tile.
     // INNOVATION SPRINT ITEM #2. THE SAME PER-STEP ADVANCE, ONE PER TILE.
     characterFocusAnim_.advance();
     mapFocusAnim_.advance();
@@ -725,11 +768,15 @@ void Session::step(const sim::MoveInput& input) {
     if (audio_ != nullptr) {
         const std::int32_t coinNow = tavern_->playerCoin();
         if (coinNow != lastCoinForAudio_) {
-            audio_->playOneShot(audio::SoundId::CoinHandle);
+            // THE SOUND MAP: in is the gold pickup, out is coins handed over.
+            audio_->playOneShot(coinNow > lastCoinForAudio_ ? audio::SoundId::CoinGain
+                                                            : audio::SoundId::CoinHandle);
         }
         lastCoinForAudio_ = coinNow;
-        audio_->startBed(tavern_->playerInside() ? audio::BedId::Interior
-                                                 : audio::BedId::Harbour);
+        // THE SOUND MAP: the outfall has its own bed (the cave loop).
+        audio_->startBed(inOutfallDungeon()          ? audio::BedId::Underground
+                         : tavern_->playerInside() ? audio::BedId::Interior
+                                                   : audio::BedId::Harbour);
         // THE LOT PASS: the music's zone off the identical signal (re-
         // asserting is a no-op there too), and its calm clock, which counts
         // SIM steps -- brawlers standing keep it at zero; ten seconds of
@@ -739,6 +786,24 @@ void Session::step(const sim::MoveInput& input) {
                                     ? audio::MusicZone::Interior
                                     : audio::MusicZone::Docks);
         audio_->music().step(tavern_->playerInBrawl());
+        // PHASE 15: THE GULL'S DOOR. The doorway is an open gap in the map,
+        // but crossing it is the one inside/outside edge the sim knows
+        // (playerInside(), the same signal the bed and the music just read),
+        // so the door is heard rather than built: it opens as you cross,
+        // either way, and swings shut behind you kDoorSwingSteps later.
+        // Back through while it's still open and it just stays open a bit
+        // longer -- no second creak. Audio-side state only; the sim never
+        // reads it and nothing here is hashed.
+        const bool insideNow = tavern_->playerInside();
+        if (insideNow != doorWasInside_) {
+            if (doorCloseSteps_ == 0) {
+                audio_->playOneShot(audio::SoundId::DoorOpen);
+            }
+            doorCloseSteps_ = kDoorSwingSteps;
+        } else if (doorCloseSteps_ > 0 && --doorCloseSteps_ == 0) {
+            audio_->playOneShot(audio::SoundId::DoorClose);
+        }
+        doorWasInside_ = insideNow;
     }
     // NOW the string can go. messageSteps_ reaching zero is what stopped
     // WANTING the alert on screen -- see the note above and syncPanelAnim's
@@ -750,6 +815,12 @@ void Session::step(const sim::MoveInput& input) {
     if (messageSteps_ == 0 && alertAnim_.settled() && !alertAnim_.target()) {
         message_.clear();
         messageMouth_.clear();
+        // PHASE 15 G1: and the next line waiting its turn takes the row.
+        if (!sayQueue_.empty()) {
+            std::string next = std::move(sayQueue_.front());
+            sayQueue_.erase(sayQueue_.begin());
+            say(std::move(next));
+        }
     }
     // THE SAME CLEAR, GENERALIZED. Once a row's own toggle has fully eased to
     // closed there is nothing left to fade, and clearing its cache is what
@@ -770,6 +841,8 @@ void Session::step(const sim::MoveInput& input) {
     clearIfClosed(interactAnim_, interactNoteCache_);
     if (interactAnim_.settled() && !interactAnim_.target()) {
         interactKindCache_ = AimKind::Nothing;
+        interactSpeakerCache_ = -1;
+        interactOffAxisCache_ = false;
     }
     clearIfClosed(lockAnim_, lockCache_);
     clearIfClosed(caseAnim_, caseCache_);
@@ -821,6 +894,28 @@ void Session::step(const sim::MoveInput& input) {
         people_->setPlayerIndoors(tavern_->playerInside());
         // Phase 11 (B3): live player Light luminance widens street detection.
         people_->setPlayerLightLuminance(tavern_->playerLightLuminance());
+        // PHASE 15 (Lane R): active guise on the street (watchKin + deference posture).
+        people_->setPlayerGuise(tavern_->presentedGuise(), tavern_->presentedWatchKin(),
+                                tavern_->presentedPosture());
+    }
+    // R3-PLAY (D4): the face's own acts, judged before the slip is said.
+    stepGuiseActs();
+    if (const std::string broken = tavern_->takeGuiseBreakLine(); !broken.empty()) {
+        say(broken);
+        // R3-PLAY (D4): and the street answers the man under it.
+        answerGuiseSlip();
+    }
+    // PHASE 15+ LANE C: an omen's gift fired this step -- say its line.
+    if (const sim::Omen fired = tavern_->takeFiredOmen(); fired != sim::Omen::None) {
+        say(omenFiredLine(config_.contentDir, fired));
+    }
+
+    // PHASE 15+ (LANE P): a ward just loaded, or a forecast that couldn't
+    // start because the last was still running, gets one aimed at the next
+    // tick. Normally the ward's own tick has already done it.
+    if (people_ != nullptr && people_->forecasting() &&
+        people_->forecastTick() != engine_->current_tick() + 1) {
+        people_->forecastAhead(engine_->current_tick() + 1);
     }
 
     // One engine tick a simulated second. clockScale > 1 makes the world's
@@ -828,6 +923,8 @@ void Session::step(const sim::MoveInput& input) {
     // hour without simulating the whole afternoon.
     if (++stepsThisSecond_ >= sim::kStepsPerSecond) {
         stepsThisSecond_ = 0;
+        // PHASE 15+ (LANE P): timed apart from the step around it (--perf-log).
+        const perf::Scope timedTick(perf::Section::Tick);
         for (int i = 0; i < config_.clockScale; ++i) {
             engine_->tick();
             ++elapsedSeconds_;
@@ -923,7 +1020,10 @@ void Session::step(const sim::MoveInput& input) {
                                                                           : sim::Intent::Subdue;
             sheet.hp = attacker->hp;
             sheet.hpMax = sim::kActorHealth;
-            (void)tavern_->takeStreetBlow(sheet, thrown.roll);
+            if (tavern_->takeStreetBlow(sheet, thrown.roll)) {
+                // R3-PLAY (D1): the edge the street's blow came from.
+                noteBlowFrom(sim::q8_tile_centre(attacker->x), sim::q8_tile_centre(attacker->y));
+            }
         }
         // STREET SENSES leg (c) -- THE WATCH ON THE BEATS. What the closing
         // watchmen did on the ward's tick just taken: the halt and the demand
@@ -941,37 +1041,78 @@ void Session::step(const sim::MoveInput& input) {
                 continue;
             }
             const std::string name = people_->identity(officer->id).name;
-            const sim::BarkTables& barks = tavern_->dialogue().barks();
             const std::int32_t salt = static_cast<std::int32_t>(elapsedSeconds_ % 1024) + officer->id;
+            // R3-PLAY (D12): every officer his own rows (ownedBarkLine) --
+            // the Watch's demands were the same three lines in eleven mouths.
+            const auto speak = [&](const char* key, const char* fallback) {
+                const std::string said = ownedBarkLine(key, fallback, name, salt);
+                if (said.empty()) {
+                    return;
+                }
+                if (slipHoldSteps_ > 0) {
+                    // R3-PLAY (D4): the face just slipped -- that line holds
+                    // the row, and the Watch's demand is said after it.
+                    sayQueue_.push_back(name + ": " + said);
+                    return;
+                }
+                sayAs(name, said, false);
+            };
             switch (event.kind) {
                 case sim::WatchEventKind::Halt:
-                    sayAs(name,
-                        std::string(barks.line(
-                            barks.resolve({std::string("street.halt"), std::string("watch.halt"),
-                                           std::string("watch.demand")}),
-                            salt)), false);
-                    messageDemand_ = true;
+                    speak("street.halt", "watch.halt");
+                    messageDemand_ = slipHoldSteps_ <= 0;
                     break;
                 case sim::WatchEventKind::Sheathe:
-                    sayAs(name,
-                        std::string(barks.line(
-                            barks.resolve({std::string("street.sheathe"), std::string("watch.demand")}),
-                            salt)), false);
-                    messageDemand_ = true;
+                    speak("street.sheathe", "watch.demand");
+                    messageDemand_ = slipHoldSteps_ <= 0;
                     break;
                 case sim::WatchEventKind::Offence:
                     tavern_->noteStreetOffence();
-                    sayAs(name,
-                        std::string(barks.line(
-                            barks.resolve({std::string("street.offence"), std::string("watch.demand")}),
-                            salt)), false);
-                    messageDemand_ = true;
+                    speak("street.offence", "watch.demand");
+                    messageDemand_ = slipHoldSteps_ <= 0;
                     break;
                 case sim::WatchEventKind::Arrest:
                     if (!inCustody() && !tavern_->hearingPending() && !tavern_->executed()) {
                         tavern_->arrestByStreetWatch(name);
                     }
                     break;
+            }
+        }
+        // PHASE 15 (F3): THE STREET MAKES WAY, OUT LOUD. Under a face whose
+        // posture parts the crowd (the Watch's coat) or turns it round (a
+        // priest's white), the nearest common body within two tiles says so
+        // -- the ward's deference heard, not just walked. One line every 15
+        // seconds at most; nothing at all without a posture, so a run that
+        // never wears a face touches nothing here.
+        const sim::StreetPosture posture = tavern_->presentedPosture();
+        if (posture != sim::StreetPosture::None && elapsedSeconds_ >= deferBarkAt_) {
+            const sim::WardActor* nearest = nullptr;
+            std::int32_t best = 3;
+            for (const sim::WardActor& actor : people_->actors()) {
+                if (!actor.visible() || actor.band != body_->band() || !sim::isPerson(actor.type) ||
+                    actor.type == sim::WardType::MilitiaWatch || actor.type == sim::WardType::PriestOfTheFlame) {
+                    continue;
+                }
+                const std::int32_t d = std::max(std::abs(actor.x - body_->tileX()), std::abs(actor.y - body_->tileY()));
+                if (d < best) {
+                    best = d;
+                    nearest = &actor;
+                }
+            }
+            if (nearest != nullptr) {
+                const sim::Guise guise = tavern_->presentedGuise();
+                const std::string key = guise == sim::Guise::Priest     ? "street.defer.priest"
+                                        : guise == sim::Guise::Watchman ? "street.defer.watchman"
+                                                                        : "street.defer";
+                // R3-PLAY (D12): one row, one mouth (ownedBarkLine).
+                const std::string who = people_->identity(nearest->id).name;
+                const std::string said = ownedBarkLine(
+                    key, "street.defer", who,
+                    static_cast<std::int32_t>(elapsedSeconds_ % 1024) + nearest->id);
+                if (!said.empty()) {
+                    sayAs(who, said, false);
+                }
+                deferBarkAt_ = elapsedSeconds_ + 15;
             }
         }
     }
@@ -1074,6 +1215,7 @@ void Session::step(const sim::MoveInput& input) {
         // bark is a moment and runs (StreetVoice::step). stepRungPlate caps
         // whatever is left when the plate goes.
         scene.holdClock = rungPlateOnScreen();
+        scene.playerIndoors = lastScope_.kind == 1;  // LAYOUT PASS (V9)
         voice_.step(scene);
         // ONE MAN, ONE LINE. A readback that REPLACED the halt (the emitter
         // speaks over a standing halt only at reach, after its second) takes
@@ -1101,6 +1243,8 @@ void Session::step(const sim::MoveInput& input) {
     // EVICTION CASE, alongside the courier's for the identical reason: the
     // door nudge and the scripted delivery read the step just finished.
     stepEvictCase();
+    // PHASE 15 R3-STAGE: the Outfall's staged moments (render clocks only).
+    stepOutfallStage();
 }
 
 void Session::stepMany(const sim::MoveInput& input, int steps) {

@@ -187,6 +187,17 @@ enum class Action : std::uint8_t {
     /// from the count the way the owner's brief asked -- "not part of the
     /// Steam Input action set."
     Screenshot,
+    /// PHASE 15+ LANE H. HOLD for the quick wheel: the ten quick slots in a
+    /// ring, the mouse or the right stick leans toward one, letting go takes
+    /// it up. A view of the slots the digits already reach (owner ruling R9).
+    /// Appended after Screenshot: the enum is append-only.
+    QuickRadial,
+    /// PHASE 15+ FEEL (P7). KEYBOARD PITCH -- tilt the head up and down for
+    /// whoever plays without a mouse, the partner of TurnLeft/TurnRight (a
+    /// rat at your boots is below the arrows' reach otherwise). Appended:
+    /// the enum is append-only.
+    LookUp,
+    LookDown,
     Count
 };
 
@@ -532,6 +543,8 @@ struct MouseSettings {
     /// either preference is read.
     [[nodiscard]] sim::Angle yawFor(std::int32_t countsX) const noexcept;
     [[nodiscard]] sim::Angle pitchFor(std::int32_t countsY) const noexcept;
+    // PHASE 15+ (Lane F): the options page redraws only when these change.
+    [[nodiscard]] bool operator==(const MouseSettings&) const noexcept = default;
 };
 
 /// Bounds the sensitivity slider. 1 is unusably slow and 200 is unusably fast;
@@ -589,6 +602,7 @@ struct PadSettings {
     std::int32_t lookBamPerSecond = 40000;
     /// Trigger travel ignored before a trigger counts as pressed, percent.
     std::int32_t triggerDeadzonePercent = 12;
+    [[nodiscard]] bool operator==(const PadSettings&) const noexcept = default;  // Lane F
 };
 
 /// The stick with its deadzone removed and its outer edge rescaled, still in
@@ -624,8 +638,83 @@ inline constexpr std::int32_t kAnalogueSprintPercent = 92;
                                  std::int32_t steps) noexcept;
 
 // ---------------------------------------------------------------------------
+// PHASE 15 -- the sound and the clock
+// ---------------------------------------------------------------------------
+//
+// Three volume steps and a day length, on the OPTIONS page under the four
+// sliders the controls always had. All four live in the controls file, which
+// is to say they belong to the MACHINE, not the run: a save never carries
+// them, and loading somebody else's save doesn't change how loud your game is
+// or how long your day is.
+//
+// The volumes are audio-side only -- the mixer's bus gains, see
+// granadad/audio/volume.hpp for the curve and which bus is which. The day
+// length is NOT: it's SessionConfig::clockScale, how many engine ticks a
+// simulated second spends, so anything but REAL TIME moves the hashed world
+// (the same way --clock= always has). Real time is the default and at the
+// default nothing moves.
+
+/// Every volume runs 0..10. Zero is off, ten is the mix as authored.
+inline constexpr std::int32_t kMaxVolumeStep = 10;
+
+/// One named day length: how many real minutes a whole day takes, and the
+/// word the OPTIONS row prints for it. Longest first; RIGHT walks down the
+/// list to shorter days.
+struct DayLengthPreset {
+    std::int32_t minutes;
+    std::string_view label;
+};
+
+/// Real time is the first row and the default -- the game has always run a
+/// 24-hour day in 24 real hours (clockScale 1). Every preset divides 1440
+/// exactly, so the clock scale is a whole number of ticks.
+inline constexpr DayLengthPreset kDayLengths[] = {
+    {1440, "24 HOURS"}, {720, "12 HOURS"}, {360, "6 HOURS"},
+    {120, "2 HOURS"},    {60, "1 HOUR"},    {30, "30 MINUTES"},
+};
+inline constexpr std::int32_t kDayLengthCount =
+    static_cast<std::int32_t>(sizeof(kDayLengths) / sizeof(kDayLengths[0]));
+inline constexpr std::int32_t kRealTimeDayMinutes = 1440;
+
+/// Which preset a minutes value is: an exact match, or the nearest for a
+/// hand-edited file (ties go to the longer day). Zero or less is garbage and
+/// reads as real time.
+[[nodiscard]] std::int32_t dayLengthIndex(std::int32_t minutes) noexcept;
+/// The clock scale a day length runs at: 1440 / minutes, 1 for real time.
+[[nodiscard]] std::int32_t dayLengthScale(std::int32_t minutes) noexcept;
+/// The row word -- "24 HOURS" (real time), "2 HOURS". PHASE 15 (F3): the
+/// row says how long a day is, never "REAL TIME", which read as a mode.
+[[nodiscard]] std::string_view dayLengthLabel(std::int32_t minutes) noexcept;
+/// One step along the presets, WRAPPING -- it's a picker, not a slider, so
+/// ENTER on it always lands somewhere new.
+[[nodiscard]] std::int32_t stepDayLength(std::int32_t minutes, std::int32_t delta) noexcept;
+
+// ---------------------------------------------------------------------------
 // the whole of it, on disk
 // ---------------------------------------------------------------------------
+
+/// LAYOUT PASS (P15+): the BRIGHTNESS row's steps, and the one it ships on.
+inline constexpr std::int32_t kMaxBrightnessStep = 10;
+inline constexpr std::int32_t kBrightnessAsMade = 5;
+/// The gamma a BRIGHTNESS step stands for: 1 at kBrightnessAsMade, a tenth
+/// lighter or darker a step, 0.5 to 1.5 end to end.
+[[nodiscard]] constexpr float brightnessGamma(std::int32_t step) noexcept {
+    return 1.0F + 0.1F * static_cast<float>(step - kBrightnessAsMade);
+}
+/// The WINDOW SIZE row's choices after "AS OPENED" (index 0).
+struct WindowSizeChoice {
+    std::int32_t width;
+    std::int32_t height;
+    const char* label;
+};
+inline constexpr WindowSizeChoice kWindowSizes[] = {
+    {1280, 720, "1280 X 720"},
+    {1600, 900, "1600 X 900"},
+    {1920, 1080, "1920 X 1080"},
+    {2560, 1440, "2560 X 1440"},
+};
+inline constexpr std::int32_t kWindowSizeCount =
+    static_cast<std::int32_t>(sizeof(kWindowSizes) / sizeof(kWindowSizes[0]));
 
 /// Every binding and every preference, and it survives the process.
 struct ControlSettings {
@@ -639,10 +728,42 @@ struct ControlSettings {
     /// Horizontal field of view, degrees.
     std::int32_t fovDegrees = 90;
 
+    /// PHASE 15. The three volumes, 0..kMaxVolumeStep each, and how long a
+    /// day lasts in real minutes (always one of kDayLengths after sanitise).
+    /// Per machine -- see the block above ControlSettings.
+    std::int32_t volumeMaster = kMaxVolumeStep;
+    std::int32_t volumeEffects = kMaxVolumeStep;
+    std::int32_t volumeMusic = kMaxVolumeStep;
+    std::int32_t dayMinutes = kRealTimeDayMinutes;
+    /// PHASE 15+ (Lane F). How the window sits: 0 a window, 1 the whole
+    /// screen (borderless -- the desktop's own resolution, no mode switch).
+    /// Per machine, like everything here; the client applies it.
+    std::int32_t windowMode = 0;
+    /// PHASE 15+ (Lane F). The difficulty dial a NEW game starts on: the last
+    /// one set on this machine, -100..+100. A loaded save keeps its own (it
+    /// rides the save); this is only the seed. 0 is the game as made.
+    std::int32_t difficulty = 0;
+    /// LAYOUT PASS (P15+, the round-4 player). The VIDEO tab's last four,
+    /// per machine like everything here and never read by the sim.
+    /// BRIGHTNESS 0..kMaxBrightnessStep, kBrightnessAsMade the picture as
+    /// graded (brightnessGamma() is the curve). SUBTITLES 1 on, 0 off: the
+    /// street's spoken lines, not the game's own messages. SUBTITLE SIZE 0
+    /// the small register, 1 the large. WINDOW SIZE 0 as the window was
+    /// opened, else one of kWindowSizes (windowed only).
+    std::int32_t brightness = 5;
+    std::int32_t subtitles = 1;
+    std::int32_t subtitleSize = 0;
+    std::int32_t windowSize = 0;
+    /// TEXT SIZE: 0 the pages' letters as the window sets them, 1 one whole
+    /// pixel step larger on every page (panelTextStep); never the sim's.
+    std::int32_t textSize = 0;
+
     /// The shipped bindings. WASD, Shift, Ctrl, Space, E, Tab, Escape, and the
     /// number row on the quick slots -- which is to say, the layout somebody who
     /// has played any first-person game in the last twenty years already knows.
     [[nodiscard]] static ControlSettings defaults() noexcept;
+    /// PHASE 15+ (Lane F): field for field -- the options page's cache key.
+    [[nodiscard]] bool operator==(const ControlSettings&) const noexcept = default;
 
     /// The action this key drives, or Action::Count. First match wins, primary
     /// before secondary, which is also the order the keys page prints them.

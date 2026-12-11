@@ -124,6 +124,16 @@ namespace scripted {
     }
     mark((session.tavern().openedLocks() & roomBit) != 0);
 
+    // PHASE 15+ (LANE T) --burgle=open: the lock given, and the USE key on
+    // the box -- which opens the container page over it, red, with the crime
+    // named, instead of emptying it. Stopped there, the hand not yet in. The
+    // seventh beat counts the page up in place of the box emptied.
+    if (ending == "open") {
+        session.interact();
+        mark(session.containerOpen());
+        return landed;
+    }
+
     // 7. and the box, emptied.
     const std::int32_t before = session.tavern().crackedBoxes();
     session.steal();

@@ -17,7 +17,6 @@
         "Rope coming through. Mind your feet.",
         "Long shift. Longer tide.",
         "Crane line's moving. Stand clear of it.",
-        "Quarter-day's Kingsday. Don't remind me.",
         "Planks are wet. Everybody says so and somebody still goes in.",
         "You've the walk of a man who's never carried a crate. Lucky you."
       ]
@@ -402,7 +401,7 @@
       "rows": [
         "Back to the ropes. Mind the planks.",
         "Go on. The crane line won't wait for either of us.",
-        "Kingsday, if the wage lands. Look for me at the Gull."
+        "Tide's turning. I've a cart to load before it does."
       ]
     },
     {
@@ -635,7 +634,7 @@
       "rows": [
         "...the Duke says patience, and patience is what I'm paying him in...",
         "...bondsworn by the spring if the lanes stay shut. Mark me...",
-        "...no shipments, no shifts. No shifts, no penny. That's the sum...",
+        "...no ships in, no shifts. And no shift, no penny. That's the sum...",
         "...they pulled another one off the strand at the turn of the tide...",
         "...the crane line went slack at noon and nobody said why...",
         "...sold the years and kept the house. Call it the better half..."
@@ -883,6 +882,57 @@
       "rows": [
         "Dead. The dog knew before I did. She always does.",
         "Flame keep <victim>. Somebody fetch the Watch, and not the dog."
+      ]
+    },
+    {
+      "key": "pass.who.petra_barnacre",
+      "rows": [
+        "Quarter-day's Kingsday. Don't remind me.",
+        "Two kids and a ground penny. Guess which one eats first.",
+        "I count the crates twice. The tally man counts them once and wrong.",
+        "There's a crate short every Kingsday. I don't ask where it goes.",
+        "Paid the Den Duke's man on quarter-day. If he says I didn't, he lies."
+      ]
+    },
+    {
+      "key": "farewell.who.petra_barnacre",
+      "rows": [
+        "Mind the planks. They've had better men than you.",
+        "Back to the ropes, then. They don't haul themselves."
+      ]
+    },
+    {
+      "key": "pass.who.jorun_yardarm",
+      "rows": [
+        "First on the quay, last off it. Somebody has to be.",
+        "Tar under the nails since I was nine. It doesn't come out.",
+        "Light haul today. Light haul, light wage.",
+        "Don't tell the foreman I sat down. I never sat down.",
+        "I've a cousin on the Bilge. We don't talk about him."
+      ]
+    },
+    {
+      "key": "farewell.who.jorun_yardarm",
+      "rows": [
+        "Kingsday, if the wage lands. Look for me at the Gull.",
+        "I'll be on the quay. I'm always on the quay."
+      ]
+    },
+    {
+      "key": "pass.who.joss_ashenpier",
+      "rows": [
+        "Up before the gulls. Somebody has to wake them.",
+        "Dawn muster's the only honest hour on this quay.",
+        "I had a boat once. Had.",
+        "The Watch knows my face. Nothing to do with me, mind.",
+        "Penny for the strand, penny for the Den Duke, nothing for Joss."
+      ]
+    },
+    {
+      "key": "farewell.who.joss_ashenpier",
+      "rows": [
+        "Early tomorrow. I'm always early.",
+        "Go on, then. The tide won't wait and nor will I."
       ]
     }
   ]

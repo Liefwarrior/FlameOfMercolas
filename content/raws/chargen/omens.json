@@ -1,0 +1,33 @@
+{
+  "id": "chargen_omens",
+  "notes": "What you were born under. Phase 15+ lane C, the owner's 2026-12-10 ruling: the birthsign becomes a CANON OMEN that grants one small verb, never a stat bonus. The words and citations live here; each gift's RULE is code (native/include/granadad/sim/omen.hpp), so an id here with no rule in the build is refused at load. Every gift is once a day, by the calendar day. The novel has no zodiac: these are the birth-signs it does name. Deliberately NOT here, because canon makes them the Beast's or the plot's: heartstones (L1172), the Y'marr's eclipse (L1329), 'touched by the Flame' (L2406), a Steward line (L1479).",
+  "omens": [
+    {
+      "id": "eclipse",
+      "name": "THE ECLIPSE",
+      "oneLine": "You came the day the sky went dark. Your mother's village listened to the spirits and told nobody anything.",
+      "gift": "NOBODY TELLS",
+      "giftText": "Once a day, the first soul who sees you at a crime keeps it to themselves. The deed counts as unseen.",
+      "firedLine": "THEY SAW. THEY WON'T SAY.",
+      "canon": "'There's an eclipse in the sky today, we must listen to the spirits alright? No telling anyone anything' (novel L1302, ch. 22 'The Eclipse')."
+    },
+    {
+      "id": "offering_night",
+      "name": "THE OFFERING NIGHT",
+      "oneLine": "Born the night the elders fed the sun god's fire, so the village would be spared another year.",
+      "gift": "SPARED",
+      "giftText": "Once a day, a blow that would kill you leaves you standing, on your last breath.",
+      "firedLine": "SPARED. NOT TONIGHT.",
+      "canon": "'Gifts of meat and cloth had been given to the sun god so that they would be spared another year from the volcano' (novel L1316)."
+    },
+    {
+      "id": "almighty",
+      "name": "THE ALMIGHTY",
+      "oneLine": "A druid named you at birth, to the six stewards and the almighty, who is the world itself.",
+      "gift": "SECOND WIND",
+      "giftText": "Once a day, when your wind gives out, the world gives it back whole.",
+      "firedLine": "THE WORLD GIVES YOUR WIND BACK.",
+      "canon": "'they believed in the six stewards and the almighty ... the almighty is the world itself' (novel L892); drawing strength from a living link, 'they kind of draw you into them' (L503), and Eric linking to the fire to 'rejuvenate himself' (L512)."
+    }
+  ]
+}

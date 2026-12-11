@@ -108,10 +108,23 @@ namespace granadad::render {
 /// arithmetic drawText and hud.cpp's rowHeight() already use, so text laid out
 /// on this grid lands exactly where drawText puts it.
 struct PanelMetric {
+    // A constructor rather than an aggregate, so `PanelMetric{3}` stays the
+    // bare grid at scale 3 without a missing-initializer warning.
+    constexpr PanelMetric(int scaleIn = 1, int leadIn = 0) noexcept
+        : scale(scaleIn), lead(leadIn) {}
+
     int scale = 1;
+    /// LAYOUT PASS (P15+): font units of LEADING over every row, 0 or 1. A
+    /// composed page (panelMetric) gets one, so a row is the unit of air, the
+    /// glyph and its shadow -- 8 units -- and a selection fill covers exactly
+    /// its own row: nothing above it, nothing of the row under it. At 0 the
+    /// grid is the font's bare 7 units, which the HUD cards keep.
+    int lead = 0;
 
     [[nodiscard]] int cellW() const noexcept { return 5 * scale; }
-    [[nodiscard]] int cellH() const noexcept { return 7 * scale; }
+    [[nodiscard]] int cellH() const noexcept { return (7 + lead) * scale; }
+    /// Where a row's glyphs start below its top: the leading.
+    [[nodiscard]] int textDrop() const noexcept { return lead * scale; }
     /// Whole cells that fit in a span of pixels. Never negative.
     [[nodiscard]] int cellsIn(int pixels) const noexcept;
     [[nodiscard]] int rowsIn(int pixels) const noexcept;
@@ -130,6 +143,40 @@ struct PanelMetric {
 /// surface means two cell grids, and two cell grids is how a column stops
 /// lining up with the rule above it.
 [[nodiscard]] PanelMetric panelMetric(int frameWidth, int frameHeight) noexcept;
+
+/// LAYOUT PASS (P15+): TEXT SIZE, the options page's accessibility row. Step 1
+/// sets every composed page one whole pixel scale up -- 720p reads at 1080p's
+/// letters -- but never past the scale that leaves the page 320x180 of
+/// its own units, the smallest window every page is built to compose in. So a
+/// large page is a layout the game already knows, never a new, tighter one.
+/// The session sets it from ControlSettings::textSize before it draws; the
+/// interface only, never the sim. Kept pages key on panelTextStep() too.
+void setPanelTextStep(int step) noexcept;
+[[nodiscard]] int panelTextStep() noexcept;
+/// The scale a step lands on at this frame size (panelMetric's own).
+[[nodiscard]] int panelScaleFor(int frameWidth, int frameHeight, int step) noexcept;
+/// panelMetric at an explicit step, for a page that cannot compose at the
+/// large one (the two-ledger trade and the container need 60 columns).
+[[nodiscard]] PanelMetric panelMetricAt(int frameWidth, int frameHeight, int step) noexcept;
+
+/// LAYOUT PASS (P15+): panelMetric, unless its leading would leave fewer than
+/// `rowsWanted` whole rows in the frame -- then the same scale, unleaded. For
+/// the pages whose composition holds a fixed number of rows (the hearing, the
+/// notes): every line on the page beats air between them.
+/// The rows the notes (and the map page that shares their bounds) need on the
+/// leaded grid: the sheet's 26 plus the 7 the frame, strip and foot spend.
+inline constexpr int kNotesPageRows = 33;
+
+[[nodiscard]] PanelMetric panelMetricFitting(int frameWidth, int frameHeight,
+                                             int rowsWanted) noexcept;
+
+/// ROUND 5 (the director): THE AIR A WHOLE-WINDOW PAGE KEEPS OFF THE FRAME'S
+/// EDGE. The notes' strip sits on the page's top border row, its lit tab a
+/// lip above it -- seated on the window's whole cell grid the SHEET tab was
+/// lit on the screen's first pixel row. The page seats in the window less
+/// this much on every side: the layout audit's edge (TextProbe::edgeFor)
+/// and the knockout's lip.
+[[nodiscard]] int panelEdgeInset(int frameHeight, const PanelMetric& metric) noexcept;
 
 /// WHERE A PAGE THAT ENDED AFTER ITS CONTENT SITS IN THE WINDOW.
 ///
@@ -292,23 +339,27 @@ struct Span {
 /// hues do not, because these panels sit over a first-person view lit like
 /// lamplight and not over a 4X's tile grid.
 struct PanelInk {
-    /// Near-black. The panel ground.
-    Rgb ground{0.03F, 0.03F, 0.04F};
-    /// The rules, the edges, the junctions.
-    Rgb rule{0.44F, 0.40F, 0.31F};
-    /// Description, flavour, anything read as a sentence.
-    Rgb prose{0.88F, 0.86F, 0.80F};
+    // LAYOUT PASS (P15+): THE CASEBOOK'S INKS. The pages are a leather-bound
+    // book now, not a terminal: an oiled-leather ground, tooled gilt rules,
+    // bone-white writing, gold leaf for what you press. Every role keeps its
+    // job and its contrast; only the material changed.
+    /// Dark oiled leather. The panel ground.
+    Rgb ground{0.095F, 0.068F, 0.048F};
+    /// The tooled rules, the edges, the studs.
+    Rgb rule{0.60F, 0.46F, 0.27F};
+    /// Description, flavour, anything read as a sentence: bone.
+    Rgb prose{0.91F, 0.86F, 0.75F};
     /// Reference material read deliberately: datelines, unfocused crumbs.
-    Rgb dim{0.58F, 0.56F, 0.48F};
-    /// Keys, actions, verbs.
+    Rgb dim{0.66F, 0.59F, 0.47F};
+    /// Keys, actions, verbs: gold leaf.
     Rgb key{0.96F, 0.80F, 0.34F};
     /// Mechanical benefit and numbers.
-    Rgb number{0.52F, 0.82F, 0.48F};
+    Rgb number{0.56F, 0.82F, 0.50F};
     /// The default entity accent, for anything with no identity colour of its
     /// own to claim.
     Rgb accent{0.98F, 0.86F, 0.42F};
-    /// What text knocked out of an inverted fill is drawn in.
-    Rgb knockout{0.04F, 0.04F, 0.05F};
+    /// What text knocked out of an inverted fill is drawn in: iron-gall ink.
+    Rgb knockout{0.09F, 0.055F, 0.035F};
 };
 
 [[nodiscard]] const PanelInk& panelInk() noexcept;
@@ -695,6 +746,16 @@ struct OptionListStyle {
     bool alignValues = true;
     /// Print `key` at all. A list of plain names passes false.
     bool showKeys = true;
+    /// LEADED ROWS (Phase 15+, creation). The 4x6 font's capitals fill the
+    /// cell's top row, so a selection cut to the cell leaves a knocked-out
+    /// letter's top stroke ON the block's edge, where it melts into the black
+    /// outside and the row reads as noise. A leaded list spends one font unit
+    /// above every row: the selection fills that unit, the glyphs and the
+    /// shadow row, so every knocked-out letter has a unit of accent above and
+    /// below it, and a unit of ground still separates the lit row from the
+    /// letters of the rows either side. Opt-in; every list that leaves it
+    /// false draws exactly what it always did.
+    bool leadedRows = false;
 };
 
 /// A ROW OF COLUMNS LOSES ITS LAST COLUMNS WHOLE BEFORE IT LOSES A LETTER.
@@ -737,6 +798,9 @@ struct OptionListPlan {
     /// True when the list does not fit even at maxColumns and rows had to be
     /// cut -- the caller wanted a taller pane or a shorter list.
     bool overflowed = false;
+    /// Copied from OptionListStyle::leadedRows. Row pitch is
+    /// optionListPitch(), not metric.cellH(), when it is set.
+    bool leadedRows = false;
 };
 
 /// COLUMN COUNT FOLLOWS CONTENT, NOT A FIXED SETTING. Four short names take two
@@ -789,6 +853,15 @@ void drawOptionListPlanned(Framebuffer& target, const PanelRect& rect, const Pan
 /// Plan against a roomy rect first so the answer is the content's and not the
 /// pane's.
 [[nodiscard]] int optionListNaturalCells(const OptionListPlan& plan, int gutterCells) noexcept;
+
+/// The pixel pitch between a planned list's rows: metric.cellH(), plus one
+/// font unit when the list is leaded (OptionListStyle::leadedRows).
+[[nodiscard]] int optionListPitch(const OptionListPlan& plan, const PanelMetric& metric) noexcept;
+
+/// The planned list's height in whole metric rows (rounded up), for a caller
+/// laying the list out on the cell grid. plan.rows for an unleaded list.
+[[nodiscard]] int optionListGridRows(const OptionListPlan& plan,
+                                     const PanelMetric& metric) noexcept;
 
 /// Which entry of a drawn column list a pixel lands on, or -1 for none.
 ///
@@ -1209,10 +1282,26 @@ int drawCellTextRight(Framebuffer& target, const PanelRect& rect, const PanelMet
                       int cellFromRight, int row, std::string_view text, const Rgb& colour,
                       float alpha);
 
+/// LAYOUT PASS (P15+): a label set INTO a rule, right-aligned like
+/// drawCellTextRight -- the rule is cut away under it (the ground laid back
+/// a cell either side) so the words never sit on the line. A ledger's
+/// "carried forward", not text drawn over the frame.
+void drawRuleLabelRight(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
+                        int cellFromRight, std::string_view text, const Rgb& colour, float alpha);
+
 /// An inverted fill behind `cells` cells starting at `cell` on `row`: the
 /// accent as a solid block, for text to be knocked out of. THE selection
 /// idiom, and also the status-badge idiom (`SUCCESS`), which is the same shape
 /// doing the same job.
+/// The same block with ONE FONT UNIT OF ACCENT ABOVE AND LEFT of the cells,
+/// so letters knocked out of it keep their top and left strokes (the font's
+/// capitals touch the cell's top row and its first column). For a block with
+/// a free unit above it -- a tab, a badge, a commit verb -- never for a row
+/// with letters directly above it. No halo.
+void drawInvertedFillPadded(Framebuffer& target, const PanelRect& rect,
+                            const PanelMetric& metric, int cell, int row, int cells,
+                            const Rgb& accent, float alpha);
+
 void drawInvertedFill(Framebuffer& target, const PanelRect& rect, const PanelMetric& metric,
                       int cell, int row, int cells, const Rgb& accent, float alpha);
 

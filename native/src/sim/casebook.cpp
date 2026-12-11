@@ -138,6 +138,11 @@ CasebookRaws CasebookRaws::loadFile(const std::filesystem::path& path) {
         lead.start = boolField(node, "start");
         lead.deadEnd = boolField(node, "deadEnd");
         lead.close = boolField(node, "close");
+        lead.endsTrail = boolField(node, "endsTrail");
+        lead.reopenedBy = stringField(node, "reopenedBy");
+        lead.reopenFound = stringField(node, "reopenFound");
+        lead.reopenDetail = stringField(node, "reopenDetail");
+        lead.seam = stringField(node, "seam");
         const auto site = node.find("site");
         if (site != node.end() && site->is_object()) {
             lead.site.x = intField(*site, "x");
@@ -332,13 +337,17 @@ LookResult Casebook::look(std::int32_t tileX, std::int32_t tileY, std::int32_t b
         return out;
     }
     if (was != LeadState::Open) {
-        out.line = lead.found;
+        out.line = foundText(best);
         return out;
     }
 
     // A LOOK THAT LANDS.
     out.found = true;
-    out.line = lead.found;
+    out.line = foundText(best);
+    // PHASE 15: a dead end that has turned around points somewhere now --
+    // at its seam -- even though it puts nothing new in the book.
+    const bool turned = reopened(best);
+    out.seam = turned && !lead.seam.empty();
     dread_ = std::min<std::int32_t>(100, dread_ + std::max<std::int32_t>(0, lead.dread));
     for (const std::string& id : lead.opens) {
         if (hear(raws_->indexOf(id), nowSeconds)) {
@@ -352,12 +361,106 @@ LookResult Casebook::look(std::int32_t tileX, std::int32_t tileY, std::int32_t b
     // of those open no NEW entry and are still very much followed. What makes a
     // lead cold is that it points nowhere at all, checked against the author's
     // own deadEnd flag by a case rather than trusted to agree with it.
-    state_[static_cast<std::size_t>(best)] =
-        static_cast<std::uint8_t>(lead.opens.empty() ? LeadState::Cold : LeadState::Followed);
+    // PHASE 15: AND A DEAD END THAT TURNED AROUND isn't one any more. The
+    // Outfall, read again once the Drowned Hold says the grate was cut,
+    // points down through it -- Followed, not struck through twice.
+    state_[static_cast<std::size_t>(best)] = static_cast<std::uint8_t>(
+        lead.opens.empty() && !turned ? LeadState::Cold : LeadState::Followed);
     if (lead.close) {
         closed_ = true;
     }
+    // PHASE 15: reading THIS lead may turn an earlier dead end around --
+    // back in the book, Open, so it counts like a lead this look opened.
+    out.opened += settleReopens();
     return out;
+}
+
+std::int32_t Casebook::settleReopens() {
+    if (raws_ == nullptr) {
+        return 0;
+    }
+    std::int32_t moved = 0;
+    for (std::size_t i = 0; i < state_.size() && i < raws_->leads().size(); ++i) {
+        if (static_cast<LeadState>(state_[i]) == LeadState::Cold &&
+            reopened(static_cast<std::int32_t>(i))) {
+            state_[i] = static_cast<std::uint8_t>(LeadState::Open);
+            ++moved;
+        }
+    }
+    return moved;
+}
+
+bool Casebook::reopenOldTrailClose(bool settledBelow) noexcept {
+    if (!closed_ || settledBelow || raws_ == nullptr) {
+        return false;
+    }
+    bool trailEnded = false;
+    for (std::size_t i = 0; i < state_.size() && i < raws_->leads().size(); ++i) {
+        const LeadState s = static_cast<LeadState>(state_[i]);
+        if (s != LeadState::Cold && s != LeadState::Followed) {
+            continue;
+        }
+        if (raws_->leads()[i].close) {
+            return false;  // a lead that still closes it was read: it stays shut
+        }
+        trailEnded = trailEnded || raws_->leads()[i].endsTrail;
+    }
+    if (!trailEnded) {
+        return false;
+    }
+    closed_ = false;
+    return true;
+}
+
+bool Casebook::reopened(std::int32_t lead) const noexcept {
+    if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
+        return false;
+    }
+    const std::string& by = raws_->leads()[static_cast<std::size_t>(lead)].reopenedBy;
+    if (by.empty()) {
+        return false;
+    }
+    const LeadState that = state(raws_->indexOf(by));
+    return that == LeadState::Cold || that == LeadState::Followed;
+}
+
+bool Casebook::deadEndNow(std::int32_t lead) const noexcept {
+    if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
+        return false;
+    }
+    return raws_->leads()[static_cast<std::size_t>(lead)].deadEnd && !reopened(lead);
+}
+
+const std::string& Casebook::foundText(std::int32_t lead) const noexcept {
+    static const std::string kNone;
+    if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
+        return kNone;
+    }
+    const Lead& one = raws_->leads()[static_cast<std::size_t>(lead)];
+    return reopened(lead) && !one.reopenFound.empty() ? one.reopenFound : one.found;
+}
+
+const std::string& Casebook::detailText(std::int32_t lead) const noexcept {
+    static const std::string kNone;
+    if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
+        return kNone;
+    }
+    const Lead& one = raws_->leads()[static_cast<std::size_t>(lead)];
+    return reopened(lead) && !one.reopenDetail.empty() ? one.reopenDetail : one.detail;
+}
+
+bool Casebook::seamOpen(std::string_view seam) const noexcept {
+    if (raws_ == nullptr || seam.empty()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < raws_->leads().size(); ++i) {
+        const auto index = static_cast<std::int32_t>(i);
+        if (raws_->leads()[i].seam == seam && reopened(index) &&
+            state(index) == LeadState::Followed) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Casebook::hashInto(HashSink& sink) const {

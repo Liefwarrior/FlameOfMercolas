@@ -1,6 +1,8 @@
 // Session conversation: talk to a ward, topics, forge, haggle and offer, the dialogue view.
 #include "session_internal.hpp"
 
+#include "granadad/sim/docks_signs_generated.hpp"
+
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
@@ -8,6 +10,64 @@
 namespace granadad::render {
 
 namespace {
+
+/// PHASE 15+ (LANE T). The kinds the overlay draws as SERVICE buttons rather
+/// than talk rows: what this person does for you besides talk.
+[[nodiscard]] bool isServiceKind(sim::TopicKind kind) noexcept {
+    switch (kind) {
+        case sim::TopicKind::Wares:
+        case sim::TopicKind::Pawn:
+        case sim::TopicKind::Learn:
+        case sim::TopicKind::Forge:
+        case sim::TopicKind::Buy:
+        case sim::TopicKind::Trade:
+        case sim::TopicKind::Fence:
+        case sim::TopicKind::Leave:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/// The button's word: the first word the sim's own label already uses, so
+/// nothing on the button is a word the game didn't say first.
+[[nodiscard]] std::string serviceWord(const sim::Topic& topic) {
+    switch (topic.kind) {
+        case sim::TopicKind::Wares:
+            return "WARES";
+        case sim::TopicKind::Pawn:
+            return "PAWN";
+        case sim::TopicKind::Learn:
+            return "LEARN";
+        case sim::TopicKind::Forge:
+            return "COMPOSE";
+        case sim::TopicKind::Trade:
+            return "HAGGLE";
+        case sim::TopicKind::Fence:
+            return "SELL WHAT YOU TOOK";
+        default:
+            return topic.label;
+    }
+}
+
+/// The kinds that are a QUESTION -- asked once, the answer heard -- and so
+/// dim once asked. A deed (a drink, a lean, a pocket) is never "asked".
+[[nodiscard]] bool isAskKind(sim::TopicKind kind) noexcept {
+    switch (kind) {
+        case sim::TopicKind::Personal:
+        case sim::TopicKind::WardTalk:
+        case sim::TopicKind::History:
+        case sim::TopicKind::Quest:
+        case sim::TopicKind::Mastery:
+        case sim::TopicKind::Rival:
+        case sim::TopicKind::Location:
+        case sim::TopicKind::Thing:
+        case sim::TopicKind::Keyword:
+            return true;
+        default:
+            return false;
+    }
+}
 
 /// Puts `cursor` on the row this number key names, if that row is actually on
 /// the page showing -- chooseVisibleTopic()'s own shape. Out of range is a
@@ -33,8 +93,37 @@ void Session::sayAs(const std::string& who, const std::string& line, bool report
     // say() clears the mouth and the demand flag; the mouth is set back
     // here, and a Watch site marks its demand (messageDemand_) after the
     // call, so a halt in a watchman's name is both his and a demand.
-    say(report ? line : who + ": " + line);
-    messageMouth_ = who;
+    // LAYOUT PASS (P15+): a stage direction -- "(a small shape, gone before
+    // you look)" -- is the narrator's, so it goes up without a name on it.
+    const bool direction = line.size() >= 2 && line.front() == '(' && line.back() == ')';
+    say(report || direction ? line : who + ": " + line);
+    messageMouth_ = direction ? std::string() : who;
+}
+
+Session::RoomScope Session::roomScopeNow() const noexcept {
+    // LAYOUT PASS (P15+, V9). Where the body stands, in the band's terms: a
+    // room under the ward by its own name, else inside a building's footprint
+    // (any door the ward signs), else the street. Read off the body, not the
+    // room's synced copy, so a threshold counts on the step it is crossed.
+    RoomScope out;
+    out.any = false;
+    out.band = body_->band();
+    const std::int32_t x = body_->tileX();
+    const std::int32_t y = body_->tileY();
+    if (inOutfallDungeon()) {
+        out.kind = 2;
+        out.room = dungeon_.roomNameAt(x, y, out.band);
+        return out;
+    }
+    for (const sim::docks::Sign& sign : sim::docks::kSigns) {
+        if (sign.kind == sim::docks::SignKind::Door && x >= sign.x0 && x <= sign.x1 &&
+            y >= sign.y0 && y <= sign.y1) {
+            out.kind = 1;
+            out.room = sign.id;
+            return out;
+        }
+    }
+    return out;
 }
 
 void Session::say(std::string line) {
@@ -56,6 +145,7 @@ void Session::say(std::string line) {
         line += "..";
     }
     message_ = std::move(line);
+    messageScope_ = roomScopeNow();  // LAYOUT PASS (V9): said here, shown here
     // Nobody's until sayAs says whose: a bare say() is a narration.
     messageMouth_.clear();
     // An ordinary line. The four Watch sites (the street's three in step()
@@ -81,8 +171,162 @@ void Session::say(std::string line) {
     syncPanelAnim();
 }
 
+std::vector<std::string> Session::rowBeats(std::string_view line) {
+    // PHASE 15 G1. A LINE THE ROW CAN'T HOLD AT ITS FULL SIZE IS SAID A
+    // SENTENCE AT A TIME. Up to kRowReadable -- what the row draws at its
+    // working size at 1280 wide -- it goes whole, as ever. Over it, it's cut
+    // after each sentence ('.', '!', '?', a closing quote riding along) and
+    // packed back up to kRowFull, so a climax line reads in two or three
+    // glances instead of one smudge or "..".
+    // A speaker's "NAME: " rides on every piece, so nobody's words are
+    // left without a mouth.
+    constexpr std::size_t kRowReadable = 68;
+    constexpr std::size_t kRowFull = 60;
+    std::vector<std::string> out;
+    if (line.size() <= kRowReadable) {
+        out.emplace_back(line);
+        return out;
+    }
+    std::string speaker;
+    const std::size_t colon = line.find(": ");
+    if (colon != std::string_view::npos && colon < 24) {
+        bool named = true;
+        for (std::size_t i = 0; i < colon; ++i) {
+            const char c = line[i];
+            named = named && ((c >= 'A' && c <= 'Z') || c == ' ' || c == '\'' || c == '-');
+        }
+        if (named) {
+            speaker = std::string(line.substr(0, colon + 2));
+            line.remove_prefix(colon + 2);
+        }
+    }
+    std::vector<std::string> sentences;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (c != '.' && c != '!' && c != '?') {
+            continue;
+        }
+        std::size_t end = i + 1;
+        if (end < line.size() && line[end] == '"') {
+            ++end;
+        }
+        if (end >= line.size() || line[end] == ' ') {
+            sentences.emplace_back(line.substr(start, end - start));
+            start = end + 1;
+            i = end;
+        }
+    }
+    if (start < line.size()) {
+        sentences.emplace_back(line.substr(start));
+    }
+    std::string piece;
+    for (std::string& sentence : sentences) {
+        if (!piece.empty() && speaker.size() + piece.size() + 1 + sentence.size() > kRowFull) {
+            out.push_back(speaker + piece);
+            piece.clear();
+        }
+        piece += piece.empty() ? sentence : " " + sentence;
+    }
+    if (!piece.empty()) {
+        out.push_back(speaker + piece);
+    }
+    return out;
+}
+
+std::vector<std::string> Session::gabriBeats() {
+    // PHASE 15 R3-STAGE: the narration a beat at a time, then his own words
+    // on a row of their own in his own name -- he's there, he says it.
+    std::vector<std::string> out = rowBeats(sim::outfall::kGabriEmberBeat);
+    out.push_back("GABRI: " + std::string(sim::outfall::kGabriEmberLine));
+    return out;
+}
+
+void Session::sayBeats(std::string_view line) {
+    // The newest thing that happened is said now, its own beats next; any
+    // line already waiting (Gabri at the bars) still gets said after them.
+    std::vector<std::string> beats = rowBeats(line);
+    say(std::move(beats.front()));
+    sayQueue_.insert(sayQueue_.begin(), std::make_move_iterator(beats.begin() + 1),
+                     std::make_move_iterator(beats.end()));
+}
+
+void Session::sayInTurn(std::vector<std::string> lines) {
+    // PHASE 15 G1. ONE LINE AT A TIME, EACH AT ITS OWN SIZE. A beat that
+    // was two sentences glued into one row drew at the smallest scale the
+    // row has, and the ruled line went to six pixels. So the row says the
+    // first now if it's free, and step() says the rest as each one fades.
+    if (lines.empty()) {
+        return;
+    }
+    std::size_t from = 0;
+    if (messageSteps_ <= 0 && message_.empty() && sayQueue_.empty()) {
+        say(std::move(lines.front()));
+        from = 1;
+    }
+    for (std::size_t i = from; i < lines.size(); ++i) {
+        sayQueue_.push_back(std::move(lines[i]));
+    }
+}
+
 bool Session::talking() const noexcept {
     return tavern_->dialogue().isOpen();
+}
+
+void Session::stepTalkView() noexcept {
+    // P15+ STAGE: THE TALK VIEW (see talkViewAnim_). Round 5 talked to
+    // Petra's back with her head under the top band; the eye now finds the
+    // one speaking. Where the speaker stands is read, never written.
+    const bool open = talking();
+    bool found = false;
+    float sx = 0.0F;
+    float sy = 0.0F;
+    float surface = 0.0F;
+    if (open && wardTalkId_ >= 0 && people_ != nullptr) {
+        if (const sim::WardActor* who = people_->byId(wardTalkId_); who != nullptr) {
+            sx = static_cast<float>(who->x) + 0.5F;
+            sy = static_cast<float>(who->y) + 0.5F;
+            surface = bandSurface(who->band);
+            found = true;
+        }
+    } else if (open) {
+        if (const sim::Actor* who = tavern_->actorById(tavern_->talkingTo()); who != nullptr) {
+            sx = static_cast<float>(who->x()) / 256.0F;
+            sy = static_cast<float>(who->y()) / 256.0F;
+            surface = bandSurface(who->band());
+            found = true;
+        }
+    }
+    if (found) {
+        const Camera eye = Camera::fromBody(body_->x(), body_->y(), body_->eyeZ(), body_->yaw(),
+                                            body_->pitch(), 1.0F);
+        const float dx = sx - eye.x;
+        const float dy = sy - eye.y;
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        if (dist > 0.3F) {
+            // Their eyes, about where a grown body's are.
+            constexpr float kSpeakerEyes = 1.62F;
+            // Half the frame's height covers this much of them at their
+            // distance: head, shoulders and chest, no more.
+            constexpr float kHalfExtent = 0.85F;
+            // The head sits this far above the frame's middle, as a fraction
+            // of half the frame -- the upper middle, under the top band.
+            constexpr float kHeadAbove = 0.26F;
+            const float half = static_cast<float>(controls_.fovDegrees) * 0.5F * kPi / 180.0F;
+            const float vtan = std::tan(half) * (9.0F / 16.0F);
+            const float scale = std::clamp(kHalfExtent / dist / std::max(vtan, 0.05F), 0.6F, 1.0F);
+            talkViewYaw_ = std::atan2(dx, -dy);
+            talkViewPitch_ = std::atan2(surface + kSpeakerEyes - eye.z, dist) -
+                             std::atan(kHeadAbove * vtan * scale);
+            talkViewFovScale_ = scale;
+            talkViewAimed_ = true;
+        }
+    }
+    talkViewAnim_.setTarget(open && talkViewAimed_);
+    talkViewAnim_.advance();
+    if (!open && talkViewAnim_.value() <= 0.0F) {
+        talkViewAimed_ = false;
+    }
 }
 
 bool Session::haggling() const noexcept {
@@ -178,12 +422,16 @@ const sim::WardActor* Session::wardAddressee() const {
     // night pot no longer decides who you are talking to. The crosshair's
     // TALK prompt asks this same question, so the name it prints before the
     // press is the one that answers it.
-    if (const sim::WardActor* ahead = people_->inFrontOf(
-            body_->x(), body_->y(), body_->band(), body_->yaw(), kWardTalkReachTiles);
-        ahead != nullptr) {
-        return ahead;
+    //
+    // PLAY2: and now the ONE talk cone (aimedPerson), shared with the Gull's
+    // roster -- a street body answers only when it is the nearest person the
+    // eye is on, so nobody behind you or off to the side answers for the
+    // one you are looking at.
+    const AimedPerson aimed = aimedPerson(kTalkAimReachQ8);
+    if (aimed.wardId < 0) {
+        return nullptr;
     }
-    return people_->nearestTo(body_->tileX(), body_->tileY(), body_->band(), kWardTalkReachTiles);
+    return &people_->actors()[static_cast<std::size_t>(aimed.wardId)];
 }
 
 bool Session::talkToWard() {
@@ -283,13 +531,36 @@ void Session::moveTopicCursor(int delta) {
     // the cursor: walking off the bottom of a page turns it, so the arrow
     // keys reach every topic and the numbers on screen are always the numbers
     // that pick the ones you can see.
-    wrapCursorAndPage(topicCursor_, topicPage_, delta,
-                       static_cast<int>(tavern_->dialogue().topics().size()));
+    // PHASE 15+ (LANE T): THE RING is the talk rows then the service
+    // buttons (SAY NO MORE last), so the arrows and the D-pad reach every
+    // button the mouse can; the page follows the cursor while it is on a
+    // talk row and holds where it was while it is on the buttons.
+    const std::vector<std::size_t> talkRows = talkOrder();
+    std::vector<std::size_t> ring = talkRows;
+    for (const std::size_t at : serviceOrder()) {
+        ring.push_back(at);
+    }
+    if (ring.empty()) {
+        return;
+    }
+    const int n = static_cast<int>(ring.size());
+    int pos = 0;
+    for (int i = 0; i < n; ++i) {
+        if (static_cast<int>(ring[static_cast<std::size_t>(i)]) == topicCursor_) {
+            pos = i;
+        }
+    }
+    pos = ((pos + delta) % n + n) % n;
+    topicCursor_ = static_cast<int>(ring[static_cast<std::size_t>(pos)]);
+    if (pos < static_cast<int>(talkRows.size())) {
+        topicPage_ = topicPageOf(pos);
+    }
 }
 
 void Session::clearDialoguePageState() noexcept {
     replyHistory_.clear();
     replyScroll_ = 0;
+    replyHeadPin_ = false;
     keywordCursor_ = -1;
 }
 
@@ -306,6 +577,7 @@ void Session::recordDialogueReply(const std::string& text,
     }
     replyHistory_.push_back(std::move(entry));
     replyScroll_ = 0;
+    replyHeadPin_ = true;
     keywordCursor_ = replyHistory_.back().keywords.empty() ? -1 : 0;
 }
 
@@ -317,7 +589,9 @@ int Session::maxReplyScrollRows() const {
     const int h = config_.height;
     const PanelMetric metric = panelMetric(w, h);
     const CentreRect centre = hudCentreRect(w, h);
-    const int reservedRight = hudTopRightReserve(w, h);
+    // PHASE 15+ (LANE T): the same width drawDialogue gives the band -- the
+    // whole frame while somebody is talking (DialogueViewState::cornerClear).
+    const int reservedRight = talking() ? 0 : hudTopRightReserve(w, h);
     const int topCells = std::max(4, metric.cellsIn(w - reservedRight));
     const int topTextCells = std::max(1, topCells - 2);
     const int topRowsAvail = metric.rowsIn(centre.y0);
@@ -331,6 +605,37 @@ int Session::maxReplyScrollRows() const {
     const std::vector<WrappedDialogueLine> lines =
         wrapDialogueHistory(replyHistory_, static_cast<std::size_t>(topTextCells));
     return std::max(0, static_cast<int>(lines.size()) - maxSpeechRows);
+}
+
+int Session::replyHeadScroll() const {
+    const int most = maxReplyScrollRows();
+    if (most <= 0) {
+        return 0;
+    }
+    const int w = config_.width;
+    const int h = config_.height;
+    const PanelMetric metric = panelMetric(w, h);
+    const int reservedRight = talking() ? 0 : hudTopRightReserve(w, h);
+    const int topCells = std::max(4, metric.cellsIn(w - reservedRight));
+    const int topTextCells = std::max(1, topCells - 2);
+    const std::vector<WrappedDialogueLine> lines =
+        wrapDialogueHistory(replyHistory_, static_cast<std::size_t>(topTextCells));
+    const int total = static_cast<int>(lines.size());
+    // The band's rows, off the same sum maxReplyScrollRows made.
+    const int rows = total - most;
+    const int newest = static_cast<int>(replyHistory_.size()) - 1;
+    int head = total;
+    for (int i = 0; i < total; ++i) {
+        const WrappedDialogueLine& line = lines[static_cast<std::size_t>(i)];
+        if (!line.blank && line.entryIndex == newest) {
+            head = i;
+            break;
+        }
+    }
+    if (total - head <= rows) {
+        return 0;  // the whole reply fits: the tail view shows it all
+    }
+    return std::clamp(total - (head + rows), 0, most);
 }
 
 void Session::moveKeywordCursor(int delta) {
@@ -347,7 +652,9 @@ void Session::moveKeywordCursor(int delta) {
     } else {
         keywordCursor_ = ((keywordCursor_ + delta) % count + count) % count;
     }
+    // ROUND 5: back to the reply's head, not its tail.
     replyScroll_ = 0;
+    replyHeadPin_ = true;
     if (audio_ != nullptr) {
         audio_->playOneShot(audio::SoundId::UiTick);
     }
@@ -396,6 +703,11 @@ void Session::scrollReplyHistory(int delta) {
         return;
     }
     const int maxScroll = maxReplyScrollRows();
+    if (replyHeadPin_) {
+        // Off the pin: the scroll that shows what the pin showed, then step.
+        replyHeadPin_ = false;
+        replyScroll_ = replyHeadScroll();
+    }
     const int next = std::clamp(replyScroll_ + delta, 0, maxScroll);
     if (next != replyScroll_) {
         replyScroll_ = next;
@@ -543,8 +855,16 @@ void Session::nextTopicPage() {
         return;
     }
     // The cursor comes with the page, onto its first topic, so E never picks
-    // something that is not on screen.
-    advancePage(topicPage_, topicCursor_, tavern_->dialogue().topics().size());
+    // something that is not on screen. PHASE 15+ (LANE T): the pages are the
+    // TALK rows' -- the service buttons are on every page.
+    const std::vector<std::size_t> talkRows = talkOrder();
+    if (talkRows.empty()) {
+        return;
+    }
+    const int pages = topicPageCount(talkRows.size());
+    topicPage_ = (std::clamp(topicPage_, 0, pages - 1) + 1) % pages;
+    topicCursor_ = static_cast<int>(talkRows[static_cast<std::size_t>(
+        std::min(static_cast<int>(talkRows.size()) - 1, topicPage_ * kTopicPageSize))]);
 }
 
 void Session::chooseVisibleTopic(int slot) {
@@ -652,12 +972,16 @@ void Session::chooseVisibleTopic(int slot) {
     if (!talking()) {
         return;
     }
-    const int index = topicPage_ * kTopicPageSize + slot;
-    if (index >= static_cast<int>(tavern_->dialogue().topics().size())) {
+    // PHASE 15+ (LANE T): the digits pick the TALK rows as printed; the
+    // service buttons have their own keys and the mouse.
+    const std::vector<std::size_t> talkRows = talkOrder();
+    const int pos = topicPage_ * kTopicPageSize + slot;
+    if (pos >= static_cast<int>(talkRows.size())) {
         return;
     }
-    topicCursor_ = index;
-    chooseTopic(static_cast<std::size_t>(index));
+    const std::size_t index = talkRows[static_cast<std::size_t>(pos)];
+    topicCursor_ = static_cast<int>(index);
+    chooseTopic(index);
 }
 
 void Session::chooseTopic(std::size_t index) {
@@ -733,6 +1057,7 @@ void Session::chooseTopic(std::size_t index) {
     // bouncer to send over. On the street it is the ward, which has neither --
     // so the ward has its own, much shorter, settlement.
     tavern_->setTalkClock(caseNowSeconds());
+    noteAsked(index);
     sim::Reply reply =
         wardTalkId_ >= 0 ? chooseWardTopic(index) : tavern_->chooseTopic(index);
     // TIME-AND-TENURE BUILD. The two ground topics are intents, exactly like
@@ -773,7 +1098,9 @@ void Session::chooseTopic(std::size_t index) {
             // closes, in the speaker's name, never the amber alert row (a
             // goodbye is not a warning). The director has closed, but its
             // speaker still says who it was.
-            voice_.speakFarewell(tavern_->dialogue().speaker().name, reply.line,
+            voice_.speakFarewell(tavern_->dialogue().speaker().name,
+                                 ownFarewell(tavern_->dialogue().speaker().name, reply.line,
+                                             tavern_->dialogue().speaker().actorId),
                                  tavern_->dialogue().farewellKey(false),
                                  tavern_->dialogue().speaker().actorId,
                                  static_cast<std::int32_t>(body_->stepCount()));
@@ -819,9 +1146,16 @@ void Session::chooseTopic(std::size_t index) {
         if (count > 0 && topicCursor_ >= count) {
             topicCursor_ = count - 1;
         }
-        topicPage_ = std::min(topicPageOf(topicCursor_), topicPageCount(
-                                                             static_cast<std::size_t>(count)) -
-                                                             1);
+        // PHASE 15+ (LANE T): the page is the talk row's, by its position
+        // among the talk rows; on a service button it holds, clamped.
+        const std::vector<std::size_t> talkRows = talkOrder();
+        int page = topicPage_;
+        for (std::size_t i = 0; i < talkRows.size(); ++i) {
+            if (static_cast<int>(talkRows[i]) == topicCursor_) {
+                page = topicPageOf(static_cast<int>(i));
+            }
+        }
+        topicPage_ = std::clamp(page, 0, topicPageCount(talkRows.size()) - 1);
     } else {
         topicCursor_ = 0;
         topicPage_ = 0;
@@ -980,7 +1314,32 @@ sim::Reply Session::chooseWardTopic(std::size_t index) {
     talk.setPlayerCoin(tavern_->playerCoin());
     talk.setElapsedSeconds(talkTurn());
     sim::Reply reply = talk.choose(index);
+    // WHETHER ANYBODY SAW IT is a question about the street, and the street has
+    // no walls, no bouncer and no door policy. So it is asked the only way it
+    // honestly can be out here: were there other living people standing close
+    // enough on the same band. The Watch's heat, the roofs' opinion and the
+    // guilds' all move through the one call site every criminal act in this
+    // build goes through, whether it happened in a taproom or on the Tarwalk.
+    //
+    // PHASE 15: and it's read against the FACE the player is wearing. A
+    // watchman lifting a purse in front of the street breaks the ring; one
+    // leaning on a stallholder is just the Watch being the Watch. The mark
+    // counts among the eyes only when the mark caught the hand.
+    const auto noteWardCrime = [&] {
+        if (!reply.criminal) {
+            return;
+        }
+        const bool watched = people_->witnessesAround(wardTalkId_, kWardWitnessTiles) > 0;
+        const sim::Seer seer =
+            people_->seerInSight(body_->tileX(), body_->tileY(), body_->band(),
+                                 kWardWitnessTiles, reply.offence ? -1 : wardTalkId_);
+        tavern_->noteStreetCrime(reply.crime, watched || reply.offence, seer);
+    };
     if (!reply.ok) {
+        // R3: a shakedown the mark stares down, or a hand he catches, is
+        // still the crime -- the taproom has always booked it (Tavern::
+        // chooseTopic); out here it used to vanish with the refusal.
+        noteWardCrime();
         if (reply.closes || !talk.isOpen()) {
             wardTalkId_ = -1;
         }
@@ -1004,16 +1363,7 @@ sim::Reply Session::chooseWardTopic(std::size_t index) {
         tavern_->setPlayerCoin(std::max(0, tavern_->playerCoin() + reply.coinDelta));
         talk.setPlayerCoin(tavern_->playerCoin());
     }
-    // WHETHER ANYBODY SAW IT is a question about the street, and the street has
-    // no walls, no bouncer and no door policy. So it is asked the only way it
-    // honestly can be out here: were there other living people standing close
-    // enough on the same band. The Watch's heat, the roofs' opinion and the
-    // guilds' all move through the one call site every criminal act in this
-    // build goes through, whether it happened in a taproom or on the Tarwalk.
-    if (reply.criminal) {
-        const bool watched = people_->witnessesAround(wardTalkId_, kWardWitnessTiles) > 0;
-        talk.noteCrime(reply.crime, watched || reply.offence);
-    }
+    noteWardCrime();
     if (reply.closes || !talk.isOpen()) {
         wardTalkId_ = -1;
     }
@@ -1142,6 +1492,7 @@ void Session::openTrade(int column) {
     }
     tradeOpen_ = true;
     tradeColumn_ = (column == 1 && ctr.buys) ? 1 : 0;
+    tradeConfirmOpen_ = false;
 }
 
 void Session::closeTrade() {
@@ -1149,7 +1500,12 @@ void Session::closeTrade() {
         (void)tavern_->dialogue().endHaggle();
         haggleOffer_ = 0;
     }
+    if (tradeConfirmOpen_) {
+        tavern_->dialogue().confirmItemHaggle(false);
+    }
     tradeOpen_ = false;
+    tradeConfirmOpen_ = false;
+    tradeSlider_ = 0;
     tradeStatusLine_.clear();
     tradeStatusError_ = false;
 }
@@ -1180,10 +1536,11 @@ void Session::tradeMoveCursor(int delta) {
 }
 
 bool Session::tradeCommit() {
-    if (!tradeOpen() || haggling()) {
+    if (!tradeOpen() || haggling() || tradeConfirmOpen_) {
         return false;
     }
     const TradeViewState view = tradeView();
+    sim::DialogueDirector& talk = tavern_->dialogue();
     sim::Reply reply;
     if (tradeColumn_ == 0) {
         if (view.shopRows.empty()) {
@@ -1194,6 +1551,21 @@ bool Session::tradeCommit() {
         reply.kind = sim::TopicKind::BuyItem;
         reply.itemId = row.itemId;
         reply.itemPrice = row.price;
+        // PHASE 15+ (LANE T): THE SLIDER. At 0 it is the board's price and
+        // Phase 10's path exactly -- no word said, no deed. Past 0 the keeper
+        // strikes at the slid price inside their reach, or names where they
+        // stop and nothing moves.
+        if (tradeSlider_ > 0 && row.count > 0) {
+            const sim::ItemDef* def = tavern_->items().find(row.itemId);
+            const std::int32_t base = def != nullptr ? def->royals : row.listPrice;
+            reply = talk.strikeSlid(true, row.itemId, row.name, base, 0, tradeSlider_);
+            if (!reply.ok) {
+                tradeStatusLine_ = reply.line;
+                tradeStatusError_ = true;
+                sayAs(talk.speaker().name, reply.line, false);
+                return false;
+            }
+        }
     } else {
         if (!view.counterBuys || view.packRows.empty()) {
             tradeStatusLine_ = view.counterBuys ? "NOTHING UNWORN TO SELL." : "THIS COUNTER DOES NOT BUY.";
@@ -1206,10 +1578,31 @@ bool Session::tradeCommit() {
         reply.kind = sim::TopicKind::SellItem;
         reply.itemId = row.itemId;
         reply.itemPrice = row.price;
+        if (tradeSlider_ > 0 && !row.refused && row.listPrice > 0) {
+            const sim::ItemDef* def = tavern_->items().find(row.itemId);
+            const std::int32_t maxSell =
+                def != nullptr ? talk.counterMaxSellPriceFor(def->royals) : row.listPrice;
+            reply = talk.strikeSlid(false, row.itemId, row.name, row.listPrice, maxSell,
+                                    tradeSlider_);
+            if (!reply.ok) {
+                tradeStatusLine_ = reply.line;
+                tradeStatusError_ = true;
+                sayAs(talk.speaker().name, reply.line, false);
+                return false;
+            }
+        }
+        // THE OVERSELL: a sale for more than the keeper has opens a question
+        // rather than a refusal -- they pay what they have, if you'll take it.
+        if (!row.refused && view.keeperCoin > 0 && reply.itemPrice > view.keeperCoin) {
+            tradeConfirmOpen_ = true;
+            tradeConfirmItem_ = row.itemId;
+            tradeConfirmPrice_ = reply.itemPrice;
+            return false;
+        }
     }
     settleCounterReply(reply);
     if (!reply.line.empty()) {
-        sayAs(tavern_->dialogue().speaker().name, reply.line, reply.report);
+        sayAs(talk.speaker().name, reply.line, reply.report);
     }
     // Clamp cursors if a pack row disappeared after selling the last unit.
     const TradeViewState after = tradeView();
@@ -1326,6 +1719,27 @@ TradeViewState Session::tradeView() const {
     view.statusError = tradeStatusError_;
     view.openAmount = 1.0F;
 
+    // PHASE 15+ (LANE T): every price AT THE SLIDER, the reach off the
+    // keeper's attitude and both Streetwise levels, the pack filtered.
+    view.slider = tradeSlider_;
+    view.reach = sim::haggleReach(talk.itemHaggleTerms(tradeColumn_ == 0, 1));
+    view.attitudeScore =
+        std::clamp((talk.ledger().dispositionOf(talk.speaker().actorId) + 100) / 2, 0, 100);
+    view.packFilter = tradeFilter_;
+    view.filterNames.push_back("ALL");
+    for (std::size_t c = 0; c < sim::kItemCategoryCount; ++c) {
+        view.filterNames.emplace_back(sim::itemCategoryName(static_cast<sim::ItemCategory>(c)));
+    }
+    view.loadDrams = tavern_->loadDrams();
+    view.loadBudget = tavern_->loadBudget();
+    const InputDevice dev = promptDevice_;
+    view.confirmKey = std::string(promptConfirmKey(dev));
+    view.backKey = std::string(promptBackKey(dev));
+    view.filterKeys = std::string(promptPageKeys(dev));
+    view.toggleKey = std::string(promptTabKeys(dev));
+    if (dev == InputDevice::Pad) {
+        view.slideKeys = "D-PAD";
+    }
     for (const sim::CounterWare& ware : ctr.sells) {
         const sim::ItemDef* def = tavern_->items().find(ware.itemId);
         TradeRow row;
@@ -1333,12 +1747,23 @@ TradeViewState Session::tradeView() const {
         row.name = ware.name;
         row.count = ware.stock;
         row.price = talk.counterPriceFor(ware.royals);
+        row.listPrice = row.price;
+        if (tradeSlider_ > 0) {
+            const std::int32_t base = def != nullptr ? def->royals : ware.royals;
+            row.price = sim::slidPrice(talk.itemHaggleTerms(true, base), tradeSlider_);
+        }
+        row.drams = def != nullptr ? def->drams : 0;
         row.desc = def != nullptr ? def->desc : std::string();
         view.shopRows.push_back(std::move(row));
     }
     if (ctr.buys) {
         for (const sim::CounterWare& ware : ctr.pawnable) {
             const sim::ItemDef* def = tavern_->items().find(ware.itemId);
+            if (tradeFilter_ > 0 &&
+                (def == nullptr ||
+                 static_cast<int>(sim::itemCategory(*def)) != tradeFilter_ - 1)) {
+                continue;
+            }
             const std::int32_t rawWorth = ware.itemRoyals > 0 ? ware.itemRoyals : ware.royals;
             const sim::SellQuote quote = talk.counterSellQuoteFor(rawWorth, ware.stolen);
             TradeRow row;
@@ -1346,12 +1771,31 @@ TradeViewState Session::tradeView() const {
             row.name = ware.name;
             row.count = ware.stock;
             row.price = quote.offer;
+            row.listPrice = quote.offer;
+            if (tradeSlider_ > 0 && !quote.refused() && quote.offer > 0) {
+                const std::int32_t maxSell =
+                    def != nullptr ? talk.counterMaxSellPriceFor(def->royals) : quote.offer;
+                row.price = sim::slidPrice(talk.itemHaggleTerms(false, quote.offer, maxSell),
+                                           tradeSlider_);
+            }
             row.stolen = ware.stolen;
             row.refused = quote.refused();
             row.reason = quote.reason;
+            row.drams = def != nullptr ? def->drams : 0;
             row.desc = def != nullptr ? def->desc : std::string();
             view.packRows.push_back(std::move(row));
         }
+    }
+    if (tradeConfirmOpen_) {
+        view.confirmOpen = true;
+        view.confirmTitle = "SELL SHORT?";
+        std::string name = tradeConfirmItem_;
+        if (const sim::ItemDef* def = tavern_->items().find(tradeConfirmItem_); def != nullptr) {
+            name = def->name;
+        }
+        view.confirmLine = upperAscii(view.keeperName) + " HAS " + std::to_string(view.keeperCoin) +
+                           "C, NOT " + std::to_string(tradeConfirmPrice_) + "C. SELL THE " +
+                           name + " FOR " + std::to_string(view.keeperCoin) + "C?";
     }
 
     if (talk.isHaggling()) {
@@ -1586,8 +2030,26 @@ DialogueViewState Session::dialogueView() const {
             ? -1
             : static_cast<int>((static_cast<std::int64_t>(view.line.size()) * speechAgeSteps_) /
                                 kSpeechRevealSteps);
-    view.cursor = topicCursor_;
-    view.page = topicPage_;
+    // PHASE 15+ (LANE T): the cursor as a position on the ring (talk rows,
+    // then the buttons), so the pointer's "row minus cursor" delta walks the
+    // same ring the arrows do; the page is the talk rows'.
+    const std::vector<std::size_t> talkRows = talkOrder();
+    const std::vector<std::size_t> serviceRows = serviceOrder();
+    view.cursor = 0;
+    for (std::size_t i = 0; i < talkRows.size(); ++i) {
+        if (static_cast<int>(talkRows[i]) == topicCursor_) {
+            view.cursor = static_cast<int>(i);
+        }
+    }
+    for (std::size_t i = 0; i < serviceRows.size(); ++i) {
+        if (static_cast<int>(serviceRows[i]) == topicCursor_) {
+            view.cursor = static_cast<int>(talkRows.size() + i);
+        }
+    }
+    view.page = std::clamp(topicPage_, 0, topicPageCount(talkRows.size()) - 1);
+    view.attitudeScore = std::clamp(
+        (talk.ledger().dispositionOf(talk.speaker().actorId) + 100) / 2, 0, 100);
+    view.cornerClear = talking();
     // VOICE LANE, THE ADDRESS: the worded reaction on the dateline row, in
     // the dim ink reference material takes, while it stands.
     if (reactionSteps_ > 0 && !reactionLine_.empty()) {
@@ -1595,11 +2057,30 @@ DialogueViewState Session::dialogueView() const {
     }
     view.replyHistory = replyHistory_;
     view.replyScroll = replyScroll_;
+    view.replyHeadPin = replyHeadPin_;
     view.keywordCursor = keywordCursor_;
-    for (const sim::Topic& topic : talk.topics()) {
+    const std::vector<sim::Topic>& simTopics = talk.topics();
+    for (const std::size_t at : talkRows) {
+        const sim::Topic& topic = simTopics[at];
+        const int row = static_cast<int>(view.topics.size());
         view.topics.push_back(topic.label);
         view.topicIsNew.push_back(topic.kind == sim::TopicKind::Keyword &&
                                   talk.learnedTopics().isNew(topic.arg));
+        const std::pair<std::int32_t, std::string> key{talk.speaker().actorId, topic.label};
+        if (std::find(askedTopics_.begin(), askedTopics_.end(), key) != askedTopics_.end()) {
+            view.askedRows.push_back(row);
+        }
+    }
+    for (const std::size_t at : serviceRows) {
+        const sim::Topic& topic = simTopics[at];
+        DialogueService service;
+        service.label = serviceWord(topic);
+        service.picked = static_cast<int>(at) == topicCursor_;
+        service.goodbye = topic.kind == sim::TopicKind::Leave;
+        if (service.goodbye) {
+            service.key = back;
+        }
+        view.services.push_back(std::move(service));
     }
     if (talk.isForging()) {
         const sim::ForgeBench& bench = talk.bench();
@@ -1637,7 +2118,8 @@ bool Session::conversingNow() const noexcept {
     // panel ease and the HUD's stand-down -- and unlike them it is not in
     // dismissOverlays(), which is the whole of its exception.
     return talking() || casebookOpen_ || keysOpen_ || grimoireOpen_ || waitOpen_ ||
-           districtMapOpen_ || optionsOpen_ || pauseOpen_ || courtOpen_;
+           districtMapOpen_ || optionsOpen_ || pauseOpen_ || courtOpen_ ||
+           containerBoxRoom_ >= 0;  // PHASE 15+ (LANE T): the lodger's box page
 }
 
 void Session::syncVoiceAnim() noexcept {
@@ -1651,7 +2133,10 @@ void Session::endTalk(bool walkedOff) {
     sim::DialogueDirector& talk = tavern_->dialogue();
     if (talk.isOpen()) {
         // THE GOODBYE, before the director forgets who it was talking to.
-        voice_.speakFarewell(talk.speaker().name, talk.farewell(walkedOff),
+        voice_.speakFarewell(talk.speaker().name,
+                             walkedOff ? talk.farewell(walkedOff)
+                                       : ownFarewell(talk.speaker().name, talk.farewell(false),
+                                                     talk.speaker().actorId),
                              talk.farewellKey(walkedOff), talk.speaker().actorId,
                              static_cast<std::int32_t>(body_->stepCount()));
         // And the goodbye is the LAST thing they said: a greeting or a reply
@@ -1678,6 +2163,152 @@ void Session::endTalk(bool walkedOff) {
     reactionLine_.clear();
     reactionSteps_ = 0;
     syncPanelAnim();
+}
+
+
+// ---------------------------------------------------------------------------
+// PHASE 15+ (LANE T): the service row and the barter screen's own controls
+// ---------------------------------------------------------------------------
+
+bool Session::topicIsService(std::size_t index) const {
+    const std::vector<sim::Topic>& topics = tavern_->dialogue().topics();
+    return index < topics.size() && isServiceKind(topics[index].kind);
+}
+
+std::vector<std::size_t> Session::talkOrder() const {
+    std::vector<std::size_t> out;
+    const std::vector<sim::Topic>& topics = tavern_->dialogue().topics();
+    out.reserve(topics.size());
+    for (std::size_t i = 0; i < topics.size(); ++i) {
+        if (!isServiceKind(topics[i].kind)) {
+            out.push_back(i);
+        }
+    }
+    return out;
+}
+
+std::vector<std::size_t> Session::serviceOrder() const {
+    std::vector<std::size_t> out;
+    const std::vector<sim::Topic>& topics = tavern_->dialogue().topics();
+    std::size_t leave = topics.size();
+    for (std::size_t i = 0; i < topics.size(); ++i) {
+        if (topics[i].kind == sim::TopicKind::Leave) {
+            leave = i;
+        } else if (isServiceKind(topics[i].kind)) {
+            out.push_back(i);
+        }
+    }
+    // SAY NO MORE is always the last button, wherever the sim put it.
+    if (leave < topics.size()) {
+        out.push_back(leave);
+    }
+    return out;
+}
+
+void Session::noteAsked(std::size_t index) {
+    const sim::DialogueDirector& talk = tavern_->dialogue();
+    if (!talk.isOpen() || index >= talk.topics().size()) {
+        return;
+    }
+    const sim::Topic& topic = talk.topics()[index];
+    if (!isAskKind(topic.kind)) {
+        return;
+    }
+    std::pair<std::int32_t, std::string> key{talk.speaker().actorId, topic.label};
+    if (std::find(askedTopics_.begin(), askedTopics_.end(), key) == askedTopics_.end()) {
+        askedTopics_.push_back(std::move(key));
+    }
+}
+
+void Session::chooseDialogueService(int i) {
+    if (!talking() || forging() || haggling() || tradeOpen_) {
+        return;
+    }
+    const std::vector<std::size_t> services = serviceOrder();
+    if (i < 0 || i >= static_cast<int>(services.size())) {
+        return;
+    }
+    const std::size_t index = services[static_cast<std::size_t>(i)];
+    topicCursor_ = static_cast<int>(index);
+    chooseTopic(index);
+}
+
+void Session::tradeSlide(int delta) {
+    tradeSetSlider(tradeSlider_ + delta);
+}
+
+void Session::tradeSetSlider(int value) {
+    if (!tradeOpen() || tradeConfirmOpen_) {
+        return;
+    }
+    const int next = std::clamp(value, 0, sim::kHaggleSlideMax);
+    if (next != tradeSlider_ && audio_ != nullptr) {
+        audio_->playOneShot(audio::SoundId::UiTick);
+    }
+    tradeSlider_ = next;
+}
+
+void Session::tradeSetColumn(int column) {
+    if (!tradeOpen() || tradeConfirmOpen_) {
+        return;
+    }
+    tradeColumn_ = column == 1 ? 1 : 0;
+}
+
+void Session::tradeCycleFilter(int delta) {
+    tradeSetFilter(((tradeFilter_ + delta) % kTradeFilterCount + kTradeFilterCount) %
+                   kTradeFilterCount);
+}
+
+void Session::tradeSetFilter(int filter) {
+    if (!tradeOpen() || tradeConfirmOpen_) {
+        return;
+    }
+    tradeFilter_ = std::clamp(filter, 0, kTradeFilterCount - 1);
+    tradeRightCursor_ = 0;
+}
+
+void Session::tradePickRow(int column, int index) {
+    if (!tradeOpen() || tradeConfirmOpen_ || index < 0) {
+        return;
+    }
+    tradeColumn_ = column == 1 ? 1 : 0;
+    if (column == 1) {
+        tradeRightCursor_ = index;
+    } else {
+        tradeLeftCursor_ = index;
+    }
+}
+
+void Session::tradeConfirmAnswer(bool yes) {
+    if (!tradeConfirmOpen_) {
+        return;
+    }
+    tradeConfirmOpen_ = false;
+    sim::DialogueDirector& talk = tavern_->dialogue();
+    const sim::WardActor* keeper = people_ != nullptr ? people_->byId(wardTalkId_) : nullptr;
+    if (!yes || keeper == nullptr || keeper->coin <= 0) {
+        // Nothing struck: a slid deal held for this sale is let go unsaid.
+        talk.confirmItemHaggle(false);
+        tradeStatusLine_ = "YOU KEEP IT.";
+        tradeStatusError_ = false;
+        return;
+    }
+    sim::Reply reply;
+    reply.kind = sim::TopicKind::SellItem;
+    reply.itemId = tradeConfirmItem_;
+    // THEY PAY WHAT THEY HAVE. Never more than the coin-loop cap either --
+    // settleCounterReply clamps to it on its own.
+    reply.itemPrice = keeper->coin;
+    settleCounterReply(reply);
+    if (!reply.line.empty()) {
+        sayAs(talk.speaker().name, reply.line, reply.report);
+    }
+    const TradeViewState after = tradeView();
+    tradeRightCursor_ = after.packRows.empty()
+                            ? 0
+                            : std::clamp(tradeRightCursor_, 0,
+                                         static_cast<int>(after.packRows.size()) - 1);
 }
 
 }  // namespace granadad::render

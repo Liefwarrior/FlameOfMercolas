@@ -181,6 +181,9 @@ struct SceneStats {
     /// and how many piece files are loaded in the process (0 on every build
     /// without content/art/lot-3d/).
     std::size_t staticsDrawn = 0;
+    /// PHASE 15+ (LANE P): placed pieces the colour pass skipped because no
+    /// part of them was inside the view (they still cast their shadows).
+    std::size_t staticsCulled = 0;
     std::size_t staticsMissing = 0;
     std::size_t staticModelsLoaded = 0;
 };
@@ -226,7 +229,10 @@ public:
     SceneStats drawScene(const SceneDescription& scene);
     /// Draws `overlay` over the frame. Its pixels are render::Framebuffer's
     /// 0xAABBGGRR (R,G,B,A in memory), straight alpha.
-    void drawOverlay(const render::Framebuffer& overlay);
+    /// `pixelsChanged` false (PHASE 15+ LANE C, 60 FPS): the caller vouches
+    /// the pixels are the ones last drawn at this size, so the texture upload
+    /// is skipped and the held texture is drawn again.
+    void drawOverlay(const render::Framebuffer& overlay, bool pixelsChanged = true);
     /// Flushes and presents. When `capture` is given it receives the finished
     /// frame at window size, top row first, BEFORE the swap -- the only
     /// moment a double-buffered GPU frame is defined.
@@ -243,6 +249,23 @@ public:
 
     /// Where a framebuffer of this size would be drawn by drawOverlay.
     [[nodiscard]] OverlayPlacement overlayPlacement(int frameWidth, int frameHeight) const noexcept;
+
+    /// PHASE 15+ (Lane F). THE SAVE'S PICTURE: the 3D frame as it stands
+    /// (call between drawScene and drawOverlay, so no HUD is in it), read
+    /// back once and box-shrunk on the CPU to `width` x `height`, RGB, top row
+    /// first. The one other readback beside endFrame's, in the one file that
+    /// is allowed one (capture.cpp). False with nothing written when there is
+    /// no frame to read.
+    bool captureSceneThumbnail(int width, int height, std::vector<std::uint8_t>& rgb);
+    /// PHASE 15+ (Lane F). Borderless full screen on, or back to the window
+    /// (window_mode.cpp). No-ops with no window.
+    void setFillScreen(bool fill);
+    [[nodiscard]] bool fillScreen() const noexcept;
+    /// LAYOUT PASS (P15+). The VIDEO tab's BRIGHTNESS: a gamma on the 3D
+    /// picture's post pass (1 is as graded; the overlay is never touched),
+    /// and its WINDOW SIZE: the client area while windowed, re-centred.
+    void setBrightness(float gamma) noexcept;
+    void setWindowSize(int width, int height);
 
     /// Input since the last poll. Call once per frame, after endFrame().
     [[nodiscard]] InputFrame poll();
