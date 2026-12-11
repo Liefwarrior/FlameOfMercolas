@@ -4,6 +4,7 @@
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
+#include "granadad/render/character_build.hpp"
 
 namespace granadad::render {
 
@@ -867,6 +868,10 @@ void Session::step(const sim::MoveInput& input) {
     }
     if (const std::string broken = tavern_->takeGuiseBreakLine(); !broken.empty()) {
         say(broken);
+    }
+    // PHASE 15+ LANE C: an omen's gift fired this step -- say its line.
+    if (const sim::Omen fired = tavern_->takeFiredOmen(); fired != sim::Omen::None) {
+        say(omenFiredLine(config_.contentDir, fired));
     }
 
     // One engine tick a simulated second. clockScale > 1 makes the world's

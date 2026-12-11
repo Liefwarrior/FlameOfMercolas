@@ -97,6 +97,7 @@
 #include "granadad/sim/appearance.hpp"
 #include "granadad/sim/attributes.hpp"
 #include "granadad/sim/chargen.hpp"
+#include "granadad/sim/chargen_origin.hpp"
 #include "granadad/sim/chargen_raws.hpp"
 #include "granadad/sim/companions.hpp"
 #include "granadad/sim/faction.hpp"
@@ -104,6 +105,8 @@
 #include "granadad/sim/social.hpp"
 
 namespace granadad::render {
+
+class ActorSheet;
 
 class Framebuffer;
 
@@ -171,7 +174,7 @@ inline constexpr std::size_t kMaxNameLength = 16;
 /// LOOK row on. A caller wanting to draw this character anywhere in the
 /// ward's own sprite vocabulary (render::ActorSheet::forType) reads this one
 /// field regardless of which origin was chosen.
-struct CreationResult {
+struct CharacterBuildSpec {
     bool confirmed = false;
     std::string originId;
     std::string name;
@@ -197,7 +200,35 @@ struct CreationResult {
     /// MoveInput -- the scripted/headless paths never construct a
     /// CreationResult, so every capture keeps its keyboard default wording.
     InputDevice device = InputDevice::KeyboardMouse;
+
+    // --- PHASE 15+ LANE C: THE GUIDED STEPS' OWN PICKS ---------------------
+    //
+    // ONLY a character made through the guided steps carries these; a quick
+    // start (HESK, DEVIN) leaves all three empty, and the seam then applies
+    // exactly what it always did -- the owner's "sim effects of homeland and
+    // omen only apply to characters made through the new steps".
+    //
+    /// The homeland, resolved off the registry at confirm() -- leanings and
+    /// trait together, so the seam needs no registry of its own.
+    std::optional<sim::Homeland> homeland;
+    /// What you were born under. None for a quick start.
+    sim::Omen omen = sim::Omen::None;
+    /// A CUSTOM calling, resolved at confirm(): each major's real start and
+    /// the attribute block the favoured pair buys. Engaged instead of
+    /// `chargen` for the custom path; a preset calling still rides `chargen`.
+    struct CustomSheet {
+        sim::CustomCalling calling;
+        std::vector<std::pair<std::string, std::int32_t>> starts;
+        sim::AttributeBlock attributes;
+    };
+    std::optional<CustomSheet> custom;
 };
+
+/// The old name, kept: every caller from #80 on says CreationResult. The
+/// Phase 15+ spec ruled the seam's name, CharacterBuildSpec, and the ONE place
+/// it is handed to the sim is render::onCharacterCreated
+/// (render/character_build.hpp).
+using CreationResult = CharacterBuildSpec;
 
 /// The screens, in flow order. The three Daggerfall doors (task #92) all
 /// converge on Customize -- the doc's own REVIEW screen -- with their result
@@ -216,7 +247,30 @@ enum class CreationStep : std::uint8_t {
     Quiz = 2,
     Background = 3,
     Customize = 4,
+    // PHASE 15+ LANE C -- THE GUIDED STEPS, appended (enums are append-only).
+    // MAKE YOUR OWN walks NAME -> HOMELAND -> OMEN -> CALLING -> REVIEW, and
+    // the step bar (Q/E, PAGE UP/DOWN, LB/RB, or a click on the tab) moves
+    // back and forth over them freely. CALLING is the Calling roster above
+    // with two more rows (ANSWER FOR YOURSELF -> Quiz, MAKE YOUR OWN ->
+    // Custom); YOUR PAST (Background) is an optional row on REVIEW.
+    Name = 5,
+    Homeland = 6,
+    Omen = 7,
+    Custom = 8,
+    Review = 9,
 };
+
+/// The step bar's five stages, in order. A stage is a tab, and more than one
+/// CreationStep can stand under one tab (CALLING covers the roster, the quiz,
+/// the custom builder; REVIEW covers the past).
+enum class GuidedStage : std::uint8_t {
+    Name = 0,
+    Homeland = 1,
+    Omen = 2,
+    Calling = 3,
+    Review = 4,
+};
+inline constexpr int kGuidedStageCount = 5;
 
 /// The two screens, and the cursor, the typed name and the sim::Chargen that
 /// move between them.
@@ -607,7 +661,125 @@ public:
     void armQuit() noexcept { quitArmed_ = true; }
     void disarmQuit() noexcept { quitArmed_ = false; }
 
+    // --- PHASE 15+ LANE C: THE GUIDED STEPS (creation_guided.cpp) ----------
+    //
+    // MAKE YOUR OWN is five stages with a step bar over them. Nothing in a
+    // stage is a gate: the bar goes anywhere, any time, and REVIEW names
+    // what is still missing. BEGIN on REVIEW is the only place the build is
+    // checked, and a BEGIN with a hole in it takes you to the hole (never a
+    // dead button -- the rule BEGIN on the old sheet already keeps).
+
+    /// True while the flow is on the MAKE YOUR OWN route.
+    [[nodiscard]] bool guided() const noexcept;
+    /// The stage the current step stands under, or nullopt off the route.
+    [[nodiscard]] std::optional<GuidedStage> guidedStage() const noexcept;
+    /// The step bar: one stage left (negative) or right (positive). Clamps at
+    /// both ends -- a bar with five named stops does not wrap. Closes text
+    /// entry and the on-screen keyboard on the way out.
+    void stepBar(int delta) noexcept;
+    /// Straight to a stage: a click on its tab, or a REVIEW back-link.
+    void jumpToStage(GuidedStage stage) noexcept;
+
+    /// The one cursor NAME, HOMELAND, OMEN, the custom builder and REVIEW
+    /// share (only one is ever on screen -- the choice cursor's own rule).
+    [[nodiscard]] int guidedCursor() const noexcept { return guidedCursor_; }
+    void moveGuidedCursor(int delta) noexcept;
+    void setGuidedCursor(int row) noexcept;
+    /// ENTER on a guided step. NAME: opens text entry on the NAME row, moves
+    /// on from NEXT. HOMELAND/OMEN: takes the hovered row and moves on. The
+    /// builder: sets the register, toggles a favoured attribute or a major,
+    /// or (on TAKE IT) takes the calling -- or, with something missing, puts
+    /// the cursor on the first row that fixes it. REVIEW: a back-link to its
+    /// stage, YOUR PAST, or BEGIN.
+    void chooseGuided() noexcept;
+    /// LEFT/RIGHT: cycles LOOK on NAME. Nothing else on the route uses it.
+    void adjustGuided(int delta) noexcept;
+    /// ENTER / START while the name is being typed: stop typing, name kept.
+    /// On the quick starts' sheet this IS chooseCustomizeRow() on NAME.
+    void commitNameEntry() noexcept;
+    [[nodiscard]] int guidedRowCount() const noexcept;
+
+    [[nodiscard]] const sim::HomelandRegistry& homelands() const noexcept { return homelands_; }
+    [[nodiscard]] const sim::OmenRegistry& omens() const noexcept { return omens_; }
+    [[nodiscard]] const sim::SpecialisationRegistry& registers() const noexcept {
+        return registers_;
+    }
+    /// Empty until a homeland is taken.
+    [[nodiscard]] const std::string& homelandId() const noexcept { return homelandId_; }
+    [[nodiscard]] sim::Omen omen() const noexcept { return omen_; }
+    [[nodiscard]] const sim::CustomCalling& customCalling() const noexcept { return custom_; }
+    /// The first stage still missing something, or nullopt when BEGIN would
+    /// go through. Order is the bar's: a name, then a homeland, an omen, a
+    /// calling.
+    [[nodiscard]] std::optional<GuidedStage> firstMissingStage() const noexcept;
+
+    /// THE PAGE, CACHED. page() composes the whole step from scratch -- every
+    /// string, every hold sample -- and the window draws at 60+ frames a
+    /// second. This keeps the last composition and recomposes only when the
+    /// flow's visible state moved (see stateKey()), then patches the three
+    /// per-frame values (tutor, pulse, alpha) onto it. Byte-identical to
+    /// page() at every frame; tests pin that.
+    [[nodiscard]] const CreationPage& cachedPage() const;
+
+    /// 60 FPS: true when `target` does not already hold this flow's current
+    /// frame -- the composition, the ease, the pulse, the tutor and the
+    /// target's size all unchanged since the last time this said true for it.
+    /// Remembers the answer, so a caller that gets true MUST draw.
+    [[nodiscard]] bool redrawNeeded(const Framebuffer& target) const;
+    /// Something else painted over the frame (a veil): the next
+    /// redrawNeeded() is true whatever the flow did.
+    void invalidateDrawn() const noexcept { drawnValid_ = false; }
+    /// Forces the next cachedPage() to compose from scratch (the frame-rate
+    /// proof's worst case; nothing else needs it).
+    void invalidateCache() const noexcept { cacheValid_ = false; }
+
 private:
+    // --- PHASE 15+ LANE C ---------------------------------------------------
+    /// The pre-guided page switch, unchanged; page() is now a thin wrapper
+    /// that hands guided steps to pageGuided() and dresses the roster, quiz
+    /// and past in the step bar when they are on the route.
+    [[nodiscard]] CreationPage pageClassic() const;
+    [[nodiscard]] CreationPage pageGuided() const;
+    [[nodiscard]] CreationPage pageForName() const;
+    [[nodiscard]] CreationPage pageForHomeland() const;
+    [[nodiscard]] CreationPage pageForOmen() const;
+    [[nodiscard]] CreationPage pageForCustom() const;
+    [[nodiscard]] CreationPage pageForReview() const;
+    /// Adds the step bar, the ANSWER/MAKE YOUR OWN rows and the STEP foot to a
+    /// classic page that is standing on the route.
+    void dressGuided(CreationPage& page) const;
+    [[nodiscard]] CreationStep stepOfStage(GuidedStage stage) const noexcept;
+    void enterStep(CreationStep step) noexcept;
+    /// Everything page() reads that is not per-frame, folded to one string --
+    /// compared, not hashed, so a cache hit is exact by construction.
+    void stateKeyInto(std::string& key) const;
+    /// The roster rows past the nine trades, on the route only.
+    [[nodiscard]] int extraCallingRows() const noexcept;
+    /// Leaving a guided step for the one before it (ESC).
+    void backGuided() noexcept;
+
+    sim::HomelandRegistry homelands_;
+    sim::OmenRegistry omens_;
+    sim::SpecialisationRegistry registers_;
+    std::string homelandId_;
+    sim::Omen omen_ = sim::Omen::None;
+    sim::CustomCalling custom_;
+    /// True once TAKE IT on the builder went through with nothing missing.
+    bool customTaken_ = false;
+    int guidedCursor_ = 0;
+    /// Which stage the bar last stood on, so a jump back to CALLING lands on
+    /// the screen you left (roster, quiz, builder), not always the roster.
+    CreationStep callingStep_ = CreationStep::Calling;
+    mutable std::string cacheKey_;
+    mutable std::string keyScratch_;
+    mutable CreationPage cache_;
+    mutable bool cacheValid_ = false;
+    mutable std::string drawnKey_;
+    mutable const Framebuffer* drawnTarget_ = nullptr;
+    mutable int drawnWidth_ = 0;
+    mutable int drawnHeight_ = 0;
+    mutable bool drawnValid_ = false;
+
     /// One row of the customize screen's topic list, and what it means to
     /// step it with LEFT/RIGHT.
     struct CustomizeRow {
@@ -727,6 +899,8 @@ private:
     /// Index into sim::appearanceOptions() the CUSTOM path's LOOK row is on.
     /// Meaningless for DEVIN/HESK -- see appearanceIndex()'s own doc.
     int appearanceIndex_ = 0;
+    /// PHASE 15+ LANE C: the figure previews' art -- creationActors()'s, shared.
+    const ActorSheet* actors_ = nullptr;
     std::string name_;
     bool nameIsDefault_ = true;
     bool editingName_ = false;
@@ -776,6 +950,10 @@ private:
 /// render::drawDialogue(target, flow.view()) -- kept as one call so a caller
 /// in src/client/main.cpp does not need to know DialogueViewState exists.
 void drawCreation(Framebuffer& target, const CreationFlow& flow);
+/// PHASE 15+ LANE C, 60 FPS: drawCreation only when the frame would differ
+/// from what `target` already holds. True when it drew -- the caller's cue to
+/// upload the overlay again; false means the last upload is still right.
+bool drawCreationIfChanged(Framebuffer& target, const CreationFlow& flow);
 
 /// What a pointer at (px, py) in FRAMEBUFFER pixels is over. Built off
 /// flow.page() and render::creationPageHitTest, so it can only ever agree with

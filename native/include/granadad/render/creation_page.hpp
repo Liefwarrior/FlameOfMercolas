@@ -58,6 +58,8 @@
 
 namespace granadad::render {
 
+struct ActorSprite;
+
 class Framebuffer;
 
 /// One row of the master list.
@@ -140,6 +142,9 @@ struct CreationPage {
     /// the reference's tab row and not a decoration.
     std::vector<PanelTab> tabs;
     int currentTab = -1;
+    /// PHASE 15+ LANE C: the tabs are a step bar you may click, not just a
+    /// breadcrumb. Off everywhere else, so no other page grows a target.
+    bool tabsClickable = false;
     /// The persistent resource readout, right-aligned: the running tally while
     /// the quiz is being answered, the slot counts and the point pool on the
     /// sheet, what the past has cost so far on the biography. The number you are
@@ -211,8 +216,13 @@ struct CreationPage {
     std::string commitVerb;
     std::string commitCost;
     /// Texture the empty tail of the detail pane. A judgement per screen, not a
-    /// rule -- see drawStipple.
-    bool stipple = true;
+    /// rule -- see drawStipple. PHASE 15+ LANE C: off by default; the director
+    /// read the field as noise.
+    bool stipple = false;
+    /// PHASE 15+ LANE C: the figure this page is about, drawn big in the
+    /// detail pane's empty tail -- the LOOK, seen. Owned by a long-lived
+    /// ActorSheet (CreationFlow's), never by the page.
+    const ActorSprite* figure = nullptr;
 
     /// Global nav, below its own rule. Entry 0 is the way back, and is the one
     /// entry a pointer may click. Built in the RAISED (tutor) form; at rest
@@ -276,6 +286,9 @@ struct CreationHit {
         Commit,
         /// The way back, in the global nav row.
         Back,
+        /// PHASE 15+ LANE C: a tab of the step bar; `index` is the tab. Only
+        /// on a page whose tabsClickable is set.
+        Tab,
     };
     Zone zone = Zone::None;
     int index = -1;

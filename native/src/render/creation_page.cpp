@@ -1,10 +1,13 @@
 #include "granadad/render/creation_page.hpp"
 
+#include "granadad/render/actor_sheet.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <string>
 #include <vector>
 
+#include "granadad/render/actor_sheet.hpp"
 #include "granadad/render/framebuffer.hpp"
 
 namespace granadad::render {
@@ -19,6 +22,12 @@ namespace {
 /// rule below it in exactly the same place on every step of the flow, so
 /// walking origin -> calling -> quiz -> review does not make the frame twitch.
 inline constexpr int kHeaderRows = 2;
+/// PHASE 15+ LANE C: see the nav block in drawCreationPage.
+inline constexpr bool kCreationFeetAlwaysWorded = true;
+/// PHASE 15+ LANE C: THE PAGE FILLS THE WINDOW. Size-to-content left a 1080p
+/// sheet as a thin strip with 40% black around it; the frame now takes at least
+/// this share of the window both ways, and the content sizes inside it.
+inline constexpr int kCreationFillPercent = 90;
 
 /// Twenty-two cells is a wrapped sentence that still reads. Deliberately not
 /// larger: a split that only survives at one resolution is not a split. The
@@ -77,6 +86,36 @@ inline constexpr int kMinMasterCells = 18;
     return out;
 }
 
+/// The figure, nearest-neighbour, as big as whole texels allow inside `box`,
+/// centred, standing on the box's floor. A cutout: half-alpha and up is the
+/// figure, the rest is the pane behind it. 256 rects at most -- no allocation,
+/// no upload; the overlay this lands in is uploaded once a frame anyway.
+void drawFigure(Framebuffer& target, const PanelRect& box, const ActorSprite& sprite,
+                float alpha) {
+    const int figW = sprite.lastCol - sprite.firstCol + 1;
+    const int figH = sprite.lastRow - sprite.firstRow + 1;
+    if (figW <= 0 || figH <= 0) {
+        return;
+    }
+    const int scale = std::min(box.w / figW, box.h / figH);
+    if (scale < 2) {
+        return;
+    }
+    const int x0 = box.x + (box.w - figW * scale) / 2;
+    const int y0 = box.y + (box.h - figH * scale);
+    for (int v = 0; v < figH; ++v) {
+        for (int u = 0; u < figW; ++u) {
+            const std::uint32_t texel = sprite.texels[static_cast<std::size_t>(
+                (sprite.firstRow + v) * ActorSprite::kPx + sprite.firstCol + u)];
+            if ((texel >> 24) < 128U) {
+                continue;
+            }
+            target.fillRect(x0 + u * scale, y0 + v * scale, scale, scale, unpackRgb(texel),
+                            alpha);
+        }
+    }
+}
+
 [[nodiscard]] OptionListStyle columnStyle(const CreationPage& page) {
     OptionListStyle style;
     style.maxColumns = std::max(1, page.maxColumns);
@@ -87,6 +126,7 @@ inline constexpr int kMinMasterCells = 18;
     style.minRows = 0;
     style.alignValues = true;
     style.showKeys = true;
+    style.tightSelection = true;  // a lit row never touches the row under it
     for (const CreationPageRow& row : page.rows) {
         if (!row.key.empty()) {
             return style;
@@ -416,7 +456,8 @@ CreationLayout creationLayout(const CreationPage& page, int frameWidth, int fram
     // measured panes, so prose that re-wraps taller in a narrower detail pane
     // is COUNTED taller. That ordering is the wrap feedback; without it a
     // measured page would clip the exact lines the height rule exists to keep.
-    int gridCells = measuredGridCells(page, full, frameWidth);
+    int gridCells = std::max(measuredGridCells(page, full, frameWidth),
+                             fullCells * kCreationFillPercent / 100);
     if (gridCells < fullCells) {
         const CreationLayout sized =
             composeCreation(page, frameWidth, frameHeight, gridCells, rows, topY);
@@ -447,7 +488,8 @@ CreationLayout creationLayout(const CreationPage& page, int frameWidth, int fram
                                page.bodyHoldRows});
     // One blank row of breathing space under the taller pane -- the same the
     // panes already leave between their content and their stippled field.
-    const int want = std::clamp(need + 1, kMinBodyRows, full.bodyRows);
+    const int fillRows = full.bodyRows - (rows - rows * kCreationFillPercent / 100);
+    const int want = std::clamp(std::max(need + 1, fillRows), kMinBodyRows, full.bodyRows);
     if (want >= full.bodyRows) {
         return full;
     }
@@ -614,6 +656,12 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
                                  metric.heightOf(spare - 1)};
             drawStipple(target, rest, metric, ink.rule, kPaneStippleAlpha * alpha);
         }
+        if (page.figure != nullptr && spare >= 4) {
+            drawFigure(target,
+                       PanelRect{detail.x, detail.y + metric.heightOf(at + used + 1), detail.w,
+                                 metric.heightOf(spare - 1)},
+                       *page.figure, alpha);
+        }
         if (!page.commitVerb.empty()) {
             drawCommitVerb(target, detail, metric, page.commitVerb, page.commitCost, ink.key,
                            alpha);
@@ -638,7 +686,10 @@ void drawCreationPage(Framebuffer& target, const CreationPage& page) {
         navStyle.minRows = 1;
         const OptionListPlan navPlan =
             planOptionList(page.nav, layout.navBand, metric, navStyle);
-        if (page.tutorLocked) {
+        // PHASE 15+ LANE C: the feet are always worded on this screen. Bare
+        // keycaps read as a debug terminal to a player who has not pressed
+        // anything yet, and creation is exactly that player's first screen.
+        if (page.tutorLocked || kCreationFeetAlwaysWorded) {
             drawOptionListPlanned(target, layout.navBand, metric, page.nav, -1, navPlan, alpha);
         } else {
             std::vector<PanelOption> caps = page.nav;
@@ -659,6 +710,18 @@ CreationHit creationPageHitTest(const CreationPage& page, int frameWidth, int fr
     const CreationLayout layout = creationLayout(page, frameWidth, frameHeight);
     if (!layout.usable) {
         return CreationHit{};
+    }
+    // PHASE 15+ LANE C: the step bar, when this page's tabs are clickable --
+    // the same placement walk drawTabRow makes, on the same band.
+    if (page.tabsClickable && !page.tabs.empty()) {
+        const PanelRect tabBand{layout.interior.x,
+                                layout.interior.y + layout.metric.heightOf(layout.tabRow),
+                                layout.interior.w, layout.metric.cellH()};
+        const int tab = tabRowTabAt(tabBand, layout.metric, page.title, page.tabs,
+                                    page.currentTab, page.readout, px, py);
+        if (tab >= 0) {
+            return CreationHit{CreationHit::Zone::Tab, tab};
+        }
     }
     const std::vector<PanelOption> options = listOptions(page);
     if (!options.empty()) {

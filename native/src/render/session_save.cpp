@@ -34,6 +34,9 @@ constexpr const char* kDungeonTag = "DUNG";
 constexpr const char* kPersonaTag = "PRSN";
 constexpr const char* kStreetGuiseTag = "WPRS";
 constexpr const char* kSurfaceTag = "SURF";
+// PHASE 15+ LANE C: where the character came from and the omen's gift --
+// optional, written only for a character made through the guided steps.
+constexpr const char* kOriginTag = "BORN";
 
 /// Every section is version 1 in this build. A section's own layout moving
 /// bumps its byte, never the container's.
@@ -320,6 +323,12 @@ std::vector<std::uint8_t> Session::encodeSaveBytes(std::uint64_t realTimeSeconds
     if (!surfaceStash_.empty()) {
         sections.push_back(section(kSurfaceTag, surfaceStash_));
     }
+    // PHASE 15+ LANE C: BORN, only when there is an origin to keep.
+    if (tavern_->origin().active()) {
+        std::vector<std::uint8_t> bytes;
+        tavern_->origin().encodeSave(bytes);
+        sections.push_back(section(kOriginTag, std::move(bytes)));
+    }
     return sim::encodeSaveFile(header, sections);
 }
 
@@ -548,6 +557,16 @@ std::unique_ptr<Session> Session::loadSave(const SessionConfig& base,
     (void)out->casebook_.reopenOldTrailClose(out->dungeon_.thinFellowState() ==
                                              sim::DungeonBossState::Settled);
     // PHASE 15 F1: the optional sections, each after the one it rides on.
+    // PHASE 15+ LANE C: BORN rides the room. Absent on every older save and
+    // every quick start, which load exactly as before.
+    if (const sim::SaveSection* born = file.find(kOriginTag); born != nullptr) {
+        if (born->version > kSectionVersion) {
+            return refuse("SAVED BY A NEWER BUILD");
+        }
+        if (!out->tavern_->origin().decodeSave(born->bytes)) {
+            return refuse("SAVE IS MALFORMED");
+        }
+    }
     for (const char* tag : {kPersonaTag, kStreetGuiseTag, kSurfaceTag}) {
         const sim::SaveSection* one = file.find(tag);
         if (one == nullptr) {
@@ -1477,6 +1496,12 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
     // The pack exactly as it is, worn slots and THEIRS marks included -- onto
     // a fresh room or over the one the stash put back alike.
     next->tavern_->adoptPlayerKit(tavern_->kit());
+    // PHASE 15+ LANE C: the origin and today's gift cross the hop too.
+    if (tavern_->origin().active()) {
+        std::vector<std::uint8_t> obuf;
+        tavern_->origin().encodeSave(obuf);
+        (void)next->tavern_->origin().decodeSave(obuf);
+    }
     {
         std::vector<std::uint8_t> pbuf;
         tavern_->persona().encodeSave(pbuf);
