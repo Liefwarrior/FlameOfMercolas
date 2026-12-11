@@ -2977,6 +2977,26 @@ bool Tavern::holdsForTalk(const Actor& actor) const noexcept {
     return std::find(brawlers_.begin(), brawlers_.end(), actor.id()) == brawlers_.end();
 }
 
+bool Tavern::talkToActor(std::int32_t actorId) {
+    const Actor* actor = actorById(actorId);
+    if (actor == nullptr || !actor->present() || isFloored(actor->activity()) ||
+        actor->role() == ActorRole::Vermin) {
+        return false;
+    }
+    dialogue_.setPlayerCoin(playerCoin_);
+    dialogue_.setElapsedSeconds(static_cast<std::int32_t>(talkClock_ >= 0 ? talkClock_ : elapsed_));
+    if (!dialogue_.open(speakerFor(*actor), timeOfDay_)) {
+        talkingToId_ = -1;
+        return false;
+    }
+    talkingToId_ = actor->id();
+    lowerPlayerHands();
+    if (Actor* turning = mutableActorById(actor->id()); turning != nullptr) {
+        turning->faceToward(playerX_, playerY_);
+    }
+    return true;
+}
+
 bool Tavern::talkTo() {
     const Actor* actor = nearestTo(playerX_, playerY_, 2 * kSubOne);
     if (actor == nullptr) {

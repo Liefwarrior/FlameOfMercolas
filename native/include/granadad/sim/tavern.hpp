@@ -876,6 +876,11 @@ public:
 
     /// Opens a conversation with whoever is in reach. False when nobody is.
     bool talkTo();
+    /// PLAY2: opens a conversation with this roster body -- the one the eye
+    /// is on, picked by the render layer's talk cone -- rather than whoever
+    /// is nearest. False when that id is not a present, standing person.
+    /// talkTo() is untouched, so a run that never aims hashes as it did.
+    bool talkToActor(std::int32_t actorId);
     /// VOICE LANE. Who the open conversation is with, by roster id, or -1.
     /// Exposed for the walk-off close (whoever owns the body re-checks the
     /// reach each step) and for the hold's own case; the Speaker's actorId

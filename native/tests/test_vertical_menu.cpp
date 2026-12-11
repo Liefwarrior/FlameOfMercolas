@@ -75,6 +75,7 @@ TEST_CASE("Vertical does nothing while talking, same as the three verbs it folds
     config.width = 320;
     config.height = 180;
     Session session(config);
+    session.body().setYaw(sim::kFacingSouth);  // across the bar at him
     session.stepMany(sim::MoveInput{}, 2 * sim::kStepsPerSecond);
     session.interact();
     REQUIRE(session.talking());
