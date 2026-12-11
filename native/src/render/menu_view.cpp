@@ -415,7 +415,39 @@ void drawTile(Framebuffer& target, const PanelRect& pane, const PanelMetric& met
             }
             const std::size_t note = option.label.rfind("  ");
             if (note != std::string::npos && note > 0 && note <= room) {
-                option.label.resize(note);
+                // R3-PLAY (D11): UNLESS THE NOTE IS THE ROW. A worn slot reads
+                // "TRINKET   RING OF ILLUSION" -- the slot word is the head
+                // and the THING is the note, so dropping the note left a
+                // bare TRINKET. The note goes only when the head carries the
+                // row: columns of its own, or at least as long as the note.
+                std::size_t headEnd = note;
+                while (headEnd > 0 && option.label[headEnd - 1] == ' ') {
+                    --headEnd;
+                }
+                std::size_t noteStart = note;
+                while (noteStart < option.label.size() && option.label[noteStart] == ' ') {
+                    ++noteStart;
+                }
+                const bool headHasColumns =
+                    option.label.find("  ") < headEnd;  // a part of its own before the note
+                if (headHasColumns || headEnd >= option.label.size() - noteStart) {
+                    option.label.resize(note);
+                    continue;
+                }
+                // Otherwise the gap closes up -- "TRINKET RING OF ILLUSION" --
+                // and the row keeps its thing if that fits; past that it's
+                // clipped as before.
+                std::string squeezed;
+                squeezed.reserve(option.label.size());
+                for (const char c : option.label) {
+                    if (c == ' ' && !squeezed.empty() && squeezed.back() == ' ') {
+                        continue;
+                    }
+                    squeezed.push_back(c);
+                }
+                if (squeezed.size() <= room) {
+                    option.label = std::move(squeezed);
+                }
             }
         }
         if (page.selected >= 0 && !focused) {
