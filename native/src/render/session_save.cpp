@@ -1615,6 +1615,16 @@ std::unique_ptr<Session> Session::executeWorldTransition(const SessionConfig& ba
     if (!saveDir_.empty()) {
         next->setSaveContext(saveDir_, wallClock_);
     }
+    // WHO YOU ARE GOES DOWN THE GRATE WITH YOU. The save browser's name,
+    // calling and PLAYED are the run's, not the world's -- a save made below
+    // (or back up top) is still yours. The picture too, until a page over the
+    // new world stages a fresher one.
+    next->characterName_ = characterName_;
+    next->characterCalling_ = characterCalling_;
+    next->playSteps_ = playSteps_;
+    if (next->saveThumb_.empty()) {
+        next->saveThumb_ = saveThumb_;
+    }
     if (goingDown) {
         next->surfaceStash_ = encodeSaveBytes(wallClock_ ? wallClock_() : 0);
     }

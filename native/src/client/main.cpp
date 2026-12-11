@@ -449,6 +449,11 @@ struct Options {
     std::string padCreation;
     /// Where a pad script's `shot:NAME` beats land.
     std::filesystem::path padShotDir;
+    /// --pad-saves=DIR, VERIFICATION ONLY. A pad drive saves and loads through
+    /// the real menu, into DIR and nowhere else -- so a scripted run can prove
+    /// new game, save, browse, load in one go. Off, a pad run never touches a
+    /// save, as before.
+    bool padSaves = false;
     /// THE DEMO. Plays the curated route in render/demo.hpp, unattended, at a
     /// fixed cadence, and closes itself when the route ends. `demoSection`
     /// empty starts at the top; naming one skips straight to it, which is how
@@ -1072,6 +1077,9 @@ void print_usage() {
         "                       being skipped -- a capture that quietly\n"
         "                       dropped the press it was taken to prove is\n"
         "                       worse than no capture. Windowed runs only\n"
+        "  --pad-saves=DIR      VERIFICATION ONLY: let a --padscript run save\n"
+        "                       and load through the real menu, into DIR\n"
+        "                       only. A pad run without it never saves\n"
         "  --padcreation=BEATS  the same, for the CHARACTER SCREEN -- the\n"
         "                       window a windowed launch opens first, and so\n"
         "                       the one a --padscript has to get past\n"
@@ -1785,6 +1793,18 @@ void print_usage() {
             options.padCreation = value;
         } else if (starts_with(arg, "--padshots=", &value)) {
             options.padShotDir = value;
+        } else if (starts_with(arg, "--pad-saves=", &value)) {
+            // VERIFICATION ONLY. The folder is required: a pad drive must
+            // never write into the player's own saves beside the exe.
+            if (*value == '\0') {
+                std::printf("granadad: --pad-saves= needs a folder\n");
+                stop = true;
+                exitCode = 2;
+                return options;
+            }
+            options.padSaves = true;
+            options.saveDir = value;
+            options.smoke.saveDir = value;
         } else if (std::strcmp(arg, "--demo") == 0) {
             options.demo = true;
         } else if (starts_with(arg, "--demo=", &value)) {
@@ -4878,6 +4898,10 @@ struct ClientHandoff {
     std::unique_ptr<render::Session> loaded;
     bool title = false;
     std::string titleNote;
+    /// A pad drive that LOADED A SAVE picks its script up where it left it in
+    /// the next window, rather than replaying it from the top over the loaded
+    /// game. 0: from the top.
+    std::size_t padResume = 0;
 };
 
 /// PHASE 14. The title shows on a PLAIN interactive start and nowhere else:
@@ -4888,6 +4912,16 @@ struct ClientHandoff {
 [[nodiscard]] bool plainInteractive(const Options& options) {
     return !options.demo && !options.caseWatch && options.padScript.empty() &&
            options.padCreation.empty() && options.frameDumpDir.empty();
+}
+
+/// Whether this run reads and writes saves: a plain interactive run, or a pad
+/// drive that asked for it with --pad-saves= (and only that -- the demo, the
+/// case watch and a frame dump never do). Everything else a plain run takes
+/// off the machine (the day length, the dial, the window mode) stays
+/// plainInteractive's, so a pad drive's clock is still its own.
+[[nodiscard]] bool savesOn(const Options& options) {
+    return plainInteractive(options) || (options.padSaves && !options.demo &&
+                                          !options.caseWatch && options.frameDumpDir.empty());
 }
 
 [[nodiscard]] bool titleAllowed(const Options& options) {
@@ -5395,6 +5429,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     const bool loadedRun = handoff.loaded != nullptr;
     const bool titleRun = !loadedRun && handoff.title;
     const bool savesAllowed = plainInteractive(options);
+    const bool savesLive = savesOn(options);  // the disk: + a --pad-saves drive
     std::unique_ptr<render::Session> owned;
     if (loadedRun) {
         owned = std::move(handoff.loaded);
@@ -5540,7 +5575,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // same lookup the content directory uses), never the working directory
     // -- a shortcut that starts the game from somewhere else still finds the
     // saves. --save-dir= overrides it.
-    if (savesAllowed) {
+    if (savesLive) {
         session.setSaveContext(options.saveDir.empty()
                                    ? render::defaultSaveDir(granadad::content::executableDir())
                                    : options.saveDir,
@@ -5689,6 +5724,16 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // mid-game does.
     PadDriver padDriver;
     (void)padDriver.attach(options.padScript, options.padShotDir);
+    // A --pad-saves drive that loaded a save picks the script up where the
+    // last window left it (ClientHandoff::padResume), not from the top.
+    if (handoff.padResume > 0 && padDriver.live()) {
+        padDriver.at = std::min(handoff.padResume, padDriver.beats.size());
+        std::printf("granadad: --padscript: resumed at beat %d after the load\n",
+                    static_cast<int>(padDriver.at));
+        (void)std::fflush(stdout);
+    }
+    handoff.padResume = 0;
+    bool padResumesAfter = false;
 
     // --- THE SCRIPTED DEMO -------------------------------------------------
     //
@@ -6509,11 +6554,11 @@ int run_client(const Options& options, const render::CreationResult& chosen,
         // is BUILT HERE, before anything comes down: a save that refuses
         // leaves the player exactly where they were, with the reason said
         // (on the title, on its own note row).
-        if (savesAllowed && session.takeNewGameRequest()) {
+        if (savesLive && session.takeNewGameRequest()) {
             newGame = true;
             running = false;
         }
-        if (savesAllowed) {
+        if (savesLive) {
             if (const std::optional<std::filesystem::path> file = session.takeLoadRequest()) {
                 std::string problem;
                 std::unique_ptr<render::Session> next =
@@ -6522,6 +6567,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
                     handoff.loaded = std::move(next);
                     loadNext = true;
                     running = false;
+                    padResumesAfter = true;
                 } else {
                     session.noteLoadRefused(problem);
                 }
@@ -6719,8 +6765,12 @@ int run_client(const Options& options, const render::CreationResult& chosen,
             // ==== PHASE 15+ LANE F: the save's picture, on the frame a page
             // comes up over play (the pause menu, the wait card, the options),
             // and the window mode the VIDEO tab asked for. ====
-            const bool thumbWanted = savesAllowed && session.wantsSaveThumbnail();
-            if (thumbWanted && !thumbWasWanted) {
+            const bool thumbWanted = savesLive && session.wantsSaveThumbnail();
+            // ON THE EDGE A PAGE COMES UP -- and again on every frame after
+            // while the run still has NO picture at all (the first capture
+            // came back empty), so a save off the real menu always carries
+            // one. A run that has a picture pays the readback once a page.
+            if (thumbWanted && (!thumbWasWanted || !session.hasSaveThumbnail())) {
                 render::SaveThumb thumb;
                 (void)present_frame(video, rig, session, frame, nullptr, &thumb);
                 session.stageSaveThumbnail(std::move(thumb));
@@ -6771,7 +6821,7 @@ int run_client(const Options& options, const render::CreationResult& chosen,
     // to a load or a new game (the player chose to leave this one), not
     // after the rope, and silently not at all where a save is refused
     // (talking, custody): an autosave nobody asked for never says no.
-    if (savesAllowed && !titleRun && !newGame && !loadNext && !newMan && !session.runEnded()) {
+    if (savesLive && !titleRun && !newGame && !loadNext && !newMan && !session.runEnded()) {
         if (session.autosave()) {
             std::printf("granadad: autosaved\n");
         }
@@ -6817,6 +6867,11 @@ int run_client(const Options& options, const render::CreationResult& chosen,
 
     if (pad != nullptr) {
         SDL_CloseGamepad(pad);
+    }
+    if (padResumesAfter && padDriver.live()) {
+        // The press that loaded is still held: the next window starts on the
+        // beat after it.
+        handoff.padResume = padDriver.at + (padDriver.held ? 1U : 0U);
     }
     padDriver.detach();
     // The window itself is main()'s and closes after this returns.

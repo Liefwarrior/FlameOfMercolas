@@ -1445,6 +1445,10 @@ public:
     /// options, the keys) -- never the title. The client reads a fresh
     /// picture off the frame the moment this goes true.
     [[nodiscard]] bool wantsSaveThumbnail() const noexcept;
+    /// True once a picture is staged for the next save. The client keeps
+    /// offering one while a page is over play and this is false, so a save
+    /// made off the real menu never goes to disk without its picture.
+    [[nodiscard]] bool hasSaveThumbnail() const noexcept { return !saveThumb_.empty(); }
     /// The browser's DELETE: arms on the first press, removes the file on
     /// the second. LOAD and SAVE lists only.
     void deleteSelectedSave();
