@@ -718,7 +718,9 @@ bool StreetVoice::stepPass(const VoiceScene& scene) {
         }
         near.push_back(std::move(who));
     }
-    if (scene.people != nullptr) {
+    // LAYOUT PASS (P15+, V9): a passer-by speaks where you can hear him --
+    // not through a wall, and not into a building from the street.
+    if (scene.people != nullptr && !scene.playerIndoors) {
         for (const sim::WardActor& actor : scene.people->actors()) {
             if (actor.band != scene.playerBand || !wardSpeaker(actor, scene.wardTalkId)) {
                 continue;
@@ -726,6 +728,11 @@ bool StreetVoice::stepPass(const VoiceScene& scene) {
             const std::int32_t apart =
                 tilesApart(actor.x, actor.y, scene.playerTileX, scene.playerTileY);
             if (apart > kPassReachTiles) {
+                continue;
+            }
+            if (scene.tiles != nullptr &&
+                !scene.tiles->lineOfSight(scene.playerTileX, scene.playerTileY, actor.x, actor.y,
+                                          scene.playerBand)) {
                 continue;
             }
             Candidate who{sim::kWardSpeakerIdBase + actor.id, apart,

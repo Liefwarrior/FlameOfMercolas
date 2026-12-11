@@ -362,7 +362,16 @@ void Session::syncPanelAnim() noexcept {
     // and the note ride interactCache_'s own visibility so a name cannot
     // outlive the verb it belongs to mid-fade.
     const InteractTarget aim = interactTarget();
-    const bool aimVisible = !conversing && !aim.verb.empty() && !config_.hideInteractPrompt;
+    // LAYOUT PASS (P15+, the director's V16): A PROMPT ONLY FOR A THING WITH
+    // SOMETHING TO SAY. A bare LOOK at a building's wall ("E - LOOK" over
+    // plain planks) promised a look that adds nothing -- the place's own sign
+    // already names it. The key still falls through to LOOK; only the row is
+    // not drawn. A lead under the crosshair is a Clue, and keeps its row.
+    const bool plainWall = aim.verb == "LOOK" && aim.kind == AimKind::Place;
+    const bool aimResolved = !conversing && !aim.verb.empty() && !config_.hideInteractPrompt;
+    const bool aimVisible = aimResolved && !plainWall;
+    // A drive's record (aimSubjectNow) names what the key would act on, the
+    // plain wall included -- the row is hidden, the target is not.
     if (aimVisible) {
         interactCache_ = aim.verb;
         interactSubjectCache_ = aim.subject;
@@ -372,6 +381,7 @@ void Session::syncPanelAnim() noexcept {
         interactOffAxisCache_ = aim.offAxis;
     }
     interactAnim_.setTarget(aimVisible);
+    aimRecord_ = aimResolved && plainWall ? aim.subject : interactSubjectCache_;
     sync(lockAnim_, lockCache_, lockLine());
     sync(rivalAnim_, rivalCache_, rivalLine());
     sync(stealthAnim_, stealthCache_, tavern_->playerInside() ? stealthLine() : std::string());
@@ -1324,6 +1334,13 @@ void Session::drawFrame(Framebuffer& target) const {
     // panel owns the screen (the partner's lines are the panel's).
     hud.voiceName = std::string_view{voice_.current().name};
     hud.voiceLine = std::string_view{voice_.current().text};
+    // LAYOUT PASS (P15+, the round-4 player): A STAGE DIRECTION HAS NO MOUTH.
+    // "(a small shape, gone before you look)" is the narrator's, so it reads
+    // as narration -- never "PATCH: (A SMALL SHAPE...)".
+    if (hud.voiceLine.size() >= 2 && hud.voiceLine.front() == '(' &&
+        hud.voiceLine.back() == ')') {
+        hud.voiceName = {};
+    }
     // A live line FADES under a panel opening over it rather than cutting
     // to nothing on E: its own toggle is already easing down (the target
     // drops with conversingNow), and the panel's own rise caps it so the
@@ -1335,6 +1352,11 @@ void Session::drawFrame(Framebuffer& target) const {
     // critics' finding). The same weight, on the same fade.
     hud.voiceFade = conversing ? std::min(voiceAnim_.value(), 1.0F - panelAnim_.value())
                                : voiceAnim_.value();
+    // LAYOUT PASS (P15+): the options page's SUBTITLES and SUBTITLE SIZE.
+    if (controls_.subtitles == 0) {
+        hud.voiceFade = 0.0F;
+    }
+    hud.voiceLarge = controls_.subtitleSize != 0;
     hud.voiceInkWeight = alertInkWeightNow();
     // AND ITS OWN STAND-DOWN: the plate's register and the quarter rails
     // while the plate is on screen and for a line capped under it, so a
@@ -1401,6 +1423,13 @@ void Session::drawFrame(Framebuffer& target) const {
         hud.casePlateFade = 0.0F;
         hud.showHealth = false;
         hud.showAlert = false;
+        // LAYOUT PASS (P15+, the round-4 player's SB2): the bottom band's
+        // world rows -- the case, the rival, the guild, the objective -- are
+        // the street's. A page owns the frame; they wait under it.
+        hud.caseFade = 0.0F;
+        hud.rivalFade = 0.0F;
+        hud.guildFade = 0.0F;
+        hud.objectiveFade = 0.0F;
         hud.voiceFade = 0.0F;
         if (warned) {
             // The bouncer's warning outranks a map read -- the same routing

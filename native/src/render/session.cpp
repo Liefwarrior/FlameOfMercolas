@@ -156,10 +156,18 @@ Session::Session(const SessionConfig& config)
         // G1: the ruled line on its own, at the row's full size -- too long
         // for it whole, so a beat at a time: the bars, then NOT A GRATE. A
         // DOOR. on a row of its own.
-        if (!entry.empty()) {
+        // LAYOUT PASS (P15+, V9): the line is about the bars you just came
+        // through, so it is said only where they are -- a boot that lands
+        // in another room (a save, a shot) does not carry it there.
+        const bool atTheBars =
+            dungeon_.roomNameAt(body_->tileX(), body_->tileY(), body_->band()) ==
+            dungeon_.roomNameAt(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY,
+                                sim::outfall::kLevel1Band);
+        if (!entry.empty() && atTheBars) {
             std::vector<std::string> beats = rowBeats(entry);
             message_ = std::move(beats.front());
             messageSteps_ = 60 * 5;
+            messageScope_ = roomScopeNow();  // LAYOUT PASS (V9): the entry room's line
             sayQueue_.insert(sayQueue_.end(), std::make_move_iterator(beats.begin() + 1),
                              std::make_move_iterator(beats.end()));
         }
@@ -203,6 +211,7 @@ Session::Session(const SessionConfig& config)
         // seconds are four seconds in whichever hand holds the machine.
         message_ = openingHintLine(controls_, promptDevice_);
         messageSteps_ = 60 * 4;
+        messageScope_ = RoomScope{};  // LAYOUT PASS (V9): the hint goes anywhere
     }
     // PHASE 14: the frame-one snaps live in one function now, because a
     // LOAD needs the identical pass over the state it just decoded. Same

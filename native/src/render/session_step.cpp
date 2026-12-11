@@ -44,6 +44,22 @@ void Session::step(const sim::MoveInput& input) {
     }
     const WatchDepthGuard watchGuard(watchDepth_);
     ++playSteps_;  // PHASE 15+ (Lane F): the save browser's PLAYED. Never hashed.
+    // LAYOUT PASS (P15+, the director's V9): THE BAND CLEARS ON A THRESHOLD.
+    // Checked before anything this step can speak, so only a line said in
+    // the room just left goes: "THE BARS ARE SAWN THROUGH" stayed up in every
+    // room of the Outfall, and a cart bark followed the player into the Gull.
+    {
+        const RoomScope here = roomScopeNow();
+        if (!lastScope_.any && !here.sameAs(lastScope_)) {
+            voice_.standDown();
+        }
+        if (!message_.empty() && !messageScope_.sameAs(here)) {
+            message_.clear();
+            messageMouth_.clear();
+            messageSteps_ = 0;
+        }
+        lastScope_ = here;
+    }
     // The room moves first, then the shove it asked for is applied to the body
     // that owns its own collision, then the player's own input. That order is
     // deliberate: a bouncer's shove and a player's step in the same movement
@@ -1194,6 +1210,7 @@ void Session::step(const sim::MoveInput& input) {
         // bark is a moment and runs (StreetVoice::step). stepRungPlate caps
         // whatever is left when the plate goes.
         scene.holdClock = rungPlateOnScreen();
+        scene.playerIndoors = lastScope_.kind == 1;  // LAYOUT PASS (V9)
         voice_.step(scene);
         // ONE MAN, ONE LINE. A readback that REPLACED the halt (the emitter
         // speaks over a standing halt only at reach, after its second) takes

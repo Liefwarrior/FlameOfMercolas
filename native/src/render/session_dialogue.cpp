@@ -1,6 +1,8 @@
 // Session conversation: talk to a ward, topics, forge, haggle and offer, the dialogue view.
 #include "session_internal.hpp"
 
+#include "granadad/sim/docks_signs_generated.hpp"
+
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
@@ -91,8 +93,37 @@ void Session::sayAs(const std::string& who, const std::string& line, bool report
     // say() clears the mouth and the demand flag; the mouth is set back
     // here, and a Watch site marks its demand (messageDemand_) after the
     // call, so a halt in a watchman's name is both his and a demand.
-    say(report ? line : who + ": " + line);
-    messageMouth_ = who;
+    // LAYOUT PASS (P15+): a stage direction -- "(a small shape, gone before
+    // you look)" -- is the narrator's, so it goes up without a name on it.
+    const bool direction = line.size() >= 2 && line.front() == '(' && line.back() == ')';
+    say(report || direction ? line : who + ": " + line);
+    messageMouth_ = direction ? std::string() : who;
+}
+
+Session::RoomScope Session::roomScopeNow() const noexcept {
+    // LAYOUT PASS (P15+, V9). Where the body stands, in the band's terms: a
+    // room under the ward by its own name, else inside a building's footprint
+    // (any door the ward signs), else the street. Read off the body, not the
+    // room's synced copy, so a threshold counts on the step it is crossed.
+    RoomScope out;
+    out.any = false;
+    out.band = body_->band();
+    const std::int32_t x = body_->tileX();
+    const std::int32_t y = body_->tileY();
+    if (inOutfallDungeon()) {
+        out.kind = 2;
+        out.room = dungeon_.roomNameAt(x, y, out.band);
+        return out;
+    }
+    for (const sim::docks::Sign& sign : sim::docks::kSigns) {
+        if (sign.kind == sim::docks::SignKind::Door && x >= sign.x0 && x <= sign.x1 &&
+            y >= sign.y0 && y <= sign.y1) {
+            out.kind = 1;
+            out.room = sign.id;
+            return out;
+        }
+    }
+    return out;
 }
 
 void Session::say(std::string line) {
@@ -114,6 +145,7 @@ void Session::say(std::string line) {
         line += "..";
     }
     message_ = std::move(line);
+    messageScope_ = roomScopeNow();  // LAYOUT PASS (V9): said here, shown here
     // Nobody's until sayAs says whose: a bare say() is a narration.
     messageMouth_.clear();
     // An ordinary line. The four Watch sites (the street's three in step()

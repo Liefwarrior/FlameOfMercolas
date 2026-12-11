@@ -1922,6 +1922,13 @@ bool Session::drawNotesPass(Framebuffer& target, HudState& hud, bool furniture,
     hud.quickBarFade = 0.0F;
     hud.wheelHintFade = 0.0F;
     hud.skillToastFade = 0.0F;
+    // LAYOUT PASS (P15+, the round-4 player's SB2): the bottom band's
+    // world rows -- the case, the rival, the guild, the objective -- are
+    // the street's. A page owns the frame; they wait under it.
+    hud.caseFade = 0.0F;
+    hud.rivalFade = 0.0F;
+    hud.guildFade = 0.0F;
+    hud.objectiveFade = 0.0F;
     if (notesTab() == NotesTab::Map) {
         DistrictMapState plan = districtMapState();
         plan.commitPulse = commitPulse_.value();
