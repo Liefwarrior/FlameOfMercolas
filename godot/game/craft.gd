@@ -4,13 +4,14 @@ extends RefCounted
 ##
 ## The shelf is content/raws/spells, read by the sim's own Spellbook. What a crafting costs, whether
 ## it opens, how long before the next and what order the priest hands them over in are all asked
-## across (native/godot/granadad_gdext.cpp: craft_load, craft, craft_offer, cast, tune). What's kept
-## here is what the sim keeps on the Tavern: what you know, what's in hand, the cooldown and the
-## holds, on a clock of its own that goes with you from cell to cell. WHO a crafting lands on is the
-## fight's (game/steel.gd has the bodies).
+## across (native/godot/granadad_gdext.cpp: craft_load, craft, craft_offer, cast_link, link_rules,
+## tune). What's kept here is what you know, what's in hand, the link meter and the holds, on a
+## clock of its own that goes with you from cell to cell. WHO a crafting lands on is the fight's
+## (game/steel.gd has the bodies).
 ##
-## A tick is a second, the sim's. A crafting is a slow thing: a wisp burns ten minutes and the link
-## wants five before it opens again.
+## Nothing cools (F8). A crafting is paid off the link meter and that's all: open as many as it holds,
+## one on the back of the other, and it fills again while you're up and about, faster the sharper
+## your WIT. The sums are the sim's (spellforge.hpp, the link meter). A tick is a second, the sim's.
 
 enum Rule { PERIOD, FLOOR, SLIP, STEPS }                                  # cast_rules(), in its order
 enum Row { LEVEL, COOLDOWN, SHAPE, RANGE, DIFFICULTY, WIND, NO, PARTS }   # craft(); then five a part
@@ -43,9 +44,13 @@ var rule := PackedInt32Array([10, 1, 30, 60])
 var known: Array = []        # ids, in the order they were handed over
 var held := ""               # the one C opens
 var now := 0                 # steps lived through, every cell together
-var cool_until := 0          # the step the link is cool by
+var link := -1               # the meter, in 1/256ths of a point. -1: full, the first time it's bound
+var link_most := 0           # its top, the same way (2*WIT + 2*LINKCRAFT points)
+var link_back := 0           # what comes back a second
+var mend := 0                # what a trickle on you has done since the fight last looked: steel.gd takes it
 var casts := 0
 var holds: Array = []        # what's laid on you and still running: {id, kind, param, size, until}
+var trickles: Array = []     # a mend laid on you, a dose every PERIOD ticks: {id, size, next, until}
 var quick := Quick.new()     # the number row (game/quick.gd): it goes where the shelf goes
 var _name: Dictionary = {}   # id -> what the raws call it
 var _at: Dictionary = {}     # id -> its place on the sim's shelf
@@ -110,6 +115,7 @@ func carries(id: String) -> bool:
 	for k in r[Row.PARTS]:
 		var p := part(id, k)
 		var fits: bool = (p[Part.KIND] == Kind.VITALITY and p[Part.MODE] == Mode.INSTANT) \
+				or (p[Part.KIND] == Kind.VITALITY and p[Part.MODE] == Mode.OVER_TIME and r[Row.SHAPE] == Shape.SELF) \
 				or (p[Part.KIND] == Kind.ATTRIBUTE and p[Part.MODE] == Mode.HELD) \
 				or (p[Part.KIND] == Kind.LIGHT and p[Part.MODE] == Mode.HELD)
 		if not fits:
@@ -152,6 +158,18 @@ func learn() -> String:
 	return next[0]
 
 
+## Know one without a lesson (the one you step ashore with). In hand if nothing is, and on the bar.
+## False if you knew it already or the shelf hasn't got it.
+func know(id: String) -> bool:
+	if known.has(id) or not _at.has(id):
+		return false
+	known.append(id)
+	quick.fill(Quick.CRAFT + id)
+	if held.is_empty():
+		held = id
+	return true
+
+
 ## Turn to the next crafting you know. Returns what's in hand now.
 func turn() -> String:
 	if known.size() > 1:
@@ -159,17 +177,42 @@ func turn() -> String:
 	return held
 
 
-## Steps till the link's cool, and the same in ticks for the glass.
-func cooling() -> int:
-	return maxi(0, cool_until - now)
+## Your LINKCRAFT, off the sheet, or a beginner's with none bound.
+func level() -> int:
+	return sheet.level("linkcraft") if sheet != null else LINKCRAFT
 
 
-func cooling_ticks() -> int:
-	return ceili(cooling() / float(maxi(rule[Rule.STEPS], 1)))
+## Read the meter's top and its fill rate again, off the sheet as it stands (a tuning on WIT counts),
+## and fill it the first time round.
+func meter() -> void:
+	if sim == null:
+		return
+	var r: PackedInt32Array = sim.call("link_rules", level())
+	link_most = r[0]
+	link_back = r[1]
+	link = link_most if link < 0 else mini(link, link_most)
 
 
-func cool_for(ticks: int) -> void:
-	cool_until = now + ticks * rule[Rule.STEPS]
+## Whole points on the meter, and its top.
+func points() -> Vector2i:
+	return Vector2i(maxi(link, 0) / 256, link_most / 256)
+
+
+## What opening it takes, in whole points, or 0 if the sim won't say.
+func cost(id: String) -> int:
+	if sim == null or not _at.has(id):
+		return 0
+	return int(sim.call("cast_link", _at[id], level(), 0, 0)[3]) / 256
+
+
+## Enough on the meter to open it.
+func can_pay(id: String) -> bool:
+	return cost(id) * 256 <= link
+
+
+## Time passing with you up and about but not in it (a wait, a sleep): the meter fills.
+func rest(seconds: int) -> void:
+	link = mini(link_most, maxi(link, 0) + link_back * maxi(seconds, 0))
 
 
 ## The tavern's own way of saying how long: seconds under a minute, minutes and seconds over.
@@ -192,6 +235,30 @@ func lay(id: String, p: PackedInt32Array) -> PackedInt32Array:
 	return _retune()
 
 
+## Lay a mend on yourself: a dose every PERIOD ticks for as long as it runs. The same crafting
+## cast again starts it over, it doesn't stack.
+func trickle(id: String, p: PackedInt32Array) -> void:
+	trickles = trickles.filter(func(t: Dictionary) -> bool: return t["id"] != id)
+	var every := rule[Rule.PERIOD] * rule[Rule.STEPS]
+	trickles.append({"id": id, "size": p[Part.SIZE], "next": now + every,
+			"until": now + p[Part.TICKS] * rule[Rule.STEPS]})
+
+
+## A trickle's doses that have come due go in mend, for the fight to put on you.
+func _dose() -> void:
+	if trickles.is_empty():
+		return
+	var every := rule[Rule.PERIOD] * rule[Rule.STEPS]
+	var keep: Array = []
+	for t: Dictionary in trickles:
+		while int(t["next"]) <= now and int(t["next"]) <= int(t["until"]):
+			mend += int(t["size"])
+			t["next"] = int(t["next"]) + every
+		if int(t["next"]) <= int(t["until"]):
+			keep.append(t)
+	trickles = keep
+
+
 ## How bright the light you're holding is (the sim's 0..31), 0 for none, and the steps it has left.
 func light() -> Vector2i:
 	var best := Vector2i.ZERO
@@ -205,6 +272,10 @@ func light() -> Vector2i:
 ## an empty array if nothing changed.
 func step() -> PackedInt32Array:
 	now += 1
+	if now % maxi(rule[Rule.STEPS], 1) == 0:
+		if link >= 0 and link < link_most:
+			link = mini(link_most, link + link_back)
+		_dose()
 	var keep := holds.filter(func(h: Dictionary) -> bool: return int(h["until"]) > now)
 	if keep.size() == holds.size():
 		return PackedInt32Array()
@@ -217,22 +288,25 @@ func _retune() -> PackedInt32Array:
 	for h: Dictionary in holds:
 		if h["kind"] == Kind.ATTRIBUTE and int(h["param"]) >= 0 and int(h["param"]) < 4:
 			add[int(h["param"])] += int(h["size"])
-	return sim.call("tune", add[0], add[1], add[2], add[3]) if sim != null else PackedInt32Array()
+	var w: PackedInt32Array = sim.call("tune", add[0], add[1], add[2], add[3]) if sim != null else PackedInt32Array()
+	meter()   # a tuning on WIT moves the meter's top
+	return w
 
 
 ## What a save holds of the shelf: what you've been taught, which is in hand, and what's running.
 func keep() -> Dictionary:
-	return {"known": known, "held": held, "now": now, "cool_until": cool_until, "casts": casts, "holds": holds,
-			"quick": quick.keep()}
+	return {"known": known, "held": held, "now": now, "link": link, "casts": casts, "holds": holds,
+			"trickles": trickles, "quick": quick.keep()}
 
 
 func take(d: Dictionary) -> void:
 	known = d.get("known", [])
 	held = String(d.get("held", ""))
 	now = int(d.get("now", 0))
-	cool_until = int(d.get("cool_until", 0))
+	link = int(d.get("link", -1))   # a save from before the meter fills it
 	casts = int(d.get("casts", 0))
 	holds = d.get("holds", [])
+	trickles = d.get("trickles", [])
 	quick = Quick.new()
 	if d.get("quick") is Dictionary:
 		quick.take(d["quick"])

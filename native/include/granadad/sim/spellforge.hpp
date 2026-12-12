@@ -184,6 +184,34 @@ inline constexpr std::int32_t kMaxComponents = 3;
 [[nodiscard]] std::int32_t spellWindCost(const Spell& spell) noexcept;
 
 // ---------------------------------------------------------------------------
+// the link meter
+// ---------------------------------------------------------------------------
+// THE LINK METER (Phase 15+, the Godot front end). A crafting is paid out of a
+// pool of its own, and nothing cools after it: you open as many as the meter
+// holds, one on the back of the other. That's the Morrowind feel, on purpose.
+// It reverses fatigue.hpp's "WIT spends on recovery, not a second pool" for the
+// new front end only. The Tavern keeps its castCoolUntil_ for the old client
+// and the twins, untouched.
+//
+//     most = 2*WIT + 2*LINKCRAFT points, never under kLinkFloorPoints
+//     cost = the crafting's difficulty, never under kLinkCostFloor
+//     back = WIT/2 points a minute, awake, in 1/256ths (kFatiguePointFine)
+//
+// At the chargen base (WIT 40, LINKCRAFT 0) that's 80 points: sixteen Stings
+// back to back, and four minutes to fill again. A slip pays the same as an
+// open, the way a fizzle always has.
+inline constexpr std::int32_t kLinkPointsPerWit = 2;
+inline constexpr std::int32_t kLinkPointsPerLevel = 2;
+inline constexpr std::int32_t kLinkFloorPoints = 20;
+inline constexpr std::int32_t kLinkCostFloor = 4;
+/// The meter's top, in points.
+[[nodiscard]] std::int32_t linkMaxPoints(std::int32_t wit, std::int32_t linkcraft) noexcept;
+/// What opening it takes off the meter, in points.
+[[nodiscard]] std::int32_t linkCost(const Spell& spell) noexcept;
+/// What comes back to the meter each second, in 1/256ths of a point.
+[[nodiscard]] std::int32_t linkBackFinePerSecond(std::int32_t wit) noexcept;
+
+// ---------------------------------------------------------------------------
 // what the forge refuses
 // ---------------------------------------------------------------------------
 

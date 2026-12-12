@@ -78,7 +78,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 12;
+constexpr std::int64_t kAbi = 13;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -724,6 +724,44 @@ void cast(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
     const bool opened = static_cast<std::int32_t>(roll % 100U) < chance;
     answer(opened ? 0 : 1, chance,
            sim::witScaledCooldown(opened ? spell->cooldownTicks : sim::kFizzleCooldownTicks, wit));
+}
+
+// link_rules(level) -> [most_fine, back_fine_per_second]
+// The link meter's top at this LINKCRAFT and the sheet's WIT as it stands (a
+// held tuning counts), and what comes back to it a second. See spellforge.hpp.
+void linkRules(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int32_t wit = s.attributes.value(sim::AttributeId::Wit);
+    intsRet(ret, {static_cast<std::int64_t>(sim::linkMaxPoints(wit, smallArg(args, 0))) *
+                      sim::kFatiguePointFine,
+                  sim::linkBackFinePerSecond(wit)});
+}
+
+// cast_link(index, level, roll, meter_fine) -> [outcome, chance, meter_fine, cost_fine]
+// One try at opening a crafting off the link meter. Same outcomes as cast():
+//   0  it opened, and it's paid      1  the link slipped, paid all the same
+//   2  not enough on the meter       3  it can't be opened at all
+// Nothing cools after: the meter is the only thing between one and the next.
+// The wind isn't touched and doesn't weigh the roll.
+void castLink(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int64_t meter = std::max<std::int64_t>(0, intArg(args, 3));
+    const sim::Spell* spell = craftAt(s, intArg(args, 0));
+    if (spell == nullptr || craftRefusal(*spell) != 0) {
+        intsRet(ret, {3, 0, meter, 0});
+        return;
+    }
+    const std::int64_t cost = static_cast<std::int64_t>(sim::linkCost(*spell)) * sim::kFatiguePointFine;
+    if (meter < cost) {
+        intsRet(ret, {2, 0, meter, cost});
+        return;
+    }
+    const std::int32_t wit = s.attributes.value(sim::AttributeId::Wit);
+    const std::int32_t chance = std::clamp(
+        sim::kCastBasePercent + sim::kCastPercentPerLevel * smallArg(args, 1) -
+            sim::kCastPercentPerDifficulty * sim::spellDifficulty(*spell) + sim::castWitBonusPercent(wit),
+        sim::kCastFloorPercent, sim::kCastCeilPercent);
+    const std::uint64_t roll = static_cast<std::uint64_t>(intArg(args, 2));
+    const bool opened = static_cast<std::int32_t>(roll % 100U) < chance;
+    intsRet(ret, {opened ? 0 : 1, chance, meter - cost, cost});
 }
 
 // tune(might, agility, vigor, wit) -> [points, max, winded, term_q8]
@@ -1670,7 +1708,7 @@ struct Method {
     std::vector<const char*> called;
 };
 
-const std::array<Method, 83> kMethods = {{
+const std::array<Method, 85> kMethods = {{
     {"load_map", loadMap, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Bytes},
      {"size_x", "size_y", "size_z", "forms"}},
@@ -1844,6 +1882,10 @@ const std::array<Method, 83> kMethods = {{
     {"shelves_take", shelvesTake, Type::Int,
      {Type::Bytes},
      {"image"}},
+    {"link_rules", linkRules, Type::Ints, {Type::Int}, {"level"}},
+    {"cast_link", castLink, Type::Ints,
+     {Type::Int, Type::Int, Type::Int, Type::Int},
+     {"index", "level", "roll", "meter_fine"}},
 }};
 
 GDExtensionVariantType variantTypeOf(Type t) {

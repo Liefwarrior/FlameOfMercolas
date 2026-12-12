@@ -478,10 +478,11 @@ the glass. It comes back up the moment somebody turns on you.
 ## Craftings
 
 C opens the crafting you've got to hand. X turns to the next one you know. You step ashore
-knowing none. Father Maell in the Mission teaches -- "Learn a crafting" on his list -- one a
-go, in the order the sim's priest hands them over, cheapest link first. What he says is the
-`teaching.*` rows in `barks/flame_barks.json`, and when he's out of things you can carry it's
-the `teaching.beyond` ones. A person teaches if the cell says `teaches=True`.
+knowing one, Knit the Skin, the mend the old build gave you on a new game (R0): in hand, on the
+2, with the cudgel on the 1. Father Maell in the Mission teaches the rest -- "Learn a crafting"
+on his list -- one a go, in the order the sim's priest hands them over, cheapest link first. What
+he says is the `teaching.*` rows in `barks/flame_barks.json`, and when he's out of things you can
+carry it's the `teaching.beyond` ones. A person teaches if the cell says `teaches=True`.
 
 It is NOT the Flame. Maell says so himself: the Flame's an office and a vigil, and a crafting is
 "a link, an arm, and a little heat moved from where it is to where it is wanted". Small stuff.
@@ -489,51 +490,50 @@ You've got no Flame of your own. The one time it's in your hand is Gabri's ember
 Parlour's (see Steel).
 
 Same deal as the fight: none of the numbers are Godot's. The shelf is `spells/spells.json` and
-`spells_core.json` read by the sim's own Spellbook, and what a cast costs in wind, the odds it
-opens on, how long the link cools after -- that's `Tavern::playerCastEquipped`, clause for
-clause, over the bridge. `game/craft.gd` has what you know, what's to hand and what's still
-running off the last one. `game/steel.gd` does the cast. So:
+`spells_core.json` read by the sim's own Spellbook, and the odds a link opens on and what it costs
+are the sim's (spellforge.hpp, the link meter), over the bridge. `game/craft.gd` has what you
+know, what's to hand, the meter and what's still running off the last one. `game/steel.gd` does
+the cast.
 
-- nothing to hand, still cooling, nobody in reach for a touch, no wind: it says so on the glass
-  and you've spent nothing
-- the wind's paid before the roll. Slip and the wind's gone and the link cools 30 seconds
-- one clock for the lot. Open one and nothing else opens till it's cooled
-- a tick is a second (60 steps, same as the old build ran it). So a link cools five minutes or
-  more and a hold runs ten or fifteen. A crafting's a thing you do before a fight, not in one
+Nothing cools (F8). A crafting comes off the link meter, the third bar, ember-coloured, under the
+wind, and that's the only thing between one cast and the next. Open them back to back till it's
+dry. So:
 
-Three of the fifteen do anything yet, and they're the first three a beginner gets offered:
+- the meter's top is 2 x WIT + 2 x LINKCRAFT points. 80 at the chargen base
+- a crafting costs its difficulty, 4 at least. A sting's 5, so sixteen of them off a full meter
+- slip and it's paid all the same, the way a fizzle always was
+- it fills WIT/2 points a minute while you're up and about, and a wait or a sleep fills it by the
+  hour. Four minutes from dry to full at the base
+- the wind isn't touched. Your wind's your legs and your arm, the meter's the link
+- LINKCRAFT rises on links that open, never on a slip, and the meter's top goes up with it
+- not enough on it: it says so and what it wants, and you've spent nothing
 
+What this build carries, of the fifteen:
+
+    knit the skin     you start with it. A point back every ten seconds for as long as it runs.
+                      Cast it again and it starts over, it doesn't stack
     steady the hand   +1 agility for 15 minutes. All agility's wired to so far is the wind pool
-                      (one more point), so right now it's the weakest of the three
+                      (one more point), so right now it's the weakest
     sting             1 off whoever's in front of you, never his last 1 -- a dose can't kill.
                       Only lands on somebody who's already in the fight
     lantern wisp      a light at your shoulder for 10 minutes. It goes through doors with you
 
 The rest get refused with the sim's reason (nothing reads a body's heat, a bolt needs a bridge,
-and so on), and Maell won't teach what you can't open, or anybody who isn't a Disciple (see Standing). Linkcraft sits at 0 -- nobody's got a
-skill sheet yet -- so the odds are a beginner's: 69, 65 and 63 in 100 off a full pool, worse
-winded. Under the two bars it names what's to hand, and counts the link down while it cools.
+and so on), and Maell won't teach what you can't open, or anybody who isn't a Disciple (see
+Standing). Under the bars it names what's to hand, dimmed when the meter can't pay for it.
+
+`tools/link_check.gd` knows the mend without a lesson, opens it back to back off a full meter
+till it's short, watches the doses come in and the meter fill a second at a time and over a wait,
+and takes it through a save.
+
+    godot --headless --path godot --script res://tools/link_check.gd
 
 No-hands: `lesson` is a topic you can put on a `--talk` leg (after `guild.join`, the oath), `cast[:id]` is a leg of its own
 (presses C; with an id it turns to that one first), and `fight:cast` opens what's to hand on the
-first man in reach before it swings.
+first man in reach before it swings. The `cast:` line prints what it said and what's left on the
+meter.
 
     --scene=res://licensed/scenes/mission.json --fight-log "--talk=cast;maell:guild.join,lesson,lesson,lesson;cast:lantern_wisp;cast:sting"
-
-    cast: nothing in hand -- NO CRAFTING HELD. THE PRIEST OF THE FLAME TEACHES.; 160 of 160 wind, the link cools in 0
-    steel: 307  THE LINK SLIPS.
-    steel: 307  LANTERN WISP slipped on a chance of 63 in 100
-    cast: lantern_wisp -- THE LINK SLIPS.; 158 of 160 wind, the link cools in 29
-    cast: sting -- THE LINK IS STILL COOLING. 29 SECONDS.; 160 of 160 wind, the link cools in 28
-
-That one slipped, which is the dice being the dice (same seed and same step is the same roll, so
-it slips every run). Leave the first `cast` off and the wisp opens at step 229 instead and holds. And
-with sting to hand, down in the Old Stone, `fight:cast,one`:
-
-    steel: 353  STING, ON A ONE-SCAR KNIFE.
-    steel: 353  he has 15 of 16
-    steel: 353  STING opened on a chance of 65 in 100, the link cools in 300
-    steel: 355  you hit A one-scar knife for 3, he has 12 of 16
 
 ## Trade
 
@@ -954,7 +954,7 @@ a breath after you come through any door and when you first step ashore. A save 
 file (`slot-1.json` .. `slot-5.json`, `slot-auto.json`) in `user://saves`, with a small jpg of
 what was on the glass beside it. It holds where you're stood, who you are, what's happened,
 what you've heard and who you've asked, the casebook, your health, what's in your hand and
-how it's made, your craftings and how long the link's got left to cool, and who's lying where
+how it's made, your craftings and what's on the link meter, and who's lying where
 in every cell you've fought in. It's Godot's typed JSON, so nothing in a save file can make
 an object when it's read. You can't save with somebody up and after you.
 
@@ -1212,6 +1212,8 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     cast(i, level, roll)                      one cast: opened / slipped / no wind / can't, the odds, the cooldown, the pool after
     tune(might, agility, vigor, wit)          held tunings laid over the sheet (two a string at most, the sim's cap)
     cast_rules()                              a trickle's period, the floor a dose stops at, a slip's cooldown, steps a second
+    link_rules(level)                         the link meter's top at that linkcraft and the sheet's WIT, and what comes back a second
+    cast_link(i, level, roll, meter)          one cast off the meter: opened / slipped / short / can't, the odds, the meter after, the cost
     items_load(json)  items_add(json)  item_find(id)  item(i)   the sim's ItemRegistry: drams, royals, slot, weapon, span ...
     pack()  pack_give(i, n, stolen)  pack_drop(i, n)          what you carry (the sim's Kit), the load rule on the way in
     pack_wear(i)  pack_bare(slot)  pack_load()                wearing, taking off, the load and what it leaves your legs
@@ -1263,8 +1265,9 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 
 - Making somebody's in, in full (see the front pages): a man or a woman, the omen, the
   homeland's trait and the thing it does, a calling of your own, and the past. The omens' and
-  the traits' gifts go off in play, once a day each (see The front pages). NEXT: the cudgel
-  start, the starting spell, and the spell meter.
+  the traits' gifts go off in play, once a day each (see The front pages). You step ashore with
+  a cudgel on the 1 and the mend on the 2, and craftings come off the link meter with nothing
+  cooling (see Craftings).
 
 - The map's in (see The map): M, the cell from above with its parts and doors named, and everybody
   in it this moment, live under Space. NEXT: the living ward and the city's economy (waits on the

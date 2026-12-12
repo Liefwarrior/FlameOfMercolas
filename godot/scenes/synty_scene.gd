@@ -17,6 +17,8 @@ const MORNING := 7.4    # and the hour the morning after
 const RISE := 5.5       # sunup and sundown, and how high it gets between
 const SET := 19.5
 const PEAK := 62.0
+const START_HAND := "cudgel"   # what's in your hand when you step off the boat
+const START_CRAFT := "knit_the_skin"   # and the crafting you know: the old build's starter mend
 const START := ["tarwalk_gull", "arrival"]   # where a new game puts you: ashore off a boat, facing the Gull
 const BREATH := 4.5              # seconds stood where the way out put you, before the cards
 # what --have= can put in your hand: an item out of the raws, and the kit's piece for it [fbx, mesh, material].
@@ -427,6 +429,10 @@ func _ready() -> void:
 			if _trade.bind(_steel.sim):
 				if ashore:
 					_trade.coin = maxi(0, _trade.coin + int(_made.get("coin", 0)))
+					# everybody steps off the boat with a cudgel in hand and on the 1 (F5)
+					if String(_trade.worn()[Trade.Slot.HAND]).is_empty() and _trade.give(START_HAND):
+						_trade.wear(START_HAND)
+						_steel.craft.quick.fill(Quick.ITEM + START_HAND)
 				_talk.trade = _trade
 				_shop.trade = _trade
 				_panel.shop = _shop
@@ -454,6 +460,7 @@ func _ready() -> void:
 				_picking.sheet = _sheet
 				if _steel.craft != null:
 					_steel.craft.sheet = _sheet
+					_steel.craft.meter()   # the meter's top goes by your LINKCRAFT
 				if _trade != null:
 					_trade.sheet = _sheet
 				_paper.sheet = _sheet
@@ -462,6 +469,9 @@ func _ready() -> void:
 				_paper.book = _book
 			else:
 				_sheet = null
+			# you step off the boat knowing one crafting, the mend, in hand and on the 2 (R0)
+			if ashore and _steel.craft != null:
+				_steel.craft.know(START_CRAFT)
 			# and where you stand with the ward's guilds
 			_standing = Standing.new()
 			_standing.start = _who
@@ -2105,10 +2115,10 @@ func _run_script(delta: float) -> void:
 		_cast_once = true   # the next step sees C go down, the one after sees it come up
 		_script_busy = true
 		await get_tree().create_timer(1.1).timeout
-		var w := _steel.wind
-		print("cast: %s -- %s; %d of %d wind, the link cools in %d" % [
+		var m := _steel.craft.points()
+		print("cast: %s -- %s; %d of %d on the link meter" % [
 				_steel.craft.held if not _steel.craft.held.is_empty() else "nothing in hand",
-				_steel.said, w[0], w[1], _steel.craft.cooling_ticks()])
+				_steel.said, m.x, m.y])
 		if _args.has("snap"):
 			await _snap("cast-%s" % (_steel.craft.held if not _steel.craft.held.is_empty() else "nothing"))
 		_script_busy = false
@@ -3483,6 +3493,7 @@ func _skip(seconds: int) -> void:
 		_light(_hour)
 	if _steel != null and _steel.craft != null:
 		_steel.craft.now += seconds * Rest.STEPS
+		_steel.craft.rest(seconds)
 		if _ring != null:
 			_ring.cool(int(_steel.craft.now / float(Rest.STEPS)))
 

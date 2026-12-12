@@ -76,6 +76,7 @@ const INK := Color("0d0a08")
 const PAPER := Color("eadfc4")
 const BLOOD := Color("8f2a1e")
 const WIND := Color("b9b08f")
+const LINK := Color("e0a24a")   # the link meter, ember-coloured: it's the Flame's
 ## where a thing sits in the hand at rest, cocked back, across the body on guard, and through a swing
 const HAND := Vector3(0.30, -0.27, -0.50)
 
@@ -131,6 +132,7 @@ var _swing_hard := false
 var _hurt := 0.0
 var _hp_bar: ColorRect
 var _wind_bar: ColorRect
+var _link_bar: ColorRect     # the link meter: what's left to open craftings with
 var _flash: ColorRect
 var _line: Label
 var _line_t := 0.0
@@ -190,18 +192,19 @@ func _ready() -> void:
 	add_child(_flash)
 	var bars := Control.new()
 	bars.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bars.position = Vector2(44, -74)
+	bars.position = Vector2(44, -94)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bars)
 	_hp_bar = _bar(bars, 0.0, BLOOD)
 	_wind_bar = _bar(bars, 20.0, WIND)
+	_link_bar = _bar(bars, 40.0, LINK)   # the link meter, once you know a crafting
 	_craft_line = Label.new()
 	_craft_line.add_theme_font_override("font", serif)
 	_craft_line.add_theme_font_size_override("font_size", 17)
 	_craft_line.add_theme_color_override("font_color", PAPER)
 	_craft_line.add_theme_color_override("font_outline_color", INK)
 	_craft_line.add_theme_constant_override("outline_size", 6)
-	_craft_line.position = Vector2(-3, 36)
+	_craft_line.position = Vector2(-3, 56)
 	_craft_line.visible = false
 	bars.add_child(_craft_line)
 	_ember_line = Label.new()
@@ -435,6 +438,10 @@ func step(attack: bool, guard: bool, moving: bool, sprinting: bool, cast: bool =
 	var let_go := craft.step()
 	if not let_go.is_empty():
 		wind = let_go   # a tuning ran out, and the pool's been cut back to the sheet
+	if craft.mend != 0:
+		if not down:
+			hp = clampi(hp + craft.mend, craft.rule[Craft.Rule.FLOOR], hp_max)
+		craft.mend = 0
 	if cast and not _cast_was and not down:
 		_cast()
 	_cast_was = cast
@@ -712,10 +719,6 @@ func _cast() -> void:
 		say(Craft.NONE_HELD)
 		Sound.play("UiError")
 		return
-	if craft.cooling() > 0:
-		say("THE LINK IS STILL COOLING. %s." % Craft.span(craft.cooling_ticks()))
-		Sound.play("UiError")
-		return
 	var no := craft.why_not(id)
 	if not no.is_empty():
 		say(no)
@@ -730,29 +733,36 @@ func _cast() -> void:
 			Sound.play("UiError")
 			return
 	var roll := int(sim.call("draw", world_seed, tick, 1000, craft.casts))
-	var r: PackedInt32Array = sim.call("cast", craft.at(id), Craft.LINKCRAFT, roll)
-	wind = r.slice(3)
+	# off the link meter, and nothing cools after it (F8): the wind's your legs' and your arm's
+	var r: PackedInt32Array = sim.call("cast_link", craft.at(id), craft.level(), roll, craft.link)
 	if r[0] == Craft.Cast.NO_WIND:
-		say("NO WIND LEFT TO HOLD THE LINK.")
+		say("NOT ENOUGH ON THE LINK. %s WANTS %d." % [craft.name_of(id).to_upper(), r[3] / 256])
 		Sound.play("UiError")
 		return
 	if r[0] == Craft.Cast.CANT:
 		say(Craft.NOT_HERE)
 		Sound.play("UiError")
 		return
+	craft.link = r[2]
 	craft.casts += 1
-	craft.cool_for(r[2])
 	var called := craft.name_of(id).to_upper()
 	if r[0] == Craft.Cast.SLIPPED:
 		say("THE LINK SLIPS.")
 		Sound.play("CastFizzle")
 		_tell("%s slipped on a chance of %d in 100" % [called, r[1]])
 		return
+	if craft.sheet != null:   # linkcraft's learned by links that open, never by a slip
+		var rose := craft.sheet.use("linkcraft")
+		if not rose.is_empty():
+			say_after(rose)
+		craft.meter()
 	Sound.play("Whoosh")
 	for k in row[Craft.Row.PARTS]:
 		var p := craft.part(id, k)
 		if p[Craft.Part.MODE] == Craft.Mode.HELD:
 			wind = craft.lay(id, p)
+		elif p[Craft.Part.MODE] == Craft.Mode.OVER_TIME and f.is_empty():
+			craft.trickle(id, p)   # a mend on you, a dose at a time
 		elif f.is_empty():   # a dose never takes a body under the floor, yours either
 			hp = clampi(hp + p[Craft.Part.SIZE], craft.rule[Craft.Rule.FLOOR], hp_max)
 		else:
@@ -768,7 +778,7 @@ func _cast() -> void:
 		_tell("he has %d of %d" % [f["hp"], f["hp_max"]])
 		if String(f["kind"]) == "thin" and int(f["hp"]) <= 1:
 			say_after(THIN_LINK, 3.6)   # a link is the Source, and the Source never kills
-	_tell("%s opened on a chance of %d in 100, the link cools in %d" % [called, r[1], r[2]])
+	_tell("%s opened on a chance of %d in 100, %d left on the link" % [called, r[1], craft.points().x])
 
 
 ## Turn to the next crafting you know.
@@ -1598,7 +1608,7 @@ func drive() -> Dictionary:
 		return out
 	if to.length() <= reach and facing:
 		# asked to cast, the crafting in hand goes first whenever the link's cool
-		if auto.get("cast", false) and state != CHARGING and not craft.held.is_empty() and craft.cooling() == 0:
+		if auto.get("cast", false) and state != CHARGING and not craft.held.is_empty() and craft.can_pay(craft.held):
 			out["cast"] = not _cast_was
 			return out
 		if state == IDLE and recoil == 0 and broken == 0:
@@ -1684,9 +1694,12 @@ func _show() -> void:
 	if craft != null and _craft_line != null:
 		_craft_line.visible = not craft.held.is_empty()
 		if _craft_line.visible:
-			var left := craft.cooling_ticks()
-			_craft_line.text = craft.name_of(craft.held).to_upper() + ("" if left == 0 else "    %d:%02d" % [left / 60, left % 60])
-			_craft_line.modulate.a = 1.0 if left == 0 else 0.55
+			_craft_line.text = craft.name_of(craft.held).to_upper()
+			_craft_line.modulate.a = 1.0 if craft.can_pay(craft.held) else 0.55
+	if craft != null and _link_bar != null:
+		_link_bar.size.x = _bar_w * clampf(float(maxi(craft.link, 0)) / float(maxi(craft.link_most, 1)), 0.0, 1.0)
+		_link_bar.get_parent().get_child(_link_bar.get_index() - 1).visible = not craft.known.is_empty()
+		_link_bar.visible = not craft.known.is_empty()
 	if _ember_line != null:
 		_ember_line.visible = ember == 1
 
