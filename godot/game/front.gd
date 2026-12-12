@@ -276,6 +276,8 @@ func _settings_page() -> Dictionary:
 		{"id": "volume", "kind": "level", "text": "Volume", "detail": ["All of it."]},
 		{"id": "effects", "kind": "level", "text": "Effects", "detail": ["Steps, doors, steel, the quay."]},
 		{"id": "music", "kind": "level", "text": "Music", "detail": ["All the way down turns it off."]},
+		{"id": "day", "kind": "pick", "text": "Day length", "from": Saves.DAYS,
+			"detail": ["A whole day and night, by your own clock."]},
 		{"id": "back", "text": "Back"},
 	]
 	return {"id": "settings", "heading": "Settings", "sub": "", "rows": rows, "sel": 0}
@@ -474,7 +476,7 @@ func _row(r: Dictionary, i: int) -> Dictionary:
 	box.add_child(mark)
 	var text := _label(quiet, size, DIM if quiet else PAPER)
 	text.text = String(r.get("text", ""))
-	var valued := r.has("right") or kind == "level" or kind == "choice" or kind == "name"
+	var valued := r.has("right") or kind == "level" or kind == "choice" or kind == "pick" or kind == "name"
 	if valued:   # what it holds sits a fixed step from what it's called, not out over the water
 		text.autowrap_mode = TextServer.AUTOWRAP_OFF
 		text.custom_minimum_size = Vector2(float(r.get("wide", 200 if line else 230)), 0)
@@ -537,6 +539,8 @@ func _paint() -> void:
 					(on["pips"][k] as ColorRect).color = (AMBER if here else PAPER) if k < v else Color(DIM, 0.28)
 			"choice":
 				right.text = "%s  %s  %s" % [char(0x2039), _choice_name(r), char(0x203a)]
+			"pick":
+				right.text = "%s  %s  %s" % [char(0x2039), String(r["from"][_picked(r)][1]), char(0x203a)]
 			"name":
 				var called := String(_who.get("name", ""))
 				right.text = called + ("_" if _typing else "") if _typing or not called.is_empty() else "Nobody yet"
@@ -569,7 +573,7 @@ func _paint() -> void:
 	_picture.texture = pic
 	var keys := "W  S     E  Choose"
 	match String(r.get("kind", "")):
-		"level", "choice":
+		"level", "choice", "pick":
 			keys = "W  S     A  D  Change"
 		"name":
 			keys = "Type it.     Enter  Done" if _typing else "W  S     E  Name them"
@@ -661,7 +665,7 @@ func _clicked(event: InputEvent, i: int) -> void:
 	if event is InputEventMouseButton and event.pressed and not _typing:
 		_point_at(i)
 		var kind := String((_stack.back()["rows"][i] as Dictionary).get("kind", ""))
-		if kind == "level" or kind == "choice":
+		if kind == "level" or kind == "choice" or kind == "pick":
 			_change(-1 if event.button_index == MOUSE_BUTTON_RIGHT else 1)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			press()
@@ -677,7 +681,29 @@ func _change(by: int) -> void:
 			var from: Array = r["from"]
 			if not from.is_empty():
 				_who[r["key"]] = posmod(int(_who[r["key"]]) + by, from.size())
+		"pick":
+			var from: Array = r["from"]
+			_set_pick(String(r["id"]), from[clampi(_picked(r) + by, 0, from.size() - 1)][0])
 	_paint()
+
+
+## Which of a pick row's values the settings hold: the nearest, if it's none of them.
+func _picked(r: Dictionary) -> int:
+	var from: Array = r["from"]
+	var want := int(settings.get(r["id"], from[0][0]))
+	var at := 0
+	for i in from.size():
+		if absi(int(from[i][0]) - want) < absi(int(from[at][0]) - want):
+			at = i
+	return at
+
+
+func _set_pick(id: String, to: int) -> void:
+	if to == int(settings.get(id, -1)):
+		return
+	settings[id] = to
+	Saves.keep_settings(settings)
+	moved.emit(id, to)
 
 
 func _set_level(id: String, to: int) -> void:
@@ -725,7 +751,8 @@ func point(id: String) -> bool:
 	return false
 
 
-## Set a row that holds a value: a level 0..10, a homeland or a trade by its id, the name.
+## Set a row that holds a value: a level 0..10, a homeland or a trade by its id, the name, a day
+## length by its minutes.
 func set_row(id: String, to: String) -> bool:
 	if not point(id):
 		return false
@@ -736,6 +763,14 @@ func set_row(id: String, to: String) -> bool:
 			_set_level(id, int(to))
 		"name":
 			_who["name"] = to.left(NAME_MOST)
+		"pick":
+			var hit := false
+			for it: Array in r["from"]:
+				if str(it[0]) == to:
+					_set_pick(id, int(it[0]))
+					hit = true
+			if not hit:
+				return false
 		"choice":
 			var from: Array = r["from"]
 			var found := false

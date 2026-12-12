@@ -13,7 +13,8 @@ Godot 4.8. Point it at this folder:
     godot --path godot                                                     the title, then the game
     godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json  straight into a cell, as nobody in particular
     godot --path godot -- --scene=res://licensed/scenes/knights_demo.json  walk Synty's Knights town
-    godot --path godot -- --mood=noon                                      noon | gold | dusk | cave
+    godot --path godot -- --mood=noon                                      noon | gold | dusk | cave, and it stays that all day
+    godot --path godot -- --hour=23                                        start the clock at eleven at night -- see The hour
     godot --path godot -- --look=toon                                      banded light
 
 WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc is the pause page.
@@ -601,7 +602,9 @@ made again from the kit pieces it was made of, so it comes back in a cell that n
 
 Settings are Volume, Effects and Music, 0 to 10, kept in `settings.json` beside the saves.
 They set three audio buses (Master, Effects, Music). There's nothing on them yet -- see Where
-it's at. DAY LENGTH isn't here yet either, the build has no day to stretch.
+it's at. Day length is the fourth row: how long a whole day and night takes, by the clock on
+your wall. 24 hours, 12, 6, 2, 1, or 30 minutes, same six the old build had, and 24 hours is
+where it starts, same as the old build. See The hour.
 
 No-hands, `menu` is a `--talk` leg. Bare, it's Esc. With rows after it, it puts the cursor on
 each by its id, saves a frame if `--snap` is on, and presses it. `id=value` sets a row that
@@ -613,11 +616,48 @@ holds a value. A row that asks twice wants naming twice.
 The row ids: `continue new load settings keys credits quit` on the title, `hesk own` and
 `name homeland calling begin` making somebody, `resume save load settings keys title quit`
 paused, `volume effects music` in settings, `slot-1` .. `slot-5` and `slot-auto` in the lists,
-`back` anywhere. Homelands and trades go by their ids in the raws.
+`back` anywhere. Homelands and trades go by their ids in the raws. `day` in settings goes by
+its minutes (`day=30`).
 
 ALWAYS give a drive `--saves=` somewhere of its own. That's where its saves and its settings
 go, so it never writes over a real game. A drive without it doesn't autosave at all, but a
 `menu:save` in one would still land in the real folder.
+
+## The hour
+
+A run has a clock. You step ashore a bit after six in the evening, which is the hour the quay
+was lit for in the first place, so the first thing you see is the same light it's always had.
+From there the clock runs, and how fast is the Day length setting. On real time you'll get
+from that evening light into dusk over an hour's play. On 30 minutes you'll see the whole
+thing go round.
+
+Out on the street the hour shows. The sun comes up in the east at half five, goes over the
+water at midday and down in the west at half seven. The sky, the haze, the colour of the
+light and the chimney smoke all follow it. After dark there's a moon off over the water and
+the lamps are what you see by. By day the lamps are turned most of the way down.
+
+A cell says it's out under the sky with `"sky": "open"` in its defaults, next to the mood and
+sun it was lit with. That mood and sun are the day at one hour of it, and everything else is
+worked out from there (`_light` in the scene script, the palettes are `MOODS`). The Tarwalk
+and the East End both say so. Rooms and the Outfall don't, so indoors is the same at any
+hour -- the clock still runs while you're in there.
+
+The hour goes through every door and into every save. CONTINUE after the ending puts the
+clock at the morning after, so you walk out of the boathouse into morning light.
+
+    godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json --hour=6     dawn on the quay
+    godot --path godot -- --shots=C:/some/dir --hour=23 --cams=title,plaza             two cameras, at night
+    godot --path godot -- --day=2                                                      a whole day in two minutes, for looking at
+
+`--mood=` or `--sun=` on the command line pins the light and the clock leaves it alone. A set
+of `--shots` is all one hour. The clock doesn't move while they're taken.
+
+It's only the light. Nobody on the quay keeps hours yet: the same people are stood in the
+same places at three in the morning. That's the sim's clock and the sim's schedules, and
+bringing those onto this ground moves baselines, so it's waiting on a yes.
+
+Holding a day in two minutes with the sky changing every frame: 204 fps average, 151 at the
+1% low, nothing under 60. On 30 minutes through sundown: 200 and 159.
 
 ## Checking a cell without playing it
 
@@ -770,6 +810,7 @@ textures that scene uses. The second lets Godot import them.
 
     godot --path godot -- --shots=C:/some/dir             one PNG per camera in the scene, then quits
     godot --path godot -- --shots=C:/some/dir --eye=x,y,z,yaw,pitch
+    godot --path godot -- --shots=C:/some/dir --cams=title,plaza    only these cameras, by name or number
 
 ## Where it's at
 
@@ -778,16 +819,34 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-1. DAY LENGTH. The slice's settings list has it and this build has no day: every cell is one
-   fixed light. Either the street gets a day of its own to stretch, or the sim's clock comes
-   in, and that second one moves baselines.
-2. Sound. There isn't any -- no music, no steps, no doors, no blows. The three volume rows
+1. Sound. There isn't any -- no music, no steps, no doors, no blows. The three volume rows
    are wired to buses with nothing on them.
-3. One no-hands playthrough, creation to credits, with a save and a load in the middle.
-4. The Ring of Illusion and act-as.
+2. One no-hands playthrough, creation to credits, with a save and a load in the middle.
+3. The Ring of Illusion and act-as.
 
-The nine rooms, the way out of them, the ending, the title, making somebody, the pause page
-and save and load are in.
+The nine rooms, the way out of them, the ending, the title, making somebody, the pause page,
+all four settings and save and load are in.
+
+- Day length's in, and there's a day for it to be the length of (see The hour). The run has a
+  clock, you step ashore a bit after six in the evening, and out on the Tarwalk and the East
+  End the sun, the sky, the haze, the smoke and the lamps follow the hour. Dawn's pink, noon's
+  blue, dusk goes red, night is a moon over the water and the door lamps. The fourth row on
+  the settings page sets how fast: the old build's six lengths, real time first.
+  Driven: a 30-minute day set on the title, Hesk ashore, save at 18:24, half a minute on into
+  dusk, load, and it's 18:24 again. In the Gull and out and the clock's kept going. Shot at
+  6, 8, 12, 16, 18, 19, 20 and 23.
+  My calls, shout if any's wrong. You land a few minutes past six in the evening, because
+  that's the light the quay was built in. Sunup half five, sundown half seven. Real time is
+  the default like it always was, which means most people will only ever see the evening go
+  to dusk. If you'd rather the default showed the day off, 2 hours is the one I'd pick.
+  CONTINUE after the ending is twenty past seven the next morning. There's no clock on the
+  glass and nothing tells you the hour but the sky.
+  Known rough: it's only the light. Nobody keeps hours, nobody goes home, no door's barred
+  after dark (that's the sim's clock, and baselines). No stars. No lit windows, the kit's
+  windows are painted on. Indoors doesn't change -- the Gull's windows have afternoon in them
+  at midnight. No waiting or sleeping, so the only way to see noon is to leave it running or
+  shorten the day.
+  NEXT: sound.
 
 - The title, who steps ashore, the pause page, settings, save and load are in (`game/front.gd`,
   `game/saves.gd`, see The front pages). Run it with nothing and you get GRANADAD over the
@@ -814,7 +873,6 @@ and save and load are in.
   music under it. A save's picture has the health bars in it. The mouse works on every page
   but no drive can click, so that's only been tried by hand... which is to say not yet.
   Typing a name takes letters, space, apostrophe and hyphen, 14 at most.
-  NEXT: DAY LENGTH, then sound.
 
 - The way out and the ending are in. Merle's lift floor comes up in his boathouse
   (`cells/boathouse.py`): a tarred shed on piles off the seawall by the Weighhouse, his boat in

@@ -634,7 +634,8 @@ c.camera("merles boats", [29.4, 1.7, -5.6], [MBC + 0.3, 2.3, MBZ1], 64)
 c.camera("the boathouse from the pier", [34.7, 1.75, -25.2], [MBC + 0.8, 0.9, MBZ0 + 2.0], 58)
 c.camera("overview", [-58.0, 30.0, -52.0], [2.0, 2.0, 18.0], 55)
 c.title = ("The Docks of Granadad", "The Tarwalk", "")
-c.defaults = {"mood": "gold", "sun": "-112,19"}
+# lit for the evening you step ashore in; "sky": "open" lets the hour move it from there
+c.defaults = {"mood": "gold", "sun": "-112,19", "sky": "open"}
 
 if __name__ == "__main__":
     c.write()

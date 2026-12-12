@@ -16,7 +16,11 @@ extends RefCounted
 const VERSION := 1
 const HAND := ["1", "2", "3", "4", "5"]     # the slots you save into yourself
 const AUTO := "auto"                        # the one written for you at a door
-const DEFAULTS := {"volume": 8, "effects": 8, "music": 6}
+const DEFAULTS := {"volume": 8, "effects": 8, "music": 6, "day": 1440}
+## How long a whole day and night takes, in real minutes. Longest first, and the first is the
+## clock on your wall.
+const DAYS := [[1440, "24 hours"], [720, "12 hours"], [360, "6 hours"], [120, "2 hours"], [60, "1 hour"],
+		[30, "30 minutes"]]
 const BUSES := [["Master", "volume"], ["Effects", "effects"], ["Music", "music"]]
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -108,6 +112,16 @@ static func settings() -> Dictionary:
 			for k: String in json.data:
 				out[k] = int(json.data[k])
 	return out
+
+
+## The day length the settings hold, as one of DAYS: the nearest, if a hand's been at the file.
+static func day_minutes(s: Dictionary) -> int:
+	var want := int(s.get("day", DEFAULTS["day"]))
+	var best := int(DAYS[0][0])
+	for d: Array in DAYS:
+		if absi(int(d[0]) - want) < absi(best - want):
+			best = int(d[0])
+	return best
 
 
 static func keep_settings(s: Dictionary) -> void:

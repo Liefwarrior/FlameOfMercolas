@@ -699,7 +699,8 @@ c.camera("the tarwalk west", [58.0, 1.75, -7.0], [8.0, 3.0, -3.0], 62)
 c.camera("overview", [20.0, 34.0, -70.0], [62.0, 0.0, 4.0], 55)
 c.camera("overview east", [128.0, 26.0, -52.0], [84.0, 0.0, -2.0], 55)
 c.title = ("The Docks of Granadad", "The Strand", "")
-c.defaults = {"mood": "gold", "sun": "-112,19"}
+# lit for the evening you step ashore in; "sky": "open" lets the hour move it from there
+c.defaults = {"mood": "gold", "sun": "-112,19", "sky": "open"}
 
 if __name__ == "__main__":
     c.write()

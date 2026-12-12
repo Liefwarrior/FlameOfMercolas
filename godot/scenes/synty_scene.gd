@@ -12,6 +12,11 @@ const DEFAULT_SCENE := "res://licensed/scenes/knights_demo.json"
 const ART_ROOT := "res://licensed/synty/"
 const EYE := 1.68                # the eye, above the feet
 const STEP := 0.34               # the tallest thing walked up without a jump
+const ARRIVE := 18.1    # the hour you step ashore, where a cell doesn't say: the evening the quay's lit for
+const MORNING := 7.4    # and the hour the morning after
+const RISE := 5.5       # sunup and sundown, and how high it gets between
+const SET := 19.5
+const PEAK := 62.0
 const START := ["tarwalk_gull", "arrival"]   # where a new game puts you: ashore off a boat, facing the Gull
 const BREATH := 4.5              # seconds stood where the way out put you, before the cards
 
@@ -25,6 +30,15 @@ var _yaw := 0.0
 var _pitch := 0.0
 var _sun: DirectionalLight3D
 var _env: Environment
+var _psm: ProceduralSkyMaterial
+var _hour := -1.0                # the run's clock, 0 to 24
+var _lit := -1.0                 # the hour the light was last set for
+var _day_min := 1440             # real minutes to a whole day and night
+var _open_sky := false           # this cell is out under it, so the hour shows
+var _sun0 := Vector2(-112.0, 19.0)   # the cell's own sun, where it was lit: azimuth, elevation
+var _gold := 18.1                # the hour that sun belongs to
+var _lamps: Array = []           # [lamp, how bright it was set], for turning down by day
+var _smoke_fade: Gradient
 var _faces := PackedVector3Array()
 var _weight := {}   # piece name -> [how many of it, triangles each], for --weigh
 var _places: Dictionary = {}     # name -> the cell's named place (what the sim will be handed)
@@ -133,10 +147,14 @@ func _ready() -> void:
 		if data.has(key):
 			data[key] = (data[key] as Array).filter(_holds)
 	# a cell can name its own mood, sun and look; the command line still wins
+	var pinned := _args.has("mood") or _args.has("sun")   # asked for one light: that's the light, all day
 	var defaults: Dictionary = data.get("defaults", {})
 	for k in defaults:
 		if not _args.has(k):
 			_args[k] = str(defaults[k])
+	_open_sky = String(_args.get("sky", "")) == "open" and not pinned
+	_day_min = maxi(1, int(_args["day"])) if _args.has("day") else Saves.day_minutes(Saves.settings())
+	_hour = float(_carry.get("hour", _args.get("hour", "-1")))   # -1: whatever hour this cell was lit for
 	var t0 := Time.get_ticks_msec()
 	_need_ground = not _args.has("shots") or not data.get("people", []).is_empty() \
 			or _args.has("sim-map")   # the cameras alone don't need a floor; the bake does
@@ -145,6 +163,9 @@ func _ready() -> void:
 	_build_placements(data.get("placements", []))
 	_build_prims(data.get("prims", []))
 	_build_sky_and_sun(data.get("lights", []))
+	if _hour < 0.0:
+		_hour = ARRIVE
+	print("hour %.2f, a day is %d minutes%s" % [_hour, _day_min, ", and it shows here" if _open_sky else ""])
 	if data.has("water"):
 		_build_water(data["water"])
 		_env.ssr_enabled = true
@@ -242,6 +263,7 @@ func _ready() -> void:
 		_front = Front.new()
 		add_child(_front)
 		_front.chose.connect(_on_front)
+		_front.moved.connect(_on_setting)
 		_front.tick = _run_script   # a stopped world doesn't run the drive, so the page does
 		_book.changed.connect(_refresh_marks)
 		for cl: Dictionary in _clues:   # a lead that lies in this cell is read here from now on
@@ -890,6 +912,9 @@ func _build_smoke(list: Array) -> void:
 	fade.offsets = PackedFloat32Array([0.0, 0.12, 0.6, 1.0])
 	var tone: Color = _env.fog_light_color.lerp(Color(0.62, 0.60, 0.62), 0.55)
 	fade.colors = PackedColorArray([Color(tone, 0.0), Color(tone, 0.17), Color(tone, 0.09), Color(tone, 0.0)])
+	_smoke_fade = fade
+	if _open_sky and _sun != null:   # the hour gets a say in it, now there's smoke to have a say in
+		_light(_hour)
 	var fade_tex := GradientTexture1D.new()
 	fade_tex.gradient = fade
 	var grow := Curve.new()
@@ -937,23 +962,32 @@ func _build_collision(faces: PackedVector3Array) -> void:
 	add_child(body)
 
 
+const MOODS := {
+	"noon": {"top": Color(0.20, 0.42, 0.78), "hor": Color(0.74, 0.83, 0.90), "sun": Color(1.0, 0.957, 0.839), "energy": 1.7,
+		"amb": Color(0.62, 0.70, 0.86), "amb_e": 0.75, "fog": Color(0.70, 0.79, 0.88), "dens": 0.0016, "el": -1.0, "scatter": 0.0},
+	"gold": {"top": Color(0.23, 0.36, 0.60), "hor": Color(0.98, 0.76, 0.52), "sun": Color(1.0, 0.80, 0.56), "energy": 2.3,
+		"amb": Color(0.52, 0.50, 0.70), "amb_e": 0.80, "fog": Color(0.93, 0.74, 0.56), "dens": 0.0042, "el": 24.0, "scatter": 0.35},
+	"cave": {"top": Color(0.02, 0.02, 0.04), "hor": Color(0.03, 0.03, 0.05), "sun": Color(0.6, 0.7, 1.0), "energy": 0.5,
+		"amb": Color(0.22, 0.26, 0.44), "amb_e": 0.30, "fog": Color(0.05, 0.06, 0.09), "dens": 0.012, "el": -1.0, "scatter": 0.0},
+	# indoors: no sky and no sun; the lamps and the windows do all of it
+	"room": {"top": Color(0.02, 0.02, 0.02), "hor": Color(0.03, 0.025, 0.02), "sun": Color(1.0, 0.9, 0.75), "energy": 0.0,
+		"amb": Color(0.56, 0.47, 0.38), "amb_e": 0.16, "fog": Color(0.10, 0.08, 0.06), "dens": 0.0, "el": -1.0, "scatter": 0.0},
+	"dusk": {"top": Color(0.10, 0.12, 0.30), "hor": Color(0.92, 0.46, 0.30), "sun": Color(1.0, 0.56, 0.34), "energy": 1.9,
+		"amb": Color(0.34, 0.32, 0.56), "amb_e": 0.85, "fog": Color(0.62, 0.42, 0.44), "dens": 0.0060, "el": 9.0, "scatter": 0.5},
+	# the hours between, for a cell under the open sky
+	"dawn": {"top": Color(0.16, 0.20, 0.40), "hor": Color(0.90, 0.58, 0.48), "sun": Color(1.0, 0.66, 0.50), "energy": 1.5,
+		"amb": Color(0.40, 0.40, 0.58), "amb_e": 0.75, "fog": Color(0.66, 0.54, 0.56), "dens": 0.0065, "el": 4.0, "scatter": 0.45},
+	"morning": {"top": Color(0.22, 0.40, 0.70), "hor": Color(0.92, 0.80, 0.66), "sun": Color(1.0, 0.88, 0.70), "energy": 2.0,
+		"amb": Color(0.56, 0.60, 0.78), "amb_e": 0.78, "fog": Color(0.84, 0.78, 0.70), "dens": 0.0034, "el": 19.0, "scatter": 0.25},
+	"night": {"top": Color(0.010, 0.016, 0.040), "hor": Color(0.055, 0.075, 0.140), "sun": Color(0.56, 0.66, 1.0), "energy": 0.0,
+		"amb": Color(0.22, 0.28, 0.50), "amb_e": 0.42, "fog": Color(0.045, 0.060, 0.105), "dens": 0.0050, "el": 34.0, "scatter": 0.0},
+}
+
+
 func _build_sky_and_sun(lights: Array) -> void:
 	# --mood=noon (the pack's own clear day) | gold (low warm sun, long haze) | dusk
 	var mood: String = _args.get("mood", "gold")
-	var moods := {
-		"noon": {"top": Color(0.20, 0.42, 0.78), "hor": Color(0.74, 0.83, 0.90), "sun": Color(1.0, 0.957, 0.839), "energy": 1.7,
-			"amb": Color(0.62, 0.70, 0.86), "amb_e": 0.75, "fog": Color(0.70, 0.79, 0.88), "dens": 0.0016, "el": -1.0, "scatter": 0.0},
-		"gold": {"top": Color(0.23, 0.36, 0.60), "hor": Color(0.98, 0.76, 0.52), "sun": Color(1.0, 0.80, 0.56), "energy": 2.3,
-			"amb": Color(0.52, 0.50, 0.70), "amb_e": 0.80, "fog": Color(0.93, 0.74, 0.56), "dens": 0.0042, "el": 24.0, "scatter": 0.35},
-		"cave": {"top": Color(0.02, 0.02, 0.04), "hor": Color(0.03, 0.03, 0.05), "sun": Color(0.6, 0.7, 1.0), "energy": 0.5,
-			"amb": Color(0.22, 0.26, 0.44), "amb_e": 0.30, "fog": Color(0.05, 0.06, 0.09), "dens": 0.012, "el": -1.0, "scatter": 0.0},
-		# indoors: no sky and no sun; the lamps and the windows do all of it
-		"room": {"top": Color(0.02, 0.02, 0.02), "hor": Color(0.03, 0.025, 0.02), "sun": Color(1.0, 0.9, 0.75), "energy": 0.0,
-			"amb": Color(0.56, 0.47, 0.38), "amb_e": 0.16, "fog": Color(0.10, 0.08, 0.06), "dens": 0.0, "el": -1.0, "scatter": 0.0},
-		"dusk": {"top": Color(0.10, 0.12, 0.30), "hor": Color(0.92, 0.46, 0.30), "sun": Color(1.0, 0.56, 0.34), "energy": 1.9,
-			"amb": Color(0.34, 0.32, 0.56), "amb_e": 0.85, "fog": Color(0.62, 0.42, 0.44), "dens": 0.0060, "el": 9.0, "scatter": 0.5},
-	}
-	var m: Dictionary = moods.get(mood, moods["gold"])
+	var m: Dictionary = MOODS.get(mood, MOODS["gold"])
 
 	_env = Environment.new()
 	var sky := Sky.new()
@@ -984,6 +1018,7 @@ func _build_sky_and_sun(lights: Array) -> void:
 	psm.sky_cover = cover
 	psm.sky_cover_modulate = (m["hor"] as Color).lerp(Color(1, 1, 1), 0.55) * 0.55
 	sky.sky_material = psm
+	_psm = psm
 	_env.background_mode = Environment.BG_SKY
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -1035,6 +1070,7 @@ func _build_sky_and_sun(lights: Array) -> void:
 			o.shadow_bias = 0.06
 			o.light_volumetric_fog_energy = 0.8
 			add_child(o)
+			_lamps.append([o, o.light_energy])
 			lamps += 1
 		elif int(l["type"]) == 0 and l.get("godot", false):   # a shaft: the day through a hole, and the dust in it
 			var s := SpotLight3D.new()
@@ -1097,6 +1133,7 @@ func _build_sky_and_sun(lights: Array) -> void:
 		el = 50.0
 	if el >= 0.0:
 		_sun.rotation = Vector3(deg_to_rad(-el), deg_to_rad(az), 0.0)
+		_sun0 = Vector2(az, el)
 	_sun.light_color = m["sun"]
 	_sun.light_energy = m["energy"]
 	_sun.shadow_enabled = true
@@ -1107,6 +1144,64 @@ func _build_sky_and_sun(lights: Array) -> void:
 	_sun.shadow_bias = 0.04
 	_sun.shadow_normal_bias = 1.4
 	add_child(_sun)
+	if _open_sky:   # that was the day at one hour of it; now whatever hour the run's got to
+		_gold = SET - (SET - RISE) * asin(clampf(_sun0.y / PEAK, 0.05, 1.0)) / PI
+		if _hour < 0.0:
+			_hour = _gold
+		_light(_hour)
+
+
+## The hour, on a cell under the open sky: where the sun's got to, what colour the day is, and how
+## much the lamps count for. The cell's own light is the day at `_gold`, and a run starts on it.
+func _light(h: float) -> void:
+	_lit = h
+	var keys: Array = [[0.0, "night"], [4.4, "night"], [5.5, "dawn"], [6.9, "morning"], [9.5, "noon"],
+			[15.5, "noon"], [_gold, "gold"], [_gold + 0.8, "dusk"], [_gold + 2.4, "night"], [24.0, "night"]]
+	var a: Array = keys[0]
+	var b: Array = keys[1]
+	for i in keys.size() - 1:
+		if h >= float(keys[i][0]) and h <= float(keys[i + 1][0]):
+			a = keys[i]
+			b = keys[i + 1]
+			break
+	var t := clampf(inverse_lerp(float(a[0]), float(b[0]), h), 0.0, 1.0) if float(b[0]) > float(a[0]) else 0.0
+	t = t * t * (3.0 - 2.0 * t)
+	var ma: Dictionary = MOODS[a[1]]
+	var mb: Dictionary = MOODS[b[1]]
+	var hor: Color = (ma["hor"] as Color).lerp(mb["hor"], t)
+	var fog: Color = (ma["fog"] as Color).lerp(mb["fog"], t)
+	_psm.sky_top_color = (ma["top"] as Color).lerp(mb["top"], t)
+	_psm.sky_horizon_color = hor
+	_psm.ground_bottom_color = hor * 0.62
+	_psm.ground_horizon_color = hor
+	_psm.sky_cover_modulate = hor.lerp(Color(1, 1, 1), 0.55) * 0.55
+	_env.ambient_light_color = (ma["amb"] as Color).lerp(mb["amb"], t)
+	_env.ambient_light_energy = lerpf(ma["amb_e"], mb["amb_e"], t)
+	_env.fog_light_color = fog
+	_env.fog_density = lerpf(ma["dens"], mb["dens"], t)
+	_env.fog_sun_scatter = lerpf(ma["scatter"], mb["scatter"], t)
+	# up over the water at midday, down in the west by evening; under the quay all night
+	var el: float
+	if h >= RISE and h <= SET:
+		el = PEAK * sin(PI * (h - RISE) / (SET - RISE))
+	else:
+		el = -38.0 * sin(PI * fposmod(h - SET, 24.0) / (24.0 - (SET - RISE)))
+	var az := _sun0.x + (h - _gold) * 180.0 / (SET - RISE)
+	if el > -3.0:
+		_sun.rotation = Vector3(deg_to_rad(-maxf(el, 1.5)), deg_to_rad(az), 0.0)
+		_sun.light_color = (ma["sun"] as Color).lerp(mb["sun"], t)
+		_sun.light_energy = lerpf(ma["energy"], mb["energy"], t) * clampf(inverse_lerp(-1.0, 5.0, el), 0.0, 1.0)
+	else:   # the moon, off over the water, once the sun's well gone
+		_sun.rotation = Vector3(deg_to_rad(-float(MOODS["night"]["el"])), deg_to_rad(_sun0.x - 50.0), 0.0)
+		_sun.light_color = MOODS["night"]["sun"]
+		_sun.light_energy = 0.38 * clampf(inverse_lerp(-3.0, -12.0, el), 0.0, 1.0)
+	var lamp := lerpf(1.0, 0.18, clampf(inverse_lerp(22.0, 42.0, el), 0.0, 1.0))
+	for l: Array in _lamps:
+		(l[0] as Light3D).light_energy = float(l[1]) * lamp
+	if _smoke_fade != null:   # smoke's the colour of the air it's in, and at night that's nearly none
+		var lit := lerpf(0.14, 1.0, clampf(inverse_lerp(-8.0, 8.0, el), 0.0, 1.0))
+		var air: Color = fog.lerp(Color(0.62, 0.60, 0.62) * lit, 0.55)
+		_smoke_fade.colors = PackedColorArray([Color(air, 0.0), Color(air, 0.17), Color(air, 0.09), Color(air, 0.0)])
 
 
 # ---------------------------------------------------------------- shoot
@@ -1121,8 +1216,12 @@ func _shoot() -> void:
 			Vector3(float(v[0]), float(v[1]), float(v[2])))
 		extra.append({"name": "eye", "fov": 70.0, "x": t})
 	var list: Array = extra if not extra.is_empty() else _cams
+	var only := String(_args.get("cams", "")).split(",", false)   # --cams=title,plaza: just these, by name or number
 	for i in list.size():
 		var c: Dictionary = list[i]
+		if not only.is_empty() and not only.has(str(i)) \
+				and not only.has(String(c["name"]).to_snake_case().replace(" ", "_")):
+			continue
 		_camera.global_transform = c["x"]
 		_camera.fov = c["fov"]
 		for f in settle:
@@ -2136,6 +2235,10 @@ func _process(delta: float) -> void:
 				Basis.from_euler(Vector3(sin(t * 0.13) * 0.006, sin(t * 0.07) * 0.03, 0.0)), Vector3.ZERO)
 	else:
 		_played += delta
+		if not _args.has("shots"):   # a set of frames is all one hour
+			_hour = fposmod(_hour + delta * 24.0 / (_day_min * 60.0), 24.0)
+			if _open_sky and _sun != null and absf(_hour - _lit) >= 0.004:
+				_light(_hour)
 	if _snap_skip > 0:
 		_snap_skip -= 1
 	elif not _drive.is_empty() or _fight_timed:
@@ -2600,6 +2703,7 @@ func _after_the_ending(what: String) -> void:
 		_carry = {"title": true, "page": "new"}
 	else:
 		_carry = _mine({"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "run": _run})
+		_carry["hour"] = MORNING   # the morning after
 		if _steel != null:
 			_carry["steel"] = _steel.carried()
 	if not _script.is_empty():
@@ -2657,6 +2761,7 @@ func _exit_tree() -> void:
 func _mine(c: Dictionary) -> Dictionary:
 	c["who"] = _who
 	c["played"] = _played
+	c["hour"] = _hour
 	return c
 
 
@@ -2710,6 +2815,13 @@ func _on_front(what: String, arg: Variant) -> void:
 			get_tree().quit()
 
 
+## A setting changed on the page. The volumes look after themselves; the day's length is ours.
+func _on_setting(what: String, value: Variant) -> void:
+	if what == "day" and not _args.has("day"):
+		_day_min = maxi(1, int(value))
+		print("day: a whole one is %d minutes now" % _day_min)
+
+
 ## Off to whatever _carry says, with what's left of a drive.
 func _leave() -> void:
 	if not _script.is_empty():
@@ -2727,6 +2839,7 @@ func _save(slot: String, picture: Image = null) -> bool:
 	var d := {"cell": _here, "title": _title if not _title.is_empty() else _here.get_file().get_basename().replace("_", " "),
 			"room": String(_rooms[room]["name"]) if room >= 0 else "", "spawn": String(_args.get("spawn", "")),
 			"stand": [at.x, at.y, at.z, _yaw, _pitch], "who": _who, "run": _run, "played": _played,
+			"hour": _hour,
 			"talk": _talk.keep(), "book": _book.keep()}
 	if _steel != null:
 		d["steel"] = _steel.keep()
@@ -2749,7 +2862,8 @@ func _load(slot: String) -> bool:
 	book.take(d.get("book", {}))
 	talk.book = book
 	_carry = {"scene": d["cell"], "spawn": d.get("spawn", ""), "stand": d["stand"], "talk": talk, "book": book,
-			"run": d.get("run", {}), "who": d.get("who", {}), "played": d.get("played", 0.0)}
+			"run": d.get("run", {}), "who": d.get("who", {}), "played": d.get("played", 0.0),
+			"hour": float(d.get("hour", -1.0))}
 	if d.has("steel"):
 		_carry["steel"] = d["steel"]
 	print("load: slot %s, %s" % [slot, d.get("title", "")])
