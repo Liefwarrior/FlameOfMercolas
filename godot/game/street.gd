@@ -20,6 +20,9 @@ extends CanvasLayer
 ##   WHAT THE WATCH HAS HEARD. A watchman you walk up to in front of says so, if there's word out
 ##   on whoever you look like, or paper. That's the ring's whole use: it isn't your name he reads.
 ##
+## And the rest of what the old street said unasked -- a line in passing, a pair talking between
+## themselves, somebody who saw you hit a man -- is game/voices.gd, said through here.
+##
 ## The numbers that are the sim's come across the bridge with the ring (Ring.Rule). The ones
 ## below were the old client's own and are kept the same. The lines are all out of
 ## content/raws/barks, a row to a mouth.
@@ -47,6 +50,8 @@ var sheet: Sheet             # your SKYRUNNING, which is the sneak
 var crouched := false        # how you're carrying yourself, told by the cell
 var noise := 0               # what your feet are doing to the air this moment, 0..100, told by the cell
 var light_on: Callable       # the cell's: the light on you, 0..100, the sky and the lamps
+var woman := false           # who you are: a line that calls you "he" isn't said to a woman
+var voices: Voices           # the lines nobody asked for, and their clocks
 var namer: Callable          # tags -> what to call them
 var tile := 0.9
 var tell := false            # print what the street does
@@ -71,6 +76,14 @@ var _queue: Array = []          # [when, i, text]
 var _name: Label
 var _words: Label
 var _words_t := 0.0
+var _ambient := false        # what's up now is chatter, and something said to you can go over it
+var _event_at := -100.0      # when something was last said to you that wasn't chatter
+var _outside := true
+var _was_at: Dictionary = {}    # i -> where they were at the last look
+var _still: Dictionary = {}     # i -> stood still since it
+var _hp_seen: Dictionary = {}   # a foe's id -> [health, down] at the last look
+var _seen: Array = []           # what was last done in front of people: [when, deed, who to, their i]
+var _he: RegEx
 var _as: Label
 
 
@@ -142,6 +155,7 @@ func step(delta: float, people: Array, player: CharacterBody3D, yaw: float, open
 	now += delta
 	_people = people
 	_player = player
+	_outside = open_sky
 	if ring == null or steel == null or player == null:
 		return
 	var up := not steel.down and (steel.state != Steel.IDLE or steel.guarding)
@@ -156,6 +170,9 @@ func step(delta: float, people: Array, player: CharacterBody3D, yaw: float, open
 		_sweep = 0.25
 		_look()
 		ring.cool(int(steel.craft.now / 60.0) if steel.craft != null else int(now))
+		_who_moved()
+		_saw_it()
+		_voice()
 	if ring.up != 0:
 		_face_and_blade()
 	if open_sky:
@@ -510,22 +527,190 @@ func _give_room(delta: float, yaw: float, with: int, open_sky: bool) -> void:
 		_defer_at = now + DEFER_EVERY
 
 
+# ---------------------------------------------------------------- the lines nobody asked for
+## Who's stood where they were a look ago. A pair walking past in file isn't a conversation.
+func _who_moved() -> void:
+	for i in _people.size():
+		var who: Node3D = _people[i]["node"]
+		if not is_instance_valid(who):
+			continue
+		var at := who.global_position
+		_still[i] = _was_at.has(i) and at.distance_to(_was_at[i]) < 0.05
+		_was_at[i] = at
+
+
+## What was done in front of people: a foe's health going down is a blow, and going down for good
+## is a killing. The last of it is kept for a few seconds for somebody to say something about.
+func _saw_it() -> void:
+	for f: Dictionary in steel.foes:
+		if String(f["kind"]) == "rat":
+			continue
+		var was: Array = _hp_seen.get(f["id"], [])
+		_hp_seen[f["id"]] = [int(f["hp"]), bool(f["dead"])]
+		if was.is_empty():
+			continue
+		var deed := ""
+		if bool(f["dead"]) and not bool(was[1]):
+			deed = "slew"
+		elif int(f["hp"]) < int(was[0]):
+			deed = "steel" if steel.weapon >= LETHAL else "struck"
+		if deed.is_empty():
+			continue
+		var i := int(f["i"])
+		var to := String(f["call"])
+		if i >= 0 and i < _people.size() and namer.is_valid():
+			to = String(namer.call(_people[i]["tags"]))
+		_seen = [now, deed, to, i]
+
+
+func _voice() -> void:
+	if voices == null:
+		voices = Voices.new()
+		if not voices.load_all():
+			push_warning("street: nothing at %s, so nobody says anything unasked" % Voices.FILE)
+	if voices.rows.is_empty():
+		return
+	if not _seen.is_empty() and now - float(_seen[0]) > Voices.QUEUE:
+		_seen = []
+	if not _seen.is_empty() and (_words_t <= 0.0 or _ambient) and _seen_said():
+		return
+	if _words_t > 0.0 or now - _event_at < Voices.AFTER_EVENT or not _closing.is_empty() \
+			or steel.down or steel.standing() > 0:
+		return   # the chatter keeps out of the way of anything said to you, and of a fight
+	if not _in_passing():
+		_overheard()
+
+
+## Whoever's nearest that saw it says so. Not the one it was done to.
+func _seen_said() -> bool:
+	if not voices.open(Voices.Channel.REACT, now):
+		return false
+	var deed := String(_seen[1])
+	for i: int in _sight:
+		if i == int(_seen[3]) or not _a_body(i) or _closing.get("i", -1) == i:
+			continue
+		var mouth := _id(i)
+		if not voices.mouth_free(Voices.Channel.REACT, mouth, now):
+			continue
+		var family := String(_people[i]["tags"].get("job", ""))
+		var text := voices.pick(["react.%s.%s" % [family, deed], "react.%s" % deed], mouth,
+				String(_people[i]["tags"].get("name", "")), now, String(_seen[2]))
+		if text.is_empty():
+			continue
+		voices.spoke(Voices.Channel.REACT, mouth, text, now)
+		_seen = []
+		_say(i, text)
+		return true
+	return false
+
+
+## The one line as you go by, from the nearest mouth that hasn't had its say. Crouched, only
+## somebody facing you sees you to say it.
+func _in_passing() -> bool:
+	if not voices.open(Voices.Channel.PASS, now):
+		return false
+	for i: int in _sight:
+		var who: Node3D = _people[i]["node"]
+		if _flat(who.global_position, _player.global_position) > SAY_TILES * tile:
+			break
+		if has(i) or (crouched and not _ahead(i)):
+			continue
+		var mouth := _id(i)
+		if not voices.mouth_free(Voices.Channel.PASS, mouth, now):
+			continue
+		var tags: Dictionary = _people[i]["tags"]
+		var family := String(tags.get("job", ""))
+		var keys: Array
+		if _outside:
+			keys = Voices.chain("pass", voices.type_of(String(tags.get("call", ""))), family)
+			var own := Voices.own_key("pass", String(tags.get("name", "")))
+			if not own.is_empty():
+				keys.push_front(own)
+		else:
+			keys = Voices.chain("pass.room", "", family)
+		var text := voices.pick(keys, mouth, String(tags.get("name", "")), now, "", _not_for_you)
+		if text.is_empty():
+			continue
+		voices.spoke(Voices.Channel.PASS, mouth, text, now)
+		_say(i, text, true, true)
+		return true
+	return false
+
+
+## Two stood together in earshot, and one side of what they're saying. Nobody looks round.
+func _overheard() -> bool:
+	if not voices.open(Voices.Channel.OVERHEARD, now):
+		return false
+	var near: Array = []
+	for i in _people.size():
+		if not _a_body(i) or not _still.get(i, false):
+			continue
+		var d := _flat(_people[i]["node"].global_position, _player.global_position)
+		if d <= (Voices.EARSHOT_TILES + 0.5) * tile and _sees(i):
+			near.append([d, i])
+	if near.size() < 2:
+		return false
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var pair := (Voices.PAIR_TILES + 0.5) * tile
+	for a: Array in near:
+		var i := int(a[1])
+		var mouth := _id(i)
+		if not voices.mouth_free(Voices.Channel.OVERHEARD, mouth, now):
+			continue
+		var with := -1
+		for b: Array in near:
+			if int(b[1]) != i and _flat(_people[i]["node"].global_position, _people[int(b[1])]["node"].global_position) <= pair:
+				with = int(b[1])
+				break
+		if with < 0:
+			continue
+		var family := String(_people[i]["tags"].get("job", ""))
+		var text := voices.pick(["overheard.%s" % family, "overheard"], mouth,
+				String(_people[i]["tags"].get("name", "")), now)
+		if text.is_empty():
+			continue
+		voices.spoke(Voices.Channel.OVERHEARD, mouth, text, now)
+		_say(i, text, false, true)
+		return true
+	return false
+
+
+func _ahead(i: int) -> bool:
+	var who: Node3D = _people[i]["node"]
+	var to := _player.global_position - who.global_position
+	to.y = 0.0
+	return to.normalized().dot(Vector3(sin(who.rotation.y), 0, cos(who.rotation.y))) > 0.0
+
+
+## A line that'd call you "he", said to a woman, isn't said.
+func _not_for_you(text: String) -> bool:
+	if not woman:
+		return false
+	if _he == null:
+		_he = RegEx.create_from_string("(?i)\\b(he|his|him)\\b|\\bof a man\\b")
+	return _he.search(text) != null
+
+
 # ---------------------------------------------------------------- out loud
 func _id(i: int) -> String:
 	return String(_people[i]["tags"].get("id", i))
 
 
-func _say(i: int, text: String) -> void:
+func _say(i: int, text: String, to_you: bool = true, chatter: bool = false) -> void:
 	if text.is_empty() or i < 0 or i >= _people.size():
 		return
 	var called := String(namer.call(_people[i]["tags"])) if namer.is_valid() else "Somebody"
 	said = text
-	_turn_to_you(i, text)
+	_ambient = chatter
+	if not chatter:
+		_event_at = now
+	_words_t = Voices.hold(text) if chatter else _words_t_for(text)
+	if to_you:
+		_turn_to_you(i, text)
 	_name.text = called
 	_words.text = text
 	_name.visible = true
 	_words.visible = true
-	_words_t = _words_t_for(text)
 	_tell("%s: %s" % [called, text])
 
 

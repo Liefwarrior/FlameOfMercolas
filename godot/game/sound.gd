@@ -13,7 +13,8 @@ extends Node
 ## it hasn't. Change a sound in the map, not here.
 ##
 ## Three things run on their own. A bed for the kind of place you're in (BEDS): a loop, and a few
-## things that happen now and then. The music for it (TUNES). And the fades between them. The
+## things that happen now and then, with the wind and the water made under it (game/hiss.gd). The
+## music for it (TUNES). And the fades between them. The
 ## docks and a roof are the old build's pick, unchanged: one track for the docks at peace, one
 ## for the docks in a fight, one under a roof. Under the ward is new, because that's where the
 ## fighting is now: the roof's track at peace, the docks' fight track when it starts, and in
@@ -75,6 +76,10 @@ var _zone := ""
 var _fight := 0.0
 var _day := 1.0
 var _tape: AudioEffectRecord
+var _hiss := Hiss.new(int(Time.get_ticks_usec()))   # the wind and the water, made as it plays
+var _hiss_out: AudioStreamPlayer
+var _hiss_feed: AudioStreamGeneratorPlayback
+var _share: Dictionary = {}     # a bed -> how far it's faded in, for the made air
 var _tape_to := ""
 
 
@@ -110,6 +115,11 @@ static func place(bed: String, zone: String) -> void:
 static func day(light: float) -> void:
 	if _it != null:
 		_it._day = clampf(light, 0.0, 1.0)
+
+
+## Where the made wind and water are, each 0..1: for the checks.
+static func air_made() -> Array:
+	return [0.0, 0.0] if _it == null else [_it._hiss.gain[0], _it._hiss.gain[1]]
 
 
 ## A blow landed or taken: the fight's track comes up, and stays till it's been quiet a while.
@@ -163,6 +173,18 @@ func _ready() -> void:
 		add_child(t)
 		_tune.append(t)
 	_read()
+	# the wind and the water aren't files: they're made here, the way the old mixer made them
+	if not _off:
+		_hiss.trim = clampf(float(_args.get("hiss", "1")), 0.0, 4.0)
+		var gen := AudioStreamGenerator.new()
+		gen.mix_rate = Hiss.RATE
+		gen.buffer_length = 0.2
+		_hiss_out = AudioStreamPlayer.new()
+		_hiss_out.bus = fx
+		_hiss_out.stream = gen
+		add_child(_hiss_out)
+		_hiss_out.play()
+		_hiss_feed = _hiss_out.get_stream_playback() as AudioStreamGeneratorPlayback
 	# nothing leaves the game louder than full: a kill on top of a door on top of the music, with
 	# every dial at ten, gets held under the ceiling and doesn't crackle
 	var held := false
@@ -305,6 +327,7 @@ func _process(delta: float) -> void:
 	if _off:
 		return
 	_air(delta)
+	_made(delta)
 	_music(delta)
 
 
@@ -353,6 +376,28 @@ func _air(delta: float) -> void:
 		else:
 			var way := _rng.randf_range(0.0, TAU)
 			_say(String(row[0]), gain, cam.global_position + Vector3(cos(way), 0.2, sin(way)) * 6.0, true)
+
+
+## The made air follows the beds the way their loops do, faded across on the same clock.
+func _made(delta: float) -> void:
+	if BEDS.has(_bed_is) and not _share.has(_bed_is):
+		_share[_bed_is] = 0.0
+	for bed: String in _share.keys():
+		_share[bed] = move_toward(float(_share[bed]), 1.0 if bed == _bed_is else 0.0, delta / BED_FADE)
+		if float(_share[bed]) <= 0.0 and bed != _bed_is:
+			_share.erase(bed)
+	_hiss.want(_share, _day)
+	if _hiss_feed == null:
+		return
+	var frames := _hiss_feed.get_frames_available()
+	if frames <= 0:
+		return
+	if _hiss.quiet():
+		var hush := PackedVector2Array()
+		hush.resize(frames)
+		_hiss_feed.push_buffer(hush)
+	else:
+		_hiss_feed.push_buffer(_hiss.fill(frames))
 
 
 ## The music: the zone's track for peace or for a fight, faded across, and a track that's been

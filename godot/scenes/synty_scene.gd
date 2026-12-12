@@ -443,6 +443,7 @@ func _ready() -> void:
 				_street.tile = _steel.tile
 				_street.tell = _args.has("street-log")
 				_street.light_on = _light_on
+				_street.woman = String(_who.get("sex", "man")) == "woman"
 				add_child(_street)
 				_picking.seen = _street.picked
 				_stealth = _steel.sim.call("stealth_rules")

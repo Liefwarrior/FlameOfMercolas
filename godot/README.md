@@ -143,6 +143,26 @@ is a two-metre torch stick made a cudgel.
 `tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
 need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
 
+What people say when you haven't asked them anything is `game/voices.gd`, said through the
+street (`game/street.gd`), and the lines are `barks/voice_barks.json` as written. It's the old
+build's street voice on its old clocks:
+
+- In passing. Walk within a couple of tiles of somebody who can see you and one of them says a
+  line to you, from their trade's cell (`job=` is the family, a sailor or a carter in `call=` gets
+  their own), then the family's, then anybody's. Indoors it's the room's own cells. A passing line
+  every twelve seconds at most, and the same mouth not again for two minutes. Crouched, only
+  somebody facing you says anything.
+- Overheard. Two people stood still within a tile of each other, in earshot and in sight, talk
+  between themselves and you hear one side. Every twenty-four seconds at most. Nobody turns round.
+- What they saw. Hit somebody or put them down in front of people and the nearest one who saw it
+  says so, by name. With a blade in your hand it's the blade they saw.
+
+A row anybody's said in the last two minutes is passed over, so a crowd that's had its say goes
+quiet before it repeats itself. All of it keeps out of the way of a fight and of anything said
+to you, for eight seconds after. A line that calls you "he" isn't said to a woman.
+`tools/voices_check.gd` checks the picker, the clocks, and a street with a sailor, a pair of
+dockhands and a cutpurse in it.
+
 ## Talking
 
 Walk up to somebody, look at them, press E. You get their name, what they say, and a list of
@@ -1187,6 +1207,13 @@ few things that happen now and then, from somewhere round you: drips, a splash a
 on the harbour, a timber creaking indoors, drips under the ward. They sit a touch different
 after dark.
 
+Under the loops, the wind and the water are made as it plays (`game/hiss.gd`), the way the old
+mixer made them, out of noise, and at the old bed's numbers: brown noise low-passed under a slow
+swell for the lapping, white noise low-passed under a slower gust for the wind. The quay gets
+both, more water by day and more wind by night. A room gets the wind through the walls and no
+water. Under the ward gets neither. `--hiss=0.5` turns the made air down (or up, to 4) for
+setting it by ear.
+
 The music. `"music"` in a cell's defaults picks a pair of tracks, one at peace and one in a
 fight:
 
@@ -1397,6 +1424,13 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 
 1. The Ring of Illusion and act-as.
 
+- The wind, the water and the voices are back (see Sound, and People for the voices). The wind
+  and the water are made on the spot at the old numbers. People say a line as you pass, a pair
+  stood together can be overheard, and somebody who sees you hit a man says so. The loops were
+  turned up to stand in for the made air, and they haven't come down for it yet, so the quay
+  wants a listen. The voices go on the people the cells have now, and the living ward gets the
+  same when it comes.
+
 - Boats and carts are back (see Boats and carts): three boat stairs and two cart stops in the
   cells there are, the old fares and hours and refusals. No waterman or carter stood there yet, and
   the Weighhouse cart stop is my call.
@@ -1513,9 +1547,9 @@ all four settings, save and load, sound, and one run through all of it with no h
   somebody, a begin with no name, the pause page and a save. Nothing clips and nothing dropped
   under 60. With the licensed sets taken away it runs quiet and clean on what's committed.
   My calls, shout if any's wrong. The levels are set off a meter and a recording, not by ear,
-  so they want a proper listen before anybody trusts them. The air is a good deal louder than
-  the old build's numbers because the old build made its own wind and water under it and this
-  doesn't. Fight music under the ward is new, the old build had none indoors. The Parlour gets
+  so they want a proper listen before anybody trusts them. The loops are a good deal louder than
+  the old build's numbers because the old build made its own wind and water under them. That's
+  made again now (see Sound), and the loops haven't come back down for it yet. Fight music under the ward is new, the old build had none indoors. The Parlour gets
   the final eclipse, which the old build called Climax and never cued. That's the one I'd
   most expect a no on, and it's one word in `cells/parlour.py` to take back. The fight's track
   starts when a man comes at you, not only when a blow lands. You don't cry out when you're
