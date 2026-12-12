@@ -32,7 +32,7 @@ const NAME_MOST := 14
 const NAMED := ["Gabri", "Flame", "Hesk", "Granadad", "Trojia", "Trojian", "Mercia", "Mercian", "Rema", "Reman",
 		"Frandia", "Frandian", "Watch", "Illusion"]   # what keeps its capital when a line out of the raws is set in this build's case
 const KEYS := [
-	["W  A  S  D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["Mouse", "Look"],
+	["W  A  S  D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["Ctrl", "Crouch and creep"], ["Mouse", "Look"],
 	["E", "Speak, open, read, take"], ["Left button", "Swing. Hold it for the hard one"],
 	["Right button", "Guard"], ["C", "Cast the crafting in hand"], ["X", "Turn to the next crafting"],
 	["R", "Turn the ring, once it's on your hand"], ["T", "Wait"], ["I", "What you carry"], ["K", "Yourself: the sheet"],

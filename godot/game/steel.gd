@@ -121,6 +121,7 @@ var dial := 0                # the difficulty dial, -100 to +100 (difficulty.hpp
 var said := ""               # the last line that went up on the glass
 
 var make: Callable           # the cell's way of making a held thing again from how it was made, or none
+var crouched := false        # down on your haunches: under the ward a crouched step isn't heard (R15)
 var unhook: Callable         # the cell's way of taking a body off its chain: unhook([x, y, z]) (F7's traps)
 
 var _player: CharacterBody3D
@@ -1034,7 +1035,7 @@ func _step_under(f: Dictionary) -> void:
 		# fight a few tiles off. Whichever it is, there has to be a clear line between you.
 		var ahead := to.dot(Vector3(sin(who.rotation.y), 0.0, cos(who.rotation.y))) > 0.0
 		var seen := ahead and dist <= under[Under.WAKE] * tile
-		var heard := dist <= under[Under.HEAR] * tile
+		var heard := not crouched and dist <= under[Under.HEAR] * tile   # a crouched step makes no sound
 		var rallied := String(f["kind"]) != "rat" and dist <= under[Under.RALLY] * tile and _fight_on()
 		if rise >= 2.0 or not (seen or heard or rallied):
 			return

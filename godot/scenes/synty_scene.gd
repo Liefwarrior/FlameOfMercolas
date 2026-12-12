@@ -11,6 +11,7 @@ extends Node3D
 const DEFAULT_SCENE := "res://licensed/scenes/knights_demo.json"
 const ART_ROOT := "res://licensed/synty/"
 const EYE := 1.68                # the eye, above the feet
+const CROUCH_EYE := 1.05         # and crouched
 const STEP := 0.34               # the tallest thing walked up without a jump
 const ARRIVE := 18.1    # the hour you step ashore, where a cell doesn't say: the evening the quay's lit for
 const MORNING := 7.4    # and the hour the morning after
@@ -59,6 +60,9 @@ var _places: Dictionary = {}     # name -> the cell's named place (what the sim 
 var _drive: Array = []           # --drive=place,place,...: walk the player there, one leg at a time
 var _leg_t := 0.0
 var _sink := 0.0                # how far the eye is still behind the feet after a step up
+var _eye := EYE                 # where the eye is, on its way up or down
+var _crouched := false          # Ctrl: down on your haunches, half the pace, quiet feet (R15)
+var _stealth: PackedInt32Array   # the sim's stealth_rules: what moving costs you in noise, the crouch's pace
 var _drive_ms := PackedFloat32Array()
 var _drive_why := PackedStringArray()   # and for each of those frames, where the time went
 var _fight_timed := false          # a fight leg that isn't stopping for frames keeps the frame times too
@@ -421,8 +425,10 @@ func _ready() -> void:
 				_street.namer = _talk.name_of
 				_street.tile = _steel.tile
 				_street.tell = _args.has("street-log")
+				_street.light_on = _light_on
 				add_child(_street)
 				_picking.seen = _street.picked
+				_stealth = _steel.sim.call("stealth_rules")
 			else:
 				_ring = null
 			# the purse, the pack and the shelves live in the sim too, and come in with you the same way
@@ -461,6 +467,8 @@ func _ready() -> void:
 				_sheet.take(_carry["sheet"])
 			if _sheet.bind(_steel.sim):
 				_picking.sheet = _sheet
+				if _street != null:
+					_street.sheet = _sheet
 				if _steel.craft != null:
 					_steel.craft.sheet = _sheet
 					_steel.craft.meter()   # the meter's top goes by your LINKCRAFT
@@ -1525,6 +1533,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_lie_down(_bed)
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_CTRL \
+			and _steel != null and not _steel.down:
+		_crouch(not _crouched)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
 		if _open_wait(false):
 			get_viewport().set_input_as_handled()
@@ -2521,7 +2534,11 @@ func _physics_process(delta: float) -> void:
 		# winded, there's no sprint till the pool is some of the way back (the sim says when)
 		if _drive.is_empty() and (_steel.wind[2] == 1 or guard):
 			run = false
+	if _crouched:
+		run = false
 	var speed := 6.5 if run else 3.4
+	if _crouched:
+		speed *= (_stealth[3] if _stealth.size() > 3 else 50) / 100.0
 	var v := _player.velocity
 	var accel := 14.0 if _player.is_on_floor() else 3.0
 	v.x = move_toward(v.x, wish.x * speed, accel * delta * speed)
@@ -2537,14 +2554,18 @@ func _physics_process(delta: float) -> void:
 		_stride += Vector2(_player.velocity.x, _player.velocity.z).length() * delta
 		if _stride >= (2.15 if run else 1.6):   # about two footfalls a second at a walk, three at a run
 			_stride = 0.0
-			Sound.play(_step_on(_player.global_position), 0.75 if run else 0.55)
+			Sound.play(_step_on(_player.global_position), 0.75 if run else (0.18 if _crouched else 0.55))
 	if fighting:
 		var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > 0.5
+		if _street != null:
+			_street.crouched = _crouched
+			_street.noise = _noise_of(moving, moving and run)
 		_steel.step(attack, guard, moving, moving and run and _drive.is_empty(), cast)
 		if _street != null:
 			_street.step(delta, _people, _player, _yaw, _open_sky, _with)
 	_sink = move_toward(_sink, 0.0, delta * maxf(1.2, _sink * 9.0))
-	_camera.position.y = EYE - _sink
+	_eye = move_toward(_eye, CROUCH_EYE if _crouched else EYE, delta * 3.0)
+	_camera.position.y = _eye - _sink
 	if _player.global_position.y < -60.0:
 		_player.global_position = Vector3(_player.global_position.x, 30.0, _player.global_position.z)
 		_player.velocity = Vector3.ZERO
@@ -3505,6 +3526,53 @@ func _lie_down(i: int) -> void:
 		_skip(int(got["seconds"]))
 		_hud.told_hour()
 		print("rest: %s, %d seconds, %d of %d health" % [bed["name"], int(got["seconds"]), _steel.hp, _steel.hp_max])
+
+
+## Down on your haunches or back up (Ctrl). Half the pace, no sprint, feet you can barely hear, and
+## the whole of the stealth verb: the street's eyes make you out a lot less (game/street.gd), and
+## under the ward a crouched step isn't heard at all, only seen.
+func _crouch(down: bool) -> void:
+	if down == _crouched:
+		return
+	_crouched = down
+	if _steel != null:
+		_steel.crouched = down
+		_steel.say("CROUCHED" if down else "UPRIGHT", 1.2)
+	print("stealth: %s" % ("crouched" if down else "upright"))
+
+
+## The noise your feet are making, on the sim's scale: still is silent, and the rest is
+## stealth.hpp's walking, running and crouched walking.
+func _noise_of(moving: bool, running: bool) -> int:
+	if not moving or _stealth.size() < 3:
+		return 0
+	if _crouched:
+		return _stealth[2]
+	return _stealth[1] if running else _stealth[0]
+
+
+## The light on you, 0..100, the way the sim weighs it: the sky at this hour (a quarter of it under
+## a roof), and every lamp you're inside the reach of, as it's turned up now, falling off the sim's
+## way, (1 - (d/R)^2)^2, the two put together so two lamps don't make 200. No walls in it -- the
+## sim's own light doesn't cast shadows either.
+func _light_on() -> int:
+	if _steel == null or _steel.sim == null or _player == null:
+		return 0
+	var hour := _hour if _hour >= 0.0 else 12.0
+	var lit: int = _steel.sim.call("sky_light", int(hour * 3600.0), 0 if _open_sky else 1)
+	var at := _player.global_position + Vector3(0, 1.0, 0)
+	for l: Array in _lamps:
+		var lamp := l[0] as OmniLight3D
+		if lamp == null or float(l[1]) <= 0.0:
+			continue
+		var r := lamp.omni_range
+		var d := lamp.global_position.distance_to(at)
+		if r <= 0.0 or d >= r:
+			continue
+		var k := 1.0 - (d * d) / (r * r)
+		var g := int(100.0 * k * k * clampf(lamp.light_energy / float(l[1]), 0.0, 1.0))
+		lit = clampi(lit + g - (lit * g) / 100, 0, 100)
+	return lit
 
 
 ## The clock moves on `seconds` and the ward with it: the hour, the light, the craft clock the

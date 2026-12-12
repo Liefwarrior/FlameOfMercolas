@@ -17,7 +17,7 @@ Godot 4.8. Point it at this folder:
     godot --path godot -- --hour=23                                        start the clock at eleven at night -- see The hour
     godot --path godot -- --look=toon                                      banded light
 
-WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc is the pause page.
+WASD, mouse, Shift to run, Space to jump, Ctrl to crouch, F11 fullscreen, Esc is the pause page.
 E talks to whoever you're looking at, goes through a door, or reads a thing. J is the casebook.
 Left mouse swings (hold it to go in hard), right mouse is your guard -- see Steel.
 C opens the crafting you've got to hand, X turns to the next one you know -- see Craftings.
@@ -509,6 +509,26 @@ pause page. `--dial=50` sets it for a drive and the page leaves it alone.
 `tools/dial_check.gd` stands a dockhand in front of you and checks both ways at each end:
 
     godot --headless --path godot --script res://tools/dial_check.gd
+
+### Creeping
+
+Ctrl puts you down on your haunches and Ctrl again stands you up. Crouched you go at half the
+walk, there's no sprint, your feet are near enough silent, and the eye drops.
+
+Under the ward a crouched step isn't heard at all. A knife with his back to you still turns
+round if you walk up on him; creep and he only wakes when he sees you.
+
+Up top it's the sim's one rule for whether somebody made you out (stealth.hpp's `noticeOf`):
+how near they are, whether you're in front of them, the light on you, the noise you're making,
+crouched or not, your Skyrunning, and whether looking's their job -- the Watch's is. The light on
+you is the sky at this hour (a quarter of it under a roof) and every lamp whose reach you're in,
+falling off the sim's way. No walls in the light: the sim's own doesn't cast shadows either.
+
+What it decides for now is a wire in somebody else's lock. Everybody who can see you gets asked,
+and only the ones who'd make you out count as having seen it. Nobody did and Skyrunning goes up
+a use -- you get better at not being seen by not being seen.
+
+    godot --headless --path godot --script res://tools/stealth_check.gd
 
 ## Craftings
 
@@ -1270,6 +1290,7 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     link_rules(level)                         the link meter's top at that linkcraft and the sheet's WIT, and what comes back a second
     cast_link(i, level, roll, meter)          one cast off the meter: opened / slipped / short / can't, the odds, the meter after, the cost
     dial_rules()  dial_label(d)  dial_scale(kind, n, d, hard)   the difficulty dial: its reach and step, its word, what it makes of a blow or a wind-up
+    stealth_rules()  sky_light(s, in)  notice(q8, los, ahead, light, noise, sneak, crouched, alert)   creeping: what moving costs in noise, the sky's light, and the sim's notice rule
     items_load(json)  items_add(json)  item_find(id)  item(i)   the sim's ItemRegistry: drams, royals, slot, weapon, span ...
     pack()  pack_give(i, n, stolen)  pack_drop(i, n)          what you carry (the sim's Kit), the load rule on the way in
     pack_wear(i)  pack_bare(slot)  pack_load()                wearing, taking off, the load and what it leaves your legs
@@ -1328,6 +1349,10 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 - The difficulty dial's back, on the settings page (see The dial, under Steel). The ring's got a
   sixth face, the skyrunner's, the one a pick fits, and a wire in a lock is seen now (see The
   ring). Hesk's in a serf's clothes, not Gabri's white -- his own look when there's art.
+
+- Creeping's in (see Creeping, under Steel): Ctrl crouches, a crouched step isn't heard under the
+  ward, and a wire in a lock only counts as seen by whoever the sim's notice rule says made you
+  out. Picking pockets isn't in yet.
 
 - Put down up top and a week goes by: you come to at the Mission (see Steel). Under the ward it's
   still back where you came in.

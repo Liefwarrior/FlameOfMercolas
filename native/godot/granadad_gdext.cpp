@@ -69,6 +69,7 @@
 #include "granadad/sim/social.hpp"
 #include "granadad/sim/spellbook.hpp"
 #include "granadad/sim/spellforge.hpp"
+#include "granadad/sim/stealth.hpp"
 #include "granadad/sim/tavern.hpp"
 #include "granadad/sim/tile_query.hpp"
 #include "granadad/sim/ward_actors.hpp"
@@ -79,7 +80,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 14;
+constexpr std::int64_t kAbi = 15;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -789,6 +790,48 @@ void dialScale(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret
         default: break;
     }
     intRet(ret, out);
+}
+
+// stealth_rules() -> [walking, running, crouch walking, crouch speed %, fade steps,
+//                     witness range tiles, witness reach tiles, noon light, indoor sky %,
+//                     a pick's probe]
+// The noise a body makes moving each way, what crouching does to the walk, and
+// how far off a witness can be (stealth.hpp, tavern.hpp).
+void stealthRules(Sim&, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
+    intsRet(ret, {sim::kNoiseWalking, sim::kNoiseRunning, sim::kNoiseCrouchWalking,
+                  sim::kCrouchSpeedPercent, sim::kNoiseFadeSteps, sim::Tavern::kWitnessRangeTiles,
+                  sim::Tavern::kWitnessReachTiles, sim::ambientLight(43200), sim::kIndoorSkyPercent, sim::kProbeNoise});
+}
+
+// sky_light(second_of_day, indoors) -> 0..100, the sky alone on a body at that
+// second, a quarter of it under a roof. The lamps are the caller's.
+void skyLight(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    std::int32_t sky = sim::ambientLight(smallArg(args, 0));
+    if (intArg(args, 1) != 0) {
+        sky = (sky * sim::kIndoorSkyPercent) / 100;
+    }
+    intRet(ret, sky);
+}
+
+// notice(distance_q8, sight_line, ahead, light, noise, sneak, crouched, alert)
+//   -> [read, cover, noise, seen]
+// The sim's one rule for whether somebody made you out (noticeOf). `ahead` is
+// whether you're in front of them; the rest are its own inputs, as it takes them.
+// No room noise yet -- the street has no din to give it -- and eight is as many
+// as a call takes.
+void notice(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    sim::NoticeInput in;
+    in.distanceQ8 = smallArg(args, 0);
+    in.lineOfSight = intArg(args, 1) != 0;
+    in.observerFacing = 0;
+    in.bearingToBody = intArg(args, 2) != 0 ? 0 : sim::kTurnHalf;
+    in.light = smallArg(args, 3);
+    in.noise = smallArg(args, 4);
+    in.sneakLevel = smallArg(args, 5);
+    in.stance = intArg(args, 6) != 0 ? sim::Stance::Crouched : sim::Stance::Upright;
+    in.alert = intArg(args, 7) != 0;
+    const sim::Notice n = sim::noticeOf(in);
+    intsRet(ret, {n.read, n.cover, n.noise, n.seen ? 1 : 0});
 }
 
 // cast_link(index, level, roll, meter_fine) -> [outcome, chance, meter_fine, cost_fine]
@@ -1763,7 +1806,7 @@ struct Method {
     std::vector<const char*> called;
 };
 
-const std::array<Method, 88> kMethods = {{
+const std::array<Method, 91> kMethods = {{
     {"load_map", loadMap, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Bytes},
      {"size_x", "size_y", "size_z", "forms"}},
@@ -1946,6 +1989,11 @@ const std::array<Method, 88> kMethods = {{
     {"dial_scale", dialScale, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Int},
      {"kind", "amount", "dial", "hard"}},
+    {"stealth_rules", stealthRules, Type::Ints, {}, {}},
+    {"sky_light", skyLight, Type::Int, {Type::Int, Type::Int}, {"second", "indoors"}},
+    {"notice", notice, Type::Ints,
+     {Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int},
+     {"distance_q8", "sight_line", "ahead", "light", "noise", "sneak", "crouched", "alert"}},
 }};
 
 GDExtensionVariantType variantTypeOf(Type t) {

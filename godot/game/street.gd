@@ -24,6 +24,7 @@ extends CanvasLayer
 ## below were the old client's own and are kept the same. The lines are all out of
 ## content/raws/barks, a row to a mouth.
 
+const ROOF := "skyrunning"  # social.hpp's kRoofSkill: the sneak, the roofs, the takedown
 const LETHAL := 4            # brawl.hpp's kFirstLethalWeapon, edged. A cudgel's nobody's business
 const SLIP_AFTER := 1.5      # a face holds a bare blade this long before it's judged (90 steps)
 const DEFER_EVERY := 15.0    # one "after you" in this many seconds
@@ -42,6 +43,10 @@ const INK := Color("0d0a08")
 
 var ring: Ring
 var steel: Steel
+var sheet: Sheet             # your SKYRUNNING, which is the sneak
+var crouched := false        # how you're carrying yourself, told by the cell
+var noise := 0               # what your feet are doing to the air this moment, 0..100, told by the cell
+var light_on: Callable       # the cell's: the light on you, 0..100, the sky and the lamps
 var namer: Callable          # tags -> what to call them
 var tile := 0.9
 var tell := false            # print what the street does
@@ -251,14 +256,53 @@ func _face_and_blade() -> void:
 func picked() -> void:
 	if ring == null or _sight.is_empty():
 		return
+	var eyes := made_out(_probe_noise())
+	if eyes.is_empty():   # they were there and none of them made you out: that's the roofs' own lesson
+		_tell("a wire in a lock, and none of the %d near made you out" % _sight.size())
+		if sheet != null:
+			var rose := sheet.use(ROOF)
+			if not rose.is_empty() and steel != null:
+				steel.say(rose, 2.5)
+		return
 	# NOBODY TELLS: the first in a day who'd put it against you keeps it to themselves
 	if steel != null and steel.gifts != null and steel.gifts.take("eclipse"):
 		_tell("%s saw the wire and won't say" % _id(_sight[0]))
 		return
 	var v := ring.act(Ring.Act.PICK, ring.rule[Ring.Rule.OFFENCE_HEAT], true, _seer)
-	_tell("a wire in a lock, seen: %d on %s now" % [int(v["heat"]), "you" if int(v["report"]) == Ring.Report.TRUE
-			else ring.name_of(int(v["face"]))])
+	_tell("a wire in a lock, seen by %s: %d on %s now" % [_id(eyes[0]), int(v["heat"]),
+			"you" if int(v["report"]) == Ring.Report.TRUE else ring.name_of(int(v["face"]))])
 	_judged(v)
+
+
+## Of those with eyes on you, the ones who'd actually make you out doing something, nearest first.
+## The sim's one rule (stealth.hpp's noticeOf): how near, whether you're in front of them, the
+## light on you, the noise you're making, crouched or not, your SKYRUNNING, and whether looking's
+## their job (the Watch). `act` is the noise the thing itself makes, over what your feet are doing.
+func made_out(act: int) -> Array:
+	if ring == null or ring.sim == null or _player == null:
+		return _sight.duplicate()
+	var lit := int(light_on.call()) if light_on.is_valid() else 0
+	var sneak := sheet.level(ROOF) if sheet != null else 0
+	var out: Array = []
+	for i: int in _sight:
+		var who: Node3D = _people[i]["node"]
+		var to := _player.global_position - who.global_position
+		to.y = 0.0
+		var ahead := to.dot(Vector3(sin(who.rotation.y), 0.0, cos(who.rotation.y))) > 0.0
+		var q8 := int(round(to.length() / tile * 256.0))
+		var v: PackedInt32Array = ring.sim.call("notice", q8, 1, 1 if ahead else 0, lit, maxi(noise, act), sneak,
+				1 if crouched else 0, 1 if _is_watch(i) else 0)
+		if v.size() >= 4 and v[3] == 1:
+			out.append(i)
+	return out
+
+
+## What a pick's probe makes, the sim's kProbeNoise.
+func _probe_noise() -> int:
+	if ring == null or ring.sim == null:
+		return 18
+	var r: PackedInt32Array = ring.sim.call("stealth_rules")
+	return r[9] if r.size() > 9 else 18
 
 
 ## What the sim made of something you did. If a face came off, the street's heard about it.
