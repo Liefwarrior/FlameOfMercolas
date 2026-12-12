@@ -1496,6 +1496,35 @@ if(GRANADAD_BUILD_TESTS)
 endif()
 
 # ---------------------------------------------------------------------------
+# granadad-godot -- the sim as a Godot extension (godot/bin/granadad_sim).
+#
+# OFF by default and outside every other target: the docker gate never sees it.
+# godot/tools/build_sim.ps1 turns it on. It needs one header that is Godot's,
+# not ours, so it isn't in the tree: `godot --headless
+# --dump-gdextension-interface` writes it, and GRANADAD_GODOT_HEADER_DIR says
+# where it landed. Links granadad-sim and nothing that draws.
+# ---------------------------------------------------------------------------
+option(GRANADAD_BUILD_GODOT "Build the sim as a Godot extension" OFF)
+if(GRANADAD_BUILD_GODOT)
+    set(GRANADAD_GODOT_HEADER_DIR "" CACHE PATH
+        "The directory `godot --dump-gdextension-interface` wrote gdextension_interface.h into")
+    if(NOT EXISTS "${GRANADAD_GODOT_HEADER_DIR}/gdextension_interface.h")
+        message(FATAL_ERROR
+            "GRANADAD_BUILD_GODOT needs GRANADAD_GODOT_HEADER_DIR to hold gdextension_interface.h "
+            "(run godot --headless --dump-gdextension-interface in it)")
+    endif()
+    add_library(granadad-godot SHARED godot/granadad_gdext.cpp)
+    target_include_directories(granadad-godot PRIVATE "${GRANADAD_GODOT_HEADER_DIR}")
+    target_link_libraries(granadad-godot PRIVATE granadad-sim)
+    set_target_properties(granadad-godot PROPERTIES OUTPUT_NAME granadad_sim PREFIX "")
+    if(MINGW)
+        # One file to drop beside the project: no libc++ or libunwind DLL to
+        # carry along with it.
+        target_link_options(granadad-godot PRIVATE -static)
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # install — this is what the docker build harvests into dist/
 # ---------------------------------------------------------------------------
 if(GRANADAD_BUILD_CLIENT)

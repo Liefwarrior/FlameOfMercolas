@@ -69,3 +69,12 @@ __pycache__/
 /godot/licensed/
 /godot/shots/
 *.import.bak
+
+# Godot: the sim built as an extension lands here; built, not committed
+/godot/bin/*.dll
+/godot/bin/*.so
+/godot/bin/*.dylib
+/godot/bin/*.pdb
+/godot/bin/*.a
+/godot/bin/*.lib
+/native/build-*/

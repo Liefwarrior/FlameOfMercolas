@@ -1,0 +1,14 @@
+; The C++ sim as a Godot extension. The library itself is built, not committed:
+; tools/build_sim.ps1 puts it beside this file. This folder has a .gdignore so
+; Godot doesn't go looking for it on its own -- game/sim_bridge.gd loads it when
+; it's there and does without when it isn't.
+
+[configuration]
+
+entry_symbol = "granadad_sim_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+windows.x86_64 = "res://bin/granadad_sim.dll"

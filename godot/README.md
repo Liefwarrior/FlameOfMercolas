@@ -87,6 +87,17 @@ sim's path finder. Nothing's baked: squares get read as a route asks for them.
 -- whole squares, whole 0.9 m levels, one form each (floor, ramp, wall, open). See "The sim's
 map" under Checking.
 
+If the sim's been built (see "The sim underneath"), that's who finds the ways: the map goes to
+the C++ sim and its own path finder routes every leg, with the squares somebody's stood still
+on walled off. The walk line says which it was:
+
+    walk: 4 on a beat, routed by the sim (1584 squares opened, 0 legs it had no way for), 9 ms
+    walk: 4 on a beat, 1173 squares read, 17801 questions put, 54 ms
+
+The second is the script's own finder, which is what you get with no sim built, or with
+`--no-sim` if you want to see the two side by side. A leg the sim has no way for falls back to
+the script's finder and gets counted.
+
 `tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
 need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
 
@@ -290,15 +301,58 @@ The line it prints, for the Tarwalk:
 means the sim can walk from the first place to every other one on its own rules. A place it
 can't get to is named: `CUT OFF` if you can walk there and the sim can't (that's the cell
 wanting a wider gap, not the bake wanting a fudge), `apart in the cell itself` if nobody can
-(Brann behind his counter, Crell at his desk, the Mission's back room). About 0.6 s for the
-Tarwalk and 1.2 s for the east end, under 10 ms for a room, so it's behind the flag for now
-and not at every load.
+(Brann behind his counter, Crell at his desk, the Mission's back room).
+
+With the sim built there's a second line, and it's the one that says the bake isn't just
+agreeing with itself. The map is handed to the C++ sim and every step out of every square
+(eight ways each) is put to the sim's own rule and to the script's copy of it:
+
+    sim: stands on all 7837 squares; 62696 steps put to its own rule, 0 answered differently
+
+Zero on all seven cells (the east end is 120144 steps).
+
+Baking is about 0.6 s for the Tarwalk and 1.2 s for the east end, under 10 ms for a room. So
+the map's kept beside the cell (`licensed/scenes/<cell>.simmap`, ignored like the rest of that
+folder) and only baked again when the cell file or its bounds change: 3 ms to read back.
+`--bake` forces it. If you change how `walk_grid.gd` or `sim_map.gd` read the ground, bump
+`SimMap.VERSION` so every kept map goes stale at once.
 
 Name a walk-through gate as a leg and the drive goes through it; everything after that is a
 place in the cell on the other side. This one starts at the Mission door, goes out the east gate
 and up the Gullet to the back of the Drowned Hold:
 
     --spawn=mission.door --drive=east.gate,east.end,tarwalk.mid,kennel.row,gullet.foot,gullet.head,hold.doors,hold.corner,hold.back
+
+## The sim underneath
+
+The C++ sim (`native/`) builds as a Godot extension, `bin/granadad_sim.dll`. It's built, not
+committed, and the game runs fine without it -- people just walk by the script's finder.
+
+    pwsh godot/tools/build_sim.ps1 -Godot C:\path\to\Godot_v4.8-stable_win64_console.exe
+
+That asks your Godot to write out its own extension header, builds `granadad-sim` plus one file
+of glue (`native/godot/granadad_gdext.cpp`) against it with clang, drops the dll in `bin/` and
+runs `tools/sim_check.gd` on it. Wants cmake and ninja (Visual Studio's get found on their own)
+and clang++ on PATH. `-Deps <folder>` if you've got the sim's dependencies fetched already, so
+the configure stays off the network. No godot-cpp, nothing of Godot's kept in the repo. Twelve
+seconds from nothing on the laptop.
+
+What Godot sees is one class, `GranadadSim`, and `game/sim_bridge.gd` is the only thing that
+loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
+
+    load_map(size_x, size_y, size_z, forms)   the map from sim_map.gd; says how many squares it'll stand on
+    standable(x, y, z)                        the sim's own answer
+    step_band(x, y, z, to_x, to_y)            the sim's own step rule: the level you end on, or -9999
+    find(x, y, z, to_x, to_y, to_z, salt)     the sim's own path finder; x, y, z, x, y, z ...
+    found()  expansions()  abi()
+
+It's a real `content::World` with a real `sim::TileQuery` and `sim::PathFinder` over it, the
+same code the sim's tests run. What it ISN'T yet: no people, no clock, no world state. It's the
+ground and the rules for walking on it, nothing more. `bin/` has a `.gdignore` so Godot doesn't
+go hunting for a dll that might not be there; that'll need doing properly for an exported game.
+
+Only built and run on Windows so far. The CMake option (`GRANADAD_BUILD_GODOT`) is off unless
+you ask, so the normal build and the gate don't see any of it.
 
 ## Getting one of Synty's own scenes in
 
@@ -319,13 +373,21 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The sim is in. The C++ sim builds as a Godot extension (one command, see "The sim underneath"),
+  loads when it's there, takes the map the street writes out, and its own path finder walks the
+  four beats on the Tarwalk. Proof it's the same ground: on all seven cells the sim stands on
+  exactly the squares the bake says, and every step out of every square, put to the sim's own
+  rule, gets the answer the bake expected (Tarwalk 62696 steps, east end 120144, none
+  different). The frame-rate walk hasn't moved (230 average, 1% low 145, nothing under 60).
+  No sim built? Same game, the script's finder walks them. The map's kept beside the cell now
+  so it isn't baked every load. That's the ground and the walking rules only -- no sim people,
+  no clock yet.
 - The street now writes itself out as a map the sim can stand on. `--sim-map` (see Checking)
   turns the cell's own collision into the sim's squares and levels -- floor, ramp, wall, open --
   and proves it: every move the sim's step rule would allow is put to the collision, and it
   doesn't stop till none are refused. Tarwalk: 7837 floors on 10 levels, 52 ramps, 35 squares
   given up for fences and edges the sim can't express, every named place still joined. The
-  overlay draws it over the ground. Nothing walks on it yet -- that's the sim itself loading in
-  Godot, which is next. `c.bounds(...)` is new in the cell file: where the street stops.
+  overlay draws it over the ground. `c.bounds(...)` is new in the cell file: where the street stops.
   The walk grid's neighbours are in the sim's order now (they weren't, the note below said they
   were). All seven cells bake clean. One thing it caught: in the Gull the way round behind the
   counter is too tight for a 0.9 m square, so the sim can't get to `gull.counter` or the hand
@@ -488,10 +550,10 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   them, the Weighhouse reads when you look at the ledger on Crell's desk, and that opens Harl's
   Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead.
-- NEXT, in this order: the C++ sim loading inside Godot (a GDExtension built with the compiler
-  that already builds the sim's tests, off the header Godot writes out itself -- nothing to
-  download) and handed the map above, so its own path finder walks the four beats; then people
-  keeping their own hours off it and not off the cell file; then steel and the Outfall.
+- NEXT, in this order: the sim's own people and clock on this ground, so the street keeps its
+  own hours instead of four beats written in the cell file (that's a map the sim's never had, so
+  its baselines are a decision before it's a job); the Gull's counter gap; then steel and the
+  Outfall.
 - Known rough, walking: they don't step round each other or round you -- one waits if you're in
   front of him, two whose roads cross walk through each other. A long walk over open ground is a
   dogleg, not a straight line (no string-pulling yet). Nobody inside a building walks. And not

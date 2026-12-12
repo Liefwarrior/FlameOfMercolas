@@ -21,12 +21,15 @@ const WALL := 3
 const RAMP := 4
 const LEVEL := 0.9
 const NONE := -9999
+const NOWHERE := Vector3i(0, 0, -9999)
 const MOST := 60000    # floors; a cell that floods past this has no edge to it
+const VERSION := 1     # of the bake. Bump it and every kept map is baked again.
 
 var origin := Vector3i.ZERO     # the square (east, south) and the level that forms[0] is
 var size := Vector3i.ZERO       # squares east, squares south, levels up
 var forms := PackedByteArray()  # x + y * size.x + z * size.x * size.y
 var stand: Dictionary = {}      # Vector3i(square east, square south, level) -> its floor in the grid
+var spot: Dictionary = {}       # the same squares -> where a body in one really stands
 var ramp: Dictionary = {}       # the floors that are ramps
 var lid: Dictionary = {}        # squares that are WALL so nobody drops onto the floor under them
 var given_up: Array[Vector3i] = []
@@ -57,7 +60,158 @@ func cell(n: Vector3i) -> Vector3i:
 
 ## Where a body in that square really stands.
 func where(c: Vector3i) -> Vector3:
-	return _grid.at(stand[c])
+	return spot[c]
+
+
+## The square of the map nearest a spot in the cell, or NOWHERE.
+func near(p: Vector3) -> Vector3i:
+	var sq := WalkGrid.square(p)
+	var level := roundi(p.y / LEVEL)
+	for ring in 4:
+		var best := NOWHERE
+		var best_d := INF
+		for dx in range(-ring, ring + 1):
+			for dy in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				for dz: int in [0, -1, 1, -2, 2]:
+					var c := Vector3i(sq.x + dx, sq.y + dy, level + dz)
+					if not spot.has(c):
+						continue
+					var s: Vector3 = spot[c]
+					if absf(s.y - p.y) > 1.2:
+						continue
+					var d := Vector2(s.x - p.x, s.z - p.z).length() + absf(s.y - p.y) * 2.0
+					if d < best_d:
+						best_d = d
+						best = c
+		if best != NOWHERE:
+			return best
+	return NOWHERE
+
+
+## Hand the map to the sim (a GranadadSim from SimBridge). `shut` is squares somebody is stood
+## still on, Vector2i(east, south): walled for the sim, so nobody's routed through them. True if
+## the sim stands on exactly the squares the bake says it should.
+func hand_to(sim: Object, shut: Dictionary = {}) -> bool:
+	var given := forms
+	var fewer := 0
+	if not shut.is_empty():
+		given = forms.duplicate()
+		for c: Vector3i in spot:
+			if shut.has(Vector2i(c.x, c.y)):
+				given[_at(c)] = WALL
+				fewer += 1
+	return int(sim.call("load_map", size.x, size.y, size.z, given)) == spot.size() - fewer
+
+
+## Every step out of every square, put to the sim's own rule and to step() here. How many
+## they answer differently. None, or the bake is checking itself against the wrong rule.
+func disagreements(sim: Object) -> int:
+	var wrong := 0
+	for c: Vector3i in spot:
+		var l := c - origin
+		for i in 8:
+			var nx: int = c.x + WalkGrid.NEAR[i].x
+			var ny: int = c.y + WalkGrid.NEAR[i].y
+			var theirs := int(sim.call("step_band", l.x, l.y, l.z, nx - origin.x, ny - origin.y))
+			if theirs != NONE:
+				theirs += origin.z
+			if theirs != step(c, nx, ny):
+				wrong += 1
+	return wrong
+
+
+## The sim's own route between two spots in the cell, as points on the real floor. Empty if it
+## has none. `salt` is the sim's per-body jitter (0 for none), so two people sent the same way
+## don't walk the one line.
+func route(sim: Object, from: Vector3, to: Vector3, salt := 0) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var a := near(from)
+	var b := near(to)
+	if a == NOWHERE or b == NOWHERE:
+		return out
+	var la := a - origin
+	var lb := b - origin
+	var steps: PackedInt32Array = sim.call("find", la.x, la.y, la.z, lb.x, lb.y, lb.z, salt)
+	if int(sim.call("found")) == 0:
+		return out
+	var sa: Vector3 = spot[a]
+	var sb: Vector3 = spot[b]
+	out.append(Vector3(from.x, sa.y, from.z) if WalkGrid.square(from) == Vector2i(a.x, a.y) else sa)
+	for i in range(0, steps.size() - 3, 3):
+		out.append(spot[Vector3i(steps[i], steps[i + 1], steps[i + 2]) + origin])
+	out.append(Vector3(to.x, sb.y, to.z) if WalkGrid.square(to) == Vector2i(b.x, b.y) else sb)
+	return out
+
+
+## Keep the baked map beside the cell it was baked from. `key` is whatever says "the same cell,
+## the same bake": load() hands back null unless it matches.
+func save(path: String, key: String) -> void:
+	var cells := PackedInt32Array()
+	var spots := PackedVector3Array()
+	for c: Vector3i in spot:
+		cells.append_array([c.x, c.y, c.z])
+		spots.append(spot[c])
+	var gone := PackedInt32Array()
+	var gone_at := PackedVector3Array()
+	for c: Vector3i in lost:
+		gone.append_array([c.x, c.y, c.z])
+		gone_at.append(lost[c])
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var({"key": key, "origin": origin, "size": size, "forms": forms, "cells": cells,
+		"spots": spots, "ramps": _triples(ramp), "lids": _triples(lid), "gone": gone,
+		"gone_at": gone_at, "cut_off": cut_off, "apart": apart, "report": report})
+
+
+static func load(path: String, key: String) -> SimMap:
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	var d = f.get_var()
+	if not (d is Dictionary) or d.get("key", "") != key:
+		return null
+	var m := SimMap.new()
+	m.origin = d["origin"]
+	m.size = d["size"]
+	m.forms = d["forms"]
+	m.cut_off = d["cut_off"]
+	m.apart = d["apart"]
+	m.report = d["report"]
+	var cells: PackedInt32Array = d["cells"]
+	var spots: PackedVector3Array = d["spots"]
+	for i in spots.size():
+		var c := Vector3i(cells[i * 3], cells[i * 3 + 1], cells[i * 3 + 2])
+		m.spot[c] = spots[i]
+		m.stand[c] = Vector3i(0, 0, -1)   # the grid it was read off is gone; step() only asks has()
+	for c in _untriples(d["ramps"]):
+		m.ramp[c] = true
+	for c in _untriples(d["lids"]):
+		m.lid[c] = true
+	var gone := _untriples(d["gone"])
+	var gone_at: PackedVector3Array = d["gone_at"]
+	for i in gone.size():
+		m.lost[gone[i]] = gone_at[i]
+		m.given_up.append(gone[i])
+	return m
+
+
+static func _triples(of: Dictionary) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for c: Vector3i in of:
+		out.append_array([c.x, c.y, c.z])
+	return out
+
+
+static func _untriples(of: PackedInt32Array) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for i in range(0, of.size(), 3):
+		out.append(Vector3i(of[i], of[i + 1], of[i + 2]))
+	return out
 
 
 ## tile_query.cpp's stepBand: the level a body in `c` ends up on stepping into the next column.
@@ -206,6 +360,8 @@ func _bake(seeds: Array) -> void:
 						and _real(a, b) and step(a, ix, iz) != b.z:
 					missed += 1
 
+	for c: Vector3i in stand:
+		spot[c] = _grid.at(stand[c])
 	_pack()
 	report = "sim map: %d floors on %d levels, %d x %d squares; %d ramps, %d lidded, %d given up (of %d walked to); %d moves refused by the collision before, %d after; %d real steps the sim can't make, %d floors it can't get to; %s%s; %d questions, %d ms" % [
 		stand.size(), size.z, size.x, size.y, ramp.size(), lid.size(), given_up.size(), flooded,

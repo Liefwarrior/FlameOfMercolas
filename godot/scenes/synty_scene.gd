@@ -61,7 +61,8 @@ var _here := ""                  # this cell's file
 var _grid: WalkGrid              # the cell in the sim's squares, read off the collision as it's needed
 var _walkers: Array = []         # the people with somewhere to be: {i, legs, lens, waits, leg, along, seg, wait, speed}
 var _water_y := -1000.0
-var _sim_map: SimMap             # --sim-map: the cell as the sim would read it
+var _sim_map: SimMap             # the cell as the sim reads it (game/sim_map.gd)
+var _sim: Object                 # the C++ sim, when it's been built (game/sim_bridge.gd)
 var _bounds := Rect2()           # where the cell ends for the sim, if it says
 ## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
 ## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
@@ -90,7 +91,8 @@ func _ready() -> void:
 		if not _args.has(k):
 			_args[k] = str(defaults[k])
 	var t0 := Time.get_ticks_msec()
-	_need_ground = not _args.has("shots") or not data.get("people", []).is_empty()
+	_need_ground = not _args.has("shots") or not data.get("people", []).is_empty() \
+			or _args.has("sim-map")   # the cameras alone don't need a floor; the bake does
 	_build_materials(data.get("materials", {}))
 	_build_placements(data.get("placements", []))
 	_build_prims(data.get("prims", []))
@@ -871,13 +873,26 @@ func _start_walkers() -> void:
 	if not any or _args.has("still"):   # --still: everybody stands where the cell stood them
 		return
 	var t0 := Time.get_ticks_msec()
-	_grid = WalkGrid.new(get_world_3d().direct_space_state)
-	_grid.wet = _water_y + 0.05
-	if _player != null:
-		_grid.skip = [_player.get_rid()]
+	_grid = _new_grid()
 	for p: Dictionary in _people:   # nobody walks through somebody who is stood still
 		if (p["beat"] as Array).is_empty():
 			_grid.shut[WalkGrid.square(p["node"].global_position)] = true
+	# The sim's own path finder, on the map baked off this cell, if the sim's been built.
+	# --no-sim walks everybody by the script's finder instead, to tell the two apart.
+	var by_sim: SimMap = null
+	var opened := 0
+	var by_script := 0
+	if not _args.has("no-sim"):
+		_sim = SimBridge.open()
+		if _sim == null:
+			print("sim: %s; the script's own finder walks them" % SimBridge.why)
+		else:
+			by_sim = _the_sim_map()
+			if by_sim.spot.is_empty():
+				by_sim = null
+			elif not by_sim.hand_to(_sim, _grid.shut):
+				push_warning("sim: it doesn't stand on the squares the map gave it; the script's finder walks them")
+				by_sim = null
 	for i in _people.size():
 		var p: Dictionary = _people[i]
 		var beat: Array = p["beat"]
@@ -900,7 +915,14 @@ func _start_walkers() -> void:
 		var legs: Array = []
 		var lens: Array = []
 		for j in stops.size():
-			var line := _grid.route(stops[j], stops[(j + 1) % stops.size()])
+			var line := PackedVector3Array()
+			if by_sim != null:
+				line = by_sim.route(_sim, stops[j], stops[(j + 1) % stops.size()], i + 1)
+				opened += int(_sim.call("expansions"))
+				if line.size() < 2:
+					by_script += 1
+			if line.size() < 2:
+				line = _grid.route(stops[j], stops[(j + 1) % stops.size()])
 			if line.size() < 2:
 				push_warning("walk: %s has no way from stop %d to the next" % [who.name, j])
 				legs.clear()
@@ -915,26 +937,71 @@ func _start_walkers() -> void:
 			continue
 		_walkers.append({"i": i, "legs": legs, "lens": lens, "waits": waits, "leg": 0, "along": 0.0,
 			"seg": 0, "wait": fposmod(i * 1.7, maxf(waits[0], 0.1)), "speed": 1.3 * float(p["pace"]), "t": 0.0})
-	print("walk: %d on a beat, %d squares read, %d questions put, %d ms" % [
-		_walkers.size(), _grid._floors.size(), _grid.asked, Time.get_ticks_msec() - t0])
+	if by_sim != null:
+		print("walk: %d on a beat, routed by the sim (%d squares opened, %d legs it had no way for), %d ms" % [
+			_walkers.size(), opened, by_script, Time.get_ticks_msec() - t0])
+	else:
+		print("walk: %d on a beat, %d squares read, %d questions put, %d ms" % [
+			_walkers.size(), _grid._floors.size(), _grid.asked, Time.get_ticks_msec() - t0])
 
 
-## --sim-map: write the cell out as the sim would read it, say what that cost, and lay the
-## squares over the ground so the two can be checked against each other by eye. Green is floor,
-## amber a ramp, blue a floor nobody can drop onto, red a floor given up to keep the sim honest.
-func _show_sim_map() -> void:
+func _new_grid() -> WalkGrid:
 	var grid := WalkGrid.new(get_world_3d().direct_space_state)
 	grid.wet = _water_y + 0.05
 	if _player != null:
 		grid.skip = [_player.get_rid()]
+	return grid
+
+
+## The cell as the sim reads it. Baking it is most of a second for a street, so the map is kept
+## beside the cell (licensed/scenes/<cell>.simmap) and only baked again when the cell file, the
+## bounds or the bake itself has changed. --bake forces it.
+func _the_sim_map() -> SimMap:
+	if _sim_map != null:
+		return _sim_map
+	var t0 := Time.get_ticks_msec()
+	var kept := _here.get_basename() + ".simmap"
+	var key := "%d %s %s" % [SimMap.VERSION, FileAccess.get_md5(_here), _bounds]
+	if not _args.has("bake"):
+		_sim_map = SimMap.load(kept, key)
+	if _sim_map != null:
+		print("sim map: the kept one, %d floors, %d ms" % [_sim_map.spot.size(), Time.get_ticks_msec() - t0])
+		return _sim_map
 	var seeds: Array = []
 	for called: String in _places:
 		var pos: Array = _places[called]["pos"]
 		seeds.append([called, Vector3(pos[0], pos[1], pos[2])])
 	for p: Dictionary in _people:
 		seeds.append([String(p["node"].name), (p["node"] as Node3D).global_position])
-	_sim_map = SimMap.bake(grid, seeds, _bounds)
+	_sim_map = SimMap.bake(_new_grid(), seeds, _bounds)
+	if _sim_map.spot.is_empty():
+		push_warning("sim map: found no floor under anybody or anywhere named; not keeping that")
+	else:
+		_sim_map.save(kept, key)
 	print(_sim_map.report)
+	return _sim_map
+
+
+## --sim-map: write the cell out as the sim would read it, say what that cost, and lay the
+## squares over the ground so the two can be checked against each other by eye. Green is floor,
+## amber a ramp, blue a floor nobody can drop onto, red a floor given up to keep the sim honest.
+func _show_sim_map() -> void:
+	_the_sim_map()
+	if _sim_map._grid == null:   # the kept one: say again what the bake said when it was made
+		print(_sim_map.report)
+	# and if the sim's here, put every step to its own rule
+	var sim := SimBridge.open()
+	if sim == null:
+		print("sim: %s; nothing to check the map against" % SimBridge.why)
+	elif _sim_map.spot.is_empty():
+		pass
+	elif not _sim_map.hand_to(sim):
+		push_warning("sim: it doesn't stand on the squares the map gave it")
+	else:
+		var t0 := Time.get_ticks_msec()
+		var wrong := _sim_map.disagreements(sim)
+		print("sim: stands on all %d squares; %d steps put to its own rule, %d answered differently; %d ms" % [
+			_sim_map.spot.size(), _sim_map.spot.size() * 8, wrong, Time.get_ticks_msec() - t0])
 	var quad := PlaneMesh.new()
 	quad.size = Vector2(0.78, 0.78)
 	var mat := StandardMaterial3D.new()
