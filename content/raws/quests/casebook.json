@@ -5,6 +5,7 @@
     "title": "THE BLOODLETTER",
     "hook": "A BODY CAME UP AGAINST THE OUTFALL GRATE AT LOW TIDE. THE MISSION TOOK IT IN FOR RITES.",
     "close": "SOMETHING CROSSED THE SEA INTO TROJIAN TERRITORY.",
+    "book": { "title": "The Bloodletter", "hook": "A body came up against the Outfall grate at low tide. The Mission took it in for rites.", "close": "Something crossed the sea into Trojian territory." },
     "provenance": "docs/design/DOCKS-GAZETTEER.md section 5 (THE OPENING INVESTIGATION), scene-level, blessed. Every substantive word below is lifted from that section, from section 4.4 (the Forty Notables) or from section 3 (the establishment roster). Nothing here invents setting: it selects it. The three clue sites are the gazetteer's own numbered three, and the sites carry the tile coordinates of the map's OWN authored script_anchor markers -- clue_c1_mission_backroom, clue_c2_weighhouse_ledger, clue_c3_drowned_hold and their neighbours, in tools/scripts/gen_docks_surface.py -- converted to global tiles by the one documented rule (local + 32, local z + 8).",
     "dreadBands": [
       { "at": 0, "label": "THE WARD HAS HEARD NOTHING" },
@@ -26,6 +27,12 @@
       "dread": 12,
       "found": "CLAW WOUNDS. BLED PAST WHAT THEY EXPLAIN. THE FACE FIXED IN TERROR.",
       "detail": "ONNA FOUND IT ON NIGHT ROUNDS AND HAS NOT SLEPT SINCE. SHE SAYS THE BODY WAS ABOVE THE GRATE, INSIDE THE OUTFALL. IT CAME FROM THE SEWER SIDE, NOT THE SEA.",
+      "book": {
+        "place": "Mission of the Flame",
+        "what": "The body, and whoever found it",
+        "found": "Claw wounds. Bled past what they explain. The face fixed in terror.",
+        "detail": "Onna found it on night rounds and has not slept since. She says the body was above the grate, inside the Outfall. It came from the sewer side, not the sea."
+      },
       "opens": ["mission-flagstones", "the-outfall", "weighhouse-ledger"]
     },
     {
@@ -39,6 +46,12 @@
       "dread": 14,
       "found": "A RESIDUE TRACE ON THE FLAGSTONES. BLACK, TACKY ICHOR.",
       "detail": "FATHER MAELL WROTE THREE UNANSWERED LETTERS TO THE MONASTERY ABOUT SOMETHING WRONG ON THE WATER, BEFORE THE FIRST BODY. THE ICHOR SHOULD NOT BE THERE IF THE VICTIM MERELY DIED.",
+      "book": {
+        "place": "Mission of the Flame",
+        "what": "The flagstones it lay on overnight",
+        "found": "A residue trace on the flagstones. Black, tacky ichor.",
+        "detail": "Father Maell wrote three unanswered letters to the monastery about something wrong on the water, before the first body. The ichor should not be there if the victim merely died."
+      },
       "opens": ["drowned-name-wall"]
     },
     {
@@ -57,6 +70,14 @@
       "reopenFound": "THE RUST ON THE BARS IS PASTE. IT COMES OFF ON YOUR THUMB.",
       "reopenDetail": "SOMEBODY SAWED THROUGH EVERY BAR AND DRESSED THE CUTS TO LOOK CORRODED. THE GRATE SWINGS IN, ON THE SEWER SIDE. WHOEVER USES IT COMES UP FROM UNDER THE WARD, AND GOES BACK THE SAME WAY.",
       "seam": "dungeon_seam_outfall",
+      "book": {
+        "place": "The Outfall",
+        "what": "The sewer mouth in the seawall",
+        "found": "The grate is corroded shut. From outside.",
+        "detail": "Nothing came in this way. Whatever used the Outfall was already under the ward when it did. The sea is the wrong question.",
+        "reopenFound": "The rust on the bars is paste. It comes off on your thumb.",
+        "reopenDetail": "Somebody sawed through every bar and dressed the cuts to look corroded. The grate swings in, on the sewer side. Whoever uses it comes up from under the ward, and goes back the same way."
+      },
       "opens": []
     },
     {
@@ -70,6 +91,12 @@
       "dread": 10,
       "found": "ONE ARRIVAL MATCHES. A GRAIN COASTER, BERTHED THREE NIGHTS, SAILED AFTER THE KILLING.",
       "detail": "CRELL SURRENDERS EVERYTHING, SEETHING, AND MAKES YOU ASK FOR IT ITEM BY ITEM. ONE CARGO LINE WAS STRUCK FROM THE MANIFEST AFTER INSPECTION, INITIALED BY A CLERK WHO HAS SINCE STOPPED COMING TO WORK.",
+      "book": {
+        "place": "The Weighhouse",
+        "what": "The Harbormaster's ledger",
+        "found": "One arrival matches. A grain coaster, berthed three nights, sailed after the killing.",
+        "detail": "Crell surrenders everything, seething, and makes you ask for it item by item. One cargo line was struck from the manifest after inspection, initialed by a clerk who has since stopped coming to work."
+      },
       "opens": ["harls-yard", "kings-bond", "branns-grayledger"]
     },
     {
@@ -83,6 +110,12 @@
       "dread": 12,
       "found": "SCRATCH-MARKS INSIDE THE REPAIRED HOLD. HE WAS PAID NOT TO MENTION THEM.",
       "detail": "SOMETHING RODE IN THAT HULL. ENTRY WITHOUT FORCED ENTRY: IT SLIDES THROUGH CRACKS LIKE A SNAKE. THE STRUCK CARGO WENT EAST BY CART, TO A WAREHOUSE THAT IS OFFICIALLY EMPTY.",
+      "book": {
+        "place": "Harl's Yard",
+        "what": "The hull that came in that night",
+        "found": "Scratch-marks inside the repaired hold. He was paid not to mention them.",
+        "detail": "Something rode in that hull. Entry without forced entry: it slides through cracks like a snake. The struck cargo went east by cart, to a warehouse that is officially empty."
+      },
       "opens": ["drowned-hold", "wrackhouse-salvage"]
     },
     {
@@ -97,6 +130,12 @@
       "deadEnd": true,
       "found": "SEALED UNDER ROYAL PADLOCKS. THE STRUCK LINE NEVER CAME HERE.",
       "detail": "BONDSMAN GRIEVE OPENS THE WHOLE BOND TO THE FLAME AND IS TROUBLED BY THE ERASED LINE MORE THAN HE LETS ON. EVEN THE HARBORMASTER KNOCKS AT THIS DOOR. WHATEVER WAS STRUCK WENT SOMEWHERE WITH NO PADLOCK ON IT.",
+      "book": {
+        "place": "The King's Bond",
+        "what": "Where struck cargo is supposed to go",
+        "found": "Sealed under royal padlocks. The struck line never came here.",
+        "detail": "Bondsman Grieve opens the whole Bond to the Flame and is troubled by the erased line more than he lets on. Even the Harbormaster knocks at this door. Whatever was struck went somewhere with no padlock on it."
+      },
       "opens": []
     },
     {
@@ -110,6 +149,12 @@
       "dread": 8,
       "found": "NIGHT-OIL, SOLD TO NOBODY HE WILL NAME. HE NAMES IT TO THE FLAME.",
       "detail": "TWO LEDGERS, AND THE GRAY ONE SHOWS LAMP OIL GOING EAST BY NIGHT FOR NINE WEEKS. A CONDEMNED WAREHOUSE DOES NOT BUY OIL.",
+      "book": {
+        "place": "Brann's Chandlery",
+        "what": "The gray ledger",
+        "found": "Night-oil, sold to nobody he will name. He names it to the Flame.",
+        "detail": "Two ledgers, and the gray one shows lamp oil going east by night for nine weeks. A condemned warehouse does not buy oil."
+      },
       "opens": ["drowned-hold"]
     },
     {
@@ -123,6 +168,12 @@
       "dread": 6,
       "found": "SHE BOUGHT SOMETHING OFF A CORPSE, NO QUESTIONS. HER SILENCE HAS A WIELDER-SIZED EXCEPTION.",
       "detail": "THE MUDLARK WHO SOLD IT WAS TARRY JEK. HE HAS NOT BEEN BACK. HE WORKS THE STRAND, AND THE WARD KICKS HIM RATHER THAN HIRES HIM.",
+      "book": {
+        "place": "Wrackhouse",
+        "what": "What the sea spat up, and who sold it",
+        "found": "She bought something off a corpse, no questions. Her silence has a Wielder-sized exception.",
+        "detail": "The mudlark who sold it was Tarry Jek. He has not been back. He works the strand, and the ward kicks him rather than hires him."
+      },
       "opens": ["tarry-jek"]
     },
     {
@@ -136,6 +187,12 @@
       "dread": 10,
       "found": "THE DOGS WILL NOT PASS THE DROWNED HOLD'S DOOR. HE HAS BEEN DRINKING ABOUT IT.",
       "detail": "THE MEN THE CITY CALLS WHEN THINGS GNAW. A DOG REFUSING A DOOR IS THIS DISTRICT'S CANARY, AND EVERY DOG ON THE ROW REFUSES THE SAME ONE.",
+      "book": {
+        "place": "Kennel Row",
+        "what": "The dogs, and what they will not do",
+        "found": "The dogs will not pass the Drowned Hold's door. He has been drinking about it.",
+        "detail": "The men the city calls when things gnaw. A dog refusing a door is this district's canary, and every dog on the Row refuses the same one."
+      },
       "opens": ["drowned-hold"]
     },
     {
@@ -149,6 +206,12 @@
       "dread": 12,
       "found": "NEW NAMES APPEAR HERE BEFORE BODIES DO. THERE IS A SECOND ONE ALREADY.",
       "detail": "A SEAWALL NICHE FOR THOSE THE SEA KEPT, TENDED BY NOBODY AND BY EVERYONE. THE SECOND NAME WAS CUT THIS WEEK. NOBODY HAS REPORTED THAT MAN MISSING.",
+      "book": {
+        "place": "The Drowned-Name Wall",
+        "what": "Candle stubs, and names scratched",
+        "found": "New names appear here before bodies do. There is a second one already.",
+        "detail": "A seawall niche for those the sea kept, tended by nobody and by everyone. The second name was cut this week. Nobody has reported that man missing."
+      },
       "opens": ["kennel-row"]
     },
     {
@@ -162,6 +225,12 @@
       "dread": 14,
       "found": "MEN CARRIED CRATES IN BY NIGHT. A THIN FELLOW WALKED IN THROUGH A GAP NO MAN FITS.",
       "detail": "THE WARD'S CHEAPEST AND BEST PAIR OF EYES. HE SOLD WHAT HE TOOK OFF THE BODY TO THE WRACKHOUSE AND HAS BEEN SLEEPING ON THE SHINGLE SINCE, BECAUSE HE WILL NOT SLEEP UNDER A ROOF THAT SIDE OF THE WARD.",
+      "book": {
+        "place": "The Beaching Strand",
+        "what": "The mudlark, if you think to hire what everyone else kicks",
+        "found": "Men carried crates in by night. A thin fellow walked in through a gap no man fits.",
+        "detail": "The ward's cheapest and best pair of eyes. He sold what he took off the body to the Wrackhouse and has been sleeping on the shingle since, because he will not sleep under a roof that side of the ward."
+      },
       "opens": ["drowned-hold"]
     },
     {
@@ -176,6 +245,12 @@
       "endsTrail": true,
       "found": "A SECOND BODY, HUNG BY THE FEET. THE FLOOR HAS GONE THROUGH INTO THE UNDERCELLAR.",
       "detail": "SMUGGLER OCCUPATION, RECENT, ABANDONED IN A HURRY. THE CRATE IS SCRATCHED FROM THE INSIDE. MAD TOLLEY SAW THE LAMPLIGHT AND STOPPED TELLING PEOPLE BECAUSE OF HOW THEY LOOKED AT HIM. A HACKSAW UNDER THE BEDROLLS, TEETH RED WITH RUST. THE OUTFALL GRATE WAS NEVER SHUT. IT WAS CUT.",
+      "book": {
+        "place": "The Drowned Hold",
+        "what": "Lamplight under the doors of a condemned warehouse",
+        "found": "A second body, hung by the feet. The floor has gone through into the undercellar.",
+        "detail": "Smuggler occupation, recent, abandoned in a hurry. The crate is scratched from the inside. Mad Tolley saw the lamplight and stopped telling people because of how they looked at him. A hacksaw under the bedrolls, teeth red with rust. The Outfall grate was never shut. It was cut."
+      },
       "opens": []
     }
   ]

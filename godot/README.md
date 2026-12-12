@@ -101,6 +101,32 @@ into a folder:
 Leave `--snap` off and the last conversation stays open for you. After touching the lines run
 the sim's linter (any native build has it): `granadad-lint-dialogue <repo>/content`.
 
+## The casebook
+
+J opens it. It's the case as you have it: what you've been told to go and look at, what you
+found when you did, who pointed you there, and what each thing points to next. A few words in the
+corner tell you when something goes in.
+
+The leads and every word on the page come from `content/raws/quests/casebook.json` -- the sim's
+own file. The `book` block on each lead is the same text in sentence case for this page (the old
+page set everything in capitals).
+
+`game/casebook.gd` keeps a lead the way the sim does (not heard of, heard of, looked at, then
+followed or gone cold). It's a stand-in like `talk.gd`, and it bends two rules so the case can be
+played by talking before there are rooms to stand in: hearing about a thing puts its lead in the
+book, and a lead with a person behind it is read by asking that person everything they have on
+it. Crell is the test of that one -- he gives up the berth ledger and then the struck line, and
+only then does the Weighhouse count as looked at. Both bends want a yes or a no when the sim
+comes in.
+
+Whoever is sitting on a lead you've heard of gets a small amber mark over their head until
+you've read it. It's in the world, it hides behind walls, it marks the person and not the way.
+
+The no-hands drive knows about all of it: `crell?` walks up and looks without speaking, and a leg
+called `book` opens the casebook and turns to the leads you name:
+
+    "--talk=boatman:the-bloodletter;crell?;crell:weighhouse-ledger,vanished-clerk;book:weighhouse-ledger,kings-bond"
+
 ## Checking a cell without playing it
 
     godot --path godot -- --scene=... --spawn=saltgate.foot --drive=ropewynd.crossing,saltgate.gate
@@ -135,10 +161,14 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   still the old pass and wants the same treatment. Linter clean, sim dialogue tests green.
 - The Tarwalk cell is walkable and has 22 people standing in it on idle clips: the watch, Venn at
   the Gull, Crell at the Weighhouse, stallholders, dockhands. Nobody walks yet.
-- NEXT, in this order: the casebook (what you've learned, written down) and a marker for the
-  lead; doors and the first interiors (the Weighhouse office, the Gull taproom); the Mission
-  cell, where the body is; then the sim underneath (walk grid baked off the cell, the C++ sim as
-  a GDExtension) so people keep their own hours; then steel and the Outfall.
+- There's a casebook (J) and it fills up as people tell you things. Leads open when you hear of
+  them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
+  that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
+  open lead. The Mission, the Outfall and the rest are in the book and not in the world yet.
+- NEXT, in this order: doors and the first interiors (the Weighhouse office, the Gull taproom);
+  the Mission cell, where the body is, and leads you read by standing at them; then the sim
+  underneath (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their
+  own hours; then steel and the Outfall.
 - Known rough: the talk panel's typeface is whatever old-style serif Windows has, it needs a
   face we can ship. Anything you've heard of shows on everybody's list and most people only
   have a brush-off for most of it. Realms and dwarf characters are missing hair, hoods and beards (those are loose

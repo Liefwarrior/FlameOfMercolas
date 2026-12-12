@@ -1,0 +1,319 @@
+class_name CasebookPanel
+extends CanvasLayer
+## The casebook page (J), and the few words in the corner that say something just went into it.
+
+signal closed
+
+const INK := TalkPanel.INK
+const PAPER := TalkPanel.PAPER
+const DIM := TalkPanel.DIM
+const AMBER := TalkPanel.AMBER
+const GROUPS := [[Casebook.OPEN, "TO LOOK AT"], [Casebook.FOLLOWED, "LOOKED AT"], [Casebook.COLD, "WENT COLD"]]
+
+var book: Casebook
+var open := false
+
+var _serif: SystemFont
+var _italic: SystemFont
+var _root: Control
+var _title: Label
+var _hook: Label
+var _scroll: ScrollContainer
+var _list: VBoxContainer
+var _entry: RichTextLabel
+var _ids: Array = []          # lead ids in the order the list shows them
+var _rows: Array = []         # the button for each
+var _sel := 0
+var _note: VBoxContainer
+var _note_head: Label
+var _note_line: Label
+var _note_sub: Label
+var _waiting: Array = []      # notes still to show: [head, line, sub]
+var _showing := false
+
+
+func _face(italic: bool) -> SystemFont:
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(TalkPanel.FACES)
+	f.font_italic = italic
+	return f
+
+
+func _label(font: Font, size: int, colour: Color, outline := 0) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", colour)
+	if outline > 0:   # words that sit straight on the world
+		l.add_theme_color_override("font_outline_color", Color(INK, 0.85))
+		l.add_theme_constant_override("outline_size", outline)
+		l.add_theme_color_override("font_shadow_color", Color(INK, 0.7))
+		l.add_theme_constant_override("shadow_offset_y", 2)
+		l.add_theme_constant_override("shadow_outline_size", outline + 6)
+	return l
+
+
+func _ready() -> void:
+	layer = 11
+	_serif = _face(false)
+	_italic = _face(true)
+
+	# the note in the corner
+	_note = VBoxContainer.new()
+	_note.anchor_left = 0.055
+	_note.anchor_right = 0.60
+	_note.anchor_top = 0.06
+	_note.add_theme_constant_override("separation", 0)
+	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_note.modulate.a = 0.0
+	add_child(_note)
+	_note_head = _label(_serif, 17, DIM.lerp(PAPER, 0.45), 4)
+	_note_line = _label(_serif, 30, AMBER, 5)
+	_note_sub = _label(_italic, 23, PAPER, 4)
+	_note_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for l in [_note_head, _note_line, _note_sub]:
+		_note.add_child(l)
+
+	# the page
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.visible = false
+	add_child(_root)
+	var dark := ColorRect.new()
+	dark.color = Color(INK, 0.90)
+	dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(dark)
+
+	var top := VBoxContainer.new()
+	top.anchor_left = 0.10
+	top.anchor_right = 0.74
+	top.anchor_top = 0.085
+	top.add_theme_constant_override("separation", 4)
+	_root.add_child(top)
+	var kicker := _label(_serif, 18, DIM)
+	kicker.text = "CASEBOOK"
+	top.add_child(kicker)
+	_title = _label(_serif, 58, AMBER)
+	top.add_child(_title)
+	_hook = _label(_italic, 26, PAPER)
+	_hook.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top.add_child(_hook)
+
+	var rule := ColorRect.new()
+	rule.color = Color(AMBER, 0.55)
+	rule.anchor_left = 0.10
+	rule.anchor_right = 0.90
+	rule.anchor_top = 0.245
+	rule.anchor_bottom = 0.245
+	rule.offset_bottom = 2
+	_root.add_child(rule)
+
+	_scroll = ScrollContainer.new()
+	_scroll.anchor_left = 0.10
+	_scroll.anchor_right = 0.42
+	_scroll.anchor_top = 0.28
+	_scroll.anchor_bottom = 0.90
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_root.add_child(_scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 0)
+	_scroll.add_child(_list)
+
+	_entry = RichTextLabel.new()
+	_entry.bbcode_enabled = true
+	_entry.anchor_left = 0.48
+	_entry.anchor_right = 0.90
+	_entry.anchor_top = 0.28
+	_entry.anchor_bottom = 0.90
+	_entry.add_theme_font_override("normal_font", _serif)
+	_entry.add_theme_font_override("italics_font", _italic)
+	_entry.add_theme_font_size_override("normal_font_size", 28)
+	_entry.add_theme_font_size_override("italics_font_size", 25)
+	_entry.add_theme_color_override("default_color", PAPER)
+	_entry.add_theme_constant_override("line_separation", 7)
+	_root.add_child(_entry)
+
+	var foot := _label(_serif, 18, DIM)
+	foot.text = "J    close"
+	foot.anchor_left = 0.10
+	foot.anchor_top = 0.925
+	_root.add_child(foot)
+
+	book.opened.connect(_on_opened)
+	book.looked.connect(_on_looked)
+
+
+# ---------------------------------------------------------------- the note
+func _on_opened(id: String) -> void:
+	_waiting.append(["NEW IN THE CASEBOOK", book.text(id, "place"), book.text(id, "what")])
+	_next_note()
+	if open:
+		_refresh()
+
+
+func _on_looked(id: String, fresh: Array) -> void:
+	var to: Array = fresh.map(func(o: String) -> String: return book.text(o, "place"))
+	_waiting.append(["CASEBOOK    " + book.text(id, "place").to_upper(), book.text(id, "found"),
+			"" if to.is_empty() else "It points to " + ", ".join(to) + "."])
+	_next_note()
+	if open:
+		_refresh()
+
+
+func _next_note() -> void:
+	if _showing or _waiting.is_empty():
+		return
+	_showing = true
+	var n: Array = _waiting.pop_front()
+	_note_head.text = n[0]
+	_note_line.text = n[1]
+	_note_sub.text = n[2]
+	_note_sub.visible = not String(n[2]).is_empty()
+	var tw := create_tween()
+	tw.tween_property(_note, "modulate:a", 1.0, 0.35)
+	tw.tween_interval(3.2 + 0.03 * String(n[1]).length())
+	tw.tween_property(_note, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(func() -> void:
+		_showing = false
+		_next_note())
+
+
+# ---------------------------------------------------------------- the page
+func toggle() -> void:
+	if open:
+		shut()
+	else:
+		show_page()
+
+
+func show_page() -> void:
+	open = true
+	_note.visible = false
+	_title.text = book.title()
+	_hook.text = book.hook()
+	_refresh()
+	_root.modulate.a = 0.0
+	_root.visible = true
+	create_tween().tween_property(_root, "modulate:a", 1.0, 0.2)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func shut() -> void:
+	if not open:
+		return
+	open = false
+	_root.visible = false
+	_note.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	closed.emit()
+
+
+## Put the page on a lead by id. False if it isn't in the book.
+func turn_to(id: String) -> bool:
+	var at := _ids.find(id)
+	if at < 0:
+		return false
+	_sel = at
+	_mark()
+	return true
+
+
+func _refresh() -> void:
+	var keep: String = _ids[_sel] if _sel < _ids.size() else ""
+	for c in _list.get_children():
+		_list.remove_child(c)
+		c.queue_free()
+	_ids.clear()
+	_rows.clear()
+	for g in GROUPS:
+		var here: Array = book.order.filter(func(id: String) -> bool: return book.state[id] == g[0])
+		if here.is_empty():
+			continue
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 0 if _ids.is_empty() else 22)
+		_list.add_child(gap)
+		var h := _label(_serif, 17, DIM)
+		h.text = g[1]
+		_list.add_child(h)
+		for id: String in here:
+			var i := _ids.size()
+			var b := Button.new()
+			b.flat = true
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.focus_mode = Control.FOCUS_NONE
+			b.add_theme_font_override("font", _serif)
+			b.add_theme_font_size_override("font_size", 28)
+			b.add_theme_color_override("font_color", PAPER if g[0] == Casebook.OPEN else DIM.lerp(PAPER, 0.45))
+			b.add_theme_color_override("font_hover_color", AMBER)
+			b.pressed.connect(func() -> void:
+				_sel = i
+				_mark())
+			_list.add_child(b)
+			var what := _label(_italic, 20, DIM)
+			what.text = "      " + book.text(id, "what")
+			what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_list.add_child(what)
+			if g[0] == Casebook.COLD:   # kept in the book, struck through
+				var strike := ColorRect.new()
+				strike.color = Color(DIM, 0.9)
+				strike.position = Vector2(30, 23)
+				strike.size = Vector2(_serif.get_string_size(book.text(id, "place"), HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 4, 2)
+				strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.add_child(strike)
+			_ids.append(id)
+			_rows.append(b)
+	_sel = maxi(0, _ids.find(keep))
+	_mark()
+
+
+func _mark() -> void:
+	for i in _rows.size():
+		(_rows[i] as Button).text = ("›  " if i == _sel else "    ") + book.text(_ids[i], "place")
+	if _ids.is_empty():
+		_entry.text = ""
+		return
+	_scroll.ensure_control_visible.call_deferred(_rows[_sel])
+	var id: String = _ids[_sel]
+	var dim := DIM.to_html(false)
+	var bb := "[font_size=42][color=#%s]%s[/color][/font_size]\n" % [AMBER.to_html(false), book.text(id, "place")]
+	bb += "[i][color=#%s]%s[/color][/i]\n\n" % [dim, book.text(id, "what")]
+	var st := book.state_of(id)
+	if st == Casebook.OPEN:
+		bb += "[i][color=#%s]Not yet looked at.[/color][/i]" % dim
+	else:
+		bb += book.text(id, "found") + "\n\n"
+		bb += "[color=#%s]%s[/color]" % [DIM.lerp(PAPER, 0.6).to_html(false), book.text(id, "detail")]
+		if st == Casebook.COLD:
+			bb += "\n\n[i][color=#%s]It went nowhere.[/color][/i]" % dim
+	var from: Array = book.pointed_from(id).map(func(o: String) -> String: return book.text(o, "place"))
+	if book.told_by.has(id) and not book.told_by[id] in from:
+		from.push_front(book.told_by[id])
+	if not from.is_empty():
+		from[0] = String(from[0]).substr(0, 1).to_upper() + String(from[0]).substr(1)
+		bb += "\n\n[font_size=21][color=#%s]HEARD OF FROM[/color][/font_size]\n%s" % [dim, ",  ".join(from)]
+	var to: Array = []
+	if st == Casebook.FOLLOWED:
+		for o: String in book.leads[id].get("opens", []):
+			if book.state_of(o) != Casebook.UNKNOWN:
+				to.append(book.text(o, "place"))
+	if not to.is_empty():
+		bb += "\n\n[font_size=21][color=#%s]POINTS TO[/color][/font_size]\n%s" % [dim, ",  ".join(to)]
+	_entry.text = bb
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not open or not (event is InputEventKey and event.pressed):
+		return
+	var key: int = event.physical_keycode
+	if (key == KEY_ESCAPE or key == KEY_TAB or key == KEY_J) and not event.echo:
+		shut()
+	elif (key == KEY_DOWN or key == KEY_S) and not _ids.is_empty():
+		_sel = (_sel + 1) % _ids.size()
+		_mark()
+	elif (key == KEY_UP or key == KEY_W) and not _ids.is_empty():
+		_sel = (_sel - 1 + _ids.size()) % _ids.size()
+		_mark()
+	else:
+		return
+	get_viewport().set_input_as_handled()

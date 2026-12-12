@@ -25,6 +25,7 @@ var known: Dictionary = {}       # topic id -> who you first heard it from
 var fresh: Dictionary = {}       # learned, never yet asked about
 var asked: Dictionary = {}       # "who/topic" -> true
 var met: Dictionary = {}         # who -> true, once you've spoken
+var book: Casebook               # told what you hear, if there is one
 
 
 static func raws() -> String:
@@ -84,6 +85,20 @@ func title_of(topic: String) -> String:
 	return " ".join(words)
 
 
+## Does this person have an answer of their own on it (not their trade's, not common talk)?
+func has_own_answer(who: String, topic: String) -> bool:
+	return _person.has("%s/%s" % [topic, who])
+
+
+## How the book writes down who told you: a name if they have one, "a boatman" if they don't.
+func source_of(tags: Dictionary) -> String:
+	var who: String = tags.get("who", "")
+	if notables.has(who):
+		return notables[who]["name"]
+	var what := String(tags.get("call", "somebody")).to_lower()
+	return ("an " if what.substr(0, 1) in "aeiou" else "a ") + what
+
+
 func _answer(tags: Dictionary, topic: String) -> String:
 	var who: String = tags.get("who", "")
 	if _person.has("%s/%s" % [topic, who]):
@@ -133,7 +148,10 @@ func ask(tags: Dictionary, topic: String) -> Dictionary:
 	if line.is_empty():
 		var pool: Array = _shrug.get(tags.get("job", ""), _shrug.get("", ["I've nothing for you on that."]))
 		line = pool[absi(hash(_key(tags) + topic)) % pool.size()]
-	return _heard(line, tags)
+	var got := _heard(line, tags)
+	if book != null:
+		book.asked(tags.get("who", ""), topic, self)
+	return got
 
 
 ## Turn a raw line into rich text with its keywords as links, and note what it taught you.
@@ -159,6 +177,8 @@ func _heard(raw: String, tags: Dictionary) -> Dictionary:
 				known[id] = name_of(tags)
 				fresh[id] = true
 				learned.append(id)
+			if book != null:
+				book.hear(topics[id], source_of(tags))
 			out += "[url=%s]%s[/url]" % [id, words]
 		else:
 			out += words

@@ -1,0 +1,130 @@
+class_name Casebook
+extends RefCounted
+## What you've been told to go and look at, and what you found when you did.
+##
+## Reads content/raws/quests/casebook.json and keeps a lead the way the sim's casebook does: not
+## heard of, then heard of (OPEN -- the state that is the game), then looked at, and it either
+## pointed somewhere (FOLLOWED) or it didn't (COLD, kept in the book, struck through).
+##
+## STAND-IN, same as talk.gd: the sim has the real one (native/include/granadad/sim/casebook.hpp).
+## Two things this does that the sim doesn't, both so the case can be played by talking before
+## there are sites to stand in:
+##   - hearing of a topic puts its lead in the book (the sim only opens a lead off another lead);
+##   - a lead with a person behind it is read by asking that person everything they have on it
+##     (the sim reads it where it lies). A lead with nobody behind it still wants its site.
+## When the sim comes in underneath, those two want an owner's yes or they go.
+
+signal opened(lead: String)                 # heard of
+signal looked(lead: String, fresh: Array)   # read; fresh is what that put in the book
+signal changed
+
+enum { UNKNOWN, OPEN, COLD, FOLLOWED }
+
+var head: Dictionary = {}        # the case itself: title, hook
+var leads: Dictionary = {}       # lead id -> record
+var order: Array = []            # lead ids as the book lists them: in the order you came by them
+var state: Dictionary = {}       # lead id -> OPEN / COLD / FOLLOWED
+var told_by: Dictionary = {}     # lead id -> who or what pointed you at it
+
+
+func load_all() -> void:
+	var text := FileAccess.get_file_as_string(Talk.raws().path_join("quests/casebook.json"))
+	var data: Variant = JSON.parse_string(text) if not text.is_empty() else null
+	if not data is Dictionary:
+		push_warning("casebook: nothing to read")
+		return
+	head = data.get("case", {})
+	for l in data.get("leads", []):
+		leads[l["id"]] = l
+
+
+## The book opens on why you were sent.
+func begin() -> void:
+	for id in leads:
+		if leads[id].get("start", false):
+			_open(id, "")
+
+
+func state_of(id: String) -> int:
+	return state.get(id, UNKNOWN)
+
+
+## A lead's words as the book writes them. key: place, what, found, detail.
+func text(id: String, key: String) -> String:
+	var l: Dictionary = leads.get(id, {})
+	return l.get("book", {}).get(key, String(l.get(key, "")).capitalize())
+
+
+func title() -> String:
+	return head.get("book", {}).get("title", String(head.get("title", "")).capitalize())
+
+
+func hook() -> String:
+	return head.get("book", {}).get("hook", head.get("hook", ""))
+
+
+## Somebody said a thing that has a lead behind it.
+func hear(topic: Dictionary, from: String) -> void:
+	var id: String = topic.get("linkedLead", "")
+	if leads.has(id) and state_of(id) == UNKNOWN:
+		_open(id, from)
+
+
+## You asked `who` about a topic. If they are the one behind its lead, and that was the last thing
+## they had on it, the lead is read.
+func asked(who: String, topic: String, talk: Talk) -> void:
+	var id: String = talk.topics.get(topic, {}).get("linkedLead", "")
+	if who.is_empty() or not leads.has(id) or leads[id].get("who", "") != who:
+		return
+	if state_of(id) == COLD or state_of(id) == FOLLOWED:
+		return
+	for t in talk.order:
+		if talk.topics[t].get("linkedLead", "") == id and talk.has_own_answer(who, t) and not talk.asked.has("%s/%s" % [who, t]):
+			return   # they are still sitting on something
+	look(id)
+
+
+## Read a lead: it goes cold or it opens what it points at.
+func look(id: String) -> void:
+	if not leads.has(id):
+		return
+	var l: Dictionary = leads[id]
+	if state_of(id) == UNKNOWN:
+		order.append(id)
+	state[id] = COLD if l.get("deadEnd", false) else FOLLOWED
+	var fresh: Array = []
+	for next in l.get("opens", []):
+		if leads.has(next) and state_of(next) == UNKNOWN:
+			state[next] = OPEN
+			order.append(next)
+			fresh.append(next)
+	looked.emit(id, fresh)
+	changed.emit()
+
+
+## Is there an open lead waiting on this person?
+func wants(who: String) -> bool:
+	if who.is_empty():
+		return false
+	for id in order:
+		if state[id] == OPEN and leads[id].get("who", "") == who:
+			return true
+	return false
+
+
+## The leads you've read that point at this one.
+func pointed_from(id: String) -> Array:
+	var out: Array = []
+	for other in order:
+		if state[other] != OPEN and id in leads[other].get("opens", []):
+			out.append(other)
+	return out
+
+
+func _open(id: String, from: String) -> void:
+	state[id] = OPEN
+	order.append(id)
+	if not from.is_empty():
+		told_by[id] = from
+	opened.emit(id)
+	changed.emit()

@@ -39,6 +39,10 @@ var _script: Array = []          # --talk=who:topic,topic;who:topic -- conversat
 var _script_t := 0.0
 var _script_busy := false
 var _script_who := ""
+var _book: Casebook
+var _page: CasebookPanel
+var _marks: Dictionary = {}      # index into _people -> the mark over their head
+var _mark_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -107,6 +111,14 @@ func _ready() -> void:
 		_panel.talk = _talk
 		_panel.closed.connect(_on_talk_closed)
 		add_child(_panel)
+		_book = Casebook.new()
+		_book.load_all()
+		_talk.book = _book
+		_page = CasebookPanel.new()
+		_page.book = _book
+		add_child(_page)
+		_book.changed.connect(_refresh_marks)
+		_book.begin()
 		if _args.has("talk"):  # --talk=who[:topic,topic][;who:topic...]  [--snap=dir]
 			for leg in String(_args["talk"]).split(";", false):
 				var parts := leg.split(":", true, 1)
@@ -690,6 +702,13 @@ func _spawn_player() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _player == null or _with >= 0:
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
+		_panel.prompt("")
+		_page.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if _page.open:
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _focus >= 0:
 		_speak_to(_focus)
 		get_viewport().set_input_as_handled()
@@ -780,26 +799,36 @@ func _run_script(delta: float) -> void:
 	var step: String = _script[0]
 	if not step.begins_with("@"):
 		_script.remove_at(0)
-		if _talk.known.has(step):
+		if _page.open:
+			if not _page.turn_to(step):
+				print("talk: %s is not in the casebook" % step)
+		elif _talk.known.has(step):
 			_panel.ask(step)
 		else:
 			print("talk: %s is not on the list yet" % step)
 		return
-	if _with >= 0:   # done with this one
+	if _with >= 0 or _page.open:   # done with this one
 		if _args.has("snap"):
 			_script_busy = true
-			await RenderingServer.frame_post_draw
-			DirAccess.make_dir_recursive_absolute(_args["snap"])
-			var file := "%s/%s.png" % [_args["snap"], _script_who]
-			get_viewport().get_texture().get_image().save_png(file)
-			print("snap ", file)
+			await _snap(_script_who)
 			_script_busy = false
 		elif _script.size() == 1:
 			_script.clear()   # the last conversation stays open for whoever is at the keys
 			return
-		_panel.end()
+		if _page.open:
+			_page.shut()
+		else:
+			_panel.end()
 		return
 	var want := step.substr(1)
+	if want == "book":   # a leg called book opens the casebook; what follows are leads to turn to
+		_script.remove_at(0)
+		_script_who = "book"
+		_panel.prompt("")
+		_page.show_page()
+		return
+	var look_only := want.ends_with("?")   # "crell?" walks up and looks, and doesn't speak
+	want = want.trim_suffix("?")
 	if want.is_empty():
 		_script.clear()
 		print("talk: heard of ", ", ".join(_talk.known.keys()))
@@ -832,6 +861,13 @@ func _run_script(delta: float) -> void:
 				_pitch = -0.12
 				break
 			_script_who = want
+		elif _focus == i and look_only:
+			_script.remove_at(0)
+			_script_who = ""
+			if _args.has("snap"):
+				_script_busy = true
+				await _snap(want + "-look")
+				_script_busy = false
 		elif _focus == i:         # then: the prompt is up, so E does what E does
 			_script.remove_at(0)
 			_speak_to(i)
@@ -841,6 +877,14 @@ func _run_script(delta: float) -> void:
 		return
 	print("talk: nobody here is called ", want)
 	get_tree().quit(2)
+
+
+func _snap(called: String) -> void:
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute(_args["snap"])
+	var file := "%s/%s.png" % [_args["snap"], called]
+	get_viewport().get_texture().get_image().save_png(file)
+	print("snap ", file)
 
 
 func _physics_process(delta: float) -> void:
@@ -853,7 +897,7 @@ func _physics_process(delta: float) -> void:
 	_camera.rotation.x = _pitch
 	if not _script.is_empty():
 		_run_script(delta)
-	if _with >= 0:
+	if _with >= 0 or _page.open:
 		_player.velocity = Vector3.ZERO
 		return
 	if _steps > 4 and _drive.is_empty():
@@ -906,6 +950,42 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not _drive.is_empty():
 		_drive_ms.append(delta * 1000.0)
+	for i: int in _marks:
+		if _marks[i].visible:
+			_marks[i].position.y = 2.3 + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
+
+
+# ---------------------------------------------------------------- the casebook's marks
+## A small amber lozenge over whoever is sitting on a lead you've heard of and not yet read.
+## In the world, behind walls like anything else -- it marks a person, it doesn't point the way.
+func _refresh_marks() -> void:
+	for i in _people.size():
+		var want := _book.wants(_people[i]["tags"].get("who", ""))
+		if want and not _marks.has(i):
+			if _mark_mat == null:
+				var img := Image.create(48, 72, false, Image.FORMAT_RGBA8)
+				for y in 72:
+					for x in 48:
+						var d := absf(x - 23.5) / 22.0 + absf(y - 35.5) / 34.0
+						var c := Color("e3a23c").lerp(Color("fff1c9"), clampf(1.0 - d * 1.6, 0.0, 1.0))
+						img.set_pixel(x, y, Color(c, clampf((1.0 - d) * 7.0, 0.0, 1.0)))
+				_mark_mat = StandardMaterial3D.new()
+				_mark_mat.albedo_texture = ImageTexture.create_from_image(img)
+				_mark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				_mark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				_mark_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+				_mark_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var quad := QuadMesh.new()
+			quad.size = Vector2(0.17, 0.255)
+			quad.material = _mark_mat
+			var mark := MeshInstance3D.new()
+			mark.mesh = quad
+			mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mark.position = Vector3(0, 2.3, 0)
+			_people[i]["node"].add_child(mark)
+			_marks[i] = mark
+		if _marks.has(i):
+			_marks[i].visible = want
 
 
 ## How the frame rate held up over a drive: the average, the 1% low, and how many frames fell under 60.
