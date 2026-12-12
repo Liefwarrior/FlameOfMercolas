@@ -63,6 +63,17 @@ const THIN_ANSWERED := "IN UNDER HIS BLADE. HE REELS."
 const THIN_HELD := "HE TAKES IT ON THE BLADE. HIS GUARD HOLDS."
 const THIN_LINK := "HE TAKES THE LINK ACROSS THE CHEEK AND LAUGHS. IT ISN'T THE FLAME."
 const TOO_SOON := "HE SLAPS THE SHUTTER SHUT. \"TOO SOON, APPRENTICE.\""
+# THE DUEL'S LESSON (R16), the old build's (session_duel.cpp), once a game: the Thin Fellow's first
+# draw-back holds the fight and asks for your guard, his blade turning on it holds it again and asks
+# for the answer, and the answer landing says that's the whole of it.
+const LESSON_HOLD := 180     # kDuelTeachHoldSteps: the fight held still while it asks
+const LESSON_SHOW := 150     # kDuelTeachShowSteps: how long the last word stays up
+const GUARD_HEAD := "GUARD"
+const GUARD_BODY := "HE'S DRAWN BACK. HOLD THE RIGHT BUTTON. TAKE IT ON YOURS."
+const SWING_HEAD := "NOW -- SWING"
+const SWING_BODY := "HIS BLADE TURNED ON YOURS. HE'S OPEN. THE LEFT BUTTON."
+const LEARNED_HEAD := "GUARD, THEN ANSWER"
+const LEARNED_BODY := "THAT'S THE WHOLE OF IT. BLEED HIM AND THE EMBER TAKES HIM."
 const OPEN_LINE := "HIS %s TURNED ON YOURS. HE'S OPEN."   # the old build's lesson plate (session_duel.cpp), which only had blades
 const OPEN_WITH := ["HAND", "BLOW", "CUDGEL", "CUDGEL", "BLADE"]   # what turned, by brawl.hpp's Weapon
 const EMBER_HELD := "GABRI'S EMBER, SHUTTERED"
@@ -148,6 +159,13 @@ var _wisp_t := 0.0
 var _queue: Array = []       # lines waiting their turn on the glass: [text, seconds]
 var _ember_line: Label
 var _glare := 0.0            # the ember, opened
+var lesson := 0              # the duel's lesson: 0 not yet, 1 asking for the guard, 2 for the answer, 3 learned
+var _lesson_hold := 0        # steps the fight's still held for the lesson
+var _lesson_show := 0        # steps the last word's still up
+var _swing_asked := false    # the answer's been asked for with the fight held, the once
+var _plate: VBoxContainer
+var _plate_head: Label
+var _plate_body: Label
 var _opened := false         # whether the long way of saying he's open has been said
 
 
@@ -240,7 +258,30 @@ func _ready() -> void:
 	_line.offset_bottom = -110
 	_line.visible = false
 	add_child(_line)
+	_plate = VBoxContainer.new()
+	_plate.anchor_left = 0.0
+	_plate.anchor_right = 1.0
+	_plate.anchor_top = 0.2
+	_plate.anchor_bottom = 0.2
+	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plate.add_theme_constant_override("separation", 8)
+	_plate.visible = false
+	add_child(_plate)
+	_plate_head = _plate_label(serif, 44)
+	_plate_body = _plate_label(serif, 22)
 	_show()
+
+
+func _plate_label(font: Font, size: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", PAPER)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", 10)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_plate.add_child(l)
+	return l
 
 
 func _bar(on: Control, y: float, colour: Color) -> ColorRect:
@@ -316,7 +357,7 @@ func carried() -> Dictionary:
 	if _hand != null and _hand.get_parent() != null:
 		_hand.get_parent().remove_child(_hand)   # or it goes when the cell does
 	return {"hp": hp, "item": item, "hand": _hand, "craft": craft, "fallen": fallen, "ember": ember, "done": done,
-			"spoken": spoken, "trinkets": trinkets}
+			"spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0}
 
 
 ## What a save holds of the fight. The same as carried(), but nothing leaves your hand: the thing
@@ -325,7 +366,7 @@ func keep() -> Dictionary:
 	_note_fallen()
 	var made: Dictionary = _hand.get_meta("made", {}) if _hand != null else {}
 	return {"hp": hp, "item": item, "held": made, "craft": craft.keep(), "fallen": fallen, "ember": ember,
-			"done": done, "spoken": spoken, "trinkets": trinkets}
+			"done": done, "spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0}
 
 
 ## Who's down in this cell and what's lying by them, kept for when you come back through.
@@ -417,6 +458,7 @@ func _lay_fallen() -> void:
 
 func carry_in(c: Dictionary) -> void:
 	hp = int(c.get("hp", hp))
+	lesson = 3 if int(c.get("lesson", 0)) >= 3 else 0   # learned is learned, a lesson half through starts over
 	ember = int(c.get("ember", ember))
 	if c.get("done") is Dictionary:
 		done = c["done"]
@@ -483,15 +525,70 @@ func step(attack: bool, guard: bool, moving: bool, sprinting: bool, cast: bool =
 			_swing()
 		guarding = guard and state == IDLE and broken == 0 and recoil == 0
 	_was = attack
+	_teach()
+	if _lesson_hold > 0:   # the lesson holds the fight still while it asks
+		_lesson_hold -= 1
+		_show()
+		return
 	_spring_traps()
 	for f: Dictionary in foes:
 		_step_foe(f)
 	_show()
 
 
+## The Thin Fellow, if he's up and the duel's on: {} otherwise.
+func _duelling() -> Dictionary:
+	for f: Dictionary in foes:
+		if String(f["kind"]) == "thin" and f["awake"] and f["provoked"] and not f["dead"]:
+			return f
+	return {}
+
+
+## THE DUEL'S LESSON, a step at a time (the old build's stepDuelFeel). Once a game.
+func _teach() -> void:
+	if _lesson_show > 0:
+		_lesson_show -= 1
+	if lesson >= 3:
+		return
+	var t := _duelling()
+	if t.is_empty():
+		_lesson_hold = 0   # he went down, or you ran: the lesson waits for the next time
+		return
+	match lesson:
+		0:
+			if t["telling"]:
+				lesson = 1
+				_lesson_hold = LESSON_HOLD
+				_teach_says(GUARD_HEAD, GUARD_BODY)
+		1:
+			if guarding:
+				_lesson_hold = 0   # the guard's up: let him swing
+			if t["open"] > 0:
+				lesson = 2
+				_lesson_hold = 0 if _swing_asked else LESSON_HOLD
+				_swing_asked = true
+				_teach_says(SWING_HEAD, SWING_BODY)
+			elif t["telling"]:
+				_teach_says(GUARD_HEAD, GUARD_BODY)
+		2:
+			if t["open"] == 0 and t["stagger"] == 0:   # the window shut without the answer: it stands
+				lesson = 1
+				_lesson_hold = 0
+				_teach_says(GUARD_HEAD, GUARD_BODY)
+
+
+func _teach_says(head: String, body: String) -> void:
+	if _plate_head != null:
+		_plate_head.text = head
+		_plate_body.text = body
+	_tell("the lesson: %s -- %s" % [head, body])
+
+
 func _swing() -> void:
 	if state != CHARGING:
 		return   # a release with no charge behind it throws nothing
+	if lesson == 2:
+		_lesson_hold = 0   # a swing thrown lets the fight go on
 	var hard := charge >= rule[Rule.HARD_HOLD]
 	if hard and wind[2] == 1:
 		state = IDLE   # nothing thrown, nothing to recover from
@@ -573,6 +670,11 @@ func _land_under(f: Dictionary, after: int, hard: bool, was_awake: bool) -> void
 	after = clampi(after, 0, most)
 	# THE ANSWER: his blow turned on your guard and he's open. It lands that many times over.
 	var answered: bool = f["open"] > 0 and after < before
+	if answered and lesson == 2 and String(f["kind"]) == "thin":
+		lesson = 3
+		_lesson_hold = 0
+		_lesson_show = LESSON_SHOW
+		_teach_says(LEARNED_HEAD, LEARNED_BODY)
 	if answered:
 		after = maxi(0, before - (((before - after) * under[Under.ANSWER_Q8] + 128) >> 8))
 		f["open"] = 0
@@ -1213,8 +1315,9 @@ func _open_up(f: Dictionary) -> void:
 		return
 	f["open"] = under[Under.ANSWER_OPEN]
 	_pose(f, "hit_right", 0.0, true, under[Under.ANSWER_OPEN])
-	say("HE'S OPEN." if _opened else OPEN_LINE % OPEN_WITH[clampi(int(f["weapon"]), 0, 4)])
-	_opened = true
+	if not (kind == "thin" and lesson < 3):   # the lesson's plate says it for him
+		say("HE'S OPEN." if _opened else OPEN_LINE % OPEN_WITH[clampi(int(f["weapon"]), 0, 4)])
+		_opened = true
 	_tell("%s is open for %d steps" % [f["call"], f["open"]])
 
 
@@ -1783,6 +1886,8 @@ func _tell(text: String) -> void:
 func _show() -> void:
 	if _hp_bar == null:
 		return
+	if _plate != null:
+		_plate.visible = (lesson in [1, 2] and not _duelling().is_empty()) or _lesson_show > 0
 	_hp_bar.size.x = _bar_w * clampf(float(hp) / float(hp_max), 0.0, 1.0)
 	_wind_bar.size.x = _bar_w * clampf(float(wind[0]) / float(maxi(wind[1], 1)), 0.0, 1.0)
 	_wind_bar.color = WIND.darkened(0.45) if wind[2] == 1 else WIND

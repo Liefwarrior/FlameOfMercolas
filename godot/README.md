@@ -425,6 +425,16 @@ sits over the bars as GABRI'S EMBER, SHUTTERED, and in arm's reach of him the pr
 you keep the ember. Open it once he's worn to a third, or his guard's broken, and it catches.
 He's settled, the case closes in the casebook, and the door he was watching opens.
 
+He teaches the fight the once, like the old build did. The first time he draws back the fight
+holds still and GUARD comes up big across the top -- hold the right button, take it on yours.
+Your guard coming up lets him swing. His blade turning on yours holds it again for NOW -- SWING,
+and the left button answers. Let the window shut and it's back to the guard, but it only holds
+the fight the first time round. Land the answer and it says GUARD, THEN ANSWER and that's the
+whole of it. It's 180 steps a hold and 150 for the last word, the old build's numbers. Learned is
+kept in the save and the carry, so it never asks again; half through, it starts over next time.
+
+    godot --headless --path godot --script res://tools/duel_check.gd
+
     c.person(HERO % 85, x, 0, z, clip="sit", seated=True, call="The Thin Fellow",
              foe=dict(weapon="sleeve_knife", looks="SM_Wep_Knife_Small_01", kind="thin", sleeve=True,
                       goes="gap", up=(x, z)))
@@ -1339,6 +1349,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The duel teaches itself again, the once (see Steel, after the Thin Fellow): his first draw-back
+  holds the fight for your guard, his blade turning holds it for the answer, and the answer
+  landing says that's the whole of it. Keys are named as the mouse buttons, not looked up.
 
 - Making somebody's in, in full (see the front pages): a man or a woman, the omen, the
   homeland's trait and the thing it does, a calling of your own, and the past. The omens' and
