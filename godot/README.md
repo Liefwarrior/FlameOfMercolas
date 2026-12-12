@@ -94,7 +94,7 @@ If the sim's been built (see "The sim underneath"), that's who finds the ways: t
 the C++ sim and its own path finder routes every leg, with the squares somebody's stood still
 on walled off. The walk line says which it was:
 
-    walk: 4 on a beat, routed by the sim (1584 squares opened, 0 legs it had no way for), 9 ms
+    walk: 4 on a beat, routed by the sim (1582 squares opened, 0 legs it had no way for), 9 ms
     walk: 4 on a beat, 1173 squares read, 17801 questions put, 54 ms
 
 The second is the script's own finder, which is what you get with no sim built, or with
@@ -353,8 +353,26 @@ somebody dropped. Without `shots` the leg ends on a frame-rate line, same as a d
 `--drive` walks the player from place to place and prints when it gets there, then the frame rate
 over the walk (average, 1% low, frames under 60). `--spawn` starts you at any named place.
 If any frames fell under 60 it lists when (seconds in, and how long the frame took), so one
-hitch can be told from a slow stretch. `--still` keeps everybody with a beat standing where the
-cell put them, and `--walk-log` prints each time one of them reaches a stop.
+hitch can be told from a slow stretch, and where the time went:
+
+    drive: under 60 at 4.9 s (81 ms: step 20.3, script 5.4, draw 0.5 + 1.5)
+
+`step` is one step of the world -- the walking, and what's walked into. `script` is the frame's
+own. `draw` is the drawing, the processor's half and then the card's. (The first two are the
+engine's own figures and it only brings them up to date about once a second, as the worst of
+that second, so read them as "round about then".) `--still` keeps everybody with a beat standing
+where the cell put them, and `--walk-log` prints each time one of them reaches a stop.
+
+`--weigh` says what there is to walk into, heaviest pieces first (`--weigh=30` for more of them):
+
+    weigh: 2299070 triangles to walk into
+    weigh: 243860  SM_Env_Path_Cobble_01  x178, 1370 each, (3.01, 0.07, 2.97) m
+
+Every kit piece is solid as its whole model -- a barrel's 1,500 triangles, a flat cobble tile's
+1,370. That's why the project runs on Jolt (`project.godot`, `3d/physics_engine`): Godot's older
+engine took 10-25 ms a step to walk along a row of casks or across the plaza, and Jolt doesn't
+notice. Don't start a walk for the frame rate at `arrival` -- that's the pier head, and a
+straight line from it to anywhere is over the water.
 
 ### The sim's map
 
@@ -471,6 +489,34 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- It holds 60 everywhere it's been walked, and the street dip that's been on the list since the
+  first cell is gone. The Outfall walk came in at 1% low 51 and I had it down as the drawing
+  (1283 blocks, every lamp's shadow). Wrong. Made the drive say where a slow frame's time goes
+  and it was the world's step, 20 ms of it, with the drawing at 2: the walker was scraping two
+  casks, and a kit cask is 1,500 triangles to walk into. `--weigh` then said the Tarwalk is
+  2.3 million triangles of it, cobbles and all, which is the old pier-and-plaza dip too. So the
+  project's on Jolt now (one line in `project.godot`). Same walks, before and after:
+
+      the Outfall, grate to camp       232 average, 1% low 51, 14 under 60   ->  240, 238, none
+      the Cut three times over         stuck on a cask at 5 fps              ->  240, 239, none
+      plaza and foot of the Rise x3    156 average, 1% low 50, 10 under 60   ->  199, 132, none
+      Mission door to the Hold's back  (not run before)                      ->  237, 175, none
+
+  Everything that drives itself still does on Jolt: the long street drive, the Outfall chain,
+  the Mission, the Weighhouse, the Gull, and the fight ends on the same step with the same
+  health and wind as it did (931, 38 of 100, 146 of 160). The Tarwalk bakes to the same sim map
+  square for square; the east end comes out 5 squares short of 15,002 at the edges and the sim
+  still agrees with every step on it. A cell's blocks are also drawn as one batch now (two draws
+  where the Outfall had 1283) -- didn't turn out to be the problem, frames are the same to the
+  pixel in the Outfall, kept it because it's less to draw.
+- Known rough, from that: the old `--spawn=arrival --drive=saltgate.foot,...` line never walked
+  the quay. It ran off the pier head, through the side of the rowboat and into the sea, and the
+  fall-rescue dropped it back on the plaza. On Jolt the boat holds you. Not tried by hand, but
+  the pier's about 0.86 m up from in there and a jump's about 0.76, so that boat may be a hole
+  to get stuck in till there's swimming. The kit pieces are still far heavier to walk into than
+  they need be; Jolt doesn't care, but a barrel wants to be a barrel-shaped lump if that ever
+  matters again.
+
 - The Outfall's in and the slice is one piece. `cells/outfall.py` is rooms 1-5 of the dungeon
   draft (the Grate Arm, the Junction, the Cut, Under the Hold, the Holdout). Read the grate and
   it's a dead end; find the man hung in the Hold; come back, lean on it, it gives, and E takes you
@@ -483,13 +529,9 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 
   The walk for the frame rate is
   `--scene=res://licensed/scenes/outfall.json --spawn=grate --drive=arm,junction,cut,cut.door,passage,passage.north,under.hold,passage.north,passage.south,holdout,holdout.east,camp`.
-  NEXT, in order: draw a cell's blocks as one batch (below), the Flame as a cast (C, five wind
-  -- nothing's built), the Hanging Hall past the Old Stone's west door.
-- Known rough, the Outfall: it does NOT hold 60 yet. Average 232, but walking east through the
-  Cut it's 1% low 51 with 14 frames under, and turning round at the far door is worse (88 ms).
-  It's 1283 blocks drawn one at a time, and every shadowed lamp draws the lot again when it
-  comes into view. The fix is to draw a cell's blocks as one batch, which ought to help the pier
-  and the plaza too. The arm's brick is banded blocks and reads a bit like boarding up close.
+  NEXT, in order: the Flame as a cast (C, five wind -- nothing's built), the Hanging Hall past
+  the Old Stone's west door.
+- Known rough, the Outfall: the arm's brick is banded blocks and reads a bit like boarding up close.
   Coming back up the stair you land facing the wall. No rats and no crossbow on the holdout (no
   models for either). The second crate going up Saltgate Rise doesn't open anything in the book
   yet -- it's where the case goes next and there's no lead for it.
@@ -713,12 +755,11 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   them. Wants a "not ground" mark on furniture in the cell file. And Venn has no square (above).
 - Known rough, walking: they don't step round each other or round you -- one waits if you're in
   front of him, two whose roads cross walk through each other. A long walk over open ground is a
-  dogleg, not a straight line (no string-pulling yet). Nobody inside a building walks. And not
-  the walkers' doing, it's there with `--still` too: between the pier, the Gull's plaza and the
-  foot of the Rise there are a handful of 17-30 ms frames every pass (1% low in the low 50s) --
-  `--spawn=arrival --drive=saltgate.foot,gilded_gull.plaza,saltgate.foot,gilded_gull.plaza --still`
-  shows it. Up the Rise is clean. Not chased yet. Sending the drive back to `arrival` as a leg
-  leaves you stood 27 m up in the air over it, also not chased.
+  dogleg, not a straight line (no string-pulling yet). Nobody inside a building walks. (The
+  17-30 ms frames between the pier, the plaza and the foot of the Rise were the collision, and
+  went with the move to Jolt -- see the top of this list.) Sending the drive back to `arrival`
+  as a leg leaves you stood 27 m up in the air over it: that's the fall-rescue, the line goes
+  over the water.
 - Known rough: the Gull is firelight-orange everywhere the windows don't reach, and the people
   sat in it are on forms because the sit clip leans back further than a chair lets them. A
   master or a factor in there answers with the same trade lines as one on the street ("bad for

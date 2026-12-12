@@ -24,11 +24,13 @@ var _pitch := 0.0
 var _sun: DirectionalLight3D
 var _env: Environment
 var _faces := PackedVector3Array()
+var _weight := {}   # piece name -> [how many of it, triangles each], for --weigh
 var _places: Dictionary = {}     # name -> the cell's named place (what the sim will be handed)
 var _drive: Array = []           # --drive=place,place,...: walk the player there, one leg at a time
 var _leg_t := 0.0
 var _sink := 0.0                # how far the eye is still behind the feet after a step up
 var _drive_ms := PackedFloat32Array()
+var _drive_why := PackedStringArray()   # and for each of those frames, where the time went
 var _fight_timed := false          # a fight leg that isn't stopping for frames keeps the frame times too
 var _rigs: Dictionary = {}       # rig file -> its bare skeleton, its bodies by name, its clips
 var _unsettled: Array = []       # people still waiting to be stood on the ground
@@ -137,6 +139,12 @@ func _ready() -> void:
 	print("built %d placements, %d meshes, %d materials, %d people in %d ms" % [
 		data.get("placements", []).size(), _meshes.size(), _materials.size(),
 		data.get("people", []).size(), Time.get_ticks_msec() - t0])
+	if _args.has("weigh"):   # what there is to walk into, heaviest first
+		var names := _weight.keys()
+		names.sort_custom(func(a, b): return _weight[a][0] * _weight[a][1] > _weight[b][0] * _weight[b][1])
+		print("weigh: %d triangles to walk into" % (_faces.size() / 3))
+		for n: String in names.slice(0, int(_args["weigh"]) if str(_args["weigh"]).is_valid_int() else 12):
+			print("weigh: %6d  %s  x%d, %d each, %s m" % [_weight[n][0] * _weight[n][1], n, _weight[n][0], _weight[n][1], _weight[n][2]])
 
 	_camera = Camera3D.new()
 	_camera.far = 6000.0
@@ -363,7 +371,11 @@ func _build_placements(list: Array) -> void:
 		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		holder.add_child(mi)
 		if want_faces and not p.get("ghost", false):
-			_faces.append_array(mi.transform * mesh.get_faces())
+			var faces := mesh.get_faces()
+			_faces.append_array(mi.transform * faces)
+			if not _weight.has(p["mesh"]):
+				_weight[p["mesh"]] = [0, faces.size() / 3, mesh.get_aabb().size.snappedf(0.01)]
+			_weight[p["mesh"]][0] += 1
 
 
 ## One rig file holds every body in its pack with most of them switched off. So the rig is taken apart
@@ -523,39 +535,71 @@ func _fit_hand(arm: Node3D, hand: Node3D) -> void:
 
 
 ## Plain blocks for what no kit piece covers: the ground under the cobbles, a terrace, a seawall core.
+## A cell has hundreds of them (a dungeon over a thousand) and every one its own shade, so they're
+## drawn as a batch: one metre cube, stretched and tinted per block, one draw for the lot. Drawn
+## one by one, every shadowed lamp drew the whole cell again whenever it came into view.
 func _build_prims(list: Array) -> void:
 	var want_faces := _need_ground
+	var unit := BoxMesh.new()
+	var unit_faces := unit.get_faces()
+	var batch := {false: [], true: []}   # stone and timber, and iron: [where, what colour]
 	var cache := {}
 	for p in list:
-		var box := BoxMesh.new()
-		box.size = Vector3(p["size"][0], p["size"][1], p["size"][2])
+		var at: Transform3D = _xform(p["x"]).scaled_local(Vector3(p["size"][0], p["size"][1], p["size"][2]))
+		if want_faces:
+			_faces.append_array(at * unit_faces)
 		if p.get("unseen", false):   # nobody sees it, it only keeps you out of somewhere
-			if want_faces:
-				_faces.append_array(_xform(p["x"]) * box.get_faces())
 			continue
-		var mi := MeshInstance3D.new()
-		mi.mesh = box
-		mi.transform = _xform(p["x"])
 		var c: Array = p.get("color", [0.4, 0.4, 0.4])
 		var metal: bool = p.get("metal", false)
 		var glow := float(p.get("glow", 0.0))
+		if glow <= 0.0:
+			(batch[metal] as Array).append([at, Color(c[0], c[1], c[2])])
+			continue
+		# the few that give off light of their own stay as they were
+		var mi := MeshInstance3D.new()
+		mi.mesh = unit
+		mi.transform = at
 		var key := "%.3f,%.3f,%.3f,%s,%.2f" % [c[0], c[1], c[2], metal, glow]
 		if not cache.has(key):
-			var m := StandardMaterial3D.new()
+			var m := _block_material(metal)
 			m.albedo_color = Color(c[0], c[1], c[2])
-			m.roughness = 0.34 if metal else 0.95
-			m.metallic = 1.0 if metal else 0.0
-			m.metallic_specular = 0.5 if metal else 0.2
-			if glow > 0.0:
-				m.emission_enabled = true
-				m.emission = Color(c[0], c[1], c[2])
-				m.emission_energy_multiplier = glow
+			m.emission_enabled = true
+			m.emission = Color(c[0], c[1], c[2])
+			m.emission_energy_multiplier = glow
 			cache[key] = m
 		mi.material_override = cache[key]
 		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		add_child(mi)
-		if want_faces:
-			_faces.append_array(mi.transform * box.get_faces())
+	for metal: bool in batch:
+		var blocks: Array = batch[metal]
+		if blocks.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = unit
+		mm.instance_count = blocks.size()
+		for i in blocks.size():
+			mm.set_instance_transform(i, blocks[i][0])
+			mm.set_instance_color(i, blocks[i][1])
+		var m := _block_material(metal)
+		m.vertex_color_use_as_albedo = true   # the tint is the block's colour...
+		m.vertex_color_is_srgb = true         # ...and it's written the way albedo is
+		var all := MultiMeshInstance3D.new()
+		all.name = "Iron" if metal else "Blocks"
+		all.multimesh = mm
+		all.material_override = m
+		all.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		add_child(all)
+
+
+func _block_material(metal: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.roughness = 0.34 if metal else 0.95
+	m.metallic = 1.0 if metal else 0.0
+	m.metallic_specular = 0.5 if metal else 0.2
+	return m
 
 
 func _build_water(w: Dictionary) -> void:
@@ -728,7 +772,7 @@ func _build_sky_and_sun(lights: Array) -> void:
 	_env.ssao_radius = 1.6
 	_env.ssao_intensity = 2.4
 	_env.ssil_enabled = true
-	_env.sdfgi_enabled = true
+	_env.sdfgi_enabled = _args.get("bounce", "on") != "off"   # --bounce=off: the lamps and the sky and nothing off the walls
 	_env.sdfgi_use_occlusion = true
 	_env.sdfgi_energy = 1.15
 	_env.glow_enabled = true
@@ -1341,6 +1385,7 @@ func _run_script(delta: float) -> void:
 			_script_who = "fight0"
 			_fight_timed = not how.has("shots")   # saving a frame is a hitch of its own
 			_drive_ms.clear()
+			_drive_why.clear()
 			_steel.auto = {"hard": how.has("hard"), "guard": how.has("guard"), "one": how.has("one"),
 					"still": how.has("still")}
 			return
@@ -1688,6 +1733,16 @@ func _step_up(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not _drive.is_empty() or _fight_timed:
 		_drive_ms.append(delta * 1000.0)
+		# what the engine says the last frame cost: one step of the world (the walking and what's
+		# walked into), the frame's own script, and the drawing on each side of the bus
+		var view := get_viewport().get_viewport_rid()
+		if _drive_ms.size() == 1:
+			RenderingServer.viewport_set_measure_render_time(view, true)
+		_drive_why.append("step %.1f, script %.1f, draw %.1f + %.1f" % [
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu(),
+			RenderingServer.viewport_get_measured_render_time_gpu(view)])
 	_walk(delta)
 	for i: int in _marks:
 		if _marks[i].visible:
@@ -1967,7 +2022,7 @@ func _drive_report(what: String = "drive", skip: int = 10) -> void:
 		for k in range(skip, _drive_ms.size()):
 			at += _drive_ms[k]
 			if _drive_ms[k] > 1000.0 / 60.0 + 0.5 and when.size() < 40:
-				when.append("%.1f s (%d ms)" % [at / 1000.0, roundi(_drive_ms[k])])
+				when.append("%.1f s (%d ms: %s)" % [at / 1000.0, roundi(_drive_ms[k]), _drive_why[k] if k < _drive_why.size() else "?"])
 		print(what, ": under 60 at ", ", ".join(when))
 
 
