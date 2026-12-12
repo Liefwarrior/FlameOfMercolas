@@ -46,6 +46,7 @@ var now := 0                 # steps lived through, every cell together
 var cool_until := 0          # the step the link is cool by
 var casts := 0
 var holds: Array = []        # what's laid on you and still running: {id, kind, param, size, until}
+var quick := Quick.new()     # the number row (game/quick.gd): it goes where the shelf goes
 var _name: Dictionary = {}   # id -> what the raws call it
 var _at: Dictionary = {}     # id -> its place on the sim's shelf
 var _id: Dictionary = {}     # and back
@@ -145,6 +146,7 @@ func learn() -> String:
 	if next.is_empty():
 		return ""
 	known.append(next[0])
+	quick.fill(Quick.CRAFT + next[0])   # straight onto the bar, the first free number
 	if held.is_empty():
 		held = next[0]   # the first one taught is the one in hand, the sim's default pick
 	return next[0]
@@ -220,7 +222,8 @@ func _retune() -> PackedInt32Array:
 
 ## What a save holds of the shelf: what you've been taught, which is in hand, and what's running.
 func keep() -> Dictionary:
-	return {"known": known, "held": held, "now": now, "cool_until": cool_until, "casts": casts, "holds": holds}
+	return {"known": known, "held": held, "now": now, "cool_until": cool_until, "casts": casts, "holds": holds,
+			"quick": quick.keep()}
 
 
 func take(d: Dictionary) -> void:
@@ -230,3 +233,9 @@ func take(d: Dictionary) -> void:
 	cool_until = int(d.get("cool_until", 0))
 	casts = int(d.get("casts", 0))
 	holds = d.get("holds", [])
+	quick = Quick.new()
+	if d.get("quick") is Dictionary:
+		quick.take(d["quick"])
+	else:   # a save from before the bar: what you know goes on it in the order you learned it
+		for id: Variant in known:
+			quick.fill(Quick.CRAFT + String(id))

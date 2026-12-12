@@ -21,6 +21,7 @@ WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc is the pause page.
 E talks to whoever you're looking at, goes through a door, or reads a thing. J is the casebook.
 Left mouse swings (hold it to go in hard), right mouse is your guard -- see Steel.
 C opens the crafting you've got to hand, X turns to the next one you know -- see Craftings.
+1 through 0 and the mouse wheel are the quick bar -- see The quick bar.
 
 ## Cells
 
@@ -572,6 +573,7 @@ what you're carrying grouped the tavern's way, then your purse, your load and yo
 
     W / S         pick a row
     E             do the row's thing: eat it, drink it, put it on, take it off
+    1 - 0         put the row's thing on that number of the quick bar, or take it off
     X             put one down at your feet
     I / Esc       shut it
 
@@ -776,6 +778,33 @@ It all goes while a page is up, and it's never in a set of `--shots`.
 dot:
 
     godot --headless --path godot --script res://tools/hud_check.gd
+
+## The quick bar
+
+Ten slots off the number row, 1 through 0, and the mouse wheel steps along them. The old build's
+bar (`selectQuickSlot` and `cycleQuick` in `native/src/render/session_menus.cpp`), in
+`game/quick.gd`.
+
+- a crafting goes on the first free number the moment the priest hands it over. Press its number
+  and it's the one in hand, the same as X turning to it
+- a thing for the hand or a thing you eat or drink goes on from the pack (I): pick the row, press
+  the number. The same number on the same row takes it off, and the row shows which number it's on
+- pressing a thing's number does what E on its row does: the cudgel to hand, the bread eaten
+- an empty slot says "SLOT 8 - EMPTY. THE PACK BINDS." and a thing you've put down or eaten the
+  last of says "SLOT 5 - BREAD. NOT ON YOU.", because a key that does nothing reads as broken
+
+The strip comes up along the bottom for a couple of seconds every time a slot's picked, the picked
+one in amber, and goes again. The first two times it comes up it says WHEEL - STEP under it, which
+was the old build's tutor line once the hold-for-a-wheel went. The bar rides on the shelf, so it
+goes through doors and into saves with it, and a save from before the bar puts what you know on it
+in the order you learned it.
+
+What's not here yet: moving a crafting to another number. There's no grimoire page to do it from.
+
+`tools/quick_check.gd` checks the bar's sums, a crafting going on when it's taught, the pack's
+number keys, what each pick does, a save and an old save, and the strip:
+
+    godot --headless --path godot --script res://tools/quick_check.gd
 
 ## The ending
 
@@ -1151,6 +1180,9 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The quick bar's in (see The quick bar): 1 through 0 and the wheel, craftings on it as they're
+  taught, things on it from the pack. NEXT: the map.
 
 - The HUD's in (see The HUD): the compass with the casebook's ticks, the clock and the purse when
   there's news, and the dot. E only acts on what's on the dot (G7). NEXT: the quick bar and wheel,

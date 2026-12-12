@@ -9,6 +9,11 @@ extends CanvasLayer
 ## a couple of seconds when the hour turns, after a wait or a sleep, and while the pause page is up.
 ## The purse comes up when coin goes in or out.
 ##
+## The quick bar's strip (game/quick.gd) sits along the bottom and comes up for a couple of seconds
+## each time a number or the wheel picks a slot, the picked one inverted, then goes again. The
+## first two times it comes up it says the wheel steps it, the old build's tutor line, and then it
+## doesn't.
+##
 ## The compass is the old ribbon: half the circle at a time scrolling under a fixed notch, the eight
 ## points on it, and a tick in amber over each thing the casebook wants you at -- the same things
 ## that carry a lozenge in the world. 0 looks north, the same as the player and the cells.
@@ -21,6 +26,8 @@ const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const SPAN := 180.0              # degrees the ribbon shows
 const WIDE := 560.0              # how wide it's drawn, in pixels
 const NEWS := 2.5                # seconds a row stays up for its news
+const CELL := 92.0               # one slot of the strip, in pixels
+const TOLD := 2                  # how many risings the wheel line rides on
 
 var heading := 0.0               # degrees clockwise from north, the way you're looking
 var ticks: Array = []            # bearings (degrees) of what the casebook wants you at
@@ -39,6 +46,11 @@ var _last_hour := -1
 var _last_coin := -1
 var _letters: Array = []         # one Label per point, moved along the ribbon
 var _marks: Array = []           # the tick rects, reused
+var _bar: Control
+var _cells: Array = []           # {back, num, name} per slot
+var _hint: Label
+var _bar_t := 0.0
+var _risen := 0                  # how many times the strip has come up
 
 
 func _ready() -> void:
@@ -79,11 +91,80 @@ func _ready() -> void:
 	_purse.size = Vector2(120, 24)
 	_purse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_purse)
+	_build_bar(serif)
 	_dot = ColorRect.new()
 	_dot.set_anchors_preset(Control.PRESET_CENTER)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dot)
 	_paint_dot()
+
+
+func _build_bar(serif: Font) -> void:
+	var wide := CELL * Quick.COUNT
+	_bar = Control.new()
+	_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_bar.position = Vector2(-wide * 0.5, -96)
+	_bar.size = Vector2(wide, 70)
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar.modulate.a = 0.0
+	add_child(_bar)
+	for n in Quick.COUNT:
+		var back := ColorRect.new()
+		back.position = Vector2(n * CELL + 2, 0)
+		back.size = Vector2(CELL - 4, 46)
+		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bar.add_child(back)
+		var num := _label(serif, 15, DIM)
+		num.text = Quick.digit(n)
+		num.position = Vector2(n * CELL + 8, 1)
+		_bar.add_child(num)
+		var called := _label(serif, 13, PAPER)
+		called.position = Vector2(n * CELL + 6, 22)
+		called.size = Vector2(CELL - 12, 20)
+		called.clip_text = true
+		called.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_bar.add_child(called)
+		_cells.append({"back": back, "num": num, "name": called})
+	_hint = _label(serif, 14, DIM)
+	_hint.text = "WHEEL - STEP"
+	_hint.position = Vector2(0, 50)
+	_hint.size = Vector2(wide, 18)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bar.add_child(_hint)
+
+
+## A slot was picked: bring the strip up with what's on each number. `names` is the ten short
+## names ("" for empty), `sel` the picked one, `dim` the ones naming something you haven't got.
+func show_bar(names: Array, sel: int, dim: Array = []) -> void:
+	if _bar_t <= 0.0:
+		_risen += 1
+	_bar_t = NEWS
+	_hint.visible = _risen <= TOLD
+	for n in Quick.COUNT:
+		var c: Dictionary = _cells[n]
+		var what := String(names[n]) if n < names.size() else ""
+		var on := n == sel
+		var gone: bool = n < dim.size() and bool(dim[n])
+		(c["back"] as ColorRect).color = Color(AMBER, 0.92) if on else Color(INK, 0.5)
+		(c["num"] as Label).add_theme_color_override("font_color", INK if on else DIM)
+		var l: Label = c["name"]
+		l.text = what if not what.is_empty() else "-"
+		l.add_theme_color_override("font_color", INK if on else (DIM if what.is_empty() or gone else PAPER))
+		l.add_theme_constant_override("outline_size", 0 if on else 6)
+
+
+## Whether the strip is wanted up right now (its fade is its own business).
+func bar_up() -> bool:
+	return _bar_t > 0.0
+
+
+## What a slot's cell reads, for the checks.
+func bar_text(n: int) -> String:
+	return (_cells[n]["name"] as Label).text
+
+
+func hint_up() -> bool:
+	return _hint.visible
 
 
 func _label(font: Font, size: int, colour: Color) -> Label:
@@ -156,6 +237,8 @@ func _process(delta: float) -> void:
 		_last_coin = coin
 	_purse_t = maxf(0.0, _purse_t - delta)
 	_purse.visible = _purse_t > 0.0
+	_bar_t = maxf(0.0, _bar_t - delta)
+	_bar.modulate.a = move_toward(_bar.modulate.a, 1.0 if _bar_t > 0.0 else 0.0, delta * 6.0)
 	_paint_dot()
 
 

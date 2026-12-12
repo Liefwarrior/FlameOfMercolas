@@ -7,6 +7,9 @@ extends CanvasLayer
 ## (eat it, drink it, put it on, take it off), X puts one down at your feet, I or Esc shuts it.
 ## Every line and every refusal is the tavern's (game/trade.gd over the sim's Kit). What goes in or
 ## out of your hand goes in or out of the fight's hand too (game/steel.gd).
+##
+## 1 through 0 put the row's thing on that number of the quick bar (game/quick.gd), if it's a thing
+## for the hand or a thing you use; the same number again takes it off.
 
 signal closed
 
@@ -77,7 +80,7 @@ func _ready() -> void:
 	_said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(_said)
 	var keys := _label(18, DIM, _serif)
-	keys.text = "W S  pick     E  use, wear or take off     X  put down     I  ESC  shut"
+	keys.text = "W S  pick     E  use, wear or take off     1-0  on the bar     X  put down     I  ESC  shut"
 	left.add_child(keys)
 
 	var right := VBoxContainer.new()
@@ -210,10 +213,14 @@ func _line(r: Dictionary) -> String:
 			return "%-9s %s" % [word, "fists" if int(r["slot"]) == Trade.Slot.HAND else "-"]
 		var i := trade.info(it)
 		var dr: String = "  DR %d" % i["dr"] if int(i["dr"]) > 0 else ""
-		return "%-9s %s%s" % [word, trade.sheet_line(it).capitalize() if int(r["slot"]) == Trade.Slot.HAND else String(i["name"]), dr]
+		var on := _bar_slot(it)
+		return "%-9s %s%s%s" % [word, trade.sheet_line(it).capitalize() if int(r["slot"]) == Trade.Slot.HAND else String(i["name"]), dr,
+				"     [%s]" % Quick.digit(on) if on >= 0 else ""]
 	var info := trade.info(r["id"])
-	return "    %s%s%s     %d dr" % [info["name"], " x%d" % r["count"] if int(r["count"]) > 1 else "",
-			"  (not yours)" if r["stolen"] else "", int(info["drams"]) * int(r["count"])]
+	var on := _bar_slot(String(r["id"]))
+	return "    %s%s%s     %d dr%s" % [info["name"], " x%d" % r["count"] if int(r["count"]) > 1 else "",
+			"  (not yours)" if r["stolen"] else "", int(info["drams"]) * int(r["count"]),
+			"     [%s]" % Quick.digit(on) if on >= 0 else ""]
 
 
 func _mark() -> void:
@@ -256,6 +263,9 @@ func _show() -> void:
 		facts.append("turns %d" % i["dr"])
 	if not String(i["says"]).is_empty():
 		facts.append("%s: %s" % [String(i["verb"]).to_lower(), String(i["says"]).to_lower()])
+	var on := _bar_slot(id)
+	if on >= 0:
+		facts.append("on the bar: %s" % Quick.digit(on))
 	facts.append("%d drams" % i["drams"])
 	if int(i["royals"]) > 0:
 		facts.append("worth %d royals" % i["royals"])
@@ -271,9 +281,18 @@ func _act() -> void:
 	if id.is_empty():
 		Sound.play("UiTick")
 		return
+	var got := apply(id)
+	_said.text = got["line"]
+	Sound.play("UiConfirm" if got["done"] else "UiTick")
+	_refresh()
+
+
+## Do the thing's own thing: eat it, drink it, put it on or take it off. {done, line}. The quick bar
+## comes through here too, so a number key and E on the row are the same act.
+func apply(id: String) -> Dictionary:
 	var i := trade.info(id)
 	var got: Dictionary
-	if not String(i["says"]).is_empty() and int(i["slot"]) == Trade.Slot.NONE:
+	if usable(i):
 		got = trade.use(id, steel.hp, steel.hp_max)
 		if got["done"]:
 			steel.hp = got["hp"]
@@ -284,8 +303,41 @@ func _act() -> void:
 		got = trade.wear(id)
 		if got["done"]:
 			sync_hand()
-	_said.text = got["line"]
-	Sound.play("UiConfirm" if got["done"] else "UiTick")
+	return got
+
+
+## Something you eat, drink or bind, rather than wear.
+static func usable(i: Dictionary) -> bool:
+	return not i.is_empty() and not String(i["says"]).is_empty() and int(i["slot"]) == Trade.Slot.NONE
+
+
+## What can go on the bar: a thing for the hand, or a thing you use.
+static func barred(i: Dictionary) -> bool:
+	return usable(i) or (not i.is_empty() and int(i["slot"]) == Trade.Slot.HAND)
+
+
+func _bar_slot(id: String) -> int:
+	if steel == null or steel.craft == null or id.is_empty():
+		return -1
+	return steel.craft.quick.find(Quick.ITEM + id)
+
+
+## The row's thing onto number n of the bar, or off it.
+func _bind(n: int) -> void:
+	if _sel < 0 or steel == null or steel.craft == null:
+		return
+	var id := String(_rows[_sel].get("id", ""))
+	if id.is_empty():
+		Sound.play("UiTick")
+		return
+	var i := trade.info(id)
+	if not barred(i):
+		_said.text = "THE %s DOESN'T GO ON THE BAR." % String(i["name"]).to_upper()
+		Sound.play("UiTick")
+		return
+	var on := steel.craft.quick.bind(n, Quick.ITEM + id)
+	_said.text = "SLOT %s - %s." % [Quick.digit(n), String(i["name"]).to_upper() if on else "EMPTY"]
+	Sound.play("UiConfirm")
 	_refresh()
 
 
@@ -341,6 +393,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_act()
 	elif (key == KEY_X or key == KEY_Q) and not event.echo:
 		_drop()
+	elif Quick.slot_of(key) >= 0 and not event.echo:
+		_bind(Quick.slot_of(key))
 	else:
 		return
 	get_viewport().set_input_as_handled()

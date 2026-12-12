@@ -1501,6 +1501,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_X and _steel != null:
 			_steel.turn_craft()
+		elif Quick.slot_of(event.physical_keycode) >= 0 and _steel != null and not _steel.down:
+			_quick_pick(Quick.slot_of(event.physical_keycode))
 		elif event.physical_keycode == KEY_R:
 			if _turn_ring():
 				get_viewport().set_input_as_handled()
@@ -1510,6 +1512,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_F11:
 			var w := get_window()
 			w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	elif event is InputEventMouseButton and event.pressed and _steel != null and not _steel.down \
+			and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		_quick_pick(_steel.craft.quick.step(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1))
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -2577,6 +2582,40 @@ func _process(delta: float) -> void:
 		for i: int in marks:
 			if marks[i].visible:
 				marks[i].position.y = float(marks[i].get_meta("y")) + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
+
+
+# ---------------------------------------------------------------- the quick bar
+## A number, or a click of the wheel, picked slot n (game/quick.gd), and the strip comes up.
+func _quick_pick(n: int) -> void:
+	var line := Quick.pick(n, _steel, _trade, _pack)
+	if not line.is_empty():
+		_steel.say(line)
+	_show_bar()
+
+
+## Bring the strip up with what's on each number.
+func _show_bar() -> void:
+	if _hud == null or _steel == null:
+		return
+	var q := _steel.craft.quick
+	var have := {}
+	if _trade != null:
+		for r: Dictionary in _trade.carried():
+			have[r["id"]] = true
+	var names: Array = []
+	var dim: Array = []
+	for what: String in q.slots:
+		var id := Quick.id_of(what)
+		if what.is_empty():
+			names.append("")
+			dim.append(false)
+		elif Quick.is_craft(what):
+			names.append(_steel.craft.name_of(id).to_upper())
+			dim.append(not _steel.craft.known.has(id))
+		else:
+			names.append(_trade.name_of(id).to_upper() if _trade != null else id.to_upper())
+			dim.append(not have.has(id))
+	_hud.show_bar(names, q.sel, dim)
 
 
 # ---------------------------------------------------------------- the HUD
