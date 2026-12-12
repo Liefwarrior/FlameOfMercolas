@@ -15,6 +15,7 @@ const SIZES := [17, 18, 20, 22, 23, 24, 25, 26, 27, 28, 30, 38, 44, 58, 88]   # 
 var talk: Talk
 var tags: Dictionary = {}
 var open := false
+var shop: TradePanel   # where Trade goes, when somebody keeps a counter
 
 var _serif: SystemFont
 var _italic: SystemFont
@@ -225,10 +226,29 @@ func _pick(topic: String) -> void:
 	if topic.is_empty() or _reading:
 		end()
 		return
+	if topic == Talk.TRADE:
+		_to_counter()
+		return
 	Sound.play("UiConfirm")
 	var got := talk.ask(tags, topic)
 	_entries.append({"ask": talk.title_of(topic), "text": got["text"]})
 	_refresh()
+
+
+## The talk steps aside for the counter, and comes back where it was when you step back.
+func _to_counter() -> void:
+	if shop == null or talk.trade == null or talk.trade.counter_of(tags).is_empty():
+		return
+	if not shop.closed.is_connected(_from_counter):
+		shop.closed.connect(_from_counter)
+	_root.visible = false
+	shop.begin(talk.trade.counter_of(tags), talk.name_of(tags))
+
+
+func _from_counter() -> void:
+	if open:
+		_root.visible = true
+		_refresh()
 
 
 func _refresh() -> void:
@@ -294,7 +314,7 @@ func _bye() -> String:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not open or not (event is InputEventKey and event.pressed):
+	if not open or not (event is InputEventKey and event.pressed) or (shop != null and shop.open):
 		return
 	var key: int = event.physical_keycode
 	if key == KEY_ESCAPE or key == KEY_TAB:

@@ -99,6 +99,8 @@ var _bounds := Rect2()           # where the cell ends for the sim, if it says
 var _steel: Steel                # the fight, and the two bars (game/steel.gd). Null till the sim's built.
 var _ring: Ring                  # the Ring of Illusion: its faces, and what the Watch has on each (game/ring.gd)
 var _street: Street              # what the street does about a face, and about a blade (game/street.gd)
+var _trade: Trade                # your purse, your pack and the ward's counters (game/trade.gd)
+var _shop: TradePanel            # a counter on screen, opened out of a conversation
 var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
 var _script_walk := false        # a drive's walk leg has the feet: what's next waits till you're there
 var _cast_once := false          # the no-hands drive pressing C for one step
@@ -277,6 +279,9 @@ func _ready() -> void:
 		_panel.talk = _talk
 		_panel.closed.connect(_on_talk_closed)
 		add_child(_panel)
+		_shop = TradePanel.new()
+		add_child(_shop)
+		_talk.trade = null   # till this cell's sim has the counters on it
 		_page = CasebookPanel.new()
 		_page.book = _book
 		add_child(_page)
@@ -344,6 +349,16 @@ func _ready() -> void:
 				add_child(_street)
 			else:
 				_ring = null
+			# the purse, the pack and the shelves live in the sim too, and come in with you the same way
+			_trade = Trade.new()
+			if _carry.get("trade") is Dictionary:
+				_trade.take(_carry["trade"])
+			if _trade.bind(_steel.sim):
+				_talk.trade = _trade
+				_shop.trade = _trade
+				_panel.shop = _shop
+			else:
+				_trade = null
 			_steel.settled.connect(_on_settled)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
@@ -1836,7 +1851,7 @@ func _run_script(delta: float) -> void:
 		if _page.open:
 			if not _page.turn_to(step):
 				print("talk: %s is not in the casebook" % step)
-		elif _talk.known.has(step) or step == Talk.LESSON:
+		elif _talk.known.has(step) or step == Talk.LESSON or step == Talk.TRADE:
 			_panel.ask(step)
 		else:
 			print("talk: %s is not on the list yet" % step)
@@ -2934,6 +2949,8 @@ func _mine(c: Dictionary) -> Dictionary:
 	c["hour"] = _hour
 	if _ring != null:
 		c["ring"] = _ring.keep()
+	if _trade != null:
+		c["trade"] = _trade.keep()
 	return c
 
 
@@ -3048,6 +3065,8 @@ func _save(slot: String, picture: Image = null) -> bool:
 		d["steel"] = _steel.keep()
 	if _ring != null:
 		d["ring"] = _ring.keep()
+	if _trade != null:
+		d["trade"] = _trade.keep()
 	var ok := Saves.write(slot, d, picture)
 	print("save: slot %s, %s%s" % [slot, d["title"], "" if ok else " -- FAILED"])
 	return ok
@@ -3073,6 +3092,8 @@ func _load(slot: String) -> bool:
 		_carry["steel"] = d["steel"]
 	if d.get("ring") is Dictionary:
 		_carry["ring"] = d["ring"]
+	if d.get("trade") is Dictionary:
+		_carry["trade"] = d["trade"]
 	print("load: slot %s, %s" % [slot, d.get("title", "")])
 	_leave()
 	return true

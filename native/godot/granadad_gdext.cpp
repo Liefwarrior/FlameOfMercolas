@@ -1063,11 +1063,25 @@ void purse(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) 
     intRet(ret, s.coin);
 }
 
-// shops_load(json) -> counters. content/raws/shops/shops.json, whole. Every
-// shelf goes back to what the raws stock it with.
+// Every shelf row checked against what's loaded, the tavern's own test: a
+// fixed thing, a sack good, a worthless one or an id the raws haven't got is
+// dropped. Keepers aren't checked: the notables are the script's.
+void pruneShelves(Sim& s) {
+    s.shops.prune(
+        [&s](const std::string& id) {
+            const sim::ItemDef* def = s.items.find(id);
+            return def != nullptr && !def->fixed && def->contraband.empty() && def->royals > 0;
+        },
+        [](const std::string&) { return true; });
+    s.ledger.seed(s.shops);
+}
+
+// shops_load(json) -> counters. content/raws/shops/shops.json, whole. Load the
+// items first: a shelf row the items don't have is dropped. Every shelf goes
+// back to what the raws stock it with.
 void shopsLoad(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
     s.shops = sim::ShopRaws::fromJson(textArg(args, 0));
-    s.ledger.seed(s.shops);
+    pruneShelves(s);
     intRet(ret, static_cast<std::int64_t>(s.shops.counters().size()));
 }
 
@@ -1075,7 +1089,7 @@ void shopsLoad(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr r
 // keeper already in isn't touched. The shelves are stocked again.
 void shopsAdd(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
     s.shops.appendJson(textArg(args, 0));
-    s.ledger.seed(s.shops);
+    pruneShelves(s);
     intRet(ret, static_cast<std::int64_t>(s.shops.counters().size()));
 }
 

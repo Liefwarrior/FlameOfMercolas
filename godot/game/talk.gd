@@ -14,6 +14,8 @@ extends RefCounted
 const START_TOPICS := ["the-bloodletter"]   # why you were sent: you step ashore knowing this much
 ## Not a topic: the ask somebody who teaches has for as long as you've a crafting book to put it in.
 const LESSON := "lesson"
+## Not a topic either: what you ask somebody who keeps a counter, and it opens their shelf.
+const TRADE := "trade"
 ## Which of his lines go with the first lesson, the second, the third: [teaching.offered, teaching.taken].
 const LESSON_ROWS := [[1, 0], [0, 2], [2, 1]]
 
@@ -33,6 +35,7 @@ var asked: Dictionary = {}       # "who/topic" -> true
 var met: Dictionary = {}         # who -> true, once you've spoken
 var book: Casebook               # told what you hear, if there is one
 var craft: Craft                 # handed what you're taught, if there is one (it needs the sim built)
+var trade: Trade                 # the counters, if this cell's sim has them on it
 var _teach: Dictionary = {}      # "offered" / "taken" / "beyond" -> the priest's lines
 var _turned_away := 0
 
@@ -94,6 +97,8 @@ func name_of(tags: Dictionary) -> String:
 func title_of(topic: String) -> String:
 	if topic == LESSON:
 		return "Learn a crafting"
+	if topic == TRADE:
+		return "Trade"
 	var t: Dictionary = topics.get(topic, {})
 	if t.has("ask"):
 		return t["ask"]
@@ -139,6 +144,8 @@ func _answer(tags: Dictionary, topic: String) -> String:
 ## The topics on your list this person has something to say about, newest knowledge last.
 func topics_for(tags: Dictionary) -> Array:
 	var out: Array = []
+	if trade != null and not trade.counter_of(tags).is_empty():
+		out.append(TRADE)   # first, because it's what you came to a counter for
 	for id in order:
 		if known.has(id) and not _answer(tags, id).is_empty():
 			out.append(id)
@@ -150,6 +157,8 @@ func topics_for(tags: Dictionary) -> Array:
 func is_new(tags: Dictionary, topic: String) -> bool:
 	if topic == LESSON:
 		return craft != null and not craft.lessons().is_empty()
+	if topic == TRADE:
+		return false
 	return not asked.has("%s/%s" % [_key(tags), topic])
 
 

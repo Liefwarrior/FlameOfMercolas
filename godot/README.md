@@ -534,6 +534,36 @@ with sting to hand, down in the Old Stone, `fight:cast,one`:
     steel: 353  STING opened on a chance of 65 in 100, the link cools in 300
     steel: 355  you hit A one-scar knife for 3, he has 12 of 16
 
+## Trade
+
+Seven counters come out of the shop raws: Brann's, the Slop-Chest, Fenner's Pawn, the Ropewalk,
+the Hardtack Oven, Squall's Apothecary and Harl's Yard. Talk to whoever keeps one and Trade goes
+at the top of what you can say. Pick it and the talk steps aside for the counter. Esc steps back into the
+talk right where you left it.
+
+None of the numbers are Godot's either. The shelves are `shops/shops.json` and `shops_extra.json`,
+the goods are `items/*.json`, and the asking price, the least he'll take, what he'll give you for
+a thing and whether he'll touch it at all are the tavern's own counter, over the bridge.
+`game/trade.gd` has your purse and your pack and carries them through doors and into a save.
+`game/trade_panel.gd` is the counter.
+
+    W / S         pick a row
+    A / D         haggle: push the slider down a notch or back. The line under the list says
+                  what that comes to, or "Not that far." when he won't go there
+    E             strike it. Nothing moves on a deal he won't take
+    Tab           what he sells, or what you've got that he'd buy (only where he buys)
+    Esc           back to the talk
+
+You come ashore with 40. You're a stranger to everybody and your haggle's 0 till there's a skill
+sheet, so a keeper with any streetwise doesn't let you push far. Brann's 25 holds you to about 40
+on the slider. Brann and Neddry don't buy. The rest do, and Fenner's the only one who'll take stolen.
+Shelves don't restock yet (no day clock in Godot), and what you buy goes in the pack, not your
+hand. Picking it up and wearing it is the inventory's job, which is next.
+
+`tools/trade_check.gd` drives the counter with real key presses, no cell and no art:
+
+    godot --headless --path godot --script res://tools/trade_check.gd
+
 ## The ending
 
 The way out of the Outfall is a door with `ends=True` (the Tide-Run's lift). Go through it and
@@ -908,6 +938,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Counters are in (see Trade). Brann's shelf, Fenner's pawn, a haggle slider, a purse of 40 and
+  a pack, all through doors and into a save. Checked with key presses headless. Not played in a
+  cell yet. NEXT: the inventory and sheet, searching bodies and the strongboxes.
 
 The nine rooms, the way out of them, the ending, the title, making somebody, the pause page,
 all four settings, save and load, sound, and one run through all of it with no hands are in.
