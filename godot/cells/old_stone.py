@@ -109,7 +109,9 @@ c.box(W + 0.5, -0.3, 5.0, W + 8.0, H + 1.0, CUT0, ROCK)
 c.box(W + 0.5, -0.3, CUT1, W + 8.0, H + 1.0, D + 0.5, ROCK)
 c.ramp(W + 0.5, LANE, W + 6.4, LANE, 3.1, 5.0, CUT1 - CUT0 + 0.4, 0.6, ROCK)   # its roof climbs with it
 c.box(W + 6.4, 0.0, CUT0, W + 7.0, H + 2.0, CUT1, DARK)
-c.box(W + 4.0, 0.0, CUT0, W + 4.2, H + 2.0, CUT1, DARK, unseen=True)     # no way back up yet
+c.door("up", W + 4.4, 1.9 * 3.7 / 5.7, LANE, -90, to="outfall", at="stair", label="Up the cut stair", walk=True,
+       wide=CUT1 - CUT0, tall=2.0)
+c.box(W + 5.6, 0.0, CUT0, W + 5.8, H + 2.0, CUT1, DARK, unseen=True)     # and no further than the turn of it
 for z in (CUT0 + 0.12, CUT1 - 0.12):
     c.box(W + 0.62, 0.0, z - 0.09, W + 0.80, 2.75, z + 0.09, tone(TIMBER))
 c.box(W + 0.60, 2.75, CUT0 - 0.1, W + 0.82, 2.95, CUT1 + 0.1, tone(TIMBER))

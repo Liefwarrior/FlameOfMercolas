@@ -69,6 +69,7 @@ class Cell:
         self.smokes = []
         self.doors = []
         self.clues = []
+        self.rooms = []
         self.title = None     # (where, name, a line under it): said in the corner when you walk in
         self.people, self._cast, self._atlases = [], None, None
         self.count = 0
@@ -195,23 +196,35 @@ class Cell:
         this. A street wants one -- past its gates there's only backdrop. A room doesn't."""
         self.edge = [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]
 
+    def room(self, name, x0, z0, x1, z1):
+        """A part of the cell with a name of its own: walk into it and the corner says so, once."""
+        self.rooms.append({"name": name, "box": [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]})
+
     def place(self, name, x, y, z, kind="spot", **more):
         """A named place the simulation will be told about when it comes in under the cell."""
         self.places.append(dict({"name": name, "kind": kind, "pos": [x, y, z]}, **more))
 
-    def door(self, name, x, y, z, yaw, to, at, label, leads=(), wide=1.5, tall=2.4, walk=False, shut=""):
+    def door(self, name, x, y, z, yaw, to, at, label, leads=(), wide=1.5, tall=2.4, walk=False, shut="",
+             after="", over="", says=""):
         """A door that goes somewhere. (x, y, z) is the foot of the leaf and `yaw` the way you face when
         you stand in front of it. `to` is the cell on the other side, `at` the place in that cell you
         arrive at, `label` what the prompt calls it. `leads` are casebook leads that are read behind it:
         while one of them is open the door carries the mark. `walk` makes it a gate: no key, you go
         through it by walking through it. `shut` is what the prompt says while the cell behind it
-        isn't built yet (a door with nothing behind it stays a wall)."""
+        isn't built yet (a door with nothing behind it stays a wall).
+        `after` is a casebook lead: the door is a wall until that lead has been followed, and `over`
+        is the thing you read (a clue's name) that it then takes the place of -- the grate you
+        leaned on is the grate you go through. `says` is the line under the name of where you
+        arrive, for a way in that wants its own first words."""
         rec = {"name": name, "pos": [x, y, z], "yaw": yaw, "to": to, "at": at, "label": label,
                "leads": list(leads), "wide": wide, "tall": tall}
         if walk:
             rec["walk"] = True
         if shut:
             rec["shut"] = shut
+        for key, value in (("after", after), ("over", over), ("says", says)):
+            if value:
+                rec[key] = value
         self.doors.append(rec)
 
     def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0, back=None):
@@ -239,13 +252,15 @@ class Cell:
         return self._cast["people"]
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
-               who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None, foe=None):
+               who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None, foe=None,
+               only=False):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
         `who` is their id in the notables raws, `job` the trade they answer questions as (maritime,
         serf, watch, clergy, wastrel, trade, husbandry), `call` what you'd call them on sight before
-        you have a name. Somebody with a `job` can be spoken to. `seated` keeps them at the height
+        you have a name. Somebody with a `job` can be spoken to; `only` keeps them to the lines
+        written for them by name or by call (no trade talk, no common talk). `seated` keeps them at the height
         you gave instead of standing them on whatever is under them, which for a sitter is the bench.
         `beat` gives them somewhere to be: a list of stops they walk to in turn and then home again,
         round and round. A stop is a place name, or (x, z) on their own level, or (x, y, z); wrap it
@@ -290,7 +305,7 @@ class Cell:
             rec["linger"] = linger
         if pace is not None:
             rec["pace"] = pace
-        for key, value in (("who", who), ("job", job), ("call", call)):
+        for key, value in (("who", who), ("job", job), ("call", call), ("only", only)):
             if value:
                 rec[key] = value
         if foe:
@@ -345,6 +360,8 @@ class Cell:
             doc["water"] = self.water
         if self.edge:
             doc["bounds"] = self.edge
+        if self.rooms:
+            doc["rooms"] = self.rooms
         with open(out, "w", encoding="utf-8") as f:
             json.dump(doc, f)
         print("%s: %d pieces (%d meshes), %d blocks, %d lights, %d cameras, %d people -> %s" % (

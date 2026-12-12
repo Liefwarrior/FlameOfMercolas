@@ -58,6 +58,9 @@ var _reading := -1               # the one the player is bent over
 var _shade: ColorRect            # the dark a door closes on
 var _leaving := false
 var _gates_armed := false        # a gate takes you only once you have stood clear of every gate
+var _rooms: Array = []           # the named parts of this cell: name, and the box it fills
+var _room_seen: Dictionary = {}  # index into _rooms -> true once the corner has said its name
+var _title := ""                 # what this cell is called
 var _here := ""                  # this cell's file
 var _grid: WalkGrid              # the cell in the sim's squares, read off the collision as it's needed
 var _walkers: Array = []         # the people with somewhere to be: {i, legs, lens, waits, leg, along, seg, wait, speed}
@@ -116,6 +119,8 @@ func _ready() -> void:
 		var e: Array = data["bounds"]
 		_bounds = Rect2(e[0], e[1], e[2] - e[0], e[3] - e[1])
 	_build_clues(data.get("clues", []))
+	_rooms = data.get("rooms", [])
+	_title = String(data.get("title", ""))
 	for l in data.get("labels", []):
 		var lab := Label3D.new()
 		lab.text = l["text"]
@@ -206,7 +211,16 @@ func _ready() -> void:
 			tw.tween_interval(0.15)
 			tw.tween_property(_shade, "color:a", 0.0, 0.55)
 			if data.has("title"):
-				_page.say(String(data.get("where", "")).to_upper(), data["title"], data.get("sub", ""))
+				# a door can have first words of its own, and a cell with rooms says the one you're stood in
+				var under := String(_carry.get("says", ""))
+				if under.is_empty():
+					under = String(data.get("sub", ""))
+				var room := _room_at(_player.global_position)
+				if room >= 0:
+					_room_seen[room] = true
+					_page.say(_title.to_upper(), _rooms[room]["name"], under)
+				else:
+					_page.say(String(data.get("where", "")).to_upper(), _title, under)
 		else:
 			_book.begin()
 			_refresh_marks()
@@ -442,7 +456,7 @@ func _build_people(list: Array) -> void:
 		if not p.get("seated", false):   # a sitter is on the bench, not stood on top of it
 			_unsettled.append(who)
 		var tags := {"id": who.name}
-		for key in ["who", "job", "call", "name"]:
+		for key in ["who", "job", "call", "name", "only"]:
 			if p.has(key):
 				tags[key] = p[key]
 		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s, "ap": ap,
@@ -1209,6 +1223,11 @@ func _find_focus() -> void:
 	var shut := ""
 	if not hit.is_empty() and hit["collider"].has_meta("clue"):
 		clue = hit["collider"].get_meta("clue")
+		for i in _doors.size():   # what you read here may since have turned into a way through
+			if _doors[i]["open"] and String(_doors[i].get("over", "")) == String(_clues[clue]["name"]):
+				door = i
+				clue = -1
+				break
 	elif not hit.is_empty() and hit["collider"].has_meta("person"):
 		var i: int = hit["collider"].get_meta("person")
 		if _people[i]["tags"].has("job"):
@@ -1552,6 +1571,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if _steps > 4 and _drive.is_empty():
 		_find_focus()
+	_note_room()
 	if _steps > 4 and _through_a_gate():
 		return
 	var wish := Vector3.ZERO
@@ -1683,6 +1703,7 @@ func _process(delta: float) -> void:
 ## over the door of the place when they're inside it. In the world, behind walls like anything
 ## else -- it marks a person or a door, it doesn't point the way.
 func _refresh_marks() -> void:
+	_refresh_doors()
 	for i in _people.size():
 		var want := _book.wants(_people[i]["tags"].get("who", ""))
 		if want and not _marks.has(i):
@@ -1754,8 +1775,21 @@ func _build_doors(list: Array) -> void:
 		add_child(body)
 		rec["node"] = body
 		rec["file"] = _here.get_base_dir().path_join(String(d.get("to", "")) + ".json")
-		rec["open"] = FileAccess.file_exists(rec["file"])   # a door to a cell nobody has built stays a wall
+		rec["built"] = FileAccess.file_exists(rec["file"])   # a door to a cell nobody has built stays a wall
+		rec["open"] = rec["built"] and not d.has("after")
+		if d.has("after"):
+			body.collision_layer = 0   # and till its lead is followed the look goes through it, to what's read there
 		_doors.append(rec)
+
+
+## A door with an `after` is a wall until that lead has been followed. Then it's a door, and the
+## look lands on it.
+func _refresh_doors() -> void:
+	for d: Dictionary in _doors:
+		if not d.has("after"):
+			continue
+		d["open"] = d["built"] and _book.state_of(String(d["after"])) == Casebook.FOLLOWED
+		(d["node"] as StaticBody3D).collision_layer = 4 if d["open"] else 0
 
 
 # ---------------------------------------------------------------- things you read by looking
@@ -1817,6 +1851,26 @@ func _gate_called(n: String) -> int:
 	return -1
 
 
+## The named part of the cell this spot is in, or -1.
+func _room_at(at: Vector3) -> int:
+	for i in _rooms.size():
+		var b: Array = _rooms[i]["box"]
+		if at.x >= b[0] and at.x <= b[2] and at.z >= b[1] and at.z <= b[3]:
+			return i
+	return -1
+
+
+## A cell with rooms says each one's name in the corner the first time you walk into it.
+func _note_room() -> void:
+	if _rooms.is_empty() or _leaving:
+		return
+	var i := _room_at(_player.global_position)
+	if i >= 0 and not _room_seen.has(i):
+		_room_seen[i] = true
+		_page.say(_title.to_upper(), _rooms[i]["name"])
+		print("room: %s" % _rooms[i]["name"])
+
+
 func _through_a_gate() -> bool:
 	var clear := true
 	for i in _doors.size():
@@ -1845,6 +1899,8 @@ func _go_through(i: int) -> void:
 	await tw.finished
 	print("door: %s -> %s at %s" % [d["name"], d["to"], d.get("at", "")])
 	_carry = {"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book}
+	if d.has("says"):
+		_carry["says"] = d["says"]
 	if _steel != null:
 		_carry["steel"] = _steel.carried()
 	if not _script.is_empty():

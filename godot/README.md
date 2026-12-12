@@ -101,6 +101,9 @@ The second is the script's own finder, which is what you get with no sim built, 
 `--no-sim` if you want to see the two side by side. A leg the sim has no way for falls back to
 the script's finder and gets counted.
 
+Somebody who shouldn't know the ward's gossip gets `only=True`: they say the lines written for
+them (by name or by `call`, see `greetings.json`) and nothing off their trade or the common talk.
+
 `tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
 need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
 
@@ -235,6 +238,17 @@ arch and you're in the next cell, facing the way you were going:
 
 A gate only takes you once you've stood clear of it, so arriving next to one doesn't bounce you
 straight back. `townkit` has `gate_wall` and `tower` so both sides of a gate are the same wall.
+
+A door can wait on the casebook. `after` is a lead: till that lead's been followed the door isn't
+there at all. `over` is the name of a thing you read in the same spot -- once the door's open
+it takes the prompt off it, so the grate you leaned on is the grate you go in by. `says` is the
+line under the place name when you arrive that way:
+
+    c.door("outfall", OUT_X, y, z, 180, to="outfall", at="grate", label="In through the grate",
+           after="the-outfall", over="grate", says="The bars are sawn through ...")
+
+Indoors a cell can name its rooms -- `c.room("The Cut", x0, z0, x1, z1)` -- and the corner note
+says which one you've walked into, once each (the log line is `room: The Cut`).
 
 ## Things you read
 
@@ -457,16 +471,49 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The Outfall's in and the slice is one piece. `cells/outfall.py` is rooms 1-5 of the dungeon
+  draft (the Grate Arm, the Junction, the Cut, Under the Hold, the Holdout). Read the grate and
+  it's a dead end; find the man hung in the Hold; come back, lean on it, it gives, and E takes you
+  in. Five things to read down there, the two oil-runners and the man behind the barricade to
+  talk to (three voices -- one counts, one can't stop, one says it twice), the cut stair down into
+  the Old Stone and back up, and out by the grate again. No-hands, the lot, from
+  `--scene=res://licensed/scenes/east_end.json --spawn=gate`:
+
+      "--talk=cobb:kennel-row,drowned-hold;read:grate;tolley:drowned-hold;door:hold;read:hung;door:out;read:grate;door:outfall;see:in;read:drag;read:tallies;old_oil_runner:the-bloodletter,mission-body,the-outfall;young_oil_runner:mission-body,the-bloodletter;read:hoops;read:beds;man_behind_the_barricade:mission-body,the-bloodletter,drowned-hold;read:beds6;door:down;see:below;door:up;see:back;door:grate;see:out"
+
+  The walk for the frame rate is
+  `--scene=res://licensed/scenes/outfall.json --spawn=grate --drive=arm,junction,cut,cut.door,passage,passage.north,under.hold,passage.north,passage.south,holdout,holdout.east,camp`.
+  NEXT, in order: draw a cell's blocks as one batch (below), the Flame as a cast (C, five wind
+  -- nothing's built), the Hanging Hall past the Old Stone's west door.
+- Known rough, the Outfall: it does NOT hold 60 yet. Average 232, but walking east through the
+  Cut it's 1% low 51 with 14 frames under, and turning round at the far door is worse (88 ms).
+  It's 1283 blocks drawn one at a time, and every shadowed lamp draws the lot again when it
+  comes into view. The fix is to draw a cell's blocks as one batch, which ought to help the pier
+  and the plaza too. The arm's brick is banded blocks and reads a bit like boarding up close.
+  Coming back up the stair you land facing the wall. No rats and no crossbow on the holdout (no
+  models for either). The second crate going up Saltgate Rise doesn't open anything in the book
+  yet -- it's where the case goes next and there's no lead for it.
+- My calls in the Outfall, shout if any's wrong. Both crate-beds under the breach are bare (the
+  old stage had a full one and an empty one): the near crate went up the hoist and is the one on
+  the Hold's floor, the far one was dragged to the door. "Most took the burn" is a strip of
+  stiff linen by four of the six beds; one bed's made up square (the stevedore's) and one's been
+  slept in with no strip, so the holdout never took it and that's why he's behind a barricade.
+  He says there was scratching in the second crate (the gazetteer has the cache crate scratched
+  from the inside). The young runner has seen "a thin one" going about with the crew (Jek's thin
+  fellow). The chalk doesn't say what it's counting. The casks have a maker's mark and the page
+  doesn't name Stave -- clue_d3 does, but nothing up top has shown you his mark yet. Room 5's
+  door is two tiles north of the plan, the barricade runs to the west wall and you talk across
+  it or walk round the east end, the stair goes down westward, and the arm's 7 m longer than the
+  plan so the bars are a way off when you come in. Nobody down there has a name. Faces are hero
+  presets 102, 52 and 72.
+
 - You can fight. Left mouse, right mouse, two bars, and every number in it is the sim's (see
   Steel). The first room for it is the Old Stone (`cells/old_stone.py`, room 6 of the dungeon
   draft) with the sim's own three sleeve-knives stood where the sim stands them. Run no-hands
   from the stair: bare fists put the first one down, his knife comes off the floor, the other two
   go down to it hard (38 of 100 health left), and hands-down two of them put you down in eight
   seconds and the plate says who and with what. Holds 60 with room (239 average, 1% low 193,
-  nothing under 60). The street's talk drive and the frame-rate walk are where they were. NEXT, in
-  order: the Flame as a cast (C, five wind -- nothing's built), then the rest of the Outfall
-  (`cells/outfall.py`, rooms 1-5) so the grate at the east end stops being a dead end and the
-  Old Stone has a way in, then the Hanging Hall past the west door.
+  nothing under 60). The street's talk drive and the frame-rate walk are where they were.
 - Known rough, the fight: there's no arm, what you carry floats at the bottom right and bare
   fists show nothing at all. A man swinging leans right into the camera. No crouch yet, so
   there's no creeping up on the two at the stone -- they hear you at two squares whatever you do.

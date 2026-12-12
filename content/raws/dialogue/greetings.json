@@ -144,6 +144,46 @@
       },
       "canon": "notables.json brann ('His two counter-hands know better than to touch the second drawer').",
       "provenance": "Godot migration, Brann's chandlery (2026-12-12)."
+    },
+    {
+      "call": "Old oil-runner",
+      "text": "Oil, Wielder. {mercian-war|Mercian}. Count the casks. Put your nose to any bung you like. Oil. We don't run men.",
+      "again": "Still oil. Still not men.",
+      "says": {
+        "the-bloodletter": "That's the burned-wrist crew. Not us. They took the east cut and they keep to it. They pay nothing, ask nothing. Suits me. Leave us out of it.",
+        "mission-body": "Didn't look for wounds. He went by feet first. Two hauling, nobody talking. Men carrying oil talk. I looked at my casks.",
+        "the-outfall": "Sawn before my time. We keep the paste fresh, that's all. Rust and tallow. The tide does the rest.",
+        "drowned-hold": "East door, then up a rope. I don't climb ropes. Their end, our end. Nobody shook on it.",
+        "mercian-war": "War's good for oil and bad for the rest. When it's over I'll say the same thing backwards."
+      },
+      "canon": "dungeon_outfall.json smugglersLine ('WE RUN MERCIAN OIL, NOT MEN. THE BURNED-WRIST CREW TOOK THE EAST CUT -- LEAVE US OUT OF IT.'); clue_d1 (drag marks to the grate).",
+      "provenance": "Godot migration, the Outfall (2026-12-12)."
+    },
+    {
+      "call": "Young oil-runner",
+      "text": "We never touched him, Wielder, I'll say it before he tells me to shut my mouth, we never did, we're oil, we've only ever been oil, and when they came through with {mission-body|him} I held the lamp, because somebody said hold the lamp, and that's the whole of what I did.",
+      "again": "I held the lamp. I've said. I'd say it at the Mission if they asked me, I would.",
+      "says": {
+        "the-bloodletter": "By the heels. That's how. A heel each, and his head going along the bricks, and I thought, somebody lift his head, and nobody did, and I didn't. Down the channel to the bars. They said the ebb would see to him. I held the lamp.",
+        "mission-body": "I never saw wounds, I saw his head on the bricks and then I looked at the lamp. I saw their wrists, though. When they reached for him. They've all got it, here, a burn, like you'd brand a cask so you'd know whose it was. And there's a thin one goes about with them that doesn't carry anything. I don't look at that one. The old man says don't, and it's the only thing he's ever told me I didn't need telling.",
+        "the-outfall": "It swings in. The middle five. You'd never know. I do the paste after, that's my job, the paste. And it's not us warming the water, before you ask. Oil doesn't warm anything till it's lit.",
+        "drowned-hold": "That's over our heads, and east. I've never been up. I've never been asked and I've never been sorry."
+      },
+      "canon": "dungeon_outfall.json smugglersLine, clue_d1; topics.json the-outfall ('run warm all week'); casebook.json tarry-jek ('A thin fellow').",
+      "provenance": "Godot migration, the Outfall (2026-12-12)."
+    },
+    {
+      "call": "Man behind the barricade",
+      "text": "Keep that light off me! Off my arms. -- No. No. Look, then. Go on. There's nothing on either one. I never took it, Wielder. Six beds, and I'm what's left in them, and I never took it.",
+      "again": "Six. I counted again. It's six every time. Ask. I'll tell it. I've been telling it to the wall.",
+      "says": {
+        "the-bloodletter": "He wouldn't take the burn. That's all he did wrong. They had the iron hot and every man put out his wrist, and he pulled his sleeve down over his and said he'd walk to {mission-of-the-flame|the Mission}. Said it standing up. I was at the back. I'd not put mine out either, only I hadn't said so. I'm very good at not saying. Listen.",
+        "mission-body": "I didn't see it done. I had the blanket over my head. There wasn't any shouting. That's the part I can't put down. There ought to have been shouting.",
+        "the-outfall": "That's how he left. Heels first, down the channel. They said the tide would have him by morning. The tide didn't want him either.",
+        "drowned-hold": "Two crates under that floor. Long ones. Nailed. There was scratching in the second. From the inside. I'm not mad, I checked, I put my ear on it. And that one went up {saltgate-watch|Saltgate Rise}. The second crate went up Saltgate Rise. I keep saying it so one of us has said it."
+      },
+      "canon": "dungeon_outfall.json holdoutLine ('KEEP THAT LIGHT OFF ME! HE WOULDN'T TAKE THE BURN AND SAID HE'D WALK TO THE MISSION. THE SECOND CRATE WENT UP SALTGATE RISE.'), clue_d5; DOCKS-GAZETTEER.md 5 (the holdout surrenders and tells everything; the crate scratched from the inside); casebook.json drowned-hold.",
+      "provenance": "Godot migration, the Outfall (2026-12-12)."
     }
   ]
 }

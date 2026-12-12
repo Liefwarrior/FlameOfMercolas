@@ -486,8 +486,12 @@ for dx, top, drop in ((-0.62, 1.0, 0.7), (-0.3, 1.2, 1.1), (0.04, 1.25, 0.55), (
 c.box(OUT_X - 0.5, beach(OZ) - 0.08, OZ - 0.9, OUT_X + 0.5, beach(OZ) + 0.012, OZ + 0.1, MUD)            # what it lets go
 c.ramp(OUT_X + 0.2, SH_Z1, OUT_X, OZ - 0.8, SH_Y1 + 0.012, beach(OZ - 0.8) + 0.012, 0.9, 0.05, MUD)
 c.ramp(OUT_X + 1.1, -31.0, OUT_X + 0.2, SH_Z1, beach(-31.0) + 0.012, SH_Y1 + 0.012, 1.5, 0.05, (0.15, 0.14, 0.125))
-c.place("outfall", OUT_X, beach(OZ - 2.2), OZ - 2.2, "spot", site="outfall")
+c.place("outfall", OUT_X, beach(OZ - 2.2), OZ - 2.2, "spot", site="outfall", yaw=0)
 c.clue("grate", OUT_X, beach(OZ) - 0.05, OZ - 0.1, "The Outfall", lead="the-outfall", size=(2.3, GH + 0.2, 0.3), yaw=180)
+# ...and once you have leaned on it, the way in
+c.door("outfall", OUT_X, beach(OZ) - 0.05, OZ - 0.1, 180, to="outfall", at="grate", label="In through the grate",
+       after="the-outfall", over="grate", wide=2.3, tall=GH + 0.2,
+       says="The bars are sawn through and set back in rust-paste. Not a grate. A door.")
 
 # where the strand ends: the rise runs out into the water in a litter of its own stone
 for px_, pz_, kind, ps, pyaw, sink in ((BX1 - 1.5, QUAY_Z - 3.4, 3, 1.0, 20, 0.9), (BX1 + 1.5, QUAY_Z - 9.0, 2, 1.3, 75, 1.6),

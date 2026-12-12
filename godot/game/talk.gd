@@ -113,6 +113,8 @@ func _answer(tags: Dictionary, topic: String) -> String:
 	var call: String = tags.get("call", "")
 	if _call.has("%s/%s" % [topic, call]):
 		return _call["%s/%s" % [topic, call]]
+	if tags.get("only", false):
+		return ""   # somebody who says what was written for them and nothing the ward says
 	var job: String = tags.get("job", "")
 	if _job.has("%s/%s" % [topic, job]):
 		return _job["%s/%s" % [topic, job]]
