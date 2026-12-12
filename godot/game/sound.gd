@@ -202,13 +202,13 @@ func _ready() -> void:
 
 
 func _read() -> void:
-	var content := ProjectSettings.globalize_path("res://").path_join("../content").simplify_path()
+	var content := Talk.home().path_join("../content").simplify_path()
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(content.path_join("raws/audio/sound_map.json")))
 	if not (d is Dictionary):
 		print("sound: no sound map to read, so nothing plays")
 		return
 	_map = d.get("events", {})
-	var mine := ProjectSettings.globalize_path("res://licensed/audio")
+	var mine := Talk.home().path_join("licensed/audio")   # a build has the sets copied in beside it
 	var roots: Dictionary = d.get("roots", {})
 	for r: String in roots:
 		_roots[r] = [mine.path_join(r), content.path_join(String(roots[r]))]

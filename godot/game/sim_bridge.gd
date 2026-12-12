@@ -25,9 +25,12 @@ static func open() -> Object:
 			return null
 		_tried = true
 		var cfg := ConfigFile.new()
-		if cfg.load(LIB) != OK:
-			why = "no %s" % LIB
-			return null
+		var at := LIB
+		if cfg.load(at) != OK:   # a build keeps it on disk beside the game, not in the pack
+			at = Talk.home().path_join("bin/granadad_sim.gdextension")
+			if cfg.load(at) != OK:
+				why = "no %s" % LIB
+				return null
 		var lib := ""
 		for tag: String in cfg.get_section_keys("libraries"):
 			var fits := true
@@ -39,10 +42,10 @@ static func open() -> Object:
 		if lib == "":
 			why = "not built for this machine yet"
 			return null
-		if not FileAccess.file_exists(lib):
+		if not FileAccess.file_exists(lib) and not FileAccess.file_exists(at.get_base_dir().path_join(lib.get_file())):
 			why = "not built (tools/build_sim.ps1)"
 			return null
-		var status := GDExtensionManager.load_extension(LIB)
+		var status := GDExtensionManager.load_extension(at)
 		if status != GDExtensionManager.LOAD_STATUS_OK \
 				and status != GDExtensionManager.LOAD_STATUS_ALREADY_LOADED:
 			why = "wouldn't load (status %d)" % status

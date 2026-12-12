@@ -1394,10 +1394,40 @@ code (see Craftings). What it ISN'T yet: no sim people, no clock, no world state
 ground, the rules for walking on it and the rules for a fight and a cast, nothing more. The
 glue has a version (`abi()`, 4 now) and `sim_bridge.gd` won't load a dll that's behind
 -- build again if it says so. `bin/` has a `.gdignore` so Godot doesn't
-go hunting for a dll that might not be there; that'll need doing properly for an exported game.
+go hunting for a dll that might not be there. An exported game finds it in `bin/` beside the exe
+instead -- see A build.
 
 Only built and run on Windows so far. The CMake option (`GRANADAD_BUILD_GODOT`) is off unless
 you ask, so the normal build and the gate don't see any of it.
+
+## A build
+
+A build you can hand somebody, on Windows:
+
+    pwsh godot/tools/export.ps1 -Godot C:\path\to\Godot_v4.8-stable_win64_console.exe
+
+It wants Godot's export templates once (in the editor: Editor > Manage Export Templates > Download
+and Install) and says so if they aren't there. It builds the sim if there's no dll, exports the
+"Windows Desktop" preset, copies in what the game reads off the disk, starts the build headless to
+see that it'd run, and zips it. Out comes `dist\godot\windows\` and `dist\godot\Granadad-windows.zip`:
+
+    game\Granadad.exe, Granadad.console.exe, Granadad.pck   the game (the console one shows the log)
+    game\bin\                                              the sim
+    game\licensed\audio\                                   the Kenney and LOT sounds, from this disk
+    content\raws\, content\audio\little-robot\             read off the disk, same as in the repo
+
+The pack takes the cells and the kit index on purpose -- they're JSON, and Godot leaves JSON out
+unless it's told. The sounds go in loose. Everything under `licensed/` is licensed: fine to
+play, check the licences before handing a build out in public.
+
+Any build, or the editor, says what it can and can't find with `--check-build`: no window,
+just the lines, and it quits 1 if the sim, the raws, a cell or the kit is missing.
+
+    dist\godot\windows\game\Granadad.console.exe --headless -- --check-build
+    godot --headless --path godot -- --check-build
+
+There's a "Linux" preset too, the same layout. Godot exports it from Windows if the Linux
+templates are in; nothing builds the sim's `.so` on Windows yet, so that's for a Linux box.
 
 ## Getting one of Synty's own scenes in
 
@@ -1423,6 +1453,11 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- A build you can hand somebody (see A build): `godot/tools/export.ps1` exports the Windows
+  preset, puts the sim, the raws and the sounds beside it, checks it starts, and zips it. The
+  game finds what it reads beside the exe when it's exported. It needs the export templates on
+  the PC that runs it -- the layout was proven with a pack in the cloud, not with a real .exe yet.
 
 - The wind, the water and the voices are back (see Sound, and People for the voices). The wind
   and the water are made on the spot at the old numbers. People say a line as you pass, a pair

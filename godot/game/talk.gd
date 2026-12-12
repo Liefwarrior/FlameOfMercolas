@@ -43,7 +43,16 @@ var _turned_away := 0
 
 
 static func raws() -> String:
-	return ProjectSettings.globalize_path("res://").path_join("../content/raws").simplify_path()
+	return home().path_join("../content/raws").simplify_path()
+
+
+## The folder the game's in on disk. Run from the editor it's godot/; a build is the folder the
+## exe's in, and the raws sit beside that, in ../content, the same as they do in the repo.
+static func home() -> String:
+	var res := ProjectSettings.globalize_path("res://")
+	if res.is_empty() or OS.has_feature("template"):
+		return OS.get_executable_path().get_base_dir()
+	return res
 
 
 func _rows(file: String, key: String) -> Array:

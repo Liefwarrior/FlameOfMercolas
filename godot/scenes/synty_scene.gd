@@ -169,6 +169,9 @@ func _ready() -> void:
 		Saves.dir = String(_args["saves"])
 	Saves.apply(Saves.settings())
 	Sound.start(get_tree(), _args)
+	if _args.has("check-build"):   # --check-build: what a build has with it, said and gone, no window needed
+		_check_build.call_deferred()
+		return
 	_pad = Pad.new()
 	_pad.process_mode = Node.PROCESS_MODE_ALWAYS   # pages stop the world, and a pad still works them
 	_pad.other = func() -> Key:   # X on a page: the pack drops, a body or stash gives it all up, a lock's forced
@@ -592,6 +595,35 @@ func _take_script() -> void:
 			_script.append_array(parts[1].split(",", false))
 	if _args.has("play") or _args.has("talk"):
 		_script.append("@")
+
+
+## What a build can find of what it needs, for the export script to read back: the sim, the raws
+## beside it, the cells and the kit in the pack, and the sound (Sound says its own line). Exit 1
+## if anything it can't play without is missing.
+func _check_build() -> void:
+	await get_tree().process_frame
+	var missing: Array[String] = []
+	print("build: %s, res:// is %s" % ["exported" if OS.has_feature("template") else "run from the editor",
+			ProjectSettings.globalize_path("res://")])
+	var sim := SimBridge.open()
+	print("build: the sim %s" % ("is in" if sim != null else "isn't -- " + SimBridge.why))
+	if sim == null:
+		missing.append("the sim")
+	var raws := Talk.raws()
+	var barks := DirAccess.get_files_at(raws.path_join("barks")).size()
+	print("build: the raws at %s, %d bark files" % [raws, barks])
+	if barks == 0:
+		missing.append("the raws")
+	var cells := 0
+	for f in DirAccess.get_files_at("res://licensed/scenes"):
+		cells += 1 if f.ends_with(".json") else 0
+	print("build: %d cells, the first one %s" % [cells, "there" if FileAccess.file_exists(_start_file()) else "missing"])
+	if not FileAccess.file_exists(_start_file()):
+		missing.append("the cells")
+	if not FileAccess.file_exists("res://licensed/kit/index.json"):
+		missing.append("the kit's index")
+	print("build: ok" if missing.is_empty() else "build: missing %s" % ", ".join(missing))
+	get_tree().quit(0 if missing.is_empty() else 1)
 
 
 func _start_file() -> String:
