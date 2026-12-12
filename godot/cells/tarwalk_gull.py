@@ -633,6 +633,12 @@ c.camera("the watch", [9.6, T2 + 1.6, 41.6], [3.0, T2 + 1.1, 48.6], 56)
 c.camera("merles boats", [29.4, 1.7, -5.6], [MBC + 0.3, 2.3, MBZ1], 64)
 c.camera("the boathouse from the pier", [34.7, 1.75, -25.2], [MBC + 0.8, 0.9, MBZ0 + 2.0], 58)
 c.camera("overview", [-58.0, 30.0, -52.0], [2.0, 2.0, 18.0], 55)
+# the parts of the street the map names (M)
+c.area("The Tarwalk", -64.2, QUAY_Z, 64.2, 0)
+c.area("The Gull's plaza", -15, 0, RISE_X0, 12)
+c.area("Saltgate Rise", RISE_X0, 0, RISE_X1, 41)
+c.area("Ropewynd", -48, 23, 48, 29)
+c.area("The gate court", -5, 41, 19, 50)
 c.title = ("The Docks of Granadad", "The Tarwalk", "")
 # lit for the evening you step ashore in; "sky": "open" lets the hour move it from there
 c.defaults = {"mood": "gold", "sun": "-112,19", "sky": "open"}

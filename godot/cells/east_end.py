@@ -698,6 +698,11 @@ c.camera("the hold from the strand", [84.0, 0.7, -25.5], [HX0 + 7.0, T1 + 3.5, H
 c.camera("the tarwalk west", [58.0, 1.75, -7.0], [8.0, 3.0, -3.0], 62)
 c.camera("overview", [20.0, 34.0, -70.0], [62.0, 0.0, 4.0], 55)
 c.camera("overview east", [128.0, 26.0, -52.0], [84.0, 0.0, -2.0], 55)
+# the parts of the street the map names (M)
+c.area("The Tarwalk", 0, QUAY_Z, RAMP0, 0)
+c.area("Kennel Row", KX0, KZ0, KX1, KZ1)
+c.area("The Beaching Strand", BX0, -30, BX1, QUAY_Z)
+c.area("The Gullet", RAMP0, -12, 96, 4)
 c.title = ("The Docks of Granadad", "The Strand", "")
 # lit for the evening you step ashore in; "sky": "open" lets the hour move it from there
 c.defaults = {"mood": "gold", "sun": "-112,19", "sky": "open"}

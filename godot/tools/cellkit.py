@@ -78,6 +78,7 @@ class Cell:
         self.doors = []
         self.clues = []
         self.rooms = []
+        self.areas = []
         self.title = None     # (where, name, a line under it): said in the corner when you walk in
         self.people, self._cast, self._atlases = [], None, None
         self.count = 0
@@ -232,6 +233,11 @@ class Cell:
     def room(self, name, x0, z0, x1, z1):
         """A part of the cell with a name of its own: walk into it and the corner says so, once."""
         self.rooms.append({"name": name, "box": [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]})
+
+    def area(self, name, x0, z0, x1, z1):
+        """A part of a street with a name on the map (M) -- the Rise, the wynd, the plaza. Unlike a
+        room, walking into it says nothing; it's only for the map to name."""
+        self.areas.append({"name": name, "box": [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]})
 
     def place(self, name, x, y, z, kind="spot", **more):
         """A named place the simulation will be told about when it comes in under the cell."""
@@ -449,6 +455,8 @@ class Cell:
             doc["bounds"] = self.edge
         if self.rooms:
             doc["rooms"] = self.rooms
+        if self.areas:
+            doc["areas"] = self.areas
         with open(out, "w", encoding="utf-8") as f:
             json.dump(doc, f)
         print("%s: %d pieces (%d meshes), %d blocks, %d lights, %d cameras, %d people -> %s" % (

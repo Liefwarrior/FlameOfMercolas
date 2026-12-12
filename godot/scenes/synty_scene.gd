@@ -94,6 +94,8 @@ var _gates_armed := false        # a gate takes you only once you have stood cle
 var _rooms: Array = []           # the named parts of this cell: name, and the box it fills
 var _room_seen: Dictionary = {}  # index into _rooms -> true once the corner has said its name
 var _title := ""                 # what this cell is called
+var _where := ""                 # and what part of the city it's in
+var _areas: Array = []           # the parts of a street the map names: name, and the box it covers
 var _here := ""                  # this cell's file
 var _grid: WalkGrid              # the cell in the sim's squares, read off the collision as it's needed
 var _walkers: Array = []         # the people with somewhere to be: {i, legs, lens, waits, leg, along, seg, wait, speed}
@@ -118,7 +120,8 @@ var _stash := -1                 # the one the player is looking at
 var _lying: Rest                 # where you can lie down here, and the wait page's rules (game/rest.gd)
 var _beds: Array = []            # this cell's beds and lie-ups: their raws row and the look-box over them
 var _bed := -1                   # the one the player is looking at
-var _hud: Hud                    # the compass, the clock, the purse and the dot (game/hud.gd)
+var _hud: Hud
+var _map: MapPage               # M: the cell from above, and everybody in it (game/map_page.gd)                    # the compass, the clock, the purse and the dot (game/hud.gd)
 var _body := -1                  # the body the player is stood over, as the fight counts its foes
 var _kit_index: Variant = null   # licensed/kit/index.json once it's been read, for making things to hold
 var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
@@ -228,6 +231,8 @@ func _ready() -> void:
 	_build_beds(path.get_file().get_basename())
 	_rooms = data.get("rooms", [])
 	_title = String(data.get("title", ""))
+	_where = String(data.get("where", ""))
+	_areas = data.get("areas", [])
 	for l in data.get("labels", []):
 		var lab := Label3D.new()
 		lab.text = l["text"]
@@ -320,6 +325,11 @@ func _ready() -> void:
 		_paper = SheetPanel.new()
 		add_child(_paper)
 		_paper.closed.connect(_on_pack_closed)
+		_map = MapPage.new()
+		add_child(_map)
+		_map.read = _map_now
+		_map.closed.connect(_on_pack_closed)
+		_map.running.connect(func(on: bool) -> void: get_tree().paused = not on)
 		_talk.trade = null   # till this cell's sim has the counters on it
 		_talk.standing = null   # and its guilds
 		_page = CasebookPanel.new()
@@ -1476,6 +1486,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _open_wait(false):
 			get_viewport().set_input_as_handled()
 			return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_M:
+		if _open_map():
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
 		if _open_sheet():
 			get_viewport().set_input_as_handled()
@@ -2378,7 +2392,8 @@ func _physics_process(delta: float) -> void:
 	_camera.rotation.x = _pitch
 	if not _script.is_empty() and not _leaving:
 		_run_script(delta)
-	if _with >= 0 or _reading >= 0 or _page.open or _leaving or (_ending != null and _ending.open):
+	if _with >= 0 or _reading >= 0 or _page.open or _leaving or (_ending != null and _ending.open) \
+			or (_map != null and _map.open):   # the map can let the street run, not you
 		_player.velocity = Vector3.ZERO
 		return
 	if _steps > 4 and _drive.is_empty():
@@ -2623,7 +2638,7 @@ func _show_bar() -> void:
 ## casebook's lozenges, the same ones that hang in the world.
 func _read_hud() -> void:
 	var busy := _with >= 0 or _reading >= 0 or _page.open or _pack.open or _looting.open or _picking.open \
-			or _paper.open or _shop.open or _leaving or _args.has("shots") or (_ending != null and _ending.open)
+			or _paper.open or _shop.open or (_map != null and _map.open) or _leaving or _args.has("shots") or (_ending != null and _ending.open)
 	_hud.visible = not busy and _player != null
 	if not _hud.visible:
 		return
@@ -3192,6 +3207,77 @@ func _open_pack() -> bool:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_pack.begin()
 	return true
+
+
+## M: the map, with the world stopped under it till Space lets it run. False if this isn't a moment
+## for it.
+func _open_map() -> bool:
+	if _map == null or _player == null or _front == null or _front.open or _with >= 0 or _reading >= 0 \
+			or _page.open or _leaving or (_ending != null and _ending.open) or _pack.open or _looting.open \
+			or _picking.open or (_paper != null and _paper.open) or (_shop != null and _shop.open):
+		return false
+	if _steel != null and _steel.standing() > 0:
+		_steel.say("NOT WITH SOMEBODY UP AND AFTER YOU.", 2.0)
+		return true
+	var floors: Array = []
+	var m := _the_sim_map()
+	if m != null:
+		floors = m.spot.values()
+	var areas: Array = _rooms.duplicate()
+	areas.append_array(_areas)
+	var doors: Array = []
+	for d: Dictionary in _doors:
+		if d.has("after") and not d["open"]:
+			continue   # a way nobody's found yet isn't on anybody's map
+		var called := String(d.get("label", ""))
+		if not d["built"] and not String(d.get("shut", "")).is_empty():
+			called = String(d["shut"])
+		var wanted := false
+		for id: String in d.get("leads", []):
+			wanted = wanted or _book.state_of(id) == Casebook.OPEN
+		var at: Array = d["pos"]
+		doors.append({"name": called, "at": Vector3(at[0], at[1], at[2]), "shut": not d["open"],
+				"way": d.get("walk", false), "wanted": wanted})
+	_panel.prompt("")
+	_page.visible = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_map.begin({"title": _title, "where": _where, "floors": floors, "areas": areas, "doors": doors, "bounds": _bounds})
+	return true
+
+
+## What the map shows this moment: you, the hour, and everybody in the cell -- who they are, what
+## they do, what they're at, and whether they're after you.
+func _map_now() -> Dictionary:
+	var foes := {}
+	if _steel != null:
+		for f: Dictionary in _steel.foes:
+			foes[f["node"]] = f
+	var walking := {}
+	for w: Dictionary in _walkers:
+		walking[int(w["i"])] = w
+	var people: Array = []
+	for i in _people.size():
+		var p: Dictionary = _people[i]
+		var who: Node3D = p["node"]
+		if not is_instance_valid(who) or not who.is_inside_tree():
+			continue
+		var tags: Dictionary = p["tags"]
+		var f: Dictionary = foes.get(who, {})
+		if not f.is_empty() and not f["awake"] and not f["dead"]:
+			f = {}   # nobody's a foe on the map till they're up: it doesn't give away who's lying in wait
+		var doing := "Stood about."
+		if not f.is_empty():
+			doing = "Down." if f["dead"] else "After you."
+		elif p.get("seated", false):
+			doing = "Sat."
+		elif walking.has(i):
+			doing = "Stood a while." if float(walking[i]["wait"]) > 0.0 else "Walking."
+		people.append({"name": _talk.name_of(tags), "job": String(tags.get("job", "")), "doing": doing,
+				"at": who.global_position, "foe": not f.is_empty(), "down": not f.is_empty() and f["dead"],
+				"wanted": _book.wants(String(tags.get("who", "")))})
+	return {"you": _player.global_position if _player != null else null, "heading": Hud.facing(_yaw),
+			"hour": _hour, "people": people}
 
 
 ## K: the sheet, with the world stopped under it. False if this isn't a moment for it.

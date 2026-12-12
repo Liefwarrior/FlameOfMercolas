@@ -21,7 +21,7 @@ WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc is the pause page.
 E talks to whoever you're looking at, goes through a door, or reads a thing. J is the casebook.
 Left mouse swings (hold it to go in hard), right mouse is your guard -- see Steel.
 C opens the crafting you've got to hand, X turns to the next one you know -- see Craftings.
-1 through 0 and the mouse wheel are the quick bar -- see The quick bar.
+1 through 0 and the mouse wheel are the quick bar -- see The quick bar. M is the map -- see The map.
 
 ## Cells
 
@@ -806,6 +806,43 @@ number keys, what each pick does, a save and an old save, and the strip:
 
     godot --headless --path godot --script res://tools/quick_check.gd
 
+## The map
+
+M, anywhere you're on your feet and nobody's up and after you. `game/map_page.gd`.
+
+The cell you're in from straight above, drawn off the same squares the sim walks people on (the
+cell's kept `.simmap`, baked the first time if it isn't there yet), lighter the higher the ground so
+the tiers read. Over it:
+
+- the parts of the cell by name: a dungeon's rooms, and on a street the parts a cell names with
+  `c.area(name, x0, z0, x1, z1)` (the Tarwalk, the Gull's plaza, Saltgate Rise, Ropewynd and the gate
+  court; on the Strand the Tarwalk, Kennel Row, the Beaching Strand and the Gullet). An area is only
+  for the map: walking into one says nothing, the way walking into a room does
+- every door by what's behind it: the buildings by name, the gates by where they go, a door that
+  isn't built yet by its `shut` name, dimmed. A way nobody's found yet (`after`) isn't on it
+- everybody in the cell, where they are. Amber is somebody the casebook wants a word with, red is
+  somebody up and after you. Somebody lying in wait isn't marked till they're up
+- you, as an amber arrow the way you're facing
+
+The world stops under it like the pack, so it's the street as it stood the moment you opened it.
+Space lets the street run on under the page, and you watch it from above: people walk their
+beats, sit, stand about; the clock in the side runs. Space again stops it. You don't move while
+it's up either way.
+
+Put the pointer on somebody and the side says who (a name once you know it, what they look like
+till then), what they do and what they're at. On a door it says what's behind it and whether the
+casebook wants you in there; on a part of the street, its name. The wheel goes in and out round
+the pointer, a drag moves it, M or Esc shuts it.
+
+The street cells' areas are in `cells/tarwalk_gull.py` and `cells/east_end.py`: run those two
+again to get the names on the map.
+
+`tools/map_check.gd` checks the page on a made-up street: what it covers, the plan off the floors,
+the sums from the world to the sheet and back, what's under the pointer, what the side says, the
+wheel, and Space and M:
+
+    godot --headless --path godot --script res://tools/map_check.gd
+
 ## The ending
 
 The way out of the Outfall is a door with `ends=True` (the Tide-Run's lift). Go through it and
@@ -1181,8 +1218,13 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 
 1. The Ring of Illusion and act-as.
 
+- The map's in (see The map): M, the cell from above with its parts and doors named, and everybody
+  in it this moment, live under Space. NEXT: the living ward and the city's economy (waits on the
+  population baseline), meanwhile full creation, the cudgel start, the starting spell and the
+  spell meter.
+
 - The quick bar's in (see The quick bar): 1 through 0 and the wheel, craftings on it as they're
-  taught, things on it from the pack. NEXT: the map.
+  taught, things on it from the pack.
 
 - The HUD's in (see The HUD): the compass with the casebook's ticks, the clock and the purse when
   there's news, and the dot. E only acts on what's on the dot (G7). NEXT: the quick bar and wheel,

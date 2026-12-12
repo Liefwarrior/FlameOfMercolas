@@ -1,0 +1,396 @@
+class_name MapPage
+extends CanvasLayer
+## M: the map. The cell you're in from straight above, drawn off the same squares the sim walks
+## people on (game/sim_map.gd), with its parts named over it and every door named at its door --
+## the buildings by what they're called, the ways out by where they go.
+##
+## And everybody in it, where they are this moment: the world stops under the page like the pack,
+## so what's on it is the street as it stood when you opened it. Space lets the street run on under
+## the page and stops it again, so you can watch it go about its business from above. Put the
+## pointer on somebody and the side says who they are, what they do and what they're at; on a door,
+## what's behind it; on a part of the street, its name. The wheel goes in and out, a drag moves it.
+##
+## The old build's ward map (native/src/render/session_map.cpp) was the whole ward on one sheet.
+## This one is the cell you're stood in, because that's the piece of the city that's built.
+
+signal closed
+signal running(on: bool)   # Space: the scene lets the world go (or stops it) under the page
+
+const INK := TalkPanel.INK
+const PAPER := TalkPanel.PAPER
+const DIM := TalkPanel.DIM
+const AMBER := TalkPanel.AMBER
+const FOE := Color(0.78, 0.28, 0.22)
+const TILE := 0.9          # a sim square, in metres
+const PAD := 4.0           # metres of margin round what's drawn
+const NEAR := 16.0         # how close the pointer has to be to a thing, in pixels
+const ZOOM_MIN := 1.0
+const ZOOM_MAX := 5.0
+
+var open := false
+var live := false          # the street's running under the page
+## What the scene hands over each frame: {you: Vector3, heading: degrees, hour: float,
+## people: [{name, job, doing, at: Vector3, foe, down, wanted}]}
+var read: Callable
+
+var title := ""
+var where := ""
+var floors: Array = []     # Vector3 where a body stands, one per sim square
+var areas: Array = []      # {name, box: [x0, z0, x1, z1]}
+var doors: Array = []      # {name, at: Vector3, wanted, shut, way}
+var world := Rect2()       # metres: x east, y south, the part of the cell the page covers
+var zoom := 1.0
+var pan := Vector2.ZERO    # metres the middle of the page is off the middle of `world`
+
+var _serif: SystemFont
+var _italic: SystemFont
+var _root: Control
+var _sheet: Control        # what the plan is drawn on
+var _plan: ImageTexture
+var _head: Label
+var _sub: Label
+var _what: Label
+var _line: Label
+var _keys: Label
+var _now: Dictionary = {}  # the last read
+var _hover := {}           # {kind: person|door|area, i}
+var _drag := false
+
+
+func _ready() -> void:
+	layer = 11
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_serif = TalkPanel.face()
+	_italic = TalkPanel.face(true)
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.visible = false
+	add_child(_root)
+	var shade := ColorRect.new()
+	shade.color = Color(INK, 0.94)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(shade)
+	_sheet = Control.new()
+	_sheet.anchor_left = 0.04
+	_sheet.anchor_right = 0.70
+	_sheet.anchor_top = 0.06
+	_sheet.anchor_bottom = 0.94
+	_sheet.clip_contents = true
+	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.draw.connect(_draw_sheet)
+	_root.add_child(_sheet)
+	var side := VBoxContainer.new()
+	side.anchor_left = 0.73
+	side.anchor_right = 0.96
+	side.anchor_top = 0.08
+	side.anchor_bottom = 0.92
+	side.add_theme_constant_override("separation", 10)
+	_root.add_child(side)
+	_head = _label(40, AMBER, _serif)
+	_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(_head)
+	_sub = _label(20, DIM, _italic)
+	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(_sub)
+	var rule := ColorRect.new()
+	rule.color = Color(AMBER, 0.55)
+	rule.custom_minimum_size = Vector2(0, 2)
+	side.add_child(rule)
+	_what = _label(28, PAPER, _serif)
+	_what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(_what)
+	_line = _label(22, DIM, _italic)
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_line.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(_line)
+	_keys = _label(17, DIM, _serif)
+	_keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side.add_child(_keys)
+
+
+func _label(size: int, color: Color, font: SystemFont) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+# ---------------------------------------------------------------- open and shut
+## Lay the cell out. `view` is {title, where, floors, areas, doors, bounds: Rect2 (or empty)}.
+func begin(view: Dictionary) -> void:
+	title = String(view.get("title", ""))
+	where = String(view.get("where", ""))
+	floors = view.get("floors", [])
+	areas = view.get("areas", [])
+	doors = view.get("doors", [])
+	world = reach(floors, areas, doors, view.get("bounds", Rect2()))
+	_plan = plan(floors, world)
+	zoom = 1.0
+	pan = Vector2.ZERO
+	live = false
+	_hover = {}
+	open = true
+	_read()
+	_head.text = title if not title.is_empty() else "Here"
+	_sub.text = where
+	_say()
+	Sound.play("UiOpen")
+	_root.modulate.a = 0.0
+	_root.visible = true
+	create_tween().tween_property(_root, "modulate:a", 1.0, 0.2)
+
+
+func end() -> void:
+	if not open:
+		return
+	open = false
+	if live:
+		live = false
+		running.emit(false)
+	_root.visible = false
+	Sound.play("UiClose")
+	closed.emit()
+
+
+# ---------------------------------------------------------------- the sums
+## The part of the cell the page covers: everything there's a floor, a name or a door for, and no
+## further out than the cell says it goes.
+static func reach(at: Array, named: Array, ways: Array, edge: Rect2 = Rect2()) -> Rect2:
+	var r := Rect2()
+	var any := false
+	var points: Array[Vector2] = []
+	for p: Vector3 in at:
+		points.append(Vector2(p.x, p.z))
+	for a: Dictionary in named:
+		var b: Array = a["box"]
+		points.append(Vector2(b[0], b[1]))
+		points.append(Vector2(b[2], b[3]))
+	for d: Dictionary in ways:
+		var w: Vector3 = d["at"]
+		points.append(Vector2(w.x, w.z))
+	for p: Vector2 in points:
+		if not any:
+			r = Rect2(p, Vector2.ZERO)
+			any = true
+		else:
+			r = r.expand(p)
+	if not any:
+		return Rect2(-20, -20, 40, 40)
+	r = r.grow(PAD)
+	if edge.has_area():
+		r = r.intersection(edge.grow(PAD))
+	return r
+
+
+## The floors as a picture, one pixel to a square: the higher the ground the lighter, so the tiers
+## read without a key. Transparent where there's no floor (inside a building, the water).
+static func plan(at: Array, over: Rect2) -> ImageTexture:
+	var w := maxi(1, ceili(over.size.x / TILE))
+	var h := maxi(1, ceili(over.size.y / TILE))
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var lo := INF
+	var hi := -INF
+	for p: Vector3 in at:
+		lo = minf(lo, p.y)
+		hi = maxf(hi, p.y)
+	for p: Vector3 in at:
+		var px := floori((p.x - over.position.x) / TILE)
+		var py := floori((p.z - over.position.y) / TILE)
+		if px < 0 or py < 0 or px >= w or py >= h:
+			continue
+		var t := 0.0 if hi - lo < 0.1 else (p.y - lo) / (hi - lo)
+		img.set_pixel(px, py, Color(PAPER, 1.0).darkened(0.62 - 0.32 * t))
+	return ImageTexture.create_from_image(img)
+
+
+## How many pixels a metre is on a sheet `size` across, and where the world's corner lands.
+func scale_for(size: Vector2) -> float:
+	if world.size.x <= 0.0 or world.size.y <= 0.0:
+		return 1.0
+	return minf(size.x / world.size.x, size.y / world.size.y) * zoom
+
+
+## A place in the world (x, z) to a point on the sheet, and back.
+func to_sheet(at: Vector2, size: Vector2) -> Vector2:
+	var k := scale_for(size)
+	return size * 0.5 + (at - world.get_center() - pan) * k
+
+
+func to_world(p: Vector2, size: Vector2) -> Vector2:
+	var k := scale_for(size)
+	return (p - size * 0.5) / k + world.get_center() + pan
+
+
+## Which thing is under a point on the sheet: a person first (they're small and they move), then a
+## door, then the part of the street it's in. {} for nothing.
+func pick(p: Vector2, size: Vector2) -> Dictionary:
+	var best := {}
+	var d := NEAR
+	var people: Array = _now.get("people", [])
+	for i in people.size():
+		var at: Vector3 = people[i]["at"]
+		var e := to_sheet(Vector2(at.x, at.z), size).distance_to(p)
+		if e < d:
+			d = e
+			best = {"kind": "person", "i": i}
+	if not best.is_empty():
+		return best
+	d = NEAR
+	for i in doors.size():
+		var at: Vector3 = doors[i]["at"]
+		var e := to_sheet(Vector2(at.x, at.z), size).distance_to(p)
+		if e < d:
+			d = e
+			best = {"kind": "door", "i": i}
+	if not best.is_empty():
+		return best
+	var w := to_world(p, size)
+	for i in areas.size():
+		var b: Array = areas[i]["box"]
+		if w.x >= b[0] and w.x <= b[2] and w.y >= b[1] and w.y <= b[3]:
+			return {"kind": "area", "i": i}
+	return {}
+
+
+## What the side says about the thing under the pointer: [name, line].
+func about(h: Dictionary) -> PackedStringArray:
+	if h.is_empty():
+		return PackedStringArray(["", ""])
+	match String(h["kind"]):
+		"person":
+			var p: Dictionary = _now.get("people", [])[int(h["i"])]
+			var job := String(p.get("job", ""))
+			var line := String(p.get("doing", ""))
+			if not job.is_empty():
+				line = "%s. %s" % [job.capitalize(), line] if not line.is_empty() else job.capitalize()
+			if p.get("wanted", false):
+				line += "\nThe casebook wants a word."
+			return PackedStringArray([String(p.get("name", "Somebody")), line])
+		"door":
+			var d: Dictionary = doors[int(h["i"])]
+			var line := "Shut." if d.get("shut", false) else ("A way out." if d.get("way", false) else "A door.")
+			if d.get("wanted", false):
+				line += "\nSomething the casebook wants is in there."
+			return PackedStringArray([String(d["name"]), line])
+		"area":
+			return PackedStringArray([String(areas[int(h["i"])]["name"]), ""])
+	return PackedStringArray(["", ""])
+
+
+# ---------------------------------------------------------------- every frame
+func _process(_delta: float) -> void:
+	if not open:
+		return
+	_read()
+	var size := _sheet.size
+	_hover = pick(_sheet.get_local_mouse_position(), size) if size.x > 0.0 else {}
+	_say()
+	_sheet.queue_redraw()
+
+
+func _read() -> void:
+	_now = read.call() if read.is_valid() else {}
+
+
+func _say() -> void:
+	var a := about(_hover)
+	_what.text = a[0]
+	_line.text = a[1]
+	var hour := float(_now.get("hour", -1.0))
+	var clock := "%02d:%02d  " % [int(hour), int(fposmod(hour, 1.0) * 60.0)] if hour >= 0.0 else ""
+	_sub.text = "%s\n%s%s" % [where, clock, "the street's going about its business" if live else "the street stood still"]
+	_keys.text = "SPACE  %s     WHEEL  in and out     DRAG  move it     M  ESC  shut" % ["stop it" if live else "let it run"]
+
+
+func _draw_sheet() -> void:
+	var size := _sheet.size
+	var k := scale_for(size)
+	_sheet.draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 1.0))
+	if _plan != null:
+		var tl := to_sheet(world.position, size)
+		_sheet.draw_texture_rect(_plan, Rect2(tl, world.size * k), false)
+	# the parts of the street, by name, faint and big under everything
+	for i in areas.size():
+		var b: Array = areas[i]["box"]
+		var mid := to_sheet(Vector2((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5), size)
+		var on: bool = _hover.get("kind", "") == "area" and int(_hover.get("i", -1)) == i
+		_text(String(areas[i]["name"]), mid, 22, Color(AMBER, 0.95) if on else Color(AMBER, 0.55), _italic)
+	# the doors, and what's behind them
+	for i in doors.size():
+		var d: Dictionary = doors[i]
+		var at: Vector3 = d["at"]
+		var p := to_sheet(Vector2(at.x, at.z), size)
+		var on: bool = _hover.get("kind", "") == "door" and int(_hover.get("i", -1)) == i
+		var c := AMBER if on or d.get("wanted", false) else (DIM if d.get("shut", false) else PAPER)
+		_sheet.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), c)
+		_text(String(d["name"]), p + Vector2(0, -14), 15, c, _serif)
+	# everybody, where they are
+	var people: Array = _now.get("people", [])
+	for i in people.size():
+		var who: Dictionary = people[i]
+		var at: Vector3 = who["at"]
+		var p := to_sheet(Vector2(at.x, at.z), size)
+		var on: bool = _hover.get("kind", "") == "person" and int(_hover.get("i", -1)) == i
+		var c := PAPER
+		if who.get("foe", false):
+			c = DIM if who.get("down", false) else FOE
+		elif who.get("wanted", false):
+			c = AMBER
+		_sheet.draw_circle(p, 5.0 if on else 3.5, c)
+		if on:
+			_sheet.draw_arc(p, 9.0, 0.0, TAU, 20, AMBER, 1.5)
+	# you: an arrow the way you're facing
+	var you: Variant = _now.get("you")
+	if you is Vector3:
+		var p := to_sheet(Vector2(you.x, you.z), size)
+		var h := deg_to_rad(float(_now.get("heading", 0.0)))
+		var fwd := Vector2(sin(h), -cos(h))
+		var across := Vector2(-fwd.y, fwd.x)
+		_sheet.draw_colored_polygon(PackedVector2Array([p + fwd * 11.0, p - fwd * 6.0 + across * 6.0,
+				p - fwd * 3.0, p - fwd * 6.0 - across * 6.0]), AMBER)
+
+
+func _text(s: String, at: Vector2, size: int, c: Color, font: Font) -> void:
+	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	_sheet.draw_string_outline(font, at - Vector2(w * 0.5, -size * 0.35), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, INK)
+	_sheet.draw_string(font, at - Vector2(w * 0.5, -size * 0.35), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
+
+
+# ---------------------------------------------------------------- keys
+## In or out by `steps` clicks of the wheel, keeping what's under `p` where it is.
+func zoom_at(p: Vector2, steps: int, size: Vector2) -> void:
+	var before := to_world(p, size)
+	zoom = clampf(zoom * pow(1.25, steps), ZOOM_MIN, ZOOM_MAX)
+	pan += before - to_world(p, size)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not open:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode
+		if key == KEY_ESCAPE or key == KEY_M:
+			end()
+		elif key == KEY_SPACE:
+			live = not live
+			running.emit(live)
+			Sound.play("UiTick")
+		get_viewport().set_input_as_handled()   # nothing else under the page hears a key
+	elif event is InputEventMouseButton:
+		var size := _sheet.size
+		var at: Vector2 = _sheet.get_local_mouse_position()
+		if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_at(at, 1, size)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_at(at, -1, size)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			_drag = event.pressed
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _drag:
+		pan -= event.relative / maxf(scale_for(_sheet.size), 0.001)
+		get_viewport().set_input_as_handled()
