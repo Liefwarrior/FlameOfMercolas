@@ -438,7 +438,11 @@ TEST_CASE("OutfallDungeon scripted capture beats land cleanly") {
 //   - the MC's own words: the casebook's case title, and the topic the MC
 //     asks about ("THE BLOODLETTER", a title the MC knows as Gabri's
 //     apprentice);
-//   - a priest's: the clergy's rumour bark.
+//   - a priest's: the clergy's rumour bark, or an answer a priest of the
+//     Flame gives in his own voice (answers_person.json rows whose person is
+//     priest_of_the_flame in notables.json -- Maell, for one).
+// The MC's case title is matched without regard to case: the Godot pages
+// write it in sentence case.
 // A new line in a commoner's mouth -- a bark, an answer, a letter's body --
 // fails here, by file and path.
 TEST_CASE("R3: commoners never say Bloodletter, in any raw") {
@@ -451,6 +455,22 @@ TEST_CASE("R3: commoners never say Bloodletter, in any raw") {
     const auto bookkeeping = [](std::string_view key) {
         return key == "id" || key == "topic" || key == "canon" || key == "provenance" ||
                key == "notes" || key == "note";
+    };
+    // Who's a priest of the Flame, off the notables raw.
+    std::vector<std::string> priests;
+    {
+        const nlohmann::json notables = nlohmann::json::parse(
+            readFileText(raws / "names" / "notables.json"), nullptr, false);
+        REQUIRE(!notables.is_discarded());
+        for (const nlohmann::json& n : notables.at("notables")) {
+            if (n.value("type", std::string{}) == "priest_of_the_flame") {
+                priests.push_back(n.value("id", std::string{}));
+            }
+        }
+    }
+    REQUIRE(!priests.empty());
+    const auto isPriest = [&](const std::string& id) {
+        return std::find(priests.begin(), priests.end(), id) != priests.end();
     };
     std::vector<std::string> offenders;
     std::int32_t allowed = 0;
@@ -481,6 +501,12 @@ TEST_CASE("R3: commoners never say Bloodletter, in any raw") {
                     if (const auto k = node.find("key"); k != node.end() && k->is_string()) {
                         inner = k->get<std::string>();
                     }
+                    // A priest's own answer counts the same as the clergy bark.
+                    if (const auto who = node.find("person");
+                        file == "answers_person.json" && who != node.end() && who->is_string() &&
+                        isPriest(who->get<std::string>())) {
+                        inner = "rumor.clergy";
+                    }
                     for (const auto& [k, v] : node.items()) {
                         walk(v, k, inner, where + "/" + k);
                     }
@@ -497,7 +523,7 @@ TEST_CASE("R3: commoners never say Bloodletter, in any raw") {
                 }
                 const std::string value = node.get<std::string>();
                 const bool mcTitle =
-                    key == "title" && value == "THE BLOODLETTER" &&
+                    key == "title" && lowerAscii(value) == "the bloodletter" &&
                     (file == "casebook.json" || file == "topics.json");
                 const bool priest = barkKey == "rumor.clergy";
                 if (bookkeeping(key) || mcTitle || priest) {
