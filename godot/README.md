@@ -23,6 +23,25 @@ Left mouse swings (hold it to go in hard), right mouse is your guard -- see Stee
 C opens the crafting you've got to hand, X turns to the next one you know -- see Craftings.
 1 through 0 and the mouse wheel are the quick bar -- see The quick bar. M is the map -- see The map.
 
+A pad works too, the old build's layout. Every button just stands in for the key it'd be, so
+anything that takes a key takes the pad.
+
+- **In the world:** left stick walks (a gentle push walks slow, press it to run till you let the
+  stick go), right stick looks, right trigger swings, left trigger guards, A is E, B crouches,
+  Y jumps, right bumper casts, D-pad left and right step the quick bar, D-pad up's the casebook,
+  Start's the pause page and Back waits.
+- **My calls for what the old build left free:** X turns the ring, left bumper's the pack, the
+  right stick pressed is the sheet and D-pad down's the map.
+- **On a page:** the D-pad or the left stick picks, A takes, B and Start back out, the bumpers are
+  left and right, Y is Space and X is the page's other thing (drops in the pack, takes it all off a
+  body, forces a lock).
+
+The keys page shows the pad's layout when one's plugged in. The deadzone (18%, the whole push not
+an axis at a time), the edge (95%), the triggers (12%) and the cubic look (about 220 degrees a
+second all the way over) are the old build's. `game/pad.gd` is all of it, and this checks it:
+
+    godot --headless --path godot --script res://tools/pad_check.gd
+
 ## Cells
 
 A cell is one Morrowind-style chunk of Granadad. It's a Python file in `cells/` that places kit
@@ -1349,6 +1368,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The pad's back (see under the keys up top): the old build's layout, the sticks, the triggers,
+  and the pages work off it. Not felt on a real pad yet. No rebinding, no rumble, and no X-to-turn
+  the crafting on it (the quick bar does that job).
 
 - The duel teaches itself again, the once (see Steel, after the Thin Fellow): his first draw-back
   holds the fight for your guard, his blade turning holds it for the answer, and the answer

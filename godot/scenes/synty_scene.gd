@@ -132,6 +132,7 @@ var _body := -1                  # the body the player is stood over, as the fig
 var _kit_index: Variant = null   # licensed/kit/index.json once it's been read, for making things to hold
 var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
 var _script_walk := false        # a drive's walk leg has the feet: what's next waits till you're there
+var _pad: Pad                    # a gamepad, standing in for the keys (game/pad.gd)
 var _cast_once := false          # the no-hands drive pressing C for one step
 var _hung: Array = []            # what hangs on a chain: where it pivots, the way it faces, whether it's woken
 var _hung_at: Dictionary = {}    # a hook, as text -> its place in _hung
@@ -166,6 +167,14 @@ func _ready() -> void:
 		Saves.dir = String(_args["saves"])
 	Saves.apply(Saves.settings())
 	Sound.start(get_tree(), _args)
+	_pad = Pad.new()
+	_pad.process_mode = Node.PROCESS_MODE_ALWAYS   # pages stop the world, and a pad still works them
+	_pad.other = func() -> Key:   # X on a page: the pack drops, a body or stash gives it all up, a lock's forced
+		if _pack != null and _pack.open: return KEY_X
+		if _looting != null and _looting.open: return KEY_R
+		if _picking != null and _picking.open: return KEY_F
+		return KEY_NONE
+	add_child(_pad)
 	# run with nothing asked for and you get the title, over the quay you'll step ashore on
 	_titled = _carry.get("title", false) or (_carry.is_empty() and (_args.has("title") \
 			or (not _args.has("scene") and not _args.has("shots"))))
@@ -2458,6 +2467,7 @@ func _physics_process(delta: float) -> void:
 	if _steps > 4 and _through_a_gate():
 		return
 	var wish := Vector3.ZERO
+	var push := 1.0   # how far over the stick is: a gentle push walks slow
 	var run := Input.is_physical_key_pressed(KEY_SHIFT)
 	if not _drive.is_empty():
 		# a leg is a place to stand, or a gate to walk through into the next cell
@@ -2502,9 +2512,18 @@ func _physics_process(delta: float) -> void:
 		if Input.is_physical_key_pressed(KEY_S): wish.z += 1.0
 		if Input.is_physical_key_pressed(KEY_A): wish.x -= 1.0
 		if Input.is_physical_key_pressed(KEY_D): wish.x += 1.0
+		if _pad != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			var turn := _pad.look() * Pad.LOOK * delta
+			_yaw -= turn.x
+			_pitch = clampf(_pitch - turn.y, -1.45, 1.45)
+			var s := _pad.move()
+			if wish == Vector3.ZERO and s != Vector2.ZERO:
+				wish = Vector3(s.x, 0.0, s.y)
+				push = minf(1.0, s.length())
+				run = run or _pad.running
 		wish = (_player.global_transform.basis * wish)
 		wish.y = 0.0
-		wish = wish.normalized()
+		wish = wish.normalized() * push
 	var attack := false
 	var guard := false
 	var cast := _cast_once
@@ -2525,8 +2544,8 @@ func _physics_process(delta: float) -> void:
 			_pitch = lerpf(_pitch, hands["pitch"], 0.15)
 			run = false
 		elif _drive.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			attack = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-			guard = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			attack = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Pad.held(JOY_AXIS_TRIGGER_RIGHT)
+			guard = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Pad.held(JOY_AXIS_TRIGGER_LEFT)
 			cast = cast or Input.is_physical_key_pressed(KEY_C)
 		if _guard_t > 0.0:   # a drive's guard leg has the right button down
 			_guard_t -= delta

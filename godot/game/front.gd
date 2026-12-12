@@ -414,11 +414,11 @@ func _settings_page() -> Dictionary:
 
 func _keys_page() -> Dictionary:
 	var rows: Array = []
-	for k: Array in KEYS:
+	for k: Array in (Pad.ROWS if Pad.plugged() else KEYS):   # a pad plugged in gets its own layout
 		rows.append({"kind": "line", "text": k[0], "right": k[1]})
 	rows.append({"kind": "gap"})
 	rows.append({"id": "back", "text": "Back"})
-	return {"id": "keys", "heading": "Keys", "sub": "", "rows": rows, "sel": rows.size() - 1, "tight": true}
+	return {"id": "keys", "heading": "The pad" if Pad.plugged() else "Keys", "sub": "", "rows": rows, "sel": rows.size() - 1, "tight": true}
 
 
 func _credits_page() -> Dictionary:
