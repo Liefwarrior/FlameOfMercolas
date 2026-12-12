@@ -16,6 +16,7 @@ Godot 4.8. Point it at this folder:
     godot --path godot -- --look=toon                                      banded light
 
 WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc lets go of the mouse (Esc again quits).
+E talks to whoever you're looking at, goes through a door, or reads a thing. J is the casebook.
 
 ## Cells
 
@@ -203,6 +204,11 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The Drowned-Name Wall is on the seawall across the quay from the Mission: a tide stair down to
+  a landing, the niche, the candle stubs, and two names cut fresh among the old ones. It's a
+  thing you read, and it's what the flagstones lead points at. The player climbs steps now
+  (anything up to about a foot, with the eye following a moment behind), so stairs can be built as
+  stairs and not as ramps.
 - The Mission of the Flame is in. It stands at the east end of the Tarwalk front with its
   lantern turret (that spot is a guess off the lines that put it "at the waterline" -- say so if
   it belongs somewhere else). Inside: the hall, the bunks, the pot, Father Maell, Onna, and the
@@ -226,10 +232,11 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 - There's a casebook (J) and it fills up as people tell you things. Leads open when you hear of
   them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
   that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
-  open lead. The Outfall, the Wall and the rest are in the book and not in the world yet.
+  open lead. The Outfall, Kennel Row and the rest are in the book and not in the world yet.
 - NEXT, in this order: the Gull's taproom (Venn goes inside); the ledger on Crell's desk as a
-  thing you read; somewhere to stand for the Outfall and the Drowned-Name Wall; then the sim
-  underneath (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their
+  thing you read; the east end as its own cell (the strand, Harl's Yard, the Wrackhouse, Kennel
+  Row, the Gullet, the Drowned Hold, the Outfall grate) so the rest of the case has ground; then
+  the sim underneath (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their
   own hours; then steel and the Outfall.
 - Known rough: nothing in the kit is a cloth, so the dead man lies on his sheet and not under
   it. The corner note is hard to read over a bright wall. The talk panel's typeface is whatever old-style serif Windows has, it needs a

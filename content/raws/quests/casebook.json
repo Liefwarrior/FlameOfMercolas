@@ -211,6 +211,7 @@
       "book": {
         "place": "The Drowned-Name Wall",
         "what": "Candle stubs, and names scratched",
+        "see": "Names. Every stone of the old wall is scratched with them, cut with nails and knife points, and most are worn soft by the spray. Tallow stubs on the sill, and a skirt of old wax under them. To the right of the niche two are {drowned-name-wall|new}. The stone is still pale in the strokes and the grit has not washed off the landing. One is the stevedore's. Nobody has told you the other man is missing.",
         "found": "New names appear here before bodies do. There is a second one already.",
         "detail": "A seawall niche for those the sea kept, tended by nobody and by everyone. The second name was cut this week. Nobody has reported that man missing."
       },

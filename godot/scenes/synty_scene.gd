@@ -10,6 +10,8 @@ extends Node3D
 
 const DEFAULT_SCENE := "res://licensed/scenes/knights_demo.json"
 const ART_ROOT := "res://licensed/synty/"
+const EYE := 1.68                # the eye, above the feet
+const STEP := 0.34               # the tallest thing walked up without a jump
 
 var _args: Dictionary = {}
 var _meshes: Dictionary = {}
@@ -25,6 +27,7 @@ var _faces := PackedVector3Array()
 var _places: Dictionary = {}     # name -> the cell's named place (what the sim will be handed)
 var _drive: Array = []           # --drive=place,place,...: walk the player there, one leg at a time
 var _leg_t := 0.0
+var _sink := 0.0                # how far the eye is still behind the feet after a step up
 var _drive_ms := PackedFloat32Array()
 var _rigs: Dictionary = {}       # rig file -> its bare skeleton, its bodies by name, its clips
 var _unsettled: Array = []       # people still waiting to be stood on the ground
@@ -740,7 +743,7 @@ func _spawn_player() -> void:
 	_player.floor_snap_length = 0.35
 	_player.floor_max_angle = deg_to_rad(50.0)
 	add_child(_player)
-	_camera.position.y = 1.68
+	_camera.position.y = EYE
 	_camera.fov = 78.0
 	_player.add_child(_camera)
 	_camera.make_current()
@@ -1110,10 +1113,43 @@ func _physics_process(delta: float) -> void:
 	else:
 		v.y -= 14.0 * delta
 	_player.velocity = v
+	_step_up(delta)
 	_player.move_and_slide()
+	_sink = move_toward(_sink, 0.0, delta * maxf(1.2, _sink * 9.0))
+	_camera.position.y = EYE - _sink
 	if _player.global_position.y < -60.0:
 		_player.global_position = Vector3(_player.global_position.x, 30.0, _player.global_position.z)
 		_player.velocity = Vector3.ZERO
+
+
+## Stairs, kerbs, thresholds. If something low is in the way, try the same stride from a step
+## higher; if that goes and there's ground to come down on, you're up it. The eye follows a moment
+## behind, so a flight of steps reads as a climb and not as a run of jolts.
+func _step_up(delta: float) -> void:
+	if not _player.is_on_floor():
+		return
+	var flat := Vector3(_player.velocity.x, 0.0, _player.velocity.z)
+	if flat.length() < 0.3:
+		return
+	var stride := flat.normalized() * maxf(flat.length() * delta, 0.14)
+	var here := _player.global_transform
+	if not _player.test_move(here, stride):
+		return   # nothing in the way
+	var up := Vector3(0.0, STEP, 0.0)
+	if _player.test_move(here, up):
+		return   # no room overhead
+	var raised := here.translated(up)
+	if _player.test_move(raised, stride):
+		return   # a wall, not a step
+	var landing := KinematicCollision3D.new()
+	var over := raised.translated(stride)
+	if not _player.test_move(over, -up, landing):
+		return   # nothing there to stand on
+	var rise := STEP + landing.get_travel().y
+	if rise < 0.02 or landing.get_normal().angle_to(Vector3.UP) > _player.floor_max_angle:
+		return
+	_player.global_position = over.origin + landing.get_travel()
+	_sink = minf(_sink + rise, 0.5)
 
 
 func _process(delta: float) -> void:

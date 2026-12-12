@@ -471,6 +471,81 @@ c.put("SM_Veh_SandBoat_02", 14.0, WATER_Y - 0.85, -50.0, yaw=62, scale=1.45)
 c.put("SM_Veh_SandBoat_01", -58.0, WATER_Y - 0.75, -64.0, yaw=140, scale=1.3)
 c.put("SM_Veh_SandBoat_02", 66.0, WATER_Y - 0.8, -40.0, yaw=20, scale=1.2)
 
+# ---------------------------------------------------------------- K16 the Drowned-Name Wall
+# A length of the old seawall left standing proud of the quay, and a tide stair down to the foot of it.
+# The serfs cut names in its seaward face for those the harbour kept, and burn stubs on the ledge.
+wr = random.Random(16)                       # its own dice, so the rest of the street doesn't move
+WX0, WX1 = 43.6, 47.6                        # the wall, along the quay edge
+WY, WTOP = -0.75, 1.35                       # the landing at its foot, and its top
+WF = QUAY_Z - 0.12                           # its seaward face
+TALLOW, GROOVE, FRESH = (0.84, 0.78, 0.63), (0.17, 0.165, 0.16), (0.66, 0.64, 0.60)
+
+
+def _stone(k=1.0):
+    j = 1.0 + wr.uniform(-0.09, 0.09)
+    return tuple(v * k * j for v in STONE)
+
+
+y = WY - 0.35
+while y < WTOP - 0.01:                       # the wall itself, coursed
+    x = WX0 - wr.uniform(0.0, 0.4)
+    while x < WX1:
+        x1 = min(WX1, x + wr.uniform(0.55, 1.05))
+        c.box(max(WX0, x), y, WF + wr.uniform(0.0, 0.018), x1, y + 0.35, QUAY_Z + 0.5, _stone(0.92))
+        x = x1
+    y += 0.35
+x = WX0 - 0.06
+while x < WX1:                               # its cap
+    x1 = min(WX1 + 0.06, x + wr.uniform(0.7, 1.1))
+    c.box(x, WTOP, WF - 0.06, x1, WTOP + 0.09, QUAY_Z + 0.56, _stone(1.0))
+    x = x1
+for i in range(4):                           # the landing, a foot above the ebb
+    c.box(WX0 - 0.5 + 1.2 * i, -2.4, QUAY_Z - 2.15, WX0 - 0.5 + 1.2 * (i + 1) + (0.1 if i == 3 else 0.0), WY,
+          QUAY_Z - 0.05, _stone(0.8))
+SX0 = WX0 - 0.5 + 4.9                        # the stair, climbing east to the quay
+for i in range(5):
+    c.box(SX0 + 0.68 * i, -2.4, QUAY_Z - 1.45, SX0 + 0.68 * (i + 1) + (1.1 if i == 4 else 0.0), WY + 0.14 * (i + 1),
+          QUAY_Z - 0.05, _stone(0.84))
+# the niche: a dark mouth in the face, a sill, and what is left of a great many candles
+NX = 45.6
+c.box(NX - 0.4, 0.18, WF - 0.012, NX + 0.4, 0.86, WF + 0.02, (0.05, 0.048, 0.045))
+for sx in (-0.5, 0.4):
+    c.box(NX + sx, 0.14, WF - 0.09, NX + sx + 0.1, 0.9, WF + 0.02, _stone(1.05))
+c.box(NX - 0.56, 0.86, WF - 0.11, NX + 0.56, 1.0, WF + 0.02, _stone(1.05))
+c.box(NX - 0.62, 0.08, WF - 0.26, NX + 0.62, 0.16, WF + 0.02, _stone(1.0))          # the sill
+c.box(NX - 0.5, 0.16, WF - 0.22, NX + 0.44, 0.172, WF - 0.02, TALLOW)                 # the wax of years
+for dx, dl in ((-0.44, 0.34), (-0.2, 0.16), (0.07, 0.42), (0.31, 0.22), (0.52, 0.12)):
+    c.box(NX + dx, 0.08 - dl, WF - 0.268, NX + dx + 0.035, 0.09, WF - 0.255, TALLOW)  # and where it has run
+for dx, dz, tall, lit in ((-0.36, -0.12, 0.05, False), (-0.17, -0.07, 0.11, True), (0.02, -0.15, 0.03, False),
+                          (0.2, -0.09, 0.08, True), (0.36, -0.16, 0.04, False)):
+    c.box(NX + dx - 0.03, 0.172, WF + dz - 0.03, NX + dx + 0.03, 0.172 + tall, WF + dz + 0.03, TALLOW)
+    if lit:
+        c.box(NX + dx - 0.012, 0.172 + tall, WF + dz - 0.012, NX + dx + 0.012, 0.23 + tall, WF + dz + 0.012,
+              (1.0, 0.72, 0.30), glow=4.0)
+c.lamp(NX, 0.62, WF - 0.42, color=(1.0, 0.62, 0.30), energy=1.5, reach=4.6, shadow=False)
+for sx, tall in ((WX0 + 0.5, 0.06), (WX0 + 0.72, 0.03), (WX1 - 0.9, 0.05), (WX1 - 0.4, 0.08)):
+    c.box(sx - 0.03, WY, WF - 0.16, sx + 0.03, WY + tall, WF - 0.10, TALLOW)          # stubs along its foot
+# the names: cut with nails and knife points, row on row
+y = WY + 0.42
+while y < WTOP - 0.12:
+    x = WX0 + 0.14 + wr.uniform(0.0, 0.2)
+    while x < WX1 - 0.3:
+        w = wr.uniform(0.08, 0.27)
+        if not (NX - 0.72 < x + w and x < NX + 0.72 and -0.05 < y < 1.08):
+            c.box(x, y, WF - 0.004, x + w, y + 0.013, WF + 0.02, GROOVE, roll=wr.uniform(-6, 6))
+            if wr.random() < 0.45:
+                c.box(x + w + 0.03, y, WF - 0.004, x + w + 0.03 + w * 0.5, y + 0.012, WF + 0.02, GROOVE,
+                      roll=wr.uniform(-5, 5))
+        x += w * 1.6 + wr.uniform(0.06, 0.24)
+    y += wr.uniform(0.095, 0.14)
+for fy, w in ((0.50, 0.30), (0.36, 0.24)):                                           # two cut this week
+    c.box(NX - 1.34, fy, WF - 0.007, NX - 1.34 + w, fy + 0.02, WF + 0.02, FRESH, roll=wr.uniform(-3, 3))
+c.box(NX - 1.4, WY, WF - 0.2, NX - 0.9, WY + 0.006, WF - 0.02, FRESH)                 # their grit, not yet washed off
+c.place("namewall.head", SX0 + 3.6, 0, QUAY_Z + 0.9, "crossing", site="K16")
+c.place("namewall.stair", SX0 + 3.6, WY + 0.7, QUAY_Z - 0.75, "crossing", site="K16")
+c.place("namewall.foot", NX, WY, QUAY_Z - 1.3, "shrine", site="K16")
+c.clue("names", NX - 0.45, -0.1, WF - 0.1, "The Drowned-Name Wall", lead="drowned-name-wall", size=(3.2, 1.3, 0.3), yaw=180)
+
 # ================================================================ dressing
 CASKS = ["SM_Gen_Prop_Barrel_Wood_01", "SM_Gen_Prop_Barrel_Wood_02", "SM_Gen_Prop_Barrel_Wood_03",
          "SM_Prop_Barrel_01", "SM_Prop_Barrel_02", "SM_Prop_Barrel_Small_01"]
@@ -600,6 +675,7 @@ c.camera("the gull", [-9.6, 1.7, -2.4], [-4.6, 4.3, 12.0], 64)
 c.camera("weighhouse", [27.0, 1.7, -9.0], [14.0, 4.6, 5.0], 64)
 c.camera("the mission", [41.5, 1.7, -9.6], [MX + 2.2, 7.4, 3.0], 70)
 c.camera("the mission door", [MX - 2.6, 1.7, -6.2], [MX + 0.4, 2.2, 1.0], 62)
+c.camera("the drowned-name wall", [42.2, 0.35, -16.6], [46.4, 0.1, -12.1], 58)
 c.camera("the lantern from the pier", [-22.0, 1.9, -24.0], [TX, 12.0, TZ], 50)
 c.camera("tarwalk east", [-40.0, 1.75, -6.6], [8.0, 3.4, -3.0], 62)
 c.camera("the rise", [7.3, 1.75, -3.0], [7.0, 7.6, 46.0], 62)
