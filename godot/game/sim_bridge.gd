@@ -5,7 +5,7 @@ extends RefCounted
 ## off a fresh clone -- people just walk by the script's own path finder (game/walk_grid.gd).
 
 const LIB := "res://bin/granadad_sim.gdextension"
-const ABI := 3
+const ABI := 4
 
 static var why := ""       # why open() said no, for the log
 static var _tried := false
@@ -17,6 +17,8 @@ static var _tried := false
 ##   step_band(x, y, z, to_x, to_y) -> level, or -9999
 ##   find(x, y, z, to_x, to_y, to_z, salt) -> PackedInt32Array of x, y, z, ...
 ##   found() -> 1 / 0 for the last find, expansions() -> squares it opened
+## The fight's (strike, draw, wind_*, rules ...) and the cast's (craft_*, cast, tune, cast_rules)
+## are listed in the README under "The sim underneath"; game/steel.gd and game/craft.gd call them.
 static func open() -> Object:
 	if not ClassDB.class_exists(&"GranadadSim"):
 		if _tried:

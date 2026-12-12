@@ -72,7 +72,9 @@ var foes: Array = []         # {i, node, ap, id, call, hp, hp_max, weapon, item,
 var lying: Array = []        # what's been dropped: {item, node}
 var auto: Dictionary = {}    # the no-hands drive, while it's fighting: {hard, guard}
 var where := ""              # the cell, as the epitaph names it
+var craft: Craft             # what you've been taught and what's running off it (game/craft.gd)
 var tell := false            # print every blow
+var said := ""               # the last line that went up on the glass
 
 var _player: CharacterBody3D
 var _camera: Camera3D
@@ -89,6 +91,10 @@ var _flash: ColorRect
 var _line: Label
 var _line_t := 0.0
 var _bar_w := 240.0
+var _cast_was := false
+var _craft_line: Label       # what's in hand to cast, under the bars
+var _wisp: OmniLight3D       # the light you're holding, if you are
+var _wisp_t := 0.0
 
 
 ## The fight for this cell, or null when the sim isn't built (SimBridge.why says what's wrong).
@@ -104,6 +110,8 @@ static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell:
 	st.reach = st.rule[Rule.REACH] / 256.0 * st.rule[Rule.MM_PER_TILE] / 1000.0
 	st.half_width = st.rule[Rule.HALF_WIDTH] / 256.0 * st.rule[Rule.MM_PER_TILE] / 1000.0
 	st.wind = s.call("wind_reset", 40, 40, 40)   # nobody has a sheet yet: everybody's the base one
+	st.craft = Craft.new()
+	st.craft.bind(s)
 	st.world_seed = hash(cell) & 0x7fffffff
 	st.where = title.to_upper()
 	st._player = player
@@ -133,6 +141,15 @@ func _ready() -> void:
 	add_child(bars)
 	_hp_bar = _bar(bars, 0.0, BLOOD)
 	_wind_bar = _bar(bars, 20.0, WIND)
+	_craft_line = Label.new()
+	_craft_line.add_theme_font_override("font", serif)
+	_craft_line.add_theme_font_size_override("font_size", 17)
+	_craft_line.add_theme_color_override("font_color", PAPER)
+	_craft_line.add_theme_color_override("font_outline_color", INK)
+	_craft_line.add_theme_constant_override("outline_size", 6)
+	_craft_line.position = Vector2(-3, 36)
+	_craft_line.visible = false
+	bars.add_child(_craft_line)
 	_line = Label.new()
 	_line.add_theme_font_override("font", serif)
 	_line.add_theme_font_size_override("font_size", 26)
@@ -211,21 +228,30 @@ func foe_of(i: int) -> Dictionary:
 func carried() -> Dictionary:
 	if _hand != null and _hand.get_parent() != null:
 		_hand.get_parent().remove_child(_hand)   # or it goes when the cell does
-	return {"hp": hp, "item": item, "hand": _hand}
+	return {"hp": hp, "item": item, "hand": _hand, "craft": craft}
 
 
 func carry_in(c: Dictionary) -> void:
 	hp = int(c.get("hp", hp))
+	if c.get("craft") is Craft:
+		craft = c["craft"]
+		wind = craft.bind(sim)   # what you were holding goes back over the sheet
 	var thing = c.get("hand")
 	if thing is Node3D and is_instance_valid(thing):
 		hold(String(c.get("item", "")), thing)
 
 
 # ---------------------------------------------------------------- one step
-## One sim step. `attack` and `guard` are the two buttons as they are held right now.
-func step(attack: bool, guard: bool, moving: bool, sprinting: bool) -> void:
+## One sim step. `attack`, `guard` and `cast` are the buttons as they are held right now.
+func step(attack: bool, guard: bool, moving: bool, sprinting: bool, cast: bool = false) -> void:
 	tick += 1
 	wind = sim.call("wind_step", 1 if moving else 0, 1 if sprinting else 0)
+	var let_go := craft.step()
+	if not let_go.is_empty():
+		wind = let_go   # a tuning ran out, and the pool's been cut back to the sheet
+	if cast and not _cast_was and not down:
+		_cast()
+	_cast_was = cast
 	if recoil > 0:
 		recoil -= 1
 	if broken > 0:
@@ -305,6 +331,140 @@ func _swing() -> void:
 		_knock(f, rule[Rule.STAGGER])
 	else:
 		_pose(f, "hit_left" if swings % 2 == 0 else "hit_right", 0.0, true, 16)
+
+
+# ---------------------------------------------------------------- the cast
+## C: open the crafting in hand. The tavern's order (Tavern::playerCastEquipped): every refusal
+## first and out loud, with nothing spent; then the wind, paid before the roll; then the roll.
+func _cast() -> void:
+	if state == CHARGING:   # a cast takes the arm back off the swing
+		state = IDLE
+		charge = 0
+	var id := craft.held
+	if id.is_empty():
+		say(Craft.NONE_HELD)
+		return
+	if craft.cooling() > 0:
+		say("THE LINK IS STILL COOLING. %s." % Craft.span(craft.cooling_ticks()))
+		return
+	var no := craft.why_not(id)
+	if not no.is_empty():
+		say(no)
+		return
+	var row := craft.row(id)
+	var f := {}
+	if row[Craft.Row.SHAPE] == Craft.Shape.TOUCH:
+		f = _in_front()   # one way of picking a body, two verbs: the swing's
+		if f.is_empty():
+			say("NOBODY IN REACH TO LINK.")
+			return
+	var roll := int(sim.call("draw", world_seed, tick, 1000, craft.casts))
+	var r: PackedInt32Array = sim.call("cast", craft.at(id), Craft.LINKCRAFT, roll)
+	wind = r.slice(3)
+	if r[0] == Craft.Cast.NO_WIND:
+		say("NO WIND LEFT TO HOLD THE LINK.")
+		return
+	if r[0] == Craft.Cast.CANT:
+		say(Craft.NOT_HERE)
+		return
+	craft.casts += 1
+	craft.cool_for(r[2])
+	var called := craft.name_of(id).to_upper()
+	if r[0] == Craft.Cast.SLIPPED:
+		say("THE LINK SLIPS.")
+		_tell("%s slipped on a chance of %d in 100" % [called, r[1]])
+		return
+	for k in row[Craft.Row.PARTS]:
+		var p := craft.part(id, k)
+		if p[Craft.Part.MODE] == Craft.Mode.HELD:
+			wind = craft.lay(id, p)
+		elif f.is_empty():   # a dose never takes a body under the floor, yours either
+			hp = clampi(hp + p[Craft.Part.SIZE], craft.rule[Craft.Rule.FLOOR], hp_max)
+		else:
+			f["hp"] = clampi(int(f["hp"]) + p[Craft.Part.SIZE], craft.rule[Craft.Rule.FLOOR], int(f["hp_max"]))
+			if not f["awake"]:
+				_wake(f)
+			if p[Craft.Part.SIZE] < 0:
+				_pose(f, "hit_left" if craft.casts % 2 == 0 else "hit_right", 0.0, not f.get("telling", false), 12)
+	if f.is_empty():
+		say("%s HOLDS." % called)
+	else:
+		say("%s, ON %s." % [called, String(f["call"]).to_upper()])
+		_tell("he has %d of %d" % [f["hp"], f["hp_max"]])
+	_tell("%s opened on a chance of %d in 100, the link cools in %d" % [called, r[1], r[2]])
+
+
+## Turn to the next crafting you know.
+func turn_craft() -> void:
+	if craft.known.size() < 2:
+		return
+	say("%s, TO HAND." % craft.name_of(craft.turn()).to_upper())
+
+
+## The light you're holding, hung at your shoulder: there while the hold is, gone when it isn't.
+func _hold_wisp(delta: float) -> void:
+	if craft == null:
+		return
+	var lit := craft.light()   # how bright (the sim's 0..31), and the steps it has left
+	if lit.x <= 0:
+		if _wisp != null:
+			_wisp.queue_free()
+			_wisp = null
+		return
+	if _wisp == null:
+		_wisp = OmniLight3D.new()
+		_wisp.light_color = Color(1.0, 0.84, 0.58)
+		_wisp.shadow_enabled = true
+		_wisp.shadow_bias = 0.08
+		_wisp.light_energy = 0.0
+		# what you see of it: a point no bigger than a barleycorn, and the haze round it
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.albedo_color = Color(1.0, 0.95, 0.82)
+		var ball := SphereMesh.new()
+		ball.radius = 0.006
+		ball.height = 0.012
+		ball.radial_segments = 10
+		ball.rings = 5
+		ball.material = glow
+		var mote := MeshInstance3D.new()
+		mote.mesh = ball
+		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_wisp.add_child(mote)
+		var fall := Gradient.new()
+		fall.set_color(0, Color(1.0, 0.86, 0.60, 0.55))
+		fall.set_color(1, Color(1.0, 0.80, 0.50, 0.0))
+		fall.add_point(0.35, Color(1.0, 0.82, 0.54, 0.12))
+		var disc := GradientTexture2D.new()
+		disc.gradient = fall
+		disc.fill = GradientTexture2D.FILL_RADIAL
+		disc.fill_from = Vector2(0.5, 0.5)
+		disc.fill_to = Vector2(1.0, 0.5)
+		disc.width = 64
+		disc.height = 64
+		var haze := StandardMaterial3D.new()
+		haze.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		haze.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		haze.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		haze.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		haze.albedo_texture = disc
+		haze.disable_receive_shadows = true
+		var card := QuadMesh.new()
+		card.size = Vector2(0.11, 0.11)
+		card.material = haze
+		var halo := MeshInstance3D.new()
+		halo.mesh = card
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_wisp.add_child(halo)
+		_player.add_child(_wisp)
+		_wisp_t = 0.0
+	_wisp_t += delta
+	_wisp.omni_range = 2.5 + lit.x * 0.42
+	# up over a breath when it opens, down over the last few seconds of the hold
+	var full := lit.x / 13.0
+	var out := clampf(lit.y / (4.0 * craft.rule[Craft.Rule.STEPS]), 0.0, 1.0)
+	_wisp.light_energy = full * minf(_wisp_t / 0.6, 1.0) * out * (1.0 + 0.035 * sin(_wisp_t * 9.1) * sin(_wisp_t * 2.3))
+	_wisp.position = Vector3(0.40, 1.86 + 0.03 * sin(_wisp_t * 1.7), -0.52)
 
 
 ## The first body on the line you're looking down: within reach, inside a body's half-width of it.
@@ -755,9 +915,11 @@ func _place_hand(delta: float) -> void:
 
 # ---------------------------------------------------------------- the no-hands drive
 ## What the drive's hands and feet do this step: go at whoever's nearest, guard a tell if it was
-## asked to, swing when he's in front. {attack, guard, wish, yaw} -- wish is where to walk.
+## asked to, swing when he's in front, cast first if it was asked to and the link's cool.
+## {attack, guard, cast, wish, yaw} -- wish is where to walk.
 func drive() -> Dictionary:
-	var out := {"attack": false, "guard": false, "wish": Vector3.ZERO, "yaw": _player.rotation.y, "pitch": -0.1}
+	var out := {"attack": false, "guard": false, "cast": false, "wish": Vector3.ZERO, "yaw": _player.rotation.y,
+			"pitch": -0.1}
 	var mark := {}
 	var mark_d := INF
 	var fallen := 0
@@ -788,6 +950,10 @@ func drive() -> Dictionary:
 		out["guard"] = true
 		return out
 	if to.length() <= reach and facing:
+		# asked to cast, the crafting in hand goes first whenever the link's cool
+		if auto.get("cast", false) and state != CHARGING and not craft.held.is_empty() and craft.cooling() == 0:
+			out["cast"] = not _cast_was
+			return out
 		if state == IDLE and recoil == 0 and broken == 0:
 			out["attack"] = true
 		elif state == CHARGING:
@@ -797,6 +963,7 @@ func drive() -> Dictionary:
 
 # ---------------------------------------------------------------- on the glass
 func say(text: String) -> void:
+	said = text
 	_line.text = text
 	_line.visible = true
 	_line_t = 2.6
@@ -814,10 +981,17 @@ func _show() -> void:
 	_hp_bar.size.x = _bar_w * clampf(float(hp) / float(hp_max), 0.0, 1.0)
 	_wind_bar.size.x = _bar_w * clampf(float(wind[0]) / float(maxi(wind[1], 1)), 0.0, 1.0)
 	_wind_bar.color = WIND.darkened(0.45) if wind[2] == 1 else WIND
+	if craft != null and _craft_line != null:
+		_craft_line.visible = not craft.held.is_empty()
+		if _craft_line.visible:
+			var left := craft.cooling_ticks()
+			_craft_line.text = craft.name_of(craft.held).to_upper() + ("" if left == 0 else "    %d:%02d" % [left / 60, left % 60])
+			_craft_line.modulate.a = 1.0 if left == 0 else 0.55
 
 
 func _process(delta: float) -> void:
 	_place_hand(delta)
+	_hold_wisp(delta)
 	if _hurt > 0.0:
 		_hurt = maxf(0.0, _hurt - delta * 2.2)
 	if _flash != null:

@@ -12,6 +12,10 @@ extends RefCounted
 ## call across. Same files, same order, so nothing written against it has to change.
 
 const START_TOPICS := ["the-bloodletter"]   # why you were sent: you step ashore knowing this much
+## Not a topic: the ask somebody who teaches has for as long as you've a crafting book to put it in.
+const LESSON := "lesson"
+## Which of his lines go with the first lesson, the second, the third: [teaching.offered, teaching.taken].
+const LESSON_ROWS := [[1, 0], [0, 2], [2, 1]]
 
 var topics: Dictionary = {}      # topic id -> its record
 var order: Array = []            # topic ids in file order
@@ -28,6 +32,9 @@ var fresh: Dictionary = {}       # learned, never yet asked about
 var asked: Dictionary = {}       # "who/topic" -> true
 var met: Dictionary = {}         # who -> true, once you've spoken
 var book: Casebook               # told what you hear, if there is one
+var craft: Craft                 # handed what you're taught, if there is one (it needs the sim built)
+var _teach: Dictionary = {}      # "offered" / "taken" / "beyond" -> the priest's lines
+var _turned_away := 0
 
 
 static func raws() -> String:
@@ -69,6 +76,9 @@ func load_all() -> void:
 			_shrug[fam].append(d["text"])
 	for n in _rows("names/notables.json", "notables"):
 		notables[n["id"]] = n
+	for t in _rows("barks/flame_barks.json", "tables"):
+		if String(t.get("key", "")).begins_with("teaching."):
+			_teach[String(t["key"]).trim_prefix("teaching.")] = t.get("rows", [])
 	for t in START_TOPICS:
 		known[t] = ""
 
@@ -82,6 +92,8 @@ func name_of(tags: Dictionary) -> String:
 
 
 func title_of(topic: String) -> String:
+	if topic == LESSON:
+		return "Learn a crafting"
 	var t: Dictionary = topics.get(topic, {})
 	if t.has("ask"):
 		return t["ask"]
@@ -130,10 +142,14 @@ func topics_for(tags: Dictionary) -> Array:
 	for id in order:
 		if known.has(id) and not _answer(tags, id).is_empty():
 			out.append(id)
+	if craft != null and tags.get("teaches", false):
+		out.append(LESSON)
 	return out
 
 
 func is_new(tags: Dictionary, topic: String) -> bool:
+	if topic == LESSON:
+		return craft != null and not craft.lessons().is_empty()
 	return not asked.has("%s/%s" % [_key(tags), topic])
 
 
@@ -154,6 +170,8 @@ func greet(tags: Dictionary) -> Dictionary:
 
 ## Ask about a topic. Returns {text, learned}; text is empty only if they have nothing at all.
 func ask(tags: Dictionary, topic: String) -> Dictionary:
+	if topic == LESSON and craft != null and tags.get("teaches", false):
+		return _lesson(tags)
 	asked["%s/%s" % [_key(tags), topic]] = true
 	fresh.erase(topic)
 	var line := _answer(tags, topic)
@@ -163,6 +181,33 @@ func ask(tags: Dictionary, topic: String) -> Dictionary:
 	var got := _heard(line, tags)
 	if book != null:
 		book.asked(tags.get("who", ""), topic, self)
+	return got
+
+
+## A lesson: the next crafting off the shelf in the order the sim's priest hands them over, in his
+## own words for it (barks/flame_barks.json), or his word that there's nothing more for you yet.
+## Returns {text, learned, taught}; taught is the crafting's id, "" if he turned you away.
+func _lesson(tags: Dictionary) -> Dictionary:
+	var had := craft.known.size()
+	var id := craft.learn()
+	var got: Dictionary
+	if id.is_empty():
+		var no: Array = _teach.get("beyond", [])
+		got = _heard(String(no[_turned_away % no.size()]) if not no.is_empty() else "Not yet.", tags)
+		_turned_away += 1
+	else:
+		var pair: Array = LESSON_ROWS[had % LESSON_ROWS.size()]
+		var sat: Array = _teach.get("offered", [])
+		var took: Array = _teach.get("taken", [])
+		var line := ""
+		if sat.size() > pair[0] and took.size() > pair[1]:
+			line = "%s %s" % [sat[pair[0]], took[pair[1]]]
+		got = _heard(line, tags)
+		# not his voice: what's in your hands now, and the key for it
+		got["text"] = "%s%s[i][color=#%s]%s. %s[/color][/i]" % [got["text"], "" if line.is_empty() else "\n\n",
+				TalkPanel.DIM.to_html(false), craft.name_of(id),
+				"C opens it." if had == 0 else "X turns to it, C opens it."]
+	got["taught"] = id
 	return got
 
 

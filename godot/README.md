@@ -18,6 +18,7 @@ Godot 4.8. Point it at this folder:
 WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc lets go of the mouse (Esc again quits).
 E talks to whoever you're looking at, goes through a door, or reads a thing. J is the casebook.
 Left mouse swings (hold it to go in hard), right mouse is your guard -- see Steel.
+C opens the crafting you've got to hand, X turns to the next one you know -- see Craftings.
 
 ## Cells
 
@@ -346,6 +347,66 @@ somebody dropped. Without `shots` the leg ends on a frame-rate line, same as a d
     fight: over at step 931 with 38 of 100 health and 146 of 160 wind, 0 still up
     fight: 932 frames, average 239 fps, 1% low 193 fps, 0 frames under 60
 
+## Craftings
+
+C opens the crafting you've got to hand. X turns to the next one you know. You step ashore
+knowing none. Father Maell in the Mission teaches -- "Learn a crafting" on his list -- one a
+go, in the order the sim's priest hands them over, cheapest link first. What he says is the
+`teaching.*` rows in `barks/flame_barks.json`, and when he's out of things you can carry it's
+the `teaching.beyond` ones. A person teaches if the cell says `teaches=True`.
+
+It is NOT the Flame. Maell says so himself: the Flame's an office and a vigil, and a crafting is
+"a link, an arm, and a little heat moved from where it is to where it is wanted". Small stuff.
+You've got no Flame of your own. The one time it's in your hand is Gabri's ember, and that's the
+Parlour's (not built).
+
+Same deal as the fight: none of the numbers are Godot's. The shelf is `spells/spells.json` and
+`spells_core.json` read by the sim's own Spellbook, and what a cast costs in wind, the odds it
+opens on, how long the link cools after -- that's `Tavern::playerCastEquipped`, clause for
+clause, over the bridge. `game/craft.gd` has what you know, what's to hand and what's still
+running off the last one. `game/steel.gd` does the cast. So:
+
+- nothing to hand, still cooling, nobody in reach for a touch, no wind: it says so on the glass
+  and you've spent nothing
+- the wind's paid before the roll. Slip and the wind's gone and the link cools 30 seconds
+- one clock for the lot. Open one and nothing else opens till it's cooled
+- a tick is a second (60 steps, same as the old build ran it). So a link cools five minutes or
+  more and a hold runs ten or fifteen. A crafting's a thing you do before a fight, not in one
+
+Three of the fifteen do anything yet, and they're the first three a beginner gets offered:
+
+    steady the hand   +1 agility for 15 minutes. All agility's wired to so far is the wind pool
+                      (one more point), so right now it's the weakest of the three
+    sting             1 off whoever's in front of you, never his last 1 -- a dose can't kill.
+                      Only lands on somebody who's already in the fight
+    lantern wisp      a light at your shoulder for 10 minutes. It goes through doors with you
+
+The rest get refused with the sim's reason (nothing reads a body's heat, a bolt needs a bridge,
+and so on), and Maell won't teach what you can't open. Linkcraft sits at 0 -- nobody's got a
+skill sheet yet -- so the odds are a beginner's: 69, 65 and 63 in 100 off a full pool, worse
+winded. Under the two bars it names what's to hand, and counts the link down while it cools.
+
+No-hands: `lesson` is a topic you can put on a `--talk` leg, `cast[:id]` is a leg of its own
+(presses C; with an id it turns to that one first), and `fight:cast` opens what's to hand on the
+first man in reach before it swings.
+
+    --scene=res://licensed/scenes/mission.json --fight-log "--talk=cast;maell:lesson,lesson,lesson;cast:lantern_wisp;cast:sting"
+
+    cast: nothing in hand -- NO CRAFTING HELD. THE PRIEST OF THE FLAME TEACHES.; 160 of 160 wind, the link cools in 0
+    steel: 307  THE LINK SLIPS.
+    steel: 307  LANTERN WISP slipped on a chance of 63 in 100
+    cast: lantern_wisp -- THE LINK SLIPS.; 158 of 160 wind, the link cools in 29
+    cast: sting -- THE LINK IS STILL COOLING. 29 SECONDS.; 160 of 160 wind, the link cools in 28
+
+That one slipped, which is the dice being the dice (same seed and same step is the same roll, so
+it slips every run). Leave the first `cast` off and the wisp opens at step 229 instead and holds. And
+with sting to hand, down in the Old Stone, `fight:cast,one`:
+
+    steel: 353  STING, ON A ONE-SCAR KNIFE.
+    steel: 353  he has 15 of 16
+    steel: 353  STING opened on a chance of 65 in 100, the link cools in 300
+    steel: 355  you hit A one-scar knife for 3, he has 12 of 16
+
 ## Checking a cell without playing it
 
     godot --path godot -- --scene=... --spawn=saltgate.foot --drive=ropewynd.crossing,saltgate.gate
@@ -458,12 +519,19 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     wind_reset()  wind_step()  wind_spend(n)  the wind pool
     melee_bonus()
     rules()  under_rules()                    every step count and distance the fight runs on (tavern's, Outfall's)
+    craft_load(json)  craft_find(id)          the sim's Spellbook: put a raws file on the shelf, find a row on it
+    craft(i)                                  that row: level, cooldown, shape, range, difficulty, wind, why not, its parts
+    craft_offer(level)                        what a priest hands over at that linkcraft, in his order
+    cast(i, level, roll)                      one cast: opened / slipped / no wind / can't, the odds, the cooldown, the pool after
+    tune(might, agility, vigor, wit)          held tunings laid over the sheet (two a string at most, the sim's cap)
+    cast_rules()                              a trickle's period, the floor a dose stops at, a slip's cooldown, steps a second
 
 It's a real `content::World` with a real `sim::TileQuery` and `sim::PathFinder` over it, the
 same code the sim's tests run, and the fight is the sim's own strike and wind code with the
-numbers read out of its headers (see Steel). What it ISN'T yet: no sim people, no clock, no
-world state. It's the ground, the rules for walking on it and the rules for a fight, nothing
-more. The glue has a version (`abi()`, 3 now) and `sim_bridge.gd` won't load a dll that's behind
+numbers read out of its headers (see Steel), and the cast is its Spellbook and its cost and odds
+code (see Craftings). What it ISN'T yet: no sim people, no clock, no world state. It's the
+ground, the rules for walking on it and the rules for a fight and a cast, nothing more. The
+glue has a version (`abi()`, 4 now) and `sim_bridge.gd` won't load a dll that's behind
 -- build again if it says so. `bin/` has a `.gdignore` so Godot doesn't
 go hunting for a dll that might not be there; that'll need doing properly for an exported game.
 
@@ -489,6 +557,26 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- Craftings are in. C casts, X turns, Father Maell teaches -- see Craftings. All the numbers are
+  the sim's: the glue grew seven functions (abi 4, so build the dll again) and `sim_check.gd`
+  checks them. This was on the list as "the Flame as a cast" and that was wrong. Maell's own
+  lesson line says a crafting isn't the Flame, so it's craftings everywhere now. The Flame's own
+  beat down there is Gabri's ember -- the shuttered lantern he puts in your hand at the grate,
+  opened in the Thin Fellow's face (`dungeon.hpp`, F2: the MC has no Flame of their own). That's
+  the Parlour's job and none of it's built.
+  My calls, shout if any's wrong. No Mission rank needed for a lesson (the sim wants Disciple;
+  nobody's got standings here yet). He only teaches the three this build can carry. Linkcraft's
+  stuck at 0, no skill gain. The lesson reuses the `teaching.*` rows, paired up so "This one
+  first" is lesson one, and the disciple's lamp and oath rows are left alone -- they're written
+  for a recruit. Sting only lands on somebody already in the fight (in the sim, stinging a
+  bystander is assault, and there's no law down here yet). The lines on the glass are the sim's
+  with the dashes taken out. And the big one: a link cools for MINUTES. That's the raws and the
+  old build's clock and I've left it, but in a ten-second knife fight it means one cast. If
+  that's not the game, it's a number in `spells.json` or a dial on the clock, not a rewrite.
+  Known rough, craftings: the wisp is a plain shadowed light and a dot, no hand, no sound. No
+  first-person arm doing anything on a cast. Steady the hand barely matters till agility's wired
+  to more than the pool. Nothing tells you a hold's about to run out except the light dimming.
+  NEXT: the Hanging Hall past the Old Stone's west door.
 - It holds 60 everywhere it's been walked, and the street dip that's been on the list since the
   first cell is gone. The Outfall walk came in at 1% low 51 and I had it down as the drawing
   (1283 blocks, every lamp's shadow). Wrong. Made the drive say where a slow frame's time goes
@@ -529,8 +617,7 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 
   The walk for the frame rate is
   `--scene=res://licensed/scenes/outfall.json --spawn=grate --drive=arm,junction,cut,cut.door,passage,passage.north,under.hold,passage.north,passage.south,holdout,holdout.east,camp`.
-  NEXT, in order: the Flame as a cast (C, five wind -- nothing's built), the Hanging Hall past
-  the Old Stone's west door.
+  (What was NEXT here, the cast, is done -- top of the list.)
 - Known rough, the Outfall: the arm's brick is banded blocks and reads a bit like boarding up close.
   Coming back up the stair you land facing the wall. No rats and no crossbow on the holdout (no
   models for either). The second crate going up Saltgate Rise doesn't open anything in the book

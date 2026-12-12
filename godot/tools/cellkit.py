@@ -253,14 +253,15 @@ class Cell:
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
                who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None, foe=None,
-               only=False):
+               only=False, teaches=False):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
         `who` is their id in the notables raws, `job` the trade they answer questions as (maritime,
         serf, watch, clergy, wastrel, trade, husbandry), `call` what you'd call them on sight before
         you have a name. Somebody with a `job` can be spoken to; `only` keeps them to the lines
-        written for them by name or by call (no trade talk, no common talk). `seated` keeps them at the height
+        written for them by name or by call (no trade talk, no common talk). `teaches` is for the priest of
+        the Flame: he has craftings to hand over, and "Learn a crafting" goes on his list. `seated` keeps them at the height
         you gave instead of standing them on whatever is under them, which for a sitter is the bench.
         `beat` gives them somewhere to be: a list of stops they walk to in turn and then home again,
         round and round. A stop is a place name, or (x, z) on their own level, or (x, y, z); wrap it
@@ -305,7 +306,7 @@ class Cell:
             rec["linger"] = linger
         if pace is not None:
             rec["pace"] = pace
-        for key, value in (("who", who), ("job", job), ("call", call), ("only", only)):
+        for key, value in (("who", who), ("job", job), ("call", call), ("only", only), ("teaches", teaches)):
             if value:
                 rec[key] = value
         if foe:

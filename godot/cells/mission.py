@@ -251,7 +251,7 @@ GOODMAN, GOODWIFE = "SM_Gen_Chr_Peasent_Male_01", "SM_Gen_Chr_Peasent_Female_01"
 WHITE = "PolygonFantasyHero_Texture_03_A"                                  # the garb the ward does not trust
 # Names are for the simulation's book. Nothing in the cell draws them.
 c.person(HERO % 110, -0.75, 0, 10.2, yaw=0, clip="stand", skin=WHITE, name="Father Maell", who="maell", job="clergy",
-         call="Priest of the Flame")
+         call="Priest of the Flame", teaches=True)
 c.person(HERO % 45, 3.45, 0, 11.9, face=(0.0, 6.0), clip="idle_yawn", skin=WHITE, name="Onna", who="onna",
          job="clergy", call="Disciple")
 c.person(HERO % 98, PX - 1.05, 0, HZ + 0.5, face=(PX, HZ), clip="stand", skin=WHITE, job="clergy", call="Disciple")

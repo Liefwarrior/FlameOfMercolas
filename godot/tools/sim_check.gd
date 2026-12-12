@@ -7,7 +7,9 @@ extends SceneTree
 ## three more a level up -- and asks the things the game asks. Then the fight's rules: the
 ## numbers the rhythm runs on, the wind pool, and a few hundred blows whose answers are known
 ## from the roll (a knife does 11 to 13, twice that thrown hard, and misses one roll in eight
-## on a full pool). tools/build_sim.ps1 runs this last. Says "sim check: ok" or what was wrong, and exits 1 if anything was.
+## on a full pool). Then the cast's: the shelf out of the raws, the order a priest hands craftings
+## over in, what each costs, and a few hundred casts whose answers are known from the roll.
+## tools/build_sim.ps1 runs this last. Says "sim check: ok" or what was wrong, and exits 1 if anything was.
 
 const Bridge := preload("res://game/sim_bridge.gd")   # by path, so this runs before any import has
 # the sim's own numbers (content::TileForm, and what step_band says for "no")
@@ -58,6 +60,7 @@ func _init() -> void:
 	if int(sim.call("found")) != 0:
 		wrong.append("find found a way to a square nobody can stand on")
 	wrong.append_array(_the_fight(sim))
+	wrong.append_array(_the_cast(sim))
 	# made and dropped a lot of times: Godot counts these, and a miscount shows up as a crash
 	# here or as leaks in --verbose
 	for i in 2000:
@@ -134,4 +137,85 @@ func _the_fight(sim: Object) -> PackedStringArray:
 		wrong.append("%d of 400 full-wind swings missed, wants about 50" % missed)
 	if hards < 25 or hards > 100:
 		wrong.append("%d of 400 NPC swings came hard, wants about 60" % hards)
+	return wrong
+
+
+## The cast's rules, asked the way game/craft.gd and game/steel.gd ask them.
+func _the_cast(sim: Object) -> PackedStringArray:
+	var wrong: PackedStringArray = []
+	var raws := ProjectSettings.globalize_path("res://").path_join("../content/raws/spells")
+	var shelf := 0
+	for file: String in ["spells.json", "spells_core.json"]:
+		var text := FileAccess.get_file_as_string(raws.path_join(file))
+		if text.is_empty():
+			wrong.append("no %s to put on the shelf" % file)
+			return wrong
+		shelf = int(sim.call("craft_load", text.to_utf8_buffer()))
+	if shelf != 15:
+		wrong.append("the shelf holds %d craftings, the raws have 15" % shelf)
+	if int(sim.call("craft_find", "no_such_crafting".to_utf8_buffer())) != -1:
+		wrong.append("craft_find found a crafting nobody wrote")
+	# what a priest hands a beginner, in the order he hands it: cheapest link first
+	var first := ["steady_the_hand", "sting", "lantern_wisp", "warm_the_hands", "draw_the_chill"]
+	var at := {}
+	for id: String in first:
+		at[id] = int(sim.call("craft_find", id.to_utf8_buffer()))
+	var offer: PackedInt32Array = sim.call("craft_offer", 0)
+	var want := PackedInt32Array()
+	for id: String in first:
+		want.append(at[id])
+	if offer != want:
+		wrong.append("a beginner is offered %s, should be %s" % [offer, want])
+	if (sim.call("craft_offer", 3) as PackedInt32Array).size() != 15:
+		wrong.append("a level-three hand isn't offered the whole shelf")
+	# [min_level, cooldown, shape, range, difficulty, wind, refusal, parts, then five a part]
+	var odds := {"steady_the_hand": 69, "sting": 65, "lantern_wisp": 63}
+	var hard := {"steady_the_hand": 3, "sting": 5, "lantern_wisp": 6}
+	for id: String in hard:
+		var row: PackedInt32Array = sim.call("craft", at[id])
+		if row.size() != 8 + 5 * row[7] or row[4] != hard[id] or row[5] != 5 or row[6] != 0:
+			wrong.append("%s reads %s" % [id, row])
+	var wisp: PackedInt32Array = sim.call("craft", at["lantern_wisp"])
+	if wisp.size() < 13 or wisp[8] != 3 or wisp[9] != 2 or wisp[11] != 600 or wisp[12] != 17:
+		wrong.append("the wisp's light reads %s" % [wisp])
+	if (sim.call("craft", at["warm_the_hands"]) as PackedInt32Array)[6] != 2:
+		wrong.append("warming the hands isn't refused, and nothing here reads a body's heat")
+	var rules: PackedInt32Array = sim.call("cast_rules")
+	if rules != PackedInt32Array([10, 1, 30, 60]):
+		wrong.append("the cast's clock is %s" % [rules])
+	# [outcome, chance, cooldown, points, max, winded, term]: off a full pool every time
+	for id: String in odds:
+		var slipped := 0
+		for roll in 400:
+			sim.call("wind_reset", 40, 40, 40)
+			var r: PackedInt32Array = sim.call("cast", at[id], 0, roll)
+			var should_slip: bool = roll % 100 >= odds[id]
+			if r.size() != 7 or r[1] != odds[id] or (r[0] == 1) != should_slip or r[0] > 1:
+				wrong.append("%s on roll %d: %s, wants a chance of %d" % [id, roll, r, odds[id]])
+				break
+			if r[3] != 155 or r[2] != (30 if should_slip else (sim.call("craft", at[id]) as PackedInt32Array)[1]):
+				wrong.append("%s on roll %d cost %s" % [id, roll, r])
+				break
+			slipped += 1 if should_slip else 0
+		if slipped != 4 * (100 - odds[id]):
+			wrong.append("%s slipped %d times in 400, wants %d" % [id, slipped, 4 * (100 - odds[id])])
+	# no wind: said so, and nothing taken
+	sim.call("wind_reset", 40, 40, 40)
+	sim.call("wind_spend", 158)
+	var dry: PackedInt32Array = sim.call("cast", at["sting"], 0, 0)
+	if dry[0] != 2 or dry[3] != 2:
+		wrong.append("a cast on an empty pool gave %s" % [dry])
+	if (sim.call("cast", at["warm_the_hands"], 0, 0) as PackedInt32Array)[0] != 3:
+		wrong.append("a crafting nothing reads was opened anyway")
+	# a tuning moves the sheet by what's held, two at the most, and comes back off clean
+	sim.call("wind_reset", 40, 40, 40)
+	var tuned: PackedInt32Array = sim.call("tune", 0, 1, 0, 0)
+	if tuned[1] != 161:
+		wrong.append("one point of agility made the pool %s" % [tuned])
+	tuned = sim.call("tune", 9, 9, 9, 9)
+	if tuned[1] != 168:
+		wrong.append("nine points of everything made the pool %s, the cap is two" % [tuned])
+	tuned = sim.call("tune", 0, 0, 0, 0)
+	if tuned[1] != 160 or tuned[0] > 160:
+		wrong.append("letting go left the pool at %s" % [tuned])
 	return wrong

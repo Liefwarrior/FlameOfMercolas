@@ -71,6 +71,7 @@ var _sim_map: SimMap             # the cell as the sim reads it (game/sim_map.gd
 var _sim: Object                 # the C++ sim, when it's been built (game/sim_bridge.gd)
 var _bounds := Rect2()           # where the cell ends for the sim, if it says
 var _steel: Steel                # the fight, and the two bars (game/steel.gd). Null till the sim's built.
+var _cast_once := false          # the no-hands drive pressing C for one step
 var _foes: Array = []            # who the cell says has it in for you: {i, rec, arm}
 var _arm := -1                   # the dropped thing the player is looking at, as the fight counts them
 var _plate: Label                # the two lines you're put down under
@@ -213,6 +214,7 @@ func _ready() -> void:
 						f["arm"], who["clip"])
 			if _carry.has("steel"):
 				_steel.carry_in(_carry["steel"])
+			_talk.craft = _steel.craft   # what Father Maell hands over goes in here
 		if arrived:
 			_refresh_marks()
 			var tw := create_tween()
@@ -468,7 +470,7 @@ func _build_people(list: Array) -> void:
 		if not p.get("seated", false):   # a sitter is on the bench, not stood on top of it
 			_unsettled.append(who)
 		var tags := {"id": who.name}
-		for key in ["who", "job", "call", "name", "only"]:
+		for key in ["who", "job", "call", "name", "only", "teaches"]:
 			if p.has(key):
 				tags[key] = p[key]
 		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s, "ap": ap,
@@ -978,7 +980,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_yaw -= event.relative.x * 0.0022
 		_pitch = clampf(_pitch - event.relative.y * 0.0022, -1.45, 1.45)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_ESCAPE:
+		if event.physical_keycode == KEY_X and _steel != null:
+			_steel.turn_craft()
+		elif event.physical_keycode == KEY_ESCAPE:
 			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			else:
@@ -1348,7 +1352,7 @@ func _run_script(delta: float) -> void:
 		if _page.open:
 			if not _page.turn_to(step):
 				print("talk: %s is not in the casebook" % step)
-		elif _talk.known.has(step):
+		elif _talk.known.has(step) or step == Talk.LESSON:
 			_panel.ask(step)
 		else:
 			print("talk: %s is not on the list yet" % step)
@@ -1373,7 +1377,7 @@ func _run_script(delta: float) -> void:
 		_panel.prompt("")
 		_page.show_page()
 		return
-	if want == "fight":  # fight[:hard][,guard][,shots] goes at whoever's after you till they're down or you are
+	if want == "fight":  # fight[:hard][,guard][,cast][,shots] goes at whoever's after you till they're down or you are
 		var how: Array = []
 		while _script.size() > 1 + how.size() and not String(_script[1 + how.size()]).begins_with("@"):
 			how.append(_script[1 + how.size()])
@@ -1387,7 +1391,7 @@ func _run_script(delta: float) -> void:
 			_drive_ms.clear()
 			_drive_why.clear()
 			_steel.auto = {"hard": how.has("hard"), "guard": how.has("guard"), "one": how.has("one"),
-					"still": how.has("still")}
+					"still": how.has("still"), "cast": how.has("cast")}
 			return
 		if not _steel.auto.is_empty() and not _steel.down:
 			if how.has("shots") and _args.has("snap"):   # a frame every time the drive looks up
@@ -1408,6 +1412,32 @@ func _run_script(delta: float) -> void:
 			_script_busy = true
 			await _snap("fight-over")
 			_script_busy = false
+		return
+	if want == "cast":   # cast[:crafting] presses C; with a crafting's id it turns to that one first
+		var which: Array = []
+		while _script.size() > 1 + which.size() and not String(_script[1 + which.size()]).begins_with("@"):
+			which.append(_script[1 + which.size()])
+		_script = _script.slice(1 + which.size())
+		if _steel == null:
+			print("cast: the sim isn't built (%s)" % SimBridge.why)
+			return
+		if not which.is_empty():
+			if _steel.craft.known.has(which[0]):
+				_steel.craft.held = which[0]
+			else:
+				print("cast: %s isn't one you've been taught" % which[0])
+		_script_who = ""
+		_steel.said = ""
+		_cast_once = true   # the next step sees C go down, the one after sees it come up
+		_script_busy = true
+		await get_tree().create_timer(1.1).timeout
+		var w := _steel.wind
+		print("cast: %s -- %s; %d of %d wind, the link cools in %d" % [
+				_steel.craft.held if not _steel.craft.held.is_empty() else "nothing in hand",
+				_steel.said, w[0], w[1], _steel.craft.cooling_ticks()])
+		if _args.has("snap"):
+			await _snap("cast-%s" % (_steel.craft.held if not _steel.craft.held.is_empty() else "nothing"))
+		_script_busy = false
 		return
 	if want == "take":   # take picks up the nearest thing somebody dropped, if it's in reach
 		if _steel == null or _steel.lying.is_empty():
@@ -1662,12 +1692,15 @@ func _physics_process(delta: float) -> void:
 		wish = wish.normalized()
 	var attack := false
 	var guard := false
+	var cast := _cast_once
+	_cast_once = false
 	var fighting := _steel != null and _steps > 4
 	if fighting:
 		if not _steel.auto.is_empty():   # the drive's fight leg has the hands and the feet
 			var hands := _steel.drive()
 			attack = hands["attack"]
 			guard = hands["guard"]
+			cast = cast or hands.get("cast", false)
 			wish = hands["wish"]
 			_yaw = lerp_angle(_yaw, hands["yaw"], 0.3)
 			_pitch = lerpf(_pitch, hands["pitch"], 0.15)
@@ -1675,6 +1708,7 @@ func _physics_process(delta: float) -> void:
 		elif _drive.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			attack = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 			guard = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			cast = cast or Input.is_physical_key_pressed(KEY_C)
 		# winded, there's no sprint till the pool is some of the way back (the sim says when)
 		if _drive.is_empty() and (_steel.wind[2] == 1 or guard):
 			run = false
@@ -1692,7 +1726,7 @@ func _physics_process(delta: float) -> void:
 	_player.move_and_slide()
 	if fighting:
 		var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > 0.5
-		_steel.step(attack, guard, moving, moving and run and _drive.is_empty())
+		_steel.step(attack, guard, moving, moving and run and _drive.is_empty(), cast)
 	_sink = move_toward(_sink, 0.0, delta * maxf(1.2, _sink * 9.0))
 	_camera.position.y = EYE - _sink
 	if _player.global_position.y < -60.0:
