@@ -158,6 +158,17 @@ into a folder:
 Leave `--snap` off and the last conversation stays open for you. After touching the lines run
 the sim's linter (any native build has it): `granadad-lint-dialogue <repo>/content`.
 
+A long one's easier kept in a file. `--play=file` takes the same legs, one to a line (or a few
+with `;` between), and anything after a `#` is a note to whoever reads it next:
+
+    godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/creation_to_credits.txt
+
+That file's the whole slice with no hands: the title, somebody made from nothing, the ward, the
+Outfall, a save in the Old Stone and a load back into it, the Thin Fellow, Merle, the ring, the
+cards, the credits, and out onto the Tarwalk in the morning. About seven minutes. A leg that
+can't be done stops the run and says which one, so it's the first thing to run after touching
+anything a door, a lead or a fight hangs off.
+
 ## The casebook
 
 J opens it. It's the case as you have it: what you've been told to go and look at, what you
@@ -474,7 +485,7 @@ the `teaching.beyond` ones. A person teaches if the cell says `teaches=True`.
 It is NOT the Flame. Maell says so himself: the Flame's an office and a vigil, and a crafting is
 "a link, an arm, and a little heat moved from where it is to where it is wanted". Small stuff.
 You've got no Flame of your own. The one time it's in your hand is Gabri's ember, and that's the
-Parlour's (not built).
+Parlour's (see Steel).
 
 Same deal as the fight: none of the numbers are Godot's. The shelf is `spells/spells.json` and
 `spells_core.json` read by the sim's own Spellbook, and what a cast costs in wind, the odds it
@@ -601,8 +612,8 @@ Loading builds the saved cell again and stands you where you stood. A thing in y
 made again from the kit pieces it was made of, so it comes back in a cell that never had one.
 
 Settings are Volume, Effects and Music, 0 to 10, kept in `settings.json` beside the saves.
-They set three audio buses (Master, Effects, Music). There's nothing on them yet -- see Where
-it's at. Day length is the fourth row: how long a whole day and night takes, by the clock on
+They set three audio buses (Master, Effects, Music) -- see Sound. Day length is the fourth
+row: how long a whole day and night takes, by the clock on
 your wall. 24 hours, 12, 6, 2, 1, or 30 minutes, same six the old build had, and 24 hours is
 where it starts, same as the old build. See The hour.
 
@@ -885,11 +896,33 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-1. One no-hands playthrough, creation to credits, with a save and a load in the middle.
-2. The Ring of Illusion and act-as.
+1. The Ring of Illusion and act-as.
 
 The nine rooms, the way out of them, the ending, the title, making somebody, the pause page,
-all four settings, save and load, and sound are in.
+all four settings, save and load, sound, and one run through all of it with no hands are in.
+
+- The no-hands playthrough's in: `plays/creation_to_credits.txt`, run with `--play` (see
+  Talking). The title, somebody made from nothing (Moll, Reman, a mudlark), the boatman, the
+  Mission and its lesson, the Gull, the Weighhouse, the East End, the Drowned Hold, the grate
+  twice, Gabri's ember, the oil runners and the man behind the barricade, the Old Stone's
+  three knives, a save there, on into the Hanging Hall, a load back into the Old Stone with
+  the three still down and the wisp still burning, the Hall again, the Thin Fellow and the
+  ember, the skin, Merle and his rats, the cudgel and the ring, the lift, seven cards, six
+  pages of credits, CONTINUE, the boathouse, and the Tarwalk in the morning. 69 legs, 96
+  frames, seven minutes, and it quits clean. No fight dropped a frame under 60 (1% lows 206,
+  205 and 186). She walks out with 52 of 100: 76 after the Old Stone, 64 after the Parlour,
+  52 after Merle. Nothing heals you yet, so that's the whole dungeon on one lot of blood.
+  It turned two things up. The grate wants reading a second time after the hold before the
+  bars will open, which is how it was built and the first script didn't know it. And every
+  woman off the hero sheet had no eyebrows: Synty's presets call the part one thing and the
+  model calls it another. They've got them now.
+  My calls, shout if any's wrong. The script lives in `godot/plays/`. She's Moll because a
+  mudlark's a wastrel and that's a wastrel's name off the name table. The save's taken in the
+  Old Stone once the knives are down, because a save's refused while anybody's still up.
+  Known rough: nobody walks anywhere in it. A leg puts you at the door or in front of the man,
+  so the ground between is only walked in the fights. And the fights go the way the no-hands
+  fighter plays them, guard up and answering, which is a good deal more careful than I am.
+  NEXT: the Ring of Illusion and act-as.
 
 - Sound's in (see Sound). It reads the old build's sound map as it stands, so what the old
   build played for a thing is what plays for it here. The harbour's air on the street, a

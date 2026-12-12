@@ -1,0 +1,107 @@
+# Creation to credits, nobody at the keys. The whole slice in one go: somebody made on the
+# title page, the case worked from the quay to the grate, the Outfall down to Merle's lift, a
+# save and a load in the middle of it, the cards, the credits, and back out on the Tarwalk.
+#
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/creation_to_credits.txt
+#
+# Give it a --saves of its own or it'll write over a real game. --snap is what makes it quit
+# at the end. A leg that can't be done stops the run there and says why.
+
+# -- the title: somebody of your own
+menu:new,own,name=Moll,homeland=reman,calling=mudlark,begin
+
+# -- the quay
+boatman:the-bloodletter
+read:names
+
+# -- the Mission: the body, and what Father Maell will teach
+door:mission
+maell:the-bloodletter,mission-body,black-ichor,the-outfall
+read:body
+onna:mission-body,the-outfall,black-ichor
+read:flagstones
+read:roll
+maell:lesson,lesson,lesson
+door:street
+
+# -- the Gull
+door:gull
+venn:the-bloodletter,weighhouse-ledger
+door:street
+
+# -- the weighhouse and its ledger
+door:weighhouse
+crell:weighhouse-ledger
+read:ledger
+crell:vanished-clerk,harls-yard,kings-bond
+door:street
+
+# -- the east end: the yard, the kennels, the grate
+door:east.end
+grieve:kings-bond,vanished-clerk,the-flame
+harl:harls-yard,drowned-hold,wrackhouse-salvage
+read:planks
+dagny:wrackhouse-salvage,tarry-jek,the-outfall
+jek:tarry-jek,wrackhouse-salvage,the-outfall,drowned-hold
+cobb:kennel-row,drowned-hold
+read:grate
+tolley:drowned-hold,kennel-row
+read:cartdoors
+
+# -- the Drowned Hold, and what's hung in it
+door:hold
+read:hung
+door:out
+
+# -- the grate again, now there's a reason to look twice. Then in through it: Gabri's at the
+#    bars with the ember
+read:grate
+door:outfall
+read:drag
+read:tallies
+old_oil_runner:the-bloodletter,mission-body,the-outfall
+young_oil_runner:mission-body,the-bloodletter
+read:hoops
+read:beds
+man_behind_the_barricade:mission-body,the-bloodletter,drowned-hold
+read:beds6
+
+# -- the Old Stone: a wisp for the dark, then whoever's down there
+door:down
+cast:lantern_wisp
+fight:hard,guard
+see:old-stone
+
+# -- the save and the load. Save here, walk on into the hall, load, and you're back in the
+#    Old Stone with the same men on the floor and the same thing in your hand
+menu:save,slot-1,back,resume
+door:west
+see:hall-before-load
+menu:load,slot-1,slot-1
+see:loaded
+book:the-outfall
+
+# -- the Hanging Hall
+door:west
+read:hung
+read:watchman
+
+# -- the Parlour: the Thin Fellow, and the ember in his face
+door:parlour
+fight:guard,ember
+wait:6
+read:skin
+
+# -- the Tide-Run: rats, then Merle on his lift floor
+door:west
+fight:guard
+take
+take
+
+# -- up the lift, the cards, the credits, and carry on in the district
+door:lift
+ending:continue
+read:lift
+read:slate
+door:street
+see:morning

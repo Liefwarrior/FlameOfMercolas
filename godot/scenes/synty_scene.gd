@@ -374,15 +374,31 @@ func _ready() -> void:
 
 
 ## --talk=who[:topic,topic][;who:topic...]  [--snap=dir], or what's left of it from the last cell.
+## --play=file is the same legs kept in a file: one to a line (or several with ; between), and
+## anything after a # is a note to whoever reads it next.
 func _take_script() -> void:
 	if _carry.has("script"):
 		_script = _carry["script"]
+		return
+	var legs := PackedStringArray()
+	if _args.has("play"):
+		var f := FileAccess.open(String(_args["play"]), FileAccess.READ)
+		if f == null:
+			print("play: no file at %s" % _args["play"])
+		else:
+			for line in f.get_as_text().split("\n"):
+				for leg in line.get_slice("#", 0).split(";", false):
+					if not leg.strip_edges().is_empty():
+						legs.append(leg.strip_edges())
+			print("play: %d legs out of %s" % [legs.size(), String(_args["play"]).get_file()])
 	elif _args.has("talk"):
-		for leg in String(_args["talk"]).split(";", false):
-			var parts := leg.split(":", true, 1)
-			_script.append("@" + parts[0])
-			if parts.size() > 1:
-				_script.append_array(parts[1].split(",", false))
+		legs = String(_args["talk"]).split(";", false)
+	for leg in legs:
+		var parts := leg.split(":", true, 1)
+		_script.append("@" + parts[0])
+		if parts.size() > 1:
+			_script.append_array(parts[1].split(",", false))
+	if _args.has("play") or _args.has("talk"):
 		_script.append("@")
 
 
@@ -635,6 +651,8 @@ func _build_people(list: Array) -> void:
 		var show: Dictionary = p.get("show", {})
 		for part_name in show:
 			var src: Node = rig["parts"].get(part_name)
+			if src == null:   # Synty's presets call a woman's brow one thing and the model calls it another
+				src = rig["parts"].get(String(part_name).replace("Chr_Female_Eyebrow_", "Chr_Eyebrow_Female_"))
 			if src == null:
 				push_warning("%s has no part called %s" % [p["rig"], part_name])
 				continue
