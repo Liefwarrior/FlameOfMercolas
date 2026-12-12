@@ -29,6 +29,7 @@ var _drive: Array = []           # --drive=place,place,...: walk the player ther
 var _leg_t := 0.0
 var _sink := 0.0                # how far the eye is still behind the feet after a step up
 var _drive_ms := PackedFloat32Array()
+var _fight_timed := false          # a fight leg that isn't stopping for frames keeps the frame times too
 var _rigs: Dictionary = {}       # rig file -> its bare skeleton, its bodies by name, its clips
 var _unsettled: Array = []       # people still waiting to be stood on the ground
 var _steps := 0
@@ -64,6 +65,10 @@ var _water_y := -1000.0
 var _sim_map: SimMap             # the cell as the sim reads it (game/sim_map.gd)
 var _sim: Object                 # the C++ sim, when it's been built (game/sim_bridge.gd)
 var _bounds := Rect2()           # where the cell ends for the sim, if it says
+var _steel: Steel                # the fight, and the two bars (game/steel.gd). Null till the sim's built.
+var _foes: Array = []            # who the cell says has it in for you: {i, rec, arm}
+var _arm := -1                   # the dropped thing the player is looking at, as the fight counts them
+var _plate: Label                # the two lines you're put down under
 ## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
 ## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
 static var _carry: Dictionary = {}
@@ -167,7 +172,34 @@ func _ready() -> void:
 		_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(_shade)
+		_plate = Label.new()
+		var serif := SystemFont.new()
+		serif.font_names = PackedStringArray(TalkPanel.FACES)
+		_plate.add_theme_font_override("font", serif)
+		_plate.add_theme_font_size_override("font_size", 38)
+		_plate.add_theme_color_override("font_color", TalkPanel.PAPER)
+		_plate.add_theme_constant_override("line_spacing", 14)
+		_plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_plate.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_plate.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_plate.visible = false
+		layer.add_child(_plate)
 		add_child(layer)
+		var called := String(data.get("title", path.get_file().get_basename().replace("_", " ")))
+		_steel = Steel.open(_player, _camera, _way, path, called)
+		if _steel == null:
+			if not _foes.is_empty():
+				push_warning("steel: %s; nobody in this cell will fight" % SimBridge.why)
+		else:
+			_steel.tell = _args.has("fight-log")
+			add_child(_steel)
+			_steel.fell.connect(_put_down)
+			for f: Dictionary in _foes:
+				var who: Dictionary = _people[f["i"]]
+				_steel.add_foe(f["i"], who["node"], who["ap"], String(who["tags"].get("call", "somebody")), f["rec"],
+						f["arm"], who["clip"])
+			if _carry.has("steel"):
+				_steel.carry_in(_carry["steel"])
 		if arrived:
 			_refresh_marks()
 			var tw := create_tween()
@@ -416,6 +448,8 @@ func _build_people(list: Array) -> void:
 		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s, "ap": ap,
 			"clip": String(p.get("clip", "idle")), "beat": p.get("beat", []),
 			"linger": float(p.get("linger", 6.0)), "pace": float(p.get("pace", 1.0))})
+		if p.has("foe"):
+			_foes.append({"i": _people.size() - 1, "rec": p["foe"], "arm": _in_hand(sk, p["foe"].get("arm", []))})
 		if solid:
 			var body := StaticBody3D.new()
 			body.collision_layer = 2   # so the ray that finds the ground under people never finds people
@@ -428,6 +462,50 @@ func _build_people(list: Array) -> void:
 			shape.position = Vector3(0, 0.85, 0)
 			body.add_child(shape)
 			who.add_child(body)
+
+
+const GRIP_TURN := Vector3(-PI * 0.5, 0.0, 0.0)      # what turns an upright blade to lie in a closed fist
+const GRIP_AT := Vector3(-0.055, 0.015, -0.03)       # metres from the wrist to the middle of the fist, in the hand's own space
+
+
+## The thing in somebody's hand: the kit piece the cell named, hung on the bone.
+func _in_hand(sk: Skeleton3D, parts: Array) -> Node3D:
+	if parts.is_empty() or sk.find_bone("Hand_R") < 0:
+		return null
+	var arm := Node3D.new()
+	arm.name = "Arm"
+	for part: Dictionary in parts:
+		var mesh := _mesh_for(part["fbx"], part["mesh"])
+		if mesh == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.transform = _xform(part["x"])
+		var mats: Array = part.get("mats", [])
+		for surface in mesh.get_surface_count():
+			var mat_name = mats[min(surface, mats.size() - 1)] if mats.size() > 0 else null
+			if mat_name != null and _materials.has(mat_name):
+				mi.set_surface_override_material(surface, _materials[mat_name])
+		arm.add_child(mi)
+	var hand := BoneAttachment3D.new()
+	hand.bone_name = "Hand_R"
+	sk.add_child(hand)
+	hand.add_child(arm)
+	# the kit's blades stand upright with the grip at the origin: turned to point out past the thumb
+	arm.transform = Transform3D(Basis.from_euler(GRIP_TURN), Vector3.ZERO)
+	_fit_hand.call_deferred(arm, hand)
+	return arm
+
+
+## The rigs are built in centimetres and the kit's blades in metres: once he's stood in the world,
+## what's in his hand is put back to its own size.
+func _fit_hand(arm: Node3D, hand: Node3D) -> void:
+	if not is_instance_valid(arm) or not is_instance_valid(hand) or arm.get_parent() != hand:
+		return
+	var s := hand.global_transform.basis.get_scale()
+	if s.x > 0.0001 and absf(s.x - 1.0) > 0.01:
+		arm.scale = Vector3.ONE / s
+	arm.position = GRIP_AT / maxf(s.x, 0.0001)
 
 
 ## Plain blocks for what no kit piece covers: the ground under the cobbles, a terrace, a seawall core.
@@ -832,6 +910,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_look_at(_clue)
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _arm >= 0:
+		_steel.take(_arm)
+		_arm = -1
+		_panel.prompt("")
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw -= event.relative.x * 0.0022
 		_pitch = clampf(_pitch - event.relative.y * 0.0022, -1.45, 1.45)
@@ -1134,12 +1218,18 @@ func _find_focus() -> void:
 		if not _doors[door]["open"]:
 			shut = String(_doors[door].get("shut", ""))
 			door = -1
-	if found != _focus or door != _door or clue != _clue or shut != _shut:
+	var arm := -1
+	if found < 0 and door < 0 and clue < 0 and shut.is_empty() and _steel != null:
+		arm = _steel.near()
+	if found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm:
 		_focus = found
 		_door = door
 		_clue = clue
 		_shut = shut
-		if found >= 0:
+		_arm = arm
+		if arm >= 0:
+			_panel.prompt("E    %s" % _steel.name_of(arm))
+		elif found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
 		elif clue >= 0:
 			_panel.prompt("E    %s" % _clues[clue]["label"])
@@ -1219,6 +1309,69 @@ func _run_script(delta: float) -> void:
 		_script_who = "book"
 		_panel.prompt("")
 		_page.show_page()
+		return
+	if want == "fight":  # fight[:hard][,guard][,shots] goes at whoever's after you till they're down or you are
+		var how: Array = []
+		while _script.size() > 1 + how.size() and not String(_script[1 + how.size()]).begins_with("@"):
+			how.append(_script[1 + how.size()])
+		if _steel == null or _steel.foes.is_empty():
+			print("fight: nobody in this cell to fight%s" % ("" if _steel != null else " (%s)" % SimBridge.why))
+			_script = _script.slice(1 + how.size())
+			return
+		if not _script_who.begins_with("fight"):
+			_script_who = "fight0"
+			_fight_timed = not how.has("shots")   # saving a frame is a hitch of its own
+			_drive_ms.clear()
+			_steel.auto = {"hard": how.has("hard"), "guard": how.has("guard"), "one": how.has("one"),
+					"still": how.has("still")}
+			return
+		if not _steel.auto.is_empty() and not _steel.down:
+			if how.has("shots") and _args.has("snap"):   # a frame every time the drive looks up
+				var n := int(_script_who.substr(5)) + 1
+				_script_who = "fight%d" % n
+				_script_busy = true
+				await _snap("fight-%02d" % n)
+				_script_busy = false
+			return
+		_script = _script.slice(1 + how.size())
+		_script_who = ""
+		print("fight: over at step %d with %d of %d health and %d of %d wind, %d still up" % [_steel.tick,
+				_steel.hp, _steel.hp_max, _steel.wind[0], _steel.wind[1], _steel.standing()])
+		if _fight_timed:
+			_fight_timed = false
+			_drive_report("fight", 0)
+		if _args.has("snap") and not _steel.down:
+			_script_busy = true
+			await _snap("fight-over")
+			_script_busy = false
+		return
+	if want == "take":   # take picks up the nearest thing somebody dropped, if it's in reach
+		if _steel == null or _steel.lying.is_empty():
+			print("take: nothing lying here")
+			_script.remove_at(0)
+			return
+		if _script_who != "take":
+			var nearest: Dictionary = _steel.lying[0]
+			for thing: Dictionary in _steel.lying:
+				if (thing["node"] as Node3D).global_position.distance_to(_player.global_position) \
+						< (nearest["node"] as Node3D).global_position.distance_to(_player.global_position):
+					nearest = thing
+			var to: Vector3 = (nearest["node"] as Node3D).global_position - _camera.global_position
+			_yaw = atan2(-to.x, -to.z)
+			_pitch = atan2(to.y, Vector2(to.x, to.z).length())
+			_script_who = "take"
+			return
+		_script.remove_at(0)
+		_script_who = ""
+		var k := _steel.near()
+		if k < 0:
+			print("take: it's out of reach")
+			return
+		_steel.take(k)
+		if _args.has("snap"):
+			_script_busy = true
+			await _snap("took")
+			_script_busy = false
 		return
 	if want == "see":    # see:name[,yaw,pitch] saves what's in front of you; with a yaw it turns first
 		var turn: Array = []
@@ -1442,6 +1595,24 @@ func _physics_process(delta: float) -> void:
 		wish = (_player.global_transform.basis * wish)
 		wish.y = 0.0
 		wish = wish.normalized()
+	var attack := false
+	var guard := false
+	var fighting := _steel != null and _steps > 4
+	if fighting:
+		if not _steel.auto.is_empty():   # the drive's fight leg has the hands and the feet
+			var hands := _steel.drive()
+			attack = hands["attack"]
+			guard = hands["guard"]
+			wish = hands["wish"]
+			_yaw = lerp_angle(_yaw, hands["yaw"], 0.3)
+			_pitch = lerpf(_pitch, hands["pitch"], 0.15)
+			run = false
+		elif _drive.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			attack = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+			guard = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		# winded, there's no sprint till the pool is some of the way back (the sim says when)
+		if _drive.is_empty() and (_steel.wind[2] == 1 or guard):
+			run = false
 	var speed := 6.5 if run else 3.4
 	var v := _player.velocity
 	var accel := 14.0 if _player.is_on_floor() else 3.0
@@ -1454,6 +1625,9 @@ func _physics_process(delta: float) -> void:
 	_player.velocity = v
 	_step_up(delta)
 	_player.move_and_slide()
+	if fighting:
+		var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > 0.5
+		_steel.step(attack, guard, moving, moving and run and _drive.is_empty())
 	_sink = move_toward(_sink, 0.0, delta * maxf(1.2, _sink * 9.0))
 	_camera.position.y = EYE - _sink
 	if _player.global_position.y < -60.0:
@@ -1492,7 +1666,7 @@ func _step_up(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _drive.is_empty():
+	if not _drive.is_empty() or _fight_timed:
 		_drive_ms.append(delta * 1000.0)
 	_walk(delta)
 	for i: int in _marks:
@@ -1671,6 +1845,8 @@ func _go_through(i: int) -> void:
 	await tw.finished
 	print("door: %s -> %s at %s" % [d["name"], d["to"], d.get("at", "")])
 	_carry = {"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book}
+	if _steel != null:
+		_carry["steel"] = _steel.carried()
 	if not _script.is_empty():
 		_carry["script"] = _script
 	if not _drive.is_empty():
@@ -1678,11 +1854,44 @@ func _go_through(i: int) -> void:
 	get_tree().reload_current_scene()
 
 
+## Put down. The light goes, the two lines of the sim's own epitaph, the hush it asks for, and you
+## come to where you came into the cell with what you had in your hand. (The sim's ruling is more
+## than this: your rung, your purse, and a rival who remembers. None of that is wired here yet.)
+func _put_down(top: String, bottom: String) -> void:
+	_leaving = true
+	_focus = -1
+	_door = -1
+	_panel.prompt("")
+	var tw := create_tween()
+	tw.tween_property(_shade, "color:a", 1.0, 0.7)
+	await tw.finished
+	_plate.text = "%s\n%s" % [top, bottom]
+	_plate.visible = true
+	print("steel: %s %s" % [top, bottom])
+	if _args.has("snap"):
+		await _snap("put-down")
+	if not _script.is_empty():   # a drive that lost has nothing further to show
+		get_tree().quit()
+		return
+	await get_tree().create_timer(_steel.rule[Steel.Rule.DEATH_HOLD] / 60.0).timeout
+	var kept := _steel.carried()
+	kept.erase("hp")
+	_carry = {"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "steel": kept}
+	get_tree().reload_current_scene()
+
+
+## A way across the cell for somebody who can't see where they're going, by its own squares.
+func _way(from: Vector3, to: Vector3, _who: int) -> PackedVector3Array:
+	if _grid == null:
+		_grid = _new_grid()
+	return _grid.route(from, to)
+
+
 ## How the frame rate held up over a drive: the average, the 1% low, and how many frames fell under 60.
-func _drive_report() -> void:
+func _drive_report(what: String = "drive", skip: int = 10) -> void:
 	if _drive_ms.size() < 20:
 		return
-	var ms := Array(_drive_ms).slice(10)  # the first frames are the load, not the walk
+	var ms := Array(_drive_ms).slice(skip)  # a drive's first frames are the load, not the walk
 	ms.sort()
 	var total := 0.0
 	var under := 0
@@ -1694,16 +1903,16 @@ func _drive_report() -> void:
 	var worst_total := 0.0
 	for m in worst:
 		worst_total += m
-	print("drive: %d frames, average %d fps, 1%% low %d fps, %d frames under 60" % [
+	print("%s: %d frames, average %d fps, 1%% low %d fps, %d frames under 60" % [what,
 		ms.size(), roundi(1000.0 * ms.size() / total), roundi(1000.0 * worst.size() / worst_total), under])
 	if under > 0:   # and when they fell, so a hitch can be told from a slow stretch
 		var when: PackedStringArray = []
 		var at := 0.0
-		for k in range(10, _drive_ms.size()):
+		for k in range(skip, _drive_ms.size()):
 			at += _drive_ms[k]
 			if _drive_ms[k] > 1000.0 / 60.0 + 0.5 and when.size() < 40:
 				when.append("%.1f s (%d ms)" % [at / 1000.0, roundi(_drive_ms[k])])
-		print("drive: under 60 at ", ", ".join(when))
+		print(what, ": under 60 at ", ", ".join(when))
 
 
 func _exit_tree() -> void:

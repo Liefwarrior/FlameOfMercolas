@@ -17,6 +17,7 @@ Godot 4.8. Point it at this folder:
 
 WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc lets go of the mouse (Esc again quits).
 E talks to whoever you're looking at, goes through a door, or reads a thing. J is the casebook.
+Left mouse swings (hold it to go in hard), right mouse is your guard -- see Steel.
 
 ## Cells
 
@@ -266,6 +267,71 @@ the grate again:
 
     "--talk=cobb:kennel-row,drowned-hold;read:grate;tolley:drowned-hold;door:hold;read:corner;read:bedrolls;read:crate;read:hung;book:drowned-hold,the-outfall;door:out;read:grate;book:the-outfall"
 
+## Steel
+
+Anybody a cell marks as a `foe` will fight you. Left mouse swings: tap for a quick one, hold it
+a quarter second and it goes in hard (twice the blow, more wind, slower getting your arm back).
+Right mouse is your guard. E picks up what a man drops when he goes down, and what you had is
+left where his was. Two bars bottom left, health over wind, and that's all there is -- no
+magicka, no levels.
+
+None of the numbers are Godot's. What a blow does, what a guard keeps of it, what a swing costs
+in wind, how long a wind-up runs -- it all comes over the bridge from the sim, so it's the same
+fight the tavern has. `game/steel.gd` only has the bodies and the clock. Which means no sim dll,
+no fight: everybody just stands there.
+
+Two clocks, both the sim's. A foe on the street swings on the tavern's rhythm. A foe the cell
+gives a `kind` (`knife`, `rat`, `merle`, `thin`) is one of the Outfall's and runs on the
+dungeon's numbers: he only sees you in front of him (six squares), only hears you close (two),
+takes half a second to turn and draw, won't come further off his post than his leash, and a
+fight in earshot of his mates brings them in one at a time, a second and a half apart. In reach
+he winds up, and for the last half second of it you can see it coming -- step out and he has
+to start over. Hit him hard and he's knocked off it.
+
+    c.person(HERO % 71, 2.0, 0, 7.5, face=(20, 7.5), call="A one-scar knife",
+             foe=dict(weapon="knife", looks="SM_Wep_Knife_Small_01", kind="knife", sleeve=True, hp=16))
+
+`weapon` is a row in `content/raws/items/items.json`, `looks` is the kit piece in his hand,
+`sleeve` keeps it out of sight till he's onto you, and `call` is what the plate names him if he
+puts you down. A foe has no `job`, so there's no talking to him.
+
+Lose and the screen goes dark with the sim's own epitaph ("PUT DOWN IN THE OLD STONE. BY A
+ONE-SCAR KNIFE. BY STEEL."), holds, and you're stood back where you came into the cell with what
+you were carrying. That part's a stand-in -- what a put-down costs you isn't decided.
+
+The first room to fight in is `old_stone`: room 6 of the dungeon draft. Ashlar older than the
+port, one cracked glowstone, and the three sleeve-knives the sim's own Outfall keeps there, stood
+where it stands them -- two at the stone with their backs to you, one on the west door. Walk wide
+and they never turn.
+
+    python godot/cells/old_stone.py
+    godot --path godot -- --scene=res://licensed/scenes/old_stone.json --spawn=stair
+
+Both ends are stubbed, it isn't joined to the Hold or the grate yet. Weapons are kit pieces like
+anything else. If a cell can't find `SM_Wep_...`, stage them and import again:
+
+    python godot/tools/kit_index.py <Unity>/Assets/Synty godot/licensed/kit/index.json --stage godot/licensed/synty "^SM_Wep_"
+    godot --headless --path godot --import
+
+No-hands: `fight` is a `--talk` leg. It walks up to the nearest foe and fights till nobody's
+standing, or you aren't.
+
+    --spawn=stair --fight-log "--talk=fight:one;take;fight:hard,guard"
+
+`one` stops after the first man down, `hard` holds every swing, `guard` puts the guard up when
+he's winding up, `still` keeps its hands down (that's how you see the put-down), and `shots`
+saves a frame every time the drive looks up (wants `--snap`). `take` picks up the nearest thing
+somebody dropped. Without `shots` the leg ends on a frame-rate line, same as a drive's.
+`--fight-log` prints every blow with the step it landed on:
+
+    steel: 232  A two-scar knife is onto you
+    steel: 237  A one-scar knife has heard it and comes in 180 steps
+    steel: 276  you hit A one-scar knife for 5, he has 11 of 16
+    steel: 335  A two-scar knife hits you for 12, you have 88 of 100
+    steel: 720  you hit A two-scar knife hard for 24, he has 0 of 20
+    fight: over at step 931 with 38 of 100 health and 146 of 160 wind, 0 still up
+    fight: 932 frames, average 239 fps, 1% low 193 fps, 0 frames under 60
+
 ## Checking a cell without playing it
 
     godot --path godot -- --scene=... --spawn=saltgate.foot --drive=ropewynd.crossing,saltgate.gate
@@ -354,10 +420,19 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     step_band(x, y, z, to_x, to_y)            the sim's own step rule: the level you end on, or -9999
     find(x, y, z, to_x, to_y, to_z, salt)     the sim's own path finder; x, y, z, x, y, z ...
     found()  expansions()  abi()
+    strike(weapon, hp, hp_max, roll, bonus, term, charge, guard)   one blow: landed, damage, hp left, bloodied, downed ...
+    draw(seed, tick, key, index)              the sim's dice, so a fight replays the same
+    npc_swing(roll, professional)             what that swing is: hard or not, guard after, how long the wind-up
+    wind_reset()  wind_step()  wind_spend(n)  the wind pool
+    melee_bonus()
+    rules()  under_rules()                    every step count and distance the fight runs on (tavern's, Outfall's)
 
 It's a real `content::World` with a real `sim::TileQuery` and `sim::PathFinder` over it, the
-same code the sim's tests run. What it ISN'T yet: no people, no clock, no world state. It's the
-ground and the rules for walking on it, nothing more. `bin/` has a `.gdignore` so Godot doesn't
+same code the sim's tests run, and the fight is the sim's own strike and wind code with the
+numbers read out of its headers (see Steel). What it ISN'T yet: no sim people, no clock, no
+world state. It's the ground, the rules for walking on it and the rules for a fight, nothing
+more. The glue has a version (`abi()`, 3 now) and `sim_bridge.gd` won't load a dll that's behind
+-- build again if it says so. `bin/` has a `.gdignore` so Godot doesn't
 go hunting for a dll that might not be there; that'll need doing properly for an exported game.
 
 Only built and run on Windows so far. The CMake option (`GRANADAD_BUILD_GODOT`) is off unless
@@ -381,6 +456,25 @@ textures that scene uses. The second lets Godot import them.
 ## Where it's at
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
+
+- You can fight. Left mouse, right mouse, two bars, and every number in it is the sim's (see
+  Steel). The first room for it is the Old Stone (`cells/old_stone.py`, room 6 of the dungeon
+  draft) with the sim's own three sleeve-knives stood where the sim stands them. Run no-hands
+  from the stair: bare fists put the first one down, his knife comes off the floor, the other two
+  go down to it hard (38 of 100 health left), and hands-down two of them put you down in eight
+  seconds and the plate says who and with what. Holds 60 with room (239 average, 1% low 193,
+  nothing under 60). The street's talk drive and the frame-rate walk are where they were. NEXT, in
+  order: the Flame as a cast (C, five wind -- nothing's built), then the rest of the Outfall
+  (`cells/outfall.py`, rooms 1-5) so the grate at the east end stops being a dead end and the
+  Old Stone has a way in, then the Hanging Hall past the west door.
+- Known rough, the fight: there's no arm, what you carry floats at the bottom right and bare
+  fists show nothing at all. A man swinging leans right into the camera. No crouch yet, so
+  there's no creeping up on the two at the stone -- they hear you at two squares whatever you do.
+  Sight and hearing are measured straight-line in metres, the sim counts squares. The wrist clue
+  (one scar, two, none has five) is only in what they're called so far, nothing to read off a
+  downed man. You start bare-handed. Bodies stay where they fall and nothing but the weapon
+  comes off them. The catalog hasn't measured the weapons (`c.size()` says zero for them till
+  `kit_catalog.gd` is run again).
 
 - The sim is in. The C++ sim builds as a Godot extension (one command, see "The sim underneath"),
   loads when it's there, takes the map the street writes out, and its own path finder walks the
@@ -596,4 +690,8 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   the Wrackhouse bell are plain blocks. Harl's hull is a rowboat stretched big and looks it. Everybody's face paint and stubble comes
 out blue (that's the one ready-made atlas again).
 - Not decided: the sim baselines for a Godot-authored map (they only move on a yes).
+- Not decided, the fight: whether you start with something in your hand or take the first knife
+  off a man like now. What a put-down costs (now: nothing, you're stood back at the door). The
+  Old Stone's look and layout. Calling the knife-men "A one-scar knife" / "A two-scar knife" on
+  sight, which is the sim's own name for them. "The Outfall" as the line over the room's name.
 

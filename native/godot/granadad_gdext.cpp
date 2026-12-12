@@ -6,6 +6,13 @@
 // TileQuery and PathFinder the rest of the sim walks on -- nothing in here
 // has an opinion about movement.
 //
+// And the fight's rules (godot/game/steel.gd): what a blow does, what a guard
+// keeps of it, what an NPC's swing roll says about that swing, the wind pool,
+// and the step counts the rhythm runs on. Same strike(), blockedDamage() and
+// PlayerFatigue the tavern fights on -- nothing in here has an opinion about
+// a fight either. WHEN things happen is the script's (it has the bodies and
+// the clock); WHAT happens is asked here.
+//
 // Written straight against Godot's C interface (gdextension_interface.h, which
 // `godot --dump-gdextension-interface` writes out), with no binding library in
 // between. That's why the marshalling is by hand and why every method takes
@@ -15,10 +22,12 @@
 //
 // Built by godot/tools/build_sim.ps1. Off by default in CMake.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <initializer_list>
 #include <memory>
 #include <span>
 #include <vector>
@@ -28,8 +37,16 @@
 #include "granadad/content/coords.hpp"
 #include "granadad/content/lanes.hpp"
 #include "granadad/content/world.hpp"
+#include "granadad/sim/actor.hpp"
+#include "granadad/sim/attributes.hpp"
+#include "granadad/sim/brawl.hpp"
+#include "granadad/sim/dungeon.hpp"
+#include "granadad/sim/fatigue.hpp"
+#include "granadad/sim/human_scale.hpp"
 #include "granadad/sim/path_finder.hpp"
 #include "granadad/sim/region_path.hpp"
+#include "granadad/sim/rng.hpp"
+#include "granadad/sim/tavern.hpp"
 #include "granadad/sim/tile_query.hpp"
 
 namespace {
@@ -37,7 +54,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 1;
+constexpr std::int64_t kAbi = 3;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -124,6 +141,9 @@ struct Sim {
     std::int32_t sizeX = 0, sizeY = 0, sizeZ = 0;
     std::vector<sim::PathStep> route;
     bool found = false;
+    // The player's sheet and wind. NPCs carry no pool (fatigue.hpp).
+    sim::AttributeBlock attributes;
+    sim::PlayerFatigue wind;
 
     [[nodiscard]] bool inside(std::int64_t x, std::int64_t y, std::int64_t z) const noexcept {
         return tiles != nullptr && x >= 0 && y >= 0 && z >= 0 && x < sizeX && y < sizeY &&
@@ -283,6 +303,175 @@ void find(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
     }
 }
 
+// --- the fight's rules ------------------------------------------------------
+
+void intsRet(GDExtensionTypePtr ret, std::initializer_list<std::int64_t> values) {
+    std::int64_t length = static_cast<std::int64_t>(values.size());
+    std::int64_t unused = 0;
+    const GDExtensionConstTypePtr want[1] = {&length};
+    marshal.intsResize(ret, want, &unused, 1);
+    std::int32_t* out = api.intsAt(ret, 0);
+    for (const std::int64_t v : values) {
+        *out++ = static_cast<std::int32_t>(v);
+    }
+}
+
+std::int32_t smallArg(const GDExtensionConstTypePtr* args, int i) {
+    return static_cast<std::int32_t>(
+        std::clamp<std::int64_t>(intArg(args, i), -1000000, 1000000));
+}
+
+// strike(weapon, hp, hp_max, roll, bonus, term_q8, charge_q8, guard)
+//   -> [landed, damage, hp, bloodied, downed, crowned, blocked]
+// One blow on a body with `hp` of `hp_max`. `weapon` is brawl.hpp's Weapon,
+// `roll` one draw(), `bonus` melee_bonus(), `term_q8` what wind_spend() gave
+// back (rule 5 for somebody with no pool), `charge_q8` rule 3 or 4.
+// `guard`: -1 nothing in the way; 0 and up, a guard caught it and that's its
+// SHIELDWALL level -- the guard argues what a landed blow is worth, never
+// whether it landed (Tavern::landPlayerBlow's own clause, to the line).
+void strike(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int64_t weaponArg = std::clamp<std::int64_t>(
+        intArg(args, 0), 0, static_cast<std::int64_t>(sim::Weapon::Edged));
+    const sim::Weapon weapon = static_cast<sim::Weapon>(weaponArg);
+    sim::Fighter target;
+    target.hpMax = std::max(1, smallArg(args, 2));
+    target.hp = std::clamp(smallArg(args, 1), 0, target.hpMax);
+    const sim::Fighter before = target;
+    const std::uint64_t roll = static_cast<std::uint64_t>(intArg(args, 3));
+    const std::int32_t guard = smallArg(args, 7);
+    sim::Blow blow = sim::strike(weapon, target, roll, smallArg(args, 4), smallArg(args, 5),
+                                 smallArg(args, 6));
+    if (blow.landed && guard >= 0) {
+        const std::int32_t kept = sim::blockedDamage(blow.damage, guard);
+        target.hp = blow.crowned ? 0 : std::max(0, before.hp - kept);
+        blow.damage = kept;
+        blow.blocked = true;
+        blow.bloodied = !sim::isBloodied(before) && sim::isBloodied(target);
+        blow.downed = sim::isDowned(target.hp);
+    }
+    intsRet(ret, {blow.landed ? 1 : 0, blow.damage, target.hp, blow.bloodied ? 1 : 0,
+                  blow.downed ? 1 : 0, blow.crowned ? 1 : 0, blow.blocked ? 1 : 0});
+}
+
+// draw(seed, tick, key, index) -> one draw off the sim's counter RNG, under
+// this file's own salt. Same four numbers, same draw, every time.
+void draw(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    constexpr std::uint64_t salt = sim::system_salt("godot.steel");
+    intRet(ret, static_cast<std::int64_t>(sim::derive_draw(
+                    static_cast<std::uint64_t>(intArg(args, 0)),
+                    static_cast<std::uint64_t>(intArg(args, 1)), salt,
+                    static_cast<std::uint64_t>(intArg(args, 2)), smallArg(args, 3))));
+}
+
+// npc_swing(roll, professional) -> [hard, guard, windup_steps]
+// What an NPC's own swing roll says about the swing it was drawn for: thrown
+// hard, hands left up till his next one, and how long the tell runs. The bands
+// the tavern roster reads, off the same bits.
+void npcSwing(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::uint64_t roll = static_cast<std::uint64_t>(intArg(args, 0));
+    const bool hard = ((roll >> sim::kNpcHardRollShift) & 0xFFU) < sim::kNpcHardBand256;
+    const std::uint64_t band = intArg(args, 1) != 0 ? sim::kNpcProfessionalGuardBand256
+                                                    : sim::kNpcGuardBand256;
+    const bool guard = ((roll >> sim::kNpcGuardRollShift) & 0xFFU) < band;
+    intsRet(ret, {hard ? 1 : 0, guard ? 1 : 0,
+                  hard ? sim::kNpcHardWindupSteps : sim::kNpcWindupSteps});
+}
+
+void windRet(const Sim& s, GDExtensionTypePtr ret) {
+    intsRet(ret, {s.wind.currentPoints(), s.wind.maxPoints(), s.wind.winded() ? 1 : 0,
+                  s.wind.termQ8()});
+}
+
+// wind_reset(might, agility, vigor) -> [points, max, winded, term_q8]
+// The player's sheet, and a full pool for it.
+void windReset(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    s.attributes.setValue(sim::AttributeId::Might, smallArg(args, 0));
+    s.attributes.setValue(sim::AttributeId::Agility, smallArg(args, 1));
+    s.attributes.setValue(sim::AttributeId::Vigor, smallArg(args, 2));
+    s.wind.resetFor(s.attributes);
+    windRet(s, ret);
+}
+
+// wind_step(moving, sprinting) -> [points, max, winded, term_q8]
+// One step of the pool, the tavern's own: a sprinting step pays its drain and
+// earns nothing back, any other step earns (half as much on the move).
+void windStep(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const bool moving = intArg(args, 0) != 0;
+    if (moving && intArg(args, 1) != 0) {
+        s.wind.drain(sim::kSprintDrainFinePerStep);
+    } else {
+        s.wind.regen(sim::fatigueRegenFinePerStep(
+            s.attributes.value(sim::AttributeId::Vigor), 0, moving));
+    }
+    windRet(s, ret);
+}
+
+// wind_spend(points) -> the term the act was powered by: read BEFORE the cost
+// is paid, which is strike()'s contract.
+void windSpend(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int32_t term = s.wind.termQ8();
+    s.wind.drain(std::max(0, smallArg(args, 0)) * sim::kFatiguePointFine);
+    intRet(ret, term);
+}
+
+// melee_bonus() -> what MIGHT adds to a blow that connected
+void meleeBonus(Sim& s, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
+    intRet(ret, sim::meleeDamageBonus(s.attributes.value(sim::AttributeId::Might)));
+}
+
+// rules() -> the step counts and sizes the fight runs on, in the order
+// godot/game/steel.gd's Rule enum names them. Add at the END.
+void rules(Sim&, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
+    intsRet(ret, {
+                     sim::kStepsPerSecond,           // 0
+                     sim::kHardSwingHoldSteps,       // 1
+                     sim::kSwingRecoverySteps,       // 2
+                     sim::kSwingChargeQ8,            // 3
+                     sim::kHardSwingChargeQ8,        // 4
+                     sim::kFatigueTermFullQ8,        // 5
+                     sim::kHardSwingRecoverySteps,   // 6
+                     sim::kPunchFatiguePoints,       // 7
+                     sim::kHardSwingFatiguePoints,   // 8
+                     sim::kBlockCatchFatiguePoints,  // 9
+                     sim::kMeleeReach,               // 10, Q8 of a tile
+                     sim::kBodyHalfWidth,            // 11, Q8 of a tile
+                     sim::kNpcSwingIntervalSteps,    // 12
+                     sim::kNpcSwingStaggerSteps,     // 13
+                     sim::kNpcSwingRetrySteps,       // 14
+                     sim::kStaggerSteps,             // 15
+                     sim::kRecoilSteps,              // 16
+                     sim::kBlockStaggerSteps,        // 17
+                     sim::kDeathHoldSteps,           // 18
+                     sim::kActorHealth,              // 19
+                     sim::kBouncerHealth,            // 20
+                     sim::kBloodiedNumerator,        // 21
+                     sim::kBloodiedDenominator,      // 22
+                     sim::kMillimetresPerTile,       // 23
+                 });
+}
+
+// under_rules() -> the clock the Outfall's people fight on (dungeon.hpp), in
+// the order godot/game/steel.gd's Under enum names them. Add at the END.
+// Tiles are the sim's; steps are steps.
+void underRules(Sim&, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
+    intsRet(ret, {
+                     sim::outfall::kWakeTiles,                          // 0, sees you, in front of him
+                     sim::outfall::kHearTiles,                          // 1, hears you, any side
+                     sim::outfall::kRallyTiles,                         // 2, a fight this near brings him
+                     sim::outfall::kRallyDelaySteps,                    // 3, this much later
+                     sim::outfall::kLeashTiles,                         // 4, from his post
+                     sim::outfall::kFoeStepEvery,                       // 5, steps a tile, closing
+                     sim::outfall::kFoeNoticeSteps,                     // 6, to turn and draw
+                     sim::outfall::kFoeWindUpSteps,                     // 7, in reach to first swing
+                     sim::outfall::kFoeTellSteps,                       // 8, drawn back, before it
+                     sim::outfall::kStaggerSteps,                       // 9, off a hard blow
+                     sim::foeSwingEvery(sim::DungeonFoeKind::SleeveKnife),  // 10
+                     sim::foeSwingEvery(sim::DungeonFoeKind::Rat),          // 11
+                     sim::foeSwingEvery(sim::DungeonFoeKind::Merle),        // 12
+                     sim::foeSwingEvery(sim::DungeonFoeKind::ThinFellow),   // 13
+                 });
+}
+
 // found() -> 1 if the last find() got there
 void found(Sim& s, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
     intRet(ret, s.found ? 1 : 0);
@@ -306,7 +495,7 @@ struct Method {
     std::vector<const char*> called;
 };
 
-const std::array<Method, 7> kMethods = {{
+const std::array<Method, 16> kMethods = {{
     {"load_map", loadMap, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Bytes},
      {"size_x", "size_y", "size_z", "forms"}},
@@ -320,6 +509,21 @@ const std::array<Method, 7> kMethods = {{
     {"found", found, Type::Int, {}, {}},
     {"expansions", expansions, Type::Int, {}, {}},
     {"abi", abi, Type::Int, {}, {}},
+    {"strike", strike, Type::Ints,
+     {Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int},
+     {"weapon", "hp", "hp_max", "roll", "bonus", "term_q8", "charge_q8", "guard"}},
+    {"draw", draw, Type::Int,
+     {Type::Int, Type::Int, Type::Int, Type::Int},
+     {"seed", "tick", "key", "index"}},
+    {"npc_swing", npcSwing, Type::Ints, {Type::Int, Type::Int}, {"roll", "professional"}},
+    {"wind_reset", windReset, Type::Ints,
+     {Type::Int, Type::Int, Type::Int},
+     {"might", "agility", "vigor"}},
+    {"wind_step", windStep, Type::Ints, {Type::Int, Type::Int}, {"moving", "sprinting"}},
+    {"wind_spend", windSpend, Type::Int, {Type::Int}, {"points"}},
+    {"melee_bonus", meleeBonus, Type::Int, {}, {}},
+    {"rules", rules, Type::Ints, {}, {}},
+    {"under_rules", underRules, Type::Ints, {}, {}},
 }};
 
 GDExtensionVariantType variantTypeOf(Type t) {

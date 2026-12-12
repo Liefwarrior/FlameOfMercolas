@@ -37,6 +37,19 @@ const CLIPS := {
 	"shake_hands": ["S_Shake_Hands", false],
 	"pick_up": ["S_PickUp", false],
 	"spear_guard": ["H_Spear_Idle", true],
+	# a fight (game/foe.gd)
+	"guard": ["Idle_Combat", true],
+	"guard_walk": ["S_Strafe_Combat_Walk_N", true],
+	"swing": ["Human_SwordOneHand_Right", false],
+	"swing_back": ["Human_SwordOneHand_Left", false],
+	"swing_hard": ["Human_SwordOneHand_SwipeUp", false],
+	"stab": ["Human_SwordOneHand_Stab", false],
+	"block": ["H_Block_Axe", false],
+	"hit": ["H_Hit_Front", false],
+	"hit_left": ["Hit_Left", false],
+	"hit_right": ["Hit_Right", false],
+	"die": ["H_Death1", false],
+	"die_back": ["H_Death3", false],
 }
 
 ## clip rig bone, kit bone, and for limbs the bone each one points at while at rest.
@@ -235,9 +248,13 @@ func _bake_rig(rel: String) -> void:
 			continue
 		var src: Animation = ap.get_animation(ap.get_animation_list()[0])
 		var anim_root: Node = ap.get_node(ap.root_node)
+		var chain := _as_chain(croot)
 		var tracks: Dictionary = {}   # node -> { "pos": track, "rot": track }
 		for t in src.get_track_count():
-			var n := anim_root.get_node_or_null(NodePath(String(src.track_get_path(t).get_concatenated_names())))
+			var path := src.track_get_path(t)
+			var n := anim_root.get_node_or_null(NodePath(String(path.get_concatenated_names())))
+			if n is Skeleton3D and path.get_subname_count() > 0:
+				n = chain.get(String(path.get_subname(0)))
 			if n == null:
 				continue
 			if not tracks.has(n):
@@ -309,6 +326,23 @@ func _bake_rig(rel: String) -> void:
 	print("clip_bake: ", rel, " -> ", path, "  (", pairs.size(), " bones, travel x", snappedf(scale, 0.001),
 			", err ", err, ")\n    ", ", ".join(notes))
 	root.free()
+
+
+## Some clip files come in as a skeleton and the rest as a plain chain of nodes, one a bone. The
+## bake reads chains, so a skeleton gets stood up as one: a node for every bone, at its rest, under
+## the bone above it. Bone name -> its node.
+func _as_chain(croot: Node) -> Dictionary:
+	var made: Dictionary = {}
+	for sk: Skeleton3D in croot.find_children("*", "Skeleton3D", true, false):
+		for i in sk.get_bone_count():
+			var n := Node3D.new()
+			n.name = sk.get_bone_name(i)
+			n.transform = sk.get_bone_rest(i)
+			var above := sk.get_bone_parent(i)
+			var under: Node = made.get(String(sk.get_bone_name(above))) if above >= 0 else sk
+			(under if under != null else sk).add_child(n)
+			made[String(sk.get_bone_name(i))] = n
+	return made
 
 
 func _leg(hip: Vector3, knee: Vector3, ankle: Vector3) -> float:

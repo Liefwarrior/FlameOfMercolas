@@ -239,7 +239,7 @@ class Cell:
         return self._cast["people"]
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
-               who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None):
+               who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None, foe=None):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
@@ -250,7 +250,14 @@ class Cell:
         `beat` gives them somewhere to be: a list of stops they walk to in turn and then home again,
         round and round. A stop is a place name, or (x, z) on their own level, or (x, y, z); wrap it
         as (stop, seconds) to say how long they stand there (6 if you don't). `linger` is how long
-        they stand at home, `pace` their walk against everybody else's (1.0)."""
+        they stand at home, `pace` their walk against everybody else's (1.0).
+        `foe` makes them somebody who goes for you on sight (game/steel.gd): a dict of `weapon` (an
+        id out of content/raws/items/items.json; none is fists), `looks` (the kit piece that's in
+        their hand), `hp` if they aren't the sim's ordinary 24, and `kind` for somebody under the ward,
+        who fights on the Outfall's clock (knife, rat, merle, thin: the sim's own kinds, and it has
+        the numbers), `sleeve` if what he's carrying stays out of sight until he turns on you.
+        Without a kind they fight like the street does: `pro` for somebody who keeps
+        a guard up like it's their trade, `wakes` for how far off they see you (9 m)."""
         body = self.cast()[kind]
         if face:
             yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
@@ -286,6 +293,14 @@ class Cell:
         for key, value in (("who", who), ("job", job), ("call", call)):
             if value:
                 rec[key] = value
+        if foe:
+            fight = dict(foe)
+            looks = fight.pop("looks", None)
+            if looks:
+                fight["arm"] = [{"fbx": part["fbx"], "mesh": part["mesh"], "x": part["x"],
+                                 "mats": [self._skin(m, None) for m in part["mats"]]}
+                                for part in self.prefabs[looks]["parts"]]
+            rec["foe"] = fight
         self.people.append(rec)
         return self
 

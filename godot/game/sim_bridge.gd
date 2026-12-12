@@ -5,7 +5,7 @@ extends RefCounted
 ## off a fresh clone -- people just walk by the script's own path finder (game/walk_grid.gd).
 
 const LIB := "res://bin/granadad_sim.gdextension"
-const ABI := 1
+const ABI := 3
 
 static var why := ""       # why open() said no, for the log
 static var _tried := false
