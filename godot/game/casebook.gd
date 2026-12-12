@@ -13,6 +13,9 @@ extends RefCounted
 ##   - a lead with a person behind it is read by asking that person everything they have on it
 ##     (the sim reads it where it lies). A lead with nobody behind it still wants its site.
 ## When the sim comes in underneath, those two want an owner's yes or they go.
+##
+## The second one is already on its way out: once a cell has a clue for a lead (`sited`), that lead
+## is read by standing at it and looking, the way the sim does it, and asking no longer reads it.
 
 signal opened(lead: String)                 # heard of
 signal looked(lead: String, fresh: Array)   # read; fresh is what that put in the book
@@ -25,6 +28,7 @@ var leads: Dictionary = {}       # lead id -> record
 var order: Array = []            # lead ids as the book lists them: in the order you came by them
 var state: Dictionary = {}       # lead id -> OPEN / COLD / FOLLOWED
 var told_by: Dictionary = {}     # lead id -> who or what pointed you at it
+var sited: Dictionary = {}       # lead id -> true once you've been in a cell that has it to look at
 
 
 func load_all() -> void:
@@ -76,7 +80,7 @@ func asked(who: String, topic: String, talk: Talk) -> void:
 	var id: String = talk.topics.get(topic, {}).get("linkedLead", "")
 	if who.is_empty() or not leads.has(id) or leads[id].get("who", "") != who:
 		return
-	if state_of(id) == COLD or state_of(id) == FOLLOWED:
+	if state_of(id) == COLD or state_of(id) == FOLLOWED or sited.has(id):
 		return
 	for t in talk.order:
 		if talk.topics[t].get("linkedLead", "") == id and talk.has_own_answer(who, t) and not talk.asked.has("%s/%s" % [who, t]):

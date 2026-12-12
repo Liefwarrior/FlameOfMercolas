@@ -45,6 +45,10 @@ var _marks: Dictionary = {}      # index into _people -> the mark over their hea
 var _doors: Array = []           # the doors of this cell that go somewhere: the cell's record, plus node and open
 var _door := -1                  # the door the player is looking at
 var _door_marks: Dictionary = {} # index into _doors -> the mark over the lintel
+var _clues: Array = []           # the things in this cell you read by looking: the cell's record, plus node
+var _clue := -1                  # the one the player is looking at
+var _clue_marks: Dictionary = {} # index into _clues -> the mark over it
+var _reading := -1               # the one the player is bent over
 var _shade: ColorRect            # the dark a door closes on
 var _leaving := false
 var _here := ""                  # this cell's file
@@ -90,6 +94,7 @@ func _ready() -> void:
 	_build_smoke(data.get("smokes", []))
 	_build_people(data.get("people", []))
 	_build_doors(data.get("doors", []))
+	_build_clues(data.get("clues", []))
 	for l in data.get("labels", []):
 		var lab := Label3D.new()
 		lab.text = l["text"]
@@ -136,6 +141,9 @@ func _ready() -> void:
 		_page.book = _book
 		add_child(_page)
 		_book.changed.connect(_refresh_marks)
+		for cl: Dictionary in _clues:   # a lead that lies in this cell is read here from now on
+			if cl.has("lead"):
+				_book.sited[cl["lead"]] = true
 		var layer := CanvasLayer.new()
 		layer.layer = 30
 		_shade = ColorRect.new()
@@ -153,6 +161,7 @@ func _ready() -> void:
 				_page.say(String(data.get("where", "")).to_upper(), data["title"], data.get("sub", ""))
 		else:
 			_book.begin()
+			_refresh_marks()
 		if _carry.has("script"):
 			_script = _carry["script"]
 		elif _args.has("talk"):  # --talk=who[:topic,topic][;who:topic...]  [--snap=dir]
@@ -373,7 +382,8 @@ func _build_people(list: Array) -> void:
 				ap.speed_scale = 0.92 + 0.16 * fposmod(i * 0.61, 1.0)
 			else:
 				push_warning("no clip called %s for %s" % [clip, p["rig"]])
-		_unsettled.append(who)
+		if not p.get("seated", false):   # a sitter is on the bench, not stood on top of it
+			_unsettled.append(who)
 		var tags := {"id": who.name}
 		for key in ["who", "job", "call", "name"]:
 			if p.has(key):
@@ -753,7 +763,7 @@ func _spawn_player() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _player == null or _with >= 0 or _leaving:
+	if _player == null or _with >= 0 or _reading >= 0 or _leaving:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
 		_panel.prompt("")
@@ -768,6 +778,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _door >= 0:
 		_go_through(_door)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _clue >= 0:
+		_look_at(_clue)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -808,7 +822,10 @@ func _find_focus() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var found := -1
 	var door := -1
-	if not hit.is_empty() and hit["collider"].has_meta("person"):
+	var clue := -1
+	if not hit.is_empty() and hit["collider"].has_meta("clue"):
+		clue = hit["collider"].get_meta("clue")
+	elif not hit.is_empty() and hit["collider"].has_meta("person"):
 		var i: int = hit["collider"].get_meta("person")
 		if _people[i]["tags"].has("job"):
 			found = i
@@ -816,11 +833,14 @@ func _find_focus() -> void:
 		door = hit["collider"].get_meta("door")
 		if not _doors[door]["open"]:
 			door = -1
-	if found != _focus or door != _door:
+	if found != _focus or door != _door or clue != _clue:
 		_focus = found
 		_door = door
+		_clue = clue
 		if found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
+		elif clue >= 0:
+			_panel.prompt("E    %s" % _clues[clue]["label"])
 		else:
 			_panel.prompt("" if door < 0 else "E    %s" % _doors[door].get("label", "Door"))
 
@@ -844,6 +864,10 @@ func _speak_to(i: int) -> void:
 
 
 func _on_talk_closed() -> void:
+	if _reading >= 0:
+		_reading = -1
+		create_tween().set_trans(Tween.TRANS_SINE).tween_property(_camera, "fov", 78.0, 0.4)
+		return
 	if _with < 0:
 		return
 	var p: Dictionary = _people[_with]
@@ -873,7 +897,7 @@ func _run_script(delta: float) -> void:
 		else:
 			print("talk: %s is not on the list yet" % step)
 		return
-	if _with >= 0 or _page.open:   # done with this one
+	if _with >= 0 or _reading >= 0 or _page.open:   # done with this one
 		if _args.has("snap"):
 			_script_busy = true
 			await _snap(_script_who)
@@ -908,6 +932,38 @@ func _run_script(delta: float) -> void:
 			_script_busy = true
 			await _snap(turn[0] if not turn.is_empty() else "see")
 			_script_busy = false
+		return
+	if want == "read":   # read:body walks up to that thing, looks at it, and saves what the box says
+		var called: String = _script[1] if _script.size() > 1 else ""
+		for i in _clues.size():
+			if _clues[i]["name"] != called:
+				continue
+			var body: Node3D = _clues[i]["node"]
+			if _script_who != "read":
+				var out := body.global_transform.basis.z.normalized()
+				var stand := body.global_position + out * (float(_clues[i]["size"][2]) * 0.5 + 1.25)
+				var down := get_world_3d().direct_space_state.intersect_ray(
+						PhysicsRayQueryParameters3D.create(stand + Vector3(0, 0.8, 0), stand - Vector3(0, 3.0, 0), 1))
+				_player.global_position = (down["position"] if not down.is_empty() else stand) + Vector3(0, 0.05, 0)
+				_player.velocity = Vector3.ZERO
+				var to := body.global_position - (_player.global_position + Vector3(0, 1.6, 0))
+				_yaw = atan2(-to.x, -to.z)
+				_pitch = atan2(to.y, Vector2(to.x, to.z).length())
+				_script_who = "read"
+			elif _clue == i:
+				_script = _script.slice(2)
+				_script_who = "read-" + called
+				if _args.has("snap"):
+					_script_busy = true
+					await _snap("at-" + called)
+					_script_busy = false
+				_look_at(i)
+			else:
+				print("talk: standing at the %s and the prompt never came up" % called)
+				get_tree().quit(2)
+			return
+		print("talk: nothing here to read called ", called)
+		get_tree().quit(2)
 		return
 	if want == "door":   # door:weighhouse walks up to that door and goes through it
 		var called: String = _script[1] if _script.size() > 1 else ""
@@ -1010,7 +1066,7 @@ func _physics_process(delta: float) -> void:
 	_camera.rotation.x = _pitch
 	if not _script.is_empty() and not _leaving:
 		_run_script(delta)
-	if _with >= 0 or _page.open or _leaving:
+	if _with >= 0 or _reading >= 0 or _page.open or _leaving:
 		_player.velocity = Vector3.ZERO
 		return
 	if _steps > 4 and _drive.is_empty():
@@ -1066,9 +1122,10 @@ func _process(delta: float) -> void:
 	for i: int in _marks:
 		if _marks[i].visible:
 			_marks[i].position.y = 2.3 + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
-	for i: int in _door_marks:
-		if _door_marks[i].visible:
-			_door_marks[i].position.y = float(_door_marks[i].get_meta("y")) + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
+	for marks: Dictionary in [_door_marks, _clue_marks]:
+		for i: int in marks:
+			if marks[i].visible:
+				marks[i].position.y = float(marks[i].get_meta("y")) + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
 
 
 # ---------------------------------------------------------------- the casebook's marks
@@ -1092,6 +1149,14 @@ func _refresh_marks() -> void:
 			_door_marks[i].set_meta("y", tall * 0.5 + 0.45)
 		if _door_marks.has(i):
 			_door_marks[i].visible = want
+	for i in _clues.size():
+		var want: bool = _book.state_of(_clues[i].get("lead", "")) == Casebook.OPEN
+		if want and not _clue_marks.has(i):
+			var up := float(_clues[i]["size"][1]) * 0.5 + 0.5
+			_clue_marks[i] = _new_mark(_clues[i]["node"], Vector3(0, up, 0), 1.0)
+			_clue_marks[i].set_meta("y", up)
+		if _clue_marks.has(i):
+			_clue_marks[i].visible = want
 
 
 func _new_mark(on: Node3D, at: Vector3, size: float) -> MeshInstance3D:
@@ -1141,6 +1206,53 @@ func _build_doors(list: Array) -> void:
 		rec["file"] = _here.get_base_dir().path_join(String(d.get("to", "")) + ".json")
 		rec["open"] = FileAccess.file_exists(rec["file"])   # a door to a cell nobody has built stays a wall
 		_doors.append(rec)
+
+
+# ---------------------------------------------------------------- things you read by looking
+## The same kind of box a door is: the look lands on it, the feet don't feel it.
+func _build_clues(list: Array) -> void:
+	for d: Dictionary in list:
+		var rec := d.duplicate()
+		var box := BoxShape3D.new()
+		box.size = Vector3(d["size"][0], d["size"][1], d["size"][2])
+		var cs := CollisionShape3D.new()
+		cs.shape = box
+		var body := StaticBody3D.new()
+		body.collision_layer = 4
+		body.collision_mask = 0
+		body.add_child(cs)
+		body.position = Vector3(d["pos"][0], d["pos"][1] + box.size.y * 0.5, d["pos"][2])
+		body.rotation.y = deg_to_rad(float(d.get("yaw", 0.0)))
+		body.set_meta("clue", _clues.size())
+		add_child(body)
+		rec["node"] = body
+		_clues.append(rec)
+
+
+## Bend over it. If a lead lies here this is where it is read; what you see comes up in the box a
+## conversation uses, and anything in it worth asking about goes on your list.
+func _look_at(i: int) -> void:
+	var cl: Dictionary = _clues[i]
+	_reading = i
+	_clue = -1
+	_focus = -1
+	var to: Vector3 = (cl["node"] as Node3D).global_position - _camera.global_position
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "_yaw", _yaw + angle_difference(_yaw, atan2(-to.x, -to.z)), 0.45)
+	# a little under it, so the thing sits in the top half and the words sit under it
+	tw.tween_property(self, "_pitch", atan2(to.y, Vector2(to.x, to.z).length()) - 0.20, 0.45)
+	tw.tween_property(_camera, "fov", 56.0, 0.6)
+	var lead: String = cl.get("lead", "")
+	var words: String = cl.get("see", "")
+	var where := ""
+	if _book.leads.has(lead):
+		if _book.state_of(lead) == Casebook.UNKNOWN or _book.state_of(lead) == Casebook.OPEN:
+			_book.look(lead)
+		where = _book.text(lead, "place")
+		if words.is_empty():
+			words = _book.leads[lead].get("book", {}).get("see", _book.text(lead, "found"))
+	_panel.read(cl["label"], where, _talk.seen(words, String(cl["label"]).to_lower())["text"])
+	print("read: %s%s" % [cl["name"], "" if lead.is_empty() else " (%s)" % lead])
 
 
 ## Through the door: the light goes, the next cell is read in, and you're stood at the place it names.

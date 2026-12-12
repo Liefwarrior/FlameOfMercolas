@@ -61,7 +61,9 @@ In a cell it's one line a head:
 
 `name` is for the sim's book -- nothing draws it. Clips: idle, idle_look, idle_yawn, stand, walk,
 jog, sprint, sit, reach, shake_hands, pick_up, spear_guard. The loader drops everybody onto
-whatever is really under their feet, so `y` only has to be close.
+whatever is really under their feet, so `y` only has to be close. Somebody sitting gets
+`clip="sit", seated=True` so the loader leaves them where you put them -- the sit clip's hips are
+about 0.4 m behind the feet, so stand the feet that far in front of the bench.
 
 `tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
 need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
@@ -117,7 +119,8 @@ played by talking before there are rooms to stand in: hearing about a thing puts
 book, and a lead with a person behind it is read by asking that person everything they have on
 it. Crell is the test of that one -- he gives up the berth ledger and then the struck line, and
 only then does the Weighhouse count as looked at. Both bends want a yes or a no when the sim
-comes in.
+comes in. The second one switches itself off for any lead that has a thing to stand at (see
+"Things you read") -- once the body is in a room, nobody can talk you past looking at it.
 
 Whoever is sitting on a lead you've heard of gets a small amber mark over their head until
 you've read it. It's in the world, it hides behind walls, it marks the person and not the way.
@@ -146,13 +149,33 @@ that goes up in the corner when you walk in.
 
 Rooms are their own cells with `c.defaults = {"mood": "room"}`: no sky, no sun, a little dust
 in the air, and whatever lamps and windows the cell hangs. The shell is plain `box` blocks
-(stone, plaster, timber, boards) and the kit is for dressing it. `cells/weighhouse.py` is the
-one to copy.
+(stone, plaster, timber, boards) and the kit is for dressing it. `tools/roomkit.py` has the
+bits every room wants -- flagstone floors, a lit window, a hanging lantern, a candle, a plank
+door in a stone frame. `cells/mission.py` is the one to copy (the Weighhouse still carries its
+own copies of those).
 
 The no-hands drive goes through doors too. `door:weighhouse` walks up to that door and uses it
 (off the real prompt), `see:hall` takes a frame of wherever you're standing:
 
     "--talk=boatman:the-bloodletter;door:weighhouse;see:hall;crell?;crell:weighhouse-ledger,vanished-clerk;door:street;see:back"
+
+## Things you read
+
+Some leads aren't a person, they're a thing in a room. Walk up, the prompt names it, E and you
+look at it: the camera settles on it and the box says what you see. Step back when you're done.
+
+    c.clue("body", x, y, z, "The dead man", lead="mission-backroom", size=(2.3, 0.6, 1.1), yaw=180)
+    c.clue("roll", x, y, z, "The roll of the fed", size=(0.9, 0.5, 0.7), yaw=180, see="Father Maell's roll. ...")
+
+With a `lead`, looking is what reads that lead in the casebook, and the words come from the
+lead's `book.see` in `casebook.json`. Words in `{topic|braces}` work the way they do in talk --
+looking at the cuts gives you the cuts to ask about. Without a lead it's just a thing worth
+reading and the words are the `see` on the clue. The yaw is the side you stand on. A thing with
+an open lead on it gets the amber mark.
+
+In the drive, `read:body` stands you in front of it and reads it off the real prompt:
+
+    "--talk=door:mission;maell:the-bloodletter,mission-body;read:body;onna:mission-body,the-outfall;read:flagstones;book:mission-backroom,mission-flagstones;door:street"
 
 ## Checking a cell without playing it
 
@@ -180,6 +203,14 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The Mission of the Flame is in. It stands at the east end of the Tarwalk front with its
+  lantern turret (that spot is a guess off the lines that put it "at the waterline" -- say so if
+  it belongs somewhere else). Inside: the hall, the bunks, the pot, Father Maell, Onna, and the
+  dead man in the back room. The body and the black on the flagstones are things you read by
+  standing at them, and that's what reads those two leads now. Maell's and Onna's lines and the
+  two casebook notes are rewritten (rows marked "the Mission rewrite"). The drive line in
+  "Things you read" plays the whole visit with no hands. Linter clean, sim dialogue and casebook
+  tests green.
 - Doors work and there's a first room behind one: the Weighhouse. Crell has moved inside to
   his desk, the berth ledger is open on it with the line struck, and one clerk's desk hasn't
   been sat at. The whole first beat plays through doors now (boatman -> the Weighhouse door ->
@@ -195,12 +226,13 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 - There's a casebook (J) and it fills up as people tell you things. Leads open when you hear of
   them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
   that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
-  open lead. The Mission, the Outfall and the rest are in the book and not in the world yet.
-- NEXT, in this order: the Gull's taproom (Venn goes inside); the Mission cell, where the body
-  is, and leads you read by standing at them (the ledger on Crell's desk wants that too); then the sim
+  open lead. The Outfall, the Wall and the rest are in the book and not in the world yet.
+- NEXT, in this order: the Gull's taproom (Venn goes inside); the ledger on Crell's desk as a
+  thing you read; somewhere to stand for the Outfall and the Drowned-Name Wall; then the sim
   underneath (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their
   own hours; then steel and the Outfall.
-- Known rough: the talk panel's typeface is whatever old-style serif Windows has, it needs a
+- Known rough: nothing in the kit is a cloth, so the dead man lies on his sheet and not under
+  it. The corner note is hard to read over a bright wall. The talk panel's typeface is whatever old-style serif Windows has, it needs a
   face we can ship. Anything you've heard of shows on everybody's list and most people only
   have a brush-off for most of it. Realms and dwarf characters are missing hair, hoods and beards (those are loose
   meshes hung off bones in Unity, the indexer doesn't carry them yet). The hero kit wears one

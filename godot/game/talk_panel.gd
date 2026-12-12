@@ -26,6 +26,9 @@ var _list: VBoxContainer
 var _entries: Array = []     # [{ask, text}]
 var _choices: Array = []     # topic ids as listed, "" is farewell
 var _sel := 0
+var _reading := false        # the box is showing a thing looked at, not somebody speaking
+var _asks_head: Label
+var _asks_rule: ColorRect
 
 
 func _ready() -> void:
@@ -122,16 +125,16 @@ func _ready() -> void:
 	asks.add_theme_constant_override("separation", 2)
 	_root.add_child(asks)
 
-	var head := Label.new()
-	head.text = "ASK ABOUT"
-	head.add_theme_font_override("font", _serif)
-	head.add_theme_font_size_override("font_size", 18)
-	head.add_theme_color_override("font_color", DIM)
-	asks.add_child(head)
-	var rule2 := ColorRect.new()
-	rule2.color = Color(DIM, 0.5)
-	rule2.custom_minimum_size = Vector2(0, 1)
-	asks.add_child(rule2)
+	_asks_head = Label.new()
+	_asks_head.text = "ASK ABOUT"
+	_asks_head.add_theme_font_override("font", _serif)
+	_asks_head.add_theme_font_size_override("font_size", 18)
+	_asks_head.add_theme_color_override("font_color", DIM)
+	asks.add_child(_asks_head)
+	_asks_rule = ColorRect.new()
+	_asks_rule.color = Color(DIM, 0.5)
+	_asks_rule.custom_minimum_size = Vector2(0, 1)
+	asks.add_child(_asks_rule)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -150,6 +153,7 @@ func prompt(text: String) -> void:
 
 func begin(with: Dictionary) -> void:
 	tags = with
+	_reading = false
 	open = true
 	_prompt.visible = false
 	_entries.clear()
@@ -159,6 +163,25 @@ func begin(with: Dictionary) -> void:
 	_sub.visible = _sub.text != _name.text and not _sub.text.is_empty()
 	if not String(first["text"]).is_empty():
 		_entries.append({"ask": "", "text": first["text"]})
+	_refresh()
+	_root.modulate.a = 0.0
+	_root.visible = true
+	create_tween().tween_property(_root, "modulate:a", 1.0, 0.25)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## A thing looked at, in the box a conversation uses: what it is, where, and what you see.
+## `text` is rich text already (Talk.seen), so its keywords are links like anybody's.
+func read(title: String, sub: String, text: String) -> void:
+	tags = {}
+	_reading = true
+	open = true
+	_prompt.visible = false
+	_entries.clear()
+	_name.text = title
+	_sub.text = sub
+	_sub.visible = not sub.is_empty()
+	_entries.append({"ask": "", "text": text})
 	_refresh()
 	_root.modulate.a = 0.0
 	_root.visible = true
@@ -180,7 +203,7 @@ func ask(topic: String) -> void:
 
 
 func _pick(topic: String) -> void:
-	if topic.is_empty():
+	if topic.is_empty() or _reading:
 		end()
 		return
 	var got := talk.ask(tags, topic)
@@ -208,8 +231,10 @@ func _refresh() -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
-	_choices = talk.topics_for(tags)
+	_choices = [] if _reading else talk.topics_for(tags)
 	_choices.append("")
+	_asks_head.visible = not _reading
+	_asks_rule.visible = not _reading
 	_sel = clampi(_sel, 0, _choices.size() - 1)
 	for i in _choices.size():
 		var id: String = _choices[i]
@@ -220,7 +245,7 @@ func _refresh() -> void:
 		b.add_theme_font_override("font", _serif)
 		b.add_theme_font_size_override("font_size", 27)
 		var fresh := not id.is_empty() and talk.is_new(tags, id)
-		b.text = "Farewell" if id.is_empty() else talk.title_of(id)
+		b.text = _bye() if id.is_empty() else talk.title_of(id)
 		b.add_theme_color_override("font_color", DIM if id.is_empty() else (PAPER if fresh else DIM.lerp(PAPER, 0.4)))
 		b.add_theme_color_override("font_hover_color", AMBER)
 		b.add_theme_color_override("font_pressed_color", AMBER)
@@ -241,7 +266,11 @@ func _mark() -> void:
 	var kids := _list.get_children()
 	for i in mini(kids.size(), _choices.size()):
 		var id: String = _choices[i]
-		(kids[i] as Button).text = ("\u203a  " if i == _sel else "    ") + ("Farewell" if id.is_empty() else talk.title_of(id))
+		(kids[i] as Button).text = ("\u203a  " if i == _sel else "    ") + (_bye() if id.is_empty() else talk.title_of(id))
+
+
+func _bye() -> String:
+	return "Step back" if _reading else "Farewell"
 
 
 func _unhandled_input(event: InputEvent) -> void:

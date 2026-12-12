@@ -154,8 +154,17 @@ func ask(tags: Dictionary, topic: String) -> Dictionary:
 	return got
 
 
-## Turn a raw line into rich text with its keywords as links, and note what it taught you.
+## Words that are nobody's: what a thing you looked at shows you. `what` is how the book names it.
+func seen(raw: String, what: String) -> Dictionary:
+	return _take(raw, what, what)
+
+
 func _heard(raw: String, tags: Dictionary) -> Dictionary:
+	return _take(raw, name_of(tags), source_of(tags))
+
+
+## Turn a raw line into rich text with its keywords as links, and note what it taught you.
+func _take(raw: String, from: String, from_book: String) -> Dictionary:
 	var learned: Array = []
 	var out := ""
 	var pos := 0
@@ -174,11 +183,11 @@ func _heard(raw: String, tags: Dictionary) -> Dictionary:
 		var words: String = inner[1] if inner.size() > 1 else String(topics.get(id, {}).get("title", id)).to_lower()
 		if topics.has(id):
 			if not known.has(id):
-				known[id] = name_of(tags)
+				known[id] = from
 				fresh[id] = true
 				learned.append(id)
 			if book != null:
-				book.hear(topics[id], source_of(tags))
+				book.hear(topics[id], from_book)
 			out += "[url=%s]%s[/url]" % [id, words]
 		else:
 			out += words

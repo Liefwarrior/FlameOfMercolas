@@ -35,9 +35,9 @@
     {
       "topic": "the-bloodletter",
       "job": "clergy",
-      "text": "We washed the {mission-body|body} and knelt till dawn. Only Father Maell knows what the {black-ichor|flagstones} still hold.",
+      "text": "Onna found him and Father took him in. The rest of us {mission-body|washed him} and kept the watch by him until it was light. Ask Father about {black-ichor|the floor}. We are told to leave it be.",
       "canon": "casebook.json mission-backroom & mission-flagstones.",
-      "provenance": "Phase 12a clergy job response on the Bloodletter."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "the-bloodletter",
@@ -112,9 +112,9 @@
     {
       "topic": "drowned-name-wall",
       "job": "clergy",
-      "text": "It is a commoners' shrine, yet Father Maell counts every fresh scratch and checks it against the {mission-of-the-flame|Mission} roll.",
+      "text": "That is the serfs' wall and none of ours. Father walks down and counts the names on it all the same, and sets the count against {mission-of-the-flame|the house} roll.",
       "canon": "bloodletter_letters.json maell-letter-2; casebook.json drowned-name-wall.",
-      "provenance": "Phase 12a clergy job response on the Drowned-Name Wall."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "gilded-gull",
@@ -140,9 +140,9 @@
     {
       "topic": "mission-of-the-flame",
       "job": "clergy",
-      "text": "Soup, bunks, and an open lantern at every hour. That is the whole duty {the-flame|the Flame} asks of this house.",
+      "text": "Soup at midday and soup at night, a bunk for whoever asks, and one of us awake at every hour. That is all {the-flame|the Flame} asks of this house.",
       "canon": "topic_barks.json location.mission.clergy.",
-      "provenance": "Phase 12a clergy job response on Mission of the Flame."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "mission-of-the-flame",
@@ -168,9 +168,9 @@
     {
       "topic": "source-crafting",
       "job": "clergy",
-      "text": "Six crafts in the world, and Trojja's Source moves heat, light, and force along one bridged link. Our {mission-of-the-flame|Mission} teaches only the lawful public books.",
+      "text": "Six crafts in the world, and the Source is Trojia's: heat, light and force, moved along one bridged link. This house teaches the lawful public books and no further.",
       "canon": "MAGIC-CANON.md sections 2, 5.4, 5.5.",
-      "provenance": "Phase 12a clergy job response on Source crafting."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "source-crafting",

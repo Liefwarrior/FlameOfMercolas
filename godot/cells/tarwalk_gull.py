@@ -261,7 +261,45 @@ WORK = [("jetty", "z", "small"), ("jetty", "z", "tall"), ("rock", "z", "tall"), 
 row(-62, -15.5, 0.6, "n", 0, WORK, [TERRA, TERRA, TERRA_L, SLATE])
 row(-118, -66.5, 0.6, "n", 0, WORK, [TERRA, TERRA_L, SLATE])
 row(66.5, 118, 0.6, "n", 0, WORK, [TERRA, TERRA, SLATE])
+# The last stretch stops short: the east end of the front is the Mission's lot. The houses are still
+# rolled for, so nothing after this line moves, and then the ones past the lot line come down again.
+_stack, _lots = stack, []
+
+
+def stack(fr, *a, **kw):  # noqa: F811
+    marks = (len(c.placements), len(c.smokes))
+    _stack(fr, *a, **kw)
+    _lots.append((fr.x,) + marks + (len(c.placements), len(c.smokes)))
+
+
 row(25.5, 62, 0.6, "n", 0, WORK + [("beams", "x", None)], [TERRA, TERRA, SLATE])
+stack = _stack
+for hx, p0, s0, p1, s1 in reversed(_lots):
+    if hx > 44.0:
+        del c.placements[p0:p1]
+        del c.smokes[s0:s1]
+
+# ---------------------------------------------------------------- K17 the Mission of the Flame
+# Father Maell's house: a whitewashed hall gable-on to the quay, and the lantern-turret the whole
+# waterline finds it by.
+MISSION = c.swatch("kn_pale", "PolyKnights_01", ATLAS % "01")
+MX, MZ, MS = 52.8, 6.6, 1.3
+MFRONT = MZ - 4.38 * MS                                              # the gable's face
+c.put("SM_Bld_Church_Room_03", MX, 0, MZ, scale=MS, mat=MISSION)
+c.put("SM_Bld_Church_Door_01", MX, 0, MFRONT + 1.0, yaw=180, mat=MISSION)
+TS = 1.25
+TX, TZ = MX + 3.21 * MS + 1.49 * TS + 0.05, MFRONT + 1.52 * TS + 0.1
+for i in range(3):
+    c.put("SM_Bld_Church_TowerBase_01", TX, 3.26 * TS * i, TZ, scale=TS, mat=MISSION)
+LY = 3.26 * TS * 3                                                   # the lantern's floor
+c.put("SM_Bld_Church_Tower_02", TX, LY, TZ, scale=TS, mat=MISSION)
+c.box(TX - 0.5, LY + 0.2, TZ - 0.5, TX + 0.5, LY + 1.0, TZ + 0.5, (0.13, 0.125, 0.12))            # the fire basket
+c.box(TX - 0.36, LY + 1.0, TZ - 0.36, TX + 0.36, LY + 1.6, TZ + 0.36, (1.0, 0.60, 0.20), yaw=20, glow=5.0)
+c.box(TX - 0.2, LY + 1.45, TZ - 0.2, TX + 0.2, LY + 2.2, TZ + 0.2, (1.0, 0.82, 0.45), yaw=50, glow=7.0)
+c.lamp(TX, LY + 1.9, TZ, color=(1.0, 0.70, 0.36), energy=5.0, reach=26.0, shadow=False)
+c.place("mission.door", MX, 0, MFRONT - 0.9, "door", site="K17")
+c.door("mission", MX, 0, MFRONT - 0.1, 180, to="mission", at="door", label="The Mission of the Flame",
+       leads=["mission-backroom", "mission-flagstones"], wide=2.1, tall=2.7)
 
 # ---------------------------------------------------------------- K03 the Gilded Gull
 gull = Frame(-6.6, 0, 14.4, face("n"), 1.16, SLATE_L)
@@ -506,6 +544,11 @@ post(10.6, T2, 42.0, -90)
 post(-24.0, T1, 23.4, 0)
 post(30.0, T1, 28.6, 180)
 c.lamp(-6.6, 2.5, 8.6, energy=2.4, reach=7.0)                       # the Gull's own door light
+# the Mission's door: a brazier that is never let go out, and a bench for whoever is waiting on the pot
+c.put("SM_Prop_Brazier_01", MX - 2.1, 0, MFRONT - 0.7)
+c.box(MX - 2.24, 1.72, MFRONT - 0.84, MX - 1.96, 1.92, MFRONT - 0.56, (1.0, 0.58, 0.22), yaw=30, glow=5.0)
+c.lamp(MX - 2.1, 2.1, MFRONT - 0.7, color=(1.0, 0.62, 0.30), energy=2.6, reach=8.0)
+c.put("SM_Prop_Dwarf_Chair_Bench_01", MX + 2.6, 0, MFRONT - 0.55)
 c.lamp(7.0, T2 + 3.4, 50.6, energy=2.8, reach=9.0, shadow=False)    # under the gate
 
 # ================================================================ eyes
@@ -521,6 +564,9 @@ c.person(HERO % 4, -13.3, 0, 8.5, face=(-11.4, 8.2), job="maritime", call="Ship'
 c.person(GOODMAN, -9.5, 0, 7.6, face=(-11.4, 8.2), clip="idle_look", job="serf", call="Dockhand")
 c.person(GOODWIFE, -6.9, 0, 3.5, face=(-8.2, 4.4), job="serf", call="Goodwife")
 c.person(HERO % 45, -3.2, 0, 6.3, face=(-20.0, -14.0), clip="stand", job="maritime", call="Sailor")
+
+# the Mission: a man who has come early for the pot
+c.person(GOODMAN, MX + 2.6, 0, MFRONT - 0.95, face=(MX + 2.6, -20.0), clip="sit", seated=True, job="wastrel", call="Almsman")
 
 # the Weighhouse: the harbormaster is inside at his desk (cells/weighhouse.py); hands by the cart and under the gantry
 c.person(HERO % 7, 13.4, 0, -6.8, face=(11.6, -5.4), job="serf", call="Stevedore")
@@ -552,6 +598,9 @@ c.camera("arrival", [-24.5, 2.3, head_a + 0.5], [-2.0, 5.0, 16.0], 62)
 c.camera("plaza", [-15.5, 1.7, -7.5], [-4.5, 3.6, 12.0], 66)
 c.camera("the gull", [-9.6, 1.7, -2.4], [-4.6, 4.3, 12.0], 64)
 c.camera("weighhouse", [27.0, 1.7, -9.0], [14.0, 4.6, 5.0], 64)
+c.camera("the mission", [41.5, 1.7, -9.6], [MX + 2.2, 7.4, 3.0], 70)
+c.camera("the mission door", [MX - 2.6, 1.7, -6.2], [MX + 0.4, 2.2, 1.0], 62)
+c.camera("the lantern from the pier", [-22.0, 1.9, -24.0], [TX, 12.0, TZ], 50)
 c.camera("tarwalk east", [-40.0, 1.75, -6.6], [8.0, 3.4, -3.0], 62)
 c.camera("the rise", [7.3, 1.75, -3.0], [7.0, 7.6, 46.0], 62)
 c.camera("down to the water", [8.6, T2 + 2.3, 47.5], [2.0, 0.5, -30.0], 60)

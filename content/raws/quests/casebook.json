@@ -29,9 +29,10 @@
       "detail": "ONNA FOUND IT ON NIGHT ROUNDS AND HAS NOT SLEPT SINCE. SHE SAYS THE BODY WAS ABOVE THE GRATE, INSIDE THE OUTFALL. IT CAME FROM THE SEWER SIDE, NOT THE SEA.",
       "book": {
         "place": "Mission of the Flame",
-        "what": "The body, and whoever found it",
-        "found": "Claw wounds. Bled past what they explain. The face fixed in terror.",
-        "detail": "Onna found it on night rounds and has not slept since. She says the body was above the grate, inside the Outfall. It came from the sewer side, not the sea."
+        "what": "The dead man, and who found him",
+        "see": "A stevedore, by the hands and the shoulders. The Mission has washed him and laid him out on a board, on one of their sheets. {mission-body|Cuts} across the chest and one across the throat, set like the fingers of a hand, and not one of them deep enough to kill a man quickly. He is white to the lips. There is no settling of blood in the back or the heels, where a dead man's blood goes. Somebody has closed the eyes. The mouth is open and will not be shut.",
+        "found": "Cut across the chest and the throat, four and one, the spread of a hand. None of it deep. There is no blood left in him and the cuts do not account for it. He died with his mouth open.",
+        "detail": "Onna found him on her night round and has not slept since. She says he lay on the drain side of the Outfall bars, up the pipe. Then the sea did not bring him. He came down from under the ward."
       },
       "opens": ["mission-flagstones", "the-outfall", "weighhouse-ledger"]
     },
@@ -48,9 +49,10 @@
       "detail": "FATHER MAELL WROTE THREE UNANSWERED LETTERS TO THE MONASTERY ABOUT SOMETHING WRONG ON THE WATER, BEFORE THE FIRST BODY. THE ICHOR SHOULD NOT BE THERE IF THE VICTIM MERELY DIED.",
       "book": {
         "place": "Mission of the Flame",
-        "what": "The flagstones it lay on overnight",
-        "found": "A residue trace on the flagstones. Black, tacky ichor.",
-        "detail": "Father Maell wrote three unanswered letters to the monastery about something wrong on the water, before the first body. The ichor should not be there if the victim merely died."
+        "what": "The flag he lay on the first night",
+        "see": "The flag by the third bunk, where he lay the first night. Somebody has taken lye to it until the stone bleached in a ring. In the middle of the ring it is still {black-ichor|black}. Blood dries brown and flakes. This has not dried. It is tacky under a fingernail, and colder than the floor round it.",
+        "found": "Black on the flag where he lay. Lye has not shifted it. It is not blood. It has not dried, and it is cold to touch.",
+        "detail": "Father Maell wrote three letters about the water at that grate before there was any body, and had no answer to one of them. A man who only bled would not leave this behind him."
       },
       "opens": ["drowned-name-wall"]
     },

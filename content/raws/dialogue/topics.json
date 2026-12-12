@@ -31,6 +31,7 @@
     {
       "id": "black-ichor",
       "title": "BLACK ICHOR",
+      "ask": "The black on the flagstones",
       "category": "case",
       "publicRumor": false,
       "linkedLead": "mission-flagstones",

@@ -54,6 +54,34 @@
       "again": "Wielder.",
       "canon": "notables.json vess.",
       "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "person": "maell",
+      "text": "Three letters to Minister John and not a line back, and now a Wielder at my door. I will take that for the answer. I am Maell. I keep this house and its lamp. {mission-body|Your dead man} is in the back room. We washed him and left the rest for you. Onna found him. She has not slept since, so ask her what you must and ask it once.",
+      "again": "Wielder. The lamp is lit and the back room is open to you.",
+      "canon": "notables.json maell; bloodletter_letters.json maell-letter-1..3.",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "person": "onna",
+      "text": "You are the one for him. Good. I am Onna. I keep the night pot and the night door. You must forgive me, I am slow; I have not been sleeping. Ask, and I will tell it the way it went.",
+      "again": "Wielder. No, I am awake. I am always awake.",
+      "canon": "notables.json onna.",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "job": "clergy",
+      "text": "Wielder. Father Maell is in the hall. There is soup, if you have not eaten.",
+      "again": "Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 3 (K17 the Mission: soup, bunks, a disciple always awake).",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "job": "wastrel",
+      "text": "I am doing no harm, Wielder. They said a man could sit.",
+      "again": "Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 3 (K17 the Mission almshouse).",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     }
   ]
 }

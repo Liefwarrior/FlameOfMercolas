@@ -7,16 +7,16 @@
     {
       "topic": "the-bloodletter",
       "person": "maell",
-      "text": "The corpse lay above {the-outfall|the Outfall grate}, bled dry of more than claws explain. Look at the {black-ichor|flagstones} inside.",
+      "text": "A stevedore off the Long Quay. He came up against {the-outfall|the Outfall grate} on the ebb, two nights gone, with less blood in him than {mission-body|his wounds} can answer for. You and I both have the word for that. Say Bloodletter where the bunks can hear it and I will have an empty hall by dark, so I have not said it. He is in the back room. Look at him, and then look at the flagstones by the third bunk, where we laid him the first night.",
       "canon": "casebook.json mission-backroom & mission-flagstones; bloodletter_letters.json maell-letter-1.",
-      "provenance": "Phase 12a Father Maell personal opening on the Bloodletter."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "the-bloodletter",
       "person": "onna",
-      "text": "I pulled the {mission-body|body} off the stone on night rounds. Whatever opened that throat came up from the sewer side, not the sea.",
+      "text": "I take the pot along the seawall at low water, for the ones who will not come in. He was at {the-outfall|the grate}. I thought he was drunk and holding on to the bars. I said, come on, there is soup, and I put the lantern up. I do not want to tell the next part standing here. {mission-body|Go and see him}. Father has him in the back.",
       "canon": "casebook.json mission-backroom; notables.json onna.",
-      "provenance": "Phase 12a Onna first-hand witness account."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "the-bloodletter",
@@ -28,23 +28,23 @@
     {
       "topic": "mission-body",
       "person": "onna",
-      "text": "No sea salt in the lungs, no crab-rot on the skin. The {black-ichor|ichor} left on our flagstones does not belong to any fish.",
+      "text": "I washed him. Father said I need not, and I did. There was nothing to wash off, that is what I keep going back to. No blood on him and none in the water under him. And he was on the drain side of the bars, up the pipe from them. The Watch were at it past midnight getting him out and I never asked how. I kept thinking, why would a man go in there to die. We laid him by the bunks till morning and it left {black-ichor|that mark}.",
       "canon": "casebook.json mission-backroom & mission-flagstones.",
-      "provenance": "Phase 12a Onna corpse examination."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "mission-body",
       "person": "maell",
-      "text": "Three unanswered letters to the Monastery before this body even landed. Check the {black-ichor|ichor} by the bunks.",
+      "text": "Cuts across the chest and one across the throat. I have laid out men after knife work and men a capstan let go of, and I know what each of them leaves on the board when you wash him. He left nothing. Go in and look; I would sooner you saw it than had it from me. Then look at {black-ichor|the flag by the third bunk}, where he lay the first night.",
       "canon": "casebook.json mission-flagstones; bloodletter_letters.json maell-letter-1.",
-      "provenance": "Phase 12a Father Maell flagstones pointer."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "black-ichor",
       "person": "maell",
-      "text": "Thick as pitch and cold to the iron spoon. It soaked into the stone overnight while {drowned-name-wall|the Name Wall} gained a fresh cut.",
+      "text": "It was under him when we lifted him in the morning. Onna took lye to it, and then I did. The stone came up white all round it and it stayed. It does not dry, and it is cold when the room is not. I have kept this lamp nineteen years and I do not know what that is. I know of one other thing in this ward that came before it should have, and that is a name on {drowned-name-wall|the Drowned-Name Wall}.",
       "canon": "casebook.json mission-flagstones & drowned-name-wall.",
-      "provenance": "Phase 12a Father Maell ichor observation."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "the-outfall",
@@ -56,9 +56,9 @@
     {
       "topic": "the-outfall",
       "person": "maell",
-      "text": "I dipped my own hand in that ebb water. Whatever used that grate is already inside the ward's drains; ask about {black-ichor|the ichor}.",
+      "text": "For three nights before he died the water off that grate came back warm on the ebb. Not sun-warm; the sun is not on that stone before noon. I put my own hand in it at dawn. Wake's boat would not hold a line there on any of the three, and Wake will not say why in front of his crew. That was my first letter, and every word of it is still so.",
       "canon": "bloodletter_letters.json maell-letter-1 & maell-letter-2.",
-      "provenance": "Phase 12a Father Maell Outfall deduction."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "weighhouse-ledger",
@@ -112,9 +112,9 @@
     {
       "topic": "drowned-name-wall",
       "person": "maell",
-      "text": "Serfs tend that niche, not the Mission, yet a fresh name appeared on the stone before anyone in the ward was reported missing.",
+      "text": "The serfs keep that wall, not this house, so I have no standing to ask who cut what. There is a name on it that nobody in the ward is missing. In nineteen years I have watched that wall fill up after the grief. I had never once seen it get ahead.",
       "canon": "casebook.json drowned-name-wall; bloodletter_letters.json maell-letter-2.",
-      "provenance": "Phase 12a Father Maell shrine anomaly."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "drowned-hold",
@@ -175,9 +175,9 @@
     {
       "topic": "the-flame",
       "person": "maell",
-      "text": "This ward sees our white robes and thinks only of soup. Ask about {source-crafting|Source craft} if you want the public books; the Flame is an office and a vigil.",
+      "text": "The ward sees white cloth and thinks of soup, and I have never troubled to correct it. The Flame is an office and a vigil. Somebody is awake in this house at every hour, and the lamp is not let go out. If it is craft you are asking after, that is {source-crafting|the Source}, and the public books.",
       "canon": "MAGIC-CANON.md section 5.5 ('This is not the Flame'); DECISIONS.md.",
-      "provenance": "Phase 12a Father Maell canon Flame vs Source distinction."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "ground-penny",
@@ -189,9 +189,9 @@
     {
       "topic": "source-crafting",
       "person": "maell",
-      "text": "Six crafts in the world, and Trojja's Source is ours; public books teach only small bridged links, since unbridged distance bleeds effort fast. I teach what is lawful.",
+      "text": "Six crafts in the world, and the Source is Trojia's. The public books teach the small bridged links and nothing past them, because distance without a bridge bleeds a man of effort faster than he expects. I teach what is lawful. It is not much, and that is the intent.",
       "canon": "MAGIC-CANON.md section 2 & 5.4 ('six, never seven'); DECISIONS.md spellcrafting.",
-      "provenance": "Phase 12a Father Maell Source teaching overview."
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     },
     {
       "topic": "wrackhouse-salvage",
@@ -339,6 +339,20 @@
       "text": "Down at the waterline. Look for the lantern-turret from the piers; you cannot miss it. They feed whoever comes. Father Maell took the body in without my asking, and I was glad to let him.",
       "canon": "docs/design/DOCKS-GAZETTEER.md 5.2; notables.json maell.",
       "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "onna",
+      "text": "It is the sewer mouth in the seawall. I pass it every night with the pot. A week before, Father moved my rounds an hour earlier and told me to keep back from the water there on the ebb, and that was all he told me. He knew something. Ask him. He will tell you; he would not tell me.",
+      "canon": "bloodletter_letters.json maell-letter-2 (Onna's rounds moved an hour earlier); DOCKS-GAZETTEER.md 5.4.",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "topic": "black-ichor",
+      "person": "onna",
+      "text": "I scrubbed it. Lye, then sand, then lye again. My hands came up raw and the stone came up white, and it is still there. It was cold. I do not mean cold like a floor.",
+      "canon": "casebook.json mission-flagstones ('BLACK, TACKY ICHOR').",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
     }
   ]
 }

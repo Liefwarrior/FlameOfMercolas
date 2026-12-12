@@ -67,6 +67,7 @@ class Cell:
         self.places, self.materials, self.defaults, self.water = [], {}, {}, None
         self.smokes = []
         self.doors = []
+        self.clues = []
         self.title = None     # (where, name, a line under it): said in the corner when you walk in
         self.people, self._cast, self._atlases = [], None, None
         self.count = 0
@@ -175,6 +176,18 @@ class Cell:
         self.doors.append({"name": name, "pos": [x, y, z], "yaw": yaw, "to": to, "at": at, "label": label,
                            "leads": list(leads), "wide": wide, "tall": tall})
 
+    def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0):
+        """Something you read by standing at it and looking. (x, y, z) is the middle of its foot and
+        `size` (wide, tall, deep) the box the look lands on. `label` is what the prompt calls it.
+        `lead` is the casebook lead that lies here: looking reads it, and what you see is the lead's
+        own `book.see` words from the raws. A thing with no lead behind it says `see` and that's all."""
+        rec = {"name": name, "pos": [x, y, z], "label": label, "size": list(size), "yaw": yaw}
+        if lead:
+            rec["lead"] = lead
+        if see:
+            rec["see"] = see
+        self.clues.append(rec)
+
     # ------------------------------------------------------------ people
     def cast(self):
         """Everybody the kit can stand up: name -> the rig they live in and what they wear."""
@@ -184,13 +197,14 @@ class Cell:
         return self._cast["people"]
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
-               who=None, job=None, call=None):
+               who=None, job=None, call=None, seated=False):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
         `who` is their id in the notables raws, `job` the trade they answer questions as (maritime,
         serf, watch, clergy, wastrel, trade, husbandry), `call` what you'd call them on sight before
-        you have a name. Somebody with a `job` can be spoken to."""
+        you have a name. Somebody with a `job` can be spoken to. `seated` keeps them at the height
+        you gave instead of standing them on whatever is under them, which for a sitter is the bench."""
         body = self.cast()[kind]
         if face:
             yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
@@ -203,6 +217,8 @@ class Cell:
             rec["at"] = at
         if scale != 1.0:
             rec["scale"] = scale
+        if seated:
+            rec["seated"] = True
         for key, value in (("who", who), ("job", job), ("call", call)):
             if value:
                 rec[key] = value
@@ -243,7 +259,7 @@ class Cell:
         doc = {"scene": self.name, "defaults": self.defaults, "placements": self.placements,
                "prims": self.prims, "materials": self.materials, "lights": self.lights,
                "cameras": self.cameras, "labels": self.labels, "places": self.places,
-               "smokes": self.smokes, "people": self.people, "doors": self.doors}
+               "smokes": self.smokes, "people": self.people, "doors": self.doors, "clues": self.clues}
         if self.title:
             doc["where"], doc["title"], doc["sub"] = self.title
         if self.water:
