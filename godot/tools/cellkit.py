@@ -233,14 +233,18 @@ class Cell:
         return self._cast["people"]
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
-               who=None, job=None, call=None, seated=False):
+               who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
         `who` is their id in the notables raws, `job` the trade they answer questions as (maritime,
         serf, watch, clergy, wastrel, trade, husbandry), `call` what you'd call them on sight before
         you have a name. Somebody with a `job` can be spoken to. `seated` keeps them at the height
-        you gave instead of standing them on whatever is under them, which for a sitter is the bench."""
+        you gave instead of standing them on whatever is under them, which for a sitter is the bench.
+        `beat` gives them somewhere to be: a list of stops they walk to in turn and then home again,
+        round and round. A stop is a place name, or (x, z) on their own level, or (x, y, z); wrap it
+        as (stop, seconds) to say how long they stand there (6 if you don't). `linger` is how long
+        they stand at home, `pace` their walk against everybody else's (1.0)."""
         body = self.cast()[kind]
         if face:
             yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
@@ -255,6 +259,24 @@ class Cell:
             rec["scale"] = scale
         if seated:
             rec["seated"] = True
+        if beat:
+            stops = []
+            for b in beat:
+                wait = None
+                if not isinstance(b, str) and not isinstance(b[0], (int, float)):
+                    b, wait = b
+                if isinstance(b, str):
+                    stop = {"to": b}
+                else:
+                    stop = {"to": [b[0], y, b[1]] if len(b) == 2 else [b[0], b[1], b[2]]}
+                if wait is not None:
+                    stop["wait"] = wait
+                stops.append(stop)
+            rec["beat"] = stops
+        if linger is not None:
+            rec["linger"] = linger
+        if pace is not None:
+            rec["pace"] = pace
         for key, value in (("who", who), ("job", job), ("call", call)):
             if value:
                 rec[key] = value

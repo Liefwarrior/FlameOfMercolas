@@ -42,6 +42,7 @@ var _script: Array = []          # --talk=who:topic,topic;who:topic -- conversat
 var _script_t := 0.0
 var _script_busy := false
 var _script_who := ""
+var _script_at := -1             # which of the people the drive has walked up to
 var _book: Casebook
 var _page: CasebookPanel
 var _marks: Dictionary = {}      # index into _people -> the mark over their head
@@ -57,6 +58,9 @@ var _shade: ColorRect            # the dark a door closes on
 var _leaving := false
 var _gates_armed := false        # a gate takes you only once you have stood clear of every gate
 var _here := ""                  # this cell's file
+var _grid: WalkGrid              # the cell in the sim's squares, read off the collision as it's needed
+var _walkers: Array = []         # the people with somewhere to be: {i, legs, lens, waits, leg, along, seg, wait, speed}
+var _water_y := -1000.0
 ## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
 ## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
 static var _carry: Dictionary = {}
@@ -383,8 +387,9 @@ func _build_people(list: Array) -> void:
 				if mat != null and mi.mesh != null:
 					for surface in mi.mesh.get_surface_count():
 						mi.set_surface_override_material(surface, mat)
+		var ap: AnimationPlayer = null
 		if rig.has("clips"):
-			var ap := AnimationPlayer.new()
+			ap = AnimationPlayer.new()
 			who.add_child(ap)
 			ap.add_animation_library("", rig["clips"])
 			var clip := String(p.get("clip", "idle"))
@@ -401,7 +406,9 @@ func _build_people(list: Array) -> void:
 		for key in ["who", "job", "call", "name"]:
 			if p.has(key):
 				tags[key] = p[key]
-		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s})
+		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s, "ap": ap,
+			"clip": String(p.get("clip", "idle")), "beat": p.get("beat", []),
+			"linger": float(p.get("linger", 6.0)), "pace": float(p.get("pace", 1.0))})
 		if solid:
 			var body := StaticBody3D.new()
 			body.collision_layer = 2   # so the ray that finds the ground under people never finds people
@@ -459,6 +466,7 @@ func _build_water(w: Dictionary) -> void:
 	mi.mesh = plane
 	var c: Array = w.get("center", [0, 0])
 	mi.position = Vector3(c[0], float(w.get("y", -1.0)), c[1])
+	_water_y = mi.position.y
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/water.gdshader")
 	for pair in [["ripple_a", 0.9, 11], ["ripple_b", 0.5, 29]]:
@@ -846,6 +854,124 @@ func _settle_people() -> void:
 	_unsettled.clear()
 
 
+# ---------------------------------------------------------------- people with somewhere to be
+## Anybody the cell gave a beat: work out the way from each stop to the next, once, before anybody
+## moves. The ways are found on the sim's own squares (game/walk_grid.gd), so nobody is walked
+## anywhere the sim wouldn't walk them.
+func _start_walkers() -> void:
+	var any := false
+	for p: Dictionary in _people:
+		if not (p["beat"] as Array).is_empty():
+			any = true
+	if not any or _args.has("still"):   # --still: everybody stands where the cell stood them
+		return
+	var t0 := Time.get_ticks_msec()
+	_grid = WalkGrid.new(get_world_3d().direct_space_state)
+	_grid.wet = _water_y + 0.05
+	if _player != null:
+		_grid.skip = [_player.get_rid()]
+	for p: Dictionary in _people:   # nobody walks through somebody who is stood still
+		if (p["beat"] as Array).is_empty():
+			_grid.shut[WalkGrid.square(p["node"].global_position)] = true
+	for i in _people.size():
+		var p: Dictionary = _people[i]
+		var beat: Array = p["beat"]
+		if beat.is_empty():
+			continue
+		var who: Node3D = p["node"]
+		var stops: Array[Vector3] = [who.global_position]
+		var waits: Array[float] = [float(p["linger"])]
+		for b: Dictionary in beat:
+			var to = b.get("to")
+			if to is String:
+				if not _places.has(to):
+					push_warning("walk: %s is sent to %s and the cell has no such place" % [who.name, to])
+					continue
+				var pos: Array = _places[to]["pos"]
+				stops.append(Vector3(pos[0], pos[1], pos[2]))
+			else:
+				stops.append(Vector3(to[0], to[1], to[2]))
+			waits.append(float(b.get("wait", 6.0)))
+		var legs: Array = []
+		var lens: Array = []
+		for j in stops.size():
+			var line := _grid.route(stops[j], stops[(j + 1) % stops.size()])
+			if line.size() < 2:
+				push_warning("walk: %s has no way from stop %d to the next" % [who.name, j])
+				legs.clear()
+				break
+			line = WalkGrid.eased(line)
+			var run := PackedFloat32Array([0.0])
+			for k in range(1, line.size()):
+				run.append(run[k - 1] + line[k - 1].distance_to(line[k]))
+			legs.append(line)
+			lens.append(run)
+		if legs.size() < 2:
+			continue
+		_walkers.append({"i": i, "legs": legs, "lens": lens, "waits": waits, "leg": 0, "along": 0.0,
+			"seg": 0, "wait": fposmod(i * 1.7, maxf(waits[0], 0.1)), "speed": 1.3 * float(p["pace"]), "t": 0.0})
+	print("walk: %d on a beat, %d squares read, %d questions put, %d ms" % [
+		_walkers.size(), _grid._floors.size(), _grid.asked, Time.get_ticks_msec() - t0])
+
+
+func _rest(p: Dictionary) -> void:
+	var ap: AnimationPlayer = p["ap"]
+	if ap != null and ap.current_animation != p["clip"] and ap.has_animation(p["clip"]):
+		ap.play(p["clip"], 0.3)
+		ap.speed_scale = 1.0
+
+
+func _walk(delta: float) -> void:
+	for w: Dictionary in _walkers:
+		var i: int = w["i"]
+		var p: Dictionary = _people[i]
+		var who: Node3D = p["node"]
+		var tags: Dictionary = p["tags"]
+		w["t"] += delta
+		# they stop for you: spoken to, looked at from talking distance, or stood in their road
+		var held: bool = _with == i or _focus == i or (_script_at == i and (
+			tags.get("who", "") == _script_who or String(tags.get("call", "")).to_snake_case() == _script_who))
+		if w["wait"] > 0.0:
+			if not held:
+				w["wait"] -= delta
+			if w["leg"] == 0 and _with != i:   # at home they stand the way they were stood
+				who.rotation.y = lerp_angle(who.rotation.y, p["yaw"], minf(1.0, delta * 3.0))
+			continue
+		if not held and _player != null:
+			var to_me := _player.global_position - who.global_position
+			to_me.y = 0.0
+			held = to_me.length() < 1.0 and to_me.dot(Vector3(sin(who.rotation.y), 0, cos(who.rotation.y))) > 0.2
+		if held:
+			_rest(p)
+			continue
+		var line: PackedVector3Array = w["legs"][w["leg"]]
+		var run: PackedFloat32Array = w["lens"][w["leg"]]
+		w["along"] += w["speed"] * delta
+		if w["along"] >= run[run.size() - 1]:
+			who.global_position = line[line.size() - 1]
+			w["leg"] = (w["leg"] + 1) % (w["legs"] as Array).size()
+			w["along"] = 0.0
+			w["seg"] = 0
+			w["wait"] = w["waits"][w["leg"]]
+			_rest(p)
+			if _args.has("walk-log"):
+				print("walk: %s at stop %d (%.1f, %.1f, %.1f) after %.1f s" % [who.name, w["leg"],
+					who.global_position.x, who.global_position.y, who.global_position.z, w["t"]])
+			continue
+		var s: int = w["seg"]
+		while run[s + 1] < w["along"]:
+			s += 1
+		w["seg"] = s
+		var dir := line[s + 1] - line[s]
+		who.global_position = line[s].lerp(line[s + 1], (w["along"] - run[s]) / maxf(run[s + 1] - run[s], 0.0001))
+		if Vector2(dir.x, dir.z).length() > 0.001:
+			who.rotation.y = lerp_angle(who.rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 7.0))
+		var ap: AnimationPlayer = p["ap"]
+		if ap != null and ap.current_animation != "walk" and ap.has_animation("walk"):
+			ap.play("walk", 0.25)
+			ap.speed_scale = float(w["speed"]) / 1.35
+
+
 # ---------------------------------------------------------------- talk
 ## A ray that never lands on the player. The drive casts these to find where to stand them next,
 ## and stood near enough to that place already, a plain ray down finds the top of their own head.
@@ -930,7 +1056,8 @@ func _on_talk_closed() -> void:
 	_with = -1
 	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(_camera, "fov", 78.0, 0.4)
-	tw.tween_property(who, "rotation:y", who.rotation.y + angle_difference(who.rotation.y, p["yaw"]), 1.2).set_delay(1.5)
+	if (p["beat"] as Array).is_empty():
+		tw.tween_property(who, "rotation:y", who.rotation.y + angle_difference(who.rotation.y, p["yaw"]), 1.2).set_delay(1.5)
 
 
 ## --talk: stand the player in front of somebody, open the conversation and ask each topic in turn,
@@ -1067,11 +1194,25 @@ func _run_script(delta: float) -> void:
 		if _args.has("snap"):
 			get_tree().quit()
 		return
+	# if several answer to it, it's the nearest one that's meant; and once walked up to, that one
+	var pick := -1
+	var near := INF
 	for i in _people.size():
 		var tags: Dictionary = _people[i]["tags"]
 		if tags.get("who", "") != want and String(tags.get("call", "")).to_snake_case() != want:
 			continue
+		if _script_who == want and i == _script_at:
+			pick = i
+			break
+		var far: float = (_people[i]["node"] as Node3D).global_position.distance_to(_player.global_position)
+		if far < near:
+			near = far
+			pick = i
+	for i in _people.size():
+		if i != pick:
+			continue
 		if _script_who != want:   # first: walk up to them, the way a hand would have to
+			_script_at = i
 			var who: Node3D = _people[i]["node"]
 			var ahead := who.global_transform.basis.z.normalized()
 			var chest := who.global_position + Vector3(0, 1.2, 0)
@@ -1120,8 +1261,10 @@ func _snap(called: String) -> void:
 
 func _physics_process(delta: float) -> void:
 	_steps += 1
-	if _steps == 3 and not _unsettled.is_empty():
-		_settle_people()
+	if _steps == 3:
+		if not _unsettled.is_empty():
+			_settle_people()
+		_start_walkers()
 	if _player == null:
 		return
 	_player.rotation.y = _yaw
@@ -1228,6 +1371,7 @@ func _step_up(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not _drive.is_empty():
 		_drive_ms.append(delta * 1000.0)
+	_walk(delta)
 	for i: int in _marks:
 		if _marks[i].visible:
 			_marks[i].position.y = 2.3 + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
@@ -1429,6 +1573,14 @@ func _drive_report() -> void:
 		worst_total += m
 	print("drive: %d frames, average %d fps, 1%% low %d fps, %d frames under 60" % [
 		ms.size(), roundi(1000.0 * ms.size() / total), roundi(1000.0 * worst.size() / worst_total), under])
+	if under > 0:   # and when they fell, so a hitch can be told from a slow stretch
+		var when: PackedStringArray = []
+		var at := 0.0
+		for k in range(10, _drive_ms.size()):
+			at += _drive_ms[k]
+			if _drive_ms[k] > 1000.0 / 60.0 + 0.5 and when.size() < 40:
+				when.append("%.1f s (%d ms)" % [at / 1000.0, roundi(_drive_ms[k])])
+		print("drive: under 60 at ", ", ".join(when))
 
 
 func _exit_tree() -> void:

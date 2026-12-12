@@ -482,7 +482,9 @@ c.person(GOODMAN, MX + 2.6, 0, MFRONT - 0.95, face=(MX + 2.6, -20.0), clip="sit"
 # the Weighhouse: the harbormaster is inside at his desk (cells/weighhouse.py); hands by the cart and under the gantry
 c.person(HERO % 7, 13.4, 0, -6.8, face=(11.6, -5.4), job="serf", call="Stevedore")
 c.person(HERO % 46, 9.9, 0, -7.4, face=(13.4, -6.8), clip="idle_look", job="serf", call="Stevedore")
-c.person(GOODMAN, 23.2, 0, -10.2, face=(20.0, -8.4), job="serf", call="Dockhand")
+# he's carrying between the east pier and the Weighhouse
+c.person(GOODMAN, 23.2, 0, -10.2, face=(20.0, -8.4), job="serf", call="Dockhand",
+         beat=[((15.6, 1.0), 5), ((31.0, -9.0), 8)], linger=4)
 
 # the Eel-Pots: somebody behind every table, and one customer
 for sx in (-18.6, -22.6, 22.0):
@@ -494,15 +496,20 @@ c.person(HERO % 8, -18.9, 0, -3.5, face=(-18.6, -1.6), job="maritime", call="Sai
 c.person(HERO % 5, -27.9, 0.1, head_a + 5.6, face=(-25.5, head_a + 0.9), clip="stand", job="maritime", call="Boatman")
 
 # the hay cart, and two with the day's news on the Ropewynd landing
-c.person(GOODMAN, -14.9, 0, -4.9, face=(-16.8, -3.2), job="serf", call="Carter's man")
+c.person(GOODMAN, -14.9, 0, -4.9, face=(-16.8, -3.2), job="serf", call="Carter's man",
+         beat=[("gilded_gull.plaza", 7)], linger=9)
 c.person(HERO % 42, 8.7, T1, 26.9, face=(9.4, 25.6), job="serf", call="Goodwife")
 c.person(HERO % 4, 9.4, T1, 25.6, face=(8.7, 26.9), clip="idle_look", job="maritime", call="Ship's mate")
 
 # the Watch: the sergeant at his post, a pair on Saltgate, one on each end of the Tarwalk
 c.person(WATCH % 1, -1.0, T2, 44.6, face=(7.0, 40.0), clip="stand", name="Sergeant Vess", who="vess", job="watch", call="Sergeant of the Watch")
 c.person(WATCH % 2, 4.7, T2, 49.0, yaw=0, clip="stand", job="watch", call="Watchman")
-c.person(WATCH % 2, 9.3, T2, 49.0, yaw=0, job="watch", call="Watchman")
-c.person(WATCH % 1, -61.2, 0, -6.6, face=(0.0, -4.5), clip="stand", job="watch", call="Watchman")
+# and one off the post, down the Rise to the Tarwalk and up again
+c.person(WATCH % 2, 9.3, T2, 49.0, yaw=0, job="watch", call="Watchman",
+         beat=[((5.4, T1, 24.8), 5), ((8.6, 0, 6.4), 8), ((5.4, T1, 24.8), 3)], linger=15, pace=0.9)
+# the west bar to the foot of the Rise and back: the Tarwalk's beat
+c.person(WATCH % 1, -61.2, 0, -6.6, face=(0.0, -4.5), clip="stand", job="watch", call="Watchman",
+         beat=[((-30.0, -3.0), 4), ((3.0, -1.5), 10), ((-30.0, -5.5), 3)], linger=12, pace=0.9)
 c.person(WATCH % 1, 61.2, 0, -2.4, face=(0.0, -4.5), job="watch", call="Watchman")
 
 c.camera("arrival", [-24.5, 2.3, head_a + 0.5], [-2.0, 5.0, 16.0], 62)

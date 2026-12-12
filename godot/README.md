@@ -66,6 +66,21 @@ whatever is really under their feet, so `y` only has to be close. Somebody sitti
 `clip="sit", seated=True` so the loader leaves them where you put them -- the sit clip's hips are
 about 0.4 m behind the feet, so stand the feet that far in front of the bench.
 
+Give somebody somewhere to be with `beat`:
+
+    c.person(GOODMAN, x, y, z, call="Carter's man", beat=[("gilded_gull.plaza", 7), ((31.0, -9.0), 8)], linger=9)
+
+A stop is a place name or a point -- (x, z) on their own level, (x, y, z) for another -- and
+wrapping it as (stop, seconds) says how long they stand there (6 if you don't). They walk the
+stops in turn, then home, round and round. `linger` is the wait at home, `pace` scales the walk
+(1.0 is 1.3 m/s). Don't end a beat on a door's own spot or a spawn, that's where the player gets
+stood. If there's no way between two stops the loader says so and leaves them standing.
+
+The ways come off `game/walk_grid.gd`: the cell read off its own collision in 0.9 m squares --
+the sim's tile -- with the real floor height under each one, headroom checked, a step told from
+a ledge. Same eight neighbours, same no-cutting-corners rule and same tie-breaks as the sim's
+path finder. Nothing's baked: squares get read as a route asks for them.
+
 `tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
 need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
 
@@ -238,6 +253,9 @@ the grate again:
 
 `--drive` walks the player from place to place and prints when it gets there, then the frame rate
 over the walk (average, 1% low, frames under 60). `--spawn` starts you at any named place.
+If any frames fell under 60 it lists when (seconds in, and how long the frame took), so one
+hitch can be told from a slow stretch. `--still` keeps everybody with a beat standing where the
+cell put them, and `--walk-log` prints each time one of them reaches a stop.
 
 Name a walk-through gate as a leg and the drive goes through it; everything after that is a
 place in the cell on the other side. This one starts at the Mission door, goes out the east gate
@@ -264,6 +282,19 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- People walk. Four on the Tarwalk have a beat: a watchman from the west bar to the foot of the
+  Rise and back, another off the post down the Rise and up again, a dockhand between the east
+  pier and the Weighhouse, the carter's man over to the Gull's plaza. One `beat=[...]` on a
+  `c.person` line is all it takes (see People). The ways are found on `game/walk_grid.gd`, which
+  is the cell in the sim's own 0.9 m squares with the sim's neighbour order and corner rule --
+  so when the sim comes in underneath it's standing on the same squares. The whole street reads
+  in about 55 ms at load (1173 squares). They stop for you: speak to one, face one from talking
+  distance, or stand in their road, and they wait. Frame rate is the same with them or without
+  (the README's Rise walk: 0 frames under 60, 1% low ~185, both ways). Check it with
+  `--spawn=weighhouse.door --walk-log "--talk=see:a;see:b;see:c;see:d;see:e;see:f;dockhand?;dockhand:the-bloodletter;see:after"`.
+  A drive leg like `dockhand?` now means the nearest one answering to it, not the first in the
+  file. Calls wanting a yes/no: who walks and where; that they stand for as long as you're
+  facing them; the pace.
 - Brann's has an inside: `cells/branns.py`, and a front on Ropewynd -- second door east of the
   Rise on the upper side, a lamp on the sign, a cask and cable by the step. One long low room.
   Cordage down the west wall, biscuit and sacks east, lanterns for sale on a rail, the counter
@@ -404,14 +435,22 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   are rewritten (rows marked "the Tarwalk opening rewrite"); everything else in the raws is
   still the old pass and wants the same treatment. Linter clean, sim dialogue tests green.
 - The Tarwalk cell is walkable and has 21 people standing in it on idle clips: the watch,
-  stallholders, dockhands (Venn's inside the Gull now). Nobody walks yet.
+  stallholders, dockhands (Venn's inside the Gull now). Four of them walk now, see the top.
 - There's a casebook (J) and it fills up as people tell you things. Leads open when you hear of
   them, the Weighhouse reads when you look at the ledger on Crell's desk, and that opens Harl's
   Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead.
-- NEXT, in this order: the sim underneath
-  (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their own hours;
-  then steel and the Outfall.
+- NEXT, in this order: the rest of the sim underneath (the same squares written out as a map
+  the sim can load, the C++ sim as a GDExtension) so people keep their own hours and the beats
+  come from it and not from the cell file; then steel and the Outfall.
+- Known rough, walking: they don't step round each other or round you -- one waits if you're in
+  front of him, two whose roads cross walk through each other. A long walk over open ground is a
+  dogleg, not a straight line (no string-pulling yet). Nobody inside a building walks. And not
+  the walkers' doing, it's there with `--still` too: between the pier, the Gull's plaza and the
+  foot of the Rise there are a handful of 17-30 ms frames every pass (1% low in the low 50s) --
+  `--spawn=arrival --drive=saltgate.foot,gilded_gull.plaza,saltgate.foot,gilded_gull.plaza --still`
+  shows it. Up the Rise is clean. Not chased yet. Sending the drive back to `arrival` as a leg
+  leaves you stood 27 m up in the air over it, also not chased.
 - Known rough: the Gull is firelight-orange everywhere the windows don't reach, and the people
   sat in it are on forms because the sit clip leans back further than a chair lets them. A
   master or a factor in there answers with the same trade lines as one on the street ("bad for
