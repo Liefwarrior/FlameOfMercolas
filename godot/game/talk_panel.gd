@@ -1,0 +1,263 @@
+class_name TalkPanel
+extends CanvasLayer
+## The conversation on screen: who you're speaking to, what they said, and what you can ask.
+## Also owns the small "E  Master Venn" prompt you get for looking at somebody.
+
+signal closed
+
+const INK := Color("0d0a08")
+const PAPER := Color("eadfc4")
+const DIM := Color("9c8f74")
+const AMBER := Color("e3a23c")
+const FACES := ["Palatino Linotype", "Book Antiqua", "Constantia", "Georgia"]   # stand-ins until the game has its own face
+
+var talk: Talk
+var tags: Dictionary = {}
+var open := false
+
+var _serif: SystemFont
+var _italic: SystemFont
+var _root: Control
+var _prompt: Label
+var _name: Label
+var _sub: Label
+var _text: RichTextLabel
+var _list: VBoxContainer
+var _entries: Array = []     # [{ask, text}]
+var _choices: Array = []     # topic ids as listed, "" is farewell
+var _sel := 0
+
+
+func _ready() -> void:
+	layer = 10
+	_serif = SystemFont.new()
+	_serif.font_names = PackedStringArray(FACES)
+	_italic = SystemFont.new()
+	_italic.font_names = PackedStringArray(FACES)
+	_italic.font_italic = true
+
+	_prompt = Label.new()
+	_prompt.add_theme_font_override("font", _serif)
+	_prompt.add_theme_font_size_override("font_size", 30)
+	_prompt.add_theme_color_override("font_color", PAPER)
+	_prompt.add_theme_color_override("font_outline_color", INK)
+	_prompt.add_theme_constant_override("outline_size", 10)
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt.anchor_left = 0.0
+	_prompt.anchor_right = 1.0
+	_prompt.offset_top = -210
+	_prompt.offset_bottom = -160
+	_prompt.visible = false
+	add_child(_prompt)
+
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.visible = false
+	add_child(_root)
+
+	# the dark the words sit on: nothing at the top of it, near black at the foot of the screen
+	var shade := TextureRect.new()
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+	grad.colors = PackedColorArray([Color(INK, 0.0), Color(INK, 0.80), Color(INK, 0.95)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	shade.texture = gt
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.anchor_left = 0.0
+	shade.anchor_right = 1.0
+	shade.anchor_top = 0.42
+	shade.anchor_bottom = 1.0
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(shade)
+
+	var said := VBoxContainer.new()
+	said.anchor_left = 0.10
+	said.anchor_right = 0.60
+	said.anchor_top = 0.575
+	said.anchor_bottom = 0.955
+	said.add_theme_constant_override("separation", 6)
+	_root.add_child(said)
+
+	_name = Label.new()
+	_name.add_theme_font_override("font", _serif)
+	_name.add_theme_font_size_override("font_size", 44)
+	_name.add_theme_color_override("font_color", AMBER)
+	said.add_child(_name)
+
+	_sub = Label.new()
+	_sub.add_theme_font_override("font", _italic)
+	_sub.add_theme_font_size_override("font_size", 22)
+	_sub.add_theme_color_override("font_color", DIM)
+	said.add_child(_sub)
+
+	var rule := ColorRect.new()
+	rule.color = Color(AMBER, 0.55)
+	rule.custom_minimum_size = Vector2(0, 2)
+	said.add_child(rule)
+
+	_text = RichTextLabel.new()
+	_text.bbcode_enabled = true
+	_text.scroll_following = false   # a new answer is read from its first word, not its last
+	_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_text.add_theme_font_override("normal_font", _serif)
+	_text.add_theme_font_override("italics_font", _italic)
+	_text.add_theme_font_size_override("normal_font_size", 28)
+	_text.add_theme_font_size_override("italics_font_size", 24)
+	_text.add_theme_color_override("default_color", PAPER)
+	_text.add_theme_constant_override("line_separation", 7)
+	_text.meta_underlined = false
+	_text.meta_clicked.connect(func(meta: Variant) -> void: _pick(String(meta)))
+	said.add_child(_text)
+
+	var asks := VBoxContainer.new()
+	asks.anchor_left = 0.66
+	asks.anchor_right = 0.90
+	asks.anchor_top = 0.575
+	asks.anchor_bottom = 0.955
+	asks.add_theme_constant_override("separation", 2)
+	_root.add_child(asks)
+
+	var head := Label.new()
+	head.text = "ASK ABOUT"
+	head.add_theme_font_override("font", _serif)
+	head.add_theme_font_size_override("font_size", 18)
+	head.add_theme_color_override("font_color", DIM)
+	asks.add_child(head)
+	var rule2 := ColorRect.new()
+	rule2.color = Color(DIM, 0.5)
+	rule2.custom_minimum_size = Vector2(0, 1)
+	asks.add_child(rule2)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	asks.add_child(scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 0)
+	scroll.add_child(_list)
+
+
+func prompt(text: String) -> void:
+	_prompt.text = text
+	_prompt.visible = not text.is_empty() and not open
+
+
+func begin(with: Dictionary) -> void:
+	tags = with
+	open = true
+	_prompt.visible = false
+	_entries.clear()
+	var first := talk.greet(tags)
+	_name.text = talk.name_of(tags)
+	_sub.text = talk.notables.get(tags.get("who", ""), {}).get("epithet", tags.get("call", ""))
+	_sub.visible = _sub.text != _name.text and not _sub.text.is_empty()
+	if not String(first["text"]).is_empty():
+		_entries.append({"ask": "", "text": first["text"]})
+	_refresh()
+	_root.modulate.a = 0.0
+	_root.visible = true
+	create_tween().tween_property(_root, "modulate:a", 1.0, 0.25)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func end() -> void:
+	if not open:
+		return
+	open = false
+	_root.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	closed.emit()
+
+
+func ask(topic: String) -> void:
+	_pick(topic)
+
+
+func _pick(topic: String) -> void:
+	if topic.is_empty():
+		end()
+		return
+	var got := talk.ask(tags, topic)
+	_entries.append({"ask": talk.title_of(topic), "text": got["text"]})
+	_refresh()
+
+
+func _refresh() -> void:
+	var bb := ""
+	var newest := 0   # the paragraph the newest entry starts on
+	for i in _entries.size():
+		var e: Dictionary = _entries[i]
+		var last := i == _entries.size() - 1
+		if last:
+			newest = bb.count("\n")
+		var words: String = String(e["text"]).replace("[url=", "[color=#%s][url=" % AMBER.to_html(false)).replace("[/url]", "[/url][/color]")
+		if not String(e["ask"]).is_empty():
+			bb += "[i][color=#%s]%s[/color][/i]\n" % [DIM.to_html(false), e["ask"]]
+		bb += words if last else "[color=#%s]%s[/color]" % [DIM.lerp(PAPER, 0.35).to_html(false), words]
+		if not last:
+			bb += "\n\n"
+	_text.text = bb
+	_scroll_to.call_deferred(newest)
+
+	for c in _list.get_children():
+		_list.remove_child(c)
+		c.queue_free()
+	_choices = talk.topics_for(tags)
+	_choices.append("")
+	_sel = clampi(_sel, 0, _choices.size() - 1)
+	for i in _choices.size():
+		var id: String = _choices[i]
+		var b := Button.new()
+		b.flat = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", _serif)
+		b.add_theme_font_size_override("font_size", 27)
+		var fresh := not id.is_empty() and talk.is_new(tags, id)
+		b.text = "Farewell" if id.is_empty() else talk.title_of(id)
+		b.add_theme_color_override("font_color", DIM if id.is_empty() else (PAPER if fresh else DIM.lerp(PAPER, 0.4)))
+		b.add_theme_color_override("font_hover_color", AMBER)
+		b.add_theme_color_override("font_pressed_color", AMBER)
+		b.pressed.connect(_pick.bind(id))
+		b.mouse_entered.connect(func() -> void:
+			_sel = i
+			_mark())
+		_list.add_child(b)
+	_mark()
+
+
+func _scroll_to(paragraph: int) -> void:
+	await get_tree().process_frame
+	_text.scroll_to_paragraph(paragraph)
+
+
+func _mark() -> void:
+	var kids := _list.get_children()
+	for i in mini(kids.size(), _choices.size()):
+		var id: String = _choices[i]
+		(kids[i] as Button).text = ("\u203a  " if i == _sel else "    ") + ("Farewell" if id.is_empty() else talk.title_of(id))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not open or not (event is InputEventKey and event.pressed):
+		return
+	var key: int = event.physical_keycode
+	if key == KEY_ESCAPE or key == KEY_TAB:
+		end()
+	elif key == KEY_DOWN or key == KEY_S:
+		_sel = (_sel + 1) % _choices.size()
+		_mark()
+	elif key == KEY_UP or key == KEY_W:
+		_sel = (_sel - 1 + _choices.size()) % _choices.size()
+		_mark()
+	elif (key == KEY_E or key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE) and not event.echo:
+		_pick(_choices[_sel])
+	else:
+		return
+	get_viewport().set_input_as_handled()

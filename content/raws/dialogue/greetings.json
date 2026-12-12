@@ -1,0 +1,59 @@
+{
+  "id": "dialogue_greetings",
+  "notes": [
+    "What somebody says when you first speak to them, and what they say when you come back (again).",
+    "Keyed by person (notables.json) or, failing that, by job family. Markers teach topics the same as any answer.",
+    "The Godot front end reads this today; the sim's topic catalog does not load it yet."
+  ],
+  "greetings": [
+    {
+      "person": "venn",
+      "text": "White cloth at my door, and the shutters not yet down. Then the carters had it right, and the monastery has sent for our dead man. Come in or stand, Wielder, as suits you; {gilded-gull|the Gull} serves either. I am Venn. The house is mine, and most of what is said in it comes round to me by closing.",
+      "again": "Wielder. The door is where you left it.",
+      "canon": "notables.json venn; docs/design/DOCKS-GAZETTEER.md 5.2.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "person": "crell",
+      "text": "Ottavan Crell. Harbormaster. I keep this quay's books for the Emperor. You are the Flame's. I am to refuse the Flame nothing, and I shall refuse you nothing. Ask.",
+      "again": "Ask.",
+      "canon": "notables.json crell; docs/design/DOCKS-GAZETTEER.md 4.4, 5.3.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "person": "vess",
+      "text": "You are the one they sent. Good. Sergeant Vess, Saltgate Watch. The dead man is yours, Wielder, and I will say so in front of anyone you like. I have a gate, two spears and a notice board, and not one of them is any use against what did that.",
+      "again": "Wielder. If it is not about the dead man, I should warn you I mostly know goats.",
+      "canon": "notables.json vess (relieved, not resentful; talks goats with Herdis); docs/design/DOCKS-GAZETTEER.md 5.2.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "job": "maritime",
+      "text": "White cloth. So they did send for one of you. {saltgate-watch|The sergeant} keeps the post at the top of the Rise, and the dead man is at {mission-of-the-flame|the Mission}. That is all of it I am holding.",
+      "again": "Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "job": "serf",
+      "text": "Wielder. I have done nothing.",
+      "again": "Yes, Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 4.1, 5.3 (serfs answer and flee).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "job": "trade",
+      "text": "Last of the pot, a copper the bowl -- ah. Wielder. Nothing to pay. Sit, if you will sit.",
+      "again": "Wielder. Still nothing to pay.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 3 (K24 the Eel-Pots, night stalls on the Tarwalk).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "job": "watch",
+      "text": "Wielder. The sergeant is at the post.",
+      "again": "Wielder.",
+      "canon": "notables.json vess.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    }
+  ]
+}

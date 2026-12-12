@@ -21,9 +21,9 @@
     {
       "topic": "the-bloodletter",
       "person": "vess",
-      "text": "One dead deckhand by the grate is a coroner's errand, not a riot. Keep {the-outfall|the Outfall} rumour quiet or the quay panics.",
-      "canon": "notables.json vess; casebook.json the-bloodletter.",
-      "provenance": "Phase 12a Sergeant Vess Watch containment stance."
+      "text": "Onna found him. The Mission's disciple, the one who carries the night soup. Low tide, two nights back, hard against {the-outfall|the Outfall grate}. I went down and {mission-body|looked}. I have pulled drowned men out of this harbour since I first carried a spear, and they do not look like that. They do not look afraid. {mission-of-the-flame|The Mission} took him in. I wrote to the monastery within the hour.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2 (the hook); notables.json vess, onna.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     },
     {
       "topic": "mission-body",
@@ -63,9 +63,9 @@
     {
       "topic": "weighhouse-ledger",
       "person": "crell",
-      "text": "Ask item by item. One grain coaster berthed three nights, then sailed; a line was struck by my {vanished-clerk|vanished clerk}.",
-      "canon": "casebook.json weighhouse-ledger; bloodletter_letters.json crell-memo.",
-      "provenance": "Phase 12a Harbormaster Crell item-by-item ledger admission."
+      "text": "The berth ledger. Which night? No. You do not know which night, or you would have said. The night of your dead man, then. One arrival fits it. A grain coaster, from across the sea. She berthed three nights. She took repairs at {harls-yard|Harl's Yard} while she lay here. She paid her tariff, passed inspection and cleared on the dawn tide. That is the entry. There is also a line {vanished-clerk|struck out} beneath it. You did not ask about lines struck out.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.4 site 2; casebook.json weighhouse-ledger.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     },
     {
       "topic": "weighhouse-ledger",
@@ -77,9 +77,9 @@
     {
       "topic": "vanished-clerk",
       "person": "crell",
-      "text": "He initialed that erasure at midnight and has not touched his inkwell since. Ask his landlady Widow Sedge or {kings-bond|the Bond}.",
-      "canon": "bloodletter_letters.json crell-memo; notables.json sedge.",
-      "provenance": "Phase 12a Crell account of his missing clerk."
+      "text": "One item of cargo, struck from her manifest. After inspection. That is not done; a thing is inspected or it is struck, not both. I did not strike it. It is initialed, and the initials belong to a clerk of mine who has not sat at his desk since. What the item was I cannot tell you, because it is struck. Where it went I cannot tell you, because it is not written. Struck goods go to {kings-bond|the King's Bond}. Whether these did is a question for the Bondsman and not for me. The clerk lodges with the Widow Sedge. That is every word the book has.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.4 site 2 (the erased line, the clerk who stopped coming to work), 4.6 (the vanished clerk).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     },
     {
       "topic": "vanished-clerk",
@@ -133,16 +133,16 @@
     {
       "topic": "gilded-gull",
       "person": "venn",
-      "text": "Best wine on the Tarwalk, honest charts on the wall, and no steel drawn under my roof. Need a quiet pour instead? Try {the-bilge|the Bilge}.",
-      "canon": "notables.json venn; DECISIONS.md brawl line & Gilded Gull.",
-      "provenance": "Phase 12a Master Venn house pride."
+      "text": "Captains, and factors, and men who would like to be taken for either. The charts on the walls are true ones. No steel is drawn under this roof and no debt is cried under it. A man who wants to do those things can walk down to {the-bilge|the Bilge} and do both before his cup is dry.",
+      "canon": "notables.json venn; docs/design/DOCKS-GAZETTEER.md 3 (K03 Gilded Gull, K04 Bilge).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     },
     {
       "topic": "saltgate-watch",
       "person": "vess",
-      "text": "My beat runs from the Rise down to the quays. Brakk's night guard drinks too much and misses half {the-skyrunners|the roof-runners}.",
-      "canon": "notables.json vess & brakk; rumors.json vess-brakk-rivalry.",
-      "provenance": "Phase 12a Sergeant Vess rivalry line."
+      "text": "Me and two spears, at the head of the Rise. Brakk has the guardhouse and the nine cells, and will tell you his is the true Watch. He says a sergeant who takes the Emperor's pay should not have written to the monastery first. He may be right. I wrote anyway. We keep the gate and the board and we walk the Rise. Quiet is the work. I like the work.",
+      "canon": "notables.json vess, brakk.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     },
     {
       "topic": "saltgate-watch",
@@ -255,6 +255,90 @@
       "text": "Folks inside the Inner Wall dine on clean linen while we scrub pitch off docksmen. Only {the-flame|the Flame}'s high office and the Den Dukes pass both gates freely.",
       "canon": "Lore/Lord of Trojia (indexable).txt L2327-L2328, L2410; notables.json squall.",
       "provenance": "Phase 12a Squall class-divide observation."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "venn",
+      "text": "A stevedore, I am told. I did not know him; men who haul for their bread do not drink at my prices. But you came to the front door, so I will give you what I have. The night he died, my corner table drank a ship out of harbour. A grain coaster from across the sea, three nights at the quay. She went with the dawn tide, before {mission-of-the-flame|the Mission} had the poor man washed. I make nothing of that. I only pour. What she carried is not written on my walls. It is written in {weighhouse-ledger|the Harbormaster's book}.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.4 site 2 (the grain coaster, three nights, the dawn tide); notables.json venn.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "venn",
+      "text": "Every keel that ties up here goes into Ottavan Crell's ledger, with its hour and its tariff, in his hand or one of his four clerks'. He will show you. He is the Emperor's man and you are the Flame's, and the law says he cannot refuse you; he knows that law to the inch. Only this: he will answer the question you put to him and never the one you meant. Count your questions before you go in.",
+      "canon": "notables.json crell (four hired clerks); docs/design/DOCKS-GAZETTEER.md 5.3 (Crell answers exactly what is asked).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "venn",
+      "text": "Sergeant Vess wants a quiet ward and has very nearly had one. He is honest, which I say of few men before noon. He will tell you all he knows. It will not keep you long.",
+      "canon": "notables.json vess.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "venn",
+      "text": "Father Maell feeds the men I will not serve, and I think no worse of either of us for it. They have your dead man in the back room. You will find the place by its lantern-turret; it stands over every roof on the waterline.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.4 site 1 (the Mission's back room); notables.json maell.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "crell",
+      "text": "A dead stevedore. Stevedores are hired by the gang and paid by the tide. They are not entered in my books, alive or otherwise. Was there something in my books you wanted?",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.3 (information is never refused, only surrendered literally); notables.json crell.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "kings-bond",
+      "person": "crell",
+      "text": "Royal warehouse. Royal padlocks. Goods in dispute lie there under seal until someone with a stamp says otherwise. Bondsman Grieve holds the keys. He will tell you nothing off that ship crossed his sill. I have no entry that says he lies.",
+      "canon": "notables.json grieve; answers_person.json kings-bond/grieve.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "harls-yard",
+      "person": "crell",
+      "text": "The shipwright's slip, on the east quay. A hull that goes onto Harl's slip is Harl's business until it comes off. I record that she went on and that she came off. I do not record what he found when he had her planks up.",
+      "canon": "notables.json harl; docs/design/DOCKS-GAZETTEER.md 5.4 site 2 (Harl's yard corroborates).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "gilded-gull",
+      "person": "crell",
+      "text": "I do not drink there. The captains do. Then they come to me in the morning and are sorry about the tariff.",
+      "canon": "notables.json crell, venn.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "crell",
+      "text": "The sergeant wrote his letter to the monastery and has slept soundly since. I envy him the knack.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2 (Vess posted the matter to the monastery); notables.json vess.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "mission-body",
+      "person": "vess",
+      "text": "Clawed. That is the only word I have for it. And white. Bled white, more than those wounds would do to a man. Ask Onna, not me. I looked once.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2, 5.4 site 1 (claw wounds, bled past what they explain, the face fixed in terror).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "vess",
+      "text": "The sewer mouth, in the seawall. There is an iron grate on it. I had a man put his shoulder to it the next morning: rusted solid. So nothing came out that way, I would have told you. Only that is where he lay.",
+      "canon": "casebook.json the-outfall (the grate is corroded shut).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "vess",
+      "text": "Down at the waterline. Look for the lantern-turret from the piers; you cannot miss it. They feed whoever comes. Father Maell took the body in without my asking, and I was glad to let him.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2; notables.json maell.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     }
   ]
 }

@@ -173,22 +173,29 @@ class Cell:
                 self._cast = json.load(f)
         return self._cast["people"]
 
-    def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0):
+    def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
+               who=None, job=None, call=None):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
-        `name` is for whoever the simulation will know them as -- it is never drawn."""
-        who = self.cast()[kind]
+        `name` is for whoever the simulation will know them as -- it is never drawn.
+        `who` is their id in the notables raws, `job` the trade they answer questions as (maritime,
+        serf, watch, clergy, wastrel, trade, husbandry), `call` what you'd call them on sight before
+        you have a name. Somebody with a `job` can be spoken to."""
+        body = self.cast()[kind]
         if face:
             yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
-        rec = {"kind": kind, "rig": who["rig"], "pos": [round(x, 3), round(y, 3), round(z, 3)],
+        rec = {"kind": kind, "rig": body["rig"], "pos": [round(x, 3), round(y, 3), round(z, 3)],
                "yaw": round(yaw, 2), "clip": clip,
-               "show": {node: self._wear(mat, skin) for node, mat in who["show"].items()}}
+               "show": {node: self._wear(mat, skin) for node, mat in body["show"].items()}}
         if name:
             rec["name"] = name
         if at is not None:
             rec["at"] = at
         if scale != 1.0:
             rec["scale"] = scale
+        for key, value in (("who", who), ("job", job), ("call", call)):
+            if value:
+                rec[key] = value
         self.people.append(rec)
         return self
 

@@ -30,6 +30,15 @@ var _rigs: Dictionary = {}       # rig file -> its bare skeleton, its bodies by 
 var _unsettled: Array = []       # people still waiting to be stood on the ground
 var _steps := 0
 var _need_ground := true
+var _people: Array = []          # {node, tags, yaw}: everybody in the cell, in file order
+var _talk: Talk
+var _panel: TalkPanel
+var _focus := -1                 # who the player is looking at, as an index into _people
+var _with := -1                  # who the player is speaking to
+var _script: Array = []          # --talk=who:topic,topic;who:topic -- conversations to run without hands
+var _script_t := 0.0
+var _script_busy := false
+var _script_who := ""
 
 
 func _ready() -> void:
@@ -92,6 +101,19 @@ func _ready() -> void:
 	else:
 		_build_collision(_faces)
 		_spawn_player()
+		_talk = Talk.new()
+		_talk.load_all()
+		_panel = TalkPanel.new()
+		_panel.talk = _talk
+		_panel.closed.connect(_on_talk_closed)
+		add_child(_panel)
+		if _args.has("talk"):  # --talk=who[:topic,topic][;who:topic...]  [--snap=dir]
+			for leg in String(_args["talk"]).split(";", false):
+				var parts := leg.split(":", true, 1)
+				_script.append("@" + parts[0])
+				if parts.size() > 1:
+					_script.append_array(parts[1].split(",", false))
+			_script.append("@")
 		for n in String(_args.get("drive", "")).split(",", false):
 			if _places.has(n):
 				_drive.append(n)
@@ -303,9 +325,15 @@ func _build_people(list: Array) -> void:
 			else:
 				push_warning("no clip called %s for %s" % [clip, p["rig"]])
 		_unsettled.append(who)
+		var tags := {"id": who.name}
+		for key in ["who", "job", "call", "name"]:
+			if p.has(key):
+				tags[key] = p[key]
+		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s})
 		if solid:
 			var body := StaticBody3D.new()
 			body.collision_layer = 2   # so the ray that finds the ground under people never finds people
+			body.set_meta("person", _people.size() - 1)
 			var shape := CollisionShape3D.new()
 			var capsule := CapsuleShape3D.new()
 			capsule.radius = 0.28
@@ -660,7 +688,11 @@ func _spawn_player() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _player == null:
+	if _player == null or _with >= 0:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _focus >= 0:
+		_speak_to(_focus)
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw -= event.relative.x * 0.0022
@@ -691,6 +723,126 @@ func _settle_people() -> void:
 	_unsettled.clear()
 
 
+# ---------------------------------------------------------------- talk
+## Who is in front of the player and near enough to speak to. Sets the prompt.
+func _find_focus() -> void:
+	var from := _camera.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - _camera.global_transform.basis.z * 3.2, 3)
+	q.exclude = [_player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var found := -1
+	if not hit.is_empty() and hit["collider"].has_meta("person"):
+		var i: int = hit["collider"].get_meta("person")
+		if _people[i]["tags"].has("job"):
+			found = i
+	if found != _focus:
+		_focus = found
+		_panel.prompt("" if found < 0 else "E    %s" % _talk.name_of(_people[found]["tags"]))
+
+
+func _speak_to(i: int) -> void:
+	_with = i
+	_focus = -1
+	var p: Dictionary = _people[i]
+	var who: Node3D = p["node"]
+	var head := who.global_position + Vector3(0, 1.56 * float(p["scale"]), 0)
+	var to := head - _camera.global_position
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "_yaw", _yaw + angle_difference(_yaw, atan2(-to.x, -to.z)), 0.45)
+	# look a little under their chin, so the face sits in the top third and the words sit under it
+	tw.tween_property(self, "_pitch", atan2(to.y, Vector2(to.x, to.z).length()) - 0.27, 0.45)
+	tw.tween_property(_camera, "fov", 52.0, 0.6)
+	# they turn to you as well; people face +z, so that's the way to point them
+	var back := _camera.global_position - who.global_position
+	tw.tween_property(who, "rotation:y", who.rotation.y + angle_difference(who.rotation.y, atan2(back.x, back.z)), 0.5)
+	_panel.begin(p["tags"])
+
+
+func _on_talk_closed() -> void:
+	if _with < 0:
+		return
+	var p: Dictionary = _people[_with]
+	var who: Node3D = p["node"]
+	_with = -1
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_camera, "fov", 78.0, 0.4)
+	tw.tween_property(who, "rotation:y", who.rotation.y + angle_difference(who.rotation.y, p["yaw"]), 1.2).set_delay(1.5)
+
+
+## --talk: stand the player in front of somebody, open the conversation and ask each topic in turn,
+## then move on to the next person. With --snap=dir the last frame of each conversation is saved and
+## the run quits at the end; without it a hand takes over. The same panel and lines a hand gets.
+func _run_script(delta: float) -> void:
+	_script_t += delta
+	if _script_busy or _script_t < 1.3:
+		return
+	_script_t = 0.0
+	var step: String = _script[0]
+	if not step.begins_with("@"):
+		_script.remove_at(0)
+		if _talk.known.has(step):
+			_panel.ask(step)
+		else:
+			print("talk: %s is not on the list yet" % step)
+		return
+	if _with >= 0:   # done with this one
+		if _args.has("snap"):
+			_script_busy = true
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute(_args["snap"])
+			var file := "%s/%s.png" % [_args["snap"], _script_who]
+			get_viewport().get_texture().get_image().save_png(file)
+			print("snap ", file)
+			_script_busy = false
+		elif _script.size() == 1:
+			_script.clear()   # the last conversation stays open for whoever is at the keys
+			return
+		_panel.end()
+		return
+	var want := step.substr(1)
+	if want.is_empty():
+		_script.clear()
+		print("talk: heard of ", ", ".join(_talk.known.keys()))
+		if _args.has("snap"):
+			get_tree().quit()
+		return
+	for i in _people.size():
+		var tags: Dictionary = _people[i]["tags"]
+		if tags.get("who", "") != want and String(tags.get("call", "")).to_snake_case() != want:
+			continue
+		if _script_who != want:   # first: walk up to them, the way a hand would have to
+			var who: Node3D = _people[i]["node"]
+			var ahead := who.global_transform.basis.z.normalized()
+			var space := get_world_3d().direct_space_state
+			var chest := who.global_position + Vector3(0, 1.2, 0)
+			# in front of them if there's room, else the first side with level ground and a clear look
+			for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, PI]:
+				var dir: Vector3 = ahead.rotated(Vector3.UP, turn)
+				var stand: Vector3 = who.global_position + dir * 1.9
+				var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(stand + Vector3(0, 1.5, 0), stand - Vector3(0, 1.5, 0), 1))
+				if down.is_empty() or absf(down["position"].y - who.global_position.y) > 0.35:
+					continue
+				var eye: Vector3 = down["position"] + Vector3(0, 1.6, 0)
+				var sight := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, chest, 3))
+				if sight.is_empty() or int(sight["collider"].get_meta("person", -1)) != i:
+					continue
+				_player.global_position = down["position"] + Vector3(0, 0.05, 0)
+				_player.velocity = Vector3.ZERO
+				_yaw = atan2(dir.x, dir.z)
+				_pitch = -0.12
+				break
+			_script_who = want
+		elif _focus == i:         # then: the prompt is up, so E does what E does
+			_script.remove_at(0)
+			_speak_to(i)
+		else:
+			print("talk: standing in front of %s and the prompt never came up" % want)
+			get_tree().quit(2)
+		return
+	print("talk: nobody here is called ", want)
+	get_tree().quit(2)
+
+
 func _physics_process(delta: float) -> void:
 	_steps += 1
 	if _steps == 3 and not _unsettled.is_empty():
@@ -699,6 +851,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_player.rotation.y = _yaw
 	_camera.rotation.x = _pitch
+	if not _script.is_empty():
+		_run_script(delta)
+	if _with >= 0:
+		_player.velocity = Vector3.ZERO
+		return
+	if _steps > 4 and _drive.is_empty():
+		_find_focus()
 	var wish := Vector3.ZERO
 	var run := Input.is_physical_key_pressed(KEY_SHIFT)
 	if not _drive.is_empty():

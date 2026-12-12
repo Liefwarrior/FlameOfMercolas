@@ -514,38 +514,38 @@ WATCH = "SM_Chr_Soldier_0%d_Black"
 GOODWIFE, GOODMAN = "SM_Gen_Chr_Peasent_Female_01", "SM_Gen_Chr_Peasent_Male_01"
 
 # the Gull: the landlord in his doorway, two at the table, one drawing water, one with nowhere to be
-c.person(HERO % 6, -6.3, 0, 8.6, face=(-5.5, 0.0), clip="stand", name="Master Venn")
-c.person(HERO % 4, -13.3, 0, 8.5, face=(-11.4, 8.2))
-c.person(GOODMAN, -9.5, 0, 7.6, face=(-11.4, 8.2), clip="idle_look")
-c.person(GOODWIFE, -6.9, 0, 3.5, face=(-8.2, 4.4))
-c.person(HERO % 45, -3.2, 0, 6.3, face=(-20.0, -14.0), clip="stand")
+c.person(HERO % 6, -6.3, 0, 8.6, face=(-5.5, 0.0), clip="stand", name="Master Venn", who="venn", job="trade", call="Landlord")
+c.person(HERO % 4, -13.3, 0, 8.5, face=(-11.4, 8.2), job="maritime", call="Ship's mate")
+c.person(GOODMAN, -9.5, 0, 7.6, face=(-11.4, 8.2), clip="idle_look", job="serf", call="Dockhand")
+c.person(GOODWIFE, -6.9, 0, 3.5, face=(-8.2, 4.4), job="serf", call="Goodwife")
+c.person(HERO % 45, -3.2, 0, 6.3, face=(-20.0, -14.0), clip="stand", job="maritime", call="Sailor")
 
 # the Weighhouse: the harbormaster at his door, hands by the cart and under the gantry
-c.person(HERO % 44, 18.0, 0, 0.2, face=(16.0, -12.0), clip="stand", name="Ottavan Crell")
-c.person(HERO % 7, 13.4, 0, -6.8, face=(11.6, -5.4))
-c.person(HERO % 46, 9.9, 0, -7.4, face=(13.4, -6.8), clip="idle_look")
-c.person(GOODMAN, 23.2, 0, -10.2, face=(20.0, -8.4))
+c.person(HERO % 44, 18.0, 0, 0.2, face=(16.0, -12.0), clip="stand", name="Ottavan Crell", who="crell", job="trade", call="Harbormaster")
+c.person(HERO % 7, 13.4, 0, -6.8, face=(11.6, -5.4), job="serf", call="Stevedore")
+c.person(HERO % 46, 9.9, 0, -7.4, face=(13.4, -6.8), clip="idle_look", job="serf", call="Stevedore")
+c.person(GOODMAN, 23.2, 0, -10.2, face=(20.0, -8.4), job="serf", call="Dockhand")
 
 # the Eel-Pots: somebody behind every table, and one customer
 for sx in (-18.6, -22.6, 22.0):
     sz = -1.6 if sx < 0 else 0.6
-    c.person(GOODWIFE if sx != -22.6 else HERO % 42, sx, 0, sz + 0.75, yaw=0)
-c.person(HERO % 8, -18.9, 0, -3.5, face=(-18.6, -1.6))
+    c.person(GOODWIFE if sx != -22.6 else HERO % 42, sx, 0, sz + 0.75, yaw=0, job="trade", call="Eel-seller")
+c.person(HERO % 8, -18.9, 0, -3.5, face=(-18.6, -1.6), job="maritime", call="Sailor")
 
 # the west pier: the first face anybody sees coming ashore
-c.person(HERO % 5, -27.9, 0.1, head_a + 5.6, face=(-25.5, head_a + 0.9), clip="stand")
+c.person(HERO % 5, -27.9, 0.1, head_a + 5.6, face=(-25.5, head_a + 0.9), clip="stand", job="maritime", call="Boatman")
 
 # the hay cart, and two with the day's news on the Ropewynd landing
-c.person(GOODMAN, -14.9, 0, -4.9, face=(-16.8, -3.2))
-c.person(HERO % 42, 8.7, T1, 26.9, face=(9.4, 25.6))
-c.person(HERO % 4, 9.4, T1, 25.6, face=(8.7, 26.9), clip="idle_look")
+c.person(GOODMAN, -14.9, 0, -4.9, face=(-16.8, -3.2), job="serf", call="Carter's man")
+c.person(HERO % 42, 8.7, T1, 26.9, face=(9.4, 25.6), job="serf", call="Goodwife")
+c.person(HERO % 4, 9.4, T1, 25.6, face=(8.7, 26.9), clip="idle_look", job="maritime", call="Ship's mate")
 
 # the Watch: the sergeant at his post, a pair on Saltgate, one on each end of the Tarwalk
-c.person(WATCH % 1, -1.0, T2, 44.6, face=(7.0, 40.0), clip="stand", name="Sergeant Vess")
-c.person(WATCH % 2, 4.7, T2, 49.0, yaw=0, clip="stand")
-c.person(WATCH % 2, 9.3, T2, 49.0, yaw=0)
-c.person(WATCH % 1, -61.2, 0, -6.6, face=(0.0, -4.5), clip="stand")
-c.person(WATCH % 1, 61.2, 0, -2.4, face=(0.0, -4.5))
+c.person(WATCH % 1, -1.0, T2, 44.6, face=(7.0, 40.0), clip="stand", name="Sergeant Vess", who="vess", job="watch", call="Sergeant of the Watch")
+c.person(WATCH % 2, 4.7, T2, 49.0, yaw=0, clip="stand", job="watch", call="Watchman")
+c.person(WATCH % 2, 9.3, T2, 49.0, yaw=0, job="watch", call="Watchman")
+c.person(WATCH % 1, -61.2, 0, -6.6, face=(0.0, -4.5), clip="stand", job="watch", call="Watchman")
+c.person(WATCH % 1, 61.2, 0, -2.4, face=(0.0, -4.5), job="watch", call="Watchman")
 
 c.camera("arrival", [-24.5, 2.3, head_a + 0.5], [-2.0, 5.0, 16.0], 62)
 c.camera("plaza", [-15.5, 1.7, -7.5], [-4.5, 3.6, 12.0], 66)

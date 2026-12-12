@@ -8,17 +8,19 @@
     {
       "id": "the-bloodletter",
       "title": "THE BLOODLETTER",
+      "ask": "The body at the grate",
       "category": "case",
       "publicRumor": true,
       "linkedLead": "mission-backroom",
       "teaches": ["mission-body", "the-outfall"],
-      "general": "A bled corpse washed against {the-outfall|the Outfall grate}; {mission-of-the-flame|the Mission} took the {mission-body|body} in for rites.",
+      "general": "A stevedore came up against {the-outfall|the Outfall grate} at low tide, two nights gone. {mission-of-the-flame|The Mission} took him in for rites. Those who {mission-body|saw him} do not like to say what they saw.",
       "canon": "Lore/Lord of Trojia (indexable).txt L2330, L2409, L2421 (bloodletter killing inside Trojian territory); casebook.json lead mission-backroom.",
       "provenance": "Phase 12a vertical-slice investigation hub topic."
     },
     {
       "id": "mission-body",
       "title": "THE MISSION BODY",
+      "ask": "The dead man's wounds",
       "category": "case",
       "publicRumor": false,
       "linkedLead": "mission-backroom",
@@ -44,13 +46,14 @@
       "publicRumor": true,
       "linkedLead": "the-outfall",
       "teaches": ["mission-body"],
-      "general": "The sewer grate in the seawall; warm ebb-tide water has kept the fishing boats clear of it all week.",
+      "general": "The sewer mouth in the seawall. The water off it has run warm all week, and the fishing boats keep clear.",
       "canon": "DOCKS-GAZETTEER.md section 5.4; casebook.json lead the-outfall; bloodletter_letters.json maell-letter-1.",
       "provenance": "Phase 12a landmark & dead-end clue topic."
     },
     {
       "id": "weighhouse-ledger",
       "title": "WEIGHHOUSE LEDGER",
+      "ask": "The berth ledger",
       "category": "case",
       "rumorHistory": "gilt-crell-erasure",
       "publicRumor": false,
@@ -64,6 +67,7 @@
     {
       "id": "vanished-clerk",
       "title": "THE VANISHED CLERK",
+      "ask": "The struck line",
       "category": "person",
       "rumorHistory": "gilt-crell-erasure",
       "publicRumor": false,
@@ -138,7 +142,7 @@
       "category": "place",
       "publicRumor": true,
       "teaches": ["the-bilge", "saltgate-watch"],
-      "general": "Captains' tavern on the Tarwalk; Master Venn keeps charts on the wall and factors at the corner table.",
+      "general": "The captains' house on the Tarwalk. Master Venn keeps it.",
       "canon": "topic_barks.json location.gilded_gull; notables.json venn; DOCKS-GAZETTEER.md section 3.",
       "provenance": "Phase 12a Tarwalk tavern landmark topic."
     },
@@ -148,7 +152,7 @@
       "category": "faction",
       "publicRumor": true,
       "teaches": ["the-skyrunners", "kings-bond"],
-      "general": "Garrison patrols out of the Rise post; Sergeant Vess and Sergeant Brakk keep separate rosters and neither shares much.",
+      "general": "The Watch keeps a post at the head of Saltgate Rise. Sergeant Vess has it; Sergeant Brakk has the guardhouse and the cells.",
       "canon": "factions.json watch; topic_barks.json location.saltgate_watch; rumors.json vess-brakk-rivalry.",
       "provenance": "Phase 12a Watch garrison topic."
     },
@@ -169,7 +173,7 @@
       "category": "place",
       "publicRumor": true,
       "teaches": ["the-flame", "mission-body"],
-      "general": "Father Maell's soup-house and bunks by the waterline; {the-flame|the Flame}'s door stays open all night.",
+      "general": "Father Maell's house at the waterline: soup, bunks, and a door that is not shut at night. You can see its lantern-turret over the roofs.",
       "canon": "topic_barks.json location.mission; notables.json maell & onna; Lore/Lord of Trojia (indexable).txt L2411.",
       "provenance": "Phase 12a Mission landmark topic."
     },
@@ -264,6 +268,7 @@
     {
       "id": "mercian-war",
       "title": "THE MERCIAN WAR",
+      "ask": "The war",
       "category": "harbour",
       "rumorHistory": "maell-netter-shortfall",
       "publicRumor": false,

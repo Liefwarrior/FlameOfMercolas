@@ -21,16 +21,16 @@
     {
       "topic": "the-outfall",
       "job": "watch",
-      "text": "The iron bars are rusted shut from outside. Whatever washed onto {mission-of-the-flame|the Mission} step did not swim in off the bay.",
+      "text": "I put my shoulder to those bars myself. Rusted shut, and from the outside. Whatever left him there did not swim in off the bay.",
       "canon": "casebook.json the-outfall ('CORRODED SHUT. FROM OUTSIDE').",
-      "provenance": "Phase 12a watch job response on the Outfall."
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     },
     {
       "topic": "the-bloodletter",
       "job": "watch",
-      "text": "Murder on the Docks draws extra lanterns on the Rise, yet {saltgate-watch|the Watch} found no broken lock by {the-outfall|the grate}.",
-      "canon": "casebook.json mission-backroom & the-outfall.",
-      "provenance": "Phase 12a watch job response on the Bloodletter."
+      "text": "It was {saltgate-watch|the sergeant}'s, and now it is yours, and he has told every one of us so. The dead man lies at {mission-of-the-flame|the Mission}.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 4.4 (Vess dumps the whole matter with both hands and a salute).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     },
     {
       "topic": "the-bloodletter",
@@ -227,6 +227,27 @@
       "text": "Inside the wall they eat salmon on silver while we fight over harbor scraps. No paper, no gate past {saltgate-watch|the Watch}.",
       "canon": "Lore/Lord of Trojia (indexable).txt L2328, L2351, L2410.",
       "provenance": "Phase 12a wastrel job response on the Inner Wall divide."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "maritime",
+      "text": "I never saw him. I saw the men who carried him up from {the-outfall|the grate}, and they were not right after. Sailors drown. That is ordinary. This was not that. And a grain coaster cleared on the same dawn tide. I do not say it means a thing. The Weighhouse {weighhouse-ledger|writes down every keel}.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2, 5.4 site 2.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "serf",
+      "text": "I never knew him. I know where they found him and so does everyone: at {the-outfall|the grate}. {mission-of-the-flame|The Mission} has him now. There is a load waiting on me, Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.3 (serfs answer and flee), 5.2.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "trade",
+      "text": "It is bad for the stalls, I will say that plain. Two nights now and nobody walks the Tarwalk after lamps. They say he was white as tallow when they lifted him off {the-outfall|the grate}. They say his face -- well. They say. Ask at {mission-of-the-flame|the Mission}. They have seen him and I have only heard.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2; casebook.json dreadBands (the night streets are emptying).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     }
   ]
 }
