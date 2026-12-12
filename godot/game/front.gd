@@ -211,6 +211,21 @@ func open_wait(sleeping: bool) -> void:
 	_up()
 
 
+## E at a boat's or a cart's stand: where the hand goes, what it costs and how long. A row he won't
+## take you to says why, and pressing it says it again.
+func open_passage(heading: String, hand: String, rows: Array, coin: int) -> void:
+	playing = true
+	Sound.play("UiOpen")
+	var all := rows.duplicate()
+	if all.is_empty():
+		all.append({"kind": "line", "text": "He goes nowhere you can get to yet.", "quiet": true})
+	all.append({"kind": "gap"})
+	all.append({"id": "back", "text": "Back"})
+	_stack = [{"id": "passage", "heading": heading, "sub": "%s. You have %s." % [_cased(hand), Passage.fare_text(coin)],
+			"rows": all, "sel": 0 if not rows.is_empty() else all.size() - 1, "tight": true}]
+	_up()
+
+
 ## R, with the ring on your hand: who walks on from here. The faces and their lines are the
 ## raws' (game/ring.gd); what's under each is what the Watch has heard of that face.
 func open_ring(ring: Ring) -> void:
@@ -1039,6 +1054,11 @@ func press() -> void:
 		Sound.play("UiError")
 		_paint()
 		return
+	if r.has("no"):   # a stage he won't take you to: why, again
+		p["note"] = _cased(String(r["no"]))
+		Sound.play("UiError")
+		_paint()
+		return
 	if r.has("sure") and p.get("armed", "") != id:   # the ones that lose something ask twice
 		p["armed"] = id
 		p["note"] = SURE[r["sure"]]
@@ -1119,6 +1139,8 @@ func press() -> void:
 				chose.emit("face", int(r["face"]))
 			elif r.has("hours"):
 				chose.emit("sleep" if p["id"] == "sleep" else "wait", int(r["hours"]))
+			elif r.has("stage"):
+				chose.emit("passage", int(r["stage"]))
 
 
 ## The rows of a calling of your own and of the past, which go by what they're for, not one id each.

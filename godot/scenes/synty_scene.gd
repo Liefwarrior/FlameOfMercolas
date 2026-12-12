@@ -141,6 +141,8 @@ var _foes: Array = []            # who the cell says has it in for you: {i, rec,
 var _arm := -1                   # the dropped thing the player is looking at, as the fight counts them
 var _ember := false              # Gabri's ember would open on somebody if E went down now
 var _plate: Label                # the two lines you're put down under
+var _passage: Passage           # the boats and the carts: the stands, the fares, the hours (game/passage.gd)
+var _stand := -1                 # the stage you're stood at, in hail of its hand
 var _run: Dictionary = {}        # what's happened that the world shows: {"ended": true} once the last card's read
 var _ending: Ending              # the cards, the credits and what next (game/ending.gd)
 var _front: Front                # the title, the pause page and what hangs off them (game/front.gd)
@@ -190,6 +192,12 @@ func _ready() -> void:
 	if _carry.has("spawn"):
 		_args["spawn"] = _carry["spawn"]
 	_here = path
+	var been: Dictionary = _run.get("been", {})   # the cells you've stood in: what a waterman can be asked for
+	been[_here.get_file().get_basename()] = true
+	_run["been"] = been
+	_passage = Passage.new()
+	if not _passage.load_all():
+		_passage = null
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
 		push_error("no scene list at %s" % path)
@@ -1568,6 +1576,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _open_search():
 			get_viewport().set_input_as_handled()
 			return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _stand >= 0:
+		if _open_passage():
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _arm >= 0:
 		_take_arm(_arm)
 		_arm = -1
@@ -1920,8 +1932,13 @@ func _find_focus() -> void:
 			body = _steel.body_near()
 	# with him in front of you and the ember in your hand, the use key is the ember's
 	var ember := _steel != null and not _steel.ember_on().is_empty()
-	if found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm or ember != _ember \
-			or stash != _stash or body != _body or bed != _bed:
+	var stand := -1
+	if found < 0 and door < 0 and clue < 0 and stash < 0 and bed < 0 and shut.is_empty() and arm < 0 and body < 0 \
+			and not ember:
+		stand = _stand_near()
+	var fired := found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm \
+			or ember != _ember or stash != _stash or body != _body or bed != _bed
+	if fired:
 		_focus = found
 		_door = door
 		_clue = clue
@@ -1948,6 +1965,13 @@ func _find_focus() -> void:
 			_panel.prompt("E    %s" % _clues[clue]["label"])
 		else:
 			_panel.prompt(shut if door < 0 else ("%s" if _doors[door].get("walk", false) else "E    %s") % _doors[door].get("label", "Door"))
+	# a boat's or a cart's stand, when there's nothing else in front of you
+	if stand != _stand or (fired and stand >= 0):
+		_stand = stand
+		if stand >= 0:
+			_panel.prompt("E    %s" % Passage.hire(String(_passage.stages[stand]["mode"])))
+		elif not fired:
+			_panel.prompt("")
 
 
 func _speak_to(i: int) -> void:
@@ -3765,6 +3789,105 @@ func _have(thing: String) -> bool:
 	return true
 
 
+# ---------------------------------------------------------------- paid passage (R14)
+## The stand in this cell you're in hail of, nearest first, or -1. Nobody hires out to a man who's
+## down, or with a cell that's not got a sim behind it.
+func _stand_near() -> int:
+	if _passage == null or _steel == null or _trade == null or _steel.down or _player == null:
+		return -1
+	var best := -1
+	var near := Passage.HAIL
+	for i: int in _passage.in_cell(_here.get_file().get_basename()):
+		var at := String(_passage.stages[i]["at"])
+		if not _places.has(at):
+			continue
+		var pos: Array = _places[at]["pos"]
+		var d := Vector2(pos[0] - _player.global_position.x, pos[2] - _player.global_position.z).length()
+		if d <= near:
+			near = d
+			best = i
+	return best
+
+
+## Why nobody here'll take you anywhere right now, before the stages are even asked about: the
+## refusals that don't hang on where you're going (the old order's first three).
+func _no_passage(from: int) -> Passage.No:
+	var in_fight := not Rest.refusal(_steel, _player.global_position, _player.is_on_floor()).is_empty()
+	var kin := _ring != null and _ring.kin()   # the boatmen and the carters won't carry the Watch (G4)
+	return _passage.refusal(from, from, 0, Rest.UNDER.has(_here.get_file().get_basename()), in_fight, kin, true)
+
+
+## E at a stand: the hand's page, every stage his boat or his dray goes to, with the fare and the
+## hours, and why not where it's not.
+func _open_passage() -> bool:
+	if _front == null or _front.open or _player == null or _with >= 0 or _reading >= 0 or _page.open or _leaving \
+			or (_ending != null and _ending.open) or _stand < 0:
+		return false
+	var from := _stand
+	var st: Dictionary = _passage.stages[from]
+	var mode := String(st["mode"])
+	var flat := _no_passage(from)
+	if flat != Passage.No.ALREADY_HERE:   # under the ward, a fight on, the Watch's face: he says so to you
+		_steel.say(Passage.line(flat, mode), 2.0)
+		return true
+	_trade.add_coin(0)
+	var been: Dictionary = _run.get("been", {})
+	var rows: Array = []
+	for to: int in _passage.onward(from):
+		var q := _passage.quote(from, to)
+		var there: Dictionary = _passage.stages[to]
+		var no := _passage.refusal(from, to, _trade.coin, false, false, false, been.has(String(there["cell"])))
+		var row := {"id": "stage", "stage": to, "text": String(there["place"]),
+				"right": "%s, %s" % [Passage.fare_text(int(q["fare"])), Passage.hours_text(int(q["hours"]))]}
+		if no != Passage.No.NONE:
+			row["no"] = Passage.line(no, mode)
+			row["detail"] = [row["no"]]
+		rows.append(row)
+	_thumb = get_viewport().get_texture().get_image()
+	_front.ending = _ending != null
+	_front.no_save = _why_no_save()
+	_panel.prompt("")
+	_stand = -1
+	_page.visible = false
+	get_tree().paused = true
+	_front.open_passage("By boat" if mode == "boat" else "By cart", String(st["hand"]), rows, _trade.coin)
+	return true
+
+
+## The pick off the hand's page: asked again on the press, since things move. The fare comes out of
+## the purse, the hours go by, and you're set down at the far stand.
+func _take_passage(to: int) -> void:
+	if _passage == null or _ending != null or _leaving:
+		return
+	var from := _stand_near()
+	var been: Dictionary = _run.get("been", {})
+	_trade.add_coin(0)
+	var flat := _no_passage(from)
+	var no := flat if flat != Passage.No.ALREADY_HERE and from >= 0 else _passage.refusal(from, to, _trade.coin,
+			false, false, false, to >= 0 and to < _passage.stages.size() and been.has(String(_passage.stages[to].get("cell", ""))))
+	var mode := String(_passage.stages[maxi(from, 0)]["mode"]) if from >= 0 else "boat"
+	if no != Passage.No.NONE or not _passage.built(to):
+		_steel.say(Passage.line(no if no != Passage.No.NONE else Passage.No.NOT_A_STAGE, mode), 2.0)
+		return
+	var q := _passage.quote(from, to)
+	var there: Dictionary = _passage.stages[to]
+	_trade.add_coin(-int(q["fare"]))
+	_skip(int(q["hours"]) * 3600)
+	print("passage: %s -> %s, %s, %s" % [_passage.stages[from]["id"], there["id"], Passage.fare_text(int(q["fare"])),
+			Passage.hours_text(int(q["hours"]))])
+	_leaving = true
+	_panel.prompt("")
+	var tw := create_tween()
+	tw.tween_property(_shade, "color:a", 1.0, 0.6)
+	await tw.finished
+	_carry = _mine({"scene": "res://licensed/scenes/%s.json" % String(there["cell"]),
+			"spawn": String(there.get("down", there["at"])), "talk": _talk, "book": _book, "run": _run})
+	_carry["says"] = Passage.landed(mode, String(there["place"]), int(_hour))
+	if _steel != null:
+		_carry["steel"] = _steel.carried()
+	get_tree().reload_current_scene()
+
+
 func _resume() -> void:
 	_front.shut()
 	_page.visible = true
@@ -3791,6 +3914,9 @@ func _on_front(what: String, arg: Variant) -> void:
 			_front.saved(String(arg), _save(String(arg), _thumb))
 		"wait", "sleep":
 			_pass_hours(int(arg), what == "sleep")
+		"passage":
+			_resume()
+			_take_passage(int(arg))
 		"load":
 			if not _load(String(arg)):
 				_front.note("That one won't load.")

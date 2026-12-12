@@ -855,6 +855,34 @@ bunk before and after Maell's oath, and the page off T and off the pause page:
 
     godot --headless --path godot --script res://tools/rest_check.gd
 
+## Boats and carts
+
+Paid passage, the old build's one fast travel: a waterman rows you stair to stair, a carter lets you
+ride the back of his dray. Stand near a stand and the use key says `E    Hire a waterman` or
+`E    Ride the carter's dray`. His page has every stage his boat or his dray goes to, the fare and
+the hours beside each, and why not where he won't. Pick one, the coin comes out of the purse, the
+hours go by, and you're set down at the far stand with where and when said under the cell's name.
+
+The fares, the hours and the refusals are the old build's (sim/passage.hpp), off
+`content/raws/passage/stages.json`: fare is the base plus a coin every 40 tiles, hours the base plus
+one every 90 (boats) or 60 (carts), the tiles being the Chebyshev ones between the stands on the ward
+map. He won't take you under the ward, with a fight on, in the Watch's face (no waterman rows the
+Watch, no carter hauls it), somewhere you've never stood in the cell of, or for coin you haven't got.
+
+Where a stage stands in Godot is `Passage.STANDS` in `game/passage.gd`, a place out of its cell:
+
+- **Boats:** the Long Quay's stair at the west pier's head (you come ashore where a new game does),
+  Merle's on the quay outside his door, the Beaching Strand mid-shingle.
+- **Carts:** the King's Bond at its gate, and the Weighhouse. Only the Bond of the raws' four
+  carters' stops is in a cell yet, so the Weighhouse is mine: the rounds load at the docks and the
+  Long Quay's crane stands by it. The Long Store, Dawnstalls and the Ropewalk light up once they've
+  got cells and a line in STANDS.
+
+Nobody stands there yet, it's the place that's hired from. `tools/passage_check.gd` checks the
+fares, the order, the lines and that every stand's on a place its cell has:
+
+    godot --headless --path godot --script res://tools/passage_check.gd
+
 ## The HUD
 
 What's on the glass while you walk, `game/hud.gd`, after the old build's street HUD
@@ -1368,6 +1396,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Boats and carts are back (see Boats and carts): three boat stairs and two cart stops in the
+  cells there are, the old fares and hours and refusals. No waterman or carter stood there yet, and
+  the Weighhouse cart stop is my call.
 
 - The pad's back (see under the keys up top): the old build's layout, the sticks, the triggers,
   and the pages work off it. Not felt on a real pad yet. No rebinding, no rumble, and no X-to-turn
