@@ -396,11 +396,16 @@ TEST_CASE("FEEL R2: Hard at 250 ms -- a hand at a real window wins it some, not 
     const Rate slipping = rateOf(50, Style::Careful, 40);
     MESSAGE("hard, the window hand: " << window.won << "/" << window.of << "; the quick hand: "
                                       << quick.won << "/" << quick.of << "; the slipping hand: "
-                                      << slipping.won << "/" << slipping.of);
-    CHECK(window.won * 100 >= window.of * 35);
-    CHECK(window.won * 100 <= window.of * 65);
-    CHECK(quick.won >= window.won);
-    CHECK(slipping.won * 100 <= slipping.of * 40);
+                                      << slipping.won << "/" << slipping.of << "; the window hand at Fair: "
+                                      << windowFair.won << "/" << windowFair.of);
+    // Seeded and integer, so these are the same duels everywhere: 22/40, 40/40 and 13/40 at the
+    // time of writing. The bands were 35-65% and 40%, wide enough to hide a tell that drifted a
+    // couple of steps. They're held close to what it does now -- move the tell and this says so.
+    CHECK(window.won * 100 >= window.of * 45);
+    CHECK(window.won * 100 <= window.of * 60);
+    CHECK(quick.won * 100 >= quick.of * 90);
+    CHECK(slipping.won * 100 >= slipping.of * 20);
+    CHECK(slipping.won * 100 <= slipping.of * 35);
     // And Hard is harder than Fair for the same hand.
     CHECK(windowFair.won * window.of > window.won * windowFair.of);
 }
