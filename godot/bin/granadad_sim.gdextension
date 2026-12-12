@@ -12,3 +12,4 @@ reloadable = false
 [libraries]
 
 windows.x86_64 = "res://bin/granadad_sim.dll"
+linux.x86_64 = "res://bin/granadad_sim.so"

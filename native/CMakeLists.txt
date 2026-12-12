@@ -35,6 +35,14 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 option(GRANADAD_BUILD_TESTS  "Build the doctest suite" ON)
 option(GRANADAD_BUILD_CLIENT "Build the SDL3 observer client (OFF = sim only, no SDL fetch)" ON)
+option(GRANADAD_BUILD_GODOT "Build the sim as a Godot extension" OFF)
+
+# The Godot extension is a shared library, so on Linux everything it pulls in
+# (the sim, content, miniz) has to be built position-independent. Set before
+# any target or dependency so they all get it. MinGW doesn't care.
+if(GRANADAD_BUILD_GODOT AND NOT WIN32)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 
 # Stamped by the docker build so a binary can name the commit it came from.
 set(GRANADAD_REVISION "local" CACHE STRING "Git revision baked into the binary")
@@ -1504,7 +1512,6 @@ endif()
 # --dump-gdextension-interface` writes it, and GRANADAD_GODOT_HEADER_DIR says
 # where it landed. Links granadad-sim and nothing that draws.
 # ---------------------------------------------------------------------------
-option(GRANADAD_BUILD_GODOT "Build the sim as a Godot extension" OFF)
 if(GRANADAD_BUILD_GODOT)
     set(GRANADAD_GODOT_HEADER_DIR "" CACHE PATH
         "The directory `godot --dump-gdextension-interface` wrote gdextension_interface.h into")
