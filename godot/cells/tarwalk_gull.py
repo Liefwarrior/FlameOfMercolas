@@ -252,27 +252,20 @@ for i in range(26):
         stack(fr, kind, "x", rng.choice(["tall", "small", None]), door=False)
 
 # ================================================================ where the cell ends
-def bar(x, y, z0, z1, gate_z):
-    """A wall across a street with an arch through it: the way on to the next cell."""
-    z = z0 + 2.7
-    while z < z1 + 2.6:
-        gate = abs(z - gate_z) < 2.7
-        c.put("SM_Bld_Castle_Wall_Gate_01" if gate else "SM_Bld_Castle_Wall_01", x, y, z, yaw=90, mat=SLATE)
-        c.put("SM_Bld_Castle_Tower_Wall_Top_01", x, y + 5.09, z, yaw=90, scale=(1.08, 1, 1), mat=SLATE)
-        z += 5.4
-
-
 for side in (-1, 1):
     bx = 64.2 * side
-    bar(bx, 0, -12.6, 0.4, -4.5)                                    # the Tarwalk's two water gates
-    for i in range(4):
-        c.put("SM_Bld_Castle_Tower_%02d" % (1 + i % 4), bx, -2.4 + 3.02 * i, -12.9, scale=1.1, mat=SLATE)
-    c.put("SM_Bld_Castle_Tower_Top_01", bx, -2.4 + 3.02 * 4 + 0.3, -12.9, scale=1.1, mat=SLATE)
+    t.gate_wall(bx, 0, -12.6, 0.4, -4.5, SLATE)                     # the Tarwalk's two water gates
+    t.tower(bx, -2.4, -12.9, 4, 1.1, SLATE)
     c.lamp(bx, 3.6, -4.5, energy=2.2, reach=7.0, shadow=False)
     c.place("tarwalk.%s" % ("west" if side < 0 else "east"), bx, 0, -4.5, "gate",
             leads="Herring Lane and the fish market" if side < 0 else "the Gullet")
     # Ropewynd ends on a house set across it
     stack(Frame(51.6 * side, T1, 26.0, face("w" if side > 0 else "e", "z"), 1.12, TERRA), "jetty", "z", "tall")
+# through the east gate the Tarwalk runs on: the King's Bond, the Strand, the Gullet
+c.door("east.end", 64.2, 0, -4.5, -90, to="east_end", at="gate", label="The Strand and the Gullet",
+       leads=["kings-bond", "harls-yard", "wrackhouse-salvage", "kennel-row", "tarry-jek", "the-outfall", "drowned-hold"],
+       wide=3.2, tall=3.8, walk=True)
+c.place("east.gate", 61.0, 0, -4.5, "spawn", yaw=90)
 
 # ================================================================ the quay, the piers, the water
 x = -60.0

@@ -54,6 +54,7 @@ var _clue_marks: Dictionary = {} # index into _clues -> the mark over it
 var _reading := -1               # the one the player is bent over
 var _shade: ColorRect            # the dark a door closes on
 var _leaving := false
+var _gates_armed := false        # a gate takes you only once you have stood clear of every gate
 var _here := ""                  # this cell's file
 ## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
 ## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
@@ -174,11 +175,19 @@ func _ready() -> void:
 				if parts.size() > 1:
 					_script.append_array(parts[1].split(",", false))
 			_script.append("@")
-		for n in String(_args.get("drive", "")).split(",", false):
-			if _places.has(n):
+		var legs: Array = _carry["drive"] if _carry.has("drive") else Array(String(_args.get("drive", "")).split(",", false))
+		var beyond := false  # past a gate the names belong to the cell it opens on
+		for n: String in legs:
+			if beyond or _places.has(n):
 				_drive.append(n)
+			elif _gate_called(n) >= 0:
+				_drive.append(n)
+				beyond = true
 			else:
 				print("drive: this cell has no place called ", n)
+		if _carry.has("drive") and _drive.is_empty():
+			print("drive: through the gate and nowhere further to walk")
+			get_tree().quit()
 		_carry = {}
 
 
@@ -845,7 +854,7 @@ func _find_focus() -> void:
 		elif clue >= 0:
 			_panel.prompt("E    %s" % _clues[clue]["label"])
 		else:
-			_panel.prompt("" if door < 0 else "E    %s" % _doors[door].get("label", "Door"))
+			_panel.prompt("" if door < 0 else ("%s" if _doors[door].get("walk", false) else "E    %s") % _doors[door].get("label", "Door"))
 
 
 func _speak_to(i: int) -> void:
@@ -1074,13 +1083,27 @@ func _physics_process(delta: float) -> void:
 		return
 	if _steps > 4 and _drive.is_empty():
 		_find_focus()
+	if _steps > 4 and _through_a_gate():
+		return
 	var wish := Vector3.ZERO
 	var run := Input.is_physical_key_pressed(KEY_SHIFT)
 	if not _drive.is_empty():
-		var pos: Array = _places[_drive[0]]["pos"]
-		var to := Vector3(pos[0], 0.0, pos[2]) - Vector3(_player.global_position.x, 0.0, _player.global_position.z)
+		# a leg is a place to stand, or a gate to walk through into the next cell
+		var gate := -1 if _places.has(_drive[0]) else _gate_called(_drive[0])
+		var goal := Vector3.ZERO
+		if gate >= 0:
+			goal = (_doors[gate]["node"] as Node3D).global_position
+		elif _places.has(_drive[0]):
+			var pos: Array = _places[_drive[0]]["pos"]
+			goal = Vector3(pos[0], 0.0, pos[2])
+		else:
+			print("drive: this cell has no place called ", _drive[0])
+			_drive_report()
+			get_tree().quit()
+			return
+		var to := Vector3(goal.x, 0.0, goal.z) - Vector3(_player.global_position.x, 0.0, _player.global_position.z)
 		_leg_t += delta
-		if to.length() < 0.9:
+		if gate < 0 and to.length() < 0.9:
 			print("drive: reached %s in %.1f s, standing at %s" % [_drive[0], _leg_t, _player.global_position.snappedf(0.01)])
 			_drive.remove_at(0)
 			_leg_t = 0.0
@@ -1292,6 +1315,34 @@ func _look_at(i: int) -> void:
 
 
 ## Through the door: the light goes, the next cell is read in, and you're stood at the place it names.
+## A gate is a door you go through by walking through it: no key, the arch is the prompt. It takes
+## you only once you have stood clear of every gate in the cell, so arriving under one does not send
+## you straight back the way you came.
+## The walk-through gate of that name, or -1.
+func _gate_called(n: String) -> int:
+	for i in _doors.size():
+		if _doors[i]["name"] == n and _doors[i].get("walk", false):
+			return i
+	return -1
+
+
+func _through_a_gate() -> bool:
+	var clear := true
+	for i in _doors.size():
+		var d: Dictionary = _doors[i]
+		if not d.get("walk", false) or not d["open"]:
+			continue
+		var at: Vector3 = (d["node"] as Node3D).global_transform.affine_inverse() * _player.global_position
+		if absf(at.x) < float(d.get("wide", 1.5)) * 0.5 and absf(at.z) < 0.6 and absf(at.y) < float(d.get("tall", 2.4)):
+			clear = false
+			if _gates_armed:
+				_go_through(i)
+				return true
+	if clear:
+		_gates_armed = true
+	return false
+
+
 func _go_through(i: int) -> void:
 	var d: Dictionary = _doors[i]
 	_leaving = true
@@ -1305,6 +1356,8 @@ func _go_through(i: int) -> void:
 	_carry = {"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book}
 	if not _script.is_empty():
 		_carry["script"] = _script
+	if not _drive.is_empty():
+		_carry["drive"] = _drive.slice(1)   # the gate was where this leg of the walk was headed
 	get_tree().reload_current_scene()
 
 

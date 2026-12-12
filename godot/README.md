@@ -160,6 +160,15 @@ The no-hands drive goes through doors too. `door:weighhouse` walks up to that do
 
     "--talk=boatman:the-bloodletter;door:weighhouse;see:hall;crell?;crell:weighhouse-ledger,vanished-clerk;door:street;see:back"
 
+Outdoor cells join at gates. Give a door `walk=True` and there's no E -- you walk through the
+arch and you're in the next cell, facing the way you were going:
+
+    c.door("east.end", 64.2, 0, -4.5, -90, to="east_end", at="gate",
+           label="The Strand and the Gullet", leads=[...], wide=3.2, tall=3.8, walk=True)
+
+A gate only takes you once you've stood clear of it, so arriving next to one doesn't bounce you
+straight back. `townkit` has `gate_wall` and `tower` so both sides of a gate are the same wall.
+
 ## Things you read
 
 Some leads aren't a person, they're a thing in a room. Walk up, the prompt names it, E and you
@@ -185,6 +194,12 @@ In the drive, `read:body` stands you in front of it and reads it off the real pr
 `--drive` walks the player from place to place and prints when it gets there, then the frame rate
 over the walk (average, 1% low, frames under 60). `--spawn` starts you at any named place.
 
+Name a walk-through gate as a leg and the drive goes through it; everything after that is a
+place in the cell on the other side. This one starts at the Mission door, goes out the east gate
+and up the Gullet to the back of the Drowned Hold:
+
+    --spawn=mission.door --drive=east.gate,east.end,tarwalk.mid,kennel.row,gullet.foot,gullet.head,hold.doors,hold.corner,hold.back
+
 ## Getting one of Synty's own scenes in
 
 The art is licensed. It lives in `godot/licensed/` and never goes in git.
@@ -204,6 +219,20 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The east end is a place now: `cells/east_end.py`, "The Strand". Walk out the Tarwalk's east
+  gate and it's there (and walk back). On the quay: the King's Bond behind its own wall with
+  the gate barred and padlocked, the Wrackhouse with its hook rail and sorting board, Kennel
+  Row. Wormwood Pier with the planks gone. Down the slip: the Beaching Strand, Harl's Yard with
+  a hull on the blocks, Tarry Jek's upturned boat, and the Outfall grate in the foot of the
+  seawall (a thing you read). Up the ramp: the Gullet, half of it boarded, and the Drowned Hold
+  at the end of it with the cart doors nailed and a light under them. Grieve, Dagny, Cobb, Harl,
+  Jek and Tolley are all standing where the case wants them and they still say the OLD lines --
+  that's the next job. Both walks in "Checking a cell" run clean, 1% low well over 60.
+  A lot of this layout is a guess and wants a yes or a no: Harl's Yard down on the strand at
+  the foot of the slip; the ground rising east so the Gullet sits a storey up and the Hold
+  stands right over the Outfall; the order Bond -> Wrackhouse -> Kennel Row along the quay;
+  crown colours as red and gold (the Bond's banners, Grieve in red and black); Tolley hanging
+  about the Hold's back door; calling the cell "The Strand".
 - The Drowned-Name Wall is on the seawall across the quay from the Mission: a tide stair down to
   a landing, the niche, the candle stubs, and two names cut fresh among the old ones. It's a
   thing you read, and it's what the flagstones lead points at. The player climbs steps now
@@ -232,18 +261,21 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 - There's a casebook (J) and it fills up as people tell you things. Leads open when you hear of
   them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
   that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
-  open lead. The Outfall, Kennel Row and the rest are in the book and not in the world yet.
-- NEXT, in this order: the Gull's taproom (Venn goes inside); the ledger on Crell's desk as a
-  thing you read; the east end as its own cell (the strand, Harl's Yard, the Wrackhouse, Kennel
-  Row, the Gullet, the Drowned Hold, the Outfall grate) so the rest of the case has ground; then
-  the sim underneath (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their
-  own hours; then steel and the Outfall.
+  open lead.
+- NEXT, in this order: the east end's people get their lines rewritten (Grieve, Harl, Dagny,
+  Cobb, Jek, Tolley) and the case gets played east with no hands; the Gull's taproom (Venn goes
+  inside); the ledger on Crell's desk as a thing you read; the casebook reopening a cold lead
+  (the Outfall grate is worth a second look once you've seen the Hold); then the sim underneath
+  (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their own hours;
+  then steel and the Outfall.
 - Known rough: nothing in the kit is a cloth, so the dead man lies on his sheet and not under
   it. The corner note is hard to read over a bright wall. The talk panel's typeface is whatever old-style serif Windows has, it needs a
   face we can ship. Anything you've heard of shows on everybody's list and most people only
   have a brush-off for most of it. Realms and dwarf characters are missing hair, hoods and beards (those are loose
   meshes hung off bones in Unity, the indexer doesn't carry them yet). The hero kit wears one
   ready-made colour atlas instead of the pack's recolour shader. Two idle clips (scratch, kick)
-  don't bake because their files import as a skeleton, not a node tree.
+  don't bake because their files import as a skeleton, not a node tree. The Watch has no spears
+  (nothing hangs off a hand yet). No dogs, cages or bells in the kits, so Kennel Row's cages and
+  the Wrackhouse bell are plain blocks. Harl's hull is a rowboat stretched big and looks it.
 - Not decided: the sim baselines for a Godot-authored map (they only move on a yes).
 

@@ -168,13 +168,17 @@ class Cell:
         """A named place the simulation will be told about when it comes in under the cell."""
         self.places.append(dict({"name": name, "kind": kind, "pos": [x, y, z]}, **more))
 
-    def door(self, name, x, y, z, yaw, to, at, label, leads=(), wide=1.5, tall=2.4):
+    def door(self, name, x, y, z, yaw, to, at, label, leads=(), wide=1.5, tall=2.4, walk=False):
         """A door that goes somewhere. (x, y, z) is the foot of the leaf and `yaw` the way you face when
         you stand in front of it. `to` is the cell on the other side, `at` the place in that cell you
         arrive at, `label` what the prompt calls it. `leads` are casebook leads that are read behind it:
-        while one of them is open the door carries the mark."""
-        self.doors.append({"name": name, "pos": [x, y, z], "yaw": yaw, "to": to, "at": at, "label": label,
-                           "leads": list(leads), "wide": wide, "tall": tall})
+        while one of them is open the door carries the mark. `walk` makes it a gate: no key, you go
+        through it by walking through it."""
+        rec = {"name": name, "pos": [x, y, z], "yaw": yaw, "to": to, "at": at, "label": label,
+               "leads": list(leads), "wide": wide, "tall": tall}
+        if walk:
+            rec["walk"] = True
+        self.doors.append(rec)
 
     def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0):
         """Something you read by standing at it and looking. (x, y, z) is the middle of its foot and

@@ -201,6 +201,23 @@ class Town:
         c.box(px - 2.4, -0.5, quay - 6.9 * n - 0.2, px + 2.4, y + 0.02, quay + 0.3, self.timber)   # the deck under the planks
         return quay - 6.9 * n
 
+    def gate_wall(self, x, y, z0, z1, gate_z, skin=None):
+        """A wall across a street with an arch through it: the way on to the next cell. It runs
+        north-south at x, from z0 to z1, and the arch stands at gate_z."""
+        c = self.c
+        z = z0 + 2.7
+        while z < z1 + 2.6:
+            gate = abs(z - gate_z) < 2.7
+            c.put("SM_Bld_Castle_Wall_Gate_01" if gate else "SM_Bld_Castle_Wall_01", x, y, z, yaw=90, mat=skin)
+            c.put("SM_Bld_Castle_Tower_Wall_Top_01", x, y + 5.09, z, yaw=90, scale=(1.08, 1, 1), mat=skin)
+            z += 5.4
+
+    def tower(self, x, y, z, floors, s=1.1, skin=None, first=0):
+        """A square wall tower, so many floors and its cap."""
+        for i in range(floors):
+            self.c.put("SM_Bld_Castle_Tower_%02d" % (1 + (i + first) % 4), x, y + 3.02 * i * s / 1.1, z, scale=s, mat=skin)
+        self.c.put("SM_Bld_Castle_Tower_Top_01", x, y + 3.02 * floors * s / 1.1 + 0.3, z, scale=s, mat=skin)
+
     # ------------------------------------------------------------ dressing
     def heap(self, x, z, n, spread, y=0.0, kinds=None):
         """A stand of cargo: nothing standing inside anything else."""
