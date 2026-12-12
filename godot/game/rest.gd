@@ -17,8 +17,8 @@ const FILE := "rest/beds.json"
 const HOURS := 24
 const PAGE := 12                 # hours to a page, the old page's
 const NAMES := {0: "Midnight", 6: "Dawn", 12: "Noon", 18: "Dusk"}
-const REACH := 6.0               # an enemy this close and you don't take your eyes off him: 3 x a word's reach
-const CLEAR := 8.0               # and to lie up under the ward, nobody awake nearer than this (kRestClearTiles)
+const REACH := 5.4               # an enemy this close and you don't take your eyes off him: six tiles, 3 x a word's reach
+const CLEAR := 7.2               # and to lie up under the ward, nobody awake nearer than this: kRestClearTiles, eight
 const STEPS := 60                # the world's steps to a second, what the craft clock counts in
 
 const FLOOR := "NOT FROM THE FLOOR."

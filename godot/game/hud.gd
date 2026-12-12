@@ -1,0 +1,166 @@
+class_name Hud
+extends CanvasLayer
+## What's on the glass while you walk: the compass along the top, the clock and the purse under it
+## when there's news in them, and the dot in the middle that says whether E has anything to act on.
+##
+## The old build's street HUD (native/src/render/hud.cpp), and its rule that text prints when it
+## changes, when it's aimed at, or when you're stood waiting on it -- never just because it's true.
+## So the compass is always up (it's a way to look, not a line to read), and the clock comes up for
+## a couple of seconds when the hour turns, after a wait or a sleep, and while the pause page is up.
+## The purse comes up when coin goes in or out.
+##
+## The compass is the old ribbon: half the circle at a time scrolling under a fixed notch, the eight
+## points on it, and a tick in amber over each thing the casebook wants you at -- the same things
+## that carry a lozenge in the world. 0 looks north, the same as the player and the cells.
+
+const INK := TalkPanel.INK
+const PAPER := TalkPanel.PAPER
+const DIM := TalkPanel.DIM
+const AMBER := TalkPanel.AMBER
+const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+const SPAN := 180.0              # degrees the ribbon shows
+const WIDE := 560.0              # how wide it's drawn, in pixels
+const NEWS := 2.5                # seconds a row stays up for its news
+
+var heading := 0.0               # degrees clockwise from north, the way you're looking
+var ticks: Array = []            # bearings (degrees) of what the casebook wants you at
+var aimed := false               # something's on the dot that E acts on
+var hour := -1.0                 # the clock, or -1 for no clock here
+var coin := -1                   # the purse, or -1 for no purse here
+var pinned := false              # the clock's up for as long as this is (the pause page)
+
+var _ribbon: Control
+var _clock: Label
+var _purse: Label
+var _dot: ColorRect
+var _clock_t := 0.0
+var _purse_t := 0.0
+var _last_hour := -1
+var _last_coin := -1
+var _letters: Array = []         # one Label per point, moved along the ribbon
+var _marks: Array = []           # the tick rects, reused
+
+
+func _ready() -> void:
+	layer = 5
+	var serif := TalkPanel.face()
+	_ribbon = Control.new()
+	_ribbon.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_ribbon.position = Vector2(-WIDE * 0.5, 18)
+	_ribbon.size = Vector2(WIDE, 30)
+	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_ribbon)
+	var back := ColorRect.new()
+	back.color = Color(INK, 0.42)
+	back.position = Vector2(0, 4)
+	back.size = Vector2(WIDE, 22)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon.add_child(back)
+	for p: String in POINTS:
+		var l := _label(serif, 17 if p.length() == 1 else 13, PAPER if p.length() == 1 else DIM)
+		l.text = p
+		_ribbon.add_child(l)
+		_letters.append(l)
+	var notch := ColorRect.new()
+	notch.color = AMBER
+	notch.position = Vector2(WIDE * 0.5 - 1, 0)
+	notch.size = Vector2(2, 30)
+	notch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ribbon.add_child(notch)
+	_clock = _label(serif, 18, PAPER)
+	_clock.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_clock.position = Vector2(-60, 52)
+	_clock.size = Vector2(120, 24)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_clock)
+	_purse = _label(serif, 18, PAPER)
+	_purse.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_purse.position = Vector2(-60, 74)
+	_purse.size = Vector2(120, 24)
+	_purse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_purse)
+	_dot = ColorRect.new()
+	_dot.set_anchors_preset(Control.PRESET_CENTER)
+	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dot)
+	_paint_dot()
+
+
+func _label(font: Font, size: int, colour: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", colour)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", 6)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+## Where a bearing sits on the ribbon, in pixels from its left edge, or -1 if it's off the half
+## that's showing.
+static func across(bearing: float, facing: float) -> float:
+	var off := wrapf(bearing - facing, -180.0, 180.0)
+	if absf(off) > SPAN * 0.5:
+		return -1.0
+	return WIDE * 0.5 + off / SPAN * WIDE
+
+
+## Degrees clockwise from north, from one place to another on the flat: north is -z, east is +x.
+static func bearing(from: Vector3, to: Vector3) -> float:
+	return fposmod(rad_to_deg(atan2(to.x - from.x, -(to.z - from.z))), 360.0)
+
+
+## The player's yaw (radians, 0 looks north, turning left is +) as a heading.
+static func facing(yaw: float) -> float:
+	return fposmod(-rad_to_deg(yaw), 360.0)
+
+
+## The clock's news: an hour turned, or the clock jumped (a wait, a sleep).
+func told_hour() -> void:
+	_clock_t = NEWS
+
+
+func _process(delta: float) -> void:
+	for i in POINTS.size():
+		var x := across(i * 45.0, heading)
+		var l: Label = _letters[i]
+		l.visible = x >= 0.0
+		if l.visible:
+			l.position = Vector2(x - l.size.x * 0.5, 4)
+	while _marks.size() < ticks.size():
+		var m := ColorRect.new()
+		m.color = AMBER
+		m.size = Vector2(4, 8)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ribbon.add_child(m)
+		_marks.append(m)
+	for i in _marks.size():
+		var m: ColorRect = _marks[i]
+		var x := across(float(ticks[i]), heading) if i < ticks.size() else -1.0
+		m.visible = x >= 0.0
+		if m.visible:
+			m.position = Vector2(x - 2.0, 26)
+	if hour >= 0.0 and int(hour) != _last_hour:
+		if _last_hour >= 0:
+			_clock_t = NEWS
+		_last_hour = int(hour)
+	_clock_t = maxf(0.0, _clock_t - delta)
+	_clock.visible = hour >= 0.0 and (pinned or _clock_t > 0.0)
+	if _clock.visible:
+		_clock.text = "%02d:%02d" % [int(hour), int(fposmod(hour, 1.0) * 60.0)]
+	if coin >= 0 and coin != _last_coin:
+		if _last_coin >= 0:
+			_purse_t = NEWS
+			_purse.text = "%dc  %s%d" % [coin, "+" if coin > _last_coin else "-", absi(coin - _last_coin)]
+		_last_coin = coin
+	_purse_t = maxf(0.0, _purse_t - delta)
+	_purse.visible = _purse_t > 0.0
+	_paint_dot()
+
+
+func _paint_dot() -> void:
+	var s := 6.0 if aimed else 4.0
+	_dot.size = Vector2(s, s)
+	_dot.position = Vector2(-s * 0.5, -s * 0.5)
+	_dot.color = Color(AMBER, 0.95) if aimed else Color(PAPER, 0.45)

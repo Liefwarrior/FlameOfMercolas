@@ -118,6 +118,7 @@ var _stash := -1                 # the one the player is looking at
 var _lying: Rest                 # where you can lie down here, and the wait page's rules (game/rest.gd)
 var _beds: Array = []            # this cell's beds and lie-ups: their raws row and the look-box over them
 var _bed := -1                   # the one the player is looking at
+var _hud: Hud                    # the compass, the clock, the purse and the dot (game/hud.gd)
 var _body := -1                  # the body the player is stood over, as the fight counts its foes
 var _kit_index: Variant = null   # licensed/kit/index.json once it's been read, for making things to hold
 var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
@@ -329,6 +330,8 @@ func _ready() -> void:
 		_front.chose.connect(_on_front)
 		_front.moved.connect(_on_setting)
 		_front.tick = _run_script   # a stopped world doesn't run the drive, so the page does
+		_hud = Hud.new()
+		add_child(_hud)
 		_book.changed.connect(_refresh_marks)
 		for cl: Dictionary in _clues:   # a lead that lies in this cell is read here from now on
 			if cl.has("lead"):
@@ -2549,6 +2552,8 @@ func _process(delta: float) -> void:
 			_hour = fposmod(_hour + delta * 24.0 / (_day_min * 60.0), 24.0)
 			if _open_sky and _sun != null and absf(_hour - _lit) >= 0.004:
 				_light(_hour)
+	if _hud != null:
+		_read_hud()
 	if _snap_skip > 0:
 		_snap_skip -= 1
 	elif not _drive.is_empty() or _fight_timed:
@@ -2572,6 +2577,29 @@ func _process(delta: float) -> void:
 		for i: int in marks:
 			if marks[i].visible:
 				marks[i].position.y = float(marks[i].get_meta("y")) + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
+
+
+# ---------------------------------------------------------------- the HUD
+## What the compass, the clock, the purse and the dot have to show this frame. The ticks are the
+## casebook's lozenges, the same ones that hang in the world.
+func _read_hud() -> void:
+	var busy := _with >= 0 or _reading >= 0 or _page.open or _pack.open or _looting.open or _picking.open \
+			or _paper.open or _shop.open or _leaving or _args.has("shots") or (_ending != null and _ending.open)
+	_hud.visible = not busy and _player != null
+	if not _hud.visible:
+		return
+	_hud.heading = Hud.facing(_yaw)
+	_hud.hour = _hour
+	_hud.coin = _trade.coin if _trade != null else -1
+	_hud.pinned = _front.open and _front.playing
+	_hud.aimed = not _front.open and (_focus >= 0 or _clue >= 0 or _stash >= 0 or _bed >= 0 or _arm >= 0 \
+			or _body >= 0 or _ember or (_door >= 0 and not _doors[_door].get("walk", false)))
+	var at := _player.global_position
+	var ticks: Array = []
+	for m: Node3D in _marks.values() + _door_marks.values() + _clue_marks.values():
+		if m.visible and m.is_inside_tree():
+			ticks.append(Hud.bearing(at, m.global_position))
+	_hud.ticks = ticks
 
 
 # ---------------------------------------------------------------- the casebook's marks
@@ -3293,6 +3321,7 @@ func _lie_down(i: int) -> void:
 	_steel.say(String(got["line"]), 3.0)
 	if got["ok"]:
 		_skip(int(got["seconds"]))
+		_hud.told_hour()
 		print("rest: %s, %d seconds, %d of %d health" % [bed["name"], int(got["seconds"]), _steel.hp, _steel.hp_max])
 
 
@@ -3323,6 +3352,7 @@ func _pass_hours(hours: int, sleeping: bool) -> void:
 		_light(_hour)
 	if sleeping:
 		_steel.hp = _steel.hp_max
+	_hud.told_hour()
 	_resume()
 	var line := Rest.woke(sleeping, to)
 	_steel.say(line, 3.0)

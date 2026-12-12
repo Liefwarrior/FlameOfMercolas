@@ -732,7 +732,7 @@ of it in `game/rest.gd`. Where you can lie down is `content/raws/rest/beds.json`
   hour. Waiting mends nothing. It lets the ward forget: the Watch cools a point every five minutes
   of it, the sim's own rate, so you can wait out a warrant the way you always could
 - not from the floor, not with your fists or your guard up, not with somebody awake within six
-  metres (a knife, under the ward), not in mid-air. The page still comes up and says which, and
+  tiles, five and a half metres (a knife, under the ward), not in mid-air. The page still comes up and says which, and
   it's asked again on the pick, since somebody can come at you while the list is up
 - a bed that's yours is the same page as SLEEP. It mends you whole and the game keeps its save.
   The Mission's end bunk is a Disciple's, the `bunk` unlock on the Temple's first rung that the
@@ -740,7 +740,7 @@ of it in `game/rest.gd`. Where you can lie down is `content/raws/rest/beds.json`
   rooms come with its guest floor
 - a bedroll is an hour and a basin twenty minutes, no page, you get up whole: the bedroll behind
   the Holdout's barricade, the kept bed in the Drowned Hold's dry corner, and the Thin Fellow's
-  basin in the Parlour, not with him up. Nobody awake within eight metres, and not if you're whole
+  basin in the Parlour, not with him up. Nobody awake within eight tiles, and not if you're whole
   already
 
 The Mission's end bunk and the kept bed in the Hold are my picks. The old build lay you up on the
@@ -750,6 +750,32 @@ Grate Arm's sacking, and there's no Grate Arm on this ground.
 bunk before and after Maell's oath, and the page off T and off the pause page:
 
     godot --headless --path godot --script res://tools/rest_check.gd
+
+## The HUD
+
+What's on the glass while you walk, `game/hud.gd`, after the old build's street HUD
+(`native/src/render/hud.cpp`) and its rule: text prints when it changes, when it's aimed at, or when
+you're stood waiting on it, never just because it's true.
+
+- the compass along the top: half the circle at a time under a fixed notch, the eight points, and
+  an amber tick over everything the casebook wants you at -- the same people, doors and things
+  that carry a lozenge in the world. 0 looks north, the same as the player and the cells
+- the clock under it, for a couple of seconds when the hour turns, after a wait or a sleep, and for
+  as long as the pause page is up
+- the purse under that, for a couple of seconds when coin goes in or out, with how much
+- the dot in the middle. It goes amber when there's something on it E would act on
+
+E acts on what's on the dot and nothing else (G7). People, doors, things you read, stashes and beds
+always went by what the eye's looking at; something lying on the floor to pick up and a body to
+search went by what was near you and roughly in front. Now they're on the dot too, so nothing
+beside you gets picked up by mistake. The no-hands drive aims at what it takes, so it still does.
+
+It all goes while a page is up, and it's never in a set of `--shots`.
+
+`tools/hud_check.gd` checks the compass's sums, the clock and the purse coming and going, and the
+dot:
+
+    godot --headless --path godot --script res://tools/hud_check.gd
 
 ## The ending
 
@@ -1125,6 +1151,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The HUD's in (see The HUD): the compass with the casebook's ticks, the clock and the purse when
+  there's news, and the dot. E only acts on what's on the dot (G7). NEXT: the quick bar and wheel,
+  then the map.
 
 - Rest is in (see Rest). T waits any hour round the clock and cools your heat, a Disciple sleeps
   in the Mission's end bunk and gets up whole with a save kept, and under the ward the Holdout's

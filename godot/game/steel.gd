@@ -1308,7 +1308,6 @@ func _pose(f: Dictionary, clip: String, from: float = 0.0, force: bool = false, 
 ## The thing lying nearest in front of you that you could pick up, as an index into `lying`, or -1.
 func near() -> int:
 	var from := _player.global_position
-	var dir := -_camera.global_transform.basis.z
 	var best := -1
 	var best_d := 1.9
 	for k in lying.size():
@@ -1316,11 +1315,23 @@ func near() -> int:
 		var flat := Vector3(to.x, 0.0, to.z)
 		if absf(to.y) > 1.0 or flat.length() > best_d:
 			continue
-		if flat.length() > 0.5 and flat.normalized().dot(Vector3(dir.x, 0.0, dir.z).normalized()) < 0.5:
+		if not on_dot((lying[k]["node"] as Node3D).global_position + Vector3(0, 0.08, 0), 0.32):
 			continue
 		best = k
 		best_d = flat.length()
 	return best
+
+
+## Whether `at` is on the dot in the middle of the glass: the line out of the eye passes within
+## `give` metres of it, in front of you and inside arm's reach. E acts on what's on the dot and
+## nothing else (G7), so nothing on the floor beside you is picked up by mistake.
+func on_dot(at: Vector3, give: float) -> bool:
+	var eye := _camera.global_position
+	var dir := -_camera.global_transform.basis.z
+	var along := (at - eye).dot(dir)
+	if along < 0.1 or along > 3.0:
+		return false
+	return (eye + dir * along).distance_to(at) <= give
 
 
 func name_of(k: int) -> String:
@@ -1330,7 +1341,6 @@ func name_of(k: int) -> String:
 ## The body you're stood over and facing, as an index into foes, or -1. Rats aren't searched.
 func body_near() -> int:
 	var from := _player.global_position
-	var dir := -_camera.global_transform.basis.z
 	var best := -1
 	var best_d := 1.7
 	for k in foes.size():
@@ -1341,7 +1351,7 @@ func body_near() -> int:
 		var flat := Vector3(to.x, 0.0, to.z)
 		if absf(to.y) > 1.2 or flat.length() > best_d:
 			continue
-		if flat.length() > 0.5 and flat.normalized().dot(Vector3(dir.x, 0.0, dir.z).normalized()) < 0.5:
+		if not on_dot((f["node"] as Node3D).global_position + Vector3(0, 0.25, 0), 0.6):
 			continue
 		best = k
 		best_d = flat.length()
