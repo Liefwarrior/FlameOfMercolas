@@ -21,7 +21,7 @@ read:body
 onna:mission-body,the-outfall,black-ichor
 read:flagstones
 read:roll
-maell:lesson,lesson,lesson
+maell:guild.join,lesson,lesson,lesson
 door:street
 
 # -- the Gull

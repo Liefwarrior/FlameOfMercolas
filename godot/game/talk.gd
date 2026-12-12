@@ -36,6 +36,8 @@ var met: Dictionary = {}         # who -> true, once you've spoken
 var book: Casebook               # told what you hear, if there is one
 var craft: Craft                 # handed what you're taught, if there is one (it needs the sim built)
 var trade: Trade                 # the counters, if this cell's sim has them on it
+var standing: Standing           # the guilds, if this cell's sim has them on it
+var _guild_title: Dictionary = {}   # the guild topic on the list now -> what it's called
 var _teach: Dictionary = {}      # "offered" / "taken" / "beyond" -> the priest's lines
 var _turned_away := 0
 
@@ -99,6 +101,8 @@ func title_of(topic: String) -> String:
 		return "Learn a crafting"
 	if topic == TRADE:
 		return "Trade"
+	if _guild_title.has(topic):
+		return _guild_title[topic]
 	var t: Dictionary = topics.get(topic, {})
 	if t.has("ask"):
 		return t["ask"]
@@ -149,9 +153,22 @@ func topics_for(tags: Dictionary) -> Array:
 	for id in order:
 		if known.has(id) and not _answer(tags, id).is_empty():
 			out.append(id)
-	if craft != null and tags.get("teaches", false):
+	if teaches(tags):
 		out.append(LESSON)
+	if standing != null:
+		var g := standing.topic_for(tags)
+		if not g.is_empty():
+			_guild_title[g] = standing.title_of(g, tags)
+			out.append(g)
 	return out
+
+
+## Whether this one teaches you: a priest who teaches, and you on the rung of his guild that opens it
+## (the Temple's Disciple, standing 10: the old build's 'teaching' unlock).
+func teaches(tags: Dictionary) -> bool:
+	if craft == null or not tags.get("teaches", false) or standing == null:
+		return false
+	return standing.unlocked(standing.faction_of(tags), "teaching")
 
 
 func is_new(tags: Dictionary, topic: String) -> bool:
@@ -159,6 +176,8 @@ func is_new(tags: Dictionary, topic: String) -> bool:
 		return craft != null and not craft.lessons().is_empty()
 	if topic == TRADE:
 		return false
+	if topic == Standing.JOIN or topic == Standing.RISE:
+		return true
 	return not asked.has("%s/%s" % [_key(tags), topic])
 
 
@@ -179,8 +198,10 @@ func greet(tags: Dictionary) -> Dictionary:
 
 ## Ask about a topic. Returns {text, learned}; text is empty only if they have nothing at all.
 func ask(tags: Dictionary, topic: String) -> Dictionary:
-	if topic == LESSON and craft != null and tags.get("teaches", false):
+	if topic == LESSON and teaches(tags):
 		return _lesson(tags)
+	if (topic == Standing.JOIN or topic == Standing.RISE) and standing != null:
+		return _guild(tags, topic)
 	asked["%s/%s" % [_key(tags), topic]] = true
 	fresh.erase(topic)
 	var line := _answer(tags, topic)
@@ -217,6 +238,17 @@ func _lesson(tags: Dictionary) -> Dictionary:
 				TalkPanel.DIM.to_html(false), craft.name_of(id),
 				"C opens it." if had == 0 else "X turns to it, C opens it."]
 	got["taught"] = id
+	return got
+
+
+## Signing on with a guild, or asking to climb it: their words, and under them in the dim what
+## happened ("YOU ARE A DISCIPLE OF THE TEMPLE OF THE FLAME.") or what's wanting.
+func _guild(tags: Dictionary, topic: String) -> Dictionary:
+	var said := standing.ask(topic, tags)
+	var got := _heard(String(said["line"]), tags)
+	got["text"] = "%s%s[i][color=#%s]%s[/color][/i]" % [got["text"], "" if String(said["line"]).is_empty() else "\n\n",
+			TalkPanel.DIM.to_html(false), said["said"]]
+	got["ranked"] = said["ok"]
 	return got
 
 

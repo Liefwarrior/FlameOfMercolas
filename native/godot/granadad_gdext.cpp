@@ -78,7 +78,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 10;
+constexpr std::int64_t kAbi = 11;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -190,6 +190,11 @@ struct Sim {
     // The player's skills: the levels, the uses toward the next, and the
     // dagger's pace (social.hpp's SkillTrack, the same one the tavern levels).
     sim::SkillTrack skills;
+    // Where you stand with the ward's five guilds (faction.hpp): on the roll or
+    // not, which rung, what they think of you and what each is worth in the
+    // ward. The registry is shared because the ledger holds on to it.
+    std::shared_ptr<const sim::FactionRegistry> factions;
+    sim::FactionLedger standings;
 
     [[nodiscard]] bool inside(std::int64_t x, std::int64_t y, std::int64_t z) const noexcept {
         return tiles != nullptr && x >= 0 && y >= 0 && z >= 0 && x < sizeX && y < sizeY &&
@@ -1252,6 +1257,132 @@ void skillsTake(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr 
     intRet(ret, s.skills.decodeSave(bytes) ? 1 : 0);
 }
 
+// standings_load(content_dir) -> how many guilds the raws have. Every row at
+// nothing: off the roll, standing 0, influence where the ladder starts it.
+void standingsLoad(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    s.factions = std::make_shared<const sim::FactionRegistry>(
+        sim::FactionRegistry::load(std::filesystem::path(std::string(textArg(args, 0)))));
+    s.standings.attach(s.factions);
+    intRet(ret, static_cast<std::int64_t>(s.standings.size()));
+}
+
+// standings_seed(content_dir, homeland) -> rows seeded. What a homeland's
+// people already think of you before you've done a thing, the old build's
+// character_build.cpp: seeded straight onto the row, no rival mirror.
+void standingsSeed(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::filesystem::path dir(std::string(textArg(args, 0)));
+    const std::string homeland(textArg(args, 1));
+    std::int64_t seeded = 0;
+    if (s.factions != nullptr && !homeland.empty()) {
+        const sim::SkillTrack raws = sim::SkillTrack::load(dir);
+        const sim::HomelandRegistry lands = sim::HomelandRegistry::load(dir, raws, *s.factions);
+        if (const sim::Homeland* land = lands.find(homeland); land != nullptr) {
+            sim::ChargenEffects fx;
+            sim::foldHomeland(fx, *land);
+            for (const auto& [id, delta] : fx.factionStandings) {
+                const std::int32_t index = s.factions->indexOf(id);
+                if (index >= 0 && delta != 0) {
+                    s.standings.seedStanding(index, delta);
+                    ++seeded;
+                }
+            }
+        }
+    }
+    intRet(ret, seeded);
+}
+
+std::int32_t factionArg(const Sim& s, const GDExtensionConstTypePtr* args, int i) {
+    return s.factions == nullptr ? -1 : s.factions->indexOf(textArg(args, i));
+}
+
+// standing(faction) -> [index, member, rank, standing, influence, next_standing,
+//                       next_skill], or [] for no such guild. The next two are
+// what the next rung costs, -1 for both at the top of the ladder.
+void standingRow(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int32_t i = factionArg(s, args, 0);
+    if (i < 0) {
+        intsOut(ret, {});
+        return;
+    }
+    const sim::FactionRank* next = s.standings.nextRung(i);
+    intsRet(ret, {i, s.standings.isMember(i) ? 1 : 0, s.standings.rank(i), s.standings.standing(i),
+                  s.standings.influence(i), next == nullptr ? -1 : next->standing,
+                  next == nullptr ? -1 : next->skillLevel});
+}
+
+// standing_unlocked(faction, token) -> 1 when a rung you hold opens it.
+void standingUnlocked(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    intRet(ret, s.standings.unlocked(factionArg(s, args, 0), textArg(args, 1)) ? 1 : 0);
+}
+
+// standing_deed(faction, deed) -> your standing with them after. `deed` is
+// social.hpp's Deed: a thing done to one of theirs, which they hear about
+// secondhand.
+void standingDeed(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int32_t i = factionArg(s, args, 0);
+    const std::int64_t deed = intArg(args, 1);
+    if (i >= 0 && deed >= 0 && deed < static_cast<std::int64_t>(sim::kDeedCount)) {
+        s.standings.recordDeed(i, static_cast<sim::Deed>(deed));
+    }
+    intRet(ret, s.standings.standing(i));
+}
+
+// standing_add(faction, delta) -> your standing with them after. The rivals
+// take half of it the other way (the mirror).
+void standingAdd(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int32_t i = factionArg(s, args, 0);
+    if (i >= 0) {
+        s.standings.addStanding(i, std::clamp(smallArg(args, 1), -200, 200));
+    }
+    intRet(ret, s.standings.standing(i));
+}
+
+// standing_join(faction) / standing_advance(faction) -> faction.hpp's
+// LadderResult, 0 granted. Every rung is earned, the first included: standing
+// with them and a level in the ladder's own skill, off your sheet.
+void standingJoin(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    intRet(ret, static_cast<std::int64_t>(s.standings.join(factionArg(s, args, 0), s.skills)));
+}
+
+void standingAdvance(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    intRet(ret, static_cast<std::int64_t>(s.standings.advance(factionArg(s, args, 0), s.skills)));
+}
+
+// standing_price(faction) -> the percent a counter run by one of theirs moves
+// for you (guildPricePercent), 0 for no guild.
+void standingPrice(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int32_t i = factionArg(s, args, 0);
+    intRet(ret, i < 0 ? 0 : sim::guildPricePercent(s.standings, i));
+}
+
+// faction_for_job(family) -> the guild that claims a job family ("trade",
+// "clergy"), or -1. Out of the owner's factions.json, not a table here.
+void factionForJob(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    intRet(ret, s.factions == nullptr ? -1 : s.factions->factionForJobPrefix(textArg(args, 0)));
+}
+
+// standings_keep() -> the ledger as bytes (FactionLedger's own codec).
+void standingsKeep(Sim& s, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
+    const std::vector<std::uint8_t> image = s.standings.encode();
+    intsOut(ret, std::vector<std::int64_t>(image.begin(), image.end()));
+}
+
+// standings_take(image) -> 1 if it took. Decoded over a copy of the loaded
+// ledger so the registry stays attached, and refused whole if the row count
+// isn't the raws' (a save from before a guild was added).
+void standingsTake(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::string_view image = textArg(args, 0);
+    sim::FactionLedger next = s.standings;
+    if (s.factions == nullptr ||
+        !sim::FactionLedger::decode(std::vector<std::uint8_t>(image.begin(), image.end()), next) ||
+        next.size() != s.factions->size()) {
+        intRet(ret, 0);
+        return;
+    }
+    s.standings = std::move(next);
+    intRet(ret, 1);
+}
+
 // Every shelf row checked against what's loaded, the tavern's own test: a
 // fixed thing, a sack good, a worthless one or an id the raws haven't got is
 // dropped. Keepers aren't checked: the notables are the script's.
@@ -1513,7 +1644,7 @@ struct Method {
     std::vector<const char*> called;
 };
 
-const std::array<Method, 69> kMethods = {{
+const std::array<Method, 81> kMethods = {{
     {"load_map", loadMap, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Bytes},
      {"size_x", "size_y", "size_z", "forms"}},
@@ -1629,6 +1760,18 @@ const std::array<Method, 69> kMethods = {{
     {"skills_take", skillsTake, Type::Int,
      {Type::Bytes},
      {"image"}},
+    {"standings_load", standingsLoad, Type::Int, {Type::Bytes}, {"content_dir"}},
+    {"standings_seed", standingsSeed, Type::Int, {Type::Bytes, Type::Bytes}, {"content_dir", "homeland"}},
+    {"standing", standingRow, Type::Ints, {Type::Bytes}, {"faction"}},
+    {"standing_unlocked", standingUnlocked, Type::Int, {Type::Bytes, Type::Bytes}, {"faction", "token"}},
+    {"standing_deed", standingDeed, Type::Int, {Type::Bytes, Type::Int}, {"faction", "deed"}},
+    {"standing_add", standingAdd, Type::Int, {Type::Bytes, Type::Int}, {"faction", "delta"}},
+    {"standing_join", standingJoin, Type::Int, {Type::Bytes}, {"faction"}},
+    {"standing_advance", standingAdvance, Type::Int, {Type::Bytes}, {"faction"}},
+    {"standing_price", standingPrice, Type::Int, {Type::Bytes}, {"faction"}},
+    {"faction_for_job", factionForJob, Type::Int, {Type::Bytes}, {"family"}},
+    {"standings_keep", standingsKeep, Type::Ints, {}, {}},
+    {"standings_take", standingsTake, Type::Int, {Type::Bytes}, {"image"}},
     {"shops_load", shopsLoad, Type::Int,
      {Type::Bytes},
      {"json"}},

@@ -242,6 +242,7 @@ func _to_counter() -> void:
 	if not shop.closed.is_connected(_from_counter):
 		shop.closed.connect(_from_counter)
 	_root.visible = false
+	talk.trade.mark(talk.trade.counter_of(tags), tags)
 	shop.begin(talk.trade.counter_of(tags), talk.name_of(tags))
 
 

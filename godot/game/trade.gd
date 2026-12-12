@@ -9,8 +9,11 @@ extends RefCounted
 ## goes with you from cell to cell, because every cell has a sim of its own: the purse, and the
 ## pack and the shelves as the sim's own save images.
 ##
-## Nobody has a skill sheet or a standing yet, so you're a stranger to every keeper and no
-## haggler. Those come over with the sheet and plug in at attitude() and haggle_skill().
+## Your haggle is STREETWISE off the sheet, and a keeper's guild moves the price by where you
+## stand with it (faction.hpp's guildPricePercent). Every deal struck is a deed done to one of
+## theirs: at their price it warms the guild a little, a fair haggle a little less, a hard one cools
+## it, and a haggle that had to be argued works your streetwise. Every keeper is still a stranger to
+## you personally till the ward's own ledger comes over.
 
 enum Item { DRAMS, ROYALS, SLOT, WEAPON, LO, HI, GRIP, DR, HEAT, FIXED, SACK, USES, CATEGORY }   # item()
 enum Bought { DONE, OUT, BROKE, HEAVY, NOT_HERE }       # buy()'s first number
@@ -40,6 +43,8 @@ const WONT := ["", "NOT TOUCHING STOLEN GOODS. TAKE IT TO FENNER.", "WATCH PAPER
 var sim: Object
 var coin := START_COIN
 var sheet: Sheet           # your skills: STREETWISE is your haggle
+var standing: Standing     # the guilds: what a keeper's guild thinks of you moves the price
+var _guild: Dictionary = {}    # counter id -> the keeper's guild, learned when you step up to it
 var fresh := true          # nothing carried in: a body just starting out, who gets the picks
 var heat := 0              # what the Watch thinks of you, for a pawnbroker's ears. The street's to set
 var _pack: Array = []      # the sim's image of what you carry, between cells
@@ -140,9 +145,37 @@ func haggle_skill() -> int:
 	return sheet.level("streetwise") if sheet != null else 0
 
 
+## Who's behind the counter: the talk tells us when you step up to it, so their guild's terms apply.
+func mark(counter: String, tags: Dictionary) -> void:
+	if standing != null:
+		_guild[counter] = standing.faction_of(tags)
+
+
+## The guild that runs this counter, "" if nobody's said.
+func guild_of(counter: String) -> String:
+	return String(_guild.get(counter, ""))
+
+
+func guild_percent(counter: String) -> int:
+	return standing.price(guild_of(counter)) if standing != null else 0
+
+
 func _terms(counter: String) -> Array:
 	var keeper := String(_counter.get(counter, {}).get("keeper", ""))
-	return [int(_counter[counter]["at"]), attitude(counter), haggle_skill(), int(_street.get(keeper, 0)), 0]
+	return [int(_counter[counter]["at"]), attitude(counter), haggle_skill(), int(_street.get(keeper, 0)),
+			guild_percent(counter)]
+
+
+## A deal went through at the counter. `effort` is what the haggle came to (haggle()'s: 0 at their
+## price, 1 fair, 2 hard). The guild hears of it, and an argued price works your streetwise. Returns
+## the line if that was the one that raised it, else "".
+func settled(counter: String, effort: int) -> String:
+	if standing != null:
+		standing.deed(guild_of(counter), [Standing.Deed.PAID_ASKING, Standing.Deed.HAGGLED_FAIR,
+				Standing.Deed.HAGGLED_HARD][clampi(effort, 0, 2)])
+	if effort > 0 and sheet != null:
+		return sheet.use("streetwise", effort)
+	return ""
 
 
 ## What the counter sells: [{id, name, stock, price, least, royals}], in the raws' order.

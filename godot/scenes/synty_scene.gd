@@ -111,6 +111,7 @@ var _search: Search              # what's on the bodies and in the stashes, and 
 var _looting: SearchPanel        # a body or a stash, opened (game/search_panel.gd)
 var _picking: LockPanel          # a locked stash with the wire in it (game/lock_panel.gd)
 var _sheet: Sheet                # your skills, on the cell's sim (game/sheet.gd)
+var _standing: Standing          # where you stand with the guilds, on the cell's sim (game/standing.gd)
 var _paper: SheetPanel           # the sheet on K: the body, the skills, where you stand
 var _stashes: Array = []         # this cell's stashes: their raws row and the look-box over them
 var _stash := -1                 # the one the player is looking at
@@ -314,6 +315,7 @@ func _ready() -> void:
 		add_child(_paper)
 		_paper.closed.connect(_on_pack_closed)
 		_talk.trade = null   # till this cell's sim has the counters on it
+		_talk.standing = null   # and its guilds
 		_page = CasebookPanel.new()
 		_page.book = _book
 		add_child(_page)
@@ -421,6 +423,20 @@ func _ready() -> void:
 				_paper.book = _book
 			else:
 				_sheet = null
+			# and where you stand with the ward's guilds
+			_standing = Standing.new()
+			_standing.start = _who
+			_standing.sheet = _sheet
+			if _carry.get("standing") is Dictionary:
+				_standing.take(_carry["standing"])
+			if _standing.bind(_steel.sim):
+				_talk.standing = _standing
+				if _trade != null:
+					_trade.standing = _standing
+				_paper.standing = _standing
+			else:
+				_standing = null
+				_talk.standing = null
 			_steel.settled.connect(_on_settled)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
@@ -1944,7 +1960,7 @@ func _run_script(delta: float) -> void:
 		if _page.open:
 			if not _page.turn_to(step):
 				print("talk: %s is not in the casebook" % step)
-		elif _talk.known.has(step) or step == Talk.LESSON or step == Talk.TRADE:
+		elif _talk.known.has(step) or step == Talk.LESSON or step == Talk.TRADE or step == Standing.JOIN or step == Standing.RISE:
 			_panel.ask(step)
 		else:
 			print("talk: %s is not on the list yet" % step)
@@ -3048,6 +3064,8 @@ func _mine(c: Dictionary) -> Dictionary:
 		c["search"] = _search.keep()
 	if _sheet != null:
 		c["sheet"] = _sheet.keep()
+	if _standing != null:
+		c["standing"] = _standing.keep()
 	return c
 
 
@@ -3379,6 +3397,8 @@ func _save(slot: String, picture: Image = null) -> bool:
 		d["search"] = _search.keep()
 	if _sheet != null:
 		d["sheet"] = _sheet.keep()
+	if _standing != null:
+		d["standing"] = _standing.keep()
 	var ok := Saves.write(slot, d, picture)
 	print("save: slot %s, %s%s" % [slot, d["title"], "" if ok else " -- FAILED"])
 	return ok
@@ -3410,6 +3430,8 @@ func _load(slot: String) -> bool:
 		_carry["search"] = d["search"]
 	if d.get("sheet") is Dictionary:
 		_carry["sheet"] = d["sheet"]
+	if d.get("standing") is Dictionary:
+		_carry["standing"] = d["standing"]
 	print("load: slot %s, %s" % [slot, d.get("title", "")])
 	_leave()
 	return true

@@ -231,6 +231,10 @@ func _strike() -> void:
 		return
 	var got := trade.sell(counter, r["id"], d["price"]) if selling else trade.buy(counter, r["id"], d["price"])
 	_said.text = got["line"]
+	if got["done"]:
+		var rose := trade.settled(counter, int(d["effort"]))
+		if not rose.is_empty():
+			_said.text += "  " + rose
 	Sound.play("UiConfirm" if got["done"] else "UiTick")
 	slider = 0
 	_sub_line()

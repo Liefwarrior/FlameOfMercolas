@@ -6,8 +6,9 @@ extends CanvasLayer
 ## The body is the four numbers you stepped ashore with, your health and your wind. The skills
 ## go the way the old sheet put them: the six you're best at are your major skills, the next six
 ## your minor ones, and the rest under other skills, each with how far it is to the next level
-## and the attribute that governs it. Standing has nothing in it till the guilds come over; the
-## ward under it is your coin, your heat with the Watch, your load and what's in the casebook.
+## and the attribute that governs it. Standing is the five guilds, what each thinks of you, your rung
+## or OUTSIDE, and where the next rung is; the ward under it is your coin, your heat with the Watch,
+## your load and what's in the casebook.
 
 signal closed
 
@@ -15,6 +16,7 @@ const INK := TalkPanel.INK
 const PAPER := TalkPanel.PAPER
 const DIM := TalkPanel.DIM
 const AMBER := TalkPanel.AMBER
+const WORSE := Color(0.78, 0.33, 0.27)   # a number gone the wrong way: a guild that's down on you
 const NUMBERS := [["MIGHT", "might"], ["AGILITY", "agility"], ["VIGOR", "vigor"], ["WIT", "wit"]]
 const CEILING := 100   # attributes.hpp's kAttributeCeiling
 const MAJOR := 6
@@ -22,6 +24,7 @@ const MINOR := 6
 
 var sheet: Sheet
 var trade: Trade
+var standing: Standing
 var steel: Steel
 var book: Casebook
 var who: Dictionary = {}
@@ -146,8 +149,32 @@ func columns() -> Array:
 						"have": mini(int(r["uses"]), need) if int(r["need"]) > 0 else 1, "need": need,
 						"note": r["governs"]})
 
-	var stand: Array = [{"head": "STANDING"}, {"line": "NOBODY IN THE WARD KNOWS YOUR NAME YET.", "dim": true},
-			{"gap": true}, {"head": "THE WARD"}]
+	var stand: Array = [{"head": "STANDING"}]
+	var listed := 0
+	if standing != null:
+		for id: String in standing.ids():
+			var g := standing.row(id)
+			if g.is_empty():
+				continue
+			var now := int(g["standing"])
+			var next := int(g["next_standing"])
+			stand.append({"name": standing.name_of(id).trim_prefix("The ").to_upper(), "value": str(now),
+					"have": maxi(0, now), "need": maxi(1, next) if next >= 0 else maxi(1, now),
+					"note": "", "worse": now < 0})
+			# the rung under the name, and where the next one is, dim on the right: TAKEN ON AT for an
+			# outsider, NEXT AT for a member (the old sheet's words)
+			var rung := ""
+			if next >= 0:
+				rung = ("NEXT AT %d" if g["member"] else "TAKEN ON AT %d") % next
+			elif int(g["rank"]) > 0:
+				rung = "THE TOP"
+			stand.append({"name": "   " + (String(g["title"]).to_upper() if g["member"] else "OUTSIDE"),
+					"value": rung, "note": "", "dim": true, "lit": g["member"]})
+			listed += 1
+	if listed == 0:
+		stand.append({"line": "NOBODY IN THE WARD KNOWS YOUR NAME YET.", "dim": true})
+	stand.append({"gap": true})
+	stand.append({"head": "THE WARD"})
 	if trade != null:
 		var w := trade.weight()
 		stand.append({"name": "COIN", "value": str(trade.coin), "note": ""})
@@ -195,12 +222,13 @@ func _row(r: Dictionary) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 0)
 	var line := HBoxContainer.new()
-	var called := _label(20, PAPER, _serif)
+	var dim: bool = r.get("dim", false)
+	var called := _label(16 if dim else 20, (PAPER if r.get("lit", false) else DIM) if dim else PAPER, _serif)
 	called.text = String(r["name"])
 	called.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	called.clip_text = true
 	line.add_child(called)
-	var value := _label(20, AMBER, _serif)
+	var value := _label(16 if dim else 20, DIM if dim else (WORSE if r.get("worse", false) else AMBER), _serif)
 	value.text = String(r["value"])
 	line.add_child(value)
 	if not String(r.get("note", "")).is_empty():
@@ -214,7 +242,7 @@ func _row(r: Dictionary) -> Control:
 		track.color = Color(DIM, 0.35)
 		track.custom_minimum_size = Vector2(0, 3)
 		var fill := ColorRect.new()
-		fill.color = AMBER
+		fill.color = WORSE if r.get("worse", false) else AMBER
 		fill.anchor_bottom = 1.0
 		fill.anchor_right = clampf(float(r["have"]) / maxf(1.0, float(r["need"])), 0.0, 1.0)
 		track.add_child(fill)

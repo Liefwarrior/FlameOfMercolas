@@ -509,15 +509,15 @@ Three of the fifteen do anything yet, and they're the first three a beginner get
     lantern wisp      a light at your shoulder for 10 minutes. It goes through doors with you
 
 The rest get refused with the sim's reason (nothing reads a body's heat, a bolt needs a bridge,
-and so on), and Maell won't teach what you can't open. Linkcraft sits at 0 -- nobody's got a
+and so on), and Maell won't teach what you can't open, or anybody who isn't a Disciple (see Standing). Linkcraft sits at 0 -- nobody's got a
 skill sheet yet -- so the odds are a beginner's: 69, 65 and 63 in 100 off a full pool, worse
 winded. Under the two bars it names what's to hand, and counts the link down while it cools.
 
-No-hands: `lesson` is a topic you can put on a `--talk` leg, `cast[:id]` is a leg of its own
+No-hands: `lesson` is a topic you can put on a `--talk` leg (after `guild.join`, the oath), `cast[:id]` is a leg of its own
 (presses C; with an id it turns to that one first), and `fight:cast` opens what's to hand on the
 first man in reach before it swings.
 
-    --scene=res://licensed/scenes/mission.json --fight-log "--talk=cast;maell:lesson,lesson,lesson;cast:lantern_wisp;cast:sting"
+    --scene=res://licensed/scenes/mission.json --fight-log "--talk=cast;maell:guild.join,lesson,lesson,lesson;cast:lantern_wisp;cast:sting"
 
     cast: nothing in hand -- NO CRAFTING HELD. THE PRIEST OF THE FLAME TEACHES.; 160 of 160 wind, the link cools in 0
     steel: 307  THE LINK SLIPS.
@@ -678,13 +678,49 @@ sheet so far:
 - the haggle: STREETWISE
 - the priest's shelf: LINKCRAFT
 
-Standing says nobody in the ward knows your name yet -- the guilds aren't over. That's the next
-piece, along with the rest of the skills getting worked by the things that work them.
+Standing is the five guilds (see Standing), each with what they think of you, your rung or
+OUTSIDE, and where the next rung is. Still to come is the rest of the skills getting worked by the
+things that work them.
 
 `tools/sheet_check.gd` starts Hesk and a Trojian dockhand off the raws, works a skill till it
 rises, takes it through a door, and reads the page:
 
     godot --headless --path godot --script res://tools/sheet_check.gd
+
+## Standing
+
+The ward's five guilds -- the Watch, the Skyrunners, the Temple of the Flame, the Merchant Row and
+the dockhands -- and where you stand with each, on the sim's own `FactionLedger` (`faction.hpp`,
+through the bridge's `standings_*`, `standing*` and `faction_for_job`). Same rules as the old
+build:
+
+- what they think of you runs -100 to 100. Anything you do to one of theirs they hear about
+  secondhand: a deal at their price warms the guild 2, a fair haggle 1, a hard one cools it 1. The
+  Watch and the Skyrunners are each other's mirror, so whatever one gains the other loses half of
+- every rung is earned, the first one included: so much standing with them and a level in the
+  ladder's own skill off the sheet (`ranks.json`). You ask the guild's recruiter to sign on, and
+  the same person to be made the next rung up. Short, they tell you what's short, in numbers
+- a guild with a written line swears you in with the line's first stage instead (`quests/`): Father
+  Maell's is the Disciple's Oath, Finch's is Stop Being a Stranger. The stage's standing goes on,
+  then the rung. The rest of those lines aren't over yet
+- what a rung opens is by name. The Temple's Disciple opens `teaching`, so Father Maell teaches a
+  Disciple and nobody else. Take the oath first
+- a counter's prices move by where you stand with its keeper's guild (`guildPricePercent`), and the
+  keeper's guild comes out of the owner's `factions.json` by their trade
+- a Trojian starts five warmer with the Watch (the homeland's trait), seeded straight on
+
+Who signs you on is a table in `game/standing.gd`, the same as the old tavern's roster: Venn for
+the Row, Maell for the Temple, Finch for the Skyrunners, Cull and Sergeant Vess for the Watch,
+Captain Wake for the dockhands. Vess is my call -- Cull isn't standing anywhere in the ward yet and
+Vess is the Watch you can walk up to. Finch, Cull and Wake aren't placed in a cell yet, so the
+Skyrunners and the dockhands can't be joined till the living ward puts them somewhere.
+
+It goes through doors and into saves as the sim's own bytes, and the sheet lists all five.
+
+`tools/standing_check.gd` signs onto the Row and takes the oath, works the deals and the mirror,
+takes it through a door and reads the sheet:
+
+    godot --headless --path godot --script res://tools/standing_check.gd
 
 ## The ending
 
@@ -1060,6 +1096,11 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Standings are in (see Standing). The five guilds on the sim's own ledger, SIGN ON and ASK TO BE
+  MADE off their recruiters, Maell's oath, deals moving the Row and its prices, the mirror, the
+  Trojian's Watch seed, all on the sheet. Maell teaches a Disciple only now (F9), so the play
+  takes the oath first. Vess signing for the Watch is my call. NEXT: healing, sleep and wait.
 
 - The sheet's in (see The sheet). K, the body and the skills and the ward. Skills are the sim's
   own off Hesk or your trade and homeland, rise with use, and the lock, the haggle and the priest
