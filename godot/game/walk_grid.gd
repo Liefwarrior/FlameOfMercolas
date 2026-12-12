@@ -13,6 +13,7 @@ const RADIUS := 0.3      # the sim's body is 0.70 of a square across
 const TALL := 1.75
 const STEP := 0.36       # one step up or down: nobody asks how
 const CLIMB := 0.75      # the most a stair or a ramp rises across one square
+const STRIDES := 8       # how many looks at the ground between two squares when one's a climb off the other
 # path_finder.cpp's own order (kNeighbourDx/Dy): west, east, north, south, then the corners
 const NEAR: Array[Vector2i] = [
 	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
@@ -116,11 +117,23 @@ func _clear(a: Vector3, b: Vector3) -> bool:
 	var rise := absf(b.y - a.y)
 	if rise > CLIMB:
 		return false
-	if rise > STEP:   # a stair has ground halfway up it halfway along. A ledge doesn't.
-		var mid := (a + b) * 0.5
-		var hit := _ray(Vector3(mid.x, maxf(a.y, b.y) + 0.5, mid.z), Vector3(mid.x, minf(a.y, b.y) - 0.3, mid.z))
-		if hit.is_empty() or absf(hit["position"].y - mid.y) > 0.24:
-			return false
+	if rise > STEP:
+		# A stair gets you there a step at a time. A ledge doesn't: a bench is 0.45 off the
+		# floor, and if that's a stair then a table is a step off a bench and the bar's a step
+		# off a table. So the ground is read all the way along, and no one stride of it may
+		# rise more than a step.
+		var was := a.y
+		for i in range(1, STRIDES + 1):
+			var now := b.y
+			if i < STRIDES:
+				var m := a.lerp(b, float(i) / STRIDES)
+				var hit := _ray(Vector3(m.x, maxf(a.y, b.y) + 0.5, m.z), Vector3(m.x, minf(a.y, b.y) - 0.3, m.z))
+				if hit.is_empty():
+					return false
+				now = hit["position"].y
+			if absf(now - was) > STEP:
+				return false
+			was = now
 	# then something the width of a body goes across at the knee and at the chest, both ways:
 	# a wall only stops what comes at its face
 	for h: float in [0.64, 1.3]:
@@ -161,10 +174,14 @@ func around(a: Vector3i) -> Array[Vector3i]:
 	return out
 
 
-## The floor nearest a point: its own square if that has one at about its height, else the
-## closest within a few squares. z is -1 if there's nowhere.
+## The floor nearest a point: one at about its own height first -- its own square, else the
+## closest within a few squares -- and only if there's none of those, one that's a climb off it.
+## Somebody sat on a bench has a bench top under them and the floor a square over; it's the
+## floor they're on. z is -1 if there's nowhere.
 func nearest(p: Vector3) -> Vector3i:
 	var c := square(p)
+	var other := Vector3i(0, 0, -1)
+	var other_d := INF
 	for ring in 4:
 		var best := Vector3i(0, 0, -1)
 		var best_d := INF
@@ -174,16 +191,20 @@ func nearest(p: Vector3) -> Vector3i:
 					continue
 				var fl := floors(c.x + dx, c.y + dz)
 				for k in fl.size():
-					if absf(fl[k] - p.y) > 1.2:
+					var off := absf(fl[k] - p.y)
+					if off > 1.2:
 						continue
-					var d := Vector2((c.x + dx + 0.5) * TILE - p.x, (c.y + dz + 0.5) * TILE - p.z).length() \
-							+ absf(fl[k] - p.y) * 2.0
-					if d < best_d:
-						best_d = d
-						best = Vector3i(c.x + dx, c.y + dz, k)
+					var d := Vector2((c.x + dx + 0.5) * TILE - p.x, (c.y + dz + 0.5) * TILE - p.z).length() + off * 2.0
+					if off <= STEP:
+						if d < best_d:
+							best_d = d
+							best = Vector3i(c.x + dx, c.y + dz, k)
+					elif d < other_d:
+						other_d = d
+						other = Vector3i(c.x + dx, c.y + dz, k)
 		if best.z >= 0:
 			return best
-	return Vector3i(0, 0, -1)
+	return other
 
 
 func _octile(a: Vector3i, b: Vector3i) -> float:

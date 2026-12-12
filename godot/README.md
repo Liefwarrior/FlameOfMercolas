@@ -80,7 +80,9 @@ stood. If there's no way between two stops the loader says so and leaves them st
 
 The ways come off `game/walk_grid.gd`: the cell read off its own collision in 0.9 m squares --
 the sim's tile -- with the real floor height under each one, headroom checked, a step told from
-a ledge. Same eight neighbours in the same order and the same no-cutting-corners rule as the
+a ledge. Up to 0.36 m is one step and nobody asks how. More than that (up to 0.75 a square) has
+to be a stair or a ramp: the ground between the two squares is read in eight strides and no one
+stride may rise more than a step. A bench is a ledge. Same eight neighbours in the same order and the same no-cutting-corners rule as the
 sim's path finder. Nothing's baked: squares get read as a route asks for them.
 
 `game/sim_map.gd` is the next step down: the same cell written out the way the sim reads a map
@@ -293,23 +295,30 @@ under it. It ends when there are none left.
 
 The line it prints, for the Tarwalk:
 
-    sim map: 7837 floors on 10 levels, 144 x 93 squares; 52 ramps, 26 lidded, 35 given up (of 7872
-    walked to); 162 moves refused by the collision before, 0 after; 3 real steps the sim can't
+    sim map: 7834 floors on 10 levels, 144 x 93 squares; 53 ramps, 20 lidded, 37 given up (of 7871
+    walked to); 166 moves refused by the collision before, 0 after; 3 real steps the sim can't
     make, 0 floors it can't get to; every place joined
 
 "0 after" is the one that has to hold, and it does on all seven cells. "every place joined"
 means the sim can walk from the first place to every other one on its own rules. A place it
 can't get to is named: `CUT OFF` if you can walk there and the sim can't (that's the cell
 wanting a wider gap, not the bake wanting a fudge), `apart in the cell itself` if nobody can
-(Brann behind his counter, Crell at his desk, the Mission's back room).
+(Brann behind his counter, Crell at his desk, the Mission's back room). `no square of their own`
+is somebody stood in a gap narrower than a square, so the nearest floor the sim has for them is
+across the room: Venn behind the Gull's bar, and one man in the Mission. That IS the cell
+wanting changing, if the sim's ever to stand them there.
+
+When a floor has to go, a ramp goes last but for a named place: it's the only way the sim has
+up a stair, and the square beside the stair that people would wrongly drop off is the cheaper
+loss. (The Name Wall's steps are cut into the quay, one square wide. That's where it mattered.)
 
 With the sim built there's a second line, and it's the one that says the bake isn't just
 agreeing with itself. The map is handed to the C++ sim and every step out of every square
 (eight ways each) is put to the sim's own rule and to the script's copy of it:
 
-    sim: stands on all 7837 squares; 62696 steps put to its own rule, 0 answered differently
+    sim: stands on all 7834 squares; 62672 steps put to its own rule, 0 answered differently
 
-Zero on all seven cells (the east end is 120144 steps).
+Zero on all seven cells (the east end is 120016 steps).
 
 Baking is about 0.6 s for the Tarwalk and 1.2 s for the east end, under 10 ms for a room. So
 the map's kept beside the cell (`licensed/scenes/<cell>.simmap`, ignored like the rest of that
@@ -377,11 +386,17 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   loads when it's there, takes the map the street writes out, and its own path finder walks the
   four beats on the Tarwalk. Proof it's the same ground: on all seven cells the sim stands on
   exactly the squares the bake says, and every step out of every square, put to the sim's own
-  rule, gets the answer the bake expected (Tarwalk 62696 steps, east end 120144, none
-  different). The frame-rate walk hasn't moved (230 average, 1% low 145, nothing under 60).
+  rule, gets the answer the bake expected (Tarwalk 62672 steps, east end 120016, none
+  different). The frame-rate walk hasn't moved (230 average, 1% low 142, nothing under 60).
   No sim built? Same game, the script's finder walks them. The map's kept beside the cell now
   so it isn't baked every load. That's the ground and the walking rules only -- no sim people,
   no clock yet.
+- Looking at the Gull's overlay turned up that the bake had benches, tables and the bar top
+  down as floor. Two causes, both fixed: a 0.45 m bench passed for a stair (a climb is read
+  stride by stride now, see People), and anybody sat down seeded the map onto the furniture
+  under them (a seed takes the floor at its own height first). So the note below about the
+  Gull's counter being too tight was wrong -- `gull.counter` is joined. What IS true in there:
+  Venn's aisle behind the bar is narrower than a square, and the report says so now.
 - The street now writes itself out as a map the sim can stand on. `--sim-map` (see Checking)
   turns the cell's own collision into the sim's squares and levels -- floor, ramp, wall, open --
   and proves it: every move the sim's step rule would allow is put to the collision, and it
@@ -389,9 +404,7 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   given up for fences and edges the sim can't express, every named place still joined. The
   overlay draws it over the ground. `c.bounds(...)` is new in the cell file: where the street stops.
   The walk grid's neighbours are in the sim's order now (they weren't, the note below said they
-  were). All seven cells bake clean. One thing it caught: in the Gull the way round behind the
-  counter is too tight for a 0.9 m square, so the sim can't get to `gull.counter` or the hand
-  behind it (you can). Wants the gap widened in `cells/gilded_gull.py`, not done yet.
+  were). All seven cells bake clean. (It said the Gull's counter was cut off. It wasn't, see above.)
 - People walk. Four on the Tarwalk have a beat: a watchman from the west bar to the foot of the
   Rise and back, another off the post down the Rise and up again, a dockhand between the east
   pier and the Weighhouse, the carter's man over to the Gull's plaza. One `beat=[...]` on a
@@ -552,8 +565,11 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   open lead.
 - NEXT, in this order: the sim's own people and clock on this ground, so the street keeps its
   own hours instead of four beats written in the cell file (that's a map the sim's never had, so
-  its baselines are a decision before it's a job); the Gull's counter gap; then steel and the
-  Outfall.
+  its baselines are a decision before it's a job); then steel and the Outfall.
+- Known rough, the sim's map: furniture is still ground if you can get onto it a step at a
+  time. The Gull's hearth has a 0.17 m base, the bench beside it is 0.29 over that and the
+  masters' table 0.29 over the bench, so those few squares bake as floor with two ramps up to
+  them. Wants a "not ground" mark on furniture in the cell file. And Venn has no square (above).
 - Known rough, walking: they don't step round each other or round you -- one waits if you're in
   front of him, two whose roads cross walk through each other. A long walk over open ground is a
   dogleg, not a straight line (no string-pulling yet). Nobody inside a building walks. And not

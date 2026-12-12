@@ -23,13 +23,14 @@ const LEVEL := 0.9
 const NONE := -9999
 const NOWHERE := Vector3i(0, 0, -9999)
 const MOST := 60000    # floors; a cell that floods past this has no edge to it
-const VERSION := 1     # of the bake. Bump it and every kept map is baked again.
+const VERSION := 5     # of the bake. Bump it and every kept map is baked again.
 
 var origin := Vector3i.ZERO     # the square (east, south) and the level that forms[0] is
 var size := Vector3i.ZERO       # squares east, squares south, levels up
 var forms := PackedByteArray()  # x + y * size.x + z * size.x * size.y
 var stand: Dictionary = {}      # Vector3i(square east, square south, level) -> its floor in the grid
 var spot: Dictionary = {}       # the same squares -> where a body in one really stands
+var adrift: Array = []          # places and people with no floor in their own square or beside it
 var ramp: Dictionary = {}       # the floors that are ramps
 var lid: Dictionary = {}        # squares that are WALL so nobody drops onto the floor under them
 var given_up: Array[Vector3i] = []
@@ -255,7 +256,13 @@ func _bake(seeds: Array) -> void:
 	for s: Array in seeds:
 		var n := _grid.nearest(s[1])
 		if n.z < 0:
+			adrift.append(s[0])
 			continue
+		# somebody whose own square and the ones round it hold no floor: the gap they're stood
+		# in is narrower than a square, and the nearest one the sim has is across the room
+		var sq := WalkGrid.square(s[1])
+		if maxi(absi(n.x - sq.x), absi(n.y - sq.y)) > 1 or absf(_grid.at(n).y - (s[1] as Vector3).y) > WalkGrid.STEP:
+			adrift.append(s[0])
 		var c := cell(n)
 		_kept[c] = true
 		homes.append([s[0], c])
@@ -367,12 +374,15 @@ func _bake(seeds: Array) -> void:
 		stand.size(), size.z, size.x, size.y, ramp.size(), lid.size(), given_up.size(), flooded,
 		first_bad, still, missed, lost_reach,
 		"every place joined" if cut_off.is_empty() else "CUT OFF: " + ", ".join(cut_off),
-		"" if apart.is_empty() else "; apart in the cell itself: " + ", ".join(apart),
+		("" if apart.is_empty() else "; apart in the cell itself: " + ", ".join(apart)) \
+			+ ("" if adrift.is_empty() else "; no square of their own: " + ", ".join(adrift)),
 		_grid.asked - asked0, Time.get_ticks_msec() - t0]
 
 
 ## One round of giving floors up: the one that settles the most refused moves first, a named
-## place's floor last of all. Hands back whatever the sim would allow wrongly after it.
+## place's floor last of all, and a ramp only before those -- a ramp is the one way the sim has
+## up a stair, and the square beside the stair that people would wrongly drop off is the cheaper
+## loss. Hands back whatever the sim would allow wrongly after it.
 func _give_up(bad: Array) -> Array:
 	while not bad.is_empty():
 		var tally: Dictionary = {}
@@ -382,7 +392,7 @@ func _give_up(bad: Array) -> Array:
 		var pick := Vector3i.ZERO
 		var most := -2000000000
 		for c: Vector3i in tally:
-			var n: int = tally[c] - (1 << 20 if _kept.has(c) else 0)
+			var n: int = tally[c] - (1 << 20 if _kept.has(c) else 0) - (1 << 10 if ramp.has(c) else 0)
 			if n > most or (n == most and _before(c, pick)):
 				most = n
 				pick = c
