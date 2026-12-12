@@ -13,6 +13,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GODOT = os.path.dirname(HERE)
 KIT = os.path.join(GODOT, "licensed", "kit", "index.json")
 CATALOG = os.path.join(GODOT, "licensed", "catalog.json")
+PEOPLE = os.path.join(GODOT, "licensed", "kit", "people.json")
+ART = os.path.join(GODOT, "licensed", "synty")
 
 
 def _rot_y(deg):
@@ -64,6 +66,7 @@ class Cell:
         self.placements, self.prims, self.lights, self.cameras, self.labels = [], [], [], [], []
         self.places, self.materials, self.defaults, self.water = [], {}, {}, None
         self.smokes = []
+        self.people, self._cast, self._atlases = [], None, None
         self.count = 0
         self.house_skin = {}  # kit material -> the swatch this cell wears by default
 
@@ -162,6 +165,60 @@ class Cell:
         """A named place the simulation will be told about when it comes in under the cell."""
         self.places.append(dict({"name": name, "kind": kind, "pos": [x, y, z]}, **more))
 
+    # ------------------------------------------------------------ people
+    def cast(self):
+        """Everybody the kit can stand up: name -> the rig they live in and what they wear."""
+        if self._cast is None:
+            with open(PEOPLE, encoding="utf-8") as f:
+                self._cast = json.load(f)
+        return self._cast["people"]
+
+    def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0):
+        """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
+        to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
+        `name` is for whoever the simulation will know them as -- it is never drawn."""
+        who = self.cast()[kind]
+        if face:
+            yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
+        rec = {"kind": kind, "rig": who["rig"], "pos": [round(x, 3), round(y, 3), round(z, 3)],
+               "yaw": round(yaw, 2), "clip": clip,
+               "show": {node: self._wear(mat, skin) for node, mat in who["show"].items()}}
+        if name:
+            rec["name"] = name
+        if at is not None:
+            rec["at"] = at
+        if scale != 1.0:
+            rec["scale"] = scale
+        self.people.append(rec)
+        return self
+
+    def _wear(self, mat, skin):
+        mats = self._cast["materials"]
+        base = mats.get(mat)
+        if base is None:
+            return mat
+        # the hero pack's own material is a recolouring shader; until that is rebuilt its people wear
+        # one of the pack's ready-coloured atlases
+        if skin is None and "colors" in base:
+            skin = "PolygonFantasyHero_Texture_01_A"
+        if skin is None:
+            self.materials.setdefault(mat, base)
+            return mat
+        if self._atlases is None:
+            self._atlases = {}
+            for d, _, files in os.walk(ART):
+                for fn in files:
+                    if fn.lower().endswith(".png"):
+                        self._atlases.setdefault(fn[:-4], os.path.relpath(os.path.join(d, fn), ART).replace("\\", "/"))
+        if skin not in self._atlases:
+            raise KeyError("no atlas called %s under licensed/synty" % skin)
+        key = "worn_" + skin
+        if key not in self.materials:
+            m = {k: v for k, v in base.items() if k not in ("colors", "masks")}
+            m["name"], m["tex"], m["color"] = key, self._atlases[skin], [1, 1, 1, 1]
+            self.materials[key] = m
+        return key
+
     # ------------------------------------------------------------ out
     def write(self, out=None):
         out = out or os.path.join(GODOT, "licensed", "scenes", self.name + ".json")
@@ -169,12 +226,12 @@ class Cell:
         doc = {"scene": self.name, "defaults": self.defaults, "placements": self.placements,
                "prims": self.prims, "materials": self.materials, "lights": self.lights,
                "cameras": self.cameras, "labels": self.labels, "places": self.places,
-               "smokes": self.smokes}
+               "smokes": self.smokes, "people": self.people}
         if self.water:
             doc["water"] = self.water
         with open(out, "w", encoding="utf-8") as f:
             json.dump(doc, f)
-        print("%s: %d pieces (%d meshes), %d blocks, %d lights, %d cameras -> %s" % (
+        print("%s: %d pieces (%d meshes), %d blocks, %d lights, %d cameras, %d people -> %s" % (
             self.name, self.count, len(self.placements), len(self.prims), len(self.lights),
-            len(self.cameras), out))
+            len(self.cameras), len(self.people), out))
         return out

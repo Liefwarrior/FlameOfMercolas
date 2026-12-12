@@ -26,6 +26,10 @@ var _places: Dictionary = {}     # name -> the cell's named place (what the sim 
 var _drive: Array = []           # --drive=place,place,...: walk the player there, one leg at a time
 var _leg_t := 0.0
 var _drive_ms := PackedFloat32Array()
+var _rigs: Dictionary = {}       # rig file -> its bare skeleton, its bodies by name, its clips
+var _unsettled: Array = []       # people still waiting to be stood on the ground
+var _steps := 0
+var _need_ground := true
 
 
 func _ready() -> void:
@@ -46,6 +50,7 @@ func _ready() -> void:
 		if not _args.has(k):
 			_args[k] = str(defaults[k])
 	var t0 := Time.get_ticks_msec()
+	_need_ground = not _args.has("shots") or not data.get("people", []).is_empty()
 	_build_materials(data.get("materials", {}))
 	_build_placements(data.get("placements", []))
 	_build_prims(data.get("prims", []))
@@ -58,6 +63,7 @@ func _ready() -> void:
 		_env.ssr_fade_out = 2.4
 		_env.ssr_depth_tolerance = 0.6
 	_build_smoke(data.get("smokes", []))
+	_build_people(data.get("people", []))
 	for l in data.get("labels", []):
 		var lab := Label3D.new()
 		lab.text = l["text"]
@@ -71,8 +77,9 @@ func _ready() -> void:
 	for c in data.get("cameras", []):
 		var t := _xform(c["x"])
 		_cams.append({"name": c["name"], "fov": c["fov"], "x": t if c.get("godot", false) else _unity_forward(t)})
-	print("built %d placements, %d meshes, %d materials in %d ms" % [
-		data.get("placements", []).size(), _meshes.size(), _materials.size(), Time.get_ticks_msec() - t0])
+	print("built %d placements, %d meshes, %d materials, %d people in %d ms" % [
+		data.get("placements", []).size(), _meshes.size(), _materials.size(),
+		data.get("people", []).size(), Time.get_ticks_msec() - t0])
 
 	_camera = Camera3D.new()
 	_camera.far = 6000.0
@@ -80,6 +87,7 @@ func _ready() -> void:
 	if _args.has("shots"):
 		add_child(_camera)
 		_camera.make_current()
+		_build_collision(_faces)
 		_shoot.call_deferred()
 	else:
 		_build_collision(_faces)
@@ -186,7 +194,7 @@ func _mesh_for(fbx: String, mesh_name: String) -> Mesh:
 
 
 func _build_placements(list: Array) -> void:
-	var want_faces := not _args.has("shots")
+	var want_faces := _need_ground
 	var holder := Node3D.new()
 	holder.name = "Placed"
 	add_child(holder)
@@ -208,9 +216,109 @@ func _build_placements(list: Array) -> void:
 			_faces.append_array(mi.transform * mesh.get_faces())
 
 
+## One rig file holds every body in its pack with most of them switched off. So the rig is taken apart
+## once -- a bare skeleton, and each body and hung-on bit by name -- and a person is a copy of the
+## skeleton wearing only what their record names.
+func _rig(rel: String) -> Dictionary:
+	if _rigs.has(rel):
+		return _rigs[rel]
+	var out := {}
+	var ps: PackedScene = load(ART_ROOT + rel)
+	if ps != null:
+		var root := ps.instantiate()
+		var sk: Skeleton3D = null
+		for n in root.find_children("*", "Skeleton3D", true, false):
+			sk = n
+			break
+		if sk != null:
+			var parts := {}
+			for c in sk.get_children():
+				sk.remove_child(c)
+				parts[String(c.name)] = c
+			sk.get_parent().remove_child(sk)
+			out = {"skeleton": sk, "parts": parts}
+			var clips := "res://licensed/anims/baked/" + rel.get_basename().replace("/", "__") + ".res"
+			if ResourceLoader.exists(clips):
+				out["clips"] = load(clips)
+		root.free()
+	if out.is_empty():
+		push_warning("no rig at %s" % rel)
+	_rigs[rel] = out
+	return out
+
+
+## The cell's people: where each one stands, which way they face (0 looks north, same as the player),
+## what they wear and the clip they are in the middle of.
+func _build_people(list: Array) -> void:
+	if list.is_empty():
+		return
+	var holder := Node3D.new()
+	holder.name = "People"
+	add_child(holder)
+	var solid := not _args.has("shots")
+	var i := 0
+	for p in list:
+		i += 1
+		var rig := _rig(p["rig"])
+		if rig.is_empty():
+			continue
+		var who := Node3D.new()
+		who.name = "%s_%d" % [String(p.get("name", p.get("kind", "person"))).validate_node_name(), i]
+		var pos: Array = p["pos"]
+		var s := float(p.get("scale", 1.0))
+		who.transform = Transform3D(
+			Basis(Vector3.UP, deg_to_rad(float(p.get("yaw", 0.0)) + 180.0)).scaled(Vector3(s, s, s)),
+			Vector3(pos[0], pos[1], pos[2]))
+		holder.add_child(who)
+		var sk: Skeleton3D = rig["skeleton"].duplicate()
+		sk.name = "Skeleton3D"
+		who.add_child(sk)
+		var show: Dictionary = p.get("show", {})
+		for part_name in show:
+			var src: Node = rig["parts"].get(part_name)
+			if src == null:
+				push_warning("%s has no part called %s" % [p["rig"], part_name])
+				continue
+			var part := src.duplicate()
+			sk.add_child(part)
+			var mat = _materials.get(show[part_name])
+			var drawn: Array = part.find_children("*", "MeshInstance3D", true, false)
+			if part is MeshInstance3D:
+				drawn.append(part)
+			for mi: MeshInstance3D in drawn:
+				mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+				if mat != null and mi.mesh != null:
+					for surface in mi.mesh.get_surface_count():
+						mi.set_surface_override_material(surface, mat)
+		if rig.has("clips"):
+			var ap := AnimationPlayer.new()
+			who.add_child(ap)
+			ap.add_animation_library("", rig["clips"])
+			var clip := String(p.get("clip", "idle"))
+			if ap.has_animation(clip):
+				ap.play(clip)
+				# nobody in a crowd breathes in step
+				ap.seek(fposmod(float(p.get("at", i * 0.37)), 1.0) * ap.get_animation(clip).length, true)
+				ap.speed_scale = 0.92 + 0.16 * fposmod(i * 0.61, 1.0)
+			else:
+				push_warning("no clip called %s for %s" % [clip, p["rig"]])
+		_unsettled.append(who)
+		if solid:
+			var body := StaticBody3D.new()
+			body.collision_layer = 2   # so the ray that finds the ground under people never finds people
+			var shape := CollisionShape3D.new()
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = 0.28
+			capsule.height = 1.7
+			shape.shape = capsule
+			shape.position = Vector3(0, 0.85, 0)
+			body.add_child(shape)
+			who.add_child(body)
+
+
 ## Plain blocks for what no kit piece covers: the ground under the cobbles, a terrace, a seawall core.
 func _build_prims(list: Array) -> void:
-	var want_faces := not _args.has("shots")
+	var want_faces := _need_ground
 	var cache := {}
 	for p in list:
 		var mi := MeshInstance3D.new()
@@ -525,6 +633,7 @@ func _spawn_player() -> void:
 	cs.shape = cap
 	cs.position.y = 0.9
 	_player.add_child(cs)
+	_player.collision_mask = 3   # the world, and the people standing in it
 	_player.floor_snap_length = 0.35
 	_player.floor_max_angle = deg_to_rad(50.0)
 	add_child(_player)
@@ -569,7 +678,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Paving sits a few centimetres proud of where the cell says the ground is, and not the same few
+## everywhere. So once the world is solid, everybody is dropped onto whatever is really under them.
+func _settle_people() -> void:
+	var space := get_world_3d().direct_space_state
+	for who: Node3D in _unsettled:
+		var from := who.position + Vector3(0, 1.2, 0)
+		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, -4.0, 0), 1)
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			who.position.y = hit["position"].y
+	_unsettled.clear()
+
+
 func _physics_process(delta: float) -> void:
+	_steps += 1
+	if _steps == 3 and not _unsettled.is_empty():
+		_settle_people()
 	if _player == null:
 		return
 	_player.rotation.y = _yaw
@@ -645,5 +770,10 @@ func _drive_report() -> void:
 
 
 func _exit_tree() -> void:
+	for rig in _rigs.values():
+		if rig.has("skeleton"):
+			rig["skeleton"].free()
+			for part in rig["parts"].values():
+				part.free()
 	if _player != null:
 		print("player at %s on_floor=%s fps=%d" % [_player.position, _player.is_on_floor(), Engine.get_frames_per_second()])

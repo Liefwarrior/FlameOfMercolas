@@ -40,6 +40,32 @@ know what a piece looks like, `tools/kit_sheet.py` lays a pile of them out with 
 First cell is `tarwalk_gull`: the Tarwalk at the foot of Saltgate Rise -- the Gilded Gull and its
 plaza, the Weighhouse and the crane, the Rise up through Ropewynd to the Inner Wall gate.
 
+## People
+
+People are Synty's rigged characters, standing in a cell and moving on clips made for a different
+rig. Once per machine, after the kit steps above:
+
+    python godot/tools/kit_people.py <Unity>/Assets/Synty godot/licensed/kit/people.json --stage godot/licensed/synty --clips "<Unity>/Assets/Malbers Animations" godot/licensed/anims
+    godot --headless --path godot --import
+    godot --headless --path godot --script res://tools/clip_bake.gd
+
+The first line indexes every character prefab (which bodies are switched on, what they wear) and
+copies the rigs, their textures and the motion clips in. The last one retargets the clips onto
+each Synty rig and writes one clip library per rig into `licensed/anims/baked/`. The clips were
+made on a rig that rests with its arms down and Synty's rests with them out, so the baker carries
+each limb over by where it points, not by raw joint angles.
+
+In a cell it's one line a head:
+
+    c.person("SM_Chr_Soldier_01_Black", x, y, z, face=(x2, z2), clip="stand", name="Sergeant Vess")
+
+`name` is for the sim's book -- nothing draws it. Clips: idle, idle_look, idle_yawn, stand, walk,
+jog, sprint, sit, reach, shake_hands, pick_up, spear_guard. The loader drops everybody onto
+whatever is really under their feet, so `y` only has to be close.
+
+`tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
+need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
+
 ## Checking a cell without playing it
 
     godot --path godot -- --scene=... --spawn=saltgate.foot --drive=ropewynd.crossing,saltgate.gate
@@ -61,3 +87,20 @@ textures that scene uses. The second lets Godot import them.
 
     godot --path godot -- --shots=C:/some/dir             one PNG per camera in the scene, then quits
     godot --path godot -- --shots=C:/some/dir --eye=x,y,z,yaw,pitch
+
+## Where it's at
+
+Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
+
+- The Tarwalk cell is walkable and has 22 people standing in it on idle clips: the watch, Venn at
+  the Gull, Crell at the Weighhouse, stallholders, dockhands. Nobody walks yet and nobody talks.
+- NEXT, in this order: talk to people (look, prompt, a dialogue panel, the opening rewritten),
+  the casebook and a marker for the lead; doors and the first interiors; the Mission cell, where
+  the case starts; then the sim underneath (walk grid baked off the cell, the C++ sim as a
+  GDExtension) so people keep their own hours.
+- Known rough: Realms and dwarf characters are missing hair, hoods and beards (those are loose
+  meshes hung off bones in Unity, the indexer doesn't carry them yet). The hero kit wears one
+  ready-made colour atlas instead of the pack's recolour shader. Two idle clips (scratch, kick)
+  don't bake because their files import as a skeleton, not a node tree.
+- Not decided: the sim baselines for a Godot-authored map (they only move on a yes).
+
