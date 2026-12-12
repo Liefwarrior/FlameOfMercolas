@@ -38,6 +38,7 @@ var told_by: Dictionary = {}     # lead id -> who or what pointed you at it
 var sited: Dictionary = {}       # lead id -> true once you've been in a cell that has it to look at
 var heard_out: Dictionary = {}   # lead id -> true once its person has nothing more and the rest is the place
 var back: Dictionary = {}        # lead id -> true once it went cold and then turned around
+var closed := false              # the case is shut: what did it is marked and gone
 
 
 func load_all() -> void:
@@ -97,6 +98,20 @@ func title() -> String:
 
 func hook() -> String:
 	return head.get("book", {}).get("hook", head.get("hook", ""))
+
+
+## The line the book shuts on.
+func closing() -> String:
+	return head.get("book", {}).get("close", "")
+
+
+## Shut it. False if it was shut already.
+func close() -> bool:
+	if closed:
+		return false
+	closed = true
+	changed.emit()
+	return true
 
 
 ## Somebody said a thing that has a lead behind it.

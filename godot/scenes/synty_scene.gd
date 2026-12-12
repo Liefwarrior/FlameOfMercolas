@@ -79,6 +79,7 @@ var _hung_at: Dictionary = {}    # a hook, as text -> its place in _hung
 var _hung_t := 0.0
 var _foes: Array = []            # who the cell says has it in for you: {i, rec, arm}
 var _arm := -1                   # the dropped thing the player is looking at, as the fight counts them
+var _ember := false              # Gabri's ember would open on somebody if E went down now
 var _plate: Label                # the two lines you're put down under
 ## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
 ## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
@@ -218,6 +219,16 @@ func _ready() -> void:
 			if _carry.has("steel"):
 				_steel.carry_in(_carry["steel"])
 			_talk.craft = _steel.craft   # what Father Maell hands over goes in here
+			if not arrived:   # --have=ember: a cell walked on its own, with what the way here would have handed you
+				for thing in String(_args.get("have", "")).split(",", false):
+					if not _steel.give(thing):
+						print("have: nobody hands out a %s" % thing)
+			_steel.settled.connect(_on_settled)
+			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
+				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
+					_left_behind(f, false)
+			if _carry.has("beat"):   # what you were handed on the way in, said once the plate's been read
+				_steel.say_later(_carry["beat"], 2.6)
 		if arrived:
 			_refresh_marks()
 			var tw := create_tween()
@@ -1023,6 +1034,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _page.open:
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _ember:
+		_steel.open_ember()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _focus >= 0:
 		_speak_to(_focus)
 		get_viewport().set_input_as_handled()
@@ -1348,18 +1363,26 @@ func _find_focus() -> void:
 	elif not hit.is_empty() and hit["collider"].has_meta("door"):
 		door = hit["collider"].get_meta("door")
 		if not _doors[door]["open"]:
-			shut = String(_doors[door].get("shut", ""))
+			# a door that waits on somebody says so only while he's still there to wait on
+			var waits := String(_doors[door].get("needs", ""))
+			if waits.is_empty() or _steel == null or not _steel.is_settled(waits):
+				shut = String(_doors[door].get("shut", ""))
 			door = -1
 	var arm := -1
 	if found < 0 and door < 0 and clue < 0 and shut.is_empty() and _steel != null:
 		arm = _steel.near()
-	if found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm:
+	# with him in front of you and the ember in your hand, the use key is the ember's
+	var ember := _steel != null and not _steel.ember_on().is_empty()
+	if found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm or ember != _ember:
 		_focus = found
 		_door = door
 		_clue = clue
 		_shut = shut
 		_arm = arm
-		if arm >= 0:
+		_ember = ember
+		if ember:
+			_panel.prompt("E    Open the ember")
+		elif arm >= 0:
 			_panel.prompt("E    %s" % _steel.name_of(arm))
 		elif found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
@@ -1456,7 +1479,8 @@ func _run_script(delta: float) -> void:
 			_drive_ms.clear()
 			_drive_why.clear()
 			_steel.auto = {"hard": how.has("hard"), "guard": how.has("guard"), "one": how.has("one"),
-					"still": how.has("still"), "cast": how.has("cast")}
+					"still": how.has("still"), "cast": how.has("cast"), "ember": how.has("ember"),
+					"soon": how.has("soon")}
 			return
 		if not _steel.auto.is_empty() and not _steel.down:
 			if how.has("shots") and _args.has("snap"):   # a frame every time the drive looks up
@@ -1546,6 +1570,31 @@ func _run_script(delta: float) -> void:
 			_script_busy = true
 			await _snap("took")
 			_script_busy = false
+		return
+	if want == "stand":  # stand:place[,yaw,pitch] puts you at that place, looking that way
+		var how: Array = []
+		while _script.size() > 1 + how.size() and not String(_script[1 + how.size()]).begins_with("@"):
+			how.append(_script[1 + how.size()])
+		_script = _script.slice(1 + how.size())
+		if how.is_empty() or not _places.has(how[0]):
+			print("stand: this cell has no place called %s" % ("" if how.is_empty() else how[0]))
+			return
+		_player.global_position = _place_at(_places[how[0]]) + Vector3(0, 0.05, 0)
+		_player.velocity = Vector3.ZERO
+		if how.size() > 1:
+			_yaw = deg_to_rad(float(how[1]))
+		if how.size() > 2:
+			_pitch = deg_to_rad(float(how[2]))
+		return
+	if want == "wait":   # wait:seconds stands there and lets what's happening happen
+		var long := 1.0
+		_script.remove_at(0)
+		if not _script.is_empty() and not String(_script[0]).begins_with("@"):
+			long = float(_script[0])
+			_script.remove_at(0)
+		_script_busy = true
+		await get_tree().create_timer(long).timeout
+		_script_busy = false
 		return
 	if want == "see":    # see:name[,yaw,pitch] saves what's in front of you; with a yaw it turns first
 		var turn: Array = []
@@ -1782,6 +1831,10 @@ func _physics_process(delta: float) -> void:
 			attack = hands["attack"]
 			guard = hands["guard"]
 			cast = cast or hands.get("cast", false)
+			if hands.get("ember", false):
+				var caught := _steel.open_ember()
+				if _args.has("snap"):
+					_snap.call_deferred("ember" if caught else "too-soon")
 			wish = hands["wish"]
 			_yaw = lerp_angle(_yaw, hands["yaw"], 0.3)
 			_pitch = lerpf(_pitch, hands["pitch"], 0.15)
@@ -1949,20 +2002,25 @@ func _build_doors(list: Array) -> void:
 		rec["node"] = body
 		rec["file"] = _here.get_base_dir().path_join(String(d.get("to", "")) + ".json")
 		rec["built"] = FileAccess.file_exists(rec["file"])   # a door to a cell nobody has built stays a wall
-		rec["open"] = rec["built"] and not d.has("after")
+		rec["open"] = rec["built"] and not d.has("after") and not d.has("needs")
 		if d.has("after"):
 			body.collision_layer = 0   # and till its lead is followed the look goes through it, to what's read there
 		_doors.append(rec)
 
 
 ## A door with an `after` is a wall until that lead has been followed. Then it's a door, and the
-## look lands on it.
+## look lands on it. A door with a `needs` is a door all along, and shut till that one's settled.
 func _refresh_doors() -> void:
 	for d: Dictionary in _doors:
-		if not d.has("after"):
+		if not d.has("after") and not d.has("needs"):
 			continue
-		d["open"] = d["built"] and _book.state_of(String(d["after"])) == Casebook.FOLLOWED
-		(d["node"] as StaticBody3D).collision_layer = 4 if d["open"] else 0
+		var ok: bool = d["built"]
+		if d.has("after"):
+			ok = ok and _book.state_of(String(d["after"])) == Casebook.FOLLOWED
+			(d["node"] as StaticBody3D).collision_layer = 4 if ok else 0
+		if d.has("needs"):
+			ok = ok and _steel != null and _steel.is_settled(String(d["needs"]))
+		d["open"] = ok
 
 
 # ---------------------------------------------------------------- things you read by looking
@@ -1981,9 +2039,161 @@ func _build_clues(list: Array) -> void:
 		body.position = Vector3(d["pos"][0], d["pos"][1] + box.size.y * 0.5, d["pos"][2])
 		body.rotation.y = deg_to_rad(float(d.get("yaw", 0.0)))
 		body.set_meta("clue", _clues.size())
+		if d.has("needs"):
+			body.collision_layer = 0   # it isn't there to read till that one's settled (_left_behind)
 		add_child(body)
 		rec["node"] = body
 		_clues.append(rec)
+
+
+# ---------------------------------------------------------------- what the two under the ward leave
+## One of them is done with. The doors that waited on him open, and what he leaves is laid out.
+func _on_settled(who: String, i: int) -> void:
+	var where: Vector3 = (_people[i]["node"] as Node3D).global_position
+	print("settled: %s at %.1f, %.1f" % [who, where.x, where.z])
+	for f: Dictionary in _steel.foes:
+		if int(f["i"]) == i:
+			_left_behind(f, true)
+	_refresh_marks()
+	if who == "thin" and _book.close():
+		# the case shuts the moment he's settled. The book says so once the going's been read
+		print("case: closed")
+		get_tree().create_timer(9.0).timeout.connect(func() -> void:
+			_page.say("CASEBOOK    " + _book.title().to_upper(), "Closed.", _book.closing()))
+
+
+## What's on the floor once he's gone. `now` is the moment itself: it happens in front of you.
+## Coming back in later it's just lying there.
+func _left_behind(f: Dictionary, now: bool) -> void:
+	var kind := String(f["kind"])
+	var who: Node3D = f["node"]
+	var at := who.global_position
+	for cl: Dictionary in _clues:   # what's there to read now lies where he does
+		if String(cl.get("needs", "")) == kind:
+			var body: StaticBody3D = cl["node"]
+			body.collision_layer = 4
+			body.global_position = Vector3(at.x, body.global_position.y, at.z)
+			if now:   # and it's read from the side you were stood on, which is floor for certain
+				var you := _player.global_position - at
+				body.rotation.y = atan2(you.x, you.z)
+	if kind != "thin":
+		return
+	# THE SKIN. What's left of the clerk goes flat on the boards: there's nobody in it. (The
+	# skeleton, not the whole of him: what you'd walk into can't be squashed.)
+	var skin: Node3D = who.get_node("Skeleton3D")
+	var flat := Vector3(1.0, 0.13, 1.0)
+	var rec: Dictionary = {}
+	for foe: Dictionary in _foes:
+		if int(foe["i"]) == int(f["i"]):
+			rec = foe["rec"]
+	var goes: Dictionary = _places.get(String(rec.get("goes", "")), {})
+	if not now:
+		skin.scale = flat
+		if not goes.is_empty():
+			_smear(at, _place_at(goes), 0.0)
+		return
+	var tw := create_tween()
+	tw.tween_interval(0.9)   # he's on the boards by then, and the glare's going off
+	tw.tween_property(skin, "scale", flat, 1.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if goes.is_empty():
+		return
+	# and what was in it goes low and quick for the way out, and leaves its mark across the floor
+	var to := _place_at(goes)
+	var shape := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.34
+	ball.height = 0.68
+	shape.mesh = ball
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.012, 0.010, 0.014)
+	dark.roughness = 0.22
+	dark.metallic_specular = 0.9
+	shape.material_override = dark
+	shape.scale = Vector3(0.9, 0.34, 1.9)
+	# it went burned: where the Flame caught it is still alight, and that's what you see go
+	var mark := MeshInstance3D.new()
+	var coal := SphereMesh.new()
+	coal.radius = 0.09
+	coal.height = 0.18
+	mark.mesh = coal
+	var lit := StandardMaterial3D.new()
+	lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lit.albedo_color = Color(1.0, 0.62, 0.22)
+	lit.emission_enabled = true
+	lit.emission = Color(1.0, 0.55, 0.18)
+	lit.emission_energy_multiplier = 3.0
+	mark.material_override = lit
+	mark.position = Vector3(0.12, 0.62, -0.3)
+	shape.add_child(mark)
+	var burn := OmniLight3D.new()
+	burn.light_color = Color(1.0, 0.56, 0.22)
+	burn.light_energy = 1.1
+	burn.omni_range = 3.2
+	burn.position = Vector3(0, 1.4, 0)
+	shape.add_child(burn)
+	add_child(shape)
+	shape.global_position = at + Vector3(0, 0.12, 0)
+	shape.rotation.y = atan2(-(to.x - at.x), -(to.z - at.z))
+	shape.visible = false
+	var run := maxf(0.9, at.distance_to(to) / 4.2)
+	var go := create_tween()
+	go.tween_interval(1.2)
+	go.tween_callback(func() -> void:
+		shape.visible = true
+		_smear(at, to, run)
+		if _args.has("snap"):   # a drive turns its head the way anybody would, and keeps a frame of it going
+			get_tree().create_timer(run * 0.5).timeout.connect(_watch.bind(shape, "slides")))
+	go.tween_property(shape, "global_position", to + Vector3(0, 0.12, 0), run).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	go.tween_property(shape, "scale", Vector3(0.3, 0.2, 0.6), 0.25)
+	go.tween_callback(shape.queue_free)
+
+
+func _watch(what: Node3D, called: String) -> void:
+	if not is_instance_valid(what):
+		return
+	var to := what.global_position - _camera.global_position
+	_yaw = atan2(-to.x, -to.z)
+	_pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	for k in 3:
+		await get_tree().physics_frame
+	await _snap(called)
+
+
+func _place_at(p: Dictionary) -> Vector3:
+	return Vector3(p["pos"][0], p["pos"][1], p["pos"][2])
+
+
+## The mark it leaves across the floor: black, and wet, and it doesn't dry. Drawn out over `over`
+## seconds from where he fell, or just there.
+func _smear(from: Vector3, to: Vector3, over: float) -> void:
+	var span := Vector2(to.x - from.x, to.z - from.z).length()
+	if span < 0.3:
+		return
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color(0.016, 0.012, 0.016)
+	wet.roughness = 0.12
+	wet.metallic_specular = 1.0
+	var pivot := Node3D.new()
+	add_child(pivot)
+	pivot.global_position = Vector3(from.x, minf(from.y, to.y) + 0.012, from.z)
+	pivot.rotation.y = atan2(-(to.x - from.x), -(to.z - from.z))
+	var along := 0.0
+	var k := 0
+	while along < span:   # a run of it, not a ruled line: it went in surges
+		var length := minf(0.55 + 0.35 * fposmod(k * 0.618, 1.0), span - along)
+		var piece := MeshInstance3D.new()
+		var slab := BoxMesh.new()
+		slab.size = Vector3(0.30 + 0.16 * fposmod(k * 0.377, 1.0), 0.016, length + 0.12)
+		piece.mesh = slab
+		piece.material_override = wet
+		piece.position = Vector3(0.07 * sin(k * 2.1), 0.0, -(along + length * 0.5))
+		piece.rotation.y = 0.10 * sin(k * 1.3)
+		pivot.add_child(piece)
+		if over > 0.0:
+			piece.visible = false
+			get_tree().create_timer(over * sqrt((along + length) / span)).timeout.connect(piece.show)
+		along += length
+		k += 1
 
 
 ## Bend over it. If a lead lies here this is where it is read; what you see comes up in the box a
@@ -2075,6 +2285,8 @@ func _go_through(i: int) -> void:
 	if d.has("says"):
 		_carry["says"] = d["says"]
 	if _steel != null:
+		if d.has("gives") and _steel.give(String(d["gives"])):
+			_carry["beat"] = d.get("beat", [])   # handed over the once, and what's said as it is
 		_carry["steel"] = _steel.carried()
 	if not _script.is_empty():
 		_carry["script"] = _script

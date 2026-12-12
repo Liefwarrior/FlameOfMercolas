@@ -202,7 +202,7 @@ func show_page() -> void:
 	open = true
 	_note.visible = false
 	_title.text = book.title()
-	_hook.text = book.hook()
+	_hook.text = book.hook() if not book.closed else "%s\n\nClosed. %s" % [book.hook(), book.closing()]
 	_refresh()
 	_root.modulate.a = 0.0
 	_root.visible = true

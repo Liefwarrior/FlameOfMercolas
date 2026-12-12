@@ -86,8 +86,9 @@ func _the_fight(sim: Object) -> PackedStringArray:
 		if rules[i] != known[i]:
 			wrong.append("rule %d is %d, should be %d" % [i, rules[i], known[i]])
 	var under: PackedInt32Array = sim.call("under_rules")
-	if under.size() != 14 or under[0] != 6 or under[1] != 2 or under[3] != 90 or under[7] != 36 \
-			or under[8] != 30 or under[10] != 90:
+	if under.size() != 25 or under[0] != 6 or under[1] != 2 or under[3] != 90 or under[7] != 36 \
+			or under[8] != 30 or under[10] != 90 or under[14] != 90 or under[19] != 48 or under[20] != 40 \
+			or under[21] != 54 or under[23] != 768 or under[24] != 4:
 		wrong.append("the Outfall's clock is %s" % [under])
 	var wind: PackedInt32Array = sim.call("wind_reset", 40, 40, 40)
 	if wind != PackedInt32Array([160, 160, 0, 320]):

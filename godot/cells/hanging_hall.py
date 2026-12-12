@@ -243,7 +243,7 @@ c.clue("watchman", WX, 0.9, WZ, "The one with the tally-board", size=(0.9, 2.2, 
 c.place("east.door", AX1 - 1.4, 0.0, LANE, "spawn", yaw=90)
 c.place("the.turn", 5.0, 0.0, 17.5, "spot")
 c.place("watchman", WX + 1.4, 0.0, WZ + 0.9, "spot")
-c.place("parlour.door", 1.6, 0.0, DOOR_Z, "door")
+c.place("parlour.door", 1.6, 0.0, DOOR_Z, "door", yaw=-90)
 
 c.camera("in at the door", [AX1 - 0.6, 1.66, LANE], [10.0, 1.9, LANE - 0.3], 66)
 c.camera("down the north row", [23.5, 1.6, 17.6], [6.0, 2.0, 20.6], 62)

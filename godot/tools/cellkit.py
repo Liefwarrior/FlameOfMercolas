@@ -219,7 +219,7 @@ class Cell:
         self.places.append(dict({"name": name, "kind": kind, "pos": [x, y, z]}, **more))
 
     def door(self, name, x, y, z, yaw, to, at, label, leads=(), wide=1.5, tall=2.4, walk=False, shut="",
-             after="", over="", says=""):
+             after="", over="", says="", needs="", gives="", beat=()):
         """A door that goes somewhere. (x, y, z) is the foot of the leaf and `yaw` the way you face when
         you stand in front of it. `to` is the cell on the other side, `at` the place in that cell you
         arrive at, `label` what the prompt calls it. `leads` are casebook leads that are read behind it:
@@ -229,26 +229,34 @@ class Cell:
         `after` is a casebook lead: the door is a wall until that lead has been followed, and `over`
         is the thing you read (a clue's name) that it then takes the place of -- the grate you
         leaned on is the grate you go through. `says` is the line under the name of where you
-        arrive, for a way in that wants its own first words."""
+        arrive, for a way in that wants its own first words.
+        `needs` is somebody under the ward who has to be settled first (thin, merle: steel.gd keeps
+        who is), and till then the prompt says `shut`. `gives` is a thing put in your hand the first
+        time you go through (ember), and `beat` the lines that go up on the glass when it is."""
         rec = {"name": name, "pos": [x, y, z], "yaw": yaw, "to": to, "at": at, "label": label,
                "leads": list(leads), "wide": wide, "tall": tall}
         if walk:
             rec["walk"] = True
         if shut:
             rec["shut"] = shut
-        for key, value in (("after", after), ("over", over), ("says", says)):
+        for key, value in (("after", after), ("over", over), ("says", says), ("needs", needs), ("gives", gives),
+                           ("beat", list(beat))):
             if value:
                 rec[key] = value
         self.doors.append(rec)
 
-    def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0, back=None):
+    def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0, back=None, needs=""):
         """Something you read by standing at it and looking. (x, y, z) is the middle of its foot and
         `size` (wide, tall, deep) the box the look lands on. `label` is what the prompt calls it.
         `lead` is the casebook lead that lies here: looking reads it, and what you see is the lead's
         own `book.see` words from the raws. A thing with no lead behind it says `see` and that's all.
         `back` is how far off the no-hands drive stands to read it, for when its own rule (further
-        back from a tall thing) is wrong: a box you look down into wants you right over it."""
+        back from a tall thing) is wrong: a box you look down into wants you right over it.
+        `needs` is somebody under the ward who has to be settled before it's there to read (thin: the
+        skin he leaves, which lies wherever he was stood when he left it)."""
         rec = {"name": name, "pos": [x, y, z], "label": label, "size": list(size), "yaw": yaw}
+        if needs:
+            rec["needs"] = needs
         if back is not None:
             rec["back"] = back
         if lead:
@@ -267,7 +275,7 @@ class Cell:
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
                who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None, foe=None,
-               only=False, teaches=False):
+               only=False, teaches=False, bare=()):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
@@ -287,13 +295,16 @@ class Cell:
         who fights on the Outfall's clock (knife, rat, merle, thin: the sim's own kinds, and it has
         the numbers), `sleeve` if what he's carrying stays out of sight until he turns on you.
         Without a kind they fight like the street does: `pro` for somebody who keeps
-        a guard up like it's their trade, `wakes` for how far off they see you (9 m)."""
+        a guard up like it's their trade, `wakes` for how far off they see you (9 m).
+        `bare` takes things off them: any part of theirs with one of these in its name is left in
+        the box ("ShoulderAttach" for a soldier's pauldrons on somebody who isn't one)."""
         body = self.cast()[kind]
         if face:
             yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
         rec = {"kind": kind, "rig": body["rig"], "pos": [round(x, 3), round(y, 3), round(z, 3)],
                "yaw": round(yaw, 2), "clip": clip,
-               "show": {node: self._wear(mat, skin) for node, mat in body["show"].items()}}
+               "show": {node: self._wear(mat, skin) for node, mat in body["show"].items()
+                        if not any(b in node for b in bare)}}
         if name:
             rec["name"] = name
         if at is not None:

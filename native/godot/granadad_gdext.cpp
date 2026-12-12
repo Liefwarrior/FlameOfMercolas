@@ -61,7 +61,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 4;
+constexpr std::int64_t kAbi = 5;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -482,6 +482,17 @@ void underRules(Sim&, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
                      sim::foeSwingEvery(sim::DungeonFoeKind::Rat),          // 11
                      sim::foeSwingEvery(sim::DungeonFoeKind::Merle),        // 12
                      sim::foeSwingEvery(sim::DungeonFoeKind::ThinFellow),   // 13
+                     sim::outfall::kGuardBrokenSteps,                   // 14, his guard broken
+                     sim::outfall::kWornNumerator,                      // 15, worn at this
+                     sim::outfall::kWornDenominator,                    // 16, over this, of his blood
+                     sim::outfall::kGuardBreaksNumerator,               // 17, a guard breaks at this
+                     sim::outfall::kGuardBreaksDenominator,             // 18, over this
+                     sim::outfall::kThinFellowMaxHp,                    // 19
+                     sim::outfall::kMerleMaxHp,                         // 20
+                     sim::outfall::kAnswerOpenSteps,                    // 21, open, off your guard
+                     sim::outfall::kAnswerReelSteps,                    // 22, rocked by the answer
+                     sim::outfall::kAnswerDamageQ8,                     // 23, how many times over, Q8
+                     sim::outfall::kReachTiles,                         // 24, near enough to be spoken to
                  });
 }
 

@@ -491,7 +491,11 @@ c.clue("grate", OUT_X, beach(OZ) - 0.05, OZ - 0.1, "The Outfall", lead="the-outf
 # ...and once you have leaned on it, the way in
 c.door("outfall", OUT_X, beach(OZ) - 0.05, OZ - 0.1, 180, to="outfall", at="grate", label="In through the grate",
        after="the-outfall", over="grate", wide=2.3, tall=GH + 0.2,
-       says="The bars are sawn through and set back in rust-paste. Not a grate. A door.")
+       says="The bars are sawn through and set back in rust-paste. Not a grate. A door.",
+       # Gabri's ember, handed in through the bars the first time you go under. The two lines are the
+       # sim's own (kGabriEmberBeat and kGabriEmberLine in sim/dungeon.hpp): change them there, change them here
+       gives="ember", beat=["GABRI'S AT THE BARS. HE PUTS A SHUTTERED LANTERN IN YOUR HAND, LIT OFF THE FLAME.",
+                            "FOR THE THIN FELLOW. OPEN IT IN HIS FACE."])
 
 # where the strand ends: the rise runs out into the water in a litter of its own stone
 for px_, pz_, kind, ps, pyaw, sink in ((BX1 - 1.5, QUAY_Z - 3.4, 3, 1.0, 20, 0.9), (BX1 + 1.5, QUAY_Z - 9.0, 2, 1.3, 75, 1.6),

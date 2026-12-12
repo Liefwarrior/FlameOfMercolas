@@ -21,9 +21,22 @@ extends CanvasLayer
 ## reach he winds up, and for the last half second of it he is visibly drawn back. Step out and he
 ## has to start again.
 ##
+## THE ANSWER, down there: take his blow on a raised guard and the guard holds, or he swings at a
+## raised guard and misses, and he's over-reached. For most of a second he's open, and a blow that
+## lands in it lands three times over and rocks him. Not a rat. Rats don't fence.
+##
+## The two the case is about talk first: neither is up till you've come near enough to be spoken
+## to, or hit him. The Thin Fellow takes anything on the blade while he's set and above half his
+## blood, and it half lands. Answer him. At half, a hard blow or an answer breaks his guard. Steel
+## and fists bleed him to 1 and no further, and a link does no better. What ends it is Gabri's
+## ember (give(), open_ember()): opened in his face once he's worn to a third, or while his guard
+## is broken, it catches, and settled() says so. Opened sooner he slaps it shut and the next blow
+## is his. All of that is dungeon.cpp's landOnFoe and openEmberOn, a line at a time.
+##
 ## No sim built, no fight: Steel.open() hands back null and everybody just stands there.
 
 signal fell(top: String, bottom: String)
+signal settled(who: String, i: int)   # one of the two under the ward is done with: thin, merle
 
 ## what rules() hands back, in its order (granadad_gdext.cpp). Add at the END, there and here.
 enum Rule { STEPS, HARD_HOLD, RECOVERY, CHARGE, HARD_CHARGE, TERM_FULL, HARD_RECOVERY, SWING_COST,
@@ -31,9 +44,25 @@ enum Rule { STEPS, HARD_HOLD, RECOVERY, CHARGE, HARD_CHARGE, TERM_FULL, HARD_REC
 	BLOCK_STAGGER, DEATH_HOLD, HEALTH, BOUNCER_HEALTH, BLOODIED_NUM, BLOODIED_DEN, MM_PER_TILE }
 ## and under_rules(), the Outfall's clock
 enum Under { WAKE, HEAR, RALLY, RALLY_DELAY, LEASH, STEP_EVERY, NOTICE, WINDUP, TELL, STAGGER, KNIFE, RAT,
-	MERLE, THIN }
+	MERLE, THIN, GUARD_BROKEN, WORN_NUM, WORN_DEN, BREAKS_NUM, BREAKS_DEN, THIN_HP, MERLE_HP, ANSWER_OPEN,
+	ANSWER_REEL, ANSWER_Q8, REACH_TILES }
 enum { IDLE, CHARGING, RECOVERY }
 const KINDS := {"knife": Under.KNIFE, "rat": Under.RAT, "merle": Under.MERLE, "thin": Under.THIN}
+## the two the case is about: what each has for blood, and his first words by their name in the raws
+const BOSSES := {"thin": [Under.THIN_HP, "thinFellowOpen", "thinFellowEscape"],
+	"merle": [Under.MERLE_HP, "merleOpen", "merleDefeated"]}
+## What the sim's Outfall says as the Thin Fellow's fight goes (dungeon.cpp, landOnFoe and
+## openEmberOn). They're written into its source, not its raws, so they're copied: change one
+## there, change it here.
+const THIN_FLOORED := "STEEL AND FISTS WON'T FINISH IT. IT JUST GRINS."
+const THIN_WORN := "HE STAGGERS, BLEEDING BLACK. NOW THE EMBER."
+const THIN_BROKEN := "HIS GUARD BREAKS. THE EMBER -- NOW."
+const THIN_ANSWERED := "IN UNDER HIS BLADE. HE REELS."
+const THIN_HELD := "HE TAKES IT ON THE BLADE. HIS GUARD HOLDS."
+const THIN_LINK := "HE TAKES THE LINK ACROSS THE CHEEK AND LAUGHS. IT ISN'T THE FLAME."
+const TOO_SOON := "HE SLAPS THE SHUTTER SHUT. \"TOO SOON, APPRENTICE.\""
+const OPEN_LINE := "HIS BLADE TURNED ON YOURS. HE'S OPEN."   # the old build's lesson plate (session_duel.cpp)
+const EMBER_HELD := "GABRI'S EMBER, SHUTTERED"
 
 const CLASSES := {"fists": 0, "improvised": 1, "blunt": 2, "evictor": 3, "edged": 4}   # brawl.hpp's Weapon
 const BY := ["BARE HANDS", "WHAT CAME TO HAND", "THE CUDGEL", "THE CUDGEL", "STEEL"]   # the epitaph's weapon word
@@ -75,6 +104,10 @@ var fallen: Dictionary = {}  # cell -> {"down": {who: where they lie}, "left": [
 var auto: Dictionary = {}    # the no-hands drive, while it's fighting: {hard, guard}
 var where := ""              # the cell, as the epitaph names it
 var craft: Craft             # what you've been taught and what's running off it (game/craft.gd)
+var ember := 0               # Gabri's: 0 you haven't got it, 1 it's in your hand and shut, 2 it's been opened on him
+var done: Dictionary = {}    # which of the two under the ward are settled: {"thin": true, "merle": true}
+var spoken: Dictionary = {}  # and which have said their piece. It's said once
+var lines: Dictionary = {}   # the Outfall's own words, out of content/raws/quests/dungeon_outfall.json
 var tell := false            # print every blow
 var said := ""               # the last line that went up on the glass
 
@@ -97,6 +130,10 @@ var _cast_was := false
 var _craft_line: Label       # what's in hand to cast, under the bars
 var _wisp: OmniLight3D       # the light you're holding, if you are
 var _wisp_t := 0.0
+var _queue: Array = []       # lines waiting their turn on the glass: [text, seconds]
+var _ember_line: Label
+var _glare := 0.0            # the ember, opened
+var _opened := false         # whether the long way of saying he's open has been said
 
 
 ## The fight for this cell, or null when the sim isn't built (SimBridge.why says what's wrong).
@@ -120,11 +157,14 @@ static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell:
 	st._player = player
 	st._camera = camera
 	st._way = way
-	var text := FileAccess.get_file_as_string(Talk.raws().path_join("items/items.json"))
-	var doc = JSON.parse_string(text)
-	if doc is Dictionary:
-		for it: Dictionary in doc.get("items", []):
-			st._items[it["id"]] = it
+	for file: String in ["items/items.json", "items/items_artifacts.json"]:
+		var doc = JSON.parse_string(FileAccess.get_file_as_string(Talk.raws().path_join(file)))
+		if doc is Dictionary:
+			for it: Dictionary in doc.get("items", []):
+				st._items[it["id"]] = it
+	var outfall = JSON.parse_string(FileAccess.get_file_as_string(Talk.raws().path_join("quests/dungeon_outfall.json")))
+	if outfall is Dictionary:
+		st.lines = outfall
 	return st
 
 
@@ -152,6 +192,16 @@ func _ready() -> void:
 	_craft_line.position = Vector2(-3, 36)
 	_craft_line.visible = false
 	bars.add_child(_craft_line)
+	_ember_line = Label.new()
+	_ember_line.add_theme_font_override("font", serif)
+	_ember_line.add_theme_font_size_override("font_size", 17)
+	_ember_line.add_theme_color_override("font_color", Color("f0c98a"))
+	_ember_line.add_theme_color_override("font_outline_color", INK)
+	_ember_line.add_theme_constant_override("outline_size", 6)
+	_ember_line.position = Vector2(-3, -34)
+	_ember_line.text = EMBER_HELD
+	_ember_line.visible = false
+	bars.add_child(_ember_line)
 	_line = Label.new()
 	_line.add_theme_font_override("font", serif)
 	_line.add_theme_font_size_override("font_size", 26)
@@ -159,8 +209,11 @@ func _ready() -> void:
 	_line.add_theme_color_override("font_outline_color", INK)
 	_line.add_theme_constant_override("outline_size", 10)
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long one runs on down, clear of the bars
 	_line.anchor_left = 0.0
 	_line.anchor_right = 1.0
+	_line.offset_left = 330
+	_line.offset_right = -330
 	_line.anchor_top = 1.0
 	_line.anchor_bottom = 1.0
 	_line.offset_top = -150
@@ -190,11 +243,11 @@ func _bar(on: Control, y: float, colour: Color) -> ColorRect:
 func add_foe(i: int, who: Node3D, ap: AnimationPlayer, called: String, rec: Dictionary, arm: Node3D,
 		rest: String = "idle") -> void:
 	var thing: Dictionary = _items.get(rec.get("weapon", ""), {})
-	var most := int(rec.get("hp", rule[Rule.HEALTH]))
 	var kind := String(rec.get("kind", ""))
 	if not kind.is_empty() and not KINDS.has(kind):
 		push_warning("steel: the sim has no kind of foe called %s" % kind)
 		kind = ""
+	var most := int(rec.get("hp", under[BOSSES[kind][0]] if BOSSES.has(kind) else rule[Rule.HEALTH]))
 	foes.append({"i": i, "node": who, "ap": ap, "id": foes.size() + 1, "call": called,
 		"hp": most, "hp_max": most, "item": String(rec.get("weapon", "")),
 		"weapon": int(CLASSES.get(thing.get("class", "fists"), 0)), "arm": arm,
@@ -205,6 +258,10 @@ func add_foe(i: int, who: Node3D, ap: AnimationPlayer, called: String, rec: Dict
 		# the Outfall's clock
 		"kind": kind, "every": under[KINDS[kind]] if not kind.is_empty() else 0, "swing_in": 0, "notice": 0,
 		"sleeve": bool(rec.get("sleeve", false)), "rally": 0, "post": who.global_position, "post_yaw": who.rotation.y, "rest": rest, "telling": false,
+		# THE ANSWER's window, and the two who talk first
+		"open": 0, "boss": BOSSES.has(kind), "provoked": false,
+		# somebody sat at a table has a spot he gets up to, clear of it: [x, z]
+		"up": rec.get("up"), "rising": false,
 		"pace": (tile * 60.0 / under[Under.STEP_EVERY]) if not kind.is_empty() else PACE})
 	if arm != null and bool(rec.get("sleeve", false)):
 		arm.visible = false   # up his sleeve until he turns on you
@@ -231,7 +288,8 @@ func carried() -> Dictionary:
 	_note_fallen()
 	if _hand != null and _hand.get_parent() != null:
 		_hand.get_parent().remove_child(_hand)   # or it goes when the cell does
-	return {"hp": hp, "item": item, "hand": _hand, "craft": craft, "fallen": fallen}
+	return {"hp": hp, "item": item, "hand": _hand, "craft": craft, "fallen": fallen, "ember": ember, "done": done,
+			"spoken": spoken}
 
 
 ## Who's down in this cell and what's lying by them, kept for when you come back through.
@@ -298,6 +356,11 @@ func _lay_fallen() -> void:
 
 func carry_in(c: Dictionary) -> void:
 	hp = int(c.get("hp", hp))
+	ember = int(c.get("ember", ember))
+	if c.get("done") is Dictionary:
+		done = c["done"]
+	if c.get("spoken") is Dictionary:
+		spoken = c["spoken"]
 	if c.get("fallen") is Dictionary:
 		fallen = c["fallen"]
 		_lay_fallen()
@@ -374,10 +437,14 @@ func _swing() -> void:
 	var r: PackedInt32Array = sim.call("strike", weapon, f["hp"], f["hp_max"], roll,
 			int(sim.call("melee_bonus")), term, rule[Rule.HARD_CHARGE] if hard else rule[Rule.CHARGE],
 			0 if caught else -1)
+	var was_awake: bool = f["awake"] or f["rally"] > 0
 	if not f["awake"]:
 		_wake(f)
 	if r[0] == 0:
 		_tell("you swing%s at %s and miss" % [" hard" if hard else "", f["call"]])
+		return
+	if not String(f["kind"]).is_empty():
+		_land_under(f, r[2], hard, was_awake)
 		return
 	f["hp"] = r[2]
 	_tell("you hit %s%s for %d%s, he has %d of %d" % [f["call"], " hard" if hard else "", r[1],
@@ -390,15 +457,154 @@ func _swing() -> void:
 		else:
 			recoil = rule[Rule.RECOIL]
 			_pose(f, "block", 0.2, true, 24)
-	elif not String(f["kind"]).is_empty():
-		if hard:   # under the ward only a hard blow rocks a man
-			_knock(f, under[Under.STAGGER])
-		else:
-			_pose(f, "hit_left" if swings % 2 == 0 else "hit_right", 0.0, not f["telling"], 12)
 	elif hard or was_winding:
 		_knock(f, rule[Rule.STAGGER])
 	else:
 		_pose(f, "hit_left" if swings % 2 == 0 else "hit_right", 0.0, true, 16)
+
+
+## A hand blow that's landed on somebody under the ward: the sim's landOnFoe (dungeon.cpp), in its
+## order. `after` is what strike() left him with.
+func _land_under(f: Dictionary, after: int, hard: bool, was_awake: bool) -> void:
+	var kind := String(f["kind"])
+	var before := int(f["hp"])
+	var most := int(f["hp_max"])
+	after = clampi(after, 0, most)
+	# THE ANSWER: his blow turned on your guard and he's open. It lands that many times over.
+	var answered: bool = f["open"] > 0 and after < before
+	if answered:
+		after = maxi(0, before - (((before - after) * under[Under.ANSWER_Q8] + 128) >> 8))
+		f["open"] = 0
+	# a blow he never saw coming, on a knife or a rat still on his post, lands twice
+	if not was_awake and not f["boss"] and after < before:
+		after = maxi(0, before - 2 * (before - after))
+	# a hard blow that lands rocks him, and so does an answer, hard or not
+	var staggers := (hard or answered) and after < before
+	# not the Thin Fellow while he's set and has his blood: he takes it on the blade, and it half lands
+	var held := false
+	if kind == "thin" and not answered and f["stagger"] == 0 and after < before and not _breaks(before, most):
+		staggers = false
+		held = true
+		@warning_ignore("integer_division")
+		after = before - (before - after + 1) / 2
+	var reel := 0
+	if staggers:
+		if kind == "thin":   # at half his blood or under it's his guard that goes: the ember's window
+			reel = under[Under.GUARD_BROKEN] if _breaks(after if answered else before, most) else under[Under.ANSWER_REEL]
+		else:
+			reel = under[Under.STAGGER] if hard else under[Under.ANSWER_REEL]
+	var line := ""
+	if kind == "thin":
+		var worn_before := _worn(before, most)
+		after = maxi(after, 1)   # steel and fists wear him down and no further
+		if after == 1:
+			line = THIN_FLOORED
+		elif not worn_before and _worn(after, most):
+			line = THIN_WORN
+		elif staggers and ember == 1 and reel == under[Under.GUARD_BROKEN]:
+			line = THIN_BROKEN
+		elif answered:
+			line = THIN_ANSWERED
+		elif held:
+			line = THIN_HELD
+	f["hp"] = after
+	_tell("you hit %s%s for %d%s, he has %d of %d" % [f["call"], " hard" if hard else "", before - after,
+			" in under his blade" if answered else (" on the blade" if held else ""), after, most])
+	if after <= 0:
+		_drop(f)
+		if f["boss"]:
+			_settle(f)
+		return
+	if staggers:
+		_knock(f, reel)
+	elif held:
+		_pose(f, "block", 0.2, true, 24)
+	else:
+		_pose(f, "hit_left" if swings % 2 == 0 else "hit_right", 0.0, not f["telling"], 12)
+	if not line.is_empty():
+		say(line)
+
+
+## Worn: the ember will take him. And the point a guard breaks at. Both the sim's fractions.
+func _worn(blood: int, most: int) -> bool:
+	return blood * under[Under.WORN_DEN] <= most * under[Under.WORN_NUM]
+
+
+func _breaks(blood: int, most: int) -> bool:
+	return blood * under[Under.BREAKS_DEN] <= most * under[Under.BREAKS_NUM]
+
+
+## One of the two is done with: the Thin Fellow marked and gone, Merle on his boards.
+func _settle(f: Dictionary) -> void:
+	var kind := String(f["kind"])
+	done[kind] = true
+	say_beats(String(lines.get(BOSSES[kind][2], "")))   # the way the old build read it: a sentence at a time
+	_tell("%s is settled" % f["call"])
+	settled.emit(kind, int(f["i"]))
+
+
+func is_settled(who: String) -> bool:
+	return done.has(who)
+
+
+## The one of that kind in this cell, or {}.
+func boss(kind: String) -> Dictionary:
+	for f: Dictionary in foes:
+		if String(f["kind"]) == kind:
+			return f
+	return {}
+
+
+# ---------------------------------------------------------------- the ember
+## Gabri's ember, put in your hand at the bars. False if you've had it already.
+func give(what: String) -> bool:
+	if what != "ember" or ember != 0:
+		return false
+	ember = 1
+	_tell("Gabri's ember is in your hand")
+	return true
+
+
+## Who the ember would be opened on if you went for it now: him, up, in front of you at arm's
+## reach. Or {}.
+func ember_on() -> Dictionary:
+	if ember != 1 or down:
+		return {}
+	var f := _in_front()
+	if f.is_empty() or String(f["kind"]) != "thin" or not f["provoked"]:
+		return {}
+	return f
+
+
+## Whether it would catch: he's worn, or his guard is broken and he's bled to half (emberWouldCatch).
+func ember_catches(f: Dictionary) -> bool:
+	return ember == 1 and not f["dead"] and f["provoked"] and (_worn(f["hp"], f["hp_max"])
+			or (f["stagger"] > 0 and _breaks(f["hp"], f["hp_max"])))
+
+
+## The use key, with him in front of you. True if it caught.
+func open_ember() -> bool:
+	var f := ember_on()
+	if f.is_empty():
+		return false
+	if not ember_catches(f):
+		# TOO SOON. Fresh, he sees the shutter coming and knocks it to. It's still in your hand and
+		# still lit, and the moment's his: his next swing comes now.
+		f["swing_in"] = 0
+		f["notice"] = 0       # whatever he was in the middle of saying
+		f["telling"] = true   # so nothing poses him out of it
+		_pose(f, "swing", maxf(0.0, _strike_at("swing") - 0.12), true, 20)
+		say(TOO_SOON, 3.4)
+		return false
+	# THE FLAME CATCHES HIM. He sheds the skin and goes by the gap, marked. The only way it ends.
+	ember = 2
+	f["hp"] = maxi(1, int(f["hp"]))
+	f["stagger"] = 0
+	f["open"] = 0
+	_glare = 1.0
+	_drop(f)
+	_settle(f)
+	return true
 
 
 # ---------------------------------------------------------------- the cast
@@ -459,6 +665,8 @@ func _cast() -> void:
 	else:
 		say("%s, ON %s." % [called, String(f["call"]).to_upper()])
 		_tell("he has %d of %d" % [f["hp"], f["hp_max"]])
+		if String(f["kind"]) == "thin" and int(f["hp"]) <= 1:
+			say_after(THIN_LINK, 3.6)   # a link is the Source, and the Source never kills
 	_tell("%s opened on a chance of %d in 100, the link cools in %d" % [called, r[1], r[2]])
 
 
@@ -632,6 +840,12 @@ func _step_under(f: Dictionary) -> void:
 	if not f["awake"]:
 		if down:
 			return
+		if f["boss"]:
+			# the two the case is about talk first. He's up once you've come near enough to be
+			# spoken to and he can see you. Or once you've hit him, which is _wake's business
+			if rise < 2.0 and dist <= under[Under.REACH_TILES] * tile and (tick + int(f["id"])) % 6 == 0 and _sees(who):
+				_confront(f)
+			return
 		if f["rally"] > 0:   # he heard it, and he's on his way
 			f["rally"] -= 1
 			if f["rally"] == 0:
@@ -653,11 +867,23 @@ func _step_under(f: Dictionary) -> void:
 			f["rally"] = under[Under.RALLY_DELAY] * (_coming() + 1)
 			_tell("%s has heard it and comes in %d steps" % [f["call"], f["rally"]])
 		return
+	if f["rising"]:   # out of his chair and clear of the table, whatever else he's doing
+		var up: Array = f["up"]
+		var clear := Vector3(float(up[0]), who.global_position.y, float(up[1]))
+		who.global_position = who.global_position.move_toward(clear, 0.04)
+		f["rising"] = who.global_position.distance_to(clear) > 0.01
 	if down:
 		_pose(f, "guard")
 		return
 	if f["stagger"] > 0:
 		f["stagger"] -= 1
+		return
+	if f["open"] > 0:
+		# OPEN. His blow turned on your guard and he's off balance for the answer's window: no
+		# step, and his next swing can't start winding till it's shut
+		f["open"] -= 1
+		if f["swing_in"] > under[Under.TELL] + 1:
+			f["swing_in"] -= 1
 		return
 	if f["notice"] > 0:   # the beat he takes to turn and draw
 		f["notice"] -= 1
@@ -674,6 +900,10 @@ func _step_under(f: Dictionary) -> void:
 		if Vector2(post.x - who.global_position.x, post.z - who.global_position.z).length() < 0.15:
 			f["awake"] = false
 			f["swing_in"] = 0
+			if f["boss"]:   # and he's as he was before you came. It starts over
+				f["provoked"] = false
+				f["hp"] = f["hp_max"]
+				f["open"] = 0
 			if f["sleeve"] and f["arm"] != null:
 				(f["arm"] as Node3D).visible = false
 			who.rotation.y = f["post_yaw"]
@@ -730,6 +960,8 @@ func _lands(f: Dictionary, in_reach: bool) -> void:
 			rule[Rule.HARD_CHARGE] if f["hard"] else rule[Rule.CHARGE], 0 if caught else -1)
 	if r[0] == 0:
 		_tell("%s swings and misses" % f["call"])
+		if caught:
+			_open_up(f)   # he swung at a raised guard and missed
 		return
 	hp = r[2]
 	if caught:
@@ -737,6 +969,8 @@ func _lands(f: Dictionary, in_reach: bool) -> void:
 		if f["hard"]:
 			broken = rule[Rule.BLOCK_STAGGER]
 			guarding = false
+		elif hp > 0:
+			_open_up(f)   # his blade met the guard and the guard held
 	_hurt = 0.5 if caught else 1.0
 	_tell("%s hits you%s for %d%s, you have %d of %d" % [f["call"], " hard" if f["hard"] else "", r[1],
 			" on your guard" if caught else "", hp, hp_max])
@@ -748,6 +982,33 @@ func _lands(f: Dictionary, in_reach: bool) -> void:
 		auto = {}
 		_tell("you are put down by %s" % f["call"])
 		fell.emit("PUT DOWN IN %s." % where, "BY %s. BY %s." % [String(f["call"]).to_upper(), BY[f["weapon"]]])
+
+
+## THE ANSWER's window: over-reached, and open for it (the sim's openFoe). Not a rat, and not
+## somebody off the street, who fights on the tavern's clock and has his own way of being caught.
+func _open_up(f: Dictionary) -> void:
+	var kind := String(f["kind"])
+	if kind.is_empty() or kind == "rat" or f["dead"] or not f["awake"] or f["stagger"] > 0:
+		return
+	f["open"] = under[Under.ANSWER_OPEN]
+	_pose(f, "hit_right", 0.0, true, under[Under.ANSWER_OPEN])
+	say("HE'S OPEN." if _opened else OPEN_LINE)
+	_opened = true
+	_tell("%s is open for %d steps" % [f["call"], f["open"]])
+
+
+## One of the two who talk first says his piece, the once, and it starts.
+func _confront(f: Dictionary) -> void:
+	var kind := String(f["kind"])
+	var first := not spoken.has(kind)
+	if first:
+		spoken[kind] = true
+		var line := String(lines.get(BOSSES[kind][1], ""))
+		if not line.is_empty():
+			say(line, 5.0)
+	_wake(f)
+	if first:   # nobody pressed a key to start this, so he gives you the time it takes to say it
+		f["notice"] = maxi(f["notice"], 150)
 
 
 func _knock(f: Dictionary, steps: int) -> void:
@@ -786,6 +1047,8 @@ func _wake(f: Dictionary, turning: bool = true) -> void:
 		return
 	f["awake"] = true
 	f["rally"] = 0
+	f["provoked"] = true
+	f["rising"] = f["up"] is Array
 	f["timer"] = int(f["id"]) % rule[Rule.NPC_OFFSET]   # so two men don't swing as one
 	if f["arm"] != null:
 		(f["arm"] as Node3D).visible = true   # out of the sleeve
@@ -994,8 +1257,8 @@ func _place_hand(delta: float) -> void:
 ## asked to, swing when he's in front, cast first if it was asked to and the link's cool.
 ## {attack, guard, cast, wish, yaw} -- wish is where to walk.
 func drive() -> Dictionary:
-	var out := {"attack": false, "guard": false, "cast": false, "wish": Vector3.ZERO, "yaw": _player.rotation.y,
-			"pitch": -0.1}
+	var out := {"attack": false, "guard": false, "cast": false, "ember": false, "wish": Vector3.ZERO,
+			"yaw": _player.rotation.y, "pitch": -0.1}
 	var mark := {}
 	var mark_d := INF
 	var fallen := 0
@@ -1022,6 +1285,13 @@ func drive() -> Dictionary:
 	var facing := absf(angle_difference(_player.rotation.y, out["yaw"])) < 0.2
 	if auto.get("still", false):   # walks up and keeps its hands down: what losing looks like
 		return out
+	if auto.get("soon", false) and not ember_on().is_empty():
+		auto["soon"] = false   # asked to, it opens the ember the first chance it gets. Once: too soon
+		out["ember"] = true
+		return out
+	if auto.get("ember", false) and to.length() <= reach and facing and ember_catches(mark):
+		out["ember"] = true   # asked to, it opens the ember the moment it would catch
+		return out
 	if auto.get("guard", false) and (mark["windup"] > 0 or mark["telling"]) and state != CHARGING:
 		out["guard"] = true
 		return out
@@ -1033,17 +1303,49 @@ func drive() -> Dictionary:
 		if state == IDLE and recoil == 0 and broken == 0:
 			out["attack"] = true
 		elif state == CHARGING:
-			out["attack"] = auto.get("hard", false) and charge < rule[Rule.HARD_HOLD]
+			# a man who's open gets the quick one: the window's short and it lands three times over
+			out["attack"] = auto.get("hard", false) and charge < rule[Rule.HARD_HOLD] and mark["open"] == 0
 	return out
 
 
 # ---------------------------------------------------------------- on the glass
-func say(text: String) -> void:
+func say(text: String, hold: float = 2.6) -> void:
 	said = text
 	_line.text = text
 	_line.visible = true
-	_line_t = 2.6
+	_line_t = hold
 	_tell(text)
+
+
+## The same, but it waits for whatever's up there to come down first.
+func say_after(text: String, hold: float = 2.6) -> void:
+	if _line_t > 0.0:
+		_queue.append([text, hold])
+	else:
+		say(text, hold)
+
+
+## A long one, a sentence at a time, each up for as long as it takes to read.
+func say_beats(text: String) -> void:
+	_queue.clear()
+	var first := true
+	for beat: String in text.split(". ", false):
+		if not beat.ends_with(".") and not beat.ends_with("\""):
+			beat += "."
+		var hold := 1.5 + beat.length() / 26.0
+		if first:
+			say(beat, hold)
+		else:
+			_queue.append([beat, hold])
+		first = false
+
+
+## Lines that go up in a moment, one after the other: after the plate a door puts up has been read.
+func say_later(texts: Array, wait: float) -> void:
+	for t in texts:
+		_queue.append([String(t), 1.9 + String(t).length() / 24.0])
+	if _line_t <= 0.0:
+		_line_t = wait
 
 
 func _tell(text: String) -> void:
@@ -1063,6 +1365,8 @@ func _show() -> void:
 			var left := craft.cooling_ticks()
 			_craft_line.text = craft.name_of(craft.held).to_upper() + ("" if left == 0 else "    %d:%02d" % [left / 60, left % 60])
 			_craft_line.modulate.a = 1.0 if left == 0 else 0.55
+	if _ember_line != null:
+		_ember_line.visible = ember == 1
 
 
 func _process(delta: float) -> void:
@@ -1070,9 +1374,16 @@ func _process(delta: float) -> void:
 	_hold_wisp(delta)
 	if _hurt > 0.0:
 		_hurt = maxf(0.0, _hurt - delta * 2.2)
+	if _glare > 0.0:
+		_glare = maxf(0.0, _glare - delta * 0.8)
 	if _flash != null:
-		_flash.color.a = 0.34 * _hurt
+		# the ember opened is the Flame's own light, and for a breath it's all there is to see
+		_flash.color = Color(1.0, 0.80, 0.50, 0.92 * _glare * _glare) if _glare > 0.0 else Color(BLOOD, 0.34 * _hurt)
 	if _line_t > 0.0:
 		_line_t -= delta
 		if _line_t <= 0.0:
-			_line.visible = false
+			if _queue.is_empty():
+				_line.visible = false
+			else:
+				var next: Array = _queue.pop_front()
+				say(next[0], next[1])

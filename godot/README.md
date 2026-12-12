@@ -105,6 +105,9 @@ the script's finder and gets counted.
 Somebody who shouldn't know the ward's gossip gets `only=True`: they say the lines written for
 them (by name or by `call`, see `greetings.json`) and nothing off their trade or the common talk.
 
+`bare=("ShoulderAttach", "KneeAttach")` leaves off every body part with one of those in its
+name. The hero presets come dressed for a war, and that's how you get a clerk out of one.
+
 `tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
 need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
 
@@ -248,6 +251,14 @@ line under the place name when you arrive that way:
     c.door("outfall", OUT_X, y, z, 180, to="outfall", at="grate", label="In through the grate",
            after="the-outfall", over="grate", says="The bars are sawn through ...")
 
+A door can wait on a fight too, and a door can hand you something. `needs="thin"` keeps it
+shut till that one's settled -- its `shut` line shows till then and goes when he does.
+`gives="ember"` puts Gabri's ember in your hand the first time you go through, and `beat` is
+the lines that go up on the glass once you're stood on the far side:
+
+    c.door("west", ..., to="tide_run", at="door", needs="thin", shut="The way on, and he sits where he can see it.")
+    c.door("outfall", ..., gives="ember", beat=["GABRI'S AT THE BARS. ...", "FOR THE THIN FELLOW. ..."])
+
 Indoors a cell can name its rooms -- `c.room("The Cut", x0, z0, x1, z1)` -- and the corner note
 says which one you've walked into, once each (the log line is `room: The Cut`).
 
@@ -266,6 +277,9 @@ reading and the words are the `see` on the clue. The yaw is the side you stand o
 an open lead on it gets the amber mark. `back=0.45` is for the no-hands drive: how far off it
 stands to read the thing. It works that out itself (further back from a tall thing) and that's
 wrong for a box you look down into.
+
+Give a clue `needs="thin"` and it isn't there till he's settled. Then it's wherever he went
+down, read from the side you were stood on. That's how the skin works.
 
 In the drive, `read:body` stands you in front of it and reads it off the real prompt:
 
@@ -348,6 +362,38 @@ like anything else. If a cell can't find `SM_Wep_...`, stage them and import aga
     python godot/tools/kit_index.py <Unity>/Assets/Synty godot/licensed/kit/index.json --stage godot/licensed/synty "^SM_Wep_"
     godot --headless --path godot --import
 
+Two of them talk first. The Thin Fellow and Merle (`kind="thin"`, `kind="merle"`) say their
+line the moment you're four squares off and in sight, or the moment you hit them, and only then
+come on. The lines are the raws' (`quests/dungeon_outfall.json`), and so is what goes up when
+they're settled.
+
+Under the ward there's THE ANSWER, same as the sim's. Catch a blow on a whole guard, or let him
+swing at a raised guard and miss, and he's open for a bit under a second. The glass says so. A
+blow landed while he's open is three times the blow and it reels him. Not rats, and not on the
+street.
+
+The Thin Fellow doesn't go down to steel. He takes half of anything on his blade till he's
+under half, then a hard blow or an answer breaks his guard, and nothing you're carrying takes
+him below 1. What finishes him is Gabri's ember. It's handed in at the grate (see Doors), it
+sits over the bars as GABRI'S EMBER, SHUTTERED, and in arm's reach of him the prompt is
+`E    Open the ember`. Open it while he's whole and he slaps it shut and hits you for it, and
+you keep the ember. Open it once he's worn to a third, or his guard's broken, and it catches.
+He's settled, the case closes in the casebook, and the door he was watching opens.
+
+    c.person(HERO % 85, x, 0, z, clip="sit", seated=True, call="The Thin Fellow",
+             foe=dict(weapon="sleeve_knife", looks="SM_Wep_Knife_Small_01", kind="thin", sleeve=True,
+                      goes="gap", up=(x, z)))
+
+`up` is where he gets to his feet -- he's sat at a table and can't fight from under it. `goes`
+is the place what's left of him leaves by. The room is `parlour` (room 8), through the Hanging
+Hall's door:
+
+    python godot/cells/parlour.py
+    godot --path godot -- --scene=res://licensed/scenes/parlour.json --have=ember
+
+`--have=ember` starts you with it in your hand, for walking the Parlour on its own. The real way
+to get it is in through the grate.
+
 No-hands: `fight` is a `--talk` leg. It walks up to the nearest foe and fights till nobody's
 standing, or you aren't.
 
@@ -366,6 +412,22 @@ somebody dropped. Without `shots` the leg ends on a frame-rate line, same as a d
     steel: 720  you hit A two-scar knife hard for 24, he has 0 of 20
     fight: over at step 931 with 38 of 100 health and 146 of 160 wind, 0 still up
     fight: 932 frames, average 239 fps, 1% low 193 fps, 0 frames under 60
+
+Three more for the Parlour. `ember` opens the ember the first step it'll catch, and `soon`
+opens it once too early first so you see him slap it shut. `wait:2.5` does nothing for that
+long. `stand:corner,41,-12` puts you on a place looking that way, for a frame of something
+that isn't in front of you.
+
+    --scene=res://licensed/scenes/parlour.json --have=ember --fight-log "--talk=fight:guard,soon,ember;wait:2.5;read:skin;book"
+
+    steel: 191  THE THIN FELLOW: GABRI SENDS HIS APPRENTICE. HE MUST BE BUSY.
+    steel: 225  HE SLAPS THE SHUTTER SHUT. "TOO SOON, APPRENTICE."
+    steel: 316  HIS BLADE TURNED ON YOURS. HE'S OPEN.
+    steel: 318  IN UNDER HIS BLADE. HE REELS.
+    steel: 438  HE STAGGERS, BLEEDING BLACK. NOW THE EMBER.
+    steel: 438  THE FLAME CATCHES HIM ACROSS THE FACE.
+    settled: thin at 3.7, 3.7
+    case: closed
 
 ## Craftings
 
@@ -583,10 +645,50 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
+creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
+
+1. The Tide-Run (room 9, the rats), Merle and his lift, out into his boathouse, the seven
+   epilogue cards, the four pages of credits, CONTINUE IN THE DISTRICT or NEW GAME. The
+   Parlour's west door already points at `tide_run`, and `steel.gd` already knows `merle`.
+2. A title screen, creation and the quick start, a pause menu with the settings (VOLUME,
+   EFFECTS, MUSIC, DAY LENGTH), save and load.
+3. Sound. There isn't any -- no music, no steps, no doors, no blows.
+4. One no-hands playthrough, creation to credits, with a save and a load in the middle.
+5. The Ring of Illusion and act-as.
+
+- The Parlour's in (`cells/parlour.py`, room 8), through the Hanging Hall's door, and the case
+  can be closed. The Thin Fellow's sat at a laid table under a hung lamp with the way on behind
+  him. He talks first, gets up, and fights the way the sim fights him: his guard, the answer,
+  the guard breaking, down to 1 and no further. Gabri's ember comes in through the bars at the
+  grate on your way under and it's what ends it -- see Steel. Then the raws' own ending: he
+  sheds the skin (it's Tam Sedge's, and you can read it), something low and black with a coal
+  still lit on it goes out by the gap in the south wall and leaves a wet smear, his sleeve-knife
+  is on the boards to take, the casebook says Closed., and the west door stops being watched.
+  Leave and come back and it's all still lying there.
+  The glue's abi 5 (eleven more of the dungeon's numbers), so build the dll again.
+  Walked no-hands from the east gate: Cobb, the grate, the Hold, the grate again, in, both of
+  Gabri's lines on the glass, down the stair, through the Old Stone and the hall, into the
+  Parlour, the fight, the skin, the book. Won with 74 of 100 left, 240 average, 239 at the 1%
+  low, nothing under 60. Also walked on its own with the ember opened too soon, and out the
+  door and back in after.
+  My calls, shout if any's wrong. He speaks when you get close and takes two and a half
+  seconds before he moves, where the old build had a confront key. Gabri isn't stood at the
+  grate -- him handing it over is two lines on the glass once you're through. Those two lines
+  and the lines the fight puts up (HE TAKES IT ON THE BLADE and the rest) are the sim's, copied
+  by hand into `east_end.py` and `steel.gd`, so change one and change the other. He's hero
+  preset 85 with the armour taken off. The words on the skin are mine. The skin is his own
+  body pressed flat and the thing that leaves is a black shape, both stand-ins. The knife lies
+  there to pick up, it doesn't jump to your hand. The casebook's last word is "Closed." and the
+  raws' close line. And the room: tall old stone with boards and a rug put down in it.
+  Known rough: he slides out of his chair, he doesn't stand up. The ember's nothing in your
+  hand, just a line over the bars, and opening it is a flash on the glass. The thing that
+  leaves is a blob. The room's very orange. The drive's `take` won't walk to a thing.
+  NEXT: the Tide-Run and Merle, then out and the ending.
 - The Hanging Hall's in (`cells/hanging_hall.py`, room 7 of the dungeon draft), through the Old
   Stone's west door. Twelve of the ward's missing on chains between the pillars, two glowstones,
   and round the turn Foreman Dray's night-watchman with the tally-board still on his belt. Past
-  him is a door with lamplight under it, and it doesn't open yet. They turn in the draught.
+  him is a door with lamplight under it. They turn in the draught.
   Bring the lantern wisp and the ones it finds turn to you, and go on turning to you -- see
   Things that hang.
   My calls, shout if any's wrong. The hung don't fight. The draft has them down as "the worse",
@@ -613,14 +715,13 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   telling you -- there's nothing on him to see. They turn and they don't make a sound. Without
   the wisp nothing in the hall moves more than the draught, and nothing tells you that's what
   you're missing.
-  NEXT: the Parlour -- the Thin Fellow, and Gabri's ember.
 - Craftings are in. C casts, X turns, Father Maell teaches -- see Craftings. All the numbers are
   the sim's: the glue grew seven functions (abi 4, so build the dll again) and `sim_check.gd`
   checks them. This was on the list as "the Flame as a cast" and that was wrong. Maell's own
   lesson line says a crafting isn't the Flame, so it's craftings everywhere now. The Flame's own
   beat down there is Gabri's ember -- the shuttered lantern he puts in your hand at the grate,
   opened in the Thin Fellow's face (`dungeon.hpp`, F2: the MC has no Flame of their own). That's
-  the Parlour's job and none of it's built.
+  the Parlour's job.
   My calls, shout if any's wrong. No Mission rank needed for a lesson (the sim wants Disciple;
   nobody's got standings here yet). He only teaches the three this build can carry. Linkcraft's
   stuck at 0, no skill gain. The lesson reuses the `teaching.*` rows, paired up so "This one
