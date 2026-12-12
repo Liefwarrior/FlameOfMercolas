@@ -4,7 +4,8 @@
     "What's on a body and what's in a stash, for the Godot front end's search page (godot/game/search.gd).",
     "A body's kit is items.json's `carried` first: by the name the cell gives him, then by his job. Failing both, `kinds` below, by the kind of foe the Outfall says he is. Whatever's in his hand isn't listed again: it's on the floor by him already.",
     "`coin` is loose coin, said once and taken all at once. Rats aren't searched.",
-    "A stash is a look-box like a clue: pos is the middle of its foot in the cell's own numbers (the cell file's), size is wide, tall, deep, yaw in degrees. It sits on a prop the cell already puts there."
+    "A stash is a look-box like a clue: pos is the middle of its foot in the cell's own numbers (the cell file's), size is wide, tall, deep, yaw in degrees. It sits on a prop the cell already puts there.",
+    "`lock` shuts a stash: plain, warded, stout or master (the old build's lock tiers, 0 to 3 wards). The pins are the box's own, the same every run. Pick it with the wire or put your boot through it and lose half of what's in it. No lock, it just opens."
   ],
   "kinds": {
     "knife": {"items": ["bandage"], "coin": 4},
@@ -18,7 +19,7 @@
     ],
     "drowned_hold": [
       {"name": "hold_crate", "label": "A crate", "pos": [6.9, 0.0, 0.75], "size": [0.8, 0.75, 0.8], "yaw": 12,
-       "items": ["bandage", "bread"], "coin": 5}
+       "items": ["bandage", "bread"], "coin": 5, "lock": "plain"}
     ],
     "tide_run": [
       {"name": "run_crate", "label": "A crate", "pos": [36.2, 0.0, 10.98], "size": [0.8, 0.75, 0.8], "yaw": 6,
@@ -26,7 +27,7 @@
     ],
     "parlour": [
       {"name": "camp_chest", "label": "A camp chest", "pos": [0.75, 0.0, 2.6], "size": [0.95, 0.6, 0.6], "yaw": 90,
-       "items": ["bitter_tonic", "clean_linen"], "coin": 9}
+       "items": ["bitter_tonic", "clean_linen"], "coin": 9, "lock": "stout"}
     ]
   }
 }

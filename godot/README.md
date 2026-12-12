@@ -617,12 +617,44 @@ doors and in a save (`game/search.gd`).
 
 The stashes are in `items/searches.json` too, a look-box each over a prop the cell already has:
 the pair's crate in the Old Stone, a crate in the Drowned Hold and another along the Tide-Run,
-and the camp chest in the Parlour. Nothing locks yet. The lodgers' strongboxes and the lock tiers
-come with picking.
+and the camp chest in the Parlour. The Hold's crate and the Parlour's chest are locked (see Locks).
 
 `tools/search_check.gd` drives it with real key presses, no cell and no art:
 
     godot --headless --path godot --script res://tools/search_check.gd
+
+## Locks
+
+A stash with `lock` on it in `items/searches.json` says so on the prompt -- "A camp chest -- STOUT
+LOCK" -- and E puts the wire in before anything else. It's the old build's lock on the sim's own
+`Lockpicking` (`lockpick.hpp`, through the bridge's `lock_*` calls), so the pins are the same pins:
+a pure hash of the box and a fixed seed, the same lock every run.
+
+    W / S         hold the pick higher or lower
+    E, Space      probe where it's held
+    F             the boot: open, loud, and half of what's in it bent past use
+    Esc           leave it. A lock let go of relocks itself.
+
+Three pins, nine depths. A pin drops when you're at its depth. Wrong, the wire takes strain, and at
+the limit the pick snaps, one comes out of your pack and every pin you'd set drops back. The last
+pick snapping jams it: the wards are ruined and it's the boot or nothing. The tiers are the old
+names, PLAIN / WARDED / STOUT / MASTER'S LOCK for 0 to 3 wards, and more wards is a wider spread
+and more strain a probe. The lines are the tavern's: "WIRE IN. 3 PINS, 5 PICKS.", "A PIN DROPS.
+1/3.", "THE PICK SNAPS. 4 LEFT.", "IT GIVES. THE BOX IS OPEN.", "THE LID GOES. LOUDLY.".
+
+A fresh body starts with five picks (`kStartingPicks`), and they're in the pack like anything
+else: bought, carried, counted, and they don't drop with X. Till skills are in the craft is 0, so
+there's no feel -- a wrong probe says "NOTHING. YOU CANNOT TELL WHERE." and not which way. That's
+the apprentice's lock and it's meant to be. Picked, jammed and forced all stay that way through
+doors and in a save.
+
+The Hold's crate is a plain lock and the Parlour's chest a stout one, my calls. The lodgers'
+strongboxes want the Gull's guest floor, which isn't a cell yet -- they come with the living ward.
+
+`tools/lock_check.gd` drives it with real key presses, no cell and no art: picks the chest blind,
+boots the crate, jams a master's lock on one pick:
+
+    godot --headless --path godot --script res://tools/lock_check.gd
 
 ## The ending
 
@@ -998,6 +1030,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Locks are in (see Locks). The wire on the sim's own lock, picks in the pack, the boot, the
+  old tiers. The Hold's crate and the Parlour's chest are locked, my calls. Lodgers' strongboxes
+  wait on the Gull's guest floor. NEXT: the character sheet, then healing, sleep and wait.
 
 - Searching's in (see Searching). E over a body you've put down or at a stash, take one, take
   all, put back, through doors and saves. Four stashes under the ward, and what the knives and

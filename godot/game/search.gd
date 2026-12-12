@@ -11,6 +11,9 @@ extends RefCounted
 ## it's opened, kept from then on, carried through doors and into a save.
 
 const FILE := "items/searches.json"
+const SEED := 0x47_52_41_4E   # every run's locks are the same locks: their pins are the seed and the box
+const WARDS := {"plain": 0, "warded": 1, "stout": 2, "master": 3}
+const TIERS := ["PLAIN LOCK", "WARDED LOCK", "STOUT LOCK", "MASTER'S LOCK"]   # lockpick.hpp's lockTierName
 const CARRIED := "items/items.json"
 
 var holds: Dictionary = {}     # "cell/body:i" or "cell/stash:name" -> {items, coin}
@@ -63,7 +66,61 @@ func stash(cell: String, rec: Dictionary) -> String:
 	var key := "%s/stash:%s" % [cell, rec["name"]]
 	if not holds.has(key):
 		holds[key] = {"items": _stack(rec.get("items", [])), "coin": int(rec.get("coin", 0))}
+		if WARDS.has(String(rec.get("lock", ""))):
+			holds[key]["lock"] = {"wards": WARDS[String(rec["lock"])], "open": false, "jammed": false}
 	return key
+
+
+## Shut and locked: the wire or the boot first.
+func locked(key: String) -> bool:
+	var l: Dictionary = holds.get(key, {}).get("lock", {})
+	return not l.is_empty() and not bool(l["open"])
+
+
+func jammed(key: String) -> bool:
+	return bool(holds.get(key, {}).get("lock", {}).get("jammed", false))
+
+
+func wards(key: String) -> int:
+	return int(holds.get(key, {}).get("lock", {}).get("wards", 0))
+
+
+## What a body would call the lock, looking at it. "" for none.
+func lock_word(key: String) -> String:
+	var l: Dictionary = holds.get(key, {}).get("lock", {})
+	return "" if l.is_empty() else String(TIERS[clampi(int(l["wards"]), 0, 3)])
+
+
+## The lock's own id: the same box is the same lock, every run.
+func lock_id(key: String) -> int:
+	return hash(key) & 0x7fffffff
+
+
+func unlock(key: String) -> void:
+	if holds.get(key, {}).has("lock"):
+		holds[key]["lock"]["open"] = true
+
+
+func jam(key: String) -> void:
+	if holds.get(key, {}).has("lock"):
+		holds[key]["lock"]["jammed"] = true
+
+
+## A boot through the lid: it's open, and half of what was in it is bent past any use, the
+## coin too (lockpick.hpp's kForcedYieldPercent). Every other thing in it goes, the first kept.
+func force(key: String) -> void:
+	if not holds.has(key):
+		return
+	unlock(key)
+	var n := 0
+	for r: Array in holds[key]["items"]:
+		var kept := 0
+		for u in int(r[1]):
+			if n % 2 == 0:
+				kept += 1
+			n += 1
+		r[1] = kept
+	holds[key]["coin"] = int(holds[key]["coin"]) * 50 / 100
 
 
 func _stack(ids: Array) -> Array:

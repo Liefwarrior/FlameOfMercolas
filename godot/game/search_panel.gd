@@ -107,7 +107,8 @@ func _label(size: int, color: Color, font: SystemFont) -> Label:
 
 
 ## `what` is the title: the body's call, or the stash's label. `body` says which heading it gets.
-func begin(k: String, what: String, body: bool) -> void:
+## `said` is a line to open on: how the lid came up, if it had to.
+func begin(k: String, what: String, body: bool, said: String = "") -> void:
 	key = k
 	open = true
 	side = 0
@@ -115,7 +116,7 @@ func begin(k: String, what: String, body: bool) -> void:
 	_title.text = what
 	_heads[0].text = "ON THE BODY" if body else "IN IT"
 	_heads[1].text = "YOUR PACK"
-	_said.text = ""
+	_said.text = said
 	_refresh()
 	Sound.play("UiOpen")
 	_root.visible = true

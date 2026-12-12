@@ -23,6 +23,7 @@ const ITEM_FILES := ["items/items.json", "items/items_consumables.json", "items/
 		"items/items_apothecary.json", "items/items_artifacts.json"]   # the sim's own order (items.hpp)
 const SHOP_FILES := ["shops/shops.json", "shops/shops_extra.json"]
 const START_COIN := 40    # tavern.hpp's kPlayerStartingCoin
+const START_PICKS := 5    # lockpick.hpp's kStartingPicks: what a body starts the game carrying
 const STRANGER := 2       # barks.hpp's Attitude: hostile, cold, neutral, warm, friend, kin
 const SLIDE_MAX := 100    # barter.hpp's kHaggleSlideMax
 ## The worn rows the way the pack lists them, and what each is called there (items.hpp's
@@ -38,6 +39,7 @@ const WONT := ["", "NOT TOUCHING STOLEN GOODS. TAKE IT TO FENNER.", "WATCH PAPER
 
 var sim: Object
 var coin := START_COIN
+var fresh := true          # nothing carried in: a body just starting out, who gets the picks
 var heat := 0              # what the Watch thinks of you, for a pawnbroker's ears. The street's to set
 var _pack: Array = []      # the sim's image of what you carry, between cells
 var _shelves: Array = []   # and of every counter's shelf
@@ -101,6 +103,9 @@ func bind(s: Object) -> bool:
 				_street[n["id"]] = int(n["skills"].get("streetwise", 0))
 	if not _pack.is_empty():
 		sim.call("pack_take", PackedByteArray(_pack))
+	elif fresh and _at.has("picks"):
+		sim.call("pack_give", _at["picks"], START_PICKS, 0)
+	fresh = false
 	if not _shelves.is_empty():
 		sim.call("shelves_take", PackedByteArray(_shelves))
 	sim.call("purse", coin - int(sim.call("purse", 0)))   # it's a delta: set it to what you had
@@ -247,6 +252,14 @@ func add_coin(n: int) -> void:
 	coin = int(sim.call("purse", n))
 
 
+## How many of a thing you've got, worn or not.
+func count(id: String) -> int:
+	for c: Dictionary in carried():
+		if c["id"] == id:
+			return int(c["count"])
+	return 0
+
+
 ## [drams on you, drams you can carry].
 func weight() -> Vector2i:
 	if sim == null:
@@ -265,6 +278,7 @@ func keep() -> Dictionary:
 
 
 func take(d: Dictionary) -> void:
+	fresh = false
 	coin = int(d.get("coin", START_COIN))
 	heat = int(d.get("heat", 0))
 	_pack = d.get("pack", []) if d.get("pack") is Array else []

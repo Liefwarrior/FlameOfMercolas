@@ -293,7 +293,7 @@ func _drop() -> void:
 	if _sel < 0:
 		return
 	var id := String(_rows[_sel].get("id", ""))
-	if id.is_empty() or trade.info(id)["sack"]:
+	if id.is_empty() or trade.info(id)["sack"] or id == "picks" or id == "bale":
 		_said.text = "THAT STAYS ON YOU." if not id.is_empty() else ""
 		Sound.play("UiTick")
 		return

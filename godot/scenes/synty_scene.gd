@@ -109,6 +109,7 @@ var _shop: TradePanel            # a counter on screen, opened out of a conversa
 var _pack: PackPanel             # what's on you, on I (game/pack_panel.gd)
 var _search: Search              # what's on the bodies and in the stashes, and what you've had out of them
 var _looting: SearchPanel        # a body or a stash, opened (game/search_panel.gd)
+var _picking: LockPanel          # a locked stash with the wire in it (game/lock_panel.gd)
 var _stashes: Array = []         # this cell's stashes: their raws row and the look-box over them
 var _stash := -1                 # the one the player is looking at
 var _body := -1                  # the body the player is stood over, as the fight counts its foes
@@ -303,6 +304,10 @@ func _ready() -> void:
 		_looting = SearchPanel.new()
 		add_child(_looting)
 		_looting.closed.connect(_on_pack_closed)
+		_picking = LockPanel.new()
+		add_child(_picking)
+		_picking.closed.connect(_on_pack_closed)
+		_picking.opened.connect(_on_lock_opened)
 		_talk.trade = null   # till this cell's sim has the counters on it
 		_page = CasebookPanel.new()
 		_page.book = _book
@@ -390,6 +395,8 @@ func _ready() -> void:
 				_pack.sync_hand()
 				_looting.trade = _trade
 				_looting.search = _search
+				_picking.trade = _trade
+				_picking.search = _search
 			else:
 				_trade = null
 			_steel.settled.connect(_on_settled)
@@ -1782,7 +1789,8 @@ func _find_focus() -> void:
 		elif body >= 0:
 			_panel.prompt("E    Search %s" % _called(String(_steel.foes[body]["call"])))
 		elif stash >= 0:
-			_panel.prompt("E    %s" % _stashes[stash]["label"])
+			var lock := _search.lock_word(_search.stash(_cell_key(), _stashes[stash])) if _search != null else ""
+			_panel.prompt("E    %s%s" % [_stashes[stash]["label"], "  --  " + lock if not lock.is_empty() else ""])
 		elif found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
 		elif clue >= 0:
@@ -3060,10 +3068,14 @@ func _open_search() -> bool:
 	if _steel.standing() > 0:
 		_steel.say("NOT WITH SOMEBODY UP AND AFTER YOU.", 2.0)
 		return true
-	var cell := String(_steel.cell_name).get_file().get_basename()
+	var cell := _cell_key()
 	if _stash >= 0:
 		var rec: Dictionary = _stashes[_stash]
-		_looting.begin(_search.stash(cell, rec), String(rec["label"]), false)
+		var k := _search.stash(cell, rec)
+		if _search.locked(k):
+			_picking.begin(k, String(rec["label"]))
+		else:
+			_looting.begin(k, String(rec["label"]), false)
 	else:
 		var f: Dictionary = _steel.foes[_body]
 		var job := ""
@@ -3076,6 +3088,20 @@ func _open_search() -> bool:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	return true
+
+
+## What the holds call this cell.
+func _cell_key() -> String:
+	return String(_steel.cell_name).get_file().get_basename() if _steel != null else ""
+
+
+## Picked or forced: the lid's up, so the search page, with how it came up said on it.
+func _on_lock_opened(k: String, line: String) -> void:
+	for rec: Dictionary in _stashes:
+		if _search.stash(_cell_key(), rec) == k:
+			_looting.begin(k, String(rec["label"]), false, line)
+			return
+	_on_pack_closed()
 
 
 ## "A one-scar knife" as it reads after a verb: "a one-scar knife". A name stays a name.
