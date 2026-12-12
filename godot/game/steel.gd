@@ -115,6 +115,8 @@ var lines: Dictionary = {}   # the Outfall's own words, out of content/raws/ques
 var tell := false            # print every blow
 var said := ""               # the last line that went up on the glass
 
+var make: Callable           # the cell's way of making a held thing again from how it was made, or none
+
 var _player: CharacterBody3D
 var _camera: Camera3D
 var _way: Callable
@@ -163,7 +165,7 @@ static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell:
 	st._player = player
 	st._camera = camera
 	st._way = way
-	for file: String in ["items/items.json", "items/items_artifacts.json"]:
+	for file: String in ["items/items.json", "items/items_gear.json", "items/items_artifacts.json"]:
 		var doc = JSON.parse_string(FileAccess.get_file_as_string(Talk.raws().path_join(file)))
 		if doc is Dictionary:
 			for it: Dictionary in doc.get("items", []):
@@ -314,13 +316,14 @@ func _note_fallen() -> void:
 	for f: Dictionary in foes:
 		if f["dead"]:
 			down[int(f["i"])] = (f["node"] as Node3D).global_transform
-	if down.is_empty():
-		return
 	var left: Array = []
 	for l: Dictionary in lying:
 		var n = l["node"]
 		if n is Node3D and is_instance_valid(n):
-			left.append([String(l["item"]), (n as Node3D).global_transform])
+			left.append([String(l["item"]), (n as Node3D).global_transform, (n as Node3D).get_meta("made", {})])
+	if down.is_empty() and left.is_empty():
+		fallen.erase(cell_name)
+		return
 	fallen[cell_name] = {"down": down, "left": left}
 
 
@@ -329,7 +332,7 @@ func _note_fallen() -> void:
 func _lay_fallen() -> void:
 	var was: Dictionary = fallen.get(cell_name, {})
 	var down: Dictionary = was.get("down", {})
-	if down.is_empty():
+	if down.is_empty() and was.get("left", []).is_empty():
 		return
 	var laid: Array = []
 	for f: Dictionary in foes:
@@ -353,6 +356,7 @@ func _lay_fallen() -> void:
 		if f["arm"] != null:
 			(f["arm"] as Node3D).visible = false
 		laid.append(f)
+	var placed: Array = []   # which of what was left a body's own arm has stood in for
 	for l: Array in was.get("left", []):
 		for f: Dictionary in laid:
 			var arm: Node3D = f["arm"]
@@ -363,19 +367,29 @@ func _lay_fallen() -> void:
 				arm.visible = true
 				lying.append({"item": f["item"], "node": arm})
 				f["arm"] = null
+				placed.append(l)
 				break
 	for f: Dictionary in laid:
 		var arm: Node3D = f["arm"]
 		if arm != null:
 			arm.queue_free()
 			f["arm"] = null
-	for l: Array in was.get("left", []):   # and anything small that was left where it fell
+	for l: Array in was.get("left", []):   # and the rest that was left where it lay
+		if placed.has(l):
+			continue
+		var made: Dictionary = l[2] if l.size() > 2 and l[2] is Dictionary else {}
+		var thing: Node3D = null
 		if _is_trinket(String(l[0])):
-			var small := _trinket(String(l[0]))
-			get_parent().add_child(small)
-			small.global_transform = l[1]
-			lying.append({"item": String(l[0]), "node": small})
-	_tell("%d already down in here" % laid.size())
+			thing = _trinket(String(l[0]))
+		elif not made.is_empty() and make.is_valid():
+			thing = make.call(made)
+		if thing == null:
+			thing = _bundle(String(l[0]))
+		get_parent().add_child(thing)
+		thing.global_transform = l[1]
+		lying.append({"item": String(l[0]), "node": thing})
+	if not laid.is_empty():
+		_tell("%d already down in here" % laid.size())
 
 
 func carry_in(c: Dictionary) -> void:
@@ -1313,8 +1327,9 @@ func name_of(k: int) -> String:
 	return String(_items.get(lying[k]["item"], {}).get("name", lying[k]["item"])).capitalize()
 
 
-## Pick it up. What you had, if anything, is left where this was.
-func take(k: int) -> void:
+## Pick it up. What you had, if anything, is left where this was -- unless `stow`, when it's gone
+## into your pack and only the thing in view goes (the pack keeps the item: see game/trade.gd).
+func take(k: int, stow: bool = false) -> void:
 	var got: Dictionary = lying[k]
 	Sound.play("ItemTake")
 	var node: Node3D = got["node"]
@@ -1330,7 +1345,10 @@ func take(k: int) -> void:
 		_tell("you take the %s" % got["item"])
 		took.emit(String(got["item"]))
 		return
-	if _hand != null:
+	if _hand != null and stow:
+		_hand.queue_free()
+		_hand = null
+	elif _hand != null:
 		_hand.get_parent().remove_child(_hand)
 		get_parent().add_child(_hand)
 		_hand.global_transform = left
@@ -1338,6 +1356,82 @@ func take(k: int) -> void:
 		_hand = null
 	_tell("you take the %s" % got["item"])
 	hold(got["item"], node)
+
+
+## Off the floor and into the pack: it's not held, so it's just gone from where it lay.
+func pick_up(k: int) -> String:
+	var got: Dictionary = lying[k]
+	lying.remove_at(k)
+	Sound.play("ItemTake")
+	(got["node"] as Node3D).queue_free()
+	_tell("you pack the %s" % got["item"])
+	return String(got["item"])
+
+
+## The thing in view, or null.
+func held() -> Node3D:
+	return _hand
+
+
+## Empty the hand: what was in view goes back in the pack. Fists from here.
+func put_away() -> void:
+	if _hand != null:
+		_hand.queue_free()
+		_hand = null
+	item = ""
+	weapon = 0
+
+
+## Down at your feet, where it can be picked up again. `node` is what it looks like: the thing that
+## was in your hand, or null for a bundle (nothing in the pack has a look of its own yet).
+func put_down(what: String, node: Node3D = null) -> void:
+	if node == null:
+		node = _bundle(what)
+	if node == _hand:
+		_hand = null
+		item = ""
+		weapon = 0
+	if node.get_parent() != null:
+		node.get_parent().remove_child(node)
+	get_parent().add_child(node)
+	var face := _camera.global_transform.basis.z
+	var at := _player.global_position - Vector3(face.x, 0.0, face.z).normalized() * 0.6 + Vector3(0, 0.04, 0)
+	if _is_trinket(what) or node.get_meta("bundle", false):
+		node.global_transform = Transform3D(Basis(Vector3.UP, _player.rotation.y), at)
+	else:
+		node.global_transform = Transform3D(Basis(Vector3.UP, _player.rotation.y + 1.1) * Basis(Vector3.RIGHT, PI * 0.5), at)
+	lying.append({"item": what, "node": node})
+	Sound.play("ThudMedium")
+	_tell("you put the %s down" % what)
+
+
+## A tied bundle of sacking: what anything you put down looks like till the kit has a piece for it.
+func _bundle(what: String) -> Node3D:
+	var n := Node3D.new()
+	n.name = what
+	n.set_meta("bundle", true)
+	var sack := CylinderMesh.new()
+	sack.top_radius = 0.07
+	sack.bottom_radius = 0.10
+	sack.height = 0.16
+	sack.radial_segments = 8
+	var mi := MeshInstance3D.new()
+	mi.mesh = sack
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.42, 0.33, 0.22)
+	cloth.roughness = 0.95
+	mi.material_override = cloth
+	mi.position.y = 0.08
+	n.add_child(mi)
+	var tie := TorusMesh.new()
+	tie.inner_radius = 0.05
+	tie.outer_radius = 0.065
+	var knot := MeshInstance3D.new()
+	knot.mesh = tie
+	knot.material_override = cloth
+	knot.position.y = 0.15
+	n.add_child(knot)
+	return n
 
 
 func hold(what: String, node: Node3D) -> void:

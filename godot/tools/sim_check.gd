@@ -427,4 +427,22 @@ func _the_counter(sim: Object) -> PackedStringArray:
 		wrong.append("the pack or the shelves didn't come back out of their own save images")
 	if int(other.call("pack_take", PackedByteArray([7, 7, 7]))) != 0 or other.call("pack") != sim.call("pack"):
 		wrong.append("a pack image that's rubbish was taken, or broke what was there")
+	# eat, drink, bind: one gone per use, a mend tops out, nothing spent on a body that's well
+	var eats := Bridge.open()
+	eats.call("items_load", items.to_utf8_buffer())
+	eats.call("items_add", FileAccess.get_file_as_string(raws.path_join("items/items_consumables.json")).to_utf8_buffer())
+	var bandage := int(eats.call("item_find", "bandage".to_utf8_buffer()))
+	var ale := int(eats.call("item_find", "ale".to_utf8_buffer()))
+	var lamp := int(eats.call("item_find", "lantern".to_utf8_buffer()))
+	eats.call("pack_give", bandage, 1, 0)
+	eats.call("pack_give", ale, 1, 0)
+	eats.call("pack_give", lamp, 1, 0)
+	if eats.call("pack_use", bandage, 100, 100) != PackedInt32Array([3, 100]) \
+			or eats.call("pack_use", bandage, 50, 100) != PackedInt32Array([0, 80]) \
+			or eats.call("pack_use", bandage, 50, 100) != PackedInt32Array([1, 50]):
+		wrong.append("a bandage on 50 of 100 didn't mend 30, once, and leave a well body alone")
+	if eats.call("pack_use", ale, 98, 100) != PackedInt32Array([0, 100, 0, 1, 300]):
+		wrong.append("the ale didn't mend to the top and lay might +1 for 300 seconds: %s" % eats.call("pack"))
+	if eats.call("pack_use", lamp, 50, 100) != PackedInt32Array([2, 50]):
+		wrong.append("a lantern got used")
 	return wrong

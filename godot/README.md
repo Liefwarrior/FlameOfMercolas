@@ -558,11 +558,42 @@ You come ashore with 40. You're a stranger to everybody and your haggle's 0 till
 sheet, so a keeper with any streetwise doesn't let you push far. Brann's 25 holds you to about 40
 on the slider. Brann and Neddry don't buy. The rest do, and Fenner's the only one who'll take stolen.
 Shelves don't restock yet (no day clock in Godot), and what you buy goes in the pack, not your
-hand. Picking it up and wearing it is the inventory's job, which is next.
+hand. Wearing it is the pack's job (below).
 
 `tools/trade_check.gd` drives the counter with real key presses, no cell and no art:
 
     godot --headless --path godot --script res://tools/trade_check.gd
+
+## The pack
+
+I anywhere you're on your feet and nobody's up and after you. The world stops under it like the
+pause page. Seven worn rows at the top (hand, off hand, head, body, hands, feet, trinket), then
+what you're carrying grouped the tavern's way, then your purse, your load and your blood.
+
+    W / S         pick a row
+    E             do the row's thing: eat it, drink it, put it on, take it off
+    X             put one down at your feet
+    I / Esc       shut it
+
+Every line's the tavern's: "ATE - BREAD. MENDS 12.", "YOU ARE WELL ALREADY.", "COAT - ON.",
+"DROPPED - CUDGEL.", "THAT STAYS ON YOU." for the contraband in the sack. What a thing does when
+you use it is the sim's too (`pack_use` over the bridge, the same Kit::useItem the tavern runs).
+Blood comes back off it, and anything it holds up (the ale's might) goes on the craft's running
+list like a casting would, so it shows under the bars and runs out the same way.
+
+The pack's hand is the fight's hand. Put the knife on and it's in view, take it off and it's fists.
+E on something lying on the floor puts it in the pack. A thing to hold goes straight in your hand
+and what you had goes in the pack, not on the floor. Too much on you and it stays where it is.
+X puts it down where you can pick it back up, and it's still there through a door and in a save.
+What's held looks like the kit piece the cells already use for it (knife, dagger, sleeve knife,
+the cudgel). Anything the kit's not got a piece picked for yet is a plain stick with an iron band,
+and anything put down that isn't held is a tied bundle of sacking. Picking pieces for the rest
+is art work, not code: it's the `LOOKS` table in `scenes/synty_scene.gd`.
+
+`tools/pack_check.gd` drives it with real key presses, no cell and no art: bread at half blood,
+an ale, the coat on, the knife then the cudgel over it, the cudgel down and back up.
+
+    godot --headless --path godot --script res://tools/pack_check.gd
 
 ## The ending
 
@@ -938,6 +969,11 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The pack's in (see The pack). I, the worn rows and what you carry, eat and drink and wear
+  and put down off the tavern's own lines, and the fight's hand follows what's worn. Picking
+  things up off the floor goes in it now. Checked with key presses headless. Not played in a
+  cell yet. NEXT: searching bodies, the strongboxes and stashes, the character sheet.
 
 - Counters are in (see Trade). Brann's shelf, Fenner's pawn, a haggle slider, a purse of 40 and
   a pack, all through doors and into a save. Checked with key presses headless. Not played in a

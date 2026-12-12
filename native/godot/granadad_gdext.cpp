@@ -69,7 +69,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 7;
+constexpr std::int64_t kAbi = 8;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -1042,6 +1042,48 @@ void packBare(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr re
     intRet(ret, was);
 }
 
+// pack_use(index, hp, hp_max) -> [result, hp_after, attribute, size, seconds, ...]
+//   0  used: one unit's gone, hp_after is what it mended you to, and every held
+//      tuning it lays follows as a triple (attributes.hpp's order, signed, room seconds)
+//   1  you haven't got one
+//   2  it has no use
+//   3  you're well already and all it does is mend, so nothing's spent
+// Tavern::useItem, line for line: a mend tops out at hp_max, a harm stops at the
+// vitality floor. The tunings are the caller's to lay (game/craft.gd keeps them).
+void packUse(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const sim::ItemDef* def = itemAt(s, intArg(args, 0));
+    const std::int32_t hpMax = std::max(1, smallArg(args, 2));
+    std::int32_t hp = std::clamp(smallArg(args, 1), 0, hpMax);
+    if (def == nullptr || s.kit.count(static_cast<std::int32_t>(intArg(args, 0))) <= 0) {
+        intsRet(ret, {1, hp});
+        return;
+    }
+    if (def->effects.empty()) {
+        intsRet(ret, {2, hp});
+        return;
+    }
+    bool lands = false;
+    for (const sim::ItemEffect& effect : def->effects) {
+        lands = lands || effect.kind == sim::ItemEffectKind::Attribute || effect.magnitude < 0 || hp < hpMax;
+    }
+    if (!lands) {
+        intsRet(ret, {3, hp});
+        return;
+    }
+    s.kit.take(static_cast<std::int32_t>(intArg(args, 0)), 1);
+    std::vector<std::int64_t> out{0, 0};
+    for (const sim::ItemEffect& effect : def->effects) {
+        if (effect.kind == sim::ItemEffectKind::Vitality) {
+            hp = effect.magnitude > 0 ? std::min(hpMax, hp + effect.magnitude)
+                                      : std::max(sim::kVitalityFloor, hp + effect.magnitude);
+            continue;
+        }
+        out.insert(out.end(), {static_cast<std::int64_t>(effect.attribute), effect.magnitude, effect.seconds});
+    }
+    out[1] = hp;
+    intsOut(ret, out);
+}
+
 // pack_load() -> [drams, budget, legs_q8, dr]. What's on you, what you can carry on
 // the sheet as it stands, what that leaves your legs, and what your coat turns.
 void packLoad(Sim& s, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
@@ -1324,7 +1366,7 @@ struct Method {
     std::vector<const char*> called;
 };
 
-const std::array<Method, 58> kMethods = {{
+const std::array<Method, 59> kMethods = {{
     {"load_map", loadMap, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Bytes},
      {"size_x", "size_y", "size_z", "forms"}},
@@ -1401,6 +1443,9 @@ const std::array<Method, 58> kMethods = {{
     {"pack_bare", packBare, Type::Int,
      {Type::Int},
      {"slot"}},
+    {"pack_use", packUse, Type::Ints,
+     {Type::Int, Type::Int, Type::Int},
+     {"index", "hp", "hp_max"}},
     {"pack_load", packLoad, Type::Ints,
      {},
      {}},

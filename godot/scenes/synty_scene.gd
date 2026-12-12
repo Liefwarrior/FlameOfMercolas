@@ -21,6 +21,11 @@ const START := ["tarwalk_gull", "arrival"]   # where a new game puts you: ashore
 const BREATH := 4.5              # seconds stood where the way out put you, before the cards
 # what --have= can put in your hand: an item out of the raws, and the kit's piece for it [fbx, mesh, material].
 # The knife is the one the Old Stone's three carry.
+## What a thing in the raws looks like in your hand: a kit piece by name, and how much to cut it
+## along each axis. Only the pieces the cells already use are named, so they're known to be in the
+## kit; anything else is a plain stick (_plain_arm) until somebody picks it a piece.
+const LOOKS := {"knife": ["SM_Wep_Knife_Small_01"], "dagger": ["SM_Wep_Knife_Small_01"],
+		"sleeve_knife": ["SM_Wep_Knife_Small_01"], "cudgel": ["SM_Prop_TorchStick_01", [0.9, 0.4, 0.9]]}
 const HANDS := {"knife": ["PolygonDungeonRealms/Models/SM_Wep_Knife_Small_01.fbx", "SM_Wep_Knife_Small_01", "PolygonDungeonRealms_01_A"]}
 
 var _args: Dictionary = {}
@@ -101,6 +106,8 @@ var _ring: Ring                  # the Ring of Illusion: its faces, and what the
 var _street: Street              # what the street does about a face, and about a blade (game/street.gd)
 var _trade: Trade                # your purse, your pack and the ward's counters (game/trade.gd)
 var _shop: TradePanel            # a counter on screen, opened out of a conversation
+var _pack: PackPanel             # what's on you, on I (game/pack_panel.gd)
+var _kit_index: Variant = null   # licensed/kit/index.json once it's been read, for making things to hold
 var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
 var _script_walk := false        # a drive's walk leg has the feet: what's next waits till you're there
 var _cast_once := false          # the no-hands drive pressing C for one step
@@ -281,6 +288,9 @@ func _ready() -> void:
 		add_child(_panel)
 		_shop = TradePanel.new()
 		add_child(_shop)
+		_pack = PackPanel.new()
+		add_child(_pack)
+		_pack.closed.connect(_on_pack_closed)
 		_talk.trade = null   # till this cell's sim has the counters on it
 		_page = CasebookPanel.new()
 		_page.book = _book
@@ -325,6 +335,7 @@ func _ready() -> void:
 				var who: Dictionary = _people[f["i"]]
 				_steel.add_foe(f["i"], who["node"], who["ap"], String(who["tags"].get("call", "somebody")), f["rec"],
 						f["arm"], who["clip"])
+			_steel.make = _held_from   # what was left lying in a cell comes back looking the way it did
 			if _carry.has("steel"):
 				var kept: Dictionary = _carry["steel"]
 				if kept.get("held") is Dictionary and not (kept["held"] as Dictionary).is_empty():
@@ -357,6 +368,14 @@ func _ready() -> void:
 				_talk.trade = _trade
 				_shop.trade = _trade
 				_panel.shop = _shop
+				_pack.trade = _trade
+				_pack.steel = _steel
+				_pack.make_arm = _arm_for
+				# a hand from before the pack kept it (an old save, a --have) goes in it, worn
+				if not _steel.item.is_empty() and String(_trade.worn()[Trade.Slot.HAND]) != _steel.item:
+					if _trade.give(_steel.item):
+						_trade.wear(_steel.item)
+				_pack.sync_hand()
 			else:
 				_trade = null
 			_steel.settled.connect(_on_settled)
@@ -827,6 +846,8 @@ func _arm_of(parts: Array) -> Node3D:
 
 ## What was in your hand when you saved, made again.
 func _held_from(made: Dictionary) -> Node3D:
+	if made.has("plain"):
+		return _plain_arm(String(made["plain"]))
 	var need := {}
 	var recs: Dictionary = made.get("mats", {})
 	for mat_name in recs:
@@ -1379,8 +1400,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_look_at(_clue)
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I:
+		if _open_pack():
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _arm >= 0:
-		_steel.take(_arm)
+		_take_arm(_arm)
 		_arm = -1
 		_panel.prompt("")
 		get_viewport().set_input_as_handled()
@@ -2967,6 +2992,121 @@ func _pause() -> bool:
 	get_tree().paused = true
 	_front.open_pause()
 	return true
+
+
+## I. What's on you comes up over the world, and the world stops under it. False if there's no
+## pack in this cell (no sim) or this isn't a moment for it: not with somebody up and after you.
+func _open_pack() -> bool:
+	if _trade == null or _steel == null or _steel.down:
+		return false
+	if _front == null or _front.open or _player == null or _with >= 0 or _reading >= 0 or _page.open or _leaving \
+			or (_ending != null and _ending.open):
+		return false
+	if _steel.standing() > 0:
+		_steel.say("NOT WITH SOMEBODY UP AND AFTER YOU.", 2.0)
+		return true
+	_panel.prompt("")
+	_page.visible = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_pack.begin()
+	return true
+
+
+func _on_pack_closed() -> void:
+	_page.visible = true
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_focus = -2   # look again at what's in front of you: the floor may have something new on it
+
+
+## E on a thing lying there. A thing to hold goes in the pack and in your hand (what you had stays
+## in the pack); a ring goes on a finger; anything else goes in the pack. Too much on you and it
+## stays where it is.
+func _take_arm(k: int) -> void:
+	var what := String(_steel.lying[k]["item"])
+	if _trade == null or Ring.ID == what or _trade.info(what).is_empty():
+		_steel.take(k)   # no pack in this cell, or a thing the raws haven't got: the old way
+		return
+	if not _trade.give(what):
+		var l := _trade.weight()
+		_steel.say("TOO MUCH ON YOU ALREADY. %d OF %d DRAMS." % [l.x, l.y], 2.6)
+		Sound.play("UiTick")
+		return
+	if int(_trade.info(what)["slot"]) == Trade.Slot.HAND:
+		_trade.wear(what)
+		_steel.take(k, true)
+	else:
+		_steel.pick_up(k)
+		_steel.say(_trade.name_of(what).to_upper(), 2.0)
+
+
+## Something to hold, by its id: the kit's own piece where the kit has one for it (LOOKS, read out
+## of licensed/kit/index.json), else a plain stick. It remembers how it was made, so a save or a
+## cell it's left in can make it again.
+func _arm_for(id: String) -> Node3D:
+	if _kit_index == null:
+		_kit_index = {}
+		var text := FileAccess.get_file_as_string("res://licensed/kit/index.json")
+		var doc: Variant = JSON.parse_string(text) if not text.is_empty() else null
+		if doc is Dictionary:
+			_kit_index = doc
+	var look: Array = LOOKS.get(id, [])
+	var prefabs: Dictionary = (_kit_index as Dictionary).get("prefabs", {})
+	if not look.is_empty() and prefabs.has(look[0]):
+		var cut: Array = look[1] if look.size() > 1 else []
+		var parts: Array = []
+		var recs := {}
+		var kit_mats: Dictionary = (_kit_index as Dictionary).get("materials", {})
+		for part: Dictionary in prefabs[look[0]].get("parts", []):
+			var x: Array = part["x"]
+			if not cut.is_empty():
+				x = []
+				for i in (part["x"] as Array).size():
+					x.append(float(part["x"][i]) * float(cut[i % 3]))
+			parts.append({"fbx": part["fbx"], "mesh": part["mesh"], "x": x, "mats": part.get("mats", [])})
+			for m: Variant in part.get("mats", []):
+				if m != null and kit_mats.has(m):
+					recs[m] = kit_mats[m]
+		return _held_from({"parts": parts, "mats": recs})
+	if HANDS.has(id):
+		var piece: Array = HANDS[id]
+		return _arm_of([{"fbx": piece[0], "mesh": piece[1], "mats": [piece[2]],
+				"x": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]}])
+	return _plain_arm(id)
+
+
+## A length of dark wood with a band of iron near the top: what's held when the kit has nothing
+## for it. Long things are long.
+func _plain_arm(id: String) -> Node3D:
+	var arm := Node3D.new()
+	arm.name = "Arm"
+	var long := 0.42
+	if _trade != null and not _trade.info(id).is_empty():
+		long = clampf(0.25 + float(_trade.info(id)["drams"]) / 120.0, 0.25, 0.85)
+	var shaft := BoxMesh.new()
+	shaft.size = Vector3(0.035, long, 0.035)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.30, 0.21, 0.13)
+	wood.roughness = 0.85
+	var mi := MeshInstance3D.new()
+	mi.mesh = shaft
+	mi.material_override = wood
+	mi.position.y = long * 0.5
+	arm.add_child(mi)
+	var band := BoxMesh.new()
+	band.size = Vector3(0.05, 0.05, 0.05)
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.28, 0.28, 0.30)
+	iron.metallic = 0.8
+	iron.roughness = 0.4
+	var head := MeshInstance3D.new()
+	head.mesh = band
+	head.material_override = iron
+	head.position.y = long * 0.85
+	arm.add_child(head)
+	arm.set_meta("made", {"plain": id})
+	return arm
 
 
 ## R. The ring's page comes up over the world the way the pause page does. False if there's no

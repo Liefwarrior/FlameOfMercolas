@@ -16,6 +16,8 @@ enum Item { DRAMS, ROYALS, SLOT, WEAPON, LO, HI, GRIP, DR, HEAT, FIXED, SACK, US
 enum Bought { DONE, OUT, BROKE, HEAVY, NOT_HERE }       # buy()'s first number
 enum Sold { DONE, NOT_CARRIED, WORN, DOESNT_BUY }      # sell()'s
 enum Check { ALLOWED, STOLEN, HOT, TAXED, HOSTILE }    # shops.hpp's SaleCheck, pawn()'s fourth
+enum Used { DONE, NONE, NO_USE, WELL }                  # pack_use()'s first
+enum Slot { NONE, HAND, BODY, HEAD, FEET, TRINKET, OFF_HAND, HANDS }   # items.hpp's ItemSlot
 
 const ITEM_FILES := ["items/items.json", "items/items_consumables.json", "items/items_gear.json",
 		"items/items_apothecary.json", "items/items_artifacts.json"]   # the sim's own order (items.hpp)
@@ -23,6 +25,13 @@ const SHOP_FILES := ["shops/shops.json", "shops/shops_extra.json"]
 const START_COIN := 40    # tavern.hpp's kPlayerStartingCoin
 const STRANGER := 2       # barks.hpp's Attitude: hostile, cold, neutral, warm, friend, kin
 const SLIDE_MAX := 100    # barter.hpp's kHaggleSlideMax
+## The worn rows the way the pack lists them, and what each is called there (items.hpp's
+## kSlotScreenOrder and itemSlotShortWord).
+const SLOTS := [Slot.HAND, Slot.OFF_HAND, Slot.HEAD, Slot.BODY, Slot.HANDS, Slot.FEET, Slot.TRINKET]
+const SLOT_WORD := {Slot.HAND: "HAND", Slot.OFF_HAND: "OFF-HAND", Slot.HEAD: "HEAD", Slot.BODY: "BODY",
+		Slot.HANDS: "HANDS", Slot.FEET: "FEET", Slot.TRINKET: "TRINKET"}
+const GROUPS := ["WEAPONS", "ARMOUR", "CONSUMABLES", "GEAR", "GOODS"]   # itemCategoryName, in sort order
+const STRINGS := ["MIGHT", "AGILITY", "VIGOR", "WIT"]                    # attributes.hpp's order
 ## What a counter says when it won't buy a thing off you, by the sale check (shops.cpp's own lines).
 const WONT := ["", "NOT TOUCHING STOLEN GOODS. TAKE IT TO FENNER.", "WATCH PAPER IS OUT ON YOU. COME BACK WHEN IT COOLS.",
 		"THE WATCH IS ASKING AROUND. YOU TAKE LESS.", "NOT BUYING OFF YOU. GET OUT."]
@@ -38,6 +47,7 @@ var _id: Dictionary = {}       # and back
 var _counter: Dictionary = {}  # counter id -> {at, name, keeper}
 var _keeps: Dictionary = {}    # keeper's notable id -> counter id
 var _street: Dictionary = {}   # notable id -> their streetwise, the haggle they bring to a counter
+var _raw: Dictionary = {}      # item id -> its row in the raws, for what the sim doesn't say (desc, the use's verb)
 
 
 ## Put the things and the counters on this cell's sim, and what you had back in your pack.
@@ -63,6 +73,7 @@ func bind(s: Object) -> bool:
 			for r: Variant in (doc as Dictionary).get("items", []):
 				if r is Dictionary and r.has("id") and not _name.has(r["id"]):
 					_name[r["id"]] = String(r.get("name", r["id"])).capitalize()
+					_raw[r["id"]] = r
 	for id: String in _name:
 		var i := int(sim.call("item_find", id.to_utf8_buffer()))
 		if i >= 0:
@@ -252,3 +263,117 @@ func take(d: Dictionary) -> void:
 	_shelves = d.get("shelves", []) if d.get("shelves") is Array else []
 	if sim != null:
 		bind(sim)
+
+
+# ---------------------------------------------------------------- the pack
+## What's on each worn row: {slot: id}, "" for a bare one.
+func worn() -> Dictionary:
+	var out := {}
+	for slot: int in SLOTS:
+		out[slot] = ""
+	for r: Dictionary in carried():
+		if r["worn"]:
+			out[int(row(r["id"])[Item.SLOT])] = r["id"]
+	return out
+
+
+## What the pack shows of a thing: {id, name, desc, slot, group, drams, royals, dr, lo, hi, edge,
+## verb, says}. `says` is what a use does ("MENDS 12, MIGHT +1 FOR 300 S"), "" for none.
+func info(id: String) -> Dictionary:
+	var v := row(id)
+	if v.is_empty():
+		return {}
+	var raw: Dictionary = _raw.get(id, {})
+	var use: Dictionary = raw.get("use", {}) if raw.get("use") is Dictionary else {}
+	var says: PackedStringArray = []
+	for e: Variant in use.get("effects", []):
+		if not (e is Dictionary):
+			continue
+		var size := int(e.get("magnitude", 0))
+		if String(e.get("effect", "")) == "vitality":
+			says.append("%s %d" % ["MENDS" if size > 0 else "COSTS", absi(size)])
+		else:
+			says.append("%s %s%d FOR %d S" % [_string_word(String(e.get("param", ""))), "+" if size > 0 else "-",
+					absi(size), int(e.get("seconds", 0))])
+	return {"id": id, "name": name_of(id), "desc": String(raw.get("desc", "")), "slot": v[Item.SLOT],
+			"group": v[Item.CATEGORY], "drams": v[Item.DRAMS], "royals": v[Item.ROYALS], "dr": v[Item.DR],
+			"lo": v[Item.LO], "hi": v[Item.HI], "edge": v[Item.WEAPON] == 4, "fixed": v[Item.FIXED] != 0,
+			"sack": v[Item.SACK] != 0, "verb": String(use.get("verb", "")), "done": String(use.get("done", "")),
+			"says": ", ".join(says)}
+
+
+func _string_word(param: String) -> String:
+	for w: String in STRINGS:
+		if w.begins_with(param.to_upper().left(3)):
+			return w
+	return param.to_upper()
+
+
+## The tavern's sheet line for a thing in the hand: "CUDGEL 7-9 IMPACT". Anything else is its name.
+func sheet_line(id: String) -> String:
+	var i := info(id)
+	if i.is_empty():
+		return ""
+	if int(i["slot"]) != Slot.HAND:
+		return String(i["name"]).to_upper()
+	return "%s %d-%d %s" % [String(i["name"]).to_upper(), i["lo"], i["hi"], "EDGE" if i["edge"] else "IMPACT"]
+
+
+## Put it on, or take it off if it's on (Tavern::wearItem's lines). {done, line, off: [ids taken off]}.
+func wear(id: String) -> Dictionary:
+	var i := info(id)
+	if i.is_empty() or not carried().any(func(r: Dictionary) -> bool: return r["id"] == id):
+		return {"done": false, "line": "NOTHING TO WEAR.", "off": []}
+	if int(i["slot"]) == Slot.NONE or i["fixed"]:
+		return {"done": false, "line": "THE %s IS NOT WORN." % String(i["name"]).to_upper(), "off": []}
+	var was := worn()
+	if was.values().has(id):
+		sim.call("pack_bare", int(i["slot"]))
+		return {"done": true, "line": "%s - OFF." % String(i["name"]).to_upper(), "off": [id]}
+	sim.call("pack_wear", _at[id])
+	var now := worn()
+	var off: Array = []
+	var line := ("IN HAND - %s." % sheet_line(id)) if int(i["slot"]) == Slot.HAND else "%s - ON." % String(i["name"]).to_upper()
+	for slot: int in was:
+		if not String(was[slot]).is_empty() and now[slot] != was[slot]:
+			off.append(was[slot])
+			if int(slot) != int(i["slot"]):
+				line += " %s - OFF." % name_of(was[slot]).to_upper()
+	return {"done": true, "line": line, "off": off}
+
+
+## Bare a worn row. The id that was on it, or "".
+func bare(slot: int) -> String:
+	if sim == null:
+		return ""
+	return String(_id.get(int(sim.call("pack_bare", slot)), ""))
+
+
+## Out of the pack, `count` of them. How many came out.
+func drop(id: String, count: int = 1) -> int:
+	if sim == null or not _at.has(id):
+		return 0
+	return int(sim.call("pack_drop", _at[id], count))
+
+
+## Eat it, drink it, bind it. {done, hp, holds: [[string, size, seconds]], line}: hp is what it
+## mended you to, and the holds are the caller's to lay (game/craft.gd keeps them).
+func use(id: String, hp: int, hp_max: int) -> Dictionary:
+	var i := info(id)
+	var v: PackedInt32Array = sim.call("pack_use", _at.get(id, -1), hp, hp_max) if sim != null else PackedInt32Array([1, hp])
+	var holds: Array = []
+	for k in range(2, v.size() - 2, 3):
+		holds.append([v[k], v[k + 1], v[k + 2]])
+	var line := ""
+	match v[0]:
+		Used.DONE:
+			line = "%s - %s. %s." % [String(i.get("done", "")) if not String(i.get("done", "")).is_empty() else "USED",
+					String(i["name"]).to_upper(), i["says"]]
+		Used.NO_USE:
+			line = "THE %s HAS NO USE." % String(i.get("name", id)).to_upper()
+		Used.WELL:
+			line = "YOU ARE WELL ALREADY."
+		_:
+			line = "NOTHING TO USE."
+	return {"done": v[0] == Used.DONE, "hp": v[1], "holds": holds, "line": line}
+
