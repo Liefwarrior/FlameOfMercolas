@@ -63,3 +63,9 @@ __pycache__/
 # content/audio/little-robot/CREDITS.txt). Never put licensed Kenney/LOT audio
 # here; those stay under content/art/ and ignored.
 !/content/audio/
+
+# Godot project (phase 15+ migration)
+/godot/.godot/
+/godot/licensed/
+/godot/shots/
+*.import.bak

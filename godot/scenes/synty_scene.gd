@@ -1,0 +1,429 @@
+extends Node3D
+## Builds a scene out of a placement list (tools/unity_scene_to_json.py) and either walks it or shoots it.
+##
+##   godot --path godot                                  walk the default scene
+##   godot --path godot -- --scene=res://licensed/scenes/x.json
+##   godot --path godot -- --shots=C:/abs/dir            one PNG per camera in the list, then quit
+##   godot --path godot -- --look=toon                   the banded look instead of the plain lit one
+##
+## The art it points at is licensed and lives under res://licensed (never in git).
+
+const DEFAULT_SCENE := "res://licensed/scenes/knights_demo.json"
+const ART_ROOT := "res://licensed/synty/"
+
+var _args: Dictionary = {}
+var _meshes: Dictionary = {}
+var _materials: Dictionary = {}
+var _cams: Array = []
+var _camera: Camera3D
+var _player: CharacterBody3D
+var _yaw := 0.0
+var _pitch := 0.0
+var _sun: DirectionalLight3D
+var _env: Environment
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--"):
+			var kv := a.substr(2).split("=", true, 1)
+			_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	var path: String = _args.get("scene", DEFAULT_SCENE)
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		push_error("no scene list at %s" % path)
+		get_tree().quit(2)
+		return
+	var data: Dictionary = JSON.parse_string(text)
+	var t0 := Time.get_ticks_msec()
+	_build_materials(data.get("materials", {}))
+	var faces := _build_placements(data.get("placements", []))
+	_build_sky_and_sun(data.get("lights", []))
+	for c in data.get("cameras", []):
+		_cams.append({"name": c["name"], "fov": c["fov"], "x": _unity_forward(_xform(c["x"]))})
+	print("built %d placements, %d meshes, %d materials in %d ms" % [
+		data.get("placements", []).size(), _meshes.size(), _materials.size(), Time.get_ticks_msec() - t0])
+
+	_camera = Camera3D.new()
+	_camera.far = 1200.0
+	_camera.near = 0.08
+	if _args.has("shots"):
+		add_child(_camera)
+		_camera.make_current()
+		_shoot.call_deferred()
+	else:
+		_build_collision(faces)
+		_spawn_player()
+
+
+# ---------------------------------------------------------------- build
+func _xform(a: Array) -> Transform3D:
+	return Transform3D(
+		Basis(Vector3(a[0], a[1], a[2]), Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8])),
+		Vector3(a[9], a[10], a[11]))
+
+
+## Unity cameras and lights point down +Z, ours down -Z.
+func _unity_forward(t: Transform3D) -> Transform3D:
+	return Transform3D(t.basis.orthonormalized() * Basis(Vector3.UP, PI), t.origin)
+
+
+func _build_materials(table: Dictionary) -> void:
+	var toon: bool = _args.get("look", "lit") == "toon"
+	for mat_name in table:
+		var m: Dictionary = table[mat_name]
+		var tex: Texture2D = null
+		if m.get("tex") != null:
+			tex = load(ART_ROOT + String(m["tex"]))
+		var c: Array = m.get("color", [1, 1, 1, 1])
+		var e: Array = m.get("emission", [0, 0, 0])
+		var glows: bool = e[0] + e[1] + e[2] > 0.01
+		var etex: Texture2D = null
+		if glows and m.get("emission_tex") != null:
+			etex = load(ART_ROOT + String(m["emission_tex"]))
+		if m.get("additive", false):
+			# light shafts and glows: no surface, just added light
+			var fx := StandardMaterial3D.new()
+			var t: Array = m.get("tint", [1, 1, 1, 1])
+			fx.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			fx.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			fx.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			fx.cull_mode = BaseMaterial3D.CULL_DISABLED
+			fx.albedo_texture = tex
+			fx.albedo_color = Color(t[0], t[1], t[2], clampf(float(t[3]) * 2.0, 0.0, 1.0))
+			_materials[mat_name] = fx
+			continue
+		var alpha := Image.ALPHA_NONE
+		if tex != null and tex.get_image() != null:
+			alpha = tex.get_image().detect_alpha()
+		if toon and alpha == Image.ALPHA_NONE and not glows:
+			var sm := ShaderMaterial.new()
+			sm.shader = load("res://shaders/toon.gdshader")
+			sm.set_shader_parameter("albedo_tex", tex)
+			sm.set_shader_parameter("tint", Color(c[0], c[1], c[2], 1.0))
+			_materials[mat_name] = sm
+			continue
+		var s := StandardMaterial3D.new()
+		s.albedo_texture = tex
+		s.albedo_color = Color(c[0], c[1], c[2], 1.0)
+		s.metallic = clampf(float(m.get("metallic", 0.0)), 0.0, 1.0)
+		s.roughness = clampf(1.0 - float(m.get("smoothness", 0.2)), 0.3, 1.0)
+		s.metallic_specular = 0.35
+		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		if alpha == Image.ALPHA_BIT or alpha == Image.ALPHA_BLEND:
+			s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			s.alpha_scissor_threshold = 0.4
+			s.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if glows:
+			s.emission_enabled = true
+			s.emission = Color(e[0], e[1], e[2])
+			s.emission_energy_multiplier = 2.6
+			if etex != null and etex != tex:
+				s.emission_texture = etex
+				s.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			elif etex != null:
+				s.emission_enabled = false  # a cobweb "emitting" its own picture is just a bright cobweb
+		_materials[mat_name] = s
+
+
+func _mesh_for(fbx: String, mesh_name: String) -> Mesh:
+	var key := fbx + "|" + mesh_name
+	if _meshes.has(key):
+		return _meshes[key]
+	var found: Mesh = null
+	var ps: PackedScene = load(ART_ROOT + fbx)
+	if ps != null:
+		var root := ps.instantiate()
+		var node := root.find_child(mesh_name, true, false)
+		if root.name == mesh_name and root is MeshInstance3D:
+			node = root
+		if not (node is MeshInstance3D):
+			for n in root.find_children("*", "MeshInstance3D", true, false):
+				node = n
+				break
+		if node is MeshInstance3D:
+			found = node.mesh
+		root.free()
+	if found == null:
+		push_warning("no mesh %s in %s" % [mesh_name, fbx])
+	_meshes[key] = found
+	return found
+
+
+func _build_placements(list: Array) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	var want_faces := not _args.has("shots")
+	var holder := Node3D.new()
+	holder.name = "Placed"
+	add_child(holder)
+	for p in list:
+		var mesh := _mesh_for(p["fbx"], p["mesh"])
+		if mesh == null:
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.transform = _xform(p["x"])
+		var mats: Array = p.get("mats", [])
+		for i in mesh.get_surface_count():
+			var mat_name = mats[min(i, mats.size() - 1)] if mats.size() > 0 else null
+			if mat_name != null and _materials.has(mat_name):
+				mi.set_surface_override_material(i, _materials[mat_name])
+		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		holder.add_child(mi)
+		if want_faces:
+			faces.append_array(mi.transform * mesh.get_faces())
+	return faces
+
+
+func _build_collision(faces: PackedVector3Array) -> void:
+	if faces.is_empty():
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.name = "World"
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	add_child(body)
+
+
+func _build_sky_and_sun(lights: Array) -> void:
+	# --mood=noon (the pack's own clear day) | gold (low warm sun, long haze) | dusk
+	var mood: String = _args.get("mood", "gold")
+	var moods := {
+		"noon": {"top": Color(0.20, 0.42, 0.78), "hor": Color(0.74, 0.83, 0.90), "sun": Color(1.0, 0.957, 0.839), "energy": 1.7,
+			"amb": Color(0.62, 0.70, 0.86), "amb_e": 0.75, "fog": Color(0.70, 0.79, 0.88), "dens": 0.0016, "el": -1.0, "scatter": 0.0},
+		"gold": {"top": Color(0.23, 0.36, 0.60), "hor": Color(0.98, 0.76, 0.52), "sun": Color(1.0, 0.80, 0.56), "energy": 2.3,
+			"amb": Color(0.52, 0.50, 0.70), "amb_e": 0.80, "fog": Color(0.93, 0.74, 0.56), "dens": 0.0042, "el": 24.0, "scatter": 0.35},
+		"cave": {"top": Color(0.02, 0.02, 0.04), "hor": Color(0.03, 0.03, 0.05), "sun": Color(0.6, 0.7, 1.0), "energy": 0.5,
+			"amb": Color(0.22, 0.26, 0.44), "amb_e": 0.30, "fog": Color(0.05, 0.06, 0.09), "dens": 0.012, "el": -1.0, "scatter": 0.0},
+		"dusk": {"top": Color(0.10, 0.12, 0.30), "hor": Color(0.92, 0.46, 0.30), "sun": Color(1.0, 0.56, 0.34), "energy": 1.9,
+			"amb": Color(0.34, 0.32, 0.56), "amb_e": 0.85, "fog": Color(0.62, 0.42, 0.44), "dens": 0.0060, "el": 9.0, "scatter": 0.5},
+	}
+	var m: Dictionary = moods.get(mood, moods["gold"])
+
+	_env = Environment.new()
+	var sky := Sky.new()
+	var psm := ProceduralSkyMaterial.new()
+	psm.sky_top_color = m["top"]
+	psm.sky_horizon_color = m["hor"]
+	psm.sky_curve = 0.13
+	psm.ground_bottom_color = Color(0.24, 0.24, 0.24)
+	psm.ground_horizon_color = m["hor"]
+	psm.sun_angle_max = 26.0
+	psm.sun_curve = 0.07
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.006
+	noise.fractal_octaves = 5
+	noise.fractal_gain = 0.55
+	noise.seed = 15
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.52, 0.74, 1.0])
+	ramp.colors = PackedColorArray([Color(0, 0, 0, 1), Color(0, 0, 0, 1), Color(0.55, 0.52, 0.5, 1), Color(1, 0.96, 0.9, 1)])
+	var cover := NoiseTexture2D.new()
+	cover.width = 2048
+	cover.height = 1024
+	cover.seamless = true
+	cover.noise = noise
+	cover.color_ramp = ramp
+	psm.sky_cover = cover
+	psm.sky_cover_modulate = (m["hor"] as Color).lerp(Color(1, 1, 1), 0.55) * 0.55
+	sky.sky_material = psm
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = sky
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = m["amb"]
+	_env.ambient_light_sky_contribution = 0.35
+	_env.ambient_light_energy = m["amb_e"]
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.tonemap_white = 5.0
+	_env.ssao_enabled = true
+	_env.ssao_radius = 1.6
+	_env.ssao_intensity = 2.4
+	_env.ssil_enabled = true
+	_env.sdfgi_enabled = true
+	_env.sdfgi_use_occlusion = true
+	_env.sdfgi_energy = 1.15
+	_env.glow_enabled = true
+	_env.glow_intensity = 0.6
+	_env.glow_bloom = 0.05
+	_env.glow_hdr_threshold = 1.05
+	_env.fog_enabled = true
+	_env.fog_light_color = m["fog"]
+	_env.fog_density = m["dens"]
+	_env.fog_aerial_perspective = 0.5
+	_env.fog_sky_affect = 0.15
+	_env.fog_sun_scatter = m["scatter"]
+	_env.adjustment_enabled = true
+	_env.adjustment_saturation = 1.10
+	_env.adjustment_contrast = 1.07
+	var we := WorldEnvironment.new()
+	we.environment = _env
+	add_child(we)
+
+	var has_sun := false
+	var lamps := 0
+	for l in lights:
+		if int(l["type"]) == 1:
+			has_sun = true
+		elif int(l["type"]) == 2:
+			var o := OmniLight3D.new()
+			var lc: Array = l["color"]
+			o.position = _xform(l["x"]).origin
+			o.light_color = Color(lc[0], lc[1], lc[2])
+			o.omni_range = float(l["range"])
+			o.light_energy = clampf(float(l["intensity"]) * 0.6, 1.2, 12.0)
+			o.omni_attenuation = 1.4
+			o.light_size = 0.12
+			o.shadow_enabled = true
+			o.shadow_bias = 0.06
+			o.light_volumetric_fog_energy = 0.8
+			add_child(o)
+			lamps += 1
+	print("lamps %d, sun %s, mood %s" % [lamps, has_sun, mood])
+	if mood == "cave":
+		_env.background_mode = Environment.BG_COLOR
+		_env.background_color = Color(0.012, 0.014, 0.022)
+		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		_env.ambient_light_sky_contribution = 0.0
+		_env.volumetric_fog_enabled = true
+		_env.volumetric_fog_density = 0.0045
+		_env.volumetric_fog_albedo = Color(0.82, 0.80, 0.86)
+		_env.volumetric_fog_length = 90.0
+		_env.fog_aerial_perspective = 0.0
+		_env.glow_intensity = 0.85
+		_env.glow_hdr_threshold = 0.95
+		if not has_sun:
+			return
+	_sun = DirectionalLight3D.new()
+	for l in lights:
+		if int(l["type"]) == 1:
+			_sun.transform = _unity_forward(_xform(l["x"]))
+			break
+	# --sun=azimuth,elevation in degrees overrides the scene's own sun; a mood can lower it
+	var el: float = m["el"]
+	var az := rad_to_deg(_sun.rotation.y)
+	if _args.has("sun"):
+		var v := String(_args["sun"]).split(",")
+		az = float(v[0])
+		el = float(v[1])
+	if el >= 0.0:
+		_sun.rotation = Vector3(deg_to_rad(-el), deg_to_rad(az), 0.0)
+	_sun.light_color = m["sun"]
+	_sun.light_energy = m["energy"]
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_sun.directional_shadow_max_distance = 220.0
+	_sun.directional_shadow_blend_splits = true
+	_sun.light_angular_distance = 0.7
+	_sun.shadow_bias = 0.04
+	_sun.shadow_normal_bias = 1.4
+	add_child(_sun)
+
+
+# ---------------------------------------------------------------- shoot
+func _shoot() -> void:
+	var dir: String = _args["shots"]
+	DirAccess.make_dir_recursive_absolute(dir)
+	var settle := int(_args.get("settle", "90"))
+	var extra: Array = []
+	if _args.has("eye"):  # --eye=x,y,z,yawdeg,pitchdeg
+		var v := String(_args["eye"]).split(",")
+		var t := Transform3D(Basis.from_euler(Vector3(deg_to_rad(float(v[4])), deg_to_rad(float(v[3])), 0.0)),
+			Vector3(float(v[0]), float(v[1]), float(v[2])))
+		extra.append({"name": "eye", "fov": 70.0, "x": t})
+	var list: Array = extra if not extra.is_empty() else _cams
+	for i in list.size():
+		var c: Dictionary = list[i]
+		_camera.global_transform = c["x"]
+		_camera.fov = c["fov"]
+		for f in settle:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		var file := "%s/%02d-%s.png" % [dir, i, String(c["name"]).to_snake_case().replace(" ", "_")]
+		img.save_png(file)
+		print("shot %s %dx%d  fps %d" % [file, img.get_width(), img.get_height(), Engine.get_frames_per_second()])
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- walk
+func _spawn_player() -> void:
+	_player = CharacterBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.32
+	cap.height = 1.8
+	cs.shape = cap
+	cs.position.y = 0.9
+	_player.add_child(cs)
+	_player.floor_snap_length = 0.35
+	_player.floor_max_angle = deg_to_rad(50.0)
+	add_child(_player)
+	_camera.position.y = 1.68
+	_camera.fov = 78.0
+	_player.add_child(_camera)
+	_camera.make_current()
+	var start := Vector3(0, 3, 0)
+	if not _cams.is_empty():
+		var t: Transform3D = _cams[0]["x"]
+		start = t.origin + Vector3(0, 0.5, 0)
+		_yaw = t.basis.get_euler().y
+	_player.global_position = start
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _player == null:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_yaw -= event.relative.x * 0.0022
+		_pitch = clampf(_pitch - event.relative.y * 0.0022, -1.45, 1.45)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE:
+			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			else:
+				get_tree().quit()
+		elif event.physical_keycode == KEY_F11:
+			var w := get_window()
+			w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	elif event is InputEventMouseButton and event.pressed:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _physics_process(delta: float) -> void:
+	if _player == null:
+		return
+	_player.rotation.y = _yaw
+	_camera.rotation.x = _pitch
+	var wish := Vector3.ZERO
+	if Input.is_physical_key_pressed(KEY_W): wish.z -= 1.0
+	if Input.is_physical_key_pressed(KEY_S): wish.z += 1.0
+	if Input.is_physical_key_pressed(KEY_A): wish.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D): wish.x += 1.0
+	wish = (_player.global_transform.basis * wish)
+	wish.y = 0.0
+	wish = wish.normalized()
+	var speed := 6.5 if Input.is_physical_key_pressed(KEY_SHIFT) else 3.4
+	var v := _player.velocity
+	var accel := 14.0 if _player.is_on_floor() else 3.0
+	v.x = move_toward(v.x, wish.x * speed, accel * delta * speed)
+	v.z = move_toward(v.z, wish.z * speed, accel * delta * speed)
+	if _player.is_on_floor():
+		v.y = 4.6 if Input.is_physical_key_pressed(KEY_SPACE) else -0.5
+	else:
+		v.y -= 14.0 * delta
+	_player.velocity = v
+	_player.move_and_slide()
+	if _player.global_position.y < -60.0:
+		_player.global_position = Vector3(_player.global_position.x, 30.0, _player.global_position.z)
+		_player.velocity = Vector3.ZERO
+
+
+func _exit_tree() -> void:
+	if _player != null:
+		print("player at %s on_floor=%s fps=%d" % [_player.position, _player.is_on_floor(), Engine.get_frames_per_second()])
