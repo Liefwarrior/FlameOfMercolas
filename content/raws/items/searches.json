@@ -13,6 +13,12 @@
     "thin": {"items": [], "coin": 0}
   },
   "stashes": {
+    "outfall": [
+      {"name": "cut_sacks", "label": "Sacks, stacked", "pos": [29.3, 0.0, 12.5], "size": [1.0, 0.8, 0.8], "yaw": 20,
+       "items": ["rope", "bread"], "coin": 3},
+      {"name": "holdout_roll", "label": "A bedroll, tied", "pos": [40.37, 0.0, 17.7], "size": [0.7, 0.3, 0.4], "yaw": 4,
+       "items": ["bandage", "clean_linen"], "coin": 0}
+    ],
     "old_stone": [
       {"name": "pair_crate", "label": "The pair's crate", "pos": [10.4, 0.0, 0.75], "size": [0.8, 0.75, 0.8], "yaw": 12,
        "items": ["bread", "ale"], "coin": 0}

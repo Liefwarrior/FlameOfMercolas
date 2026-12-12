@@ -722,8 +722,9 @@ The lines are the tavern's: "TAKEN - BANDAGE. 4 DRAMS. 22/240.", "TOO MUCH ON YO
 doors and in a save (`game/search.gd`).
 
 The stashes are in `items/searches.json` too, a look-box each over a prop the cell already has:
-the pair's crate in the Old Stone, a crate in the Drowned Hold and another along the Tide-Run,
-and the camp chest in the Parlour. The Hold's crate and the Parlour's chest are locked (see Locks).
+the stacked sacks by the Cut's door and the tied bedroll at the end of the Holdout's beds in the
+Outfall, the pair's crate in the Old Stone, a crate in the Drowned Hold and another along the
+Tide-Run, and the camp chest in the Parlour. The Hold's crate and the Parlour's chest are locked (see Locks).
 
 `tools/search_check.gd` drives it with real key presses, no cell and no art:
 
@@ -1453,6 +1454,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Two more stashes in the Outfall itself (see Searching): the sacks by the Cut's door and the
+  bedroll in the Holdout. Both sit on props the cell already had, so the cell doesn't need
+  building again. Rope and bread in the sacks, a bandage and clean linen in the bedroll.
 
 - A build you can hand somebody (see A build): `godot/tools/export.ps1` exports the Windows
   preset, puts the sim, the raws and the sounds beside it, checks it starts, and zips it. The

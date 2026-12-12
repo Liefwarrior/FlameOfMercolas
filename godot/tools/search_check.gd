@@ -107,6 +107,25 @@ func _run() -> void:
 			wrong.append("R on the crate: %s left in it, said %s" % [search.rows(box), panel._said.text])
 		await _key(KEY_ESCAPE)
 
+	# the Outfall's two: the Cut's sacks and the bedroll in the Holdout, everything in them a thing the pack knows
+	var under := search.stashes("outfall")
+	if under.size() != 2:
+		wrong.append("the Outfall has %d stashes in the raws, not 2" % under.size())
+	for rec: Dictionary in under:
+		var had := {}
+		for id: String in rec["items"]:
+			had[id] = _has(trade, id)
+		var hold := search.stash("outfall", rec)
+		panel.begin(hold, String(rec["label"]), false)
+		await process_frame
+		await _key(KEY_R)
+		if not search.empty(hold):
+			wrong.append("R on %s: %s left in it, said %s" % [rec["name"], search.rows(hold), panel._said.text])
+		for id: String in had:
+			if _has(trade, id) != int(had[id]) + 1:
+				wrong.append("%s: %s didn't go in the pack" % [rec["name"], id])
+		await _key(KEY_ESCAPE)
+
 	# a bouncer, by his job: the raws' kit is a cudgel and boots, and the cudgel fell out of his hand
 	var bouncer := search.body("gilded_gull", {"i": 5, "call": "A big man", "kind": "", "item": "cudgel"}, "bouncer")
 	if search.rows(bouncer).size() != 1 or search.rows(bouncer)[0]["id"] != "boots":
@@ -118,9 +137,12 @@ func _run() -> void:
 	if not after.empty(key) or after.rows(bouncer).size() != 1:
 		wrong.append("through a door the knife's body holds %s and the bouncer's %s" % [after.rows(key), after.rows(bouncer)])
 
-	# full up: rope till it won't go, then the boots won't either
+	# full up: rope till it won't go, bread into what's left, then the boots won't go either
 	for n in 40:
 		if not trade.give("rope"):
+			break
+	for n in 200:
+		if not trade.give("bread"):
 			break
 	panel.begin(bouncer, "A big man", true)
 	await process_frame
