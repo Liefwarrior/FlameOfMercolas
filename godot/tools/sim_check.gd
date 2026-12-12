@@ -11,6 +11,8 @@ extends SceneTree
 ## over in, what each costs, and a few hundred casts whose answers are known from the roll.
 ## Then the ring's: the four faces out of the raws, what each one carries, whose name a seen act
 ## goes down under, what takes a face off you, and the save image there and back.
+## Then the counter's: buying and selling at Brann's and Fenner's, the load, the haggle slider,
+## a day's restock, and the pack and the shelves saved and back.
 ## tools/build_sim.ps1 runs this last. Says "sim check: ok" or what was wrong, and exits 1 if anything was.
 
 const Bridge := preload("res://game/sim_bridge.gd")   # by path, so this runs before any import has
@@ -64,6 +66,7 @@ func _init() -> void:
 	wrong.append_array(_the_fight(sim))
 	wrong.append_array(_the_cast(sim))
 	wrong.append_array(_the_ring(sim))
+	wrong.append_array(_the_counter(sim))
 	# made and dropped a lot of times: Godot counts these, and a miscount shows up as a crash
 	# here or as leaks in --verbose
 	for i in 2000:
@@ -321,4 +324,107 @@ func _the_ring(sim: Object) -> PackedStringArray:
 	if v != PackedInt32Array([0, 0, 3, 0]) or int(sim.call("face")) != 3:
 		wrong.append("steel in a priest's white with nobody there: %s" % [v])
 	sim.call("faces_take", PackedByteArray())
+	return wrong
+
+
+## The counter: what you carry, your purse, and the ward's shelves, priced the sim's own way
+## (shops.hpp, barter.hpp), asked the way a trade panel asks.
+func _the_counter(sim: Object) -> PackedStringArray:
+	var wrong: PackedStringArray = []
+	var raws := ProjectSettings.globalize_path("res://").path_join("../content/raws")
+	var items := FileAccess.get_file_as_string(raws.path_join("items/items.json"))
+	var shops := FileAccess.get_file_as_string(raws.path_join("shops/shops.json"))
+	if items.is_empty() or shops.is_empty():
+		wrong.append("no items.json or shops.json to stock the counters from")
+		return wrong
+	if not sim.has_method("shelf"):
+		wrong.append("this sim has no counters in it")
+		return wrong
+	if int(sim.call("items_load", items.to_utf8_buffer())) != 23 or int(sim.call("shops_load", shops.to_utf8_buffer())) != 3:
+		wrong.append("the raws didn't come in as 23 things and 3 counters")
+		return wrong
+	var lantern := int(sim.call("item_find", "lantern".to_utf8_buffer()))
+	var dagger := int(sim.call("item_find", "dagger".to_utf8_buffer()))
+	var rope := int(sim.call("item_find", "rope".to_utf8_buffer()))
+	var branns := int(sim.call("shop_find", "branns".to_utf8_buffer()))
+	var fenners := int(sim.call("shop_keeper", "fenner".to_utf8_buffer()))
+	if lantern < 0 or dagger < 0 or rope < 0 or int(sim.call("item_find", "nothing".to_utf8_buffer())) != -1:
+		wrong.append("item_find lost a lantern, a dagger or a rope, or found nothing")
+		return wrong
+	if branns < 0 or fenners != int(sim.call("shop_find", "fenners".to_utf8_buffer())) \
+			or int(sim.call("shop_keeper", "nobody".to_utf8_buffer())) != -1:
+		wrong.append("Brann's or Fenner's counter can't be found, or a nobody keeps one")
+		return wrong
+	# a lantern: 30 drams, 9 royals, carried in no slot, gear (category 3)
+	var v: PackedInt32Array = sim.call("item", lantern)
+	if v.size() != 13 or v[0] != 30 or v[1] != 9 or v[2] != 0 or v[12] != 3:
+		wrong.append("the lantern reads %s" % [v])
+	# Brann's shelf starts three deep, marked at the lantern's own 9 to a stranger, 18 percent
+	# over to somebody he's cold on (9 x 118, rounded: 11)
+	v = sim.call("shelf", branns, 2, 0, 0, 0)
+	if v.size() != 20 or v.slice(0, 3) != PackedInt32Array([lantern, 3, 9]):
+		wrong.append("Brann's shelf to a stranger reads %s" % [v])
+	if (sim.call("shelf", branns, 1, 0, 0, 0) as PackedInt32Array)[2] != 11:
+		wrong.append("Brann cold on you marks the lantern at %d" % (sim.call("shelf", branns, 1, 0, 0, 0) as PackedInt32Array)[2])
+	# nothing in the purse: no lantern, nothing moves
+	if sim.call("buy", branns, lantern, 9) != PackedInt32Array([2, 0]) or not (sim.call("pack") as PackedInt32Array).is_empty():
+		wrong.append("a lantern went out on an empty purse")
+	if int(sim.call("purse", -1)) != -1 or int(sim.call("purse", 20)) != 20:
+		wrong.append("the purse went under nothing, or wouldn't take 20")
+	# 20 in it: the lantern's yours, 11 left, and the shelf is one down
+	if sim.call("buy", branns, lantern, 9) != PackedInt32Array([0, 11]) \
+			or sim.call("pack") != PackedInt32Array([lantern, 1, 0, 0]) \
+			or (sim.call("shelf", branns, 2, 0, 0, 0) as PackedInt32Array)[1] != 2:
+		wrong.append("buying the lantern: %s, pack %s" % [sim.call("buy", branns, lantern, 9), sim.call("pack")])
+	if (sim.call("buy", fenners, lantern, 9) as PackedInt32Array)[0] != 4:
+		wrong.append("Fenner sold a lantern he hasn't got")
+	# 160 drams and two a point of might (40 on a sheet nobody's rolled): fifty ropes won't go
+	if sim.call("pack_load") != PackedInt32Array([30, 240, 256, 0]) \
+			or sim.call("pack_give", rope, 50, 0) != PackedInt32Array([1, 0]):
+		wrong.append("the load reads %s, or fifty ropes went on" % [sim.call("pack_load")])
+	# Brann doesn't buy. Fenner pays half: a 14-royal dagger is 7 to a stranger, 10 at the most
+	# (one under the least he'd ever sell it for)
+	if (sim.call("sell", branns, lantern, 9) as PackedInt32Array)[0] != 3 or not (sim.call("pawn", branns, 2, 0, 0, 0, 0) as PackedInt32Array).is_empty():
+		wrong.append("Brann bought something")
+	sim.call("pack_give", dagger, 1, 0)
+	v = sim.call("pawn", fenners, 2, 0, 0, 0, 0)
+	if v.slice(0, 6) != PackedInt32Array([dagger, 1, 0, 0, 7, 10]):
+		wrong.append("Fenner on a dagger: %s" % [v])
+	# worn, it's not for sale; off again, it sells and goes on his shelf (three to four)
+	if int(sim.call("pack_wear", dagger)) != 1 or (sim.call("sell", fenners, dagger, 7) as PackedInt32Array)[0] != 2:
+		wrong.append("a dagger in your hand went over the counter")
+	if int(sim.call("pack_bare", 1)) != dagger or sim.call("sell", fenners, dagger, 7) != PackedInt32Array([0, 18]):
+		wrong.append("the dagger didn't come off and sell for 7")
+	v = sim.call("shelf", fenners, 2, 0, 0, 0)
+	for i in range(0, v.size(), 4):
+		if v[i] == dagger and v[i + 1] != 4:
+			wrong.append("Fenner's shelf has %d daggers after one sold to him" % v[i + 1])
+	# a lifted one: Fenner won't touch it (SaleCheck 1), and it can't be sold over his head
+	sim.call("pack_give", dagger, 1, 1)
+	v = sim.call("pawn", fenners, 2, 0, 0, 0, 0)
+	if v.slice(0, 6) != PackedInt32Array([dagger, 1, 1, 1, 0, 0]):
+		wrong.append("Fenner on a lifted dagger: %s" % [v])
+	sim.call("pack_drop", dagger, 1)
+	# the slider: at nought it's his price, at fifty 8 and hard won, past his reach of 55 no deal
+	if sim.call("haggle", 1, 9, 0, 2, 0, 0, 0, 0) != PackedInt32Array([1, 9, 55, 0, 9, 7]) \
+			or sim.call("haggle", 1, 9, 0, 2, 0, 0, 0, 50) != PackedInt32Array([1, 8, 55, 2, 9, 7]) \
+			or (sim.call("haggle", 1, 9, 0, 2, 0, 0, 0, 100) as PackedInt32Array)[0] != 0:
+		wrong.append("haggling a 9-royal lantern: %s %s %s" % [sim.call("haggle", 1, 9, 0, 2, 0, 0, 0, 0),
+				sim.call("haggle", 1, 9, 0, 2, 0, 0, 0, 50), sim.call("haggle", 1, 9, 0, 2, 0, 0, 0, 100)])
+	# day one tops Brann's shelves up a unit a row, and day one twice does nothing
+	if int(sim.call("restock", 1, 5)) <= 0 or int(sim.call("restock", 1, 5)) != 0 \
+			or (sim.call("shelf", branns, 2, 0, 0, 0) as PackedInt32Array)[1] != 3:
+		wrong.append("the day's restock didn't put Brann's lantern back")
+	# the pack and the shelves into another sim and back out the same
+	var other := Bridge.open()
+	other.call("items_load", items.to_utf8_buffer())
+	other.call("shops_load", shops.to_utf8_buffer())
+	var kept: PackedInt32Array = sim.call("pack_keep")
+	var shelves: PackedInt32Array = sim.call("shelves_keep")
+	if int(other.call("pack_take", PackedByteArray(Array(kept)))) != 1 or other.call("pack") != sim.call("pack") \
+			or int(other.call("shelves_take", PackedByteArray(Array(shelves)))) != 1 \
+			or other.call("shelf", fenners, 2, 0, 0, 0) != sim.call("shelf", fenners, 2, 0, 0, 0):
+		wrong.append("the pack or the shelves didn't come back out of their own save images")
+	if int(other.call("pack_take", PackedByteArray([7, 7, 7]))) != 0 or other.call("pack") != sim.call("pack"):
+		wrong.append("a pack image that's rubbish was taken, or broke what was there")
 	return wrong

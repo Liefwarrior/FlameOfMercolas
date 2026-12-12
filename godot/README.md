@@ -860,6 +860,17 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     cast(i, level, roll)                      one cast: opened / slipped / no wind / can't, the odds, the cooldown, the pool after
     tune(might, agility, vigor, wit)          held tunings laid over the sheet (two a string at most, the sim's cap)
     cast_rules()                              a trickle's period, the floor a dose stops at, a slip's cooldown, steps a second
+    items_load(json)  items_add(json)  item_find(id)  item(i)   the sim's ItemRegistry: drams, royals, slot, weapon, span ...
+    pack()  pack_give(i, n, stolen)  pack_drop(i, n)          what you carry (the sim's Kit), the load rule on the way in
+    pack_wear(i)  pack_bare(slot)  pack_load()                wearing, taking off, the load and what it leaves your legs
+    purse(delta)                              your coin; -1 and nothing moves if it won't cover it
+    shops_load(json)  shops_add(json)  shop_find(id)  shop_keeper(notable)   the ward's counters and their shelves
+    shelf(c, attitude, haggle, keeper, guild) what a counter sells: stock, the price to you, the least it'll take
+    pawn(c, attitude, haggle, keeper, guild, heat)   what it'd buy off you: offer, the most, or why not
+    buy(c, i, price)  sell(c, i, price)       one over the counter: the purse, the load, the shelf, all or nothing
+    haggle(buying, worth, most, attitude, haggle, keeper, guild, slider)   one deal on the slider
+    restock(day, supply)                      a day's top-up of every shelf
+    pack_keep() pack_take(img)  shelves_keep() shelves_take(img)   save images, the sim's own codecs
 
 It's a real `content::World` with a real `sim::TileQuery` and `sim::PathFinder` over it, the
 same code the sim's tests run, and the fight is the sim's own strike and wind code with the
