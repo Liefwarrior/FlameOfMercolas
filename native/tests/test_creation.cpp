@@ -593,7 +593,7 @@ TEST_CASE("confirming carries the right appearance for all three origins") {
     hesk.chooseOrigin();
     REQUIRE(hesk.confirm());
     REQUIRE(hesk.result().appearance.has_value());
-    CHECK(*hesk.result().appearance == sim::WardType::PriestOfTheFlame);
+    CHECK(*hesk.result().appearance == sim::WardType::Serf);
 
     // DEVIN: honestly nullopt -- his file has nothing to carry.
     render::CreationFlow devin = fresh();

@@ -268,7 +268,10 @@ TEST_CASE("HESK is the old GABRI quick start: Gabri's build, point for point, no
          {AttributeId::Might, AttributeId::Agility, AttributeId::Vigor, AttributeId::Wit}) {
         CHECK(hesk.derivedAttribute(attribute) == gabri.derivedAttribute(attribute));
     }
-    CHECK(hesk.appearanceType() == gabri.appearanceType());
+    // ...but not his look: the white is the Wielder's. Hesk's in a serf's clothes till he has his own.
+    REQUIRE(hesk.appearanceType().has_value());
+    CHECK(*hesk.appearanceType() == WardType::Serf);
+    CHECK(gabri.appearanceType() == WardType::PriestOfTheFlame);
 
     // Presence is the Wielder's title, not the build. Hesk doesn't hold it.
     CHECK(hesk.presenceAtStart() == 0);
