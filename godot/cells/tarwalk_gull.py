@@ -15,6 +15,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from cellkit import Cell  # noqa: E402
+from townkit import BOLLARD, CASKS, COBBLE, FLAGS, Town, face  # noqa: E402
 
 c = Cell("tarwalk_gull")
 rng = random.Random(1107)
@@ -40,158 +41,9 @@ RISE_X0, RISE_X1 = 4.0, 10.0
 WATER_Y = -1.1
 F = "SM_Bld_House_"
 
-
-# ---------------------------------------------------------------- frames
-class Frame:
-    """A local frame: pieces are placed in its coordinates so a whole house can be turned or scaled."""
-
-    def __init__(self, x, y, z, yaw=0.0, s=1.0, skin=None):
-        self.x, self.y, self.z, self.yaw, self.s, self.skin = x, y, z, yaw, s, skin
-
-    def at(self, lx, ly, lz):
-        r = math.radians(self.yaw)
-        cs, sn = math.cos(r), math.sin(r)
-        return (self.x + (lx * cs + lz * sn) * self.s, self.y + ly * self.s,
-                self.z + (-lx * sn + lz * cs) * self.s)
-
-    def put(self, prefab, lx=0.0, ly=0.0, lz=0.0, lyaw=0.0, ls=1.0, **kw):
-        x, y, z = self.at(lx, ly, lz)
-        if "Chimney_0" in prefab and self.y < 8.0 and rng.random() < 0.34:
-            c.smoke(x, y + 4.5 * self.s * ls, z, 0.9 * self.s)
-        c.put(prefab, x, y, z, yaw=self.yaw + lyaw, scale=self.s * ls, mat=kw.pop("mat", self.skin), **kw)
-
-    def sub(self, lx, ly, lz, lyaw=0.0, ls=1.0, skin=None):
-        x, y, z = self.at(lx, ly, lz)
-        return Frame(x, y, z, self.yaw + lyaw, self.s * ls, skin or self.skin)
-
-
-def face(side, front="x"):
-    """The yaw that turns a stack's front to a compass side."""
-    base = {"n": 90, "e": 0, "s": 270, "w": 180}[side]
-    return base if front == "x" else base + 90
-
-
-def pick(stem, n):
-    return "%s%s_%02d" % (F, stem, rng.randint(1, n))
-
-
-def stack(fr, kind, front="x", top=None, door=True, dormers=True, chimney=True):
-    """One house, built the way the kit's own town stacks them. Front is local +x (the eave side) or +z
-    (the gable end)."""
-    if kind == "jetty":       # stone-footed ground floor, a jettied upper storey over it
-        fr.put(pick("Foundation", 7))
-        fr.put(pick("RoomTop", 7), 0, 2.62, 0)
-        side = rng.choice([-1, 1])
-        if top == "small":
-            fr.put(pick("TopRoomSmall", 7), 0, 4.88, 1.24 * side)
-        elif top == "tall":
-            fr.put(pick("RoomTall", 6), 0, 5.50, 1.29 * side, 180)
-        if door:
-            if front == "x":
-                fr.put(F + "Door_03", 1.66, 0, 0, 90)
-            else:
-                fr.put(F + "Door_02", 0, 0, 2.56, 0)
-        if dormers:
-            for dz in (1.32, -1.37):
-                if top and dz * side > 0:
-                    continue
-                fr.put(F + rng.choice(["Window_03", "Window_03", "Window_02"]), 1.42, 5.06, dz, 90)
-            if not top and rng.random() < 0.6:
-                fr.put(F + "Window_02", -1.41, 4.63, 1.62, 270)
-        if chimney:
-            fr.put(F + "Chimney_03", -0.56, 5.35, -2.07 * side if top else 2.07)
-    elif kind == "rock":      # rough stone footing, taller
-        fr.put(F + "FoundationRock_01")
-        fr.put(pick("RoomTop", 7), 0, 2.69, 0)
-        side = rng.choice([-1, 1])
-        if top == "tall":
-            fr.put(pick("RoomTall", 6), 0, 5.57, 1.29 * side, 180)
-        elif top == "small":
-            fr.put(pick("TopRoomSmall", 7), 0, 4.95, 1.24 * side)
-        if door:
-            if front == "x":
-                fr.put(F + "Door_03", 1.68, 0, 0, 90)
-            else:
-                fr.put(F + "Door_02", 0, 0, 2.58, 0)
-        if dormers:
-            for dz in (1.32, -1.37):
-                if top and dz * side > 0:
-                    continue
-                fr.put(F + "Window_03", 1.42, 5.13, dz, 90)
-        if chimney:
-            fr.put(F + "Chimney_03", -0.56, 5.42, -2.07 * side if top else 2.07)
-    elif kind == "beams":     # an open timber undercroft with a loft over it: net lofts, boat sheds
-        fr.put(F + "Foundation_Beams_01", 0, -0.16, 0, 0, 0.91)
-        fr.put(pick("RoomTop", 7), 0, 2.29, 0, 0, 0.85)
-    elif kind == "room":      # a one-storey house, roof and all
-        fr.put(pick("Room", 7))
-        if top == "small":
-            fr.put(pick("TopRoomSmall", 7), 0, 3.20, 0.68 * rng.choice([-1, 1]), 0, 0.9)
-        if door:
-            if front == "z":
-                fr.put(F + "Door_03", 0, 0, 3.07, 0)
-            else:
-                fr.put(F + "Door_03", 1.91, 0, 0, 90)
-        if chimney:
-            fr.put(F + "Chimney_03", -1.3, 2.4, -1.6)
-
-
-SPAN = {"jetty": (6.86, 5.43), "rock": (6.86, 5.43), "beams": (5.83, 4.62), "room": (6.38, 5.04)}
-
-
-def row(x0, x1, zfront, side, y, recipes, skins, lo=0.97, hi=1.07):
-    """A terrace of houses between x0 and x1, fronts on the line z = zfront, facing north or south."""
-    x = x0
-    sign = 1 if side == "n" else -1
-    while True:
-        kind, front, top = rng.choice(recipes)
-        along, across = SPAN[kind] if front == "x" else SPAN[kind][::-1]
-        s = rng.uniform(lo, hi)
-        if x + along * s > x1 + 1.2:
-            break
-        fr = Frame(x + along * s / 2, y, zfront + sign * (across * s / 2 + rng.uniform(0.0, 0.5)),
-                   face(side, front) + rng.uniform(-2.0, 2.0), s, rng.choice(skins))
-        stack(fr, kind, front, top)
-        x += along * s + rng.uniform(-0.25, 0.2)
-    return x
-
-
-# ---------------------------------------------------------------- paving
-def tile(prefab, x, z, y=0.0, turn=0, **kw):
-    """A 3 m paving tile over [x, x+3] x [z, z+3], turned in quarter turns about its own middle."""
-    r = math.radians(90 * turn)
-    ox = 1.5 * math.cos(r) - 1.5 * math.sin(r)
-    oz = -1.5 * math.sin(r) - 1.5 * math.cos(r)
-    c.put(prefab, x + 1.5 - ox, y, z + 1.5 - oz, yaw=90 * turn, **kw)
-
-
-COBBLE = ["SM_Env_Path_Cobble_01", "SM_Env_Path_Cobble_02"]
-FLAGS = ["SM_Env_Path_Stone_01", "SM_Env_Path_Stone_02", "SM_Env_Path_Stone_03"]
-
-
-def pave(x0, z0, x1, z1, y, kinds, mat=None):
-    x = x0
-    while x < x1 - 0.1:
-        z = z0
-        while z < z1 - 0.1:
-            tile(rng.choice(kinds), x, z, y, rng.randint(0, 3), mat=mat)
-            z += 3.0
-        x += 3.0
-
-
-def pave_ramp(x0, x1, z0, z1, y0, y1):
-    """Cobbles laid up a climbing street (it climbs towards +z)."""
-    run, rise = z1 - z0, y1 - y0
-    slope = math.hypot(run, rise)
-    ang = math.degrees(math.atan2(rise, run))
-    n = max(1, round(slope / 3.0))
-    stretch = slope / (3.0 * n)
-    for i in range(n):
-        t = (i + 1) / n
-        x = x0
-        while x < x1 - 0.1:
-            c.put(rng.choice(COBBLE), x, y0 + rise * t + 0.02, z0 + run * t, pitch=-ang, scale=(1, 1, stretch))
-            x += 3.0
+t = Town(c, rng, quay_z=QUAY_Z, timber=TIMBER, lamp_skin=PLAIN)   # the builders, on this cell's dice
+Frame, stack, row, pick = t.frame, t.stack, t.row, t.pick
+tile, pave, pave_ramp, pier, heap, post = t.tile, t.pave, t.pave_ramp, t.pier, t.heap, t.post
 
 
 # ================================================================ ground
@@ -263,17 +115,8 @@ row(-118, -66.5, 0.6, "n", 0, WORK, [TERRA, TERRA_L, SLATE])
 row(66.5, 118, 0.6, "n", 0, WORK, [TERRA, TERRA, SLATE])
 # The last stretch stops short: the east end of the front is the Mission's lot. The houses are still
 # rolled for, so nothing after this line moves, and then the ones past the lot line come down again.
-_stack, _lots = stack, []
-
-
-def stack(fr, *a, **kw):  # noqa: F811
-    marks = (len(c.placements), len(c.smokes))
-    _stack(fr, *a, **kw)
-    _lots.append((fr.x,) + marks + (len(c.placements), len(c.smokes)))
-
-
-row(25.5, 62, 0.6, "n", 0, WORK + [("beams", "x", None)], [TERRA, TERRA, SLATE])
-stack = _stack
+_lots = []
+row(25.5, 62, 0.6, "n", 0, WORK + [("beams", "x", None)], [TERRA, TERRA, SLATE], lots=_lots)
 for hx, p0, s0, p1, s1 in reversed(_lots):
     if hx > 44.0:
         del c.placements[p0:p1]
@@ -432,26 +275,10 @@ for side in (-1, 1):
     stack(Frame(51.6 * side, T1, 26.0, face("w" if side > 0 else "e", "z"), 1.12, TERRA), "jetty", "z", "tall")
 
 # ================================================================ the quay, the piers, the water
-BOLLARD = "SM_Prop_Camp_Wood_Pole_02"
 x = -60.0
 while x <= 60:
     c.put(BOLLARD, x, -1.45, QUAY_Z + 0.55, yaw=rng.uniform(0, 90), roll=rng.uniform(-3, 3))
     x += 6.0
-
-
-def pier(px, length, y=-0.14):
-    """A timber finger pier out from the seawall at x = px."""
-    n = max(1, round(length / 6.9))
-    for i in range(n):
-        zc = QUAY_Z - 3.4 - 6.9 * i
-        c.put("SM_Prop_Camp_Wood_Floor_0%d" % rng.choice([1, 1, 2]), px, y, zc, yaw=90 + rng.uniform(-1.5, 1.5),
-              mat=None)
-        for side in (-2.75, 2.75):
-            for dz in (-2.6, 1.0):
-                c.put(BOLLARD, px + side, -1.5 + rng.uniform(-0.3, 0.2), zc + dz, yaw=rng.uniform(0, 90),
-                      roll=rng.uniform(-4, 4), pitch=rng.uniform(-3, 3))
-    c.box(px - 2.4, -0.5, QUAY_Z - 6.9 * n - 0.2, px + 2.4, y + 0.02, QUAY_Z + 0.3, TIMBER)   # the deck under the planks
-    return QUAY_Z - 6.9 * n
 
 
 head_a = pier(-27.0, 21.0)
@@ -547,31 +374,6 @@ c.place("namewall.foot", NX, WY, QUAY_Z - 1.3, "shrine", site="K16")
 c.clue("names", NX - 0.45, -0.1, WF - 0.1, "The Drowned-Name Wall", lead="drowned-name-wall", size=(3.2, 1.3, 0.3), yaw=180)
 
 # ================================================================ dressing
-CASKS = ["SM_Gen_Prop_Barrel_Wood_01", "SM_Gen_Prop_Barrel_Wood_02", "SM_Gen_Prop_Barrel_Wood_03",
-         "SM_Prop_Barrel_01", "SM_Prop_Barrel_02", "SM_Prop_Barrel_Small_01"]
-CRATES = ["SM_Gen_Prop_Crate_02", "SM_Gen_Prop_Crate_03", "SM_Prop_Crate_01", "PolygonKnights/SM_Prop_Crate_01"]
-SACKS = ["SM_Gen_Prop_Sack_01", "SM_Gen_Prop_Sack_02", "SM_Gen_Prop_Sack_Stack_01", "SM_Gen_Prop_Sack_Stack_02",
-         "SM_Gen_Prop_Sack_04"]
-
-
-def heap(x, z, n, spread, y=0.0, kinds=None):
-    """A stand of cargo: nothing standing inside anything else."""
-    kinds = kinds or (CASKS + CASKS + CRATES + SACKS)
-    done = []
-    tries = 0
-    while len(done) < n and tries < n * 30:
-        tries += 1
-        a, r = rng.uniform(0, math.tau), spread * math.sqrt(rng.random())
-        px, pz = x + r * math.cos(a), z + r * math.sin(a)
-        if any(math.hypot(px - qx, pz - qz) < 1.05 for qx, qz in done):
-            continue
-        done.append((px, pz))
-        k = rng.choice(kinds)
-        c.put(k, px, y, pz, yaw=rng.uniform(0, 360))
-        if "Crate" in k and rng.random() < 0.35:
-            c.put(rng.choice(CASKS[-1:] + SACKS[:2]), px + rng.uniform(-0.1, 0.1), y + 0.86, pz, yaw=rng.uniform(0, 360))
-
-
 heap(-20.5, -9.6, 7, 2.2)
 heap(-33.0, -9.2, 5, 1.8)
 heap(-3.6, -9.8, 6, 2.0)
@@ -601,14 +403,6 @@ for sx, syaw in ((-18.6, 84), (-22.6, 95), (22.0, 268)):
     c.lamp(sx + 0.9, 1.9, sz - 1.0, energy=2.2, reach=6.5, shadow=False)
 
 # lamp posts: the quay edge, the plaza, the Rise
-def post(x, y, z, yaw, shadow=False, energy=2.6):
-    c.put("SM_Prop_Lampost_01", x, y, z, yaw=yaw, mat=PLAIN)
-    r = math.radians(yaw)
-    lx, ly, lz = x + 1.04 * math.sin(r), y + 2.30, z + 1.04 * math.cos(r)
-    c.box(lx - 0.07, ly - 0.12, lz - 0.07, lx + 0.07, ly + 0.12, lz + 0.07, (1.0, 0.72, 0.36), glow=5.0)
-    c.lamp(lx, ly, lz, energy=energy, reach=9.5, shadow=shadow)
-
-
 for lx in (-52, -38, -24, -10, 22, 36, 50):
     post(lx, 0, QUAY_Z + 1.2, 0)
 post(-14.2, 0, 0.8, 90, True)
