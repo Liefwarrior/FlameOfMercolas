@@ -325,7 +325,7 @@ c.box(0.02, LAND, LZ - 0.36, 0.3, LAND + 3.0, LZ + 0.36, DARK, unseen=True)
 c.put("SM_Gen_Prop_Rope_01", LIFT[2] - 0.12, H - 3.1, LIFT[3] - 0.12, ghost=True)   # the fall he lets it down on
 c.put("SM_Gen_Prop_Rope_01", LIFT[2] - 0.12, H - 3.1, LIFT[1] + 0.12, ghost=True)
 c.door("lift", 0.35, LAND, LZ, 90, to="boathouse", at="floor", label="Up through Merle's floor", wide=1.3, tall=3.0,
-       needs="merle", shut="Merle holds the lift floor. You'll have to go through him.",
+       needs="merle", shut="Merle holds the lift floor. You'll have to go through him.", ends=True,
        says="You heave Merle's lift floor up and climb out into his boathouse.")
 c.place("lift", 1.5, LAND, LZ, "door", yaw=90)
 # what's waiting at the top and the bottom of it to go up

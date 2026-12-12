@@ -1287,7 +1287,8 @@ func hold(what: String, node: Node3D) -> void:
 
 
 ## The thing in view: at rest low on the right, drawn back while you hold the button, through and
-## across on a swing, up across the body on guard, thrown wide when your arm recoils.
+## across on a swing, up across the body on guard, thrown wide when your arm recoils. With nobody
+## up and after you it hangs at your side, point down, and most of it's under the glass.
 func _place_hand(delta: float) -> void:
 	if _hand == null:
 		return
@@ -1318,6 +1319,9 @@ func _place_hand(delta: float) -> void:
 	elif broken > 0:
 		pos += Vector3(0.10, -0.16, 0.06)
 		tilt += Vector3(deg_to_rad(-30.0), 0.0, deg_to_rad(-30.0))
+	elif standing() == 0:
+		pos += Vector3(0.10, -0.22, 0.08)
+		tilt = Vector3(deg_to_rad(-64.0), deg_to_rad(6.0), deg_to_rad(-8.0))
 	var want := Transform3D(Basis.from_euler(Vector3(tilt.x, tilt.y, tilt.z)), pos)
 	var k := 1.0 if delta <= 0.0 else minf(1.0, delta * (30.0 if _swing_t >= 0.0 else 14.0))
 	_hand.transform = _hand.transform.interpolate_with(want, k)

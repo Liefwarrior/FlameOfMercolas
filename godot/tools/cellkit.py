@@ -5,6 +5,7 @@ A cell file says which kit pieces go where (names and transforms, nothing else),
 live in git while the art stays in godot/licensed/. Coordinates are Godot's: y up, metres, yaw in degrees
 turning left around y. North is -z by the house convention, so the harbour sits at low z.
 """
+import contextlib
 import json
 import math
 import os
@@ -167,6 +168,17 @@ class Cell:
         self.prims.append({"size": [width, thick, math.hypot(run, dy)], "color": list(color),
                            "x": _pack(b, [mid[0] + drop[0], mid[1] + drop[1], mid[2] + drop[2]])})
 
+    @contextlib.contextmanager
+    def only(self, when):
+        """Everything put, boxed, lit or left to read inside the `with` is there only while that's so
+        about the run: "ended" once the case's last card has been read, "!ended" till then."""
+        lists = (self.placements, self.prims, self.lights, self.clues)
+        marks = [len(l) for l in lists]
+        yield
+        for l, n in zip(lists, marks):
+            for rec in l[n:]:
+                rec["when"] = when
+
     # ------------------------------------------------------------ light and eyes
     def lamp(self, x, y, z, color=(1.0, 0.72, 0.42), energy=3.0, reach=9.0, shadow=True, fall=None):
         """A light that goes every way from a point. `fall` is how fast it dies with distance: the
@@ -226,7 +238,7 @@ class Cell:
         self.places.append(dict({"name": name, "kind": kind, "pos": [x, y, z]}, **more))
 
     def door(self, name, x, y, z, yaw, to, at, label, leads=(), wide=1.5, tall=2.4, walk=False, shut="",
-             after="", over="", says="", needs="", gives="", beat=()):
+             after="", over="", says="", needs="", gives="", beat=(), ends=False, when=""):
         """A door that goes somewhere. (x, y, z) is the foot of the leaf and `yaw` the way you face when
         you stand in front of it. `to` is the cell on the other side, `at` the place in that cell you
         arrive at, `label` what the prompt calls it. `leads` are casebook leads that are read behind it:
@@ -239,18 +251,43 @@ class Cell:
         arrive, for a way in that wants its own first words.
         `needs` is somebody under the ward who has to be settled first (thin, merle: steel.gd keeps
         who is), and till then the prompt says `shut`. `gives` is a thing put in your hand the first
-        time you go through (ember), and `beat` the lines that go up on the glass when it is."""
+        time you go through (ember), and `beat` the lines that go up on the glass when it is.
+        `ends` is the way out that ends the case: a breath stood on the other side, then the cards.
+        `when` is something that has to have happened in the run (ended, or !ended for not yet):
+        till it holds the door's there and the prompt says `shut`."""
         rec = {"name": name, "pos": [x, y, z], "yaw": yaw, "to": to, "at": at, "label": label,
                "leads": list(leads), "wide": wide, "tall": tall}
         if walk:
             rec["walk"] = True
+        if ends:
+            rec["ends"] = True
         if shut:
             rec["shut"] = shut
         for key, value in (("after", after), ("over", over), ("says", says), ("needs", needs), ("gives", gives),
-                           ("beat", list(beat))):
+                           ("beat", list(beat)), ("when", when)):
             if value:
                 rec[key] = value
         self.doors.append(rec)
+
+    def boarding(self, axis, at, a0, a1, y0, y1, back, col, lap, rng, step=0.31, thick=0.14):
+        """A run of upright boards, lapped. `axis` is the way the run goes ("x" or "z"), `at` where
+        its face stands, and `back` the side the boards' backs are on (+1 or -1): the laps show on
+        the other. `lap` is the colour of the lip between two boards, and `rng` shades each one."""
+        lo, hi = (at, at + thick * back) if back > 0 else (at + thick * back, at)
+        f0, f1 = min(at, at - 0.012 * back), max(at, at - 0.012 * back)
+        if axis == "z":
+            self.box(lo, y0, a0, hi, y1, a1, col)
+        else:
+            self.box(a0, y0, lo, a1, y1, hi, col)
+        n = max(1, round((a1 - a0) / step))
+        for i in range(n + 1):
+            u = a0 + (a1 - a0) * i / n
+            k = 1.0 + rng.uniform(-0.12, 0.12)
+            shade = tuple(v * k for v in lap)
+            if axis == "z":
+                self.box(f0, y0, u - 0.022, f1, y1, u + 0.022, shade)
+            else:
+                self.box(u - 0.022, y0, f0, u + 0.022, y1, f1, shade)
 
     def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0, back=None, needs=""):
         """Something you read by standing at it and looking. (x, y, z) is the middle of its foot and

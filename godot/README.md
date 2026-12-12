@@ -29,7 +29,8 @@ pieces by name -- so the file in git is only names and numbers, no art.
 
 `tools/cellkit.py` is what a cell is written with: `put` a piece, `box` and `ramp` for ground,
 `lamp`, `smoke`, `camera`, and `place` for the named spots the sim will be told about (doors,
-gates, pier heads, where you come ashore). A street also wants `c.bounds(x0, z0, x1, z1)`: where
+gates, pier heads, where you come ashore). `boarding` is a run of upright lapped boards, for
+anything built of planks (Merle's boathouse, inside and out). A street also wants `c.bounds(x0, z0, x1, z1)`: where
 the cell stops for the sim. Past the gates it's backdrop, and without bounds the sim's map runs
 on out over it.
 
@@ -240,8 +241,8 @@ The no-hands drive goes through doors too. `door:weighhouse` walks up to that do
 
     "--talk=boatman:the-bloodletter;door:weighhouse;see:hall;crell?;crell:weighhouse-ledger;read:ledger;crell:vanished-clerk,kings-bond,harls-yard;book:weighhouse-ledger,harls-yard;door:street;see:back"
 
-Point `door:` at one with nothing behind it and the drive says it stays shut, takes the frame
-and carries on.
+Point `door:` at one that isn't opening and the drive prints what it says (`door: merles stays
+shut: Merle's Boats. Barred on the inside.`), takes the frame and carries on.
 
 Outdoor cells join at gates. Give a door `walk=True` and there's no E -- you walk through the
 arch and you're in the next cell, facing the way you were going:
@@ -267,6 +268,9 @@ the lines that go up on the glass once you're stood on the far side:
 
     c.door("west", ..., to="tide_run", at="door", needs="thin", shut="The way on, and he sits where he can see it.")
     c.door("outfall", ..., gives="ember", beat=["GABRI'S AT THE BARS. ...", "FOR THE THIN FELLOW. ..."])
+
+A door can end the case (`ends=True`) and a door can wait on the case being over
+(`when="ended"`). Both are in The ending.
 
 Indoors a cell can name its rooms -- `c.room("The Cut", x0, z0, x1, z1)` -- and the corner note
 says which one you've walked into, once each (the log line is `room: The Cut`).
@@ -443,6 +447,9 @@ your pocket (`steel.trinkets`), what you were holding stays held, and the glass 
 and its `desc`. The kit has no ring, so a trinket on the floor is a small lit band
 (`steel._trinket`). `steel.took` fires when one's picked up.
 
+With nobody up and after you, what's in your hand hangs at your side, point down, mostly under
+the glass. It comes back up the moment somebody turns on you.
+
     --scene=res://licensed/scenes/tide_run.json --spawn=door --fight-log "--talk=fight:guard;take;take"
 
     steel: 191  THE THIN FELLOW: GABRI SENDS HIS APPRENTICE. HE MUST BE BUSY.
@@ -513,6 +520,48 @@ with sting to hand, down in the Old Stone, `fight:cast,one`:
     steel: 353  he has 15 of 16
     steel: 353  STING opened on a chance of 65 in 100, the link cools in 300
     steel: 355  you hit A one-scar knife for 3, he has 12 of 16
+
+## The ending
+
+The way out of the Outfall is a door with `ends=True` (the Tide-Run's lift). Go through it and
+you get a breath stood on the far side -- four and a half seconds, with the place to look at --
+then the light goes and `game/ending.gd` has the glass: the cards, the credits, and what next.
+
+The cards are seven lines on what came of it. Three of them change with the casebook. A lead
+you ran down (cold or followed) gets the line that knows more:
+
+    tarry-jek             Tarry Jek sleeps under a roof again ...     or  The Gullet says a thin fellow ...
+    weighhouse-ledger     ... the clerk who stopped coming to work    or  ... a counting-house clerk
+    mission-flagstones    Father Maell writes a fourth letter ...     or  Father Maell writes to the monastery ...
+
+Then four pages of credits, then the choice. E (or space, or a click) goes on. W and S move at
+the choice.
+
+CONTINUE IN THE DISTRICT loads the same cell again with `ended` set on the run. NEW GAME drops
+everything and puts you ashore at the start (`START` in the scene script, till there's a title
+screen).
+
+The run remembers what's happened in it (only `ended`, so far) and that goes through every door
+with you. A cell can be two places on it:
+
+    with c.only("!ended"):      # the evening you come up
+        c.lamp(...)
+    with c.only("ended"):       # after
+        c.box(...)
+        c.clue("lift", ..., see="Nailed down. ...")
+
+Anything put, boxed, lit or made readable inside the `with` is only there when that holds. A
+door takes `when="ended"` instead. The door's always there, and till it holds, the prompt
+says its `shut` line (Merle's street door on the Tarwalk).
+
+    godot --path godot -- --scene=res://licensed/scenes/boathouse.json --run=ended
+
+`--run=` starts you with it already happened, for a look at the after. The drive's leg is
+`ending` (or `ending:new`). It waits for the first card, prints each card and page and saves
+it as `ending-NN`, and picks. The whole way out, no hands:
+
+    --scene=res://licensed/scenes/tide_run.json --spawn=door --snap=C:/abs/dir
+    "--talk=fight:guard;take;take;door:lift;see:up;ending:continue;read:lift;door:street;stand:merles.door,0,4;door:merles;see:inside"
 
 ## Checking a cell without playing it
 
@@ -673,15 +722,43 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-1. Up through Merle's lift floor into his boathouse, the seven epilogue cards, the four pages
-   of credits, CONTINUE IN THE DISTRICT or NEW GAME. The Tide-Run, the rats and Merle are in
-   (below). The lift door points at `boathouse`, which isn't built, so it just stays shut.
-2. A title screen, creation and the quick start, a pause menu with the settings (VOLUME,
+1. A title screen, creation and the quick start, a pause menu with the settings (VOLUME,
    EFFECTS, MUSIC, DAY LENGTH), save and load.
-3. Sound. There isn't any -- no music, no steps, no doors, no blows.
-4. One no-hands playthrough, creation to credits, with a save and a load in the middle.
-5. The Ring of Illusion and act-as.
+2. Sound. There isn't any -- no music, no steps, no doors, no blows.
+3. One no-hands playthrough, creation to credits, with a save and a load in the middle.
+4. The Ring of Illusion and act-as.
 
+The nine rooms, the way out of them and the ending are in.
+
+- The way out and the ending are in. Merle's lift floor comes up in his boathouse
+  (`cells/boathouse.py`): a tarred shed on piles off the seawall by the Weighhouse, his boat in
+  the slip, the water gate stood open on the evening, his lamp still lit over the hole. You get
+  a few seconds stood in it, then the light goes and the ward says what came of it: seven
+  cards, four pages of credits, CONTINUE IN THE DISTRICT or NEW GAME (`game/ending.gd`, see The
+  ending). Continue puts you back in the boathouse the morning after -- lamp out, casks gone,
+  the floor nailed down under two new battens -- and the street door lets you out onto the
+  Tarwalk, where the shed now stands (K20, between the gantry and the east pier). Before the
+  ending that door says it's barred. New game puts you ashore at the west pier with nothing,
+  same as starting.
+  Driven no-hands from the Parlour's door both ways: the fight, the cudgel, the ring, up
+  through the floor, every card and page, then CONTINUE and out the street door and back in.
+  And again with NEW GAME and a try of the barred door.
+  Also: whatever's in your hand hangs at your side now when nobody's up and after you. Merle's
+  cudgel was stood up in the middle of the view the whole way home.
+  My calls, shout if any's wrong. The cards are the old build's words set in sentence case.
+  Card 7 is always the "nobody" one, this build has no legend to pick another by. The credits
+  are four pages that are true of THIS build (you; Synty and Malbers; Godot; the thanks). The
+  old Kenney / ArtsyStack / Piloto / Little Robot pages are out because none of that's in here
+  yet, they come back with the sound. Godot's full licence text wants a screen of its own
+  before anything ships. "Monastery" on the priest's card is the old card's word. The
+  boathouse sits just west of the east pier, across the Tarwalk from the Weighhouse. "Barred
+  on the inside" and the two things you can read in there after (his slate, the nailed floor)
+  are my words. NEW GAME is the west pier till there's a title screen.
+  Known rough: the cards have no sound and nothing behind them but black. You can't go back
+  down the hole, and the few seconds before the cards won't let you use a door. The shed's
+  street face is in shade most of the day and reads very dark.
+  NEXT: the title screen, creation and the quick start, the pause menu and its settings, save
+  and load.
 - The Tide-Run's in (`cells/tide_run.py`, room 9), through the Parlour's west door once he's
   settled. A dry brick culvert going west, a lay-by where the crew stack what's going up, and
   the footing of the seawall at the end of it: a barred tide-arch with the evening in it, a
@@ -706,7 +783,6 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
   the lift with the Thin Fellow still up) can't happen down here, the only way in is past him.
   Known rough: a rat dies by falling on its side. Nothing makes a sound. The stair's a ramp
   with treads laid on it.
-  NEXT: the boathouse and the ending.
 - The Parlour's in (`cells/parlour.py`, room 8), through the Hanging Hall's door, and the case
   can be closed. The Thin Fellow's sat at a laid table under a hung lamp with the way on behind
   him. He talks first, gets up, and fights the way the sim fights him: his guard, the answer,

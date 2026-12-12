@@ -12,6 +12,8 @@ const DEFAULT_SCENE := "res://licensed/scenes/knights_demo.json"
 const ART_ROOT := "res://licensed/synty/"
 const EYE := 1.68                # the eye, above the feet
 const STEP := 0.34               # the tallest thing walked up without a jump
+const START := ["tarwalk_gull", "arrival"]   # where a new game puts you: ashore off a boat, facing the Gull
+const BREATH := 4.5              # seconds stood where the way out put you, before the cards
 
 var _args: Dictionary = {}
 var _meshes: Dictionary = {}
@@ -48,6 +50,7 @@ var _script_t := 0.0
 var _script_busy := false
 var _script_who := ""
 var _script_at := -1             # which of the people the drive has walked up to
+var _script_n := 0               # how many of the ending's cards the drive has saved
 var _book: Casebook
 var _page: CasebookPanel
 var _marks: Dictionary = {}      # index into _people -> the mark over their head
@@ -81,6 +84,8 @@ var _foes: Array = []            # who the cell says has it in for you: {i, rec,
 var _arm := -1                   # the dropped thing the player is looking at, as the fight counts them
 var _ember := false              # Gabri's ember would open on somebody if E went down now
 var _plate: Label                # the two lines you're put down under
+var _run: Dictionary = {}        # what's happened that the world shows: {"ended": true} once the last card's read
+var _ending: Ending              # the cards, the credits and what next (game/ending.gd)
 ## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
 ## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
 static var _carry: Dictionary = {}
@@ -93,6 +98,11 @@ func _ready() -> void:
 			var kv := a.substr(2).split("=", true, 1)
 			_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var path: String = _carry.get("scene", _args.get("scene", DEFAULT_SCENE))
+	if _carry.has("run"):
+		_run = _carry["run"]
+	else:   # --run=ended: a cell walked on its own, the way it is after
+		for flag in String(_args.get("run", "")).split(",", false):
+			_run[flag] = true
 	if _carry.has("spawn"):
 		_args["spawn"] = _carry["spawn"]
 	_here = path
@@ -102,6 +112,9 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	var data: Dictionary = JSON.parse_string(text)
+	for key: String in ["placements", "prims", "lights", "clues"]:
+		if data.has(key):
+			data[key] = (data[key] as Array).filter(_holds)
 	# a cell can name its own mood, sun and look; the command line still wins
 	var defaults: Dictionary = data.get("defaults", {})
 	for k in defaults:
@@ -270,7 +283,10 @@ func _ready() -> void:
 		if _carry.has("drive") and _drive.is_empty():
 			print("drive: through the gate and nowhere further to walk")
 			get_tree().quit()
+		var ends: bool = _carry.get("ends", false)
 		_carry = {}
+		if ends:
+			_the_ending()
 
 
 # ---------------------------------------------------------------- build
@@ -1068,6 +1084,8 @@ func _spawn_player() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _player == null or _with >= 0 or _reading >= 0 or _leaving:
 		return
+	if _ending != null and _ending.open and not (event is InputEventKey and event.physical_keycode == KEY_ESCAPE):
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
 		_panel.prompt("")
 		_page.toggle()
@@ -1409,6 +1427,9 @@ func _find_focus() -> void:
 			if waits.is_empty() or _steel == null or not _steel.is_settled(waits):
 				shut = String(_doors[door].get("shut", ""))
 			door = -1
+	if _ending != null:   # the case is ending where you stand: no door takes you out from under it
+		door = -1
+		shut = ""
 	var arm := -1
 	if found < 0 and door < 0 and clue < 0 and shut.is_empty() and _steel != null:
 		arm = _steel.near()
@@ -1637,6 +1658,31 @@ func _run_script(delta: float) -> void:
 		if how.size() > 2:
 			_pitch = deg_to_rad(float(how[2]))
 		return
+	if want == "ending":   # ending[:continue|new] reads the cards and the credits through, a frame each, and picks
+		if _ending == null or not _ending.settled():
+			_script_at += 1 if _script_who == "ending" else 0
+			if _script_who != "ending":
+				_script_who = "ending"
+				_script_at = 0
+			elif _script_at > 12:
+				print("talk: waited on the ending and it never came up")
+				get_tree().quit(2)
+			return
+		_script_at = 0
+		var pick: String = _script[1] if _script.size() > 1 and not String(_script[1]).begins_with("@") else "continue"
+		if _ending.choosing():
+			_ending.pick(pick)
+		print("ending: %s" % _ending.showing())
+		if _args.has("snap"):
+			_script_busy = true
+			await _snap("ending-%02d" % _script_n)
+			_script_busy = false
+		_script_n += 1
+		if _ending.choosing():
+			_script = _script.slice(2 if _script.size() > 1 and not String(_script[1]).begins_with("@") else 1)
+			_script_who = ""
+		_ending.press()
+		return
 	if want == "wait":   # wait:seconds stands there and lets what's happening happen
 		var long := 1.0
 		_script.remove_at(0)
@@ -1720,9 +1766,9 @@ func _run_script(delta: float) -> void:
 					_script_busy = false
 				_go_through(i)
 			elif not _doors[i]["open"] and _shut != "":
-				_script = _script.slice(2)   # nothing built behind it yet: say so, save the frame, carry on
+				_script = _script.slice(2)   # it isn't opening yet: say what it says, save the frame, carry on
 				_script_who = ""
-				print("door: %s stays shut, there is no %s yet" % [called, _doors[i]["to"]])
+				print("door: %s stays shut: %s" % [called, _shut])
 				if _args.has("snap"):
 					_script_busy = true
 					await _snap("door-" + called)
@@ -1822,7 +1868,7 @@ func _physics_process(delta: float) -> void:
 	_camera.rotation.x = _pitch
 	if not _script.is_empty() and not _leaving:
 		_run_script(delta)
-	if _with >= 0 or _reading >= 0 or _page.open or _leaving:
+	if _with >= 0 or _reading >= 0 or _page.open or _leaving or (_ending != null and _ending.open):
 		_player.velocity = Vector3.ZERO
 		return
 	if _steps > 4 and _drive.is_empty():
@@ -2053,7 +2099,7 @@ func _build_doors(list: Array) -> void:
 		rec["node"] = body
 		rec["file"] = _here.get_base_dir().path_join(String(d.get("to", "")) + ".json")
 		rec["built"] = FileAccess.file_exists(rec["file"])   # a door to a cell nobody has built stays a wall
-		rec["open"] = rec["built"] and not d.has("after") and not d.has("needs")
+		rec["open"] = rec["built"] and not d.has("after") and not d.has("needs") and _holds(d)
 		if d.has("after"):
 			body.collision_layer = 0   # and till its lead is followed the look goes through it, to what's read there
 		_doors.append(rec)
@@ -2323,6 +2369,8 @@ func _through_a_gate() -> bool:
 
 
 func _go_through(i: int) -> void:
+	if _ending != null:
+		return
 	var d: Dictionary = _doors[i]
 	_leaving = true
 	_door = -1
@@ -2332,9 +2380,11 @@ func _go_through(i: int) -> void:
 	tw.tween_property(_shade, "color:a", 1.0, 0.3)
 	await tw.finished
 	print("door: %s -> %s at %s" % [d["name"], d["to"], d.get("at", "")])
-	_carry = {"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book}
+	_carry = {"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book, "run": _run}
 	if d.has("says"):
 		_carry["says"] = d["says"]
+	if d.get("ends", false) and not _run.get("ended", false):
+		_carry["ends"] = true
 	if _steel != null:
 		if d.has("gives") and _steel.give(String(d["gives"])):
 			_carry["beat"] = d.get("beat", [])   # handed over the once, and what's said as it is
@@ -2368,7 +2418,52 @@ func _put_down(top: String, bottom: String) -> void:
 	await get_tree().create_timer(_steel.rule[Steel.Rule.DEATH_HOLD] / 60.0).timeout
 	var kept := _steel.carried()
 	kept.erase("hp")
-	_carry = {"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "steel": kept}
+	_carry = {"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "steel": kept, "run": _run}
+	get_tree().reload_current_scene()
+
+
+## A piece of a cell can be there only while something's so about the run: "ended" once the last
+## card's been read, "!ended" till then. (cellkit: `with c.only("ended"):`)
+func _holds(rec: Dictionary) -> bool:
+	var w := String(rec.get("when", ""))
+	if w.is_empty():
+		return true
+	if w.begins_with("!"):
+		return not _run.get(w.substr(1), false)
+	return _run.get(w, false)
+
+
+## The way out of the Outfall is the end of the case. A breath stood where it put you, with the
+## place to look at, and then the light goes and the ward says what came of it.
+func _the_ending() -> void:
+	_ending = Ending.new()
+	add_child(_ending)
+	_ending.chose.connect(_after_the_ending)
+	await get_tree().create_timer(BREATH).timeout
+	if _page.open:
+		_page.shut()
+	_focus = -1
+	_door = -1
+	_clue = -1
+	_panel.prompt("")
+	print("ending: the cards")
+	_ending.begin(Ending.cards(_book))
+
+
+## Continue in the district: the same cell again, as it is now it's over, and you stood where you
+## were. New game: nothing carried, ashore at the start.
+func _after_the_ending(what: String) -> void:
+	print("ending: chose %s" % what)
+	_leaving = true
+	_run["ended"] = true
+	if what == "new":
+		_carry = {"scene": _here.get_base_dir().path_join(START[0] + ".json"), "spawn": START[1]}
+	else:
+		_carry = {"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "run": _run}
+		if _steel != null:
+			_carry["steel"] = _steel.carried()
+	if not _script.is_empty():
+		_carry["script"] = _script
 	get_tree().reload_current_scene()
 
 

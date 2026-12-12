@@ -438,6 +438,104 @@ c.put("SM_Gen_Prop_Rope_03", 33.4, 0.14, head_b + 4.0, ghost=True)
 c.put("SM_Gen_Prop_Chain_Anchor_01", 24.6, 0.02, -10.2, yaw=40)
 c.put("SM_Prop_RoadSign_01", 3.2, 0.14, 1.0, yaw=150)               # at the foot of the Rise
 
+# ---------------------------------------------------------------- K20 Merle's Boats
+# A tarred shed stood out over the water on piles, between the gantry and the east pier. Boats for
+# hire, by day. The slip's under the seaward end and the water gate's on the end of that.
+# cells/boathouse.py is the inside of it, and the two have to agree. Its street door stays barred
+# till the Outfall's done with.
+mb = random.Random(20)
+MBX0, MBZ1 = 22.2, QUAY_Z + 0.2                                     # its west wall, and its street end
+MBX1, MBZ0 = MBX0 + 7.6, MBZ1 - 11.0
+MBC, MBE, MBR = (MBX0 + MBX1) / 2, 2.75, 4.6                        # the ridge line, the eaves, the ridge
+MBD = MBX0 + 5.55                                                   # the street door
+MBSX0, MBSX1, MBSZ = MBX0 + 2.35, MBX0 + 5.25, MBZ0 + 6.4           # the slip
+MB_TAR, MB_LAP, MB_FRAME = (0.15, 0.125, 0.11), (0.21, 0.175, 0.15), (0.27, 0.20, 0.14)
+MB_ROOF, MB_DECK, MB_ASH, MB_IRON = (0.17, 0.15, 0.135), (0.30, 0.23, 0.16), (0.62, 0.52, 0.36), (0.13, 0.125, 0.12)
+
+
+def mb_tone(col, spread=0.07):
+    k = 1.0 + mb.uniform(-spread, spread)
+    return tuple(v * k for v in col)
+
+
+def mb_leaf(hinge_x, swing):
+    """One leaf of the water gate, hung on the post at hinge_x and swung `swing` degrees out over the water."""
+    wide = (MBSX1 - MBSX0) / 2
+    side = 1 if hinge_x < (MBSX0 + MBSX1) / 2 else -1
+    a = math.radians(swing)
+    dx, dz = side * math.cos(a), -math.sin(a)
+    mx, mz = hinge_x + dx * wide / 2, MBZ0 + dz * wide / 2
+    yaw = math.degrees(math.atan2(-dz, dx))
+    c.box(mx - wide / 2, WATER_Y + 0.25, mz - 0.035, mx + wide / 2, 2.42, mz + 0.035, mb_tone(MB_LAP), yaw=yaw)
+    for by in (WATER_Y + 0.5, 0.75, 2.1):
+        c.box(mx - wide / 2, by, mz - 0.07, mx + wide / 2, by + 0.14, mz + 0.07, mb_tone(MB_FRAME), yaw=yaw)
+
+
+for pz in (MBZ0 + 0.2, MBZ0 + 2.4, MBZ0 + 4.6, MBZ0 + 6.6, MBZ0 + 8.8):           # the piles it stands on
+    for px in (MBX0 + 0.15, MBSX0 - 0.1, MBSX1 + 0.1, MBX1 - 0.15):
+        c.put(BOLLARD, px, -2.3 + mb.uniform(-0.08, 0.02), pz, yaw=mb.uniform(0, 90), roll=mb.uniform(-2, 2))
+c.box(MBX0, -0.3, MBZ0, MBSX0, 0.0, MBSZ, MB_DECK)                                # the deck, either side of the slip
+c.box(MBSX1, -0.3, MBZ0, MBX1, 0.0, MBSZ, MB_DECK)
+c.box(MBX0, -0.3, MBSZ, MBX1, 0.0, QUAY_Z, MB_DECK)
+c.boarding("z", MBX0, MBZ0, MBZ1, -0.3, MBE, 1, MB_TAR, MB_LAP, mb)               # west
+c.boarding("z", MBX1, MBZ0, MBZ1, -0.3, MBE, -1, MB_TAR, MB_LAP, mb)              # east
+c.boarding("x", MBZ1, MBX0, MBD - 0.62, 0.0, MBE, -1, MB_TAR, MB_LAP, mb)         # the street end, round its door
+c.boarding("x", MBZ1, MBD + 0.62, MBX1, 0.0, MBE, -1, MB_TAR, MB_LAP, mb)
+c.boarding("x", MBZ1, MBD - 0.62, MBD + 0.62, 2.2, MBE, -1, MB_TAR, MB_LAP, mb)
+c.boarding("x", MBZ0, MBX0, MBSX0, -0.3, MBE, 1, MB_TAR, MB_LAP, mb)              # the seaward end, round the gate
+c.boarding("x", MBZ0, MBSX1, MBX1, -0.3, MBE, 1, MB_TAR, MB_LAP, mb)
+c.boarding("x", MBZ0, MBSX0, MBSX1, 2.45, MBE, 1, MB_TAR, MB_LAP, mb)
+for i in range(20):                                                               # the gables, a board at a time
+    a, b = MBX0 + 7.6 * i / 20, MBX0 + 7.6 * (i + 1) / 20
+    top = MBE + (MBR - MBE) * (1 - max(abs(a - MBC), abs(b - MBC)) / 3.8) + 0.12
+    for z0 in (MBZ0, MBZ1 - 0.14):
+        c.box(a, MBE, z0, b, top, z0 + 0.14, mb_tone(MB_TAR, 0.1))
+for x, z in ((MBX0, MBZ0), (MBX1, MBZ0), (MBX0, MBZ1), (MBX1, MBZ1)):             # corner posts
+    c.box(x - 0.09, -0.3, z - 0.09, x + 0.09, MBE, z + 0.09, mb_tone(MB_FRAME))
+run, rise = 3.8 + 0.35, (MBR - MBE) * (3.8 + 0.35) / 3.8
+hyp, pitch_ = math.hypot(run, rise), math.degrees(math.atan2(rise, run))
+for s in (-1, 1):                                                                 # the roof: tarred boards, lapped
+    mx, my = MBC + s * run / 2, MBR - rise / 2
+    c.box(mx - hyp / 2, my + 0.08, MBZ0 - 0.4, mx + hyp / 2, my + 0.2, MBZ1 + 0.4, MB_ROOF, roll=-s * pitch_)
+    z = MBZ0 - 0.4
+    while z < MBZ1 + 0.4:
+        c.box(mx - hyp / 2, my + 0.2, z - 0.02, mx + hyp / 2, my + 0.215, z + 0.02, mb_tone(MB_LAP, 0.12), roll=-s * pitch_)
+        z += 0.42
+    for zf in (MBZ0 - 0.4, MBZ1 + 0.34):                                          # a barge board on each end of it
+        c.box(mx - hyp / 2, my - 0.02, zf, mx + hyp / 2, my + 0.2, zf + 0.06, mb_tone(MB_FRAME), roll=-s * pitch_)
+c.box(MBC - 0.13, MBR + 0.1, MBZ0 - 0.42, MBC + 0.13, MBR + 0.26, MBZ1 + 0.42, MB_FRAME)   # the ridge board
+# the street door, with a step up over the kerb to it
+c.box(MBD - 0.56, 0.0, MBZ1 - 0.09, MBD + 0.56, 2.14, MBZ1 - 0.02, mb_tone(MB_DECK))
+for i in range(1, 4):
+    bx = MBD - 0.56 + 1.12 * i / 4
+    c.box(bx - 0.008, 0.0, MBZ1 - 0.022, bx + 0.008, 2.14, MBZ1 - 0.014, (0.03, 0.028, 0.026))
+for by in (0.4, 1.6):
+    c.box(MBD - 0.56, by, MBZ1 - 0.025, MBD + 0.56, by + 0.09, MBZ1 + 0.0, MB_IRON, metal=True)
+c.box(MBD + 0.36, 1.0, MBZ1 - 0.02, MBD + 0.44, 1.14, MBZ1 + 0.035, MB_IRON, metal=True)
+for sx in (MBD - 0.7, MBD + 0.62):
+    c.box(sx, 0.0, MBZ1 - 0.1, sx + 0.08, 2.24, MBZ1 + 0.04, mb_tone(MB_FRAME))
+c.box(MBD - 0.7, 2.14, MBZ1 - 0.1, MBD + 0.7, 2.26, MBZ1 + 0.04, mb_tone(MB_FRAME))
+c.box(MBD - 0.8, 0.0, MBZ1, MBD + 0.8, 0.09, MBZ1 + 0.4, mb_tone(MB_DECK, 0.05))
+for n_, ang in enumerate((32, 148)):                                              # his sign: two oars, crossed on the gable
+    ca, sa, zf = math.cos(math.radians(ang)), math.sin(math.radians(ang)), MBZ1 + 0.015 + 0.045 * n_
+    c.box(MBC - 1.15, 3.3 - 0.024, zf, MBC + 1.15, 3.3 + 0.024, zf + 0.04, mb_tone(MB_ASH), roll=ang)
+    c.box(MBC + ca * 0.84 - 0.32, 3.3 + sa * 0.84 - 0.08, zf + 0.008, MBC + ca * 0.84 + 0.32, 3.3 + sa * 0.84 + 0.08, zf + 0.032,
+          mb_tone(MB_ASH), roll=ang)
+c.box(MBD - 1.12, 2.62, MBZ1, MBD - 1.08, 2.66, MBZ1 + 0.42, MB_IRON, metal=True)   # a lamp by the door, dark by day
+c.put("SM_Prop_Camp_Lantern_01", MBD - 1.1, 2.62, MBZ1 + 0.36, ghost=True)
+# the water gate: the west leaf shut, the east one stood open on the channel, and his boat in the slip
+for gx in (MBSX0, MBSX1):
+    c.box(gx - 0.1, WATER_Y - 1.2, MBZ0 - 0.1, gx + 0.1, 2.57, MBZ0 + 0.1, mb_tone(MB_FRAME))
+c.box(MBSX0 - 0.1, 2.45, MBZ0 - 0.1, MBSX1 + 0.1, 2.61, MBZ0 + 0.1, mb_tone(MB_FRAME))
+mb_leaf(MBSX0, 0)
+mb_leaf(MBSX1, 74)
+c.put("SM_Prop_Rowboat_01", MBX0 + 3.92, WATER_Y - 0.28, MBZ0 + 3.1, yaw=3)
+c.put("SM_Prop_Rowboat_01", MBX0 - 1.45, WATER_Y - 0.28, MBZ0 + 4.4, yaw=177)    # and one for hire, made fast alongside
+c.box(MBX0 - 0.42, WATER_Y + 0.5, MBZ0 + 6.2, MBX0 - 0.4, 0.5, MBZ0 + 6.22, (0.55, 0.46, 0.30), roll=38)
+c.place("merles.door", MBD, 0, MBZ1 + 1.2, "door", yaw=180, site="K20")
+c.door("merles", MBD, 0, MBZ1, 0, to="boathouse", at="door", label="Merle's Boats", wide=1.3, tall=2.3,
+       when="ended", shut="Merle's Boats. Barred on the inside.")
+
 # K24 the Eel-Pots: night stalls along the Tarwalk, each with its lantern
 for sx, syaw in ((-18.6, 84), (-22.6, 95), (22.0, 268)):
     sz = -1.6 if sx < 0 else 0.6
@@ -529,6 +627,8 @@ c.camera("ropewynd", [-30.0, T1 + 1.7, 26.2], [6.0, T1 + 2.6, 26.0], 62)
 c.camera("branns", [14.2, T1 + 1.7, 27.4], [BRX + 0.4, T1 + 2.0, BRW], 60)
 c.camera("at the gull door", [-1.5, 1.6, 2.2], [-9.0, 1.2, 8.4], 52)
 c.camera("the watch", [9.6, T2 + 1.6, 41.6], [3.0, T2 + 1.1, 48.6], 56)
+c.camera("merles boats", [29.4, 1.7, -5.6], [MBC + 0.3, 2.3, MBZ1], 64)
+c.camera("the boathouse from the pier", [34.7, 1.75, -25.2], [MBC + 0.8, 0.9, MBZ0 + 2.0], 58)
 c.camera("overview", [-58.0, 30.0, -52.0], [2.0, 2.0, 18.0], 55)
 c.title = ("The Docks of Granadad", "The Tarwalk", "")
 c.defaults = {"mood": "gold", "sun": "-112,19"}
