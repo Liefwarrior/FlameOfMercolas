@@ -96,7 +96,7 @@ six words and leaves.
 Play conversations with no hands (same prompt, same panel, same lines), one frame per person
 into a folder:
 
-    godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json "--talk=venn:the-bloodletter,weighhouse-ledger;crell:weighhouse-ledger,vanished-clerk" --snap=C:/some/folder
+    godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json "--talk=venn:the-bloodletter,weighhouse-ledger;vess:the-bloodletter" --snap=C:/some/folder
 
 Leave `--snap` off and the last conversation stays open for you. After touching the lines run
 the sim's linter (any native build has it): `granadad-lint-dialogue <repo>/content`.
@@ -122,10 +122,37 @@ comes in.
 Whoever is sitting on a lead you've heard of gets a small amber mark over their head until
 you've read it. It's in the world, it hides behind walls, it marks the person and not the way.
 
-The no-hands drive knows about all of it: `crell?` walks up and looks without speaking, and a leg
+The no-hands drive knows about all of it: `vess?` walks up and looks without speaking, and a leg
 called `book` opens the casebook and turns to the leads you name:
 
-    "--talk=boatman:the-bloodletter;crell?;crell:weighhouse-ledger,vanished-clerk;book:weighhouse-ledger,kings-bond"
+    "--talk=boatman:the-bloodletter;vess?;venn:the-bloodletter,weighhouse-ledger;book:weighhouse-ledger,the-outfall"
+
+## Doors
+
+A door is how you get from one cell to the next. Look at it, the prompt names what's behind it,
+E fades out and loads the other cell. Everything you've heard and the whole casebook come with
+you.
+
+    c.door("weighhouse", 18.2, 0, 2.0, 180, to="weighhouse", at="door",
+           label="The Weighhouse", leads=["weighhouse-ledger"], wide=2.1, tall=2.9)
+
+`to` is the cell's file name and `at` is a `place` in it to arrive on. The yaw is the way
+you're facing when you stand in front of the door. `leads` is which casebook leads are behind
+it -- a door with an open lead behind it gets the same amber mark a person does. A door to a cell
+nobody has built yet stays a wall, so you can put doors in ahead of the rooms.
+
+A cell says where it is with `c.title = ("The Docks of Granadad", "The Weighhouse", "")` and
+that goes up in the corner when you walk in.
+
+Rooms are their own cells with `c.defaults = {"mood": "room"}`: no sky, no sun, a little dust
+in the air, and whatever lamps and windows the cell hangs. The shell is plain `box` blocks
+(stone, plaster, timber, boards) and the kit is for dressing it. `cells/weighhouse.py` is the
+one to copy.
+
+The no-hands drive goes through doors too. `door:weighhouse` walks up to that door and uses it
+(off the real prompt), `see:hall` takes a frame of wherever you're standing:
+
+    "--talk=boatman:the-bloodletter;door:weighhouse;see:hall;crell?;crell:weighhouse-ledger,vanished-clerk;door:street;see:back"
 
 ## Checking a cell without playing it
 
@@ -153,20 +180,24 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
-- You can talk. All 22 people in the Tarwalk answer, and the opening of the case plays as talk:
+- Doors work and there's a first room behind one: the Weighhouse. Crell has moved inside to
+  his desk, the berth ledger is open on it with the line struck, and one clerk's desk hasn't
+  been sat at. The whole first beat plays through doors now (boatman -> the Weighhouse door ->
+  Crell -> back out) and the drive line in "Doors" above runs it with no hands.
+- You can talk. Everybody in the Tarwalk answers, and the opening of the case plays as talk:
   the boatman and the eel-sellers point you at the sergeant and the Mission, Venn gives you the
   grain coaster and sends you to the Harbormaster's book, Crell gives up the ledger and the
   struck line one question at a time, Vess hands you the dead man with both hands. Those lines
   are rewritten (rows marked "the Tarwalk opening rewrite"); everything else in the raws is
   still the old pass and wants the same treatment. Linter clean, sim dialogue tests green.
-- The Tarwalk cell is walkable and has 22 people standing in it on idle clips: the watch, Venn at
-  the Gull, Crell at the Weighhouse, stallholders, dockhands. Nobody walks yet.
+- The Tarwalk cell is walkable and has 21 people standing in it on idle clips: the watch, Venn at
+  the Gull, stallholders, dockhands. Nobody walks yet.
 - There's a casebook (J) and it fills up as people tell you things. Leads open when you hear of
   them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
   that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead. The Mission, the Outfall and the rest are in the book and not in the world yet.
-- NEXT, in this order: doors and the first interiors (the Weighhouse office, the Gull taproom);
-  the Mission cell, where the body is, and leads you read by standing at them; then the sim
+- NEXT, in this order: the Gull's taproom (Venn goes inside); the Mission cell, where the body
+  is, and leads you read by standing at them (the ledger on Crell's desk wants that too); then the sim
   underneath (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their
   own hours; then steel and the Outfall.
 - Known rough: the talk panel's typeface is whatever old-style serif Windows has, it needs a

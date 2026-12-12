@@ -161,6 +161,12 @@ func _on_looked(id: String, fresh: Array) -> void:
 		_refresh()
 
 
+## A few words in the corner that aren't about a lead: where you've just walked into.
+func say(head: String, line: String, sub := "") -> void:
+	_waiting.append([head, line, sub])
+	_next_note()
+
+
 func _next_note() -> void:
 	if _showing or _waiting.is_empty():
 		return

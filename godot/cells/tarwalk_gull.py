@@ -308,6 +308,8 @@ c.put("SM_Bld_Castle_Tower_Top_01", 12.4, 9.06, 2.4, mat=SLATE)
 c.put("SM_Bld_Castle_Roof_Spire_01", 12.4, 9.5, 2.4, scale=0.9, mat=SLATE)
 c.put("SM_Prop_Dwarf_Crane_01", 20.0, 1.55, -8.4, yaw=90, scale=0.62)   # the Long Quay's timber gantry
 c.place("weighhouse.door", 18.2, 0, 1.2, "door", site="K01")
+c.door("weighhouse", 18.2, 0, 2.0, 180, to="weighhouse", at="door", label="The Weighhouse",
+       leads=["weighhouse-ledger"], wide=2.1, tall=2.9)
 # K02 the impound yard behind it
 x = 11.2
 while x < 27:
@@ -520,8 +522,7 @@ c.person(GOODMAN, -9.5, 0, 7.6, face=(-11.4, 8.2), clip="idle_look", job="serf",
 c.person(GOODWIFE, -6.9, 0, 3.5, face=(-8.2, 4.4), job="serf", call="Goodwife")
 c.person(HERO % 45, -3.2, 0, 6.3, face=(-20.0, -14.0), clip="stand", job="maritime", call="Sailor")
 
-# the Weighhouse: the harbormaster at his door, hands by the cart and under the gantry
-c.person(HERO % 44, 18.0, 0, 0.2, face=(16.0, -12.0), clip="stand", name="Ottavan Crell", who="crell", job="trade", call="Harbormaster")
+# the Weighhouse: the harbormaster is inside at his desk (cells/weighhouse.py); hands by the cart and under the gantry
 c.person(HERO % 7, 13.4, 0, -6.8, face=(11.6, -5.4), job="serf", call="Stevedore")
 c.person(HERO % 46, 9.9, 0, -7.4, face=(13.4, -6.8), clip="idle_look", job="serf", call="Stevedore")
 c.person(GOODMAN, 23.2, 0, -10.2, face=(20.0, -8.4), job="serf", call="Dockhand")
@@ -558,6 +559,7 @@ c.camera("ropewynd", [-30.0, T1 + 1.7, 26.2], [6.0, T1 + 2.6, 26.0], 62)
 c.camera("at the gull door", [-1.5, 1.6, 2.2], [-9.0, 1.2, 8.4], 52)
 c.camera("the watch", [9.6, T2 + 1.6, 41.6], [3.0, T2 + 1.1, 48.6], 56)
 c.camera("overview", [-58.0, 30.0, -52.0], [2.0, 2.0, 18.0], 55)
+c.title = ("The Docks of Granadad", "The Tarwalk", "")
 c.defaults = {"mood": "gold", "sun": "-112,19"}
 
 if __name__ == "__main__":

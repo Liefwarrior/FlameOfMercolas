@@ -66,6 +66,8 @@ class Cell:
         self.placements, self.prims, self.lights, self.cameras, self.labels = [], [], [], [], []
         self.places, self.materials, self.defaults, self.water = [], {}, {}, None
         self.smokes = []
+        self.doors = []
+        self.title = None     # (where, name, a line under it): said in the corner when you walk in
         self.people, self._cast, self._atlases = [], None, None
         self.count = 0
         self.house_skin = {}  # kit material -> the swatch this cell wears by default
@@ -165,6 +167,14 @@ class Cell:
         """A named place the simulation will be told about when it comes in under the cell."""
         self.places.append(dict({"name": name, "kind": kind, "pos": [x, y, z]}, **more))
 
+    def door(self, name, x, y, z, yaw, to, at, label, leads=(), wide=1.5, tall=2.4):
+        """A door that goes somewhere. (x, y, z) is the foot of the leaf and `yaw` the way you face when
+        you stand in front of it. `to` is the cell on the other side, `at` the place in that cell you
+        arrive at, `label` what the prompt calls it. `leads` are casebook leads that are read behind it:
+        while one of them is open the door carries the mark."""
+        self.doors.append({"name": name, "pos": [x, y, z], "yaw": yaw, "to": to, "at": at, "label": label,
+                           "leads": list(leads), "wide": wide, "tall": tall})
+
     # ------------------------------------------------------------ people
     def cast(self):
         """Everybody the kit can stand up: name -> the rig they live in and what they wear."""
@@ -233,7 +243,9 @@ class Cell:
         doc = {"scene": self.name, "defaults": self.defaults, "placements": self.placements,
                "prims": self.prims, "materials": self.materials, "lights": self.lights,
                "cameras": self.cameras, "labels": self.labels, "places": self.places,
-               "smokes": self.smokes, "people": self.people}
+               "smokes": self.smokes, "people": self.people, "doors": self.doors}
+        if self.title:
+            doc["where"], doc["title"], doc["sub"] = self.title
         if self.water:
             doc["water"] = self.water
         with open(out, "w", encoding="utf-8") as f:

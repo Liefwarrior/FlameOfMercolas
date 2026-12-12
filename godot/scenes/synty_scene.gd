@@ -42,6 +42,15 @@ var _script_who := ""
 var _book: Casebook
 var _page: CasebookPanel
 var _marks: Dictionary = {}      # index into _people -> the mark over their head
+var _doors: Array = []           # the doors of this cell that go somewhere: the cell's record, plus node and open
+var _door := -1                  # the door the player is looking at
+var _door_marks: Dictionary = {} # index into _doors -> the mark over the lintel
+var _shade: ColorRect            # the dark a door closes on
+var _leaving := false
+var _here := ""                  # this cell's file
+## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
+## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
+static var _carry: Dictionary = {}
 var _mark_mat: StandardMaterial3D
 
 
@@ -50,7 +59,10 @@ func _ready() -> void:
 		if a.begins_with("--"):
 			var kv := a.substr(2).split("=", true, 1)
 			_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	var path: String = _args.get("scene", DEFAULT_SCENE)
+	var path: String = _carry.get("scene", _args.get("scene", DEFAULT_SCENE))
+	if _carry.has("spawn"):
+		_args["spawn"] = _carry["spawn"]
+	_here = path
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
 		push_error("no scene list at %s" % path)
@@ -77,6 +89,7 @@ func _ready() -> void:
 		_env.ssr_depth_tolerance = 0.6
 	_build_smoke(data.get("smokes", []))
 	_build_people(data.get("people", []))
+	_build_doors(data.get("doors", []))
 	for l in data.get("labels", []):
 		var lab := Label3D.new()
 		lab.text = l["text"]
@@ -105,21 +118,44 @@ func _ready() -> void:
 	else:
 		_build_collision(_faces)
 		_spawn_player()
-		_talk = Talk.new()
-		_talk.load_all()
+		var arrived := _carry.has("talk")
+		if arrived:
+			_talk = _carry["talk"]
+			_book = _carry["book"]
+		else:
+			_talk = Talk.new()
+			_talk.load_all()
+			_book = Casebook.new()
+			_book.load_all()
+			_talk.book = _book
 		_panel = TalkPanel.new()
 		_panel.talk = _talk
 		_panel.closed.connect(_on_talk_closed)
 		add_child(_panel)
-		_book = Casebook.new()
-		_book.load_all()
-		_talk.book = _book
 		_page = CasebookPanel.new()
 		_page.book = _book
 		add_child(_page)
 		_book.changed.connect(_refresh_marks)
-		_book.begin()
-		if _args.has("talk"):  # --talk=who[:topic,topic][;who:topic...]  [--snap=dir]
+		var layer := CanvasLayer.new()
+		layer.layer = 30
+		_shade = ColorRect.new()
+		_shade.color = Color(TalkPanel.INK, 1.0 if arrived else 0.0)
+		_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(_shade)
+		add_child(layer)
+		if arrived:
+			_refresh_marks()
+			var tw := create_tween()
+			tw.tween_interval(0.15)
+			tw.tween_property(_shade, "color:a", 0.0, 0.55)
+			if data.has("title"):
+				_page.say(String(data.get("where", "")).to_upper(), data["title"], data.get("sub", ""))
+		else:
+			_book.begin()
+		if _carry.has("script"):
+			_script = _carry["script"]
+		elif _args.has("talk"):  # --talk=who[:topic,topic][;who:topic...]  [--snap=dir]
 			for leg in String(_args["talk"]).split(";", false):
 				var parts := leg.split(":", true, 1)
 				_script.append("@" + parts[0])
@@ -131,6 +167,7 @@ func _ready() -> void:
 				_drive.append(n)
 			else:
 				print("drive: this cell has no place called ", n)
+		_carry = {}
 
 
 # ---------------------------------------------------------------- build
@@ -507,6 +544,9 @@ func _build_sky_and_sun(lights: Array) -> void:
 			"amb": Color(0.52, 0.50, 0.70), "amb_e": 0.80, "fog": Color(0.93, 0.74, 0.56), "dens": 0.0042, "el": 24.0, "scatter": 0.35},
 		"cave": {"top": Color(0.02, 0.02, 0.04), "hor": Color(0.03, 0.03, 0.05), "sun": Color(0.6, 0.7, 1.0), "energy": 0.5,
 			"amb": Color(0.22, 0.26, 0.44), "amb_e": 0.30, "fog": Color(0.05, 0.06, 0.09), "dens": 0.012, "el": -1.0, "scatter": 0.0},
+		# indoors: no sky and no sun; the lamps and the windows do all of it
+		"room": {"top": Color(0.02, 0.02, 0.02), "hor": Color(0.03, 0.025, 0.02), "sun": Color(1.0, 0.9, 0.75), "energy": 0.0,
+			"amb": Color(0.56, 0.47, 0.38), "amb_e": 0.16, "fog": Color(0.10, 0.08, 0.06), "dens": 0.0, "el": -1.0, "scatter": 0.0},
 		"dusk": {"top": Color(0.10, 0.12, 0.30), "hor": Color(0.92, 0.46, 0.30), "sun": Color(1.0, 0.56, 0.34), "energy": 1.9,
 			"amb": Color(0.34, 0.32, 0.56), "amb_e": 0.85, "fog": Color(0.62, 0.42, 0.44), "dens": 0.0060, "el": 9.0, "scatter": 0.5},
 	}
@@ -608,6 +648,19 @@ func _build_sky_and_sun(lights: Array) -> void:
 		_env.glow_hdr_threshold = 0.95
 		if not has_sun:
 			return
+	if mood == "room":
+		_env.background_mode = Environment.BG_COLOR
+		_env.background_color = Color(0.02, 0.016, 0.012)
+		_env.ambient_light_sky_contribution = 0.0
+		_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		_env.fog_enabled = false
+		_env.volumetric_fog_enabled = true     # a little dust for the window light to stand in
+		_env.volumetric_fog_density = 0.012
+		_env.volumetric_fog_albedo = Color(0.95, 0.88, 0.76)
+		_env.volumetric_fog_length = 40.0
+		_env.glow_intensity = 0.8
+		_env.glow_hdr_threshold = 1.0
+		return
 	_sun = DirectionalLight3D.new()
 	for l in lights:
 		if int(l["type"]) == 1:
@@ -700,7 +753,7 @@ func _spawn_player() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _player == null or _with >= 0:
+	if _player == null or _with >= 0 or _leaving:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
 		_panel.prompt("")
@@ -711,6 +764,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _focus >= 0:
 		_speak_to(_focus)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _door >= 0:
+		_go_through(_door)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -746,17 +803,26 @@ func _settle_people() -> void:
 ## Who is in front of the player and near enough to speak to. Sets the prompt.
 func _find_focus() -> void:
 	var from := _camera.global_position
-	var q := PhysicsRayQueryParameters3D.create(from, from - _camera.global_transform.basis.z * 3.2, 3)
+	var q := PhysicsRayQueryParameters3D.create(from, from - _camera.global_transform.basis.z * 3.2, 7)
 	q.exclude = [_player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var found := -1
+	var door := -1
 	if not hit.is_empty() and hit["collider"].has_meta("person"):
 		var i: int = hit["collider"].get_meta("person")
 		if _people[i]["tags"].has("job"):
 			found = i
-	if found != _focus:
+	elif not hit.is_empty() and hit["collider"].has_meta("door"):
+		door = hit["collider"].get_meta("door")
+		if not _doors[door]["open"]:
+			door = -1
+	if found != _focus or door != _door:
 		_focus = found
-		_panel.prompt("" if found < 0 else "E    %s" % _talk.name_of(_people[found]["tags"]))
+		_door = door
+		if found >= 0:
+			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
+		else:
+			_panel.prompt("" if door < 0 else "E    %s" % _doors[door].get("label", "Door"))
 
 
 func _speak_to(i: int) -> void:
@@ -827,6 +893,53 @@ func _run_script(delta: float) -> void:
 		_panel.prompt("")
 		_page.show_page()
 		return
+	if want == "see":    # see:name[,yaw,pitch] saves what's in front of you; with a yaw it turns first
+		var turn: Array = []
+		while _script.size() > 1 + turn.size() and not String(_script[1 + turn.size()]).begins_with("@"):
+			turn.append(_script[1 + turn.size()])
+		if turn.size() > 1 and _script_who != "see":
+			_yaw = deg_to_rad(float(turn[1]))
+			_pitch = deg_to_rad(float(turn[2])) if turn.size() > 2 else 0.0
+			_script_who = "see"
+			return
+		_script = _script.slice(1 + turn.size())
+		_script_who = ""
+		if _args.has("snap"):
+			_script_busy = true
+			await _snap(turn[0] if not turn.is_empty() else "see")
+			_script_busy = false
+		return
+	if want == "door":   # door:weighhouse walks up to that door and goes through it
+		var called: String = _script[1] if _script.size() > 1 else ""
+		for i in _doors.size():
+			if _doors[i]["name"] != called:
+				continue
+			var body: Node3D = _doors[i]["node"]
+			if _script_who != "door":
+				var out := body.global_transform.basis.z.normalized()
+				var stand := body.global_position + out * 2.6
+				var down := get_world_3d().direct_space_state.intersect_ray(
+						PhysicsRayQueryParameters3D.create(stand + Vector3(0, 0.6, 0), stand - Vector3(0, 3.0, 0), 1))
+				_player.global_position = (down["position"] if not down.is_empty() else stand) + Vector3(0, 0.05, 0)
+				_player.velocity = Vector3.ZERO
+				_yaw = atan2(out.x, out.z)
+				_pitch = 0.12
+				_script_who = "door"
+			elif _door == i:
+				_script = _script.slice(2)
+				_script_who = ""
+				if _args.has("snap"):
+					_script_busy = true
+					await _snap("door-" + called)
+					_script_busy = false
+				_go_through(i)
+			else:
+				print("talk: standing at the %s door and the prompt never came up" % called)
+				get_tree().quit(2)
+			return
+		print("talk: no door here called ", called)
+		get_tree().quit(2)
+		return
 	var look_only := want.ends_with("?")   # "crell?" walks up and looks, and doesn't speak
 	want = want.trim_suffix("?")
 	if want.is_empty():
@@ -895,9 +1008,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_player.rotation.y = _yaw
 	_camera.rotation.x = _pitch
-	if not _script.is_empty():
+	if not _script.is_empty() and not _leaving:
 		_run_script(delta)
-	if _with >= 0 or _page.open:
+	if _with >= 0 or _page.open or _leaving:
 		_player.velocity = Vector3.ZERO
 		return
 	if _steps > 4 and _drive.is_empty():
@@ -953,39 +1066,98 @@ func _process(delta: float) -> void:
 	for i: int in _marks:
 		if _marks[i].visible:
 			_marks[i].position.y = 2.3 + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
+	for i: int in _door_marks:
+		if _door_marks[i].visible:
+			_door_marks[i].position.y = float(_door_marks[i].get_meta("y")) + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05
 
 
 # ---------------------------------------------------------------- the casebook's marks
-## A small amber lozenge over whoever is sitting on a lead you've heard of and not yet read.
-## In the world, behind walls like anything else -- it marks a person, it doesn't point the way.
+## A small amber lozenge over whoever is sitting on a lead you've heard of and not yet read, and
+## over the door of the place when they're inside it. In the world, behind walls like anything
+## else -- it marks a person or a door, it doesn't point the way.
 func _refresh_marks() -> void:
 	for i in _people.size():
 		var want := _book.wants(_people[i]["tags"].get("who", ""))
 		if want and not _marks.has(i):
-			if _mark_mat == null:
-				var img := Image.create(48, 72, false, Image.FORMAT_RGBA8)
-				for y in 72:
-					for x in 48:
-						var d := absf(x - 23.5) / 22.0 + absf(y - 35.5) / 34.0
-						var c := Color("e3a23c").lerp(Color("fff1c9"), clampf(1.0 - d * 1.6, 0.0, 1.0))
-						img.set_pixel(x, y, Color(c, clampf((1.0 - d) * 7.0, 0.0, 1.0)))
-				_mark_mat = StandardMaterial3D.new()
-				_mark_mat.albedo_texture = ImageTexture.create_from_image(img)
-				_mark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				_mark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				_mark_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-				_mark_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var quad := QuadMesh.new()
-			quad.size = Vector2(0.17, 0.255)
-			quad.material = _mark_mat
-			var mark := MeshInstance3D.new()
-			mark.mesh = quad
-			mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mark.position = Vector3(0, 2.3, 0)
-			_people[i]["node"].add_child(mark)
-			_marks[i] = mark
+			_marks[i] = _new_mark(_people[i]["node"], Vector3(0, 2.3, 0), 1.0)
 		if _marks.has(i):
 			_marks[i].visible = want
+	for i in _doors.size():
+		var want := false
+		for id: String in _doors[i].get("leads", []):
+			want = want or _book.state_of(id) == Casebook.OPEN
+		if want and not _door_marks.has(i):
+			var tall := float(_doors[i].get("tall", 2.4))
+			_door_marks[i] = _new_mark(_doors[i]["node"], Vector3(0, tall * 0.5 + 0.45, 0.5), 1.5)
+			_door_marks[i].set_meta("y", tall * 0.5 + 0.45)
+		if _door_marks.has(i):
+			_door_marks[i].visible = want
+
+
+func _new_mark(on: Node3D, at: Vector3, size: float) -> MeshInstance3D:
+	if _mark_mat == null:
+		var img := Image.create(48, 72, false, Image.FORMAT_RGBA8)
+		for y in 72:
+			for x in 48:
+				var d := absf(x - 23.5) / 22.0 + absf(y - 35.5) / 34.0
+				var c := Color("e3a23c").lerp(Color("fff1c9"), clampf(1.0 - d * 1.6, 0.0, 1.0))
+				img.set_pixel(x, y, Color(c, clampf((1.0 - d) * 7.0, 0.0, 1.0)))
+		_mark_mat = StandardMaterial3D.new()
+		_mark_mat.albedo_texture = ImageTexture.create_from_image(img)
+		_mark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mark_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_mark_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.17, 0.255) * size
+	quad.material = _mark_mat
+	var mark := MeshInstance3D.new()
+	mark.mesh = quad
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.position = at
+	on.add_child(mark)
+	return mark
+
+
+# ---------------------------------------------------------------- doors
+## A door that goes somewhere is a box the look can land on and the feet can't feel. Its yaw is the
+## way you face when you stand in front of it, so its own +z is the side you use it from.
+func _build_doors(list: Array) -> void:
+	for d: Dictionary in list:
+		var rec := d.duplicate()
+		var box := BoxShape3D.new()
+		box.size = Vector3(float(d.get("wide", 1.5)), float(d.get("tall", 2.4)), 0.7)
+		var cs := CollisionShape3D.new()
+		cs.shape = box
+		var body := StaticBody3D.new()
+		body.collision_layer = 4
+		body.collision_mask = 0
+		body.add_child(cs)
+		body.position = Vector3(d["pos"][0], d["pos"][1] + box.size.y * 0.5, d["pos"][2])
+		body.rotation.y = deg_to_rad(float(d.get("yaw", 0.0)))
+		body.set_meta("door", _doors.size())
+		add_child(body)
+		rec["node"] = body
+		rec["file"] = _here.get_base_dir().path_join(String(d.get("to", "")) + ".json")
+		rec["open"] = FileAccess.file_exists(rec["file"])   # a door to a cell nobody has built stays a wall
+		_doors.append(rec)
+
+
+## Through the door: the light goes, the next cell is read in, and you're stood at the place it names.
+func _go_through(i: int) -> void:
+	var d: Dictionary = _doors[i]
+	_leaving = true
+	_door = -1
+	_focus = -1
+	_panel.prompt("")
+	var tw := create_tween()
+	tw.tween_property(_shade, "color:a", 1.0, 0.3)
+	await tw.finished
+	print("door: %s -> %s at %s" % [d["name"], d["to"], d.get("at", "")])
+	_carry = {"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book}
+	if not _script.is_empty():
+		_carry["script"] = _script
+	get_tree().reload_current_scene()
 
 
 ## How the frame rate held up over a drive: the average, the 1% low, and how many frames fell under 60.
