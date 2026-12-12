@@ -370,7 +370,8 @@ c.camera("the lift floor", [5.6, 1.66, 5.2], [LX, H - 0.6, LZ], 62)
 c.camera("the tide-arch", [8.2, 1.66, 4.2], [(ARCH0 + ARCH1) / 2, 0.9, D], 58)
 c.camera("from the landing", [1.4, LAND + 1.62, 1.6], [W, 0.8, 6.0], 70)
 c.title = ("The Outfall", "The Tide-Run", "")
-c.defaults = {"mood": "room"}
+# under the ward: the cave's air and its drips, and the floor's never dry
+c.defaults = {"mood": "room", "bed": "underground", "music": "under", "step": "wet"}
 
 if __name__ == "__main__":
     c.write()

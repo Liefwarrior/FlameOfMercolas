@@ -536,7 +536,7 @@ you ran down (cold or followed) gets the line that knows more:
     weighhouse-ledger     ... the clerk who stopped coming to work    or  ... a counting-house clerk
     mission-flagstones    Father Maell writes a fourth letter ...     or  Father Maell writes to the monastery ...
 
-Then four pages of credits, then the choice. E (or space, or a click) goes on. W and S move at
+Then six pages of credits, then the choice. E (or space, or a click) goes on. W and S move at
 the choice.
 
 CONTINUE IN THE DISTRICT loads the same cell again with `ended` set on the run. NEW GAME drops
@@ -658,6 +658,72 @@ bringing those onto this ground moves baselines, so it's waiting on a yes.
 
 Holding a day in two minutes with the sky changing every frame: 204 fps average, 151 at the
 1% low, nothing under 60. On 30 minutes through sundown: 200 and 159.
+
+## Sound
+
+`game/sound.gd`. There's one of it for the whole run, hung off the root and not the cell, so a
+door doesn't cut the music. Anything in the game that wants a noise says
+`Sound.play("DoorOpen")` or `Sound.play_at("FootstepStone", where)` and that's the whole wiring.
+
+What plays for what isn't in the script. It's the old build's map,
+`content/raws/audio/sound_map.json`, read the way the old build read it: an event has tiers,
+the first tier with a file on disk wins, and one of its files gets picked each time (never the
+same one twice running) at the map's own gain and pitch. Change a sound in the map, not in the
+script.
+
+The map has three roots and only one of them is in the repo:
+
+    lr       content/audio/little-robot      committed, CC-BY 3.0
+    kenney   godot/licensed/audio/kenney     or content/art/kenney-all-in-1/Audio, where the old build kept it
+    lot      godot/licensed/audio/lot        or content/art/lot/audio. This one's the music too
+
+`godot/licensed/` is ignored, so copy the two sets in yourself. Without them a fresh checkout
+hears what Little Robot covers (27 of the 72 events: steps, the page taps, the cave's loop, a
+few more), no doors, no music, and doesn't complain about it. The first line of a run says
+what it found:
+
+    sound: 72 of 72 events have something to play (lot 24, kenney 33, lr 15), 8 of 8 tracks
+
+Three things run on their own.
+
+The air. A cell says what it is in its defaults (`"bed": "underground"`), and a cell that
+doesn't say is `harbour` under an open sky and `interior` under a roof. Each is a loop and a
+few things that happen now and then, from somewhere round you: drips, a splash and a far bell
+on the harbour, a timber creaking indoors, drips under the ward. They sit a touch different
+after dark.
+
+The music. `"music"` in a cell's defaults picks a pair of tracks, one at peace and one in a
+fight:
+
+    docks      whispers of the abyss / chains of the damned    the old build's pick
+    interior   tomb of echoes, both ways                       the old build's pick
+    under      tomb of echoes / chains of the damned           the Outfall, the Old Stone, the hall, the Tide-Run
+    parlour    tomb of echoes / the final eclipse              the one the old build kept back and never played
+
+The fight's track comes up when a man comes at you or a blow lands, and gives way ten seconds
+after the last of it. Come back to a track and it picks up where it left off.
+
+Your feet. A footfall every metre and a half or so, two a second at a walk and three at a run.
+What it is depends on what's under you: a splash below the waterline, boards if you're stood
+on a plank piece of the kit or a block painted timber brown, and otherwise what the cell says
+it is (`"step": "wet"` in the drain and the Tide-Run) or stone. Everybody else's feet fall
+where they are and you hear the near ones.
+
+The rest is one-shots where the thing happens. A door opens on your side and shuts behind you
+on the other. The swing, the graze, the clash on a guard, the heavy one in under his blade, a
+body going down. A rat squeaking when it's seen you. The ember's shutter. A crafting slipping.
+A thing going in your pocket. A page turning when the casebook has something new in it. And a
+tap for every move on every page, with a knock for a no.
+
+The three volume rows on the settings page are buses (Master, Effects, Music), and there's a
+lid on the master so every dial at ten doesn't crackle.
+
+    godot --path godot -- --sound-log                  print every event as it plays, and which set it came from
+    godot --path godot -- --hear=C:/some/run.wav       keep everything that came out, start to quit
+    godot --audio-driver Dummy --path godot -- ...     play it to nobody. The mixer still runs and --hear still records
+
+`--shots` runs are silent. `--hear` writes when the game quits itself, so give a `--talk`
+script a `--snap` dir or it'll stand there at the end with the tape still running.
 
 ## Checking a cell without playing it
 
@@ -819,13 +885,47 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-1. Sound. There isn't any -- no music, no steps, no doors, no blows. The three volume rows
-   are wired to buses with nothing on them.
-2. One no-hands playthrough, creation to credits, with a save and a load in the middle.
-3. The Ring of Illusion and act-as.
+1. One no-hands playthrough, creation to credits, with a save and a load in the middle.
+2. The Ring of Illusion and act-as.
 
 The nine rooms, the way out of them, the ending, the title, making somebody, the pause page,
-all four settings and save and load are in.
+all four settings, save and load, and sound are in.
+
+- Sound's in (see Sound). It reads the old build's sound map as it stands, so what the old
+  build played for a thing is what plays for it here. The harbour's air on the street, a
+  room's indoors, the cave's under the ward, music under all of it, your feet on stone or
+  boards or in the wet, doors, the whole fight, the craftings, the casebook, and a tap on every
+  page. The credits got their sound pages back, so that's six pages now.
+  Driven with every event logged and the output recorded: the quay and the Gull's door both
+  ways, a run over the quay's stone and over the Gull's boards, the Tide-Run (rats, Merle, the
+  cudgel, the ring), the Parlour through to the ember, and the title through settings, making
+  somebody, a begin with no name, the pause page and a save. Nothing clips and nothing dropped
+  under 60. With the licensed sets taken away it runs quiet and clean on what's committed.
+  My calls, shout if any's wrong. The levels are set off a meter and a recording, not by ear,
+  so they want a proper listen before anybody trusts them. The air is a good deal louder than
+  the old build's numbers because the old build made its own wind and water under it and this
+  doesn't. Fight music under the ward is new, the old build had none indoors. The Parlour gets
+  the final eclipse, which the old build called Climax and never cued. That's the one I'd
+  most expect a no on, and it's one word in `cells/parlour.py` to take back. The fight's track
+  starts when a man comes at you, not only when a blow lands. You don't cry out when you're
+  hit or go down: the old takes are a man's voice and you can be anybody now, so they're left
+  out, say the word and they go back. The case closing turns a page and that's all. The map
+  has a victory sting for it and it felt wrong over a skin on the floor. A rat dying is a
+  smaller hit and a squeak, not the grave blow and a body falling. Doors are a bit under what
+  the map says. Boards or stone is decided by the colour a block's painted and the name of the
+  kit piece, not by anything the cell says about it. On the credits, Kenney and Little Robot
+  have a page each and the licence link is on Little Robot's page. Nobody's named for the
+  music because the old credits never named anybody either. If it wants a line, give me the
+  line.
+  Known rough: no wind and no water lapping, the old build synthesised both and that's not
+  here. The harbour's loop is six seconds long and turned up to cover for it, and it might be
+  heard going round. A full taproom sounds like an empty room creaking, there's no crowd in
+  it. Nobody says a word out loud anywhere. The drips and the bell come from a random side,
+  not from a gutter or a tower. The ending's cards have a page-turn and whatever track the
+  boathouse had, there's no piece for the ending itself. A `--talk` script puts you at a
+  door or in front of somebody without walking you there, so your own steps have only been
+  heard in runs made for them and in the fights.
+  NEXT: the no-hands playthrough.
 
 - Day length's in, and there's a day for it to be the length of (see The hour). The run has a
   clock, you step ashore a bit after six in the evening, and out on the Tarwalk and the East
@@ -846,7 +946,6 @@ all four settings and save and load are in.
   windows are painted on. Indoors doesn't change -- the Gull's windows have afternoon in them
   at midnight. No waiting or sleeping, so the only way to see noon is to leave it running or
   shorten the day.
-  NEXT: sound.
 
 - The title, who steps ashore, the pause page, settings, save and load are in (`game/front.gd`,
   `game/saves.gd`, see The front pages). Run it with nothing and you get GRANADAD over the

@@ -10,8 +10,9 @@ extends CanvasLayer
 ## The last one is what the quay calls you, and there's no legend in this build yet, so it's
 ## always nobody.
 ##
-## The credits are this build's and only say what's true of it. The old build's pages for sound,
-## icons and the fire's art aren't here because none of that is in yet.
+## The credits are this build's and only say what's true of it. The sound pages are back now that
+## there's sound (Little Robot's licence asks for the credit where the credits are). The old
+## build's icons and the fire's art still aren't here because neither is in yet.
 
 signal chose(what: String)     # "continue" or "new"
 
@@ -40,6 +41,8 @@ const NOBODY := "The quay still calls you nobody. Gabri says good -- nobody gets
 const PAGES := [
 	["Made by Liefwarrior, after the novel Lord of Trojia.", "The ward, the case and every word said on the quay."],
 	["The ward built from Synty Studios' POLYGON packs.", "The bodies move on Malbers Animations."],
+	["Sound in part by Kenney.", "kenney.nl"],
+	["Sound effects in part by Little Robot Sound Factory.", "www.littlerobotsoundfactory.com. Under CC-BY 3.0, creativecommons.org/licenses/by/3.0/"],
 	["Built on Godot Engine.", "Copyright the Godot Engine contributors, Juan Linietsky and Ariel Manzur. godotengine.org/license"],
 	["The Outfall case is shut. Saltgate Rise isn't.", "Thanks for walking the docks."],
 ]
@@ -207,6 +210,7 @@ func _mark() -> void:
 
 func _turn() -> void:
 	_busy = true
+	Sound.play("BookFlip")
 	_at += 1
 	var next: Control
 	if _at < _cards.size():
@@ -239,6 +243,7 @@ func _turn() -> void:
 
 func _choose() -> void:
 	_busy = true
+	Sound.play("UiConfirm")
 	var tw := create_tween()
 	tw.tween_property(_shown, "modulate:a", 0.0, 0.5)
 	tw.parallel().tween_property(_key, "modulate:a", 0.0, 0.3)

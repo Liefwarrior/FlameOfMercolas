@@ -169,6 +169,7 @@ func prompt(text: String) -> void:
 
 func begin(with: Dictionary) -> void:
 	tags = with
+	Sound.play("UiOpen")
 	_reading = false
 	open = true
 	_prompt.visible = false
@@ -190,6 +191,7 @@ func begin(with: Dictionary) -> void:
 ## `text` is rich text already (Talk.seen), so its keywords are links like anybody's.
 func read(title: String, sub: String, text: String) -> void:
 	tags = {}
+	Sound.play("UiOpen")
 	_reading = true
 	open = true
 	_prompt.visible = false
@@ -210,6 +212,7 @@ func end() -> void:
 		return
 	open = false
 	_root.visible = false
+	Sound.play("UiClose")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
 
@@ -222,6 +225,7 @@ func _pick(topic: String) -> void:
 	if topic.is_empty() or _reading:
 		end()
 		return
+	Sound.play("UiConfirm")
 	var got := talk.ask(tags, topic)
 	_entries.append({"ask": talk.title_of(topic), "text": got["text"]})
 	_refresh()
@@ -297,9 +301,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		end()
 	elif key == KEY_DOWN or key == KEY_S:
 		_sel = (_sel + 1) % _choices.size()
+		Sound.play("UiTick")
 		_mark()
 	elif key == KEY_UP or key == KEY_W:
 		_sel = (_sel - 1 + _choices.size()) % _choices.size()
+		Sound.play("UiTick")
 		_mark()
 	elif (key == KEY_E or key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE) and not event.echo:
 		_pick(_choices[_sel])

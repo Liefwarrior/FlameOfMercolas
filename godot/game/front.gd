@@ -190,6 +190,7 @@ func open_title(at: String = "") -> void:
 
 func open_pause() -> void:
 	playing = true
+	Sound.play("UiOpen")
 	_stack = [_pause_page()]
 	_up()
 
@@ -658,6 +659,7 @@ func _point_at(i: int) -> void:
 	p["sel"] = i
 	p.erase("armed")
 	p.erase("note")
+	Sound.play("UiTick")
 	_paint()
 
 
@@ -684,6 +686,7 @@ func _change(by: int) -> void:
 		"pick":
 			var from: Array = r["from"]
 			_set_pick(String(r["id"]), from[clampi(_picked(r) + by, 0, from.size() - 1)][0])
+	Sound.play("UiTick")
 	_paint()
 
 
@@ -727,6 +730,8 @@ func back() -> void:
 		_typing = false
 		_paint()
 		return
+	if _stack.size() > 1 or playing:
+		Sound.play("UiClose")
 	if _stack.size() > 1:
 		_stack.pop_back()
 		var p: Dictionary = _stack.back()
@@ -795,15 +800,21 @@ func press() -> void:
 	var id := String(r.get("id", ""))
 	if id == "save" and not no_save.is_empty():
 		p["note"] = no_save
+		Sound.play("UiError")
 		_paint()
 		return
 	if r.has("sure") and p.get("armed", "") != id:   # the ones that lose something ask twice
 		p["armed"] = id
 		p["note"] = SURE[r["sure"]]
+		Sound.play("UiTick")
 		_paint()
 		return
 	p.erase("armed")
 	p.erase("note")
+	if id == "begin" and String(_who.get("name", "")).strip_edges().is_empty():
+		Sound.play("UiError")
+	elif not (id in ["back", "homeland", "calling"]):   # those two make their own noise
+		Sound.play("UiConfirm")
 	match id:
 		"back":
 			back()
@@ -852,6 +863,7 @@ func note(text: String) -> void:
 	if _stack.is_empty():
 		return
 	_stack.back()["note"] = text
+	Sound.play("UiError")
 	_paint()
 
 
@@ -861,6 +873,8 @@ func saved(slot: String, ok: bool) -> void:
 		return
 	var fresh := _slots_page(true)
 	fresh["note"] = "Saved." if ok else "That didn't save. The disk said no."
+	if not ok:
+		Sound.play("UiError")
 	var rows: Array = fresh["rows"]
 	for i in rows.size():
 		if String(rows[i].get("slot", "")) == slot:

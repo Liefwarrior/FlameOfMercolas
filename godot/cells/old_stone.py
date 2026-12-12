@@ -168,7 +168,8 @@ c.camera("back at the breach", [5.5, 1.7, 6.4], [W, 1.9, LANE], 70)
 c.camera("up", [10.0, 1.5, 7.2], [10.0, H, 4.0], 84)
 c.camera("what they carry", [GX + 0.1, 1.15, 2.6], [GX - 0.95, 0.85, 1.15], 38)
 c.title = ("The Outfall", "The Old Stone", "")
-c.defaults = {"mood": "room"}
+# under the ward: the cave's air and its drips, not a room's
+c.defaults = {"mood": "room", "bed": "underground", "music": "under"}
 
 if __name__ == "__main__":
     c.write()

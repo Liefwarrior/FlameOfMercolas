@@ -144,14 +144,14 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- the note
 func _on_opened(id: String) -> void:
-	_waiting.append(["NEW IN THE CASEBOOK", book.text(id, "place"), book.text(id, "what")])
+	_waiting.append(["NEW IN THE CASEBOOK", book.text(id, "place"), book.text(id, "what"), true])
 	_next_note()
 	if open:
 		_refresh()
 
 
 func _on_turned(id: String) -> void:
-	_waiting.append(["BACK IN THE CASEBOOK", book.text(id, "place"), "It went nowhere. Look again."])
+	_waiting.append(["BACK IN THE CASEBOOK", book.text(id, "place"), "It went nowhere. Look again.", true])
 	_next_note()
 	if open:
 		_refresh()
@@ -160,15 +160,15 @@ func _on_turned(id: String) -> void:
 func _on_looked(id: String, fresh: Array) -> void:
 	var to: Array = fresh.map(func(o: String) -> String: return book.text(o, "place"))
 	_waiting.append(["CASEBOOK    " + book.text(id, "place").to_upper(), book.text(id, "found"),
-			"" if to.is_empty() else "It points to " + ", ".join(to) + "."])
+			"" if to.is_empty() else "It points to " + ", ".join(to) + ".", true])
 	_next_note()
 	if open:
 		_refresh()
 
 
 ## A few words in the corner that aren't about a lead: where you've just walked into.
-func say(head: String, line: String, sub := "") -> void:
-	_waiting.append([head, line, sub])
+func say(head: String, line: String, sub := "", news := false) -> void:
+	_waiting.append([head, line, sub, news])
 	_next_note()
 
 
@@ -177,6 +177,8 @@ func _next_note() -> void:
 		return
 	_showing = true
 	var n: Array = _waiting.pop_front()
+	if n[3]:   # the book has something new in it: a page turns. Where you've walked into is just words
+		Sound.play("CaseNews")
 	_note_head.text = n[0]
 	_note_line.text = n[1]
 	_note_sub.text = n[2]
@@ -200,6 +202,7 @@ func toggle() -> void:
 
 func show_page() -> void:
 	open = true
+	Sound.play("BookOpen")
 	_note.visible = false
 	_title.text = book.title()
 	_hook.text = book.hook() if not book.closed else "%s\n\nClosed. %s" % [book.hook(), book.closing()]
@@ -215,6 +218,7 @@ func shut() -> void:
 		return
 	open = false
 	_root.visible = false
+	Sound.play("BookClose")
 	_note.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
@@ -280,7 +284,7 @@ func _refresh() -> void:
 
 func _mark() -> void:
 	for i in _rows.size():
-		(_rows[i] as Button).text = ("›  " if i == _sel else "    ") + book.text(_ids[i], "place")
+		(_rows[i] as Button).text = (char(0x203A) + "  " if i == _sel else "    ") + book.text(_ids[i], "place")
 	if _ids.is_empty():
 		_entry.text = ""
 		return
@@ -324,9 +328,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		shut()
 	elif (key == KEY_DOWN or key == KEY_S) and not _ids.is_empty():
 		_sel = (_sel + 1) % _ids.size()
+		Sound.play("BookFlip")
 		_mark()
 	elif (key == KEY_UP or key == KEY_W) and not _ids.is_empty():
 		_sel = (_sel - 1 + _ids.size()) % _ids.size()
+		Sound.play("BookFlip")
 		_mark()
 	else:
 		return

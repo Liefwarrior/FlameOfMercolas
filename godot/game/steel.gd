@@ -48,6 +48,7 @@ enum Under { WAKE, HEAR, RALLY, RALLY_DELAY, LEASH, STEP_EVERY, NOTICE, WINDUP, 
 	MERLE, THIN, GUARD_BROKEN, WORN_NUM, WORN_DEN, BREAKS_NUM, BREAKS_DEN, THIN_HP, MERLE_HP, ANSWER_OPEN,
 	ANSWER_REEL, ANSWER_Q8, REACH_TILES }
 enum { IDLE, CHARGING, RECOVERY }
+const GRAZE := 4   # a blow that takes this or less is a graze, and sounds like one (the old build's band)
 const KINDS := {"knife": Under.KNIFE, "rat": Under.RAT, "merle": Under.MERLE, "thin": Under.THIN}
 ## the two the case is about: what each has for blood, and his first words by their name in the raws
 const BOSSES := {"thin": [Under.THIN_HP, "thinFellowOpen", "thinFellowEscape"],
@@ -404,6 +405,10 @@ func carry_in(c: Dictionary) -> void:
 ## One sim step. `attack`, `guard` and `cast` are the buttons as they are held right now.
 func step(attack: bool, guard: bool, moving: bool, sprinting: bool, cast: bool = false) -> void:
 	tick += 1
+	for f: Dictionary in foes:
+		if f["awake"] and not f["dead"]:
+			Sound.heat()   # somebody's still up: the fight's track doesn't go quiet on them
+			break
 	wind = sim.call("wind_step", 1 if moving else 0, 1 if sprinting else 0)
 	var let_go := craft.step()
 	if not let_go.is_empty():
@@ -453,12 +458,16 @@ func _swing() -> void:
 	swings += 1
 	_swing_t = 0.0
 	_swing_hard = hard
+	if hard:
+		Sound.play("WhooshHard")
 	# the blow is powered by the wind it was thrown on: the term is read before the cost is paid
 	var term := int(sim.call("wind_spend", rule[Rule.HARD_COST] if hard else rule[Rule.SWING_COST]))
 	var roll := int(sim.call("draw", world_seed, tick, 0, swings))
 	var f := _in_front()
 	if f.is_empty():
 		_tell("you swing%s at nothing" % (" hard" if hard else ""))
+		if not hard:
+			Sound.play("Whoosh")
 		return
 	var caught: bool = f["guard"] and f["stagger"] == 0 and f["windup"] == 0
 	var was_winding: bool = f["windup"] > 0
@@ -470,6 +479,7 @@ func _swing() -> void:
 		_wake(f)
 	if r[0] == 0:
 		_tell("you swing%s at %s and miss" % [" hard" if hard else "", f["call"]])
+		Sound.play("GrazeLight", 0.35)
 		return
 	if not String(f["kind"]).is_empty():
 		_land_under(f, r[2], hard, was_awake)
@@ -477,6 +487,8 @@ func _swing() -> void:
 	f["hp"] = r[2]
 	_tell("you hit %s%s for %d%s, he has %d of %d" % [f["call"], " hard" if hard else "", r[1],
 			" on his guard" if r[6] == 1 else "", f["hp"], f["hp_max"]])
+	Sound.blow()
+	Sound.play("PunchHeavy" if r[4] == 1 else ("SwordClash" if r[6] == 1 else ("GrazeLight" if r[1] <= GRAZE else "PunchMedium")))
 	if r[4] == 1:
 		_drop(f)
 	elif r[6] == 1:
@@ -538,6 +550,20 @@ func _land_under(f: Dictionary, after: int, hard: bool, was_awake: bool) -> void
 	f["hp"] = after
 	_tell("you hit %s%s for %d%s, he has %d of %d" % [f["call"], " hard" if hard else "", before - after,
 			" in under his blade" if answered else (" on the blade" if held else ""), after, most])
+	Sound.blow()
+	if after <= 0:
+		# a rat's a smaller thing to end than a man: no grave blow, and what it says about it
+		if String(f["kind"]) == "rat":
+			Sound.play("PunchMedium")
+			Sound.play_at("RatSqueak", (f["node"] as Node3D).global_position, 0.8)
+		else:
+			Sound.play("HitGrave")
+	elif held:
+		Sound.play("SwordClash")
+	elif answered or staggers:
+		Sound.play("PunchHeavy")
+	else:
+		Sound.play("GrazeLight" if before - after <= GRAZE else "PunchMedium")
 	if after <= 0:
 		_drop(f)
 		if f["boss"]:
@@ -626,6 +652,7 @@ func open_ember() -> bool:
 		return false
 	# THE FLAME CATCHES HIM. He sheds the skin and goes by the gap, marked. The only way it ends.
 	ember = 2
+	Sound.play("EmberOpen")
 	f["hp"] = maxi(1, int(f["hp"]))
 	f["stagger"] = 0
 	f["open"] = 0
@@ -645,13 +672,16 @@ func _cast() -> void:
 	var id := craft.held
 	if id.is_empty():
 		say(Craft.NONE_HELD)
+		Sound.play("UiError")
 		return
 	if craft.cooling() > 0:
 		say("THE LINK IS STILL COOLING. %s." % Craft.span(craft.cooling_ticks()))
+		Sound.play("UiError")
 		return
 	var no := craft.why_not(id)
 	if not no.is_empty():
 		say(no)
+		Sound.play("UiError")
 		return
 	var row := craft.row(id)
 	var f := {}
@@ -659,23 +689,28 @@ func _cast() -> void:
 		f = _in_front()   # one way of picking a body, two verbs: the swing's
 		if f.is_empty():
 			say("NOBODY IN REACH TO LINK.")
+			Sound.play("UiError")
 			return
 	var roll := int(sim.call("draw", world_seed, tick, 1000, craft.casts))
 	var r: PackedInt32Array = sim.call("cast", craft.at(id), Craft.LINKCRAFT, roll)
 	wind = r.slice(3)
 	if r[0] == Craft.Cast.NO_WIND:
 		say("NO WIND LEFT TO HOLD THE LINK.")
+		Sound.play("UiError")
 		return
 	if r[0] == Craft.Cast.CANT:
 		say(Craft.NOT_HERE)
+		Sound.play("UiError")
 		return
 	craft.casts += 1
 	craft.cool_for(r[2])
 	var called := craft.name_of(id).to_upper()
 	if r[0] == Craft.Cast.SLIPPED:
 		say("THE LINK SLIPS.")
+		Sound.play("CastFizzle")
 		_tell("%s slipped on a chance of %d in 100" % [called, r[1]])
 		return
+	Sound.play("Whoosh")
 	for k in row[Craft.Row.PARTS]:
 		var p := craft.part(id, k)
 		if p[Craft.Part.MODE] == Craft.Mode.HELD:
@@ -980,8 +1015,10 @@ func _strike_at(clip: String) -> float:
 func _lands(f: Dictionary, in_reach: bool) -> void:
 	f["timer"] = rule[Rule.NPC_INTERVAL]
 	f["guard"] = f["guard_next"]
+	var from := (f["node"] as Node3D).global_position + Vector3(0.0, 1.2, 0.0)
 	if not in_reach:
 		_tell("%s swings at air" % f["call"])
+		Sound.play_at("Whoosh", from)
 		return
 	var caught := guarding and broken == 0
 	# the roll was drawn when he started his wind-up and kept: the blow reads the same one
@@ -989,10 +1026,13 @@ func _lands(f: Dictionary, in_reach: bool) -> void:
 			rule[Rule.HARD_CHARGE] if f["hard"] else rule[Rule.CHARGE], 0 if caught else -1)
 	if r[0] == 0:
 		_tell("%s swings and misses" % f["call"])
+		Sound.play_at("Whoosh", from)
 		if caught:
 			_open_up(f)   # he swung at a raised guard and missed
 		return
 	hp = r[2]
+	Sound.blow()
+	Sound.play("SwordClash" if caught else "ThudMedium")
 	if caught:
 		sim.call("wind_spend", rule[Rule.CATCH_COST])
 		if f["hard"]:
@@ -1010,6 +1050,7 @@ func _lands(f: Dictionary, in_reach: bool) -> void:
 		guarding = false
 		auto = {}
 		_tell("you are put down by %s" % f["call"])
+		Sound.play("ThudHeavy")
 		fell.emit("PUT DOWN IN %s." % where, "BY %s. BY %s." % [String(f["call"]).to_upper(), BY[f["weapon"]]])
 
 
@@ -1075,6 +1116,10 @@ func _wake(f: Dictionary, turning: bool = true) -> void:
 	if f["awake"]:
 		return
 	f["awake"] = true
+	if String(f["kind"]) == "rat":
+		Sound.play_at("RatSqueak", (f["node"] as Node3D).global_position)
+	else:
+		Sound.blow()   # a man coming at you is a fight already, before anybody's landed one
 	f["rally"] = 0
 	f["provoked"] = true
 	f["rising"] = f["up"] is Array
@@ -1153,6 +1198,8 @@ func _close(f: Dictionary, goal: Vector3, stop: float) -> void:
 
 func _drop(f: Dictionary) -> void:
 	f["dead"] = true
+	if String(f.get("kind", "")) != "rat":
+		Sound.play_at("ThudHeavy", (f["node"] as Node3D).global_position, 0.8)
 	f["windup"] = 0
 	f["guard"] = false
 	_pose(f, "die" if int(f["id"]) % 2 == 1 else "die_back", 0.0, true)
@@ -1263,6 +1310,7 @@ func name_of(k: int) -> String:
 ## Pick it up. What you had, if anything, is left where this was.
 func take(k: int) -> void:
 	var got: Dictionary = lying[k]
+	Sound.play("ItemTake")
 	var node: Node3D = got["node"]
 	var left := node.global_transform
 	lying.remove_at(k)

@@ -33,6 +33,10 @@ var _env: Environment
 var _psm: ProceduralSkyMaterial
 var _hour := -1.0                # the run's clock, 0 to 24
 var _lit := -1.0                 # the hour the light was last set for
+var _boards: Array[AABB] = []    # what's timber to walk on: see _step_on
+var _step_def := "stone"         # what the rest of the cell is underfoot
+var _stride := 0.0               # how far you've come since your last footfall
+var _sea := -10000.0             # where the water is, if the cell has any
 var _day_min := 1440             # real minutes to a whole day and night
 var _open_sky := false           # this cell is out under it, so the hour shows
 var _sun0 := Vector2(-112.0, 19.0)   # the cell's own sun, where it was lit: azimuth, elevation
@@ -122,6 +126,7 @@ func _ready() -> void:
 	if _args.has("saves"):   # --saves=dir: a drive keeps its saves and its settings somewhere of its own
 		Saves.dir = String(_args["saves"])
 	Saves.apply(Saves.settings())
+	Sound.start(get_tree(), _args)
 	# run with nothing asked for and you get the title, over the quay you'll step ashore on
 	_titled = _carry.get("title", false) or (_carry.is_empty() and (_args.has("title") \
 			or (not _args.has("scene") and not _args.has("shots"))))
@@ -153,6 +158,12 @@ func _ready() -> void:
 		if not _args.has(k):
 			_args[k] = str(defaults[k])
 	_open_sky = String(_args.get("sky", "")) == "open" and not pinned
+	# what the cell sounds like: its air, its music, and what's underfoot. A cell can say; the
+	# street and a room are what you get if it doesn't.
+	var outside := String(_args.get("sky", "")) == "open"
+	Sound.place(String(_args.get("bed", "harbour" if outside else "interior")),
+			String(_args.get("music", "docks" if outside else "interior")))
+	_step_def = String(_args.get("step", "stone"))
 	_day_min = maxi(1, int(_args["day"])) if _args.has("day") else Saves.day_minutes(Saves.settings())
 	_hour = float(_carry.get("hour", _args.get("hour", "-1")))   # -1: whatever hour this cell was lit for
 	var t0 := Time.get_ticks_msec()
@@ -243,6 +254,8 @@ func _ready() -> void:
 			_yaw = float(stood[3])
 			_pitch = float(stood[4])
 		var arrived := _carry.has("talk")
+		if not String(_carry.get("thud", "")).is_empty():
+			Sound.play(String(_carry["thud"]), 0.7)
 		var ashore := _carry.has("who") and not arrived   # a new game's first breath
 		if arrived:
 			_talk = _carry["talk"]
@@ -494,6 +507,10 @@ func _build_placements(list: Array) -> void:
 			mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 			holder.add_child(mi)
 		if want_faces and not p.get("ghost", false):
+			for word: String in TIMBER_UNDERFOOT:
+				if String(p["mesh"]).contains(word):
+					_boards.append(mi.transform * mesh.get_aabb())
+					break
 			var faces := mesh.get_faces()
 			_faces.append_array(mi.transform * faces)
 			if not _weight.has(p["mesh"]):
@@ -791,6 +808,9 @@ func _build_prims(list: Array) -> void:
 		var hung: bool = p.has("hung")
 		if want_faces and not hung:
 			_faces.append_array(at * unit_faces)
+			var tint: Array = p.get("color", [0.4, 0.4, 0.4])
+			if _timber(tint[0], tint[1], tint[2]) and float(p["size"][0]) * float(p["size"][2]) >= 0.1:
+				_boards.append(at * AABB(Vector3(-0.5, -0.5, -0.5), Vector3.ONE))
 		if p.get("unseen", false):   # nobody sees it, it only keeps you out of somewhere
 			continue
 		var c: Array = p.get("color", [0.4, 0.4, 0.4])
@@ -850,6 +870,7 @@ func _block_material(metal: bool) -> StandardMaterial3D:
 
 
 func _build_water(w: Dictionary) -> void:
+	_sea = float(w.get("y", -1.0))
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(w.get("size", [900, 900])[0], w.get("size", [900, 900])[1])
 	var mi := MeshInstance3D.new()
@@ -961,6 +982,11 @@ func _build_collision(faces: PackedVector3Array) -> void:
 	body.add_child(cs)
 	add_child(body)
 
+
+## The kit's pieces that are timber to stand on, by a word in their name.
+const TIMBER_UNDERFOOT := ["Wood_Floor", "Prop_Plank", "Camp_Plank", "Camp_Platform", "Wood_Stairs", "Hanging_Platform"]
+## What a cell can say it is underfoot ("step" in its defaults), and the event that is.
+const STEPS := {"stone": "FootstepStone", "wood": "FootstepWood", "wet": "FootstepWet", "earth": "FootstepEarth"}
 
 const MOODS := {
 	"noon": {"top": Color(0.20, 0.42, 0.78), "hor": Color(0.74, 0.83, 0.90), "sun": Color(1.0, 0.957, 0.839), "energy": 1.7,
@@ -1559,6 +1585,11 @@ func _walk(delta: float) -> void:
 		who.global_position = line[s].lerp(line[s + 1], (w["along"] - run[s]) / maxf(run[s + 1] - run[s], 0.0001))
 		if Vector2(dir.x, dir.z).length() > 0.001:
 			who.rotation.y = lerp_angle(who.rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 7.0))
+		w["stride"] = float(w.get("stride", 0.0)) + float(w["speed"]) * delta
+		if float(w["stride"]) >= 0.8:
+			w["stride"] = 0.0
+			if _camera != null and who.global_position.distance_squared_to(_camera.global_position) < 22.0 * 22.0:
+				Sound.play_at(_step_on(who.global_position), who.global_position, 0.5)
 		var ap: AnimationPlayer = p["ap"]
 		if ap != null and ap.current_animation != "walk" and ap.has_animation("walk"):
 			ap.play("walk", 0.25)
@@ -2188,6 +2219,11 @@ func _physics_process(delta: float) -> void:
 	_player.velocity = v
 	_step_up(delta)
 	_player.move_and_slide()
+	if _player.is_on_floor():
+		_stride += Vector2(_player.velocity.x, _player.velocity.z).length() * delta
+		if _stride >= (2.15 if run else 1.6):   # about two footfalls a second at a walk, three at a run
+			_stride = 0.0
+			Sound.play(_step_on(_player.global_position), 0.75 if run else 0.55)
 	if fighting:
 		var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > 0.5
 		_steel.step(attack, guard, moving, moving and run and _drive.is_empty(), cast)
@@ -2228,7 +2264,31 @@ func _step_up(delta: float) -> void:
 	_sink = minf(_sink + rise, 0.5)
 
 
+## What's under a pair of feet stood at `at`. In the water it's a splash. Stood on top of
+## something timber it's boards: a plank piece of the kit, or a block painted the brown of wood.
+## Anywhere else it's what the cell says it is, and a cell that doesn't say is stone.
+func _step_on(at: Vector3) -> String:
+	if at.y < _sea - 0.05:
+		return "WadeSplash"
+	for b: AABB in _boards:
+		if at.x >= b.position.x and at.x <= b.end.x and at.z >= b.position.z and at.z <= b.end.z \
+				and absf(at.y - b.end.y) < 0.2:
+			return "FootstepWood"
+	return STEPS.get(_step_def, "FootstepStone")
+
+
+## Timber, by its paint: brown, and not the red of brick.
+func _timber(r: float, g: float, b: float) -> bool:
+	return r > b * 1.7 and r > g * 1.2 and r < g * 1.6
+
+
+## 1 in daylight and 0 in the dark, for whatever cares less than the sky does.
+func _daylight() -> float:
+	return smoothstep(RISE - 0.5, RISE + 1.0, _hour) * (1.0 - smoothstep(SET - 1.0, SET + 0.5, _hour))
+
+
 func _process(delta: float) -> void:
+	Sound.day(_daylight())
 	if _titled:   # the title looks along the quay and never quite holds still
 		var t := Time.get_ticks_msec() * 0.001
 		_camera.global_transform = _title_at * Transform3D(
@@ -2399,7 +2459,7 @@ func _on_settled(who: String, i: int) -> void:
 		# the case shuts the moment he's settled. The book says so once the going's been read
 		print("case: closed")
 		get_tree().create_timer(9.0).timeout.connect(func() -> void:
-			_page.say("CASEBOOK    " + _book.title().to_upper(), "Closed.", _book.closing()))
+			_page.say("CASEBOOK    " + _book.title().to_upper(), "Closed.", _book.closing(), true))
 
 
 ## What's on the floor once he's gone. `now` is the moment itself: it happens in front of you.
@@ -2619,11 +2679,16 @@ func _go_through(i: int) -> void:
 	_door = -1
 	_focus = -1
 	_panel.prompt("")
+	var leaf: bool = not d.get("walk", false)   # a gate you walk through has nothing on it to open or shut
+	if leaf and not String(d.get("sound", "DoorOpen")).is_empty():
+		Sound.play(String(d.get("sound", "DoorOpen")), 0.7)
 	var tw := create_tween()
 	tw.tween_property(_shade, "color:a", 1.0, 0.3)
 	await tw.finished
 	print("door: %s -> %s at %s" % [d["name"], d["to"], d.get("at", "")])
 	_carry = _mine({"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book, "run": _run})
+	if leaf:
+		_carry["thud"] = String(d.get("thud", "DoorClose"))   # what it sounds like shutting behind you, the far side
 	if d.has("says"):
 		_carry["says"] = d["says"]
 	if d.get("ends", false) and not _run.get("ended", false):
@@ -2652,6 +2717,7 @@ func _put_down(top: String, bottom: String) -> void:
 	await tw.finished
 	_plate.text = "%s\n%s" % [top, bottom]
 	_plate.visible = true
+	Sound.calm()
 	print("steel: %s %s" % [top, bottom])
 	if _args.has("snap"):
 		await _snap("put-down")

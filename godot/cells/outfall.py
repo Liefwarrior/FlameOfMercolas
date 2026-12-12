@@ -531,7 +531,8 @@ c.camera("the Holdout", [HX0 + 0.5, 1.66, 12.6], [38.6, 1.2, 15.2], 76)
 c.camera("round the end of it", [43.2, 1.66, 12.6], [38.6, 0.6, 16.4], 76)
 c.camera("the stair down", [45.6, 1.66, 15.0], [42.6, -1.4, 16.5], 76)
 c.title = ("The Docks of Granadad", "The Outfall", "")
-c.defaults = {"mood": "room"}
+# under the ward: the cave's air and its drips, and the floor's never dry
+c.defaults = {"mood": "room", "bed": "underground", "music": "under", "step": "wet"}
 
 if __name__ == "__main__":
     c.write()

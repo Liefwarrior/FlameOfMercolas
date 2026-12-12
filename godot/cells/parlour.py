@@ -171,7 +171,8 @@ c.camera("the gap", [GX - 2.2, 1.5, D - 3.2], [GX, 0.3, D], 50)
 c.camera("the way on", [5.5, 1.66, 3.2], [0.0, 1.5, ON_Z], 60)
 c.camera("the basin", [3.6, 1.5, 2.6], [BX, 0.9, BZ], 50)
 c.title = ("The Outfall", "The Parlour", "")
-c.defaults = {"mood": "room"}
+# under the ward: the cave's air and its drips, not a room's
+c.defaults = {"mood": "room", "bed": "underground", "music": "parlour"}
 
 if __name__ == "__main__":
     c.write()

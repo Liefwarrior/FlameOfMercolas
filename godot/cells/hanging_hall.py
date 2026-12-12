@@ -255,7 +255,8 @@ c.camera("the door", [5.6, 1.66, 9.4], [0.0, 1.5, DOOR_Z], 62)
 c.camera("back down it", [2.2, 1.66, 26.5], [AX1, 2.0, 21.5], 70)
 c.camera("up", [12.5, 1.4, 22.5], [12.5, H, 20.6], 86)
 c.title = ("The Outfall", "The Hanging Hall", "")
-c.defaults = {"mood": "room"}
+# under the ward: the cave's air and its drips, not a room's
+c.defaults = {"mood": "room", "bed": "underground", "music": "under"}
 
 if __name__ == "__main__":
     c.write()
