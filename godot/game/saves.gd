@@ -16,7 +16,7 @@ extends RefCounted
 const VERSION := 1
 const HAND := ["1", "2", "3", "4", "5"]     # the slots you save into yourself
 const AUTO := "auto"                        # the one written for you at a door
-const DEFAULTS := {"volume": 8, "effects": 8, "music": 6, "day": 1440}
+const DEFAULTS := {"volume": 8, "effects": 8, "music": 6, "day": 1440, "dial": 0}
 ## How long a whole day and night takes, in real minutes. Longest first, and the first is the
 ## clock on your wall.
 const DAYS := [[1440, "24 hours"], [720, "12 hours"], [360, "6 hours"], [120, "2 hours"], [60, "1 hour"],

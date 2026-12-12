@@ -54,6 +54,7 @@
 #include "granadad/sim/chargen_raws.hpp"
 #include "granadad/sim/companions.hpp"
 #include "granadad/sim/crime.hpp"
+#include "granadad/sim/difficulty.hpp"
 #include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/faction.hpp"
 #include "granadad/sim/fatigue.hpp"
@@ -78,7 +79,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 13;
+constexpr std::int64_t kAbi = 14;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -361,6 +362,20 @@ void intsRet(GDExtensionTypePtr ret, std::initializer_list<std::int64_t> values)
     std::int64_t unused = 0;
     const GDExtensionConstTypePtr want[1] = {&length};
     marshal.intsResize(ret, want, &unused, 1);
+    std::int32_t* out = api.intsAt(ret, 0);
+    for (const std::int64_t v : values) {
+        *out++ = static_cast<std::int32_t>(v);
+    }
+}
+
+void intsRet(GDExtensionTypePtr ret, const std::vector<std::int64_t>& values) {
+    std::int64_t length = static_cast<std::int64_t>(values.size());
+    std::int64_t unused = 0;
+    const GDExtensionConstTypePtr want[1] = {&length};
+    marshal.intsResize(ret, want, &unused, 1);
+    if (values.empty()) {
+        return;
+    }
     std::int32_t* out = api.intsAt(ret, 0);
     for (const std::int64_t v : values) {
         *out++ = static_cast<std::int32_t>(v);
@@ -734,6 +749,46 @@ void linkRules(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr r
     intsRet(ret, {static_cast<std::int64_t>(sim::linkMaxPoints(wit, smallArg(args, 0))) *
                       sim::kFatiguePointFine,
                   sim::linkBackFinePerSecond(wit)});
+}
+
+// dial_rules() -> [lowest, highest, step]
+// The difficulty dial's reach and the step a setting moves it by (difficulty.hpp).
+void dialRules(Sim&, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
+    intsRet(ret, {sim::kDifficultyMin, sim::kDifficultyMax, sim::kDifficultyStep});
+}
+
+// dial_label(dial) -> the sim's own word for where it sits, a letter a number
+// ("FAIR", "HARD +40"). There's no string out of here, so it comes as codes.
+void dialLabel(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::string label = sim::difficultyLabel(smallArg(args, 0));
+    std::vector<std::int64_t> codes;
+    codes.reserve(label.size());
+    for (const char c : label) {
+        codes.push_back(static_cast<unsigned char>(c));
+    }
+    intsRet(ret, codes);
+}
+
+// dial_scale(kind, amount, dial, hard) -> what the dial makes of it. The
+// identity at 0, every kind. kind:
+//   0  a blow that landed on you            1  one your guard caught (hard: a hard swing)
+//   2  a blow you landed                    3  a tavern fighter's wind-up, in steps
+//   4  the Outfall's tell (amount unread)   5  the Outfall's wind-up (amount unread)
+void dialScale(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int32_t amount = smallArg(args, 1);
+    const std::int32_t dial = sim::clampDifficulty(smallArg(args, 2));
+    const bool hard = intArg(args, 3) != 0;
+    std::int64_t out = amount;
+    switch (intArg(args, 0)) {
+        case 0: out = sim::scaleDamageTaken(amount, dial); break;
+        case 1: out = sim::scaleDamageCaught(amount, dial, hard); break;
+        case 2: out = sim::scaleDamageDealt(amount, dial); break;
+        case 3: out = sim::scaleTellSteps(amount, dial); break;
+        case 4: out = sim::foeTellSteps(dial); break;
+        case 5: out = sim::foeWindUpSteps(dial); break;
+        default: break;
+    }
+    intRet(ret, out);
 }
 
 // cast_link(index, level, roll, meter_fine) -> [outcome, chance, meter_fine, cost_fine]
@@ -1708,7 +1763,7 @@ struct Method {
     std::vector<const char*> called;
 };
 
-const std::array<Method, 85> kMethods = {{
+const std::array<Method, 88> kMethods = {{
     {"load_map", loadMap, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Bytes},
      {"size_x", "size_y", "size_z", "forms"}},
@@ -1886,6 +1941,11 @@ const std::array<Method, 85> kMethods = {{
     {"cast_link", castLink, Type::Ints,
      {Type::Int, Type::Int, Type::Int, Type::Int},
      {"index", "level", "roll", "meter_fine"}},
+    {"dial_rules", dialRules, Type::Ints, {}, {}},
+    {"dial_label", dialLabel, Type::Ints, {Type::Int}, {"dial"}},
+    {"dial_scale", dialScale, Type::Int,
+     {Type::Int, Type::Int, Type::Int, Type::Int},
+     {"kind", "amount", "dial", "hard"}},
 }};
 
 GDExtensionVariantType variantTypeOf(Type t) {

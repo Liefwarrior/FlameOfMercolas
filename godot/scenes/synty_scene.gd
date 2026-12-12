@@ -374,6 +374,7 @@ func _ready() -> void:
 				push_warning("steel: %s; nobody in this cell will fight" % SimBridge.why)
 		else:
 			_steel.tell = _args.has("fight-log")
+			_steel.set_dial(int(_args["dial"]) if _args.has("dial") else int(Saves.settings().get("dial", 0)))
 			add_child(_steel)
 			_steel.fell.connect(_put_down)
 			for f: Dictionary in _foes:
@@ -3696,11 +3697,15 @@ func _on_front(what: String, arg: Variant) -> void:
 			get_tree().quit()
 
 
-## A setting changed on the page. The volumes look after themselves; the day's length is ours.
+## A setting changed on the page. The volumes look after themselves; the day's length and the
+## difficulty dial are ours.
 func _on_setting(what: String, value: Variant) -> void:
 	if what == "day" and not _args.has("day"):
 		_day_min = maxi(1, int(value))
 		print("day: a whole one is %d minutes now" % _day_min)
+	if what == "dial" and not _args.has("dial") and _steel != null:
+		_steel.set_dial(int(value))
+		print("dial: %d" % _steel.dial)
 
 
 ## Off to whatever _carry says, with what's left of a drive.

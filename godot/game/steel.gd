@@ -117,6 +117,7 @@ var trinkets: Array = []     # what's in your pockets that isn't a thing to hit 
 var spoken: Dictionary = {}  # and which have said their piece. It's said once
 var lines: Dictionary = {}   # the Outfall's own words, out of content/raws/quests/dungeon_outfall.json
 var tell := false            # print every blow
+var dial := 0                # the difficulty dial, -100 to +100 (difficulty.hpp). 0 is the game as tuned
 var said := ""               # the last line that went up on the glass
 
 var make: Callable           # the cell's way of making a held thing again from how it was made, or none
@@ -126,6 +127,7 @@ var _camera: Camera3D
 var _way: Callable
 var _items: Dictionary = {}
 var _was := false
+var _under0: PackedInt32Array   # the Outfall's clock at FAIR, before the dial's had it
 var _hand: Node3D            # the thing in view
 var _swing_t := -1.0
 var _swing_hard := false
@@ -157,6 +159,7 @@ static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell:
 	st.sim = s
 	st.rule = s.call("rules")
 	st.under = s.call("under_rules")
+	st._under0 = st.under.duplicate()
 	st.tile = st.rule[Rule.MM_PER_TILE] / 1000.0
 	st.reach = st.rule[Rule.REACH] / 256.0 * st.rule[Rule.MM_PER_TILE] / 1000.0
 	st.half_width = st.rule[Rule.HALF_WIDTH] / 256.0 * st.rule[Rule.MM_PER_TILE] / 1000.0
@@ -510,6 +513,11 @@ func _swing() -> void:
 		_tell("you swing%s at %s and miss" % [" hard" if hard else "", f["call"]])
 		Sound.play("GrazeLight", 0.35)
 		return
+	# the dial on your own blow: same roll, same whiff, same crown, only what it's worth moves
+	if r[5] == 0 and r[1] > 0 and dial != 0:
+		r[1] = _dialled(2, r[1])
+		r[2] = maxi(0, int(f["hp"]) - r[1])
+		r[4] = 1 if r[2] <= 0 else 0
 	# A STEADY DRAW on somebody who hadn't marked you, or the blood that's up: it lands twice over
 	var twice := not was_awake and gifts != null and gifts.take("mercian")
 	if not twice and _blood:
@@ -926,11 +934,11 @@ func _step_foe(f: Dictionary) -> void:
 			var s: PackedInt32Array = sim.call("npc_swing", f["roll"], 1 if f["pro"] else 0)
 			f["hard"] = s[0] == 1
 			f["guard_next"] = s[1] == 1
-			f["windup"] = s[2]
+			f["windup"] = _dialled(3, s[2])
 			f["guard"] = false
 			# the clip is started far enough in that the blade comes round as the tell runs out
 			var clip := "swing_hard" if f["hard"] else ("swing" if f["swings"] % 2 == 1 else "swing_back")
-			_pose(f, clip, maxf(0.0, _strike_at(clip) - s[2] / 60.0), true, s[2] + 22)
+			_pose(f, clip, maxf(0.0, _strike_at(clip) - int(f["windup"]) / 60.0), true, int(f["windup"]) + 22)
 			return
 		f["timer"] = rule[Rule.NPC_RETRY]
 	if dist > STAND:
@@ -1055,6 +1063,26 @@ func _step_under(f: Dictionary) -> void:
 		_close(f, _player.global_position, STAND)
 
 
+## Turn the difficulty dial. It argues what a landed blow is worth both ways and how long a
+## man winds up before he swings, never whether a blow lands: the sim's dial, asked over the
+## bridge (dial_scale). The Outfall's tell and wind-up are the dungeon's own curve for it.
+func set_dial(to: int) -> void:
+	dial = to
+	if sim == null or _under0.is_empty():
+		return
+	under = _under0.duplicate()
+	if dial != 0:
+		under[Under.TELL] = int(sim.call("dial_scale", 4, 0, dial, 0))
+		under[Under.WINDUP] = int(sim.call("dial_scale", 5, 0, dial, 0))
+
+
+## What the dial makes of a number. The number itself at 0.
+func _dialled(kind: int, amount: int, hard := false) -> int:
+	if dial == 0 or sim == null:
+		return amount
+	return int(sim.call("dial_scale", kind, amount, dial, 1 if hard else 0))
+
+
 ## Where in a swing clip the blade is across the body, in seconds.
 func _strike_at(clip: String) -> float:
 	return {"swing": 0.42, "swing_back": 0.48, "swing_hard": 0.55}.get(clip, 0.4)
@@ -1083,6 +1111,10 @@ func _lands(f: Dictionary, in_reach: bool) -> void:
 		if caught:
 			_open_up(f)   # he swung at a raised guard and missed
 		return
+	if r[5] == 0 and r[1] > 0 and dial != 0:
+		# the dial, last: what the blow that got through is worth. A caught one walks to the hard guard's end
+		r[1] = _dialled(1 if caught else 0, r[1], bool(f["hard"]))
+		r[2] = maxi(0, hp - r[1])
 	var was := hp
 	hp = r[2]
 	if hp <= 0 and gifts != null and gifts.take("offering_night"):

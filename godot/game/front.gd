@@ -405,6 +405,8 @@ func _settings_page() -> Dictionary:
 		{"id": "music", "kind": "level", "text": "Music", "detail": ["All the way down turns it off."]},
 		{"id": "day", "kind": "pick", "text": "Day length", "from": Saves.DAYS,
 			"detail": ["A whole day and night, by your own clock."]},
+		{"id": "dial", "kind": "pick", "text": "Difficulty", "from": _dials(),
+			"detail": ["What a blow's worth, yours and theirs, and how long a man winds up before he swings. Never whether it lands."]},
 		{"id": "back", "text": "Back"},
 	]
 	return {"id": "settings", "heading": "Settings", "sub": "", "rows": rows, "sel": 0}
@@ -898,6 +900,26 @@ func _change(by: int) -> void:
 			_set_pick(String(r["id"]), from[clampi(_picked(r) + by, 0, from.size() - 1)][0])
 	Sound.play("UiTick")
 	_paint()
+
+
+## The difficulty dial's stops, gentlest first, in the sim's own words for them ("FAIR",
+## "HARD +40"). Just FAIR when the sim isn't built, since nothing's there to turn.
+func _dials() -> Array:
+	var sim: Object = SimBridge.open()
+	if sim == null:
+		return [[0, "Fair"]]
+	var rules: PackedInt32Array = sim.call("dial_rules")
+	var out: Array = []
+	var at := rules[0]
+	while at <= rules[1]:
+		var codes: PackedInt32Array = sim.call("dial_label", at)
+		var word := ""
+		for c in codes:
+			word += char(c)
+		var parts := word.split(" ", false, 1)   # the word as the page writes words, the number as it is
+		out.append([at, parts[0].capitalize() + ("" if parts.size() < 2 else " " + parts[1].strip_edges())])
+		at += rules[2]
+	return out
 
 
 ## Which of a pick row's values the settings hold: the nearest, if it's none of them.

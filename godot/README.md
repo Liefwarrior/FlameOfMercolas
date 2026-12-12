@@ -475,6 +475,23 @@ the glass. It comes back up the moment somebody turns on you.
     settled: thin at 3.7, 3.7
     case: closed
 
+
+### The dial
+
+The Difficulty setting is the old build's dial (`difficulty.hpp`), asked over the bridge
+(`dial_scale`), and it never decides whether a blow lands -- same roll, same whiff, same crown,
+only what came up is worth more or less. At Brutal (+100) what lands on you is doubled and what
+you land is three quarters; at Gentle (-100) yours is halved and his gets half again. A blow your
+guard caught walks to the hard guard's smaller end on the hard side (1.25x at the top), so the
+guard still buys something on Hard. A tavern fighter's wind-up and the Outfall's tell stretch on
+the gentle side and shorten on the hard one, and the Outfall keeps its own floor on Hard so a
+real hand can still read it. Fair is the game as tuned, to the bit. It turns mid-fight from the
+pause page. `--dial=50` sets it for a drive and the page leaves it alone.
+
+`tools/dial_check.gd` stands a dockhand in front of you and checks both ways at each end:
+
+    godot --headless --path godot --script res://tools/dial_check.gd
+
 ## Craftings
 
 C opens the crafting you've got to hand. X turns to the next one you know. You step ashore
@@ -983,7 +1000,9 @@ Settings are Volume, Effects and Music, 0 to 10, kept in `settings.json` beside 
 They set three audio buses (Master, Effects, Music) -- see Sound. Day length is the fourth
 row: how long a whole day and night takes, by the clock on
 your wall. 24 hours, 12, 6, 2, 1, or 30 minutes, same six the old build had, and 24 hours is
-where it starts, same as the old build. See The hour.
+where it starts, same as the old build. See The hour. Difficulty is the fifth: the old build's
+dial, -100 to +100 in tens, in the sim's own words for each stop (Gentle, Forgiving, Fair, Hard,
+Brutal), Fair to start. See Steel.
 
 No-hands, `menu` is a `--talk` leg. Bare, it's Esc. With rows after it, it puts the cursor on
 each by its id, saves a frame if `--snap` is on, and presses it. `id=value` sets a row that
@@ -1232,6 +1251,7 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     cast_rules()                              a trickle's period, the floor a dose stops at, a slip's cooldown, steps a second
     link_rules(level)                         the link meter's top at that linkcraft and the sheet's WIT, and what comes back a second
     cast_link(i, level, roll, meter)          one cast off the meter: opened / slipped / short / can't, the odds, the meter after, the cost
+    dial_rules()  dial_label(d)  dial_scale(kind, n, d, hard)   the difficulty dial: its reach and step, its word, what it makes of a blow or a wind-up
     items_load(json)  items_add(json)  item_find(id)  item(i)   the sim's ItemRegistry: drams, royals, slot, weapon, span ...
     pack()  pack_give(i, n, stolen)  pack_drop(i, n)          what you carry (the sim's Kit), the load rule on the way in
     pack_wear(i)  pack_bare(slot)  pack_load()                wearing, taking off, the load and what it leaves your legs
@@ -1286,6 +1306,10 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
   the traits' gifts go off in play, once a day each (see The front pages). You step ashore with
   a cudgel on the 1 and the mend on the 2, and craftings come off the link meter with nothing
   cooling (see Craftings).
+
+- The difficulty dial's back, on the settings page (see The dial, under Steel). The ring's got a
+  sixth face, the skyrunner's, the one a pick fits, and a wire in a lock is seen now (see The
+  ring). Hesk's in a serf's clothes, not Gabri's white -- his own look when there's art.
 
 - The map's in (see The map): M, the cell from above with its parts and doors named, and everybody
   in it this moment, live under Space. NEXT: the living ward and the city's economy (waits on the
