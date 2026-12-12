@@ -78,7 +78,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 11;
+constexpr std::int64_t kAbi = 12;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -1243,6 +1243,19 @@ void skillUse(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr re
     intsRet(ret, {rose ? 1 : 0, e->level, e->uses, need});
 }
 
+// skills_add(id, delta) -> the level it's at now, or -1 for no such skill.
+// What a past or a calling of your own puts on top of where the sheet started
+// it, clamped the way every setLevel is (chargen_raws.cpp's applySkillDeltas,
+// one skill at a time).
+void skillsAdd(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::string id(textArg(args, 0));
+    if (!s.skills.setLevel(id, s.skills.level(id) + smallArg(args, 1))) {
+        intRet(ret, -1);
+        return;
+    }
+    intRet(ret, s.skills.level(id));
+}
+
 // skills_keep() -> the skills as bytes (SkillTrack's own save frame).
 void skillsKeep(Sim& s, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {
     std::vector<std::uint8_t> image;
@@ -1289,6 +1302,19 @@ void standingsSeed(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypeP
         }
     }
     intRet(ret, seeded);
+}
+
+// standing_seed(faction, standing) -> 1 if the guild's there. A new body's
+// row written straight, the way character_build.cpp seeds the homeland and the
+// past together: the sum goes on once, no rival mirror.
+void standingSeedRow(Sim& s, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const std::int32_t index = s.factions == nullptr ? -1 : s.factions->indexOf(textArg(args, 0));
+    if (index < 0) {
+        intRet(ret, 0);
+        return;
+    }
+    s.standings.seedStanding(index, smallArg(args, 1));
+    intRet(ret, 1);
 }
 
 std::int32_t factionArg(const Sim& s, const GDExtensionConstTypePtr* args, int i) {
@@ -1644,7 +1670,7 @@ struct Method {
     std::vector<const char*> called;
 };
 
-const std::array<Method, 81> kMethods = {{
+const std::array<Method, 83> kMethods = {{
     {"load_map", loadMap, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Bytes},
      {"size_x", "size_y", "size_z", "forms"}},
@@ -1754,6 +1780,9 @@ const std::array<Method, 81> kMethods = {{
     {"skill_use", skillUse, Type::Ints,
      {Type::Bytes, Type::Int},
      {"id", "effort"}},
+    {"skills_add", skillsAdd, Type::Int,
+     {Type::Bytes, Type::Int},
+     {"id", "delta"}},
     {"skills_keep", skillsKeep, Type::Ints,
      {},
      {}},
@@ -1762,6 +1791,7 @@ const std::array<Method, 81> kMethods = {{
      {"image"}},
     {"standings_load", standingsLoad, Type::Int, {Type::Bytes}, {"content_dir"}},
     {"standings_seed", standingsSeed, Type::Int, {Type::Bytes, Type::Bytes}, {"content_dir", "homeland"}},
+    {"standing_seed", standingSeedRow, Type::Int, {Type::Bytes, Type::Int}, {"faction", "standing"}},
     {"standing", standingRow, Type::Ints, {Type::Bytes}, {"faction"}},
     {"standing_unlocked", standingUnlocked, Type::Int, {Type::Bytes, Type::Bytes}, {"faction", "token"}},
     {"standing_deed", standingDeed, Type::Int, {Type::Bytes, Type::Int}, {"faction", "deed"}},

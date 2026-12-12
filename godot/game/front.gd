@@ -60,6 +60,7 @@ var _typing := false
 var _hesk: Dictionary = {}
 var _lands: Array = []
 var _trades: Array = []
+var _making: Making
 var _root: Control
 var _shade: ColorRect
 var _head: VBoxContainer
@@ -169,7 +170,10 @@ func _json(rel: String) -> Dictionary:
 
 func _read_raws() -> void:
 	_hesk = _json("companions/hesk.json")
-	_trades = _json("chargen/callings.json").get("callings", [])
+	_making = Making.new()
+	_trades = (_json("chargen/callings.json").get("callings", []) as Array).duplicate()
+	_trades.append({"id": Making.OWN, "name": "One of your own",
+			"oneLine": "None of those. What you lean to, two you're strong in, seven you were taught. E sets it up."})
 	var lands := Talk.raws().path_join("chargen/homelands")
 	var files := Array(DirAccess.get_files_at(lands))
 	files.sort()
@@ -316,15 +320,82 @@ func _origin_page() -> Dictionary:
 
 func _make_page() -> Dictionary:
 	if _who.is_empty():
-		_who = {"name": "", "land": 0, "trade": 0}
+		_who = {"name": "", "sex": 0, "land": 0, "omen": 0, "trade": 0,
+				"own": {"axis": "", "favoured": [], "majors": []}, "past": {}}
 	var rows: Array = [
 		{"id": "name", "kind": "name", "text": "Name"},
+		{"id": "sex", "kind": "choice", "text": "A man or a woman", "key": "sex", "from": Making.SEXES},
 		{"id": "homeland", "kind": "choice", "text": "Homeland", "key": "land", "from": _lands},
+		{"id": "omen", "kind": "choice", "text": "Born under", "key": "omen", "from": _making.omens},
 		{"id": "calling", "kind": "choice", "text": "Trade", "key": "trade", "from": _trades},
+		{"id": "past", "text": "Your past", "live": "past",
+			"detail": ["Twelve things the ward could know about you. Answer any of them, all of them, or none."]},
 		{"id": "begin", "text": "Step ashore"},
 		{"id": "back", "text": "Back"},
 	]
 	return {"id": "make", "heading": "Somebody of your own", "sub": "", "rows": rows, "sel": 0}
+
+
+## A calling of your own: what you lean to, two you're strong in, and seven you were taught, three
+## pages of them, one for each of the leanings' skills.
+func _own_trade_page() -> Dictionary:
+	var rows: Array = [{"id": "axis", "kind": "choice", "text": "You lean to", "key": "axis", "from": _making.axes}]
+	rows.append({"kind": "gap"})
+	for a: Array in Making.ATTRS:
+		rows.append({"id": "fav-" + a[0], "text": "Strong in %s" % a[1].to_lower(), "live": "fav", "attr": a[0],
+				"detail": ["Twelve on top of it. Two of the four."]})
+	rows.append({"kind": "gap"})
+	for a: Dictionary in _making.axes:
+		rows.append({"id": "taught-" + a["code"], "text": "Taught: %s" % String(a["name"]).capitalize(), "live": "taught",
+				"axis": a["code"], "detail": [String(a["meaning"])]})
+	rows.append({"kind": "gap"})
+	rows.append({"id": "back", "text": "Done"})
+	return {"id": "own", "heading": "A calling of your own", "sub": "", "rows": rows, "sel": 0, "tight": true}
+
+
+func _taught_page(code: String) -> Dictionary:
+	var a := _making.axis(code)
+	var rows: Array = []
+	for id: String in a.get("skills", []):
+		rows.append({"id": "major-" + id, "text": _making.skill_name(id), "live": "major", "skill": id})
+	rows.append({"kind": "gap"})
+	rows.append({"id": "back", "text": "Back"})
+	return {"id": "taught", "heading": "Taught: %s" % String(a.get("name", "")).capitalize(), "sub": String(a.get("meaning", "")),
+			"rows": rows, "sel": 0, "tight": true}
+
+
+## The past: the twelve, and what you answered to each. Leave any of them.
+func _past_page() -> Dictionary:
+	var rows: Array = []
+	for i in _making.past.size():
+		var q: Dictionary = _making.past[i]
+		var said: Dictionary = _who["past"]
+		var answer := ""
+		if said.has(String(q["id"])):
+			answer = String((q["answers"][int(said[String(q["id"])])] as Dictionary).get("text", ""))
+		rows.append({"id": "q-" + String(q["id"]), "text": String(q.get("prompt", "")), "q": i,
+				"detail": [answer if not answer.is_empty() else "Unsaid."]})
+	rows.append({"kind": "gap"})
+	rows.append({"id": "back", "text": "Done"})
+	var n := (_who["past"] as Dictionary).size()
+	return {"id": "past", "heading": "Your past", "rows": rows, "sel": 0, "tight": true, "small": true,
+			"sub": "%d of %d said. All of it, some of it, or none." % [n, _making.past.size()]}
+
+
+func _question_page(i: int) -> Dictionary:
+	var q: Dictionary = _making.past[i]
+	var rows: Array = []
+	var given: Array = q.get("answers", [])
+	for k in given.size():
+		var a: Dictionary = given[k]
+		var mine: bool = int((_who["past"] as Dictionary).get(String(q["id"]), -1)) == k
+		rows.append({"id": "a-%d" % k, "text": String(a.get("text", "")), "answer": k, "q": i,
+				"detail": ["What you said." if mine else "", _making.said(a.get("effects", []))]})
+	rows.append({"kind": "gap"})
+	rows.append({"id": "unsay", "text": "Leave it unsaid", "q": i})
+	rows.append({"id": "back", "text": "Back"})
+	var at := int((_who["past"] as Dictionary).get(String(q["id"]), 0))
+	return {"id": "question", "heading": String(q.get("prompt", "")), "sub": "", "rows": rows, "sel": at, "tight": true, "small": true}
 
 
 func _settings_page() -> Dictionary:
@@ -416,8 +487,17 @@ func _hesk_sheet() -> Dictionary:
 func _own_sheet() -> Dictionary:
 	var land: Dictionary = _lands[int(_who["land"])] if not _lands.is_empty() else {}
 	var trade: Dictionary = _trades[int(_who["trade"])] if not _trades.is_empty() else {}
-	return _sheet(String(_who["name"]).strip_edges(), "own", String(land.get("id", "")), String(trade.get("id", "")),
-			[trade.get("attributeBonusSpend", {}), land.get("attributes", {})])
+	var own: Dictionary = _who.get("own", {})
+	var mine := String(trade.get("id", "")) == Making.OWN
+	var s := _sheet(String(_who["name"]).strip_edges(), "own", String(land.get("id", "")), String(trade.get("id", "")),
+			[Making.own_adds(own) if mine else trade.get("attributeBonusSpend", {}), land.get("attributes", {})])
+	s["sex"] = String(Making.SEXES[int(_who.get("sex", 0))]["id"])
+	if not _making.omens.is_empty():
+		s["omen"] = String(_making.omens[int(_who.get("omen", 0))].get("id", ""))
+	if mine:
+		s["own"] = own.duplicate(true)
+	s["past"] = (_who.get("past", {}) as Dictionary).duplicate()
+	return s
 
 
 func _numbers(sheet: Dictionary) -> String:
@@ -459,19 +539,84 @@ func _choice_name(row: Dictionary) -> String:
 	var from: Array = row["from"]
 	if from.is_empty():
 		return ""
-	var it: Dictionary = from[int(_who[row["key"]])]
-	return String(it["land"]).capitalize() if it.has("land") else String(it.get("name", it.get("id", "")))
+	var it: Dictionary = from[_index(row)]
+	if it.has("land"):
+		return String(it["land"]).capitalize()
+	return String(it.get("name", it.get("id", ""))).capitalize() if it.has("gift") or it.has("code") \
+			else String(it.get("name", it.get("id", "")))
+
+
+## Where a choice row's cursor is: the sheet's number for most, the leaning by its letter.
+func _index(row: Dictionary) -> int:
+	var from: Array = row["from"]
+	if row["key"] == "axis":
+		var code := String((_who["own"] as Dictionary).get("axis", ""))
+		for i in from.size():
+			if from[i]["code"] == code:
+				return i
+		return 0
+	return clampi(int(_who[row["key"]]), 0, from.size() - 1)
 
 
 func _choice_detail(row: Dictionary) -> Array:
 	var from: Array = row["from"]
 	if from.is_empty():
 		return []
-	var it: Dictionary = from[int(_who[row["key"]])]
+	var it: Dictionary = from[_index(row)]
+	if it.has("gift"):   # an omen: what it is, and what it does
+		return [String(it.get("oneLine", "")), "%s.  %s" % [_cased(String(it["gift"])), it.get("giftText", "")]]
+	if it.has("code"):   # a leaning
+		var names: Array = []
+		for id: String in it["skills"]:
+			names.append(_making.skill_name(id))
+		return [String(it.get("meaning", "")), "Five more in what you were taught of: %s." % ", ".join(names)]
+	if it.has("sex") or row["key"] == "sex":
+		return ["%s. The ward will speak of you as %s." % [String(it["name"]), "she" if it["id"] == "woman" else "he"]]
 	var line := String(it.get("oneLine", ""))
 	if not line.is_empty() and not line.ends_with("."):
 		line += "."
-	return [line, _adds(it.get("attributes", it.get("attributeBonusSpend", {})))]
+	var out: Array = [line]
+	if it.has("trait"):   # a homeland: its trait, and the thing it does
+		var t: Dictionary = it["trait"]
+		out.append("%s.  %s" % [_cased(String(t.get("name", ""))), t.get("text", "")])
+		var verb: Array = Making.VERBS.get(String(it.get("id", "")), [])
+		if not verb.is_empty():
+			out.append("%s.  %s" % [_cased(String(verb[0])), verb[1]])
+	if String(it.get("id", "")) == Making.OWN:
+		var want := Making.wanting(_who["own"])
+		out.append(want if not want.is_empty() else "Set up. %s" % _taught_line())
+		return out
+	out.append(_adds(it.get("attributes", it.get("attributeBonusSpend", {}))))
+	return out
+
+
+func _taught_line() -> String:
+	var own: Dictionary = _who["own"]
+	var parts: Array = []
+	for id: String in own.get("majors", []):
+		parts.append("%s %d" % [_making.skill_name(id), _making.start_of(own, id)])
+	return ", ".join(parts) + "." if not parts.is_empty() else ""
+
+
+## The right-hand side of a row that's worked out as it's drawn.
+func _live(r: Dictionary) -> String:
+	var own: Dictionary = _who.get("own", {})
+	var said: Dictionary = _who.get("past", {})
+	match String(r["live"]):
+		"past":
+			return "%d of %d" % [said.size(), _making.past.size()] if not said.is_empty() else "Optional"
+		"fav":
+			return "Strong" if (own.get("favoured", []) as Array).has(r["attr"]) else ""
+		"taught":
+			var n := 0
+			for id: String in own.get("majors", []):
+				if _making.axis_of(id) == r["axis"]:
+					n += 1
+			return "%d taught" % n if n > 0 else ""
+		"major":
+			var at := _making.start_of(own, String(r["skill"]))
+			return str(at) if at > 0 else ""
+	return ""
 
 
 # ---------------------------------------------------------------- drawing a page
@@ -483,10 +628,12 @@ func _show() -> void:
 	_rows.clear()
 	var p: Dictionary = _stack.back()
 	var big: bool = p.get("big", false)
-	var heading := _label(false, 88 if big else 44, PAPER)
+	var small: bool = p.get("small", false)
+	var heading := _label(false, 88 if big else (32 if small else 44), PAPER)
 	if big:
 		heading.add_theme_font_override("font", _wide)
-	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if not small:
+		heading.autowrap_mode = TextServer.AUTOWRAP_OFF
 	heading.text = String(p["heading"])
 	_head.add_child(heading)
 	var rule := ColorRect.new()
@@ -525,14 +672,14 @@ func _row(r: Dictionary, i: int) -> Dictionary:
 	box.add_theme_constant_override("separation", 14)
 	var line := kind == "line"
 	var quiet: bool = r.get("quiet", false)
-	var size := (18 if quiet else 20) if line else 28
+	var size := (18 if quiet else 20) if line else (22 if _stack.back().get("small", false) else 28)
 	var mark := _label(false, size, AMBER)
 	mark.autowrap_mode = TextServer.AUTOWRAP_OFF
 	mark.custom_minimum_size = Vector2(22, 0)
 	box.add_child(mark)
 	var text := _label(quiet, size, DIM if quiet else PAPER)
 	text.text = String(r.get("text", ""))
-	var valued := r.has("right") or kind == "level" or kind == "choice" or kind == "pick" or kind == "name"
+	var valued := r.has("right") or r.has("live") or kind == "level" or kind == "choice" or kind == "pick" or kind == "name"
 	if valued:   # what it holds sits a fixed step from what it's called, not out over the water
 		text.autowrap_mode = TextServer.AUTOWRAP_OFF
 		text.custom_minimum_size = Vector2(float(r.get("wide", 200 if line else 230)), 0)
@@ -601,7 +748,7 @@ func _paint() -> void:
 				var called := String(_who.get("name", ""))
 				right.text = called + ("_" if _typing else "") if _typing or not called.is_empty() else "Nobody yet"
 			_:
-				right.text = String(r.get("right", ""))
+				right.text = _live(r) if r.has("live") else String(r.get("right", ""))
 	for c in _foot.get_children():
 		_foot.remove_child(c)
 		c.queue_free()
@@ -609,7 +756,11 @@ func _paint() -> void:
 	var detail: Array = r.get("detail", [])
 	if String(r.get("kind", "")) == "choice":
 		detail = _choice_detail(r)
-	if p["id"] == "make":
+	if p["id"] == "own" or p["id"] == "taught":
+		detail = detail.duplicate()
+		var want := Making.wanting(_who["own"])
+		detail.append(want if not want.is_empty() else "Set up. " + _taught_line())
+	if p["id"] in ["make", "own"]:
 		detail = detail.duplicate()
 		detail.append(_numbers(_own_sheet()))
 	var note := String(p.get("note", ""))
@@ -736,7 +887,11 @@ func _change(by: int) -> void:
 			_set_level(String(r["id"]), int(settings.get(r["id"], 0)) + by)
 		"choice":
 			var from: Array = r["from"]
-			if not from.is_empty():
+			if from.is_empty():
+				pass
+			elif r["key"] == "axis":
+				_who["own"]["axis"] = from[posmod(_index(r) + (by if not String(_who["own"].get("axis", "")).is_empty() else 0), from.size())]["code"]
+			else:
 				_who[r["key"]] = posmod(int(_who[r["key"]]) + by, from.size())
 		"pick":
 			var from: Array = r["from"]
@@ -794,6 +949,10 @@ func back() -> void:
 		p.erase("note")
 		if p["id"] == "title":   # what's saved may have changed while you were away from it
 			_stack[_stack.size() - 1] = _title_page()
+		elif p["id"] == "past":   # ...and what you've said of yourself
+			var again := _past_page()
+			again["sel"] = p["sel"]
+			_stack[_stack.size() - 1] = again
 		_show()
 	elif playing:
 		chose.emit("resume", null)
@@ -868,8 +1027,11 @@ func press() -> void:
 	p.erase("note")
 	if id == "begin" and String(_who.get("name", "")).strip_edges().is_empty():
 		Sound.play("UiError")
-	elif not (id in ["back", "homeland", "calling"]):   # those two make their own noise
+	elif not (id in ["back", "homeland", "calling", "sex", "omen", "axis"]) and not id.begins_with("fav-") \
+			and not id.begins_with("major-"):   # those make their own noise
 		Sound.play("UiConfirm")
+	if _making_press(p, r, id):
+		return
 	match id:
 		"back":
 			back()
@@ -907,11 +1069,24 @@ func press() -> void:
 		"name":
 			_typing = true
 			_paint()
-		"homeland", "calling":
+		"homeland", "sex", "omen", "axis":
 			_change(1)
+		"calling":
+			if String(_trades[int(_who["trade"])].get("id", "")) == Making.OWN:
+				Sound.play("UiConfirm")
+				_push(_own_trade_page())
+			else:
+				_change(1)
+		"past":
+			_push(_past_page())
 		"begin":
+			var mine := String(_trades[int(_who["trade"])].get("id", "")) == Making.OWN
 			if String(_who.get("name", "")).strip_edges().is_empty():
 				p["note"] = "Nobody steps ashore without a name."
+				_paint()
+			elif mine and not Making.wanting(_who["own"]).is_empty():
+				p["note"] = "Your calling isn't set up. " + Making.wanting(_who["own"])
+				Sound.play("UiError")
 				_paint()
 			else:
 				chose.emit("new", _own_sheet())
@@ -922,6 +1097,38 @@ func press() -> void:
 				chose.emit("face", int(r["face"]))
 			elif r.has("hours"):
 				chose.emit("sleep" if p["id"] == "sleep" else "wait", int(r["hours"]))
+
+
+## The rows of a calling of your own and of the past, which go by what they're for, not one id each.
+## True if it was one of them.
+func _making_press(p: Dictionary, r: Dictionary, id: String) -> bool:
+	if id.begins_with("fav-"):
+		if Making.favour(_who["own"], String(r["attr"])):
+			Sound.play("UiTick")
+		else:
+			p["note"] = "Two of the four, no more. Take one off first."
+			Sound.play("UiError")
+		_paint()
+	elif id.begins_with("major-"):
+		if Making.teach(_who["own"], String(r["skill"])):
+			Sound.play("UiTick")
+		else:
+			p["note"] = "Seven, no more. Take one off first."
+			Sound.play("UiError")
+		_paint()
+	elif id.begins_with("taught-"):
+		_push(_taught_page(String(r["axis"])))
+	elif id.begins_with("q-"):
+		_push(_question_page(int(r["q"])))
+	elif id.begins_with("a-"):
+		_who["past"][String(_making.past[int(r["q"])]["id"])] = int(r["answer"])
+		back()
+	elif id == "unsay":
+		(_who["past"] as Dictionary).erase(String(_making.past[int(r["q"])]["id"]))
+		back()
+	else:
+		return false
+	return true
 
 
 ## A line of amber on the page that's up: something that didn't go.

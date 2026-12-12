@@ -142,6 +142,13 @@ func act(what: int, heat: int, witnessed: bool, seer: int) -> Dictionary:
 	return out
 
 
+## Heat on your own name that came from before the ward knew you: a past the Watch remembers.
+func raise(by: int) -> void:
+	if by != 0:
+		_own(by)
+		_note()
+
+
 func _own(by: int) -> void:
 	own_heat = clampi(own_heat + by, 0, rule[Rule.HEAT_MAX])
 	if own_heat >= rule[Rule.WARRANT_AT]:

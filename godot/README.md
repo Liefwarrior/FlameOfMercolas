@@ -896,13 +896,32 @@ Run with nothing asked for and you get the title. `--scene=` skips it and puts y
 cell as nobody in particular (every number 40), which is what every drive before this did and
 still does.
 
-Who steps ashore is Hesk, the quick start, or somebody of your own: a name you type, one of
-the four homelands and one of the nine trades. All of it's read out of the raws
-(`companions/hesk.json`, `chargen/homelands/`, `chargen/callings.json`), nothing's made up
-here. What comes out is a name and four numbers -- 40, plus what the trade and the homeland
-add. The sim's told three of them (might, agility, vigor) and that sets your wind. Wit's
-carried and saved and nothing reads it yet. Traits, skills and omens aren't wired, so they
-aren't offered.
+Who steps ashore is Hesk, the quick start, or somebody of your own (`game/making.gd` does the
+sums, `front.gd` the pages):
+
+- **Name**, typed.
+- **A man or a woman.** The sheet keeps `sex`, and `Making.he/him/his` is how anything that
+  talks about you says it.
+- **Homeland**, one of the four. Its leanings (two numbers, two skills), its trait as the old
+  build had it (the Empire's Own +5 with the Watch, the Mercian draw, the Reman locks, the
+  Frandian hide), and now a thing it does once a day as well, like an omen: SHIELD DRILL,
+  A STEADY DRAW, A SMALL MACHINE, BLOOD UP (`Making.VERBS`). The page shows all three lines.
+- **Born under**, one of the three omens (`chargen/omens.json`), with its gift said under it.
+- **Trade**, one of the nine, or **one of your own**: E on it opens the setup. What you lean to
+  (the Hand, the Mudlark, the Disciple), two of the four you're strong in (+12 each), and seven
+  skills you were taught, three short pages of them, one per leaning. Taught ones start at 20,
+  25 inside what you lean to. Those are chargen_origin.hpp's numbers, blessed (C5). It won't
+  step ashore till it's whole and says what's still wanting.
+- **Your past**, optional. The twelve questions out of `chargen/biography.json`, answer any of
+  them or none. Each answer says under it what it does (skills, coin, the guilds, who remembers
+  you). "Leave it unsaid" takes one back.
+
+What it comes to when you're ashore: the four numbers as before (the sim gets might, agility
+and vigor for your wind), your skills off the trade or your own calling with the homeland's
+leanings and the past on top (`skills_add`, abi 12), the guilds seeded once with the trait and
+the past summed (`standing_seed`), the past's coin in your purse and its heat on your own name,
+and the homeland's and past's health on your most. What the past says somebody thinks of you
+is kept on the sheet but nothing reads it yet -- that waits on the living ward.
 
 Esc pauses, when you're walking free. Not mid-word with somebody, not bent over a thing, not
 with the book open. From there: Resume, Wait, Save, Load, Settings, Keys, Back to the title, Quit.
@@ -934,7 +953,9 @@ holds a value. A row that asks twice wants naming twice.
     godot --path godot -- --title --saves=C:/some/folder "--talk=menu:new,own,name=Ysolde,homeland=reman,calling=mudlark,begin"
 
 The row ids: `continue new load settings keys credits quit` on the title, `hesk own` and
-`name homeland calling begin` making somebody, `resume save load settings keys title quit`
+`name sex homeland omen calling past begin` making somebody (`sex=woman`, `omen=eclipse`,
+`calling=own`; on your own calling's page `axis fav-AGI taught-A major-grit`, on the past's
+`q-B1` then `a-0` or `unsay`), `resume save load settings keys title quit`
 paused, `volume effects music` in settings, `slot-1` .. `slot-5` and `slot-auto` in the lists,
 `back` anywhere. Homelands and trades go by their ids in the raws. `day` in settings goes by
 its minutes (`day=30`).
@@ -1217,6 +1238,11 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Making somebody's in, in full (see the front pages): a man or a woman, the omen, the
+  homeland's trait and the thing it does, a calling of your own, and the past. NEXT: the omens'
+  and the traits' once-a-day gifts firing in play, the cudgel start, the starting spell, and the
+  spell meter.
 
 - The map's in (see The map): M, the cell from above with its parts and doors named, and everybody
   in it this moment, live under Space. NEXT: the living ward and the city's economy (waits on the

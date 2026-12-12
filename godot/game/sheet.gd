@@ -6,8 +6,9 @@ extends RefCounted
 ## ashore, read a skill, use one, and the order and names the raws give them.
 ##
 ## A new body: Hesk's skills are hesk.json's whole; somebody of your own gets their trade's
-## Primary at 30, Major at 15 and Minor at 5, with their homeland's leanings on top (the old
-## build's character_build.cpp, the same sim calls).
+## Primary at 30, Major at 15 and Minor at 5 (or a calling of their own's seven at 20, 25 in what
+## they lean to), with their homeland's leanings and their past on top (the old build's
+## character_build.cpp, the same sim calls).
 
 const FILE := "skills/skills.json"
 const ATTRS := ["MGT", "AGI", "VIG", "WIT"]   # attributes.hpp's order: a skill's governing index
@@ -45,9 +46,22 @@ func bind(s: Object) -> bool:
 		if int(sim.call("skills_take", PackedByteArray(_image))) == 1:
 			return true
 	var hesk := String(start.get("origin", "hesk")) != "own"
+	var calling := "" if hesk else String(start.get("calling", ""))
+	var mine := calling == Making.OWN
 	sim.call("skills_start", dir, ("hesk" if hesk else "").to_utf8_buffer(),
-			("" if hesk else String(start.get("calling", ""))).to_utf8_buffer(),
+			("" if mine else calling).to_utf8_buffer(),
 			("" if hesk else String(start.get("homeland", ""))).to_utf8_buffer())
+	if not hesk and sim.has_method("skills_add"):
+		# a calling of your own: the seven you were taught at where they start, on top of the homeland's
+		# leanings; then whatever your past put on any of them
+		var made := Making.new()
+		if mine:
+			var own: Dictionary = start.get("own", {})
+			for id: String in own.get("majors", []):
+				sim.call("skills_add", id.to_utf8_buffer(), made.start_of(own, id))
+		var past: Dictionary = Making.fold(made.past_effects(start.get("past", {})))["skills"]
+		for id: String in past:
+			sim.call("skills_add", id.to_utf8_buffer(), int(past[id]))
 	_image = Array(sim.call("skills_keep"))
 	return true
 

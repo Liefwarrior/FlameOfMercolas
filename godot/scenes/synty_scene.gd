@@ -140,6 +140,7 @@ var _front: Front                # the title, the pause page and what hangs off 
 var _titled := false             # this is the quay behind the title, and nobody's stood on it
 var _title_at := Transform3D()   # where the title looks from
 var _who: Dictionary = {}        # who stepped ashore: a name and the four numbers (game/front.gd)
+var _made: Dictionary = {}       # what the homeland's trait and the past came to for them (game/making.gd)
 var _played := 0.0               # seconds of this run
 var _thumb: Image                # what was on the glass as the pause page came up
 var _mat_recs: Dictionary = {}   # this cell's materials as its file has them: what a save needs to make a thing again
@@ -378,6 +379,11 @@ func _ready() -> void:
 				_steel.add_foe(f["i"], who["node"], who["ap"], String(who["tags"].get("call", "somebody")), f["rec"],
 						f["arm"], who["clip"])
 			_steel.make = _held_from   # what was left lying in a cell comes back looking the way it did
+			# somebody of your own: what the homeland's trait and the past put on you. Hesk's is nothing
+			var made := Making.new()
+			_made = made.sums(_who, Making.land(String(_who.get("homeland", ""))))
+			_steel.hp_max = Steel.HEALTH + int(_made["hp"])
+			_steel.hp = _steel.hp_max
 			if _carry.has("steel"):
 				var kept: Dictionary = _carry["steel"]
 				if kept.get("held") is Dictionary and not (kept["held"] as Dictionary).is_empty():
@@ -393,6 +399,8 @@ func _ready() -> void:
 			if _carry.get("ring") is Dictionary:
 				_ring.take(_carry["ring"])
 			if _ring.bind(_steel.sim):
+				if ashore:
+					_ring.raise(int(_made.get("heat", 0)))
 				_street = Street.new()
 				_street.ring = _ring
 				_street.steel = _steel
@@ -407,6 +415,8 @@ func _ready() -> void:
 			if _carry.get("trade") is Dictionary:
 				_trade.take(_carry["trade"])
 			if _trade.bind(_steel.sim):
+				if ashore:
+					_trade.coin = maxi(0, _trade.coin + int(_made.get("coin", 0)))
 				_talk.trade = _trade
 				_shop.trade = _trade
 				_panel.shop = _shop

@@ -96,7 +96,15 @@ func bind(s: Object) -> bool:
 	if not _image.is_empty() and int(sim.call("standings_take", PackedByteArray(_image))) == 1:
 		return true
 	if String(start.get("origin", "hesk")) == "own":
-		sim.call("standings_seed", dir, String(start.get("homeland", "")).to_utf8_buffer())
+		if sim.has_method("standing_seed"):
+			# the homeland's trait and the past together, summed, each row written once
+			var made := Making.new()
+			var rows: Dictionary = made.sums(start, Making.land(String(start.get("homeland", ""))))["factions"]
+			for id: String in rows:
+				if int(rows[id]) != 0:
+					sim.call("standing_seed", id.to_utf8_buffer(), int(rows[id]))
+		else:
+			sim.call("standings_seed", dir, String(start.get("homeland", "")).to_utf8_buffer())
 	_image = Array(sim.call("standings_keep"))
 	return true
 
