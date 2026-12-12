@@ -27,7 +27,9 @@ pieces by name -- so the file in git is only names and numbers, no art.
 
 `tools/cellkit.py` is what a cell is written with: `put` a piece, `box` and `ramp` for ground,
 `lamp`, `smoke`, `camera`, and `place` for the named spots the sim will be told about (doors,
-gates, pier heads, where you come ashore).
+gates, pier heads, where you come ashore). A street also wants `c.bounds(x0, z0, x1, z1)`: where
+the cell stops for the sim. Past the gates it's backdrop, and without bounds the sim's map runs
+on out over it.
 
 Before the first cell, once per machine:
 
@@ -78,8 +80,12 @@ stood. If there's no way between two stops the loader says so and leaves them st
 
 The ways come off `game/walk_grid.gd`: the cell read off its own collision in 0.9 m squares --
 the sim's tile -- with the real floor height under each one, headroom checked, a step told from
-a ledge. Same eight neighbours, same no-cutting-corners rule and same tie-breaks as the sim's
-path finder. Nothing's baked: squares get read as a route asks for them.
+a ledge. Same eight neighbours in the same order and the same no-cutting-corners rule as the
+sim's path finder. Nothing's baked: squares get read as a route asks for them.
+
+`game/sim_map.gd` is the next step down: the same cell written out the way the sim reads a map
+-- whole squares, whole 0.9 m levels, one form each (floor, ramp, wall, open). See "The sim's
+map" under Checking.
 
 `tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
 need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
@@ -257,6 +263,37 @@ If any frames fell under 60 it lists when (seconds in, and how long the frame to
 hitch can be told from a slow stretch. `--still` keeps everybody with a beat standing where the
 cell put them, and `--walk-log` prints each time one of them reaches a stop.
 
+### The sim's map
+
+    godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json --sim-map
+
+`--sim-map` writes the cell out as the sim would read it, prints what that cost, and lays the
+squares over the ground so you can check it by eye. Green is floor. Amber is a ramp: the low
+end of a real step up from one level to the next. Blue is a floor nobody can drop onto (the
+square over it is walled). Red is a floor given up.
+
+Why anything gets given up: the sim can't say "there's a fence between these two squares". A
+wall is a whole square to it, it lets a body step down a level anywhere, and up one only off a
+ramp. Kit fences, rails and quay edges sit BETWEEN squares. So the bake floods every floor that
+can be walked to from the cell's places and people, picks forms, then puts every single move the
+sim's own step rule would allow to the cell's collision. Where the collision says no, a square
+goes -- and then it asks again, because a square given up can uncover a drop onto the one
+under it. It ends when there are none left.
+
+The line it prints, for the Tarwalk:
+
+    sim map: 7837 floors on 10 levels, 144 x 93 squares; 52 ramps, 26 lidded, 35 given up (of 7872
+    walked to); 162 moves refused by the collision before, 0 after; 3 real steps the sim can't
+    make, 0 floors it can't get to; every place joined
+
+"0 after" is the one that has to hold, and it does on all seven cells. "every place joined"
+means the sim can walk from the first place to every other one on its own rules. A place it
+can't get to is named: `CUT OFF` if you can walk there and the sim can't (that's the cell
+wanting a wider gap, not the bake wanting a fudge), `apart in the cell itself` if nobody can
+(Brann behind his counter, Crell at his desk, the Mission's back room). About 0.6 s for the
+Tarwalk and 1.2 s for the east end, under 10 ms for a room, so it's behind the flag for now
+and not at every load.
+
 Name a walk-through gate as a leg and the drive goes through it; everything after that is a
 place in the cell on the other side. This one starts at the Mission door, goes out the east gate
 and up the Gullet to the back of the Drowned Hold:
@@ -282,6 +319,17 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The street now writes itself out as a map the sim can stand on. `--sim-map` (see Checking)
+  turns the cell's own collision into the sim's squares and levels -- floor, ramp, wall, open --
+  and proves it: every move the sim's step rule would allow is put to the collision, and it
+  doesn't stop till none are refused. Tarwalk: 7837 floors on 10 levels, 52 ramps, 35 squares
+  given up for fences and edges the sim can't express, every named place still joined. The
+  overlay draws it over the ground. Nothing walks on it yet -- that's the sim itself loading in
+  Godot, which is next. `c.bounds(...)` is new in the cell file: where the street stops.
+  The walk grid's neighbours are in the sim's order now (they weren't, the note below said they
+  were). All seven cells bake clean. One thing it caught: in the Gull the way round behind the
+  counter is too tight for a 0.9 m square, so the sim can't get to `gull.counter` or the hand
+  behind it (you can). Wants the gap widened in `cells/gilded_gull.py`, not done yet.
 - People walk. Four on the Tarwalk have a beat: a watchman from the west bar to the foot of the
   Rise and back, another off the post down the Rise and up again, a dockhand between the east
   pier and the Weighhouse, the carter's man over to the Gull's plaza. One `beat=[...]` on a
@@ -440,9 +488,10 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   them, the Weighhouse reads when you look at the ledger on Crell's desk, and that opens Harl's
   Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead.
-- NEXT, in this order: the rest of the sim underneath (the same squares written out as a map
-  the sim can load, the C++ sim as a GDExtension) so people keep their own hours and the beats
-  come from it and not from the cell file; then steel and the Outfall.
+- NEXT, in this order: the C++ sim loading inside Godot (a GDExtension built with the compiler
+  that already builds the sim's tests, off the header Godot writes out itself -- nothing to
+  download) and handed the map above, so its own path finder walks the four beats; then people
+  keeping their own hours off it and not off the cell file; then steel and the Outfall.
 - Known rough, walking: they don't step round each other or round you -- one waits if you're in
   front of him, two whose roads cross walk through each other. A long walk over open ground is a
   dogleg, not a straight line (no string-pulling yet). Nobody inside a building walks. And not

@@ -88,6 +88,8 @@ rockface(10.4, 24.0, 40.5, T1, "n")
 rockface(-12.0, 3.6, 40.5, T1, "n")
 
 c.water = {"y": WATER_Y, "center": [0, QUAY_Z - 2998], "size": [9000, 6000]}
+# the two bars, the head of the Rise, and out past the pier heads
+c.bounds(-64.2, -40.0, 64.2, 50.6)
 
 # the seawall: the kit's canal edge, its wall facing the water
 x = -120.0

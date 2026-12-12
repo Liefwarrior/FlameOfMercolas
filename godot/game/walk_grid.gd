@@ -13,10 +13,11 @@ const RADIUS := 0.3      # the sim's body is 0.70 of a square across
 const TALL := 1.75
 const STEP := 0.36       # one step up or down: nobody asks how
 const CLIMB := 0.75      # the most a stair or a ramp rises across one square
+# path_finder.cpp's own order (kNeighbourDx/Dy): west, east, north, south, then the corners
 const NEAR: Array[Vector2i] = [
-	Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
-	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1)]
-const CORNER := [[0, 1], [2, 1], [2, 3], [0, 3]]   # the two sides each diagonal squeezes between
+	Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
+const CORNER := [[0, 2], [1, 2], [0, 3], [1, 3]]   # the two sides each diagonal squeezes between
 
 var space: PhysicsDirectSpaceState3D
 var top := 60.0

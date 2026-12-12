@@ -61,6 +61,8 @@ var _here := ""                  # this cell's file
 var _grid: WalkGrid              # the cell in the sim's squares, read off the collision as it's needed
 var _walkers: Array = []         # the people with somewhere to be: {i, legs, lens, waits, leg, along, seg, wait, speed}
 var _water_y := -1000.0
+var _sim_map: SimMap             # --sim-map: the cell as the sim would read it
+var _bounds := Rect2()           # where the cell ends for the sim, if it says
 ## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
 ## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
 static var _carry: Dictionary = {}
@@ -103,6 +105,9 @@ func _ready() -> void:
 	_build_smoke(data.get("smokes", []))
 	_build_people(data.get("people", []))
 	_build_doors(data.get("doors", []))
+	if data.has("bounds"):
+		var e: Array = data["bounds"]
+		_bounds = Rect2(e[0], e[1], e[2] - e[0], e[3] - e[1])
 	_build_clues(data.get("clues", []))
 	for l in data.get("labels", []):
 		var lab := Label3D.new()
@@ -914,6 +919,55 @@ func _start_walkers() -> void:
 		_walkers.size(), _grid._floors.size(), _grid.asked, Time.get_ticks_msec() - t0])
 
 
+## --sim-map: write the cell out as the sim would read it, say what that cost, and lay the
+## squares over the ground so the two can be checked against each other by eye. Green is floor,
+## amber a ramp, blue a floor nobody can drop onto, red a floor given up to keep the sim honest.
+func _show_sim_map() -> void:
+	var grid := WalkGrid.new(get_world_3d().direct_space_state)
+	grid.wet = _water_y + 0.05
+	if _player != null:
+		grid.skip = [_player.get_rid()]
+	var seeds: Array = []
+	for called: String in _places:
+		var pos: Array = _places[called]["pos"]
+		seeds.append([called, Vector3(pos[0], pos[1], pos[2])])
+	for p: Dictionary in _people:
+		seeds.append([String(p["node"].name), (p["node"] as Node3D).global_position])
+	_sim_map = SimMap.bake(grid, seeds, _bounds)
+	print(_sim_map.report)
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(0.78, 0.78)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	quad.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	mm.instance_count = _sim_map.stand.size() + _sim_map.lost.size()
+	var i := 0
+	for c: Vector3i in _sim_map.stand:
+		var tint := Color(0.35, 0.95, 0.5, 0.42)
+		if _sim_map.ramp.has(c):
+			tint = Color(1.0, 0.72, 0.15, 0.7)
+		elif _sim_map.lid.has(Vector3i(c.x, c.y, c.z + 1)):
+			tint = Color(0.3, 0.6, 1.0, 0.55)
+		mm.set_instance_transform(i, Transform3D(Basis(), _sim_map.where(c) + Vector3(0, 0.06, 0)))
+		mm.set_instance_color(i, tint)
+		i += 1
+	for c: Vector3i in _sim_map.lost:
+		mm.set_instance_transform(i, Transform3D(Basis(), _sim_map.lost[c] + Vector3(0, 0.06, 0)))
+		mm.set_instance_color(i, Color(1.0, 0.2, 0.15, 0.7))
+		i += 1
+	var shown := MultiMeshInstance3D.new()
+	shown.multimesh = mm
+	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shown)
+
+
 func _rest(p: Dictionary) -> void:
 	var ap: AnimationPlayer = p["ap"]
 	if ap != null and ap.current_animation != p["clip"] and ap.has_animation(p["clip"]):
@@ -1265,6 +1319,8 @@ func _physics_process(delta: float) -> void:
 		if not _unsettled.is_empty():
 			_settle_people()
 		_start_walkers()
+		if _args.has("sim-map"):
+			_show_sim_map()
 	if _player == null:
 		return
 	_player.rotation.y = _yaw

@@ -65,6 +65,7 @@ class Cell:
         self.catalog = json.load(open(CATALOG, encoding="utf-8")) if os.path.exists(CATALOG) else {}
         self.placements, self.prims, self.lights, self.cameras, self.labels = [], [], [], [], []
         self.places, self.materials, self.defaults, self.water = [], {}, {}, None
+        self.edge = None
         self.smokes = []
         self.doors = []
         self.clues = []
@@ -188,6 +189,11 @@ class Cell:
 
     def label(self, text, x, y, z):
         self.labels.append({"text": text, "pos": [x, y, z]})
+
+    def bounds(self, x0, z0, x1, z1):
+        """Where the cell ends, for the simulation: nobody of its is ever stood or walked outside
+        this. A street wants one -- past its gates there's only backdrop. A room doesn't."""
+        self.edge = [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]
 
     def place(self, name, x, y, z, kind="spot", **more):
         """A named place the simulation will be told about when it comes in under the cell."""
@@ -322,6 +328,8 @@ class Cell:
             doc["where"], doc["title"], doc["sub"] = self.title
         if self.water:
             doc["water"] = self.water
+        if self.edge:
+            doc["bounds"] = self.edge
         with open(out, "w", encoding="utf-8") as f:
             json.dump(doc, f)
         print("%s: %d pieces (%d meshes), %d blocks, %d lights, %d cameras, %d people -> %s" % (
