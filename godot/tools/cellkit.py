@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Author a cell in a few lines of Python and write the scene list the loader reads.
+
+A cell file says which kit pieces go where (names and transforms, nothing else), so the cell itself can
+live in git while the art stays in godot/licensed/. Coordinates are Godot's: y up, metres, yaw in degrees
+turning left around y. North is -z by the house convention, so the harbour sits at low z.
+"""
+import json
+import math
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GODOT = os.path.dirname(HERE)
+KIT = os.path.join(GODOT, "licensed", "kit", "index.json")
+CATALOG = os.path.join(GODOT, "licensed", "catalog.json")
+
+
+def _rot_y(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [[c, 0, s], [0, 1, 0], [-s, 0, c]]
+
+
+def _rot_x(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [[1, 0, 0], [0, c, -s], [0, s, c]]
+
+
+def _rot_z(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [[c, -s, 0], [s, c, 0], [0, 0, 1]]
+
+
+def _mm(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def _mv(a, v):
+    return [sum(a[i][k] * v[k] for k in range(3)) for i in range(3)]
+
+
+def _basis(yaw=0.0, pitch=0.0, roll=0.0, scale=1.0):
+    s = scale if isinstance(scale, (list, tuple)) else (scale, scale, scale)
+    m = _mm(_rot_y(yaw), _mm(_rot_x(pitch), _rot_z(roll)))
+    return [[m[i][j] * s[j] for j in range(3)] for i in range(3)]
+
+
+def _pack(m, o):
+    # the loader wants basis columns x, y, z and then the origin
+    return [round(v, 5) for v in (m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1],
+                                   m[0][2], m[1][2], m[2][2], o[0], o[1], o[2])]
+
+
+def _unpack(a):
+    return [[a[0], a[3], a[6]], [a[1], a[4], a[7]], [a[2], a[5], a[8]]], [a[9], a[10], a[11]]
+
+
+class Cell:
+    def __init__(self, name):
+        self.name = name
+        with open(KIT, encoding="utf-8") as f:
+            kit = json.load(f)
+        self.prefabs, self.kit_mats = kit["prefabs"], kit["materials"]
+        self.catalog = json.load(open(CATALOG, encoding="utf-8")) if os.path.exists(CATALOG) else {}
+        self.placements, self.prims, self.lights, self.cameras, self.labels = [], [], [], [], []
+        self.places, self.materials, self.defaults, self.water = [], {}, {}, None
+        self.smokes = []
+        self.count = 0
+        self.house_skin = {}  # kit material -> the swatch this cell wears by default
+
+    # ------------------------------------------------------------ materials
+    def swatch(self, name, like, tex):
+        """A second skin for a pack: the same material as `like` reading another atlas."""
+        m = dict(self.kit_mats[like])
+        m["name"], m["tex"] = name, tex
+        self.materials[name] = m
+        return name
+
+    # ------------------------------------------------------------ pieces
+    def size(self, prefab):
+        """Width, height, depth of a one-mesh piece, from the measured kit."""
+        part = self.prefabs[prefab]["parts"][0]
+        c = self.catalog.get(part["fbx"])
+        return [c["max"][i] - c["min"][i] for i in range(3)] if c else [0, 0, 0]
+
+    def put(self, prefab, x, y, z, yaw=0.0, scale=1.0, mat=None, pitch=0.0, roll=0.0, ghost=False):
+        """Stand a kit piece at a point. `mat` is a swatch for the piece's own pack (other packs keep their
+        skin; with none given the cell's house skin applies). `ghost` leaves it out of the collision."""
+        if prefab not in self.prefabs:
+            raise KeyError("no kit piece called %s" % prefab)
+        b = _basis(yaw, pitch, roll, scale)
+        for part in self.prefabs[prefab]["parts"]:
+            pb, po = _unpack(part["x"])
+            o = _mv(b, po)
+            mats = [self._skin(m, mat) for m in part["mats"]]
+            rec = {"fbx": part["fbx"], "mesh": part["mesh"], "go": prefab, "mats": mats,
+                   "x": _pack(_mm(b, pb), [o[0] + x, o[1] + y, o[2] + z])}
+            if ghost:
+                rec["ghost"] = True
+            self.placements.append(rec)
+        self.count += 1
+        return self
+
+    def _skin(self, kit_mat, want):
+        if not kit_mat or kit_mat not in self.kit_mats:
+            return kit_mat
+        pack = (self.kit_mats[kit_mat].get("tex") or "").split("/")[0]
+        pick = want or self.house_skin.get(kit_mat)
+        if pick and (self.materials[pick].get("tex") or "").split("/")[0] == pack:
+            return pick
+        if kit_mat in self.house_skin:
+            return self.house_skin[kit_mat]
+        self.materials.setdefault(kit_mat, self.kit_mats[kit_mat])
+        return kit_mat
+
+    def box(self, x0, y0, z0, x1, y1, z1, color, yaw=0.0, pitch=0.0, roll=0.0, metal=False, glow=0.0):
+        """A plain block between two corners: the ground under the paving, a terrace, a wall's core."""
+        cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
+        rec = {"size": [abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)], "color": list(color),
+               "x": _pack(_basis(yaw, pitch, roll), [cx, cy, cz])}
+        if metal:
+            rec["metal"] = True
+        if glow:
+            rec["glow"] = glow
+        self.prims.append(rec)
+
+    def ramp(self, x0, z0, x1, z1, y0, y1, width, thick, color):
+        """A sloped slab from (x0, z0, y0) up to (x1, z1, y1): a street that climbs."""
+        dx, dz, dy = x1 - x0, z1 - z0, y1 - y0
+        run = math.hypot(dx, dz)
+        yaw = math.degrees(math.atan2(dx, dz))
+        pitch = -math.degrees(math.atan2(dy, run))
+        b = _basis(yaw, pitch)
+        mid = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]
+        drop = _mv(b, [0, -thick / 2, 0])
+        self.prims.append({"size": [width, thick, math.hypot(run, dy)], "color": list(color),
+                           "x": _pack(b, [mid[0] + drop[0], mid[1] + drop[1], mid[2] + drop[2]])})
+
+    # ------------------------------------------------------------ light and eyes
+    def lamp(self, x, y, z, color=(1.0, 0.72, 0.42), energy=3.0, reach=9.0, shadow=True):
+        self.lights.append({"type": 2, "color": list(color), "intensity": energy, "energy": energy,
+                            "range": reach, "shadow": shadow, "x": _pack(_basis(), [x, y, z])})
+
+    def camera(self, name, eye, look, fov=60.0):
+        f = [look[i] - eye[i] for i in range(3)]
+        n = math.sqrt(sum(v * v for v in f))
+        zc = [-v / n for v in f]
+        xc = [zc[2], 0.0, -zc[0]]  # up cross z
+        n = math.hypot(xc[0], xc[2])
+        xc = [xc[0] / n, 0.0, xc[2] / n]
+        yc = [zc[1] * xc[2] - zc[2] * xc[1], zc[2] * xc[0] - zc[0] * xc[2], zc[0] * xc[1] - zc[1] * xc[0]]
+        m = [[xc[0], yc[0], zc[0]], [xc[1], yc[1], zc[1]], [xc[2], yc[2], zc[2]]]
+        self.cameras.append({"name": name, "fov": fov, "godot": True, "x": _pack(m, eye)})
+
+    def smoke(self, x, y, z, size=1.0):
+        """A chimney that is drawing."""
+        self.smokes.append({"pos": [round(x, 3), round(y, 3), round(z, 3)], "size": size})
+
+    def label(self, text, x, y, z):
+        self.labels.append({"text": text, "pos": [x, y, z]})
+
+    def place(self, name, x, y, z, kind="spot", **more):
+        """A named place the simulation will be told about when it comes in under the cell."""
+        self.places.append(dict({"name": name, "kind": kind, "pos": [x, y, z]}, **more))
+
+    # ------------------------------------------------------------ out
+    def write(self, out=None):
+        out = out or os.path.join(GODOT, "licensed", "scenes", self.name + ".json")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        doc = {"scene": self.name, "defaults": self.defaults, "placements": self.placements,
+               "prims": self.prims, "materials": self.materials, "lights": self.lights,
+               "cameras": self.cameras, "labels": self.labels, "places": self.places,
+               "smokes": self.smokes}
+        if self.water:
+            doc["water"] = self.water
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(doc, f)
+        print("%s: %d pieces (%d meshes), %d blocks, %d lights, %d cameras -> %s" % (
+            self.name, self.count, len(self.placements), len(self.prims), len(self.lights),
+            len(self.cameras), out))
+        return out

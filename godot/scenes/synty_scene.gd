@@ -21,6 +21,11 @@ var _yaw := 0.0
 var _pitch := 0.0
 var _sun: DirectionalLight3D
 var _env: Environment
+var _faces := PackedVector3Array()
+var _places: Dictionary = {}     # name -> the cell's named place (what the sim will be handed)
+var _drive: Array = []           # --drive=place,place,...: walk the player there, one leg at a time
+var _leg_t := 0.0
+var _drive_ms := PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -35,25 +40,55 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	var data: Dictionary = JSON.parse_string(text)
+	# a cell can name its own mood, sun and look; the command line still wins
+	var defaults: Dictionary = data.get("defaults", {})
+	for k in defaults:
+		if not _args.has(k):
+			_args[k] = str(defaults[k])
 	var t0 := Time.get_ticks_msec()
 	_build_materials(data.get("materials", {}))
-	var faces := _build_placements(data.get("placements", []))
+	_build_placements(data.get("placements", []))
+	_build_prims(data.get("prims", []))
 	_build_sky_and_sun(data.get("lights", []))
+	if data.has("water"):
+		_build_water(data["water"])
+		_env.ssr_enabled = true
+		_env.ssr_max_steps = 96
+		_env.ssr_fade_in = 0.12
+		_env.ssr_fade_out = 2.4
+		_env.ssr_depth_tolerance = 0.6
+	_build_smoke(data.get("smokes", []))
+	for l in data.get("labels", []):
+		var lab := Label3D.new()
+		lab.text = l["text"]
+		lab.position = Vector3(l["pos"][0], l["pos"][1], l["pos"][2])
+		lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lab.pixel_size = 0.009
+		lab.outline_size = 10
+		add_child(lab)
+	for pl in data.get("places", []):
+		_places[pl["name"]] = pl
 	for c in data.get("cameras", []):
-		_cams.append({"name": c["name"], "fov": c["fov"], "x": _unity_forward(_xform(c["x"]))})
+		var t := _xform(c["x"])
+		_cams.append({"name": c["name"], "fov": c["fov"], "x": t if c.get("godot", false) else _unity_forward(t)})
 	print("built %d placements, %d meshes, %d materials in %d ms" % [
 		data.get("placements", []).size(), _meshes.size(), _materials.size(), Time.get_ticks_msec() - t0])
 
 	_camera = Camera3D.new()
-	_camera.far = 1200.0
+	_camera.far = 6000.0
 	_camera.near = 0.08
 	if _args.has("shots"):
 		add_child(_camera)
 		_camera.make_current()
 		_shoot.call_deferred()
 	else:
-		_build_collision(faces)
+		_build_collision(_faces)
 		_spawn_player()
+		for n in String(_args.get("drive", "")).split(",", false):
+			if _places.has(n):
+				_drive.append(n)
+			else:
+				print("drive: this cell has no place called ", n)
 
 
 # ---------------------------------------------------------------- build
@@ -150,8 +185,7 @@ func _mesh_for(fbx: String, mesh_name: String) -> Mesh:
 	return found
 
 
-func _build_placements(list: Array) -> PackedVector3Array:
-	var faces := PackedVector3Array()
+func _build_placements(list: Array) -> void:
 	var want_faces := not _args.has("shots")
 	var holder := Node3D.new()
 	holder.name = "Placed"
@@ -170,9 +204,136 @@ func _build_placements(list: Array) -> PackedVector3Array:
 				mi.set_surface_override_material(i, _materials[mat_name])
 		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		holder.add_child(mi)
+		if want_faces and not p.get("ghost", false):
+			_faces.append_array(mi.transform * mesh.get_faces())
+
+
+## Plain blocks for what no kit piece covers: the ground under the cobbles, a terrace, a seawall core.
+func _build_prims(list: Array) -> void:
+	var want_faces := not _args.has("shots")
+	var cache := {}
+	for p in list:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(p["size"][0], p["size"][1], p["size"][2])
+		mi.mesh = box
+		mi.transform = _xform(p["x"])
+		var c: Array = p.get("color", [0.4, 0.4, 0.4])
+		var metal: bool = p.get("metal", false)
+		var glow := float(p.get("glow", 0.0))
+		var key := "%.3f,%.3f,%.3f,%s,%.2f" % [c[0], c[1], c[2], metal, glow]
+		if not cache.has(key):
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(c[0], c[1], c[2])
+			m.roughness = 0.34 if metal else 0.95
+			m.metallic = 1.0 if metal else 0.0
+			m.metallic_specular = 0.5 if metal else 0.2
+			if glow > 0.0:
+				m.emission_enabled = true
+				m.emission = Color(c[0], c[1], c[2])
+				m.emission_energy_multiplier = glow
+			cache[key] = m
+		mi.material_override = cache[key]
+		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		add_child(mi)
 		if want_faces:
-			faces.append_array(mi.transform * mesh.get_faces())
-	return faces
+			_faces.append_array(mi.transform * box.get_faces())
+
+
+func _build_water(w: Dictionary) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(w.get("size", [900, 900])[0], w.get("size", [900, 900])[1])
+	var mi := MeshInstance3D.new()
+	mi.mesh = plane
+	var c: Array = w.get("center", [0, 0])
+	mi.position = Vector3(c[0], float(w.get("y", -1.0)), c[1])
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/water.gdshader")
+	for pair in [["ripple_a", 0.9, 11], ["ripple_b", 0.5, 29]]:
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.02 * float(pair[1])
+		n.fractal_octaves = 4
+		n.seed = int(pair[2])
+		var t := NoiseTexture2D.new()
+		t.width = 512
+		t.height = 512
+		t.seamless = true
+		t.as_normal_map = true
+		t.bump_strength = 5.0
+		t.generate_mipmaps = true
+		t.noise = n
+		sm.set_shader_parameter(pair[0], t)
+	if w.has("deep"):
+		sm.set_shader_parameter("deep", Color(w["deep"][0], w["deep"][1], w["deep"][2]))
+	if w.has("shallow"):
+		sm.set_shader_parameter("shallow", Color(w["shallow"][0], w["shallow"][1], w["shallow"][2]))
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+## Chimney smoke: a slow soft column that leans with the wind.
+func _build_smoke(list: Array) -> void:
+	if list.is_empty():
+		return
+	var blob := Gradient.new()
+	blob.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	blob.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = blob
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.width = 96
+	tex.height = 96
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = tex
+	mat.disable_fog = false
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.6, 1.6)
+	quad.material = mat
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.12, 0.6, 1.0])
+	var tone: Color = _env.fog_light_color.lerp(Color(0.62, 0.60, 0.62), 0.55)
+	fade.colors = PackedColorArray([Color(tone, 0.0), Color(tone, 0.17), Color(tone, 0.09), Color(tone, 0.0)])
+	var fade_tex := GradientTexture1D.new()
+	fade_tex.gradient = fade
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.25))
+	grow.add_point(Vector2(1.0, 1.0))
+	var grow_tex := CurveTexture.new()
+	grow_tex.curve = grow
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.25, 1.0, 0.1)
+	pm.spread = 9.0
+	pm.initial_velocity_min = 0.55
+	pm.initial_velocity_max = 0.95
+	pm.gravity = Vector3(0.20, 0.05, 0.07)
+	pm.scale_min = 1.3
+	pm.scale_max = 2.4
+	pm.scale_curve = grow_tex
+	pm.color_ramp = fade_tex
+	pm.angle_min = 0.0
+	pm.angle_max = 360.0
+	for sdef in list:
+		var p := GPUParticles3D.new()
+		p.amount = 44
+		p.lifetime = 11.0
+		p.preprocess = 11.0
+		p.randomness = 0.6
+		p.process_material = pm
+		p.draw_pass_1 = quad
+		p.position = Vector3(sdef["pos"][0], sdef["pos"][1], sdef["pos"][2])
+		p.scale = Vector3.ONE * float(sdef.get("size", 1.0))
+		p.visibility_aabb = AABB(Vector3(-12, -2, -12), Vector3(24, 30, 24))
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(p)
 
 
 func _build_collision(faces: PackedVector3Array) -> void:
@@ -209,8 +370,9 @@ func _build_sky_and_sun(lights: Array) -> void:
 	psm.sky_top_color = m["top"]
 	psm.sky_horizon_color = m["hor"]
 	psm.sky_curve = 0.13
-	psm.ground_bottom_color = Color(0.24, 0.24, 0.24)
+	psm.ground_bottom_color = (m["hor"] as Color) * 0.62
 	psm.ground_horizon_color = m["hor"]
+	psm.ground_curve = 0.02
 	psm.sun_angle_max = 26.0
 	psm.sun_curve = 0.07
 	var noise := FastNoiseLite.new()
@@ -275,10 +437,10 @@ func _build_sky_and_sun(lights: Array) -> void:
 			o.position = _xform(l["x"]).origin
 			o.light_color = Color(lc[0], lc[1], lc[2])
 			o.omni_range = float(l["range"])
-			o.light_energy = clampf(float(l["intensity"]) * 0.6, 1.2, 12.0)
+			o.light_energy = float(l["energy"]) if l.has("energy") else clampf(float(l["intensity"]) * 0.6, 1.2, 12.0)
 			o.omni_attenuation = 1.4
 			o.light_size = 0.12
-			o.shadow_enabled = true
+			o.shadow_enabled = l.get("shadow", true)
 			o.shadow_bias = 0.06
 			o.light_volumetric_fog_energy = 0.8
 			add_child(o)
@@ -310,6 +472,9 @@ func _build_sky_and_sun(lights: Array) -> void:
 		var v := String(_args["sun"]).split(",")
 		az = float(v[0])
 		el = float(v[1])
+	if el < 0.0 and not has_sun:
+		az = 38.0  # a cell with no sun of its own gets a plain high one
+		el = 50.0
 	if el >= 0.0:
 		_sun.rotation = Vector3(deg_to_rad(-el), deg_to_rad(az), 0.0)
 	_sun.light_color = m["sun"]
@@ -368,7 +533,16 @@ func _spawn_player() -> void:
 	_player.add_child(_camera)
 	_camera.make_current()
 	var start := Vector3(0, 3, 0)
-	if not _cams.is_empty():
+	var spawn: Variant = null
+	for pl in _places.values():
+		if pl.get("kind", "") == "spawn" and (spawn == null or pl["name"] == _args.get("spawn", "")):
+			spawn = pl
+	if _places.has(_args.get("spawn", "")):
+		spawn = _places[_args["spawn"]]
+	if spawn != null:
+		start = Vector3(spawn["pos"][0], spawn["pos"][1] + 0.4, spawn["pos"][2])
+		_yaw = deg_to_rad(float(spawn.get("yaw", 0.0)))
+	elif not _cams.is_empty():
 		var t: Transform3D = _cams[0]["x"]
 		start = t.origin + Vector3(0, 0.5, 0)
 		_yaw = t.basis.get_euler().y
@@ -401,14 +575,35 @@ func _physics_process(delta: float) -> void:
 	_player.rotation.y = _yaw
 	_camera.rotation.x = _pitch
 	var wish := Vector3.ZERO
-	if Input.is_physical_key_pressed(KEY_W): wish.z -= 1.0
-	if Input.is_physical_key_pressed(KEY_S): wish.z += 1.0
-	if Input.is_physical_key_pressed(KEY_A): wish.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D): wish.x += 1.0
-	wish = (_player.global_transform.basis * wish)
-	wish.y = 0.0
-	wish = wish.normalized()
-	var speed := 6.5 if Input.is_physical_key_pressed(KEY_SHIFT) else 3.4
+	var run := Input.is_physical_key_pressed(KEY_SHIFT)
+	if not _drive.is_empty():
+		var pos: Array = _places[_drive[0]]["pos"]
+		var to := Vector3(pos[0], 0.0, pos[2]) - Vector3(_player.global_position.x, 0.0, _player.global_position.z)
+		_leg_t += delta
+		if to.length() < 0.9:
+			print("drive: reached %s in %.1f s, standing at %s" % [_drive[0], _leg_t, _player.global_position.snappedf(0.01)])
+			_drive.remove_at(0)
+			_leg_t = 0.0
+			if _drive.is_empty():
+				_drive_report()
+				get_tree().quit()
+		elif _leg_t > 60.0:
+			print("drive: STUCK on the way to %s, standing at %s" % [_drive[0], _player.global_position.snappedf(0.01)])
+			_drive_report()
+			get_tree().quit()
+		else:
+			wish = to.normalized()
+			_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 0.1)
+			run = true
+	else:
+		if Input.is_physical_key_pressed(KEY_W): wish.z -= 1.0
+		if Input.is_physical_key_pressed(KEY_S): wish.z += 1.0
+		if Input.is_physical_key_pressed(KEY_A): wish.x -= 1.0
+		if Input.is_physical_key_pressed(KEY_D): wish.x += 1.0
+		wish = (_player.global_transform.basis * wish)
+		wish.y = 0.0
+		wish = wish.normalized()
+	var speed := 6.5 if run else 3.4
 	var v := _player.velocity
 	var accel := 14.0 if _player.is_on_floor() else 3.0
 	v.x = move_toward(v.x, wish.x * speed, accel * delta * speed)
@@ -422,6 +617,31 @@ func _physics_process(delta: float) -> void:
 	if _player.global_position.y < -60.0:
 		_player.global_position = Vector3(_player.global_position.x, 30.0, _player.global_position.z)
 		_player.velocity = Vector3.ZERO
+
+
+func _process(delta: float) -> void:
+	if not _drive.is_empty():
+		_drive_ms.append(delta * 1000.0)
+
+
+## How the frame rate held up over a drive: the average, the 1% low, and how many frames fell under 60.
+func _drive_report() -> void:
+	if _drive_ms.size() < 20:
+		return
+	var ms := Array(_drive_ms).slice(10)  # the first frames are the load, not the walk
+	ms.sort()
+	var total := 0.0
+	var under := 0
+	for m in ms:
+		total += m
+		if m > 1000.0 / 60.0 + 0.5:
+			under += 1
+	var worst: Array = ms.slice(ms.size() - maxi(1, ms.size() / 100))
+	var worst_total := 0.0
+	for m in worst:
+		worst_total += m
+	print("drive: %d frames, average %d fps, 1%% low %d fps, %d frames under 60" % [
+		ms.size(), roundi(1000.0 * ms.size() / total), roundi(1000.0 * worst.size() / worst_total), under])
 
 
 func _exit_tree() -> void:
