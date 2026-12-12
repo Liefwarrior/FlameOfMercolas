@@ -1,0 +1,75 @@
+# The Ring of Illusion on the Tarwalk, nobody at the keys. What the Watch does about a knife,
+# what it's heard about you after, and what a face is good for.
+#
+#   godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json --spawn=east.gate --have=knife,ring_of_illusion --street-log --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_ring.txt
+#
+# Give it a --saves of its own. --street-log is what prints the street's side of it. About
+# six minutes, most of it stood at the East Gate with a knife up, getting a name.
+
+# -- the East Gate, in front of its watchman. Knife up for three seconds and down again:
+#    he comes over, and leaves it there
+stand:east.gate,185,0
+guard:3
+wait:9
+see:let-off
+
+# -- and now up and kept up. Six seconds, then it's ten on your name, and again, and again
+guard:62
+wait:5
+see:told
+wait:71
+ring
+
+# -- thirty's enough for him to have heard. Walk up in front of him and he says so
+stand:mission.door,-90,0
+walk:east.gate
+see:heard,210,0
+
+# -- three more and there's paper out
+stand:east.gate,185,0
+guard:62
+wait:76
+ring
+stand:mission.door,-90,0
+walk:east.gate
+see:paper,210,0
+
+# -- a shopkeeper's face. Same walk, same watchman, and he's got nothing to say
+ring:shopkeeper
+stand:mission.door,-90,0
+wait:22
+walk:east.gate
+see:shopkeeper,210,0
+
+# -- kept, with the paper out and the shopkeeper's face on
+menu:save,slot-1,back,resume
+
+# -- the plaza by the Gull. A dockhand doesn't hold a knife up in front of people
+stand:gilded_gull.plaza,43,0
+ring:dockhand
+wait:1
+guard:5
+wait:2
+see:slip
+wait:3
+see:said
+
+# -- the watchman's coat does, and the street gets out of its road
+ring:watchman
+wait:5
+see:part
+guard:5
+wait:6
+see:steel
+
+# -- the priest's white: they turn round for it
+ring:priest
+wait:6
+see:revere
+
+# -- your own face, and then back to the save: the shopkeeper's on again and the paper's still out
+ring:own
+menu:load,slot-1,slot-1
+wait:2
+see:loaded
+ring

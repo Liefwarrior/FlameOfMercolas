@@ -1,0 +1,488 @@
+class_name Street
+extends CanvasLayer
+## What the street does about who you look like, and about a blade in your hand.
+##
+## Four things, and every one of them is the old build's rule (ward_actors.cpp, session_step.cpp,
+## session_r3_play.cpp, street_voice.cpp), played by the people this cell stood on the ground:
+##
+##   THE WATCH AND A RAISED BLADE. Out of doors, a watchman who can see you with an edged thing up
+##   tells you to put it away and walks over. You get the grace the sim gives (six seconds). Still
+##   up at the end of it and it goes down against whoever you look like. The Watch's own coat
+##   isn't told.
+##
+##   A FACE THAT DOES WHAT IT WOULDN'T. With a face on and a blade held up in front of people, the
+##   sim judges it (game/ring.gd): a watchman's coat carries steel, a priest's white doesn't. If
+##   it doesn't, the face is gone and somebody says so.
+##
+##   ROOM FOR A FACE. A face the street parts for gets room: whoever's in your road steps out of
+##   it, and for a priest they turn round. One of them says something, now and again.
+##
+##   WHAT THE WATCH HAS HEARD. A watchman you walk up to in front of says so, if there's word out
+##   on whoever you look like, or paper. That's the ring's whole use: it isn't your name he reads.
+##
+## The numbers that are the sim's come across the bridge with the ring (Ring.Rule). The ones
+## below were the old client's own and are kept the same. The lines are all out of
+## content/raws/barks, a row to a mouth.
+
+const LETHAL := 4            # brawl.hpp's kFirstLethalWeapon, edged. A cudgel's nobody's business
+const SLIP_AFTER := 1.5      # a face holds a bare blade this long before it's judged (90 steps)
+const DEFER_EVERY := 15.0    # one "after you" in this many seconds
+const SAY_TILES := 2.5       # "the nearest body within two tiles", as metres between two people stood on them
+const UNMASK_TILES := 6.5    # and how far off somebody can be and still be the one who says the face went
+const WATCH_ROW := 5.0       # the Watch's remarks: the row's free again after this long,
+const WATCH_MOUTH := 20.0    # and the one watchman after this
+const HEAT_NOTICED := 24     # what has to be on a name before a watchman mentions it (kWatchHeatNoticedAt)
+const ROAD := 1.5            # tiles: nearer than this and you're in each other's road
+const REVERE := 3.0          # tiles: a priest's face turns people round from this far
+const ASIDE := 0.8           # metres somebody steps out of your road
+const PACE := 1.9            # a watchman coming over, metres a second
+const AMBER := Color("e0a458")
+const PAPER := Color("eadfc4")
+const INK := Color("0d0a08")
+
+var ring: Ring
+var steel: Steel
+var namer: Callable          # tags -> what to call them
+var tile := 0.9
+var tell := false            # print what the street does
+var now := 0.0
+var said := ""               # the last thing anybody said, for the drive to read
+
+var _people: Array = []
+var _player: CharacterBody3D
+var _sight: Array = []       # who can see you, by their place in the cell's list, nearest first
+var _seer := 0               # Ring.Seer: whether one of them is a priest
+var _sweep := 0.0
+var _bare_t := 0.0           # how long the blade's been up without a break
+var _bare_at := -10.0        # when it was last up
+var _up_at := -10.0          # when your hands were last up with anything in them, or nothing
+var _judge_at := 0.0
+var _closing: Dictionary = {}   # the watchman who's on you: {i, by, until, told, back, home, yaw, lost, since}
+var _room: Dictionary = {}      # i -> {home, yaw, goal, aside}: whoever's giving you room
+var _defer_at := 0.0
+var _watch_row := 0.0
+var _mouth: Dictionary = {}     # i -> when he'll next have something to say
+var _queue: Array = []          # [when, i, text]
+var _name: Label
+var _words: Label
+var _words_t := 0.0
+var _as: Label
+
+
+func _ready() -> void:
+	layer = 6
+	var serif := TalkPanel.face()
+	_name = _label(serif, 18, AMBER)
+	_name.offset_top = -292
+	_name.offset_bottom = -268
+	_words = _label(serif, 25, PAPER)
+	_words.offset_top = -266
+	_words.offset_bottom = -224
+	_as = Label.new()
+	_as.add_theme_font_override("font", serif)
+	_as.add_theme_font_size_override("font_size", 17)
+	_as.add_theme_color_override("font_color", PAPER)
+	_as.add_theme_color_override("font_outline_color", INK)
+	_as.add_theme_constant_override("outline_size", 6)
+	_as.visible = false
+	var corner := Control.new()   # over the two bars, and over the ember's line when that's there
+	corner.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	corner.position = Vector2(41, -108)
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(corner)
+	corner.add_child(_as)
+
+
+func _label(font: Font, size: int, colour: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", colour)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", 9)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.anchor_left = 0.0
+	l.anchor_right = 1.0
+	l.anchor_top = 1.0
+	l.anchor_bottom = 1.0
+	l.offset_left = 330
+	l.offset_right = -330
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.visible = false
+	add_child(l)
+	return l
+
+
+## Whether the street has somebody for the moment: the cell leaves them be till it lets them go.
+func has(i: int) -> bool:
+	return _room.has(i) or (not _closing.is_empty() and int(_closing["i"]) == i)
+
+
+## Turn the ring to a face (0 is your own) and put its line on the glass.
+func turn(face: int) -> void:
+	if ring == null:
+		return
+	var was := ring.up
+	ring.put(face)
+	if ring.up == was:
+		return
+	_tell("the ring is turned to %s" % (ring.name_of(ring.up) if ring.up != 0 else "your own face"))
+	_defer_at = now + 4.0   # nobody says "after you" the moment it goes on
+	if steel != null:
+		steel.say(String(ring.row_of(ring.up).get("line", "")) if ring.up != 0 else Ring.DROPPED, 4.2)
+
+
+# ---------------------------------------------------------------- one step
+func step(delta: float, people: Array, player: CharacterBody3D, yaw: float, open_sky: bool, with: int) -> void:
+	now += delta
+	_people = people
+	_player = player
+	if ring == null or steel == null or player == null:
+		return
+	var up := not steel.down and (steel.state != Steel.IDLE or steel.guarding)
+	var bare := up and steel.weapon >= LETHAL
+	_bare_t = _bare_t + delta if bare else 0.0
+	if bare:
+		_bare_at = now
+	if up:
+		_up_at = now
+	_sweep -= delta
+	if _sweep <= 0.0:
+		_sweep = 0.25
+		_look()
+		ring.cool(int(steel.craft.now / 60.0) if steel.craft != null else int(now))
+	if ring.up != 0:
+		_face_and_blade()
+	if open_sky:
+		_watch(delta)
+		_remarks()
+	_give_room(delta, yaw, with, open_sky)
+	while not _queue.is_empty() and now >= float(_queue[0][0]):
+		var next: Array = _queue.pop_front()
+		_say(int(next[1]), String(next[2]))
+
+
+func _process(delta: float) -> void:
+	if _words_t > 0.0:
+		_words_t -= delta
+		if _words_t <= 0.0:
+			_name.visible = false
+			_words.visible = false
+	if _as != null and ring != null:
+		_as.visible = ring.up != 0
+		if _as.visible:
+			_as.text = "AS %s" % ring.name_of(ring.up)
+			_as.position.y = -24.0 if steel != null and steel.ember == 1 else 0.0
+
+
+# ---------------------------------------------------------------- who's looking
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func _is_watch(i: int) -> bool:
+	return String(_people[i]["tags"].get("job", "")) == "watch"
+
+
+func _is_priest(i: int) -> bool:
+	return String(_people[i]["tags"].get("call", "")).begins_with("Priest")
+
+
+## Somebody who's a body on the street and nothing more to you: not a foe, not hidden.
+func _a_body(i: int) -> bool:
+	var who: Node3D = _people[i]["node"]
+	return is_instance_valid(who) and who.visible and steel.foe_of(i).is_empty()
+
+
+## The ones the street's manners are asked of: not the Watch and not a priest.
+func _common(i: int) -> bool:
+	return _a_body(i) and not _is_watch(i) and not _is_priest(i)
+
+
+func _sees(i: int) -> bool:
+	var who: Node3D = _people[i]["node"]
+	var from := who.global_position + Vector3(0, 1.5 * float(_people[i].get("scale", 1.0)), 0)
+	var q := PhysicsRayQueryParameters3D.create(from, _player.global_position + Vector3(0, 1.4, 0), 1)
+	q.exclude = [_player.get_rid()]
+	return _player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Who's got eyes on you: inside the Watch's own sight and nothing solid between.
+func _look() -> void:
+	_sight.clear()
+	_seer = Ring.Seer.STRANGER
+	var far := float(ring.rule[Ring.Rule.SIGHT_TILES]) * tile
+	var by: Array = []
+	for i in _people.size():
+		if not _a_body(i):
+			continue
+		var d := _flat(_people[i]["node"].global_position, _player.global_position)
+		if d <= far and _sees(i):
+			by.append([d, i])
+	by.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for e: Array in by:
+		_sight.append(e[1])
+		if _is_priest(e[1]):
+			_seer = Ring.Seer.PRIEST
+
+
+func _nearest(within: float, common: bool) -> int:
+	for i: int in _sight:
+		if _flat(_people[i]["node"].global_position, _player.global_position) > within:
+			break
+		if _common(i) if common else _is_watch(i):
+			return i
+	return -1
+
+
+# ---------------------------------------------------------------- a face, and a blade
+func _face_and_blade() -> void:
+	if _bare_t < SLIP_AFTER or now < _judge_at:
+		return
+	_judge_at = now + 1.0
+	if _sight.is_empty():
+		return
+	_judged(ring.act(Ring.Act.STEEL, 0, true, _seer))
+
+
+## What the sim made of something you did. If a face came off, the street's heard about it.
+func _judged(v: Dictionary) -> void:
+	if int(v["breaks"]) == Ring.Break.NONE:
+		return
+	var pierced := int(v["breaks"]) == Ring.Break.PIERCED
+	steel.say(String(ring.says.get("pierceLine" if pierced else "breakLine", "")), 4.4)
+	_tell("the %s face is off you (%s)" % [ring.name_of(int(v["face"])), "a priest saw through it" if pierced else "it did what it wouldn't"])
+	_defer_at = now + DEFER_EVERY
+	var who := _nearest(UNMASK_TILES * tile, true)
+	if who >= 0:
+		_queue.append([now + 1.8, who, ring.bark("street.unmasked", _id(who), int(now), true)])
+
+
+# ---------------------------------------------------------------- the Watch
+func _watch(delta: float) -> void:
+	if _closing.is_empty():
+		if now - _bare_at < 1.0 and not ring.kin():
+			var w := _nearest(float(ring.rule[Ring.Rule.SIGHT_TILES]) * tile, false)
+			if w >= 0:
+				var who: Node3D = _people[w]["node"]
+				_closing = {"i": w, "by": now + ring.rule[Ring.Rule.GRACE], "until": now + ring.rule[Ring.Rule.CLOSING],
+						"told": false, "back": false, "home": who.global_position, "yaw": who.rotation.y,
+						"lost": 0.0, "since": now}
+				_say(w, ring.bark("street.sheathe", _id(w), int(now), true))
+				_tell("%s has seen the blade and is coming over" % _id(w))
+		return
+	var c := _closing
+	var p: Dictionary = _people[c["i"]]
+	if c["back"]:
+		var home: bool = _go(p, c["home"], delta, 0.06) or now - float(c["since"]) > 14.0
+		if home:
+			if (p["beat"] as Array).is_empty():
+				(p["node"] as Node3D).rotation.y = float(c["yaw"])
+			_closing = {}
+		return
+	c["lost"] = 0.0 if _sight.has(c["i"]) else float(c["lost"]) + delta
+	if float(c["lost"]) > 1.0 or now >= float(c["until"]):
+		_back(c)
+		return
+	_go(p, _player.global_position, delta, tile * 1.4)
+	if not c["told"] and now >= float(c["by"]):
+		c["told"] = true
+		if now - _bare_at >= 1.0:
+			_tell("the blade went down in time and %s leaves it there" % _id(c["i"]))
+			_back(c)
+			return
+		_say(c["i"], ring.bark("street.offence", _id(c["i"]), int(now), true))
+		var v := ring.act(Ring.Act.STEEL, ring.rule[Ring.Rule.OFFENCE_HEAT], true, _seer)
+		_tell("it goes down against %s: %d on that name now" % ["you" if int(v["report"]) == Ring.Report.TRUE
+				else ring.name_of(int(v["face"])), int(v["heat"])])
+		_judged(v)
+
+
+func _back(c: Dictionary) -> void:
+	c["back"] = true
+	c["since"] = now
+
+
+## Walk somebody at a place, a stride at a time. True once he's within `stop` of it.
+func _go(p: Dictionary, goal: Vector3, delta: float, stop: float) -> bool:
+	var who: Node3D = p["node"]
+	var to := goal - who.global_position
+	to.y = 0.0
+	var d := to.length()
+	if d > 0.05:
+		who.rotation.y = lerp_angle(who.rotation.y, atan2(to.x, to.z), minf(1.0, delta * 7.0))
+	if d <= stop:
+		_rest(p)
+		return true
+	var dir := to / d
+	var space := _player.get_world_3d().direct_space_state
+	var knee := who.global_position + Vector3(0, 0.45, 0)
+	var q := PhysicsRayQueryParameters3D.create(knee, knee + dir * 0.7, 1)
+	q.exclude = [_player.get_rid()]
+	if not space.intersect_ray(q).is_empty():   # something's in the way, and he says it from where he is
+		_rest(p)
+		return false
+	var next := who.global_position + dir * minf(PACE * delta, d - stop)
+	var g := PhysicsRayQueryParameters3D.create(next + Vector3(0, 1.2, 0), next + Vector3(0, -2.0, 0), 1)
+	g.exclude = [_player.get_rid()]
+	var ground := space.intersect_ray(g)
+	if not ground.is_empty():
+		next.y = ground["position"].y
+	who.global_position = next
+	var ap: AnimationPlayer = p["ap"]
+	if ap != null and ap.current_animation != "walk" and ap.has_animation("walk"):
+		ap.play("walk", 0.25)
+		ap.speed_scale = PACE / 1.35
+	return false
+
+
+func _rest(p: Dictionary) -> void:
+	var ap: AnimationPlayer = p["ap"]
+	if ap != null and ap.current_animation != p["clip"] and ap.has_animation(p["clip"]):
+		ap.play(p["clip"], 0.3)
+		ap.speed_scale = 1.0
+
+
+## A watchman who's near, has you in front of him, and has something on whoever you look like.
+func _remarks() -> void:
+	if not _closing.is_empty() or now < _watch_row or _words_t > 0.0:
+		return
+	var heard := ring.heard(ring.up)
+	var key := ""
+	if heard[1]:
+		key = "watch.paper"
+	elif int(heard[0]) >= HEAT_NOTICED:
+		key = "watch.heat"
+	elif now - _up_at < 1.0 and not ring.kin():
+		key = "watch.notice.hands"
+	if key.is_empty():
+		return
+	for i: int in _sight:
+		var who: Node3D = _people[i]["node"]
+		var to := _player.global_position - who.global_position
+		to.y = 0.0
+		if to.length() > SAY_TILES * tile:
+			break
+		if not _is_watch(i) or now < float(_mouth.get(i, 0.0)):
+			continue
+		if to.normalized().dot(Vector3(sin(who.rotation.y), 0, cos(who.rotation.y))) < 0.2:
+			continue   # he says it to what's in front of him
+		_say(i, ring.bark(key, _id(i), int(now / WATCH_MOUTH), true))
+		_watch_row = now + WATCH_ROW
+		_mouth[i] = now + WATCH_MOUTH
+		return
+
+
+# ---------------------------------------------------------------- room for a face
+func _give_room(delta: float, yaw: float, with: int, open_sky: bool) -> void:
+	var posture := ring.posture() if open_sky else Ring.Posture.NONE
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var v := Vector3(_player.velocity.x, 0, _player.velocity.z)
+	if v.length() > 0.5:
+		fwd = v.normalized()
+	for i in _people.size():
+		if not _room.has(i):
+			if posture == Ring.Posture.NONE or i == with or not _common(i) or _people[i].get("seated", false):
+				continue
+			var at: Vector3 = _people[i]["node"].global_position
+			var off := _flat(at, _player.global_position)
+			if off > tile * (REVERE if posture == Ring.Posture.REVERE else ROAD):
+				continue
+			_room[i] = {"home": at, "yaw": _people[i]["node"].rotation.y, "goal": Vector3.ZERO, "aside": false}
+		var e: Dictionary = _room[i]
+		var p: Dictionary = _people[i]
+		var who: Node3D = p["node"]
+		var r: Vector3 = e["home"] - _player.global_position
+		r.y = 0.0
+		var d := r.length()
+		var reach := tile * (REVERE if posture == Ring.Posture.REVERE else ROAD)
+		var done := posture == Ring.Posture.NONE or d > reach + 0.9
+		if done:
+			e["goal"] = Vector3.ZERO
+			e["aside"] = false
+		elif d < tile * ROAD and not e["aside"]:
+			# out of your road, once, and to the side they're already on
+			var side := r - fwd * r.dot(fwd)
+			if side.length() < 0.05:
+				side = Vector3(-fwd.z, 0, fwd.x)
+			side = side.normalized() * ASIDE
+			var knee := who.global_position + Vector3(0, 0.45, 0)
+			var q := PhysicsRayQueryParameters3D.create(knee, knee + side.normalized() * (ASIDE + 0.35), 1)
+			q.exclude = [_player.get_rid()]
+			if not _player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				side = -side   # a wall that side: the other, then
+			e["goal"] = side
+			e["aside"] = true
+		var want: Vector3 = e["home"] + e["goal"]
+		var gap := Vector3(want.x - who.global_position.x, 0, want.z - who.global_position.z)
+		var ap: AnimationPlayer = p["ap"]
+		if gap.length() > 0.03:
+			who.global_position += gap.normalized() * minf(1.6 * delta, gap.length())
+			if ap != null and ap.current_animation != "walk" and ap.has_animation("walk"):
+				ap.play("walk", 0.15)
+				ap.speed_scale = 1.1
+		else:
+			_rest(p)
+		if not done and posture == Ring.Posture.REVERE:
+			who.rotation.y = lerp_angle(who.rotation.y, atan2(-r.x, -r.z), minf(1.0, delta * 5.0))
+		elif done and gap.length() <= 0.03:
+			# back where they were and back to what they were doing
+			if (p["beat"] as Array).is_empty():
+				who.rotation.y = lerp_angle(who.rotation.y, float(e["yaw"]), minf(1.0, delta * 4.0))
+				if absf(angle_difference(who.rotation.y, float(e["yaw"]))) > 0.03:
+					continue
+			_room.erase(i)
+	if posture == Ring.Posture.NONE or now < _defer_at or _words_t > 0.0:
+		return
+	var near := _nearest(SAY_TILES * tile, true)
+	if near >= 0 and near != with:
+		var key := "street.defer"
+		if ring.up == Ring.Face.PRIEST:
+			key = "street.defer.priest"
+		elif ring.up == Ring.Face.WATCHMAN:
+			key = "street.defer.watchman"
+		_say(near, ring.bark(key, _id(near), int(now / DEFER_EVERY)))
+		_defer_at = now + DEFER_EVERY
+
+
+# ---------------------------------------------------------------- out loud
+func _id(i: int) -> String:
+	return String(_people[i]["tags"].get("id", i))
+
+
+func _say(i: int, text: String) -> void:
+	if text.is_empty() or i < 0 or i >= _people.size():
+		return
+	var called := String(namer.call(_people[i]["tags"])) if namer.is_valid() else "Somebody"
+	said = text
+	_turn_to_you(i, text)
+	_name.text = called
+	_words.text = text
+	_name.visible = true
+	_words.visible = true
+	_words_t = _words_t_for(text)
+	_tell("%s: %s" % [called, text])
+
+
+## Whoever says something to you looks at you to say it, and goes back to what they were at.
+## Not somebody walking a beat, sat down, or already being moved about by the street.
+func _turn_to_you(i: int, text: String) -> void:
+	var p: Dictionary = _people[i]
+	if has(i) or p.get("seated", false) or not (p["beat"] as Array).is_empty():
+		return
+	var who: Node3D = p["node"]
+	var to := _player.global_position - who.global_position
+	var facing := who.rotation.y + angle_difference(who.rotation.y, atan2(to.x, to.z))
+	var tw := create_tween()
+	tw.tween_property(who, "rotation:y", facing, 0.35).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(who, "rotation:y", facing + angle_difference(facing, float(p["yaw"])), 1.1) \
+			.set_trans(Tween.TRANS_SINE).set_delay(_words_t_for(text))
+
+
+func _words_t_for(text: String) -> float:
+	return 2.2 + text.length() / 17.0
+
+
+func _tell(text: String) -> void:
+	if tell:
+		print("street: %s" % text)

@@ -9,6 +9,8 @@ extends SceneTree
 ## from the roll (a knife does 11 to 13, twice that thrown hard, and misses one roll in eight
 ## on a full pool). Then the cast's: the shelf out of the raws, the order a priest hands craftings
 ## over in, what each costs, and a few hundred casts whose answers are known from the roll.
+## Then the ring's: the four faces out of the raws, what each one carries, whose name a seen act
+## goes down under, what takes a face off you, and the save image there and back.
 ## tools/build_sim.ps1 runs this last. Says "sim check: ok" or what was wrong, and exits 1 if anything was.
 
 const Bridge := preload("res://game/sim_bridge.gd")   # by path, so this runs before any import has
@@ -61,6 +63,7 @@ func _init() -> void:
 		wrong.append("find found a way to a square nobody can stand on")
 	wrong.append_array(_the_fight(sim))
 	wrong.append_array(_the_cast(sim))
+	wrong.append_array(_the_ring(sim))
 	# made and dropped a lot of times: Godot counts these, and a miscount shows up as a crash
 	# here or as leaks in --verbose
 	for i in 2000:
@@ -219,4 +222,103 @@ func _the_cast(sim: Object) -> PackedStringArray:
 	tuned = sim.call("tune", 0, 0, 0, 0)
 	if tuned[1] != 160 or tuned[0] > 160:
 		wrong.append("letting go left the pool at %s" % [tuned])
+	return wrong
+
+
+## The Ring of Illusion: persona.hpp's one rule, asked the way game/ring.gd asks it.
+func _the_ring(sim: Object) -> PackedStringArray:
+	var wrong: PackedStringArray = []
+	var text := FileAccess.get_file_as_string(
+			ProjectSettings.globalize_path("res://").path_join("../content/raws/persona/guises.json"))
+	if text.is_empty():
+		wrong.append("no guises.json to cut the faces from")
+		return wrong
+	if not sim.has_method("faces_load"):
+		wrong.append("this sim has no ring in it")
+		return wrong
+	if int(sim.call("faces_load", text.to_utf8_buffer())) != 4:
+		wrong.append("the ring holds something other than four faces")
+		return wrong
+	# [face, fits (a bit to an act), frisked, the Watch's own, posture], in the raws' order
+	var rows := [
+		[1, (1 << 6) | (1 << 2) | (1 << 5), 1, 0, 0],   # dockhand: brawl, smuggle, roofrun
+		[2, (1 << 6) | (1 << 7) | (1 << 4), 0, 1, 1],   # watchman: brawl, steel, extort. The street parts
+		[3, 0, 0, 0, 2],                                # priest: nothing. Heads bow
+		[4, (1 << 3) | (1 << 2), 1, 0, 0],              # shopkeeper: fence, smuggle
+	]
+	for i in rows.size():
+		if sim.call("face_row", i) != PackedInt32Array(rows[i]):
+			wrong.append("face %d reads %s" % [i, sim.call("face_row", i)])
+	if not (sim.call("face_row", 4) as PackedInt32Array).is_empty():
+		wrong.append("there's a fifth face")
+	if sim.call("street_rules") != PackedInt32Array([6, 10, 8, 100, 60, 20, 300, 12]):
+		wrong.append("the Watch's numbers for the street are %s" % [sim.call("street_rules")])
+	# no face: a seen act is yours, an unseen one is nobody's, and nothing's kept
+	if int(sim.call("face")) != 0 or not (sim.call("faces_keep") as PackedInt32Array).is_empty():
+		wrong.append("a ring nobody's turned has a face up, or something to save")
+	var v: PackedInt32Array = sim.call("street_act", 7, 10, 1, 0)
+	if v != PackedInt32Array([2, 0, 0, 0]):
+		wrong.append("steel in your own face, seen: %s" % [v])
+	v = sim.call("street_act", 7, 10, 0, 0)
+	if v != PackedInt32Array([0, 0, 0, 0]):
+		wrong.append("steel nobody saw: %s" % [v])
+	# a face the ring doesn't have is refused
+	if int(sim.call("put_face", 3)) != 3 or int(sim.call("put_face", 9)) != 3 or int(sim.call("put_face", 0)) != 0:
+		wrong.append("put_face took a face that isn't one, or wouldn't give yours back")
+	# the ward cools from when a face is first heard of: a point every 300 seconds
+	sim.call("faces_cool", 1000)
+	sim.call("put_face", 2)
+	v = sim.call("street_act", 7, 10, 1, 0)
+	if v != PackedInt32Array([1, 0, 2, 10]) or int(sim.call("face")) != 2:
+		wrong.append("a watchman's coat with steel out: %s" % [v])
+	sim.call("faces_cool", 1900)
+	if sim.call("face_heat", 2) != PackedInt32Array([7, 0, 0]):
+		wrong.append("900 seconds on, the watchman's face has %s on it" % [sim.call("face_heat", 2)])
+	sim.call("faces_cool", 2199)
+	if (sim.call("face_heat", 2) as PackedInt32Array)[0] != 7:
+		wrong.append("the ward forgot a point a second early")
+	# paper at sixty, and it stays out till the face is back under twenty
+	for n in 6:
+		v = sim.call("street_act", 7, 10, 1, 0)
+	if sim.call("face_heat", 2) != PackedInt32Array([67, 1, 0]):
+		wrong.append("67 on the watchman's face reads %s" % [sim.call("face_heat", 2)])
+	# the image of that, into another sim and back out the same
+	var kept: PackedInt32Array = sim.call("faces_keep")
+	var other := Bridge.open()
+	other.call("faces_load", text.to_utf8_buffer())
+	if kept.is_empty() or int(other.call("faces_take", PackedByteArray(Array(kept)))) != 1 \
+			or int(other.call("face")) != 2 or other.call("face_heat", 2) != PackedInt32Array([67, 1, 0]) \
+			or other.call("faces_keep") != kept:
+		wrong.append("the persona didn't come back out of its own save image")
+	if int(other.call("faces_take", PackedByteArray([7, 7, 7]))) != 0 or int(other.call("face")) != 2:
+		wrong.append("a save image that's rubbish was taken, or broke what was there")
+	if int(other.call("faces_take", PackedByteArray())) != 1 or int(other.call("face")) != 0:
+		wrong.append("an empty image isn't a ring nobody's turned")
+	# a killing fits no coat: yours, and the face is gone
+	v = sim.call("street_act", 8, 0, 1, 0)
+	if v != PackedInt32Array([2, 1, 2, 67]) or int(sim.call("face")) != 0:
+		wrong.append("a killing in a watchman's coat: %s" % [v])
+	if (sim.call("face_heat", 0) as PackedInt32Array)[2] != 1:
+		wrong.append("a face came off and nobody counted it")
+	# a priest's white carries nothing at all
+	sim.call("put_face", 3)
+	v = sim.call("street_act", 7, 10, 1, 0)
+	if v != PackedInt32Array([2, 1, 3, 0]) or int(sim.call("face")) != 0:
+		wrong.append("steel in a priest's white: %s" % [v])
+	# a dockhand brawls and nobody blinks -- till a priest is watching
+	sim.call("put_face", 1)
+	v = sim.call("street_act", 6, 4, 1, 0)
+	if v != PackedInt32Array([1, 0, 1, 4]):
+		wrong.append("a dockhand in a brawl: %s" % [v])
+	v = sim.call("street_act", 6, 4, 1, 1)
+	if v != PackedInt32Array([2, 2, 1, 4]) or int(sim.call("face")) != 0:
+		wrong.append("a dockhand in a brawl with a priest looking: %s" % [v])
+	if (sim.call("face_heat", 0) as PackedInt32Array)[2] != 3:
+		wrong.append("three faces came off and the count is %s" % [sim.call("face_heat", 0)])
+	# and with nobody looking, nothing is anybody's
+	sim.call("put_face", 3)
+	v = sim.call("street_act", 7, 10, 0, 1)
+	if v != PackedInt32Array([0, 0, 3, 0]) or int(sim.call("face")) != 3:
+		wrong.append("steel in a priest's white with nobody there: %s" % [v])
+	sim.call("faces_take", PackedByteArray())
 	return wrong

@@ -30,11 +30,12 @@ const BASE := 40                 # what everybody has of each before a trade or 
 const NUMBERS := [["MGT", "might", "Might"], ["AGI", "agility", "Agility"], ["VIG", "vigor", "Vigor"], ["WIT", "wit", "Wit"]]
 const NAME_MOST := 14
 const NAMED := ["Gabri", "Flame", "Hesk", "Granadad", "Trojia", "Trojian", "Mercia", "Mercian", "Rema", "Reman",
-		"Frandia", "Frandian", "Watch"]   # what keeps its capital when a line out of the raws is set in this build's case
+		"Frandia", "Frandian", "Watch", "Illusion"]   # what keeps its capital when a line out of the raws is set in this build's case
 const KEYS := [
 	["W  A  S  D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["Mouse", "Look"],
 	["E", "Speak, open, read, take"], ["Left button", "Swing. Hold it for the hard one"],
 	["Right button", "Guard"], ["C", "Cast the crafting in hand"], ["X", "Turn to the next crafting"],
+	["R", "Turn the ring, once it's on your hand"],
 	["J", "The casebook"], ["Esc", "This page"], ["F11", "Full screen"],
 ]
 const SURE := {
@@ -192,6 +193,34 @@ func open_pause() -> void:
 	playing = true
 	Sound.play("UiOpen")
 	_stack = [_pause_page()]
+	_up()
+
+
+## R, with the ring on your hand: who walks on from here. The faces and their lines are the
+## raws' (game/ring.gd); what's under each is what the Watch has heard of that face.
+func open_ring(ring: Ring) -> void:
+	playing = true
+	Sound.play("UiOpen")
+	var rows: Array = []
+	var at := 0
+	for f: Dictionary in ring.faces:
+		var face := int(f["face"])
+		var about := ring.about(face)
+		var detail: Array = [_cased(String(about[0]))]
+		if not String(about[1]).is_empty():
+			detail.append(String(about[1]))
+		if face == ring.up:
+			at = rows.size()
+		rows.append({"id": "face.%s" % String(f["id"]), "text": _cased(String(f["name"])),
+				"right": "Worn" if face == ring.up else "", "detail": detail, "face": face})
+	var own := ring.about(0)
+	if ring.up == 0:
+		at = rows.size()
+	rows.append({"id": "face.own", "text": "Your own face", "right": "Worn" if ring.up == 0 else "",
+			"detail": [String(own[1])] if not String(own[1]).is_empty() else [], "face": 0})
+	rows.append({"id": "back", "text": "Back"})
+	_stack = [{"id": "ring", "heading": _cased(ring.called), "sub": _cased(String(ring.says.get("menuLine", ""))),
+			"rows": rows, "sel": at}]
 	_up()
 
 
@@ -856,6 +885,8 @@ func press() -> void:
 		_:
 			if r.has("slot"):
 				chose.emit("save" if p["id"] == "save" else "load", String(r["slot"]))
+			elif r.has("face"):
+				chose.emit("face", int(r["face"]))
 
 
 ## A line of amber on the page that's up: something that didn't go.

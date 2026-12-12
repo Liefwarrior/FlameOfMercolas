@@ -19,6 +19,9 @@ const SET := 19.5
 const PEAK := 62.0
 const START := ["tarwalk_gull", "arrival"]   # where a new game puts you: ashore off a boat, facing the Gull
 const BREATH := 4.5              # seconds stood where the way out put you, before the cards
+# what --have= can put in your hand: an item out of the raws, and the kit's piece for it [fbx, mesh, material].
+# The knife is the one the Old Stone's three carry.
+const HANDS := {"knife": ["PolygonDungeonRealms/Models/SM_Wep_Knife_Small_01.fbx", "SM_Wep_Knife_Small_01", "PolygonDungeonRealms_01_A"]}
 
 var _args: Dictionary = {}
 var _meshes: Dictionary = {}
@@ -94,6 +97,10 @@ var _sim_map: SimMap             # the cell as the sim reads it (game/sim_map.gd
 var _sim: Object                 # the C++ sim, when it's been built (game/sim_bridge.gd)
 var _bounds := Rect2()           # where the cell ends for the sim, if it says
 var _steel: Steel                # the fight, and the two bars (game/steel.gd). Null till the sim's built.
+var _ring: Ring                  # the Ring of Illusion: its faces, and what the Watch has on each (game/ring.gd)
+var _street: Street              # what the street does about a face, and about a blade (game/street.gd)
+var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
+var _script_walk := false        # a drive's walk leg has the feet: what's next waits till you're there
 var _cast_once := false          # the no-hands drive pressing C for one step
 var _hung: Array = []            # what hangs on a chain: where it pivots, the way it faces, whether it's woken
 var _hung_at: Dictionary = {}    # a hook, as text -> its place in _hung
@@ -319,10 +326,24 @@ func _ready() -> void:
 					kept["hand"] = _held_from(kept["held"])   # out of a save: made again the way it was made
 				_steel.carry_in(kept)
 			_talk.craft = _steel.craft   # what Father Maell hands over goes in here
-			if not arrived:   # --have=ember: a cell walked on its own, with what the way here would have handed you
+			if not arrived:   # --have=ember,knife: a cell walked on its own, with what the way here would have handed you
 				for thing in String(_args.get("have", "")).split(",", false):
-					if not _steel.give(thing):
+					if not _have(thing):
 						print("have: nobody hands out a %s" % thing)
+			# the ring's faces live in the sim, and what it's done so far comes in with you
+			_ring = Ring.new()
+			if _carry.get("ring") is Dictionary:
+				_ring.take(_carry["ring"])
+			if _ring.bind(_steel.sim):
+				_street = Street.new()
+				_street.ring = _ring
+				_street.steel = _steel
+				_street.namer = _talk.name_of
+				_street.tile = _steel.tile
+				_street.tell = _args.has("street-log")
+				add_child(_street)
+			else:
+				_ring = null
 			_steel.settled.connect(_on_settled)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
@@ -688,7 +709,8 @@ func _build_people(list: Array) -> void:
 				tags[key] = p[key]
 		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s, "ap": ap,
 			"clip": String(p.get("clip", "idle")), "beat": p.get("beat", []),
-			"linger": float(p.get("linger", 6.0)), "pace": float(p.get("pace", 1.0))})
+			"linger": float(p.get("linger", 6.0)), "pace": float(p.get("pace", 1.0)),
+			"seated": bool(p.get("seated", false))})
 		if p.has("foe"):
 			_foes.append({"i": _people.size() - 1, "rec": p["foe"], "arm": _in_hand(sk, p["foe"].get("arm", []))})
 		if solid:
@@ -1354,6 +1376,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_X and _steel != null:
 			_steel.turn_craft()
+		elif event.physical_keycode == KEY_R:
+			if _turn_ring():
+				get_viewport().set_input_as_handled()
 		elif event.physical_keycode == KEY_ESCAPE:
 			_pause()
 			get_viewport().set_input_as_handled()
@@ -1564,6 +1589,8 @@ func _walk(delta: float) -> void:
 		var p: Dictionary = _people[i]
 		var who: Node3D = p["node"]
 		var tags: Dictionary = p["tags"]
+		if _street != null and _street.has(i):   # giving you room, or coming over about a blade: the beat waits
+			continue
 		w["t"] += delta
 		# they stop for you: spoken to, looked at from talking distance, or stood in their road
 		var held: bool = _with == i or _focus == i or (_script_at == i and (
@@ -1729,7 +1756,7 @@ func _on_talk_closed() -> void:
 ## the run quits at the end; without it a hand takes over. The same panel and lines a hand gets.
 func _run_script(delta: float) -> void:
 	_script_t += delta
-	if _script_busy or _script_t < 1.3:
+	if _script_busy or _script_walk or _script_t < 1.3:
 		return
 	_script_t = 0.0
 	var step: String = _script[0]
@@ -1769,6 +1796,33 @@ func _run_script(delta: float) -> void:
 			_front.back()
 		else:
 			_front.press()
+		return
+	# ring[:face] is R: the ring's page, and with a face named (dockhand, watchman, priest,
+	# shopkeeper, own) that row taken. Bare, the page is looked at and put away
+	if step == "@ring" and not (_with >= 0 or _reading >= 0 or _page.open):
+		var face := ""
+		if _script.size() > 1 and not String(_script[1]).begins_with("@"):
+			face = _script[1]
+		if not _front.open:
+			if not _turn_ring():
+				print("ring: there's no ring on your hand to turn")
+				_script = _script.slice(1 if face.is_empty() else 2)
+			return
+		_script = _script.slice(1 if face.is_empty() else 2)
+		if not face.is_empty() and not _front.point("face." + face):
+			print("ring: it has no face called %s" % face)
+			face = ""
+		if _args.has("snap"):
+			_script_busy = true
+			await _snap("ring-%s" % (face if not face.is_empty() else "page"))
+			_script_busy = false
+		if face.is_empty():
+			_front.back()
+		else:
+			_front.press()
+			var heard: Array = _ring.heard(_ring.up)
+			print("ring: %s; the Watch has %d on that name%s" % [_ring.name_of(_ring.up) if _ring.up != 0 else "your own face",
+					int(heard[0]), ", and paper out" if heard[1] else ""])
 		return
 	if _front != null and _front.open and _front.playing:   # any other leg wants the world moving
 		_resume()
@@ -1962,6 +2016,26 @@ func _run_script(delta: float) -> void:
 			_script = _script.slice(2 if _script.size() > 1 and not String(_script[1]).begins_with("@") else 1)
 			_script_who = ""
 		_ending.press()
+		return
+	if want == "walk":   # walk:place goes there on foot, straight at it, and what's next waits till you're there
+		_script.remove_at(0)
+		var where := ""
+		if not _script.is_empty() and not String(_script[0]).begins_with("@"):
+			where = String(_script[0])
+			_script.remove_at(0)
+		if not _places.has(where):
+			print("walk: this cell has no place called %s" % where)
+			return
+		_drive = [where]
+		_leg_t = 0.0
+		_script_walk = true
+		return
+	if want == "guard":   # guard:seconds holds your guard up that long, the way the right button does, and moves on
+		_script.remove_at(0)
+		_guard_t = 1.0
+		if not _script.is_empty() and not String(_script[0]).begins_with("@"):
+			_guard_t = float(_script[0])
+			_script.remove_at(0)
 		return
 	if want == "wait":   # wait:seconds stands there and lets what's happening happen
 		var long := 1.0
@@ -2181,16 +2255,23 @@ func _physics_process(delta: float) -> void:
 			_drive.remove_at(0)
 			_leg_t = 0.0
 			if _drive.is_empty():
-				_drive_report()
-				get_tree().quit()
+				if _script_walk:   # a walk leg out of --talk or a play: it goes on from here
+					_script_walk = false
+				else:
+					_drive_report()
+					get_tree().quit()
 		elif _leg_t > 60.0:
 			print("drive: STUCK on the way to %s, standing at %s" % [_drive[0], _player.global_position.snappedf(0.01)])
-			_drive_report()
-			get_tree().quit()
+			if _script_walk:
+				_script_walk = false
+				_drive.clear()
+			else:
+				_drive_report()
+				get_tree().quit()
 		else:
 			wish = to.normalized()
 			_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 0.1)
-			run = true
+			run = not _script_walk   # --drive is in a hurry. A play walks
 	else:
 		if Input.is_physical_key_pressed(KEY_W): wish.z -= 1.0
 		if Input.is_physical_key_pressed(KEY_S): wish.z += 1.0
@@ -2222,6 +2303,9 @@ func _physics_process(delta: float) -> void:
 			attack = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 			guard = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 			cast = cast or Input.is_physical_key_pressed(KEY_C)
+		if _guard_t > 0.0:   # a drive's guard leg has the right button down
+			_guard_t -= delta
+			guard = true
 		# winded, there's no sprint till the pool is some of the way back (the sim says when)
 		if _drive.is_empty() and (_steel.wind[2] == 1 or guard):
 			run = false
@@ -2245,6 +2329,8 @@ func _physics_process(delta: float) -> void:
 	if fighting:
 		var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > 0.5
 		_steel.step(attack, guard, moving, moving and run and _drive.is_empty(), cast)
+		if _street != null:
+			_street.step(delta, _people, _player, _yaw, _open_sky, _with)
 	_sink = move_toward(_sink, 0.0, delta * maxf(1.2, _sink * 9.0))
 	_camera.position.y = EYE - _sink
 	if _player.global_position.y < -60.0:
@@ -2846,6 +2932,8 @@ func _mine(c: Dictionary) -> Dictionary:
 	c["who"] = _who
 	c["played"] = _played
 	c["hour"] = _hour
+	if _ring != null:
+		c["ring"] = _ring.keep()
 	return c
 
 
@@ -2861,6 +2949,34 @@ func _pause() -> bool:
 	_page.visible = false   # the place's name in the corner, if it's still up, would sit under the heading
 	get_tree().paused = true
 	_front.open_pause()
+	return true
+
+
+## R. The ring's page comes up over the world the way the pause page does. False if there's no
+## ring on your hand, or this isn't a moment for it.
+func _turn_ring() -> bool:
+	if _ring == null or _street == null or not _steel.trinkets.has(Ring.ID) or _steel.down:
+		return false
+	if _front == null or _front.open or _player == null or _with >= 0 or _reading >= 0 or _page.open or _leaving \
+			or (_ending != null and _ending.open):
+		return false
+	_panel.prompt("")
+	_page.visible = false
+	get_tree().paused = true
+	_front.open_ring(_ring)
+	return true
+
+
+## --have=: one of the things the way here could have handed you. Gabri's ember, the ring off
+## Merle's hand, or something to hold that the kit has a piece for.
+func _have(thing: String) -> bool:
+	if _steel.give(thing):
+		return true
+	if not HANDS.has(thing):
+		return false
+	var piece: Array = HANDS[thing]
+	_steel.hold(thing, _arm_of([{"fbx": piece[0], "mesh": piece[1], "mats": [piece[2]],
+			"x": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]}]))
 	return true
 
 
@@ -2883,6 +2999,9 @@ func _on_front(what: String, arg: Variant) -> void:
 	match what:
 		"resume":
 			_resume()
+		"face":
+			_resume()
+			_street.turn(int(arg))
 		"save":
 			_front.saved(String(arg), _save(String(arg), _thumb))
 		"load":
@@ -2927,6 +3046,8 @@ func _save(slot: String, picture: Image = null) -> bool:
 			"talk": _talk.keep(), "book": _book.keep()}
 	if _steel != null:
 		d["steel"] = _steel.keep()
+	if _ring != null:
+		d["ring"] = _ring.keep()
 	var ok := Saves.write(slot, d, picture)
 	print("save: slot %s, %s%s" % [slot, d["title"], "" if ok else " -- FAILED"])
 	return ok
@@ -2950,6 +3071,8 @@ func _load(slot: String) -> bool:
 			"hour": float(d.get("hour", -1.0))}
 	if d.has("steel"):
 		_carry["steel"] = d["steel"]
+	if d.get("ring") is Dictionary:
+		_carry["ring"] = d["ring"]
 	print("load: slot %s, %s" % [slot, d.get("title", "")])
 	_leave()
 	return true

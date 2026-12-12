@@ -612,6 +612,12 @@ func boss(kind: String) -> Dictionary:
 # ---------------------------------------------------------------- the ember
 ## Gabri's ember, put in your hand at the bars. False if you've had it already.
 func give(what: String) -> bool:
+	if _is_trinket(what):   # the ring, already on your hand when you walk in
+		if trinkets.has(what):
+			return false
+		trinkets.append(what)
+		_tell("the %s is on your hand" % what)
+		return true
 	if what != "ember" or ember != 0:
 		return false
 	ember = 1
