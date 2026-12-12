@@ -847,6 +847,25 @@ func _settle_people() -> void:
 
 
 # ---------------------------------------------------------------- talk
+## A ray that never lands on the player. The drive casts these to find where to stand them next,
+## and stood near enough to that place already, a plain ray down finds the top of their own head.
+func _ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
+	q.exclude = [_player.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+## For when the no-hands drive stands somewhere and the look lands on the wrong thing: what it landed on.
+func _in_the_way() -> String:
+	var from := _camera.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - _camera.global_transform.basis.z * 3.2, 7)
+	q.exclude = [_player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return "looking at nothing from %s" % from
+	return "looking at %s at %s from %s" % [hit["collider"].get_meta_list(), hit["position"], from]
+
+
 ## Who is in front of the player and near enough to speak to. Sets the prompt.
 func _find_focus() -> void:
 	var from := _camera.global_position
@@ -980,8 +999,7 @@ func _run_script(delta: float) -> void:
 				# a tall thing is read from further back, so the frame has all of it (or the cell says how far)
 				var stand := body.global_position + out * (float(_clues[i]["size"][2]) * 0.5
 						+ float(_clues[i].get("back", clampf(float(_clues[i]["size"][1]) * 0.8, 1.25, 2.4))))
-				var down := get_world_3d().direct_space_state.intersect_ray(
-						PhysicsRayQueryParameters3D.create(stand + Vector3(0, 0.8, 0), stand - Vector3(0, 3.0, 0), 1))
+				var down := _ray(stand + Vector3(0, 0.8, 0), stand - Vector3(0, 3.0, 0), 1)
 				_player.global_position = (down["position"] if not down.is_empty() else stand) + Vector3(0, 0.05, 0)
 				_player.velocity = Vector3.ZERO
 				var to := body.global_position - (_player.global_position + Vector3(0, 1.6, 0))
@@ -997,7 +1015,7 @@ func _run_script(delta: float) -> void:
 					_script_busy = false
 				_look_at(i)
 			else:
-				print("talk: standing at the %s and the prompt never came up" % called)
+				print("talk: standing at the %s and the prompt never came up (%s)" % [called, _in_the_way()])
 				get_tree().quit(2)
 			return
 		print("talk: nothing here to read called ", called)
@@ -1012,8 +1030,7 @@ func _run_script(delta: float) -> void:
 			if _script_who != "door":
 				var out := body.global_transform.basis.z.normalized()
 				var stand := body.global_position + out * 2.6
-				var down := get_world_3d().direct_space_state.intersect_ray(
-						PhysicsRayQueryParameters3D.create(stand + Vector3(0, 0.6, 0), stand - Vector3(0, 3.0, 0), 1))
+				var down := _ray(stand + Vector3(0, 0.6, 0), stand - Vector3(0, 3.0, 0), 1)
 				_player.global_position = (down["position"] if not down.is_empty() else stand) + Vector3(0, 0.05, 0)
 				_player.velocity = Vector3.ZERO
 				_yaw = atan2(out.x, out.z)
@@ -1057,17 +1074,16 @@ func _run_script(delta: float) -> void:
 		if _script_who != want:   # first: walk up to them, the way a hand would have to
 			var who: Node3D = _people[i]["node"]
 			var ahead := who.global_transform.basis.z.normalized()
-			var space := get_world_3d().direct_space_state
 			var chest := who.global_position + Vector3(0, 1.2, 0)
 			# in front of them if there's room, else the first side with level ground and a clear look
 			for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, PI]:
 				var dir: Vector3 = ahead.rotated(Vector3.UP, turn)
 				var stand: Vector3 = who.global_position + dir * 1.9
-				var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(stand + Vector3(0, 1.5, 0), stand - Vector3(0, 1.5, 0), 1))
+				var down := _ray(stand + Vector3(0, 1.5, 0), stand - Vector3(0, 1.5, 0), 1)
 				if down.is_empty() or absf(down["position"].y - who.global_position.y) > 0.35:
 					continue
 				var eye: Vector3 = down["position"] + Vector3(0, 1.6, 0)
-				var sight := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, chest, 3))
+				var sight := _ray(eye, chest, 3)
 				if sight.is_empty() or int(sight["collider"].get_meta("person", -1)) != i:
 					continue
 				_player.global_position = down["position"] + Vector3(0, 0.05, 0)

@@ -98,8 +98,9 @@
       "book": {
         "place": "The Weighhouse",
         "what": "The Harbormaster's ledger",
-        "found": "One arrival matches. A grain coaster, berthed three nights, sailed after the killing.",
-        "detail": "Crell surrenders everything, seething, and makes you ask for it item by item. One cargo line was struck from the manifest after inspection, initialed by a clerk who has since stopped coming to work."
+        "see": "The berth ledger lies open, square to the Harbormaster's side of the desk. It reads well enough upside down. A line to a keel: the hour she tied up, her nights, her tariff, a clerk's tick for the inspection. Four hands keep the page. One keel answers the night of the dead man. A grain coaster, from across the sea. Three nights. Onto the slip at {harls-yard|Harl's Yard} for repairs the book does not describe, and off it again. Tariff paid. Ticked. Cleared on the dawn tide. Under her entry one line of her manifest has been {vanished-clerk|ruled through}, and the stroke runs on across the tick, so the tick was there first. Two initials stand against it. On the facing page another keel has a line struck, and the last column says where the thing was carried: {kings-bond|the King's Bond}. Against this one the column is empty. The hand that made the initials writes nothing further down the page.",
+        "found": "One keel answers the night: a grain coaster from across the sea. Three nights at the quay, on and off the slip at Harl's Yard, cleared on the dawn tide.",
+        "detail": "One line of her manifest was struck after it was inspected, and nothing is written of where the item went. The clerk who initialed the stroke has written nothing in the book since. Crell will give all of it, a question at a time, and nothing he was not asked."
       },
       "opens": ["harls-yard", "kings-bond", "branns-grayledger"]
     },

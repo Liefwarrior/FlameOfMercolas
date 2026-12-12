@@ -118,8 +118,9 @@ page set everything in capitals).
 followed or gone cold). It's a stand-in like `talk.gd`, and it bends two rules so the case can be
 played by talking before there are rooms to stand in: hearing about a thing puts its lead in the
 book, and a lead with a person behind it is read by asking that person everything they have on
-it. Crell is the test of that one -- he gives up the berth ledger and then the struck line, and
-only then does the Weighhouse count as looked at. Both bends want a yes or a no when the sim
+it. Grieve is the test of that one -- ask him everything he has on the Bond and the Bond counts
+as looked at. (It used to be Crell, until the ledger went on his desk as a thing you read.) Both
+bends want a yes or a no when the sim
 comes in. The second one switches itself off for any lead that has a thing to stand at (see
 "Things you read") -- once the body is in a room, nobody can talk you past looking at it.
 The end of the trail is never read by asking either. The Drowned Hold is a place you go into,
@@ -186,7 +187,7 @@ not go down needs one.
 The no-hands drive goes through doors too. `door:weighhouse` walks up to that door and uses it
 (off the real prompt), `see:hall` takes a frame of wherever you're standing:
 
-    "--talk=boatman:the-bloodletter;door:weighhouse;see:hall;crell?;crell:weighhouse-ledger,vanished-clerk;door:street;see:back"
+    "--talk=boatman:the-bloodletter;door:weighhouse;see:hall;crell?;crell:weighhouse-ledger;read:ledger;crell:vanished-clerk,kings-bond,harls-yard;book:weighhouse-ledger,harls-yard;door:street;see:back"
 
 Point `door:` at one with nothing behind it and the drive says it stays shut, takes the frame
 and carries on.
@@ -223,7 +224,7 @@ In the drive, `read:body` stands you in front of it and reads it off the real pr
 And this one plays the case east from the street -- Crell, out the gate, everybody on the Strand
 and up the Gullet, the planking, the grate, the cart doors, and in at the Hold's back door:
 
-    "--talk=boatman:the-bloodletter;door:weighhouse;crell:weighhouse-ledger,vanished-clerk,harls-yard,kings-bond;door:street;door:east.end;grieve:kings-bond,vanished-clerk,the-flame;harl:harls-yard,drowned-hold,wrackhouse-salvage;read:planks;dagny:wrackhouse-salvage,tarry-jek,the-outfall;jek:tarry-jek,wrackhouse-salvage,the-outfall,drowned-hold;cobb:kennel-row,drowned-hold;read:grate;tolley:drowned-hold,kennel-row;read:cartdoors;door:hold;book:drowned-hold"
+    "--talk=boatman:the-bloodletter;door:weighhouse;crell:weighhouse-ledger;read:ledger;crell:vanished-clerk,harls-yard,kings-bond;door:street;door:east.end;grieve:kings-bond,vanished-clerk,the-flame;harl:harls-yard,drowned-hold,wrackhouse-salvage;read:planks;dagny:wrackhouse-salvage,tarry-jek,the-outfall;jek:tarry-jek,wrackhouse-salvage,the-outfall,drowned-hold;cobb:kennel-row,drowned-hold;read:grate;tolley:drowned-hold,kennel-row;read:cartdoors;door:hold;book:drowned-hold"
 
 The end of it, from the east gate (`--scene=res://licensed/scenes/east_end.json --spawn=gate`):
 the grate while it's still a dead end, into the Hold, all four things in there, back out, and
@@ -263,6 +264,20 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The berth ledger on Crell's desk is a thing you read now, and reading it is what reads the
+  Weighhouse. The pages are ruled and written up line by line -- hour, keel, nights, tariff, the
+  clerk's tick -- with the coaster's manifest line ruled through in red and initialed, and one
+  on the facing page struck the proper way, with where it was carried written in the last
+  column. On hers that column's empty. Crell still gives it up a question at a time if you'd
+  rather ask, but asking doesn't read the lead any more; once he's said his piece the mark
+  comes off him and sits on the book. The lead has `book.see` words and a new note (found and
+  detail). Drive line is the first one in "Doors". Also fixed in the no-hands drive: stood
+  close to where it was going next, its ray down to find the floor found the top of the
+  player's own head and stood them up there, so the look came down too steep and missed.
+  When a read misses now the drive says what the look landed on.
+  Calls I made that want a yes or a no: what the page shows (the stroke running on across the
+  tick, so you can see it was struck after inspection; the second struck line on the facing
+  page as the one done properly; the initialing hand writing nothing further down).
 - The Gull has an inside: `cells/gilded_gull.py`. The porch door on the Tarwalk opens and Venn
   has gone in behind his counter. One long taproom: oak to the rail and plaster over it, a
   hearth on the east wall with two masters arguing over a chart in front of it, factors, a
@@ -365,10 +380,10 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 - The Tarwalk cell is walkable and has 21 people standing in it on idle clips: the watch,
   stallholders, dockhands (Venn's inside the Gull now). Nobody walks yet.
 - There's a casebook (J) and it fills up as people tell you things. Leads open when you hear of
-  them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
-  that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
+  them, the Weighhouse reads when you look at the ledger on Crell's desk, and that opens Harl's
+  Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead.
-- NEXT, in this order: the ledger on Crell's desk as a thing you read; Brann's on Ropewynd; then the sim underneath
+- NEXT, in this order: Brann's on Ropewynd; then the sim underneath
   (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their own hours;
   then steel and the Outfall.
 - Known rough: the Gull is firelight-orange everywhere the windows don't reach, and the people

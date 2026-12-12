@@ -9,6 +9,7 @@ and two clerks' desks, one of which nobody has sat at for a while.
     python cells/weighhouse.py        writes licensed/scenes/weighhouse.json
 """
 import os
+import math
 import random
 import sys
 
@@ -247,17 +248,58 @@ for sx in (-1.38, 1.32):
     c.box(sx, DAIS, DZ0, sx + 0.06, DT - 0.07, DZ1, TIMBER_D)
 for px in (-0.9, 0.0, 0.9):
     c.box(px - 0.36, DAIS + 0.14, DZ0 - 0.012, px + 0.36, DT - 0.2, DZ0, TIMBER)          # panels
-# the berth ledger, open, and the line struck through
+# the berth ledger, open: a line to a keel, ruled in columns, and the line struck through.
+# Pages dip to the gutter, and the ink lies on them.
+LZ0, LZ1, TILT = 10.23, 10.79, 2.5
+INK, RULE = (0.15, 0.12, 0.10), (0.60, 0.53, 0.42)
 c.box(-0.47, DT, 10.2, 0.47, DT + 0.035, 10.82, (0.22, 0.07, 0.06))                       # boards
-c.box(-0.44, DT + 0.035, 10.23, -0.01, DT + 0.075, 10.79, PAPER, roll=-2.5)
-c.box(0.01, DT + 0.035, 10.23, 0.44, DT + 0.075, 10.79, PAPER, roll=2.5)
-for i in range(9):
-    lz = 10.3 + i * 0.052
-    for sx in (-1, 1):
-        w = rng.uniform(0.2, 0.34)
-        x0 = (-0.39 if sx < 0 else 0.06)
-        c.box(x0, DT + 0.08, lz, x0 + w, DT + 0.084, lz + 0.012, (0.16, 0.13, 0.11))
-c.box(0.05, DT + 0.083, 10.3 + 5 * 0.052 + 0.002, 0.41, DT + 0.088, 10.3 + 5 * 0.052 + 0.01, WAX)   # struck
+c.box(-0.44, DT + 0.035, LZ0, -0.01, DT + 0.075, LZ1, PAPER, roll=-TILT)
+c.box(0.01, DT + 0.035, LZ0, 0.44, DT + 0.075, LZ1, PAPER, roll=TILT)
+c.box(-0.012, DT + 0.035, LZ0, 0.012, DT + 0.062, LZ1, (0.50, 0.44, 0.34))                # the gutter
+
+
+def ink(x0, z0, x1, z1, col=INK):
+    """A mark on whichever page it's over, lying at that page's tilt."""
+    xc = (x0 + x1) / 2
+    side = 1 if xc > 0 else -1
+    y = DT + 0.0755 + side * (xc - side * 0.225) * math.tan(math.radians(TILT))
+    c.box(x0, y, z0, x1, y + 0.003, z1, col, roll=side * TILT)
+
+
+# hour, keel, nights, tariff, the inspecting clerk's tick, and where a struck thing was carried
+COLS = ((0.000, 0.045), (0.065, 0.225), (0.245, 0.262), (0.282, 0.330), (0.348, 0.362), (0.378, 0.405))
+STEP = 0.052
+STRUCK = {(-1, 2): True, (1, 5): False}        # page, line -> was it written down where it went
+
+
+def entry(page, i):
+    x0 = 0.022 if page > 0 else -0.428
+    z = LZ0 + 0.075 + i * STEP
+    struck = (page, i) in STRUCK
+    for k, (a, b) in enumerate(COLS):
+        if k == 5 and not STRUCK.get((page, i), False):
+            continue                                                       # nothing was carried anywhere
+        if struck and k in (0, 2, 3):
+            continue                                                       # a line of her manifest, under her entry
+        if k == 1:
+            a += 0.02 if struck else 0.0
+            b = a + rng.uniform(0.09, 0.15)
+        ink(x0 + a, z, x0 + b, z + 0.011)
+    if struck:
+        ink(x0 + 0.05, z + 0.003, x0 + 0.372, z + 0.009, WAX)             # ruled through, tick and all
+        for j in range(2):                                                 # and initialed
+            ink(x0 + 0.004 + j * 0.016, z - 0.002, x0 + 0.014 + j * 0.016, z + 0.013, WAX)
+
+
+for page in (-1, 1):
+    x0 = 0.022 if page > 0 else -0.428
+    ink(x0, LZ0 + 0.045, x0 + 0.405, LZ0 + 0.049, RULE)                    # the head rule
+    for a, b in COLS[1:]:
+        ink(x0 + a - 0.011, LZ0 + 0.03, x0 + a - 0.009, LZ1 - 0.03, RULE)
+    for i in range(9):
+        if page > 0 and i > 6:
+            continue                                                       # the page is not full yet
+        entry(page, i)
 c.put("SM_Prop_Scroll_01", 0.95, DT, 10.45, yaw=70)
 c.put("SM_Prop_Scroll_Open_02", -0.98, DT, 10.6, yaw=8, scale=0.8)
 c.box(0.62, DT, 10.2, 0.72, DT + 0.09, 10.3, IRON)                                        # ink
@@ -336,6 +378,8 @@ c.person(GOODMAN, 2.6, 0, 7.4, face=(0.0, 10.5), clip="idle_look", job="serf", c
 
 c.place("weighhouse.desk", 0.0, DAIS, 9.5, "counter", site="K01")
 c.place("weighhouse.ledger", 0.0, DT, 10.5, "clue", site="K01", lead="weighhouse-ledger")
+# you read it from the public side of the desk, over the top of it
+c.clue("ledger", 0.0, DT, 10.51, "The berth ledger", lead="weighhouse-ledger", size=(1.1, 0.2, 0.74), yaw=180, back=0.62)
 
 c.camera("in at the door", [0.0, 1.68, 1.3], [0.2, 1.5, 11.0], 74)
 c.camera("the balance", [-1.2, 1.6, 6.9], [2.4, 1.7, 3.0], 66)
