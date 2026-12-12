@@ -3082,10 +3082,12 @@ func _go_through(i: int) -> void:
 	get_tree().reload_current_scene()
 
 
-## Put down. The light goes, the two lines of the sim's own epitaph, the hush it asks for, and you
-## come to where you came into the cell with what you had in your hand. (The sim's ruling is more
-## than this: your rung, your purse, and a rival who remembers. None of that is wired here yet.)
+## Put down. The light goes, the two lines of the sim's own epitaph, the hush it asks for. Under the
+## ward you come to where you came into the cell with what you had in your hand. Anywhere else a
+## week goes by and you come to at the Mission (Rest.loses_week). (The sim's ruling is more than
+## this: your rung, your purse, and a rival who remembers. None of that is wired here yet.)
 func _put_down(top: String, bottom: String) -> void:
+	var week := Rest.loses_week(_here)
 	_leaving = true
 	_focus = -1
 	_door = -1
@@ -3093,7 +3095,7 @@ func _put_down(top: String, bottom: String) -> void:
 	var tw := create_tween()
 	tw.tween_property(_shade, "color:a", 1.0, 0.7)
 	await tw.finished
-	_plate.text = "%s\n%s" % [top, bottom]
+	_plate.text = "%s\n%s" % [top, bottom] + ("\n\n" + Rest.KEPT_PLATE if week else "")
 	_plate.visible = true
 	Sound.calm()
 	print("steel: %s %s" % [top, bottom])
@@ -3103,9 +3105,18 @@ func _put_down(top: String, bottom: String) -> void:
 		get_tree().quit()
 		return
 	await get_tree().create_timer(_steel.rule[Steel.Rule.DEATH_HOLD] / 60.0).timeout
+	if week:
+		_skip(Rest.WEEK)   # the days, the meter, the Watch's heat: all of it moves on a week
+		print("steel: a week goes by, day %d" % int(_run.get("day", 0)))
 	var kept := _steel.carried()
 	kept.erase("hp")
-	_carry = _mine({"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "steel": kept, "run": _run})
+	if week:
+		_carry = _mine({"scene": "res://licensed/scenes/%s.json" % Rest.KEPT_CELL, "spawn": Rest.KEPT_AT,
+				"talk": _talk, "book": _book, "steel": kept, "run": _run})
+		_carry["hour"] = MORNING
+		_carry["says"] = Rest.KEPT_SAYS
+	else:
+		_carry = _mine({"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "steel": kept, "run": _run})
 	get_tree().reload_current_scene()
 
 

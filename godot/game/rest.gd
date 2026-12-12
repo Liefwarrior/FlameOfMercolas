@@ -125,3 +125,21 @@ static func lie(bed: Dictionary, steel: Steel, at: Vector3) -> Dictionary:
 ## What the page says once it's done: "SLEPT UNTIL 06:00." / "WAITED UNTIL 06:00."
 static func woke(sleeping: bool, hour: int) -> String:
 	return "%s UNTIL %s." % ["SLEPT" if sleeping else "WAITED", clock(hour)]
+
+
+# ---------------------------------------------------------------- put down up top
+## Put down anywhere but under the ward and a week goes by: the Mission finds you and keeps you
+## till you can stand, and you come to in at its door the morning you're up. Under the ward it's
+## the old build's -- you come to where you came in. The rope won't ever be one of these: when the
+## court's in, hanged is the end of the run, not a week off.
+const WEEK := 7 * 24 * 3600
+const UNDER := ["outfall", "old_stone", "hanging_hall", "parlour"]   # the Outfall Dungeon's cells
+const KEPT_CELL := "mission"
+const KEPT_AT := "door"
+const KEPT_PLATE := "A WEEK GOES BY."
+const KEPT_SAYS := "A week's gone. The Mission kept you till you could stand."
+
+
+## Does being put down in this cell (its file or its short name) cost you a week?
+static func loses_week(cell: String) -> bool:
+	return not UNDER.has(cell.get_file().get_basename())

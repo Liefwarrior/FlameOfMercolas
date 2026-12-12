@@ -381,8 +381,14 @@ to start over. Hit him hard and he's knocked off it.
 puts you down. A foe has no `job`, so there's no talking to him.
 
 Lose and the screen goes dark with the sim's own epitaph ("PUT DOWN IN THE OLD STONE. BY A
-ONE-SCAR KNIFE. BY STEEL."), holds, and you're stood back where you came into the cell with what
-you were carrying. That part's a stand-in -- what a put-down costs you isn't decided.
+ONE-SCAR KNIFE. BY STEEL."), holds, and then it depends where you were. Under the ward (the
+Outfall, the Old Stone, the Hanging Hall, the Parlour) you're stood back where you came into the
+cell with what you were carrying. Anywhere else the plate says A WEEK GOES BY and you come to in
+at the Mission's door the morning you're up, whole, with what you had: the days, the link meter
+and the Watch's heat have all moved on a week, so the omens' gifts are back too. The list and the
+lines are in `game/rest.gd`. When the court's in, hanged won't be one of these -- that's the end.
+
+    godot --headless --path godot --script res://tools/week_check.gd
 
 Who you put down stays down. Leave the cell and come back and they're lying where they fell, and
 what they dropped is where it was left unless you took it. It's kept for the run, not saved.
@@ -1322,6 +1328,9 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 - The difficulty dial's back, on the settings page (see The dial, under Steel). The ring's got a
   sixth face, the skyrunner's, the one a pick fits, and a wire in a lock is seen now (see The
   ring). Hesk's in a serf's clothes, not Gabri's white -- his own look when there's art.
+
+- Put down up top and a week goes by: you come to at the Mission (see Steel). Under the ward it's
+  still back where you came in.
 
 - Three of the Hanging Hall's twelve aren't dead (see Things that hang). Walk clear of the door
   and they come off their chains at you, one after another, with the knives' numbers and no
