@@ -70,6 +70,8 @@ var swings := 0
 var world_seed := 0
 var foes: Array = []         # {i, node, ap, id, call, hp, hp_max, weapon, item, arm, pro, wakes, awake, dead, ...}
 var lying: Array = []        # what's been dropped: {item, node}
+var cell_name := ""          # the cell this fight is in
+var fallen: Dictionary = {}  # cell -> {"down": {who: where they lie}, "left": [[item, where], ...]}: the put down stay down
 var auto: Dictionary = {}    # the no-hands drive, while it's fighting: {hard, guard}
 var where := ""              # the cell, as the epitaph names it
 var craft: Craft             # what you've been taught and what's running off it (game/craft.gd)
@@ -113,6 +115,7 @@ static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell:
 	st.craft = Craft.new()
 	st.craft.bind(s)
 	st.world_seed = hash(cell) & 0x7fffffff
+	st.cell_name = cell
 	st.where = title.to_upper()
 	st._player = player
 	st._camera = camera
@@ -127,8 +130,7 @@ static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell:
 
 func _ready() -> void:
 	layer = 6
-	var serif := SystemFont.new()
-	serif.font_names = PackedStringArray(TalkPanel.FACES)
+	var serif := TalkPanel.face()
 	_flash = ColorRect.new()
 	_flash.color = Color(BLOOD, 0.0)
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -226,13 +228,79 @@ func foe_of(i: int) -> Dictionary:
 
 ## What you carry out of one cell and into the next.
 func carried() -> Dictionary:
+	_note_fallen()
 	if _hand != null and _hand.get_parent() != null:
 		_hand.get_parent().remove_child(_hand)   # or it goes when the cell does
-	return {"hp": hp, "item": item, "hand": _hand, "craft": craft}
+	return {"hp": hp, "item": item, "hand": _hand, "craft": craft, "fallen": fallen}
+
+
+## Who's down in this cell and what's lying by them, kept for when you come back through.
+func _note_fallen() -> void:
+	var down := {}
+	for f: Dictionary in foes:
+		if f["dead"]:
+			down[int(f["i"])] = (f["node"] as Node3D).global_transform
+	if down.is_empty():
+		return
+	var left: Array = []
+	for l: Dictionary in lying:
+		var n = l["node"]
+		if n is Node3D and is_instance_valid(n):
+			left.append([String(l["item"]), (n as Node3D).global_transform])
+	fallen[cell_name] = {"down": down, "left": left}
+
+
+## Coming back into a cell: the ones you put down are where they fell, and what they dropped is
+## where it was left. What you carried off isn't.
+func _lay_fallen() -> void:
+	var was: Dictionary = fallen.get(cell_name, {})
+	var down: Dictionary = was.get("down", {})
+	if down.is_empty():
+		return
+	var laid: Array = []
+	for f: Dictionary in foes:
+		if not down.has(int(f["i"])):
+			continue
+		f["dead"] = true
+		f["awake"] = true
+		var who: Node3D = f["node"]
+		who.global_transform = down[int(f["i"])]
+		var ap: AnimationPlayer = f["ap"]
+		var clip := "die" if int(f["id"]) % 2 == 1 else "die_back"
+		if ap != null and ap.has_animation(clip):
+			f["clip"] = clip
+			ap.speed_scale = 1.0
+			ap.play(clip)
+			ap.seek(ap.get_animation(clip).length, true)
+		for body: StaticBody3D in who.find_children("*", "StaticBody3D", true, false):
+			body.collision_layer = 0
+		if f["arm"] != null:
+			(f["arm"] as Node3D).visible = false
+		laid.append(f)
+	for l: Array in was.get("left", []):
+		for f: Dictionary in laid:
+			var arm: Node3D = f["arm"]
+			if arm != null and String(f["item"]) == String(l[0]):
+				arm.get_parent().remove_child(arm)
+				get_parent().add_child(arm)
+				arm.global_transform = l[1]
+				arm.visible = true
+				lying.append({"item": f["item"], "node": arm})
+				f["arm"] = null
+				break
+	for f: Dictionary in laid:
+		var arm: Node3D = f["arm"]
+		if arm != null:
+			arm.queue_free()
+			f["arm"] = null
+	_tell("%d already down in here" % laid.size())
 
 
 func carry_in(c: Dictionary) -> void:
 	hp = int(c.get("hp", hp))
+	if c.get("fallen") is Dictionary:
+		fallen = c["fallen"]
+		_lay_fallen()
 	if c.get("craft") is Craft:
 		craft = c["craft"]
 		wind = craft.bind(sim)   # what you were holding goes back over the sheet
@@ -401,6 +469,14 @@ func turn_craft() -> void:
 	say("%s, TO HAND." % craft.name_of(craft.turn()).to_upper())
 
 
+## How far the light you're holding throws, in metres. Nothing held, nothing.
+func light_reach() -> float:
+	if craft == null:
+		return 0.0
+	var lit := craft.light()
+	return 2.5 + lit.x * 0.42 if lit.x > 0 else 0.0
+
+
 ## The light you're holding, hung at your shoulder: there while the hold is, gone when it isn't.
 func _hold_wisp(delta: float) -> void:
 	if craft == null:
@@ -459,7 +535,7 @@ func _hold_wisp(delta: float) -> void:
 		_player.add_child(_wisp)
 		_wisp_t = 0.0
 	_wisp_t += delta
-	_wisp.omni_range = 2.5 + lit.x * 0.42
+	_wisp.omni_range = light_reach()
 	# up over a breath when it opens, down over the last few seconds of the hold
 	var full := lit.x / 13.0
 	var out := clampf(lit.y / (4.0 * craft.rule[Craft.Rule.STEPS]), 0.0, 1.0)

@@ -90,9 +90,14 @@ class Cell:
         c = self.catalog.get(part["fbx"])
         return [c["max"][i] - c["min"][i] for i in range(3)] if c else [0, 0, 0]
 
-    def put(self, prefab, x, y, z, yaw=0.0, scale=1.0, mat=None, pitch=0.0, roll=0.0, ghost=False):
+    def put(self, prefab, x, y, z, yaw=0.0, scale=1.0, mat=None, pitch=0.0, roll=0.0, ghost=False, hung=None,
+            front=None):
         """Stand a kit piece at a point. `mat` is a swatch for the piece's own pack (other packs keep their
-        skin; with none given the cell's house skin applies). `ghost` leaves it out of the collision."""
+        skin; with none given the cell's house skin applies). `ghost` leaves it out of the collision.
+        `hung` is the point it hangs from, for a thing on a chain: it turns about that point in the
+        draught, and everything hung from the same point turns with it. Give it a `front` as well (the
+        way it faces, x and z) and it's somebody: a light held near turns them to it. What hangs
+        is never in the collision, so stand an unseen box where it is."""
         if prefab not in self.prefabs:
             raise KeyError("no kit piece called %s" % prefab)
         b = _basis(yaw, pitch, roll, scale)
@@ -102,8 +107,12 @@ class Cell:
             mats = [self._skin(m, mat) for m in part["mats"]]
             rec = {"fbx": part["fbx"], "mesh": part["mesh"], "go": prefab, "mats": mats,
                    "x": _pack(_mm(b, pb), [o[0] + x, o[1] + y, o[2] + z])}
-            if ghost:
+            if ghost or hung is not None:
                 rec["ghost"] = True
+            if hung is not None:
+                rec["hung"] = list(hung)
+                if front is not None:
+                    rec["front"] = list(front)
             self.placements.append(rec)
         self.count += 1
         return self
@@ -120,9 +129,12 @@ class Cell:
         self.materials.setdefault(kit_mat, self.kit_mats[kit_mat])
         return kit_mat
 
-    def box(self, x0, y0, z0, x1, y1, z1, color, yaw=0.0, pitch=0.0, roll=0.0, metal=False, glow=0.0, unseen=False):
+    def box(self, x0, y0, z0, x1, y1, z1, color, yaw=0.0, pitch=0.0, roll=0.0, metal=False, glow=0.0, unseen=False,
+            hung=None):
         """A plain block between two corners: the ground under the paving, a terrace, a wall's core.
-        `unseen` leaves it out of the picture and keeps it in the collision: the kerb round a hole."""
+        `unseen` leaves it out of the picture and keeps it in the collision: the kerb round a hole.
+        `hung` is the point it hangs from (see put): it's out of the collision and turns with
+        whatever else hangs there."""
         cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
         rec = {"size": [abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)], "color": list(color),
                "x": _pack(_basis(yaw, pitch, roll), [cx, cy, cz])}
@@ -132,6 +144,8 @@ class Cell:
             rec["glow"] = glow
         if unseen:
             rec["unseen"] = True
+        if hung is not None:
+            rec["hung"] = list(hung)
         self.prims.append(rec)
 
     def ramp(self, x0, z0, x1, z1, y0, y1, width, thick, color):

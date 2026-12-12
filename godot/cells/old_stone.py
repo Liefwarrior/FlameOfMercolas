@@ -6,7 +6,7 @@ dressed stone: carved panels, three pillars down the middle, a ceiling on ribs. 
 still alight, cracked, in a niche in the north wall, and two of the agent's people are stood at it
 with their backs to the room. A third keeps the west door, looking straight down the hall at the
 way you came in. Walk wide along the south wall and the pair never turn. Fight near them and
-they come one after the other.
+they come one after the other. The west door goes on to the Hanging Hall.
 
 Who is stood where, and how they wake, is the sim's own (dungeon.cpp, the Old Stone).
 
@@ -35,7 +35,7 @@ ROCK = (0.13, 0.125, 0.12)          # what the cut was dug through
 ROCK_L = (0.19, 0.18, 0.17)
 TIMBER = (0.20, 0.165, 0.13)
 DARK = (0.02, 0.02, 0.025)
-COLD = (0.60, 0.84, 1.0)            # the glowstone
+RED = (1.0, 0.32, 0.22)             # the glowstone: they burn red (the novel, L917)
 WARM = (1.0, 0.62, 0.32)            # the Holdout's lamp, up the cut behind you
 P = "SM_Env_Dwarf_"
 
@@ -94,12 +94,14 @@ c.put("SM_Env_Rubble_Slab_03", 14.0, 0.0, 3.1, yaw=61)
 c.put("SM_Env_Rubble_Rocks_02", 15.6, 0.0, 4.0, yaw=140, ghost=True)
 
 # ---------------------------------------------------------------- the west door, and what's past it
-c.box(-5.0, -0.3, 5.9, -0.5, 0.0, 9.1, SAND_D)                            # it goes on, and you can't yet
+c.box(-5.0, -0.3, 5.9, -0.5, 0.0, 9.1, SAND_D)                            # a short dark throat, and it goes on
 c.box(-5.0, 0.0, 5.0, -0.5, H + 1.0, 5.9, DARK)
 c.box(-5.0, 0.0, 9.1, -0.5, H + 1.0, D + 0.5, DARK)
 c.box(-5.0, 4.2, 5.9, -0.5, H + 1.0, 9.1, DARK)
 c.box(-5.4, 0.0, 5.0, -5.0, H + 1.0, D + 0.5, DARK)
-c.box(-1.3, 0.0, 5.9, -1.1, H, 9.1, DARK, unseen=True)
+c.door("west", -1.9, 0.0, LANE, 90, to="hanging_hall", at="east.door", label="The west door", walk=True,
+       wide=3.2, tall=3.0)
+c.box(-3.1, 0.0, 5.9, -2.9, H, 9.1, DARK, unseen=True)
 
 # ---------------------------------------------------------------- the cut
 # a sloping hole through rock, shored where it meets the stone, with the Holdout's light up it
@@ -130,12 +132,12 @@ c.lamp(W + 3.4, 3.2, LANE, color=WARM, energy=1.5, reach=9.0, shadow=True)
 c.box(GX - 0.38, 0.0, GZ - 0.38, GX + 0.38, 0.16, GZ + 0.38, tone(SAND))
 c.box(GX - 0.28, 0.16, GZ - 0.28, GX + 0.28, 0.92, GZ + 0.28, tone(SAND))
 c.box(GX - 0.34, 0.92, GZ - 0.34, GX + 0.34, 1.02, GZ + 0.34, tone(SAND))
-STONE_LIT = (0.30, 0.52, 0.70)
+STONE_LIT = (0.62, 0.13, 0.09)
 c.box(GX - 0.20, 1.02, GZ - 0.16, GX - 0.015, 1.36, GZ + 0.16, STONE_LIT, yaw=18, roll=3.5, glow=1.3)   # one half
 c.box(GX + 0.015, 1.02, GZ - 0.16, GX + 0.19, 1.33, GZ + 0.16, STONE_LIT, yaw=18, roll=-5.0, glow=1.3)  # and the other, sat a little lower
-c.box(GX - 0.02, 1.03, GZ - 0.14, GX + 0.02, 1.31, GZ + 0.14, (0.85, 0.97, 1.0), yaw=18, glow=9.0)       # what shows in the crack
-c.lamp(GX, 1.55, GZ + 0.45, color=COLD, energy=4.2, reach=17.0, shadow=True, fall=0.8)
-c.lamp(10.0, 4.3, 6.0, color=(0.46, 0.60, 0.80), energy=0.45, reach=24.0, shadow=False, fall=0.35)   # so the far end isn't a black wall
+c.box(GX - 0.02, 1.03, GZ - 0.14, GX + 0.02, 1.31, GZ + 0.14, (1.0, 0.60, 0.42), yaw=18, glow=9.0)       # what shows in the crack
+c.lamp(GX, 1.55, GZ + 0.45, color=RED, energy=4.6, reach=17.0, shadow=True, fall=0.8)
+c.lamp(10.0, 4.3, 6.0, color=(0.34, 0.42, 0.60), energy=0.40, reach=24.0, shadow=False, fall=0.35)   # cold off the stone, so the far end isn't a black wall
 
 # the pair's post: something to sit on, something to drink
 c.put("SM_Gen_Prop_Crate_02", 10.4, 0.0, 0.75, yaw=12)
@@ -156,7 +158,7 @@ c.person(HERO % 94, GX + 0.95, 0, 1.25, face=(GX, GZ), clip="stand", skin=SKIN %
 
 c.place("stair", W - 1.4, 0.0, LANE, "spawn", yaw=90)
 c.place("glowstone", GX, 0.0, 2.2, "spot")
-c.place("west.door", 1.4, 0.0, LANE, "door")
+c.place("west.door", 1.4, 0.0, LANE, "door", yaw=-90)
 
 c.camera("down out of the cut", [W + 2.6, 2.45, LANE + 0.1], [9.0, 0.9, 3.4], 64)
 c.camera("the old stone", [W - 1.5, 1.7, 8.7], [5.0, 1.6, 3.0], 78)

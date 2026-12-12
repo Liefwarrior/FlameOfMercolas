@@ -10,6 +10,7 @@ const PAPER := Color("eadfc4")
 const DIM := Color("9c8f74")
 const AMBER := Color("e3a23c")
 const FACES := ["Palatino Linotype", "Book Antiqua", "Constantia", "Georgia"]   # stand-ins until the game has its own face
+const SIZES := [17, 18, 20, 22, 23, 24, 25, 26, 27, 28, 30, 38, 44, 58]   # every size anything is set in
 
 var talk: Talk
 var tags: Dictionary = {}
@@ -17,6 +18,7 @@ var open := false
 
 var _serif: SystemFont
 var _italic: SystemFont
+static var _kept: Array = [null, null]   # the upright and the italic, made the once
 var _root: Control
 var _prompt: Label
 var _name: Label
@@ -31,13 +33,27 @@ var _asks_head: Label
 var _asks_rule: ColorRect
 
 
+## The game's face, upright or italic: one of each for the whole run. A face made new for every
+## cell has every letter to draw again the first time it's shown, and that was a tenth of a second
+## gone the moment you bent over anything. The letters it'll want are drawn here, in the dark.
+static func face(italic: bool = false) -> SystemFont:
+	var k := 1 if italic else 0
+	if _kept[k] == null:
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray(FACES)
+		f.font_italic = italic
+		_kept[k] = f
+		var ts := TextServerManager.get_primary_interface()
+		for rid: RID in f.get_rids():
+			for size: int in SIZES:
+				ts.font_render_range(rid, Vector2i(size, 0), 32, 126)
+	return _kept[k]
+
+
 func _ready() -> void:
 	layer = 10
-	_serif = SystemFont.new()
-	_serif.font_names = PackedStringArray(FACES)
-	_italic = SystemFont.new()
-	_italic.font_names = PackedStringArray(FACES)
-	_italic.font_italic = true
+	_serif = face()
+	_italic = face(true)
 
 	_prompt = Label.new()
 	_prompt.add_theme_font_override("font", _serif)

@@ -32,6 +32,8 @@ var _sink := 0.0                # how far the eye is still behind the feet after
 var _drive_ms := PackedFloat32Array()
 var _drive_why := PackedStringArray()   # and for each of those frames, where the time went
 var _fight_timed := false          # a fight leg that isn't stopping for frames keeps the frame times too
+var _rate_name := ""               # ...and so does a stretch of a talk drive between two rate legs
+var _snap_skip := 0                # frames a picture was saved in aren't the game's, and aren't counted
 var _rigs: Dictionary = {}       # rig file -> its bare skeleton, its bodies by name, its clips
 var _unsettled: Array = []       # people still waiting to be stood on the ground
 var _steps := 0
@@ -72,6 +74,9 @@ var _sim: Object                 # the C++ sim, when it's been built (game/sim_b
 var _bounds := Rect2()           # where the cell ends for the sim, if it says
 var _steel: Steel                # the fight, and the two bars (game/steel.gd). Null till the sim's built.
 var _cast_once := false          # the no-hands drive pressing C for one step
+var _hung: Array = []            # what hangs on a chain: where it pivots, the way it faces, whether it's woken
+var _hung_at: Dictionary = {}    # a hook, as text -> its place in _hung
+var _hung_t := 0.0
 var _foes: Array = []            # who the cell says has it in for you: {i, rec, arm}
 var _arm := -1                   # the dropped thing the player is looking at, as the fight counts them
 var _plate: Label                # the two lines you're put down under
@@ -187,9 +192,7 @@ func _ready() -> void:
 		_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(_shade)
 		_plate = Label.new()
-		var serif := SystemFont.new()
-		serif.font_names = PackedStringArray(TalkPanel.FACES)
-		_plate.add_theme_font_override("font", serif)
+		_plate.add_theme_font_override("font", TalkPanel.face())
 		_plate.add_theme_font_size_override("font_size", 38)
 		_plate.add_theme_color_override("font_color", TalkPanel.PAPER)
 		_plate.add_theme_constant_override("line_spacing", 14)
@@ -370,14 +373,71 @@ func _build_placements(list: Array) -> void:
 			var mat_name = mats[min(i, mats.size() - 1)] if mats.size() > 0 else null
 			if mat_name != null and _materials.has(mat_name):
 				mi.set_surface_override_material(i, _materials[mat_name])
-		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
-		holder.add_child(mi)
+		if p.has("hung"):
+			_hang(mi, p)
+		else:
+			mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+			holder.add_child(mi)
 		if want_faces and not p.get("ghost", false):
 			var faces := mesh.get_faces()
 			_faces.append_array(mi.transform * faces)
 			if not _weight.has(p["mesh"]):
 				_weight[p["mesh"]] = [0, faces.size() / 3, mesh.get_aabb().size.snappedf(0.01)]
 			_weight[p["mesh"]][0] += 1
+
+
+## Something on a chain. `rec` says where its hook is, and everything hung from one hook turns as
+## one. With a `front` it's somebody, and it can be woken (see _stir_hung).
+func _hang(piece: Node3D, rec: Dictionary) -> void:
+	var at: Array = rec["hung"]
+	var key := "%.2f,%.2f,%.2f" % [at[0], at[1], at[2]]
+	if not _hung_at.has(key):
+		var pivot := Node3D.new()
+		pivot.position = Vector3(at[0], at[1], at[2])
+		add_child(pivot)
+		_hung_at[key] = _hung.size()
+		_hung.append({"pivot": pivot, "front": Vector3.ZERO, "phase": _hung.size() * 1.7, "woken": false})
+	var h: Dictionary = _hung[_hung_at[key]]
+	var pivot: Node3D = h["pivot"]
+	if rec.has("front"):
+		h["front"] = Vector3(rec["front"][0], 0.0, rec["front"][1]).normalized()
+	var stood := piece.transform
+	pivot.add_child(piece)
+	piece.transform = Transform3D(stood.basis, stood.origin - pivot.position)
+
+
+## What hangs turns a little in the draught, each in its own time. Somebody hung is woken when a
+## light you're holding reaches them, and from then on turns to keep their face to you. It's all
+## they do: the sim has no hung, so there's no fight in them.
+func _stir_hung(delta: float) -> void:
+	if _hung.is_empty() or _player == null:
+		return
+	_hung_t += delta
+	var reach := _steel.light_reach() * 0.6 if _steel != null else 0.0   # found: well inside it, not at its last reach
+	var woke := 0
+	for h: Dictionary in _hung:
+		var pivot: Node3D = h["pivot"]
+		var to := _player.global_position - pivot.global_position
+		to.y = 0.0
+		var far := to.length()
+		var front: Vector3 = h["front"]
+		if not h["woken"] and front != Vector3.ZERO and reach > 0.0 and far < reach:
+			h["woken"] = true
+			woke += 1
+		var want := sin(_hung_t * 0.21 + h["phase"]) * 0.10
+		var quick := 0.4
+		if h["woken"] and far > 0.3 and far < 14.0:
+			want = front.signed_angle_to(to / far, Vector3.UP)
+			quick = 0.8
+		pivot.rotation.y = lerp_angle(pivot.rotation.y, want, 1.0 - exp(-delta * quick))
+		pivot.rotation.x = sin(_hung_t * 0.47 + h["phase"] * 1.3) * 0.012
+		pivot.rotation.z = cos(_hung_t * 0.39 + h["phase"]) * 0.012
+	if woke > 0:
+		var all := 0
+		for h: Dictionary in _hung:
+			if h["woken"]:
+				all += 1
+		print("hung: %d more turned to the light at step %d, %d woken" % [woke, _steps, all])
 
 
 ## One rig file holds every body in its pack with most of them switched off. So the rig is taken apart
@@ -548,17 +608,18 @@ func _build_prims(list: Array) -> void:
 	var cache := {}
 	for p in list:
 		var at: Transform3D = _xform(p["x"]).scaled_local(Vector3(p["size"][0], p["size"][1], p["size"][2]))
-		if want_faces:
+		var hung: bool = p.has("hung")
+		if want_faces and not hung:
 			_faces.append_array(at * unit_faces)
 		if p.get("unseen", false):   # nobody sees it, it only keeps you out of somewhere
 			continue
 		var c: Array = p.get("color", [0.4, 0.4, 0.4])
 		var metal: bool = p.get("metal", false)
 		var glow := float(p.get("glow", 0.0))
-		if glow <= 0.0:
+		if glow <= 0.0 and not hung:
 			(batch[metal] as Array).append([at, Color(c[0], c[1], c[2])])
 			continue
-		# the few that give off light of their own stay as they were
+		# the few that give off light of their own, or hang and turn, stay as they were
 		var mi := MeshInstance3D.new()
 		mi.mesh = unit
 		mi.transform = at
@@ -566,11 +627,15 @@ func _build_prims(list: Array) -> void:
 		if not cache.has(key):
 			var m := _block_material(metal)
 			m.albedo_color = Color(c[0], c[1], c[2])
-			m.emission_enabled = true
-			m.emission = Color(c[0], c[1], c[2])
-			m.emission_energy_multiplier = glow
+			if glow > 0.0:
+				m.emission_enabled = true
+				m.emission = Color(c[0], c[1], c[2])
+				m.emission_energy_multiplier = glow
 			cache[key] = m
 		mi.material_override = cache[key]
+		if hung:
+			_hang(mi, p)
+			continue
 		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		add_child(mi)
 	for metal: bool in batch:
@@ -1439,6 +1504,21 @@ func _run_script(delta: float) -> void:
 			await _snap("cast-%s" % (_steel.craft.held if not _steel.craft.held.is_empty() else "nothing"))
 		_script_busy = false
 		return
+	if want == "rate":   # rate:name starts keeping the frame times, a bare rate says how they held up
+		var called: Array = []
+		while _script.size() > 1 + called.size() and not String(_script[1 + called.size()]).begins_with("@"):
+			called.append(_script[1 + called.size()])
+		_script = _script.slice(1 + called.size())
+		if called.is_empty():
+			_fight_timed = false
+			_drive_report(_rate_name if not _rate_name.is_empty() else "rate", 0)
+			_rate_name = ""
+		else:
+			_rate_name = String(called[0])
+			_fight_timed = true
+			_drive_ms.clear()
+			_drive_why.clear()
+		return
 	if want == "take":   # take picks up the nearest thing somebody dropped, if it's in reach
 		if _steel == null or _steel.lying.is_empty():
 			print("take: nothing lying here")
@@ -1624,6 +1704,7 @@ func _snap(called: String) -> void:
 	DirAccess.make_dir_recursive_absolute(_args["snap"])
 	var file := "%s/%s.png" % [_args["snap"], called]
 	get_viewport().get_texture().get_image().save_png(file)
+	_snap_skip = 3
 	print("snap ", file)
 
 
@@ -1765,7 +1846,9 @@ func _step_up(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _drive.is_empty() or _fight_timed:
+	if _snap_skip > 0:
+		_snap_skip -= 1
+	elif not _drive.is_empty() or _fight_timed:
 		_drive_ms.append(delta * 1000.0)
 		# what the engine says the last frame cost: one step of the world (the walking and what's
 		# walked into), the frame's own script, and the drawing on each side of the bus
@@ -1778,6 +1861,7 @@ func _process(delta: float) -> void:
 			RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu(),
 			RenderingServer.viewport_get_measured_render_time_gpu(view)])
 	_walk(delta)
+	_stir_hung(delta)
 	for i: int in _marks:
 		if _marks[i].visible:
 			_marks[i].position.y = 2.3 + sin(Time.get_ticks_msec() * 0.0025 + i) * 0.05

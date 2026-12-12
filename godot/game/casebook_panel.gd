@@ -33,10 +33,7 @@ var _showing := false
 
 
 func _face(italic: bool) -> SystemFont:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(TalkPanel.FACES)
-	f.font_italic = italic
-	return f
+	return TalkPanel.face(italic)
 
 
 func _label(font: Font, size: int, colour: Color, outline := 0) -> Label:

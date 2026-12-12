@@ -282,6 +282,23 @@ the grate again:
 
     "--talk=cobb:kennel-row,drowned-hold;read:grate;tolley:drowned-hold;door:hold;read:corner;read:bedrolls;read:crate;read:hung;book:drowned-hold,the-outfall;door:out;read:grate;book:the-outfall"
 
+## Things that hang
+
+    c.put("SM_Prop_DeadBody_Nomad_01", x, y, z, yaw=200, pitch=-15, roll=-90, hung=[hx, hy, hz], front=[fx, fz])
+    c.box(..., hung=[hx, hy, hz])
+
+`hung` is the point a thing hangs from. It's out of the collision, it turns a little in the
+draught, and everything hung from the same point turns as one -- a board on a man's belt goes
+round with him. Give it a `front` (the way it faces, x and z) and it's somebody: once a light
+you're holding has found them they turn to you, and go on turning to you. The light is the
+lantern wisp, and found means well inside it, about six tenths of its throw. Nothing else wakes
+them and it's all they do. Stand an unseen box under them or you walk through.
+
+`cells/hanging_hall.py` is the one to copy. Of the kit's three dead bodies only `Nomad_01` is laid
+out straight enough to hang -- the other two are sprawled, and off one ankle they stick out
+sideways. It lies face down, so its front is -x at yaw 0, and a pitch of about -15 brings its
+weight under the boot the chain's on.
+
 ## Steel
 
 Anybody a cell marks as a `foe` will fight you. Left mouse swings: tap for a quick one, hold it
@@ -314,6 +331,9 @@ Lose and the screen goes dark with the sim's own epitaph ("PUT DOWN IN THE OLD S
 ONE-SCAR KNIFE. BY STEEL."), holds, and you're stood back where you came into the cell with what
 you were carrying. That part's a stand-in -- what a put-down costs you isn't decided.
 
+Who you put down stays down. Leave the cell and come back and they're lying where they fell, and
+what they dropped is where it was left unless you took it. It's kept for the run, not saved.
+
 The first room to fight in is `old_stone`: room 6 of the dungeon draft. Ashlar older than the
 port, one cracked glowstone, and the three sleeve-knives the sim's own Outfall keeps there, stood
 where it stands them -- two at the stone with their backs to you, one on the west door. Walk wide
@@ -322,8 +342,8 @@ and they never turn.
     python godot/cells/old_stone.py
     godot --path godot -- --scene=res://licensed/scenes/old_stone.json --spawn=stair
 
-Both ends are stubbed, it isn't joined to the Hold or the grate yet. Weapons are kit pieces like
-anything else. If a cell can't find `SM_Wep_...`, stage them and import again:
+The stair goes up to the Outfall and the west door on to the Hanging Hall. Weapons are kit pieces
+like anything else. If a cell can't find `SM_Wep_...`, stage them and import again:
 
     python godot/tools/kit_index.py <Unity>/Assets/Synty godot/licensed/kit/index.json --stage godot/licensed/synty "^SM_Wep_"
     godot --headless --path godot --import
@@ -428,6 +448,12 @@ where the cell put them, and `--walk-log` prints each time one of them reaches a
 
     weigh: 2299070 triangles to walk into
     weigh: 243860  SM_Env_Path_Cobble_01  x178, 1370 each, (3.01, 0.07, 2.97) m
+
+In a `--talk` drive, `rate:name` starts keeping the frame times and a bare `rate` prints them the
+same way, under that name. Keep `see:` legs out from between the two -- saving a frame is a hitch
+of its own.
+
+    "--talk=...;door:west;rate:hall;read:hung;read:watchman;door:parlour;rate"
 
 Every kit piece is solid as its whole model -- a barrel's 1,500 triangles, a flat cobble tile's
 1,370. That's why the project runs on Jolt (`project.godot`, `3d/physics_engine`): Godot's older
@@ -557,6 +583,37 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The Hanging Hall's in (`cells/hanging_hall.py`, room 7 of the dungeon draft), through the Old
+  Stone's west door. Twelve of the ward's missing on chains between the pillars, two glowstones,
+  and round the turn Foreman Dray's night-watchman with the tally-board still on his belt. Past
+  him is a door with lamplight under it, and it doesn't open yet. They turn in the draught.
+  Bring the lantern wisp and the ones it finds turn to you, and go on turning to you -- see
+  Things that hang.
+  My calls, shout if any's wrong. The hung don't fight. The draft has them down as "the worse",
+  but the sim's Outfall has four kinds of foe and the hung aren't one, so down here all they do
+  is look at you. A fight means a new foe kind in the sim, and that's yours to say. They're
+  grown men and women, the draft's "unreported missing", not the novel's children. All twelve
+  are the one kit body turned, sized and leaned differently, because it's the only one of the
+  three that hangs. And glowstones burn RED now, here and in the Old Stone. I'd built the Old
+  Stone's cold blue and the novel says red ("their eerie red light"). There's a breath of cold
+  fill under it so the dark isn't one flat colour.
+  `--talk` grew a `rate` leg so a stretch of a talked drive gets timed like a `--drive` does.
+  Walked no-hands from the Mission: lesson off Maell, street, east end, the Hold, the grate, the
+  tallies, down the stair, the wisp lit, the three sleeve-knives put down, west into the hall.
+  Nine of the twelve turned to the wisp on the way through, both clues read, the Parlour door
+  said its line and stayed shut, and the door back put me in the Old Stone facing the right way.
+  The hall holds 240 average, 183 at the 1% low, nothing under 60.
+  That walk turned up two things, both fixed. The sleeve-knives were back on their feet when I
+  came back through the Old Stone -- now who you put down stays down, where they fell, with what
+  they dropped still by them, for as long as the game's running (it isn't saved yet). And every
+  clue and every conversation cost a tenth of a second the moment it opened, because each cell
+  made the face new and had every letter to draw again. There's one face for the whole run now,
+  drawn at load. `rate` also stopped counting the frames a `--snap` picture is saved in.
+  Known rough: the kit body is a skeleton in clothes, so "cut four and one" is the casebook
+  telling you -- there's nothing on him to see. They turn and they don't make a sound. Without
+  the wisp nothing in the hall moves more than the draught, and nothing tells you that's what
+  you're missing.
+  NEXT: the Parlour -- the Thin Fellow, and Gabri's ember.
 - Craftings are in. C casts, X turns, Father Maell teaches -- see Craftings. All the numbers are
   the sim's: the glue grew seven functions (abi 4, so build the dll again) and `sim_check.gd`
   checks them. This was on the list as "the Flame as a cast" and that was wrong. Maell's own
@@ -576,7 +633,6 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   Known rough, craftings: the wisp is a plain shadowed light and a dot, no hand, no sound. No
   first-person arm doing anything on a cast. Steady the hand barely matters till agility's wired
   to more than the pool. Nothing tells you a hold's about to run out except the light dimming.
-  NEXT: the Hanging Hall past the Old Stone's west door.
 - It holds 60 everywhere it's been walked, and the street dip that's been on the list since the
   first cell is gone. The Outfall walk came in at 1% low 51 and I had it down as the drawing
   (1283 blocks, every lamp's shadow). Wrong. Made the drive say where a slow frame's time goes
