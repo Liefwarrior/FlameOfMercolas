@@ -421,9 +421,13 @@ func _build_prims(list: Array) -> void:
 	var want_faces := _need_ground
 	var cache := {}
 	for p in list:
-		var mi := MeshInstance3D.new()
 		var box := BoxMesh.new()
 		box.size = Vector3(p["size"][0], p["size"][1], p["size"][2])
+		if p.get("unseen", false):   # nobody sees it, it only keeps you out of somewhere
+			if want_faces:
+				_faces.append_array(_xform(p["x"]) * box.get_faces())
+			continue
+		var mi := MeshInstance3D.new()
 		mi.mesh = box
 		mi.transform = _xform(p["x"])
 		var c: Array = p.get("color", [0.4, 0.4, 0.4])
@@ -649,12 +653,28 @@ func _build_sky_and_sun(lights: Array) -> void:
 			o.light_color = Color(lc[0], lc[1], lc[2])
 			o.omni_range = float(l["range"])
 			o.light_energy = float(l["energy"]) if l.has("energy") else clampf(float(l["intensity"]) * 0.6, 1.2, 12.0)
-			o.omni_attenuation = 1.4
+			o.omni_attenuation = float(l.get("fall", 1.4))
 			o.light_size = 0.12
 			o.shadow_enabled = l.get("shadow", true)
 			o.shadow_bias = 0.06
 			o.light_volumetric_fog_energy = 0.8
 			add_child(o)
+			lamps += 1
+		elif int(l["type"]) == 0 and l.get("godot", false):   # a shaft: the day through a hole, and the dust in it
+			var s := SpotLight3D.new()
+			var sc: Array = l["color"]
+			s.transform = _xform(l["x"])
+			s.light_color = Color(sc[0], sc[1], sc[2])
+			s.spot_range = float(l["range"])
+			s.spot_angle = float(l.get("angle", 20.0))
+			s.spot_attenuation = float(l.get("fall", 0.5))
+			s.spot_angle_attenuation = 0.7
+			s.light_energy = float(l["energy"])
+			s.light_size = 0.3
+			s.shadow_enabled = l.get("shadow", true)
+			s.shadow_bias = 0.06
+			s.light_volumetric_fog_energy = float(l.get("dust", 1.5))
+			add_child(s)
 			lamps += 1
 	print("lamps %d, sun %s, mood %s" % [lamps, has_sun, mood])
 	if mood == "cave":
@@ -957,9 +977,9 @@ func _run_script(delta: float) -> void:
 			var body: Node3D = _clues[i]["node"]
 			if _script_who != "read":
 				var out := body.global_transform.basis.z.normalized()
-				# a tall thing is read from further back, so the frame has all of it
+				# a tall thing is read from further back, so the frame has all of it (or the cell says how far)
 				var stand := body.global_position + out * (float(_clues[i]["size"][2]) * 0.5
-						+ clampf(float(_clues[i]["size"][1]) * 0.8, 1.25, 2.4))
+						+ float(_clues[i].get("back", clampf(float(_clues[i]["size"][1]) * 0.8, 1.25, 2.4))))
 				var down := get_world_3d().direct_space_state.intersect_ray(
 						PhysicsRayQueryParameters3D.create(stand + Vector3(0, 0.8, 0), stand - Vector3(0, 3.0, 0), 1))
 				_player.global_position = (down["position"] if not down.is_empty() else stand) + Vector3(0, 0.05, 0)
@@ -1323,7 +1343,7 @@ func _look_at(i: int) -> void:
 			_book.look(lead)
 		where = _book.text(lead, "place")
 		if words.is_empty():
-			words = _book.leads[lead].get("book", {}).get("see", _book.text(lead, "found"))
+			words = _book.sight(lead)
 	_panel.read(cl["label"], where, _talk.seen(words, String(cl["label"]).to_lower())["text"])
 	print("read: %s%s" % [cl["name"], "" if lead.is_empty() else " (%s)" % lead])
 

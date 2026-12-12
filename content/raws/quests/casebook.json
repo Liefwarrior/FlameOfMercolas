@@ -78,6 +78,7 @@
         "see": "The sewer mouth, at the foot of the seawall, a stride above the shingle on this tide. A stone arch with an iron grate set in it, the bars as thick as your wrist. You lean on it with both hands and nothing gives. Rust has run down every bar and welded it into the sill. It is orange and scaled on the seaward face, where the spray gets at it. Nobody has opened this in years. {mission-body|He} was found on the other side of it.",
         "found": "The grate is corroded shut. From outside.",
         "detail": "Nothing came in this way. Whatever used the Outfall was already under the ward when it did. The sea is the wrong question.",
+        "reopenSee": "The same arch, the same grate. This time you put your thumb to a bar where the rust is thickest. It comes away like paste, and under it the iron is bright, with the tooth marks of a saw across it. Every bar is the same, top and bottom. You lean on the grate and it gives, inward, toward the dark. It was never shut. Whoever comes and goes by it comes up from under the ward.",
         "reopenFound": "The rust on the bars is paste. It comes off on your thumb.",
         "reopenDetail": "Somebody sawed through every bar and dressed the cuts to look corroded. The grate swings in, on the sewer side. Whoever uses it comes up from under the ward, and goes back the same way."
       },
@@ -253,6 +254,7 @@
       "book": {
         "place": "The Drowned Hold",
         "what": "Lamplight under the doors of a condemned warehouse",
+        "see": "A man, hung by one ankle from the hoist, head down over the place where the floor has gone through. He is cut the way {mission-body|the stevedore} was cut, four and one, and no deeper. A beast is hung like this to bleed. There is no blood. None on the boards, none down the chain, none on what you can see of the undercellar below him. He is whiter than the stevedore was, and the mouth is open. The men who slept at the far end of this floor left their boots and did not cut him down. Cold comes up out of the hole, and the sound of water going somewhere.",
         "found": "A second body, hung by the feet. The floor has gone through into the undercellar.",
         "detail": "Smuggler occupation, recent, abandoned in a hurry. The crate is scratched from the inside. Mad Tolley saw the lamplight and stopped telling people because of how they looked at him. A hacksaw under the bedrolls, teeth red with rust. The Outfall grate was never shut. It was cut."
       },

@@ -118,8 +118,9 @@ class Cell:
         self.materials.setdefault(kit_mat, self.kit_mats[kit_mat])
         return kit_mat
 
-    def box(self, x0, y0, z0, x1, y1, z1, color, yaw=0.0, pitch=0.0, roll=0.0, metal=False, glow=0.0):
-        """A plain block between two corners: the ground under the paving, a terrace, a wall's core."""
+    def box(self, x0, y0, z0, x1, y1, z1, color, yaw=0.0, pitch=0.0, roll=0.0, metal=False, glow=0.0, unseen=False):
+        """A plain block between two corners: the ground under the paving, a terrace, a wall's core.
+        `unseen` leaves it out of the picture and keeps it in the collision: the kerb round a hole."""
         cx, cy, cz = (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2
         rec = {"size": [abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)], "color": list(color),
                "x": _pack(_basis(yaw, pitch, roll), [cx, cy, cz])}
@@ -127,6 +128,8 @@ class Cell:
             rec["metal"] = True
         if glow:
             rec["glow"] = glow
+        if unseen:
+            rec["unseen"] = True
         self.prims.append(rec)
 
     def ramp(self, x0, z0, x1, z1, y0, y1, width, thick, color):
@@ -142,9 +145,31 @@ class Cell:
                            "x": _pack(b, [mid[0] + drop[0], mid[1] + drop[1], mid[2] + drop[2]])})
 
     # ------------------------------------------------------------ light and eyes
-    def lamp(self, x, y, z, color=(1.0, 0.72, 0.42), energy=3.0, reach=9.0, shadow=True):
-        self.lights.append({"type": 2, "color": list(color), "intensity": energy, "energy": energy,
-                            "range": reach, "shadow": shadow, "x": _pack(_basis(), [x, y, z])})
+    def lamp(self, x, y, z, color=(1.0, 0.72, 0.42), energy=3.0, reach=9.0, shadow=True, fall=None):
+        """A light that goes every way from a point. `fall` is how fast it dies with distance: the
+        loader's 1.4 is a flame, and something near 0.5 carries across a big room."""
+        rec = {"type": 2, "color": list(color), "intensity": energy, "energy": energy,
+               "range": reach, "shadow": shadow, "x": _pack(_basis(), [x, y, z])}
+        if fall is not None:
+            rec["fall"] = fall
+        self.lights.append(rec)
+
+    def spot(self, eye, to, color=(1.0, 0.72, 0.42), energy=6.0, reach=14.0, angle=20.0, fall=0.5, shadow=True,
+             dust=1.5):
+        """A shaft of light from `eye` towards `to`: the day through a hole in a roof. `angle` is half
+        the cone, `dust` how much of it shows in the air on its way down."""
+        f = [to[i] - eye[i] for i in range(3)]
+        n = math.sqrt(sum(v * v for v in f))
+        zc = [-v / n for v in f]
+        up = [0.0, 1.0, 0.0] if abs(zc[1]) < 0.98 else [0.0, 0.0, -1.0]    # straight down has no up to lean on
+        xc = [up[1] * zc[2] - up[2] * zc[1], up[2] * zc[0] - up[0] * zc[2], up[0] * zc[1] - up[1] * zc[0]]
+        n = math.sqrt(sum(v * v for v in xc))
+        xc = [v / n for v in xc]
+        yc = [zc[1] * xc[2] - zc[2] * xc[1], zc[2] * xc[0] - zc[0] * xc[2], zc[0] * xc[1] - zc[1] * xc[0]]
+        m = [[xc[0], yc[0], zc[0]], [xc[1], yc[1], zc[1]], [xc[2], yc[2], zc[2]]]
+        self.lights.append({"type": 0, "godot": True, "color": list(color), "intensity": energy, "energy": energy,
+                            "range": reach, "angle": angle, "fall": fall, "dust": dust, "shadow": shadow,
+                            "x": _pack(m, list(eye))})
 
     def camera(self, name, eye, look, fov=60.0):
         f = [look[i] - eye[i] for i in range(3)]
@@ -183,12 +208,16 @@ class Cell:
             rec["shut"] = shut
         self.doors.append(rec)
 
-    def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0):
+    def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0, back=None):
         """Something you read by standing at it and looking. (x, y, z) is the middle of its foot and
         `size` (wide, tall, deep) the box the look lands on. `label` is what the prompt calls it.
         `lead` is the casebook lead that lies here: looking reads it, and what you see is the lead's
-        own `book.see` words from the raws. A thing with no lead behind it says `see` and that's all."""
+        own `book.see` words from the raws. A thing with no lead behind it says `see` and that's all.
+        `back` is how far off the no-hands drive stands to read it, for when its own rule (further
+        back from a tall thing) is wrong: a box you look down into wants you right over it."""
         rec = {"name": name, "pos": [x, y, z], "label": label, "size": list(size), "yaw": yaw}
+        if back is not None:
+            rec["back"] = back
         if lead:
             rec["lead"] = lead
         if see:

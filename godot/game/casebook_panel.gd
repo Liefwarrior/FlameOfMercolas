@@ -142,11 +142,19 @@ func _ready() -> void:
 
 	book.opened.connect(_on_opened)
 	book.looked.connect(_on_looked)
+	book.turned.connect(_on_turned)
 
 
 # ---------------------------------------------------------------- the note
 func _on_opened(id: String) -> void:
 	_waiting.append(["NEW IN THE CASEBOOK", book.text(id, "place"), book.text(id, "what")])
+	_next_note()
+	if open:
+		_refresh()
+
+
+func _on_turned(id: String) -> void:
+	_waiting.append(["BACK IN THE CASEBOOK", book.text(id, "place"), "It went nowhere. Look again."])
 	_next_note()
 	if open:
 		_refresh()
@@ -285,7 +293,10 @@ func _mark() -> void:
 	var bb := "[font_size=42][color=#%s]%s[/color][/font_size]\n" % [AMBER.to_html(false), book.text(id, "place")]
 	bb += "[i][color=#%s]%s[/color][/i]\n\n" % [dim, book.text(id, "what")]
 	var st := book.state_of(id)
-	if st == Casebook.OPEN:
+	if st == Casebook.OPEN and book.back.has(id):   # a dead end that has turned around
+		bb += "[s]%s[/s]\n\n" % book.first_found(id)
+		bb += "[i][color=#%s]It went nowhere. Look again.[/color][/i]" % dim
+	elif st == Casebook.OPEN:
 		bb += "[i][color=#%s]Not yet looked at.[/color][/i]" % dim
 	else:
 		bb += book.text(id, "found") + "\n\n"

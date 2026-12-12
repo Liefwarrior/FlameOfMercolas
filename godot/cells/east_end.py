@@ -607,7 +607,7 @@ c.clue("cartdoors", HX0 - 0.6, T1, GULLET_Z, "The cart doors", size=(3.4, 3.0, 0
            "fingers into, and no more. Somewhere behind it a lamp is burning. The air that comes out of the split is "
            "cold, and it has been a warm evening.")
 c.door("hold", SD_X, T1, HZ1 + 0.5, 0, to="drowned_hold", at="door", label="The Drowned Hold", leads=["drowned-hold"],
-       wide=1.3, tall=2.3, shut="The Drowned Hold")
+       wide=1.3, tall=2.3)
 c.place("hold.corner", HX0 - 1.9, T1, HZ1 + 2.2, "crossing")
 c.place("hold.back", SD_X, T1, HZ1 + 2.6, "door", site="K13")
 c.place("hold.overlook", 93.6, T1, -10.2, "spot", site="K13")

@@ -131,6 +131,16 @@ When the rest of a lead is a thing or a place, the mark comes off the person as 
 said everything they have on it, and stays on the thing or the door. So the mark always means
 "there's more here", never "you've already had it all".
 
+A dead end can turn around. The Outfall grate reads as corroded shut and goes cold -- struck
+through, kept in the book. Once you've read the Drowned Hold, the Outfall comes back under "to
+look at" with what it said the first time struck out and "It went nowhere. Look again.", the
+corner note says it's back, and the mark goes back on the grate (and on the Hold's door out,
+since that's the way to it). Look at the grate a second time and it reads different words, and
+the page files what the lead says once it's turned. That's the sim's own rule -- `reopenedBy`,
+`reopenFound`, `reopenDetail` in the raws, worked out from the other lead's state, nothing extra
+kept. The one new key is `book.reopenSee`, the words for the second look. The sim doesn't read
+that one yet.
+
 The no-hands drive knows about all of it: `vess?` walks up and looks without speaking, and a leg
 called `book` opens the casebook and turns to the leads you name:
 
@@ -149,7 +159,7 @@ you.
 you're facing when you stand in front of the door. `leads` is which casebook leads are behind
 it -- a door with an open lead behind it gets the same amber mark a person does. A door to a cell
 nobody has built yet stays a wall, so you can put doors in ahead of the rooms. Give one of those
-`shut="The Drowned Hold"` and looking at it at least tells you what it is (no E, it still
+`shut="The Gilded Gull"` and looking at it at least tells you what it is (no E, it still
 doesn't open). It carries its mark either way.
 
 A cell says where it is with `c.title = ("The Docks of Granadad", "The Weighhouse", "")` and
@@ -161,6 +171,17 @@ in the air, and whatever lamps and windows the cell hangs. The shell is plain `b
 bits every room wants -- flagstone floors, a lit window, a hanging lantern, a candle, a plank
 door in a stone frame. `cells/mission.py` is the one to copy (the Weighhouse still carries its
 own copies of those).
+
+Three more things a big dark room wants, all in `cells/drowned_hold.py`:
+
+    c.spot((x, y, z), (x, y, z), color=SKY, energy=8, reach=13, angle=9)   a shaft of light, with the dust in it
+    c.lamp(x, y, z, ..., fall=0.45)                                        a lamp that carries across the room
+    c.box(..., unseen=True)                                                a block nobody sees that still stops you
+
+`spot` is the day coming down through a hole in a roof -- from here, to there. A plain `lamp`
+dies off fast (that's right for a candle), `fall` under 1 lets it reach. `unseen` is the kerb
+round a hole in a floor: you fall for real in this, so a hole you're meant to look down and
+not go down needs one.
 
 The no-hands drive goes through doors too. `door:weighhouse` walks up to that door and uses it
 (off the real prompt), `see:hall` takes a frame of wherever you're standing:
@@ -191,16 +212,24 @@ With a `lead`, looking is what reads that lead in the casebook, and the words co
 lead's `book.see` in `casebook.json`. Words in `{topic|braces}` work the way they do in talk --
 looking at the cuts gives you the cuts to ask about. Without a lead it's just a thing worth
 reading and the words are the `see` on the clue. The yaw is the side you stand on. A thing with
-an open lead on it gets the amber mark.
+an open lead on it gets the amber mark. `back=0.45` is for the no-hands drive: how far off it
+stands to read the thing. It works that out itself (further back from a tall thing) and that's
+wrong for a box you look down into.
 
 In the drive, `read:body` stands you in front of it and reads it off the real prompt:
 
     "--talk=door:mission;maell:the-bloodletter,mission-body;read:body;onna:mission-body,the-outfall;read:flagstones;book:mission-backroom,mission-flagstones;door:street"
 
 And this one plays the case east from the street -- Crell, out the gate, everybody on the Strand
-and up the Gullet, the planking, the grate, the cart doors, and the Hold's back door at the end:
+and up the Gullet, the planking, the grate, the cart doors, and in at the Hold's back door:
 
     "--talk=boatman:the-bloodletter;door:weighhouse;crell:weighhouse-ledger,vanished-clerk,harls-yard,kings-bond;door:street;door:east.end;grieve:kings-bond,vanished-clerk,the-flame;harl:harls-yard,drowned-hold,wrackhouse-salvage;read:planks;dagny:wrackhouse-salvage,tarry-jek,the-outfall;jek:tarry-jek,wrackhouse-salvage,the-outfall,drowned-hold;cobb:kennel-row,drowned-hold;read:grate;tolley:drowned-hold,kennel-row;read:cartdoors;door:hold;book:drowned-hold"
+
+The end of it, from the east gate (`--scene=res://licensed/scenes/east_end.json --spawn=gate`):
+the grate while it's still a dead end, into the Hold, all four things in there, back out, and
+the grate again:
+
+    "--talk=cobb:kennel-row,drowned-hold;read:grate;tolley:drowned-hold;door:hold;read:corner;read:bedrolls;read:crate;read:hung;book:drowned-hold,the-outfall;door:out;read:grate;book:the-outfall"
 
 ## Checking a cell without playing it
 
@@ -234,6 +263,27 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The trail has an end you walk into: `cells/drowned_hold.py`. The Hold's back door opens. First
+  the dry corner -- stone floor, a bed somebody squared off this morning and a candle, and from
+  the pillow you're looking straight at the foot of the inner doors. Step into the inner
+  doorway and the main floor is in front of you: a man hung by one ankle from the hoist, under
+  the hole in the roof and over the place where the floor has gone through into the
+  undercellar. The smugglers' camp is under the cart doors with the lamp still burning, and the
+  long crate lies in its own shaft of light with the lid levered off. Four things to read (the
+  corner, the camp, the crate, the man), and the man is what reads the Drowned Hold. The light
+  is the cold day down through the roof against the camp lamp and the low sun in the cracks of
+  the cart doors. The hole is a real hole -- there's a kerb you can't see, so you can stand on
+  the edge. Then the casebook turns the Outfall around (see "The casebook") and the grate reads
+  differently the second time. That's the sawn bars, which is the way down. Drive line is the
+  last one in "Things you read"; it runs clean, linter clean, sim dialogue and casebook tests
+  green (157 of 157).
+  Calls I made in there that want a yes or a no: the layout (the dry corner as a walled-off
+  room behind the main floor, the camp at the cart-door end, the hoist right over the hole).
+  The camp lamp still burning with the wick trimmed, so somebody still comes. The man on the
+  hoist cut the way the stevedore was cut, and bled the same -- the old note only says "a
+  second body, hung by the feet". He's never named. The hacksaw's rust being the wet orange
+  kind you get off iron standing in salt water, which is what points it at the grate. The
+  second look at the grate (`reopenSee`) is new words of mine on top of the old note.
 - The case plays east now, all the way to the Hold's back door. Grieve, Harl, Dagny, Cobb, Jek
   and Tolley have new lines (25 rows marked "the east end rewrite", plus a greeting each) and
   they're meant to sound like six different people: Grieve talks like a man reading his own
@@ -242,8 +292,7 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   he opens the Bond because the law says he must, and he writes down the hour you came because
   the book goes up the hill. Nobody says it outright. Three new things to read: the planking
   Harl took out of the coaster's hold (that's what reads Harl's Yard now), the Outfall grate
-  with its own words, and the Hold's nailed cart doors. The Hold's back door carries the mark
-  and its name and doesn't open -- there's no inside yet. Drive line is in "Things you read".
+  with its own words, and the Hold's nailed cart doors. Drive line is in "Things you read".
   Linter clean, sim dialogue and casebook tests green.
   Calls I made in those lines that want a yes or a no: the coaster SAILED (Crell says so), so
   what's left to look at in Harl's Yard is her old hold planking stacked on the shingle, not
@@ -297,15 +346,15 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
   that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead.
-- NEXT, in this order: the inside of the Drowned Hold (the dry corner, the inner doors, the
-  main floor, what's hanging there, the hole in the floor) so the trail has an end you walk
-  into; the casebook reopening a cold lead (the Outfall grate is worth a second look once
-  you've seen the Hold); the Gull's taproom (Venn goes inside); the ledger on Crell's desk as a
-  thing you read; then the sim underneath
+- NEXT, in this order: the Gull's taproom (Venn goes inside); the ledger on Crell's desk as a
+  thing you read; Brann's on Ropewynd; then the sim underneath
   (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their own hours;
   then steel and the Outfall.
 - Known rough: nothing in the kit is a cloth, so the dead man lies on his sheet and not under
-  it. The corner note is hard to read over a bright wall. The talk panel's typeface is whatever old-style serif Windows has, it needs a
+  it. The man on the hoist is the kit's one clothed corpse -- skull-faced, in a purple tunic,
+  arms out stiff -- so he reads as hung and not as cut or white. The shape in the crate's straw
+  is a plain dark patch. The corner note runs a step behind in a fast no-hands drive (it's
+  still showing the last lead when the next thing is read). The corner note is hard to read over a bright wall. The talk panel's typeface is whatever old-style serif Windows has, it needs a
   face we can ship. Anything you've heard of shows on everybody's list and most people only
   have a brush-off for most of it. Realms and dwarf characters are missing hair, hoods and beards (those are loose
   meshes hung off bones in Unity, the indexer doesn't carry them yet). The hero kit wears one

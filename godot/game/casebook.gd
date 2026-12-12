@@ -18,9 +18,14 @@ extends RefCounted
 ## is read by standing at it and looking, the way the sim does it, and asking no longer reads it.
 ## The end of the trail is never read by asking either: it's a place you go into. In both cases
 ## the person is `heard_out` once they've said all they have, and the mark leaves them for the place.
+##
+## A dead end can turn around, the sim's way (`reopenedBy`): once the lead it names has been read, a
+## cold one is back in the book as something to look at, and what you find there the second time is
+## its reopen text. Whether it has turned is worked out from the other lead's state, never kept.
 
 signal opened(lead: String)                 # heard of
 signal looked(lead: String, fresh: Array)   # read; fresh is what that put in the book
+signal turned(lead: String)                 # it went cold, and something you found since sends you back
 signal changed
 
 enum { UNKNOWN, OPEN, COLD, FOLLOWED }
@@ -32,6 +37,7 @@ var state: Dictionary = {}       # lead id -> OPEN / COLD / FOLLOWED
 var told_by: Dictionary = {}     # lead id -> who or what pointed you at it
 var sited: Dictionary = {}       # lead id -> true once you've been in a cell that has it to look at
 var heard_out: Dictionary = {}   # lead id -> true once its person has nothing more and the rest is the place
+var back: Dictionary = {}        # lead id -> true once it went cold and then turned around
 
 
 func load_all() -> void:
@@ -59,7 +65,30 @@ func state_of(id: String) -> int:
 ## A lead's words as the book writes them. key: place, what, found, detail.
 func text(id: String, key: String) -> String:
 	var l: Dictionary = leads.get(id, {})
-	return l.get("book", {}).get(key, String(l.get(key, "")).capitalize())
+	var b: Dictionary = l.get("book", {})
+	if (key == "found" or key == "detail") and reopened(id) and b.has("reopen" + key.capitalize()):
+		return b["reopen" + key.capitalize()]   # reopenFound, reopenDetail
+	return b.get(key, String(l.get(key, "")).capitalize())
+
+
+## What it said the first time, whatever has happened since.
+func first_found(id: String) -> String:
+	var l: Dictionary = leads.get(id, {})
+	return l.get("book", {}).get("found", String(l.get("found", "")).capitalize())
+
+
+## What you see standing at it: its own words if it has them, the second lot once it has turned around.
+func sight(id: String) -> String:
+	var b: Dictionary = leads.get(id, {}).get("book", {})
+	if reopened(id) and b.has("reopenSee"):
+		return b["reopenSee"]
+	return b.get("see", text(id, "found"))
+
+
+## The dead end that turns around: true once the lead named in this one's `reopenedBy` has been read.
+func reopened(id: String) -> bool:
+	var by: String = leads.get(id, {}).get("reopenedBy", "")
+	return not by.is_empty() and (state_of(by) == COLD or state_of(by) == FOLLOWED)
 
 
 func title() -> String:
@@ -83,7 +112,7 @@ func asked(who: String, topic: String, talk: Talk) -> void:
 	var id: String = talk.topics.get(topic, {}).get("linkedLead", "")
 	if who.is_empty() or not leads.has(id) or leads[id].get("who", "") != who:
 		return
-	if state_of(id) == COLD or state_of(id) == FOLLOWED or heard_out.has(id):
+	if state_of(id) == COLD or state_of(id) == FOLLOWED or heard_out.has(id) or back.has(id):
 		return
 	for t in talk.order:
 		if talk.topics[t].get("linkedLead", "") == id and talk.has_own_answer(who, t) and not talk.asked.has("%s/%s" % [who, t]):
@@ -104,7 +133,7 @@ func look(id: String) -> void:
 	var l: Dictionary = leads[id]
 	if state_of(id) == UNKNOWN:
 		order.append(id)
-	state[id] = COLD if l.get("deadEnd", false) else FOLLOWED
+	state[id] = COLD if l.get("deadEnd", false) and not reopened(id) else FOLLOWED
 	var fresh: Array = []
 	for next in l.get("opens", []):
 		if leads.has(next) and state_of(next) == UNKNOWN:
@@ -112,6 +141,11 @@ func look(id: String) -> void:
 			order.append(next)
 			fresh.append(next)
 	looked.emit(id, fresh)
+	for other: String in order:   # what you just read may send you back to one that went cold
+		if state[other] == COLD and reopened(other):
+			state[other] = OPEN
+			back[other] = true
+			turned.emit(other)
 	changed.emit()
 
 
@@ -120,7 +154,7 @@ func wants(who: String) -> bool:
 	if who.is_empty():
 		return false
 	for id in order:
-		if state[id] == OPEN and leads[id].get("who", "") == who and not heard_out.has(id):
+		if state[id] == OPEN and leads[id].get("who", "") == who and not heard_out.has(id) and not back.has(id):
 			return true
 	return false
 
