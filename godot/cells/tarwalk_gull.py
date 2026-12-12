@@ -167,6 +167,7 @@ c.box(-1.98, 3.02, 9.08, -1.82, 3.24, 9.28, GILT, metal=True)     # body
 c.box(-2.47, 3.21, 9.09, -1.90, 3.31, 9.27, GILT, roll=-26, metal=True)   # wings
 c.box(-1.90, 3.21, 9.09, -1.33, 3.31, 9.27, GILT, roll=26, metal=True)
 c.place("gilded_gull.door", -6.6, 0, 9.6, "door", site="K03")
+c.door("gull", -6.6, 0, 10.5, 180, to="gilded_gull", at="door", label="The Gilded Gull", wide=1.9, tall=2.8)
 c.place("gilded_gull.plaza", -5.5, 0, 5.0, "plaza", site="K03")
 
 # the plaza's furniture
@@ -420,8 +421,8 @@ HERO = "Chr_FantasyHero_Preset_%d"
 WATCH = "SM_Chr_Soldier_0%d_Black"
 GOODWIFE, GOODMAN = "SM_Gen_Chr_Peasent_Female_01", "SM_Gen_Chr_Peasent_Male_01"
 
-# the Gull: the landlord in his doorway, two at the table, one drawing water, one with nowhere to be
-c.person(HERO % 6, -6.3, 0, 8.6, face=(-5.5, 0.0), clip="stand", name="Master Venn", who="venn", job="trade", call="Landlord")
+# the Gull: two at the table, one drawing water, one with nowhere to be. The landlord is inside,
+# behind his counter (cells/gilded_gull.py)
 c.person(HERO % 4, -13.3, 0, 8.5, face=(-11.4, 8.2), job="maritime", call="Ship's mate")
 c.person(GOODMAN, -9.5, 0, 7.6, face=(-11.4, 8.2), clip="idle_look", job="serf", call="Dockhand")
 c.person(GOODWIFE, -6.9, 0, 3.5, face=(-8.2, 4.4), job="serf", call="Goodwife")

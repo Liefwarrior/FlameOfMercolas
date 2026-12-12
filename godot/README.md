@@ -99,7 +99,7 @@ six words and leaves.
 Play conversations with no hands (same prompt, same panel, same lines), one frame per person
 into a folder:
 
-    godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json "--talk=venn:the-bloodletter,weighhouse-ledger;vess:the-bloodletter" --snap=C:/some/folder
+    godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json "--talk=door:gull;venn:the-bloodletter,weighhouse-ledger;door:street;vess:the-bloodletter" --snap=C:/some/folder
 
 Leave `--snap` off and the last conversation stays open for you. After touching the lines run
 the sim's linter (any native build has it): `granadad-lint-dialogue <repo>/content`.
@@ -144,7 +144,7 @@ that one yet.
 The no-hands drive knows about all of it: `vess?` walks up and looks without speaking, and a leg
 called `book` opens the casebook and turns to the leads you name:
 
-    "--talk=boatman:the-bloodletter;vess?;venn:the-bloodletter,weighhouse-ledger;book:weighhouse-ledger,the-outfall"
+    "--talk=boatman:the-bloodletter;vess?;door:gull;venn:the-bloodletter,weighhouse-ledger;book:weighhouse-ledger,the-outfall"
 
 ## Doors
 
@@ -159,7 +159,7 @@ you.
 you're facing when you stand in front of the door. `leads` is which casebook leads are behind
 it -- a door with an open lead behind it gets the same amber mark a person does. A door to a cell
 nobody has built yet stays a wall, so you can put doors in ahead of the rooms. Give one of those
-`shut="The Gilded Gull"` and looking at it at least tells you what it is (no E, it still
+`shut="The King's Bond"` and looking at it at least tells you what it is (no E, it still
 doesn't open). It carries its mark either way.
 
 A cell says where it is with `c.title = ("The Docks of Granadad", "The Weighhouse", "")` and
@@ -263,6 +263,28 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The Gull has an inside: `cells/gilded_gull.py`. The porch door on the Tarwalk opens and Venn
+  has gone in behind his counter. One long taproom: oak to the rail and plaster over it, a
+  hearth on the east wall with two masters arguing over a chart in front of it, factors, a
+  tapster, a potboy, casks and bottles behind the counter, and blades hung on pegs by the door
+  (Venn's own line -- no steel drawn under this roof). The west wall is the charts. Three of
+  them, drawn line by line, and the middle one is the harbour: the Long Quay and its three
+  berths, the four piers with the last struck through in red, the Strand, the seawall running
+  out to a small black arch with no depth written by it. Two things to read -- that chart, and
+  the corner table (three nights of cup rings, a candle nobody's changed, the seat a man takes
+  who wants to see the door first). Both hand you the Harbormaster's book. Venn has a new
+  greeting from behind the counter (the old one said what you were wearing, and "monastery"),
+  his coaster line points at the table, and the two old job lines about the Gull are redone
+  (rows marked "the Gull taproom"). The whole visit with no hands:
+
+      --scene=res://licensed/scenes/tarwalk_gull.json --spawn=arrival "--talk=door:gull;venn?;venn:gilded-gull,the-bloodletter,weighhouse-ledger;read:corner;read:chart;book:weighhouse-ledger;door:street"
+
+  Runs clean, linter clean, sim dialogue and casebook tests green (157 of 157).
+  Calls I made in there that want a yes or a no: the room (hearth east, charts west, counter
+  across the back, the corner table in the south-west). What's on the harbour chart -- it's
+  the gazetteer's waterfront west to east and nothing else, but the black arch with no
+  sounding is mine. The corner table read: the rings, the candle, the worn seat. The pegs by
+  the door. The penny Venn lost to a carter.
 - The trail has an end you walk into: `cells/drowned_hold.py`. The Hold's back door opens. First
   the dry corner -- stone floor, a bed somebody squared off this morning and a candle, and from
   the pillow you're looking straight at the foot of the inner doors. Step into the inner
@@ -340,17 +362,19 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   struck line one question at a time, Vess hands you the dead man with both hands. Those lines
   are rewritten (rows marked "the Tarwalk opening rewrite"); everything else in the raws is
   still the old pass and wants the same treatment. Linter clean, sim dialogue tests green.
-- The Tarwalk cell is walkable and has 21 people standing in it on idle clips: the watch, Venn at
-  the Gull, stallholders, dockhands. Nobody walks yet.
+- The Tarwalk cell is walkable and has 21 people standing in it on idle clips: the watch,
+  stallholders, dockhands (Venn's inside the Gull now). Nobody walks yet.
 - There's a casebook (J) and it fills up as people tell you things. Leads open when you hear of
   them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
   that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead.
-- NEXT, in this order: the Gull's taproom (Venn goes inside); the ledger on Crell's desk as a
-  thing you read; Brann's on Ropewynd; then the sim underneath
+- NEXT, in this order: the ledger on Crell's desk as a thing you read; Brann's on Ropewynd; then the sim underneath
   (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their own hours;
   then steel and the Outfall.
-- Known rough: nothing in the kit is a cloth, so the dead man lies on his sheet and not under
+- Known rough: the Gull is firelight-orange everywhere the windows don't reach, and the people
+  sat in it are on forms because the sit clip leans back further than a chair lets them. A
+  master or a factor in there answers with the same trade lines as one on the street ("bad for
+  the stalls"). Venn's rig reads armoured. Nothing in the kit is a cloth, so the dead man lies on his sheet and not under
   it. The man on the hoist is the kit's one clothed corpse -- skull-faced, in a purple tunic,
   arms out stiff -- so he reads as hung and not as cut or white. The shape in the crate's straw
   is a plain dark patch. The corner note runs a step behind in a fast no-hands drive (it's

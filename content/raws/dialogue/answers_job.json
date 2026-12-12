@@ -119,16 +119,16 @@
     {
       "topic": "gilded-gull",
       "job": "maritime",
-      "text": "Good wine and charts that only deceive green pilots. Better than drowning your pay down in {the-bilge|the Bilge}.",
-      "canon": "topic_barks.json location.gilded_gull.maritime.",
-      "provenance": "Phase 12a maritime job response on the Gilded Gull."
+      "text": "Venn's wine is dear and his charts are true, and a pilot may read the one without buying the other. I have seen it done. He lets them. It brings the masters in, and the masters pay for the wine.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md K03 (captains' tavern, charts on the walls, the good wine).",
+      "provenance": "Godot migration, the Gull taproom (2026-12-12)."
     },
     {
       "topic": "gilded-gull",
       "job": "wastrel",
-      "text": "Captains' house; they watch your boots at the door. {the-bilge|Redda's place} pours cheaper for folk like us.",
-      "canon": "topic_barks.json location.gilded_gull.wastrel.",
-      "provenance": "Phase 12a wastrel job response on the Gilded Gull."
+      "text": "Not for me. I put my head in the once, for the warm. The girl had me back on the Tarwalk before the door was shut behind me, and civil with it. {the-bilge|Redda} never looked at a man's boots yet.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md K03 (captains' tavern); notables.json redda.",
+      "provenance": "Godot migration, the Gull taproom (2026-12-12)."
     },
     {
       "topic": "harls-yard",

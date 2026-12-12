@@ -8,10 +8,10 @@
   "greetings": [
     {
       "person": "venn",
-      "text": "White cloth at my door, and the shutters not yet down. Then the carters had it right, and the monastery has sent for our dead man. Come in or stand, Wielder, as suits you; {gilded-gull|the Gull} serves either. I am Venn. The house is mine, and most of what is said in it comes round to me by closing.",
-      "again": "Wielder. The door is where you left it.",
-      "canon": "notables.json venn; docs/design/DOCKS-GAZETTEER.md 5.2.",
-      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+      "text": "Wielder. You find the house as it is at this hour: two masters arguing over a chart, a factor who has been about to leave since last night, and myself. I am Venn. {gilded-gull|The Gull} is mine, and most of what is said in it comes round to me by closing. The carters swore the dead man would fetch somebody, and I put a penny against it. So that is a penny gone. Stand where you like and ask what you came to ask; I keep nothing under this counter but the cloth.",
+      "again": "Wielder. The counter has not moved, and nor have I.",
+      "canon": "notables.json venn; docs/design/DOCKS-GAZETTEER.md K03 (captains' tavern, charts on the walls, factors doing deals) and 5.2.",
+      "provenance": "Godot migration, the Gull taproom (2026-12-12)."
     },
     {
       "person": "crell",

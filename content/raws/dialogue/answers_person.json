@@ -259,9 +259,9 @@
     {
       "topic": "the-bloodletter",
       "person": "venn",
-      "text": "A stevedore, I am told. I did not know him; men who haul for their bread do not drink at my prices. But you came to the front door, so I will give you what I have. The night he died, my corner table drank a ship out of harbour. A grain coaster from across the sea, three nights at the quay. She went with the dawn tide, before {mission-of-the-flame|the Mission} had the poor man washed. I make nothing of that. I only pour. What she carried is not written on my walls. It is written in {weighhouse-ledger|the Harbormaster's book}.",
+      "text": "A stevedore, I am told. I did not know him; men who haul for their bread do not drink at my prices. But you came to the front door, so I will give you what I have. The night he died, that corner table drank a ship out of harbour. A grain coaster from across the sea, three nights at the quay. She went with the dawn tide, before {mission-of-the-flame|the Mission} had the poor man washed. I make nothing of that. I only pour. What she carried is not written on my walls. It is written in {weighhouse-ledger|the Harbormaster's book}.",
       "canon": "docs/design/DOCKS-GAZETTEER.md 5.4 site 2 (the grain coaster, three nights, the dawn tide); notables.json venn.",
-      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11); the corner table is in the room now (2026-12-12)."
     },
     {
       "topic": "weighhouse-ledger",
