@@ -494,6 +494,9 @@ func _build_people(list: Array) -> void:
 	var i := 0
 	for p in list:
 		i += 1
+		if p.has("body"):
+			_build_critter(holder, p, i, solid)
+			continue
 		var rig := _rig(p["rig"])
 		if rig.is_empty():
 			continue
@@ -561,6 +564,44 @@ func _build_people(list: Array) -> void:
 			shape.position = Vector3(0, 0.85, 0)
 			body.add_child(shape)
 			who.add_child(body)
+
+
+## Something with no rig: the game builds its body (a rat is game/rat.gd). It's one of the cell's
+## people all the same, so steel and the drive find it where they find everybody.
+func _build_critter(holder: Node3D, p: Dictionary, i: int, solid: bool) -> void:
+	var who: Node3D
+	match String(p["body"]):
+		"rat":
+			who = Rat.new()
+		_:
+			push_warning("no body called %s" % p["body"])
+			return
+	who.name = "%s_%d" % [String(p["body"]), i]
+	var pos: Array = p["pos"]
+	var s := float(p.get("scale", 1.0))
+	who.transform = Transform3D(
+		Basis(Vector3.UP, deg_to_rad(float(p.get("yaw", 0.0)) + 180.0)).scaled(Vector3(s, s, s)),
+		Vector3(pos[0], pos[1], pos[2]))
+	holder.add_child(who)
+	_unsettled.append(who)
+	var tags := {"id": who.name}
+	if p.has("call"):
+		tags["call"] = p["call"]
+	_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s, "ap": null,
+		"clip": "idle", "beat": [], "linger": 6.0, "pace": 1.0})
+	if p.has("foe"):
+		_foes.append({"i": _people.size() - 1, "rec": p["foe"], "arm": null})
+	if solid:
+		var body := StaticBody3D.new()
+		body.collision_layer = 2
+		body.set_meta("person", _people.size() - 1)
+		var shape := CollisionShape3D.new()
+		var ball := SphereShape3D.new()
+		ball.radius = 0.17
+		shape.shape = ball
+		shape.position = Vector3(0, 0.17, 0)
+		body.add_child(shape)
+		who.add_child(body)
 
 
 const GRIP_TURN := Vector3(-PI * 0.5, 0.0, 0.0)      # what turns an upright blade to lie in a closed fist
@@ -1554,7 +1595,17 @@ func _run_script(delta: float) -> void:
 				if (thing["node"] as Node3D).global_position.distance_to(_player.global_position) \
 						< (nearest["node"] as Node3D).global_position.distance_to(_player.global_position):
 					nearest = thing
-			var to: Vector3 = (nearest["node"] as Node3D).global_position - _camera.global_position
+			# walk up to it the way a hand would have to: a pace short of it, on whatever's under there
+			var thing_at := (nearest["node"] as Node3D).global_position
+			var back := _player.global_position - thing_at
+			back.y = 0.0
+			if back.length() > 1.1:
+				var stand := thing_at + back.normalized() * 1.0
+				var down := _ray(stand + Vector3(0, 0.8, 0), stand - Vector3(0, 3.0, 0), 1)
+				if not down.is_empty():
+					_player.global_position = (down["position"] as Vector3) + Vector3(0, 0.05, 0)
+					_player.velocity = Vector3.ZERO
+			var to: Vector3 = thing_at - (_player.global_position + Vector3(0, 1.6, 0))
 			_yaw = atan2(-to.x, -to.z)
 			_pitch = atan2(to.y, Vector2(to.x, to.z).length())
 			_script_who = "take"

@@ -37,6 +37,7 @@ extends CanvasLayer
 
 signal fell(top: String, bottom: String)
 signal settled(who: String, i: int)   # one of the two under the ward is done with: thin, merle
+signal took(what: String)             # something small went in a pocket: the ring
 
 ## what rules() hands back, in its order (granadad_gdext.cpp). Add at the END, there and here.
 enum Rule { STEPS, HARD_HOLD, RECOVERY, CHARGE, HARD_CHARGE, TERM_FULL, HARD_RECOVERY, SWING_COST,
@@ -61,7 +62,8 @@ const THIN_ANSWERED := "IN UNDER HIS BLADE. HE REELS."
 const THIN_HELD := "HE TAKES IT ON THE BLADE. HIS GUARD HOLDS."
 const THIN_LINK := "HE TAKES THE LINK ACROSS THE CHEEK AND LAUGHS. IT ISN'T THE FLAME."
 const TOO_SOON := "HE SLAPS THE SHUTTER SHUT. \"TOO SOON, APPRENTICE.\""
-const OPEN_LINE := "HIS BLADE TURNED ON YOURS. HE'S OPEN."   # the old build's lesson plate (session_duel.cpp)
+const OPEN_LINE := "HIS %s TURNED ON YOURS. HE'S OPEN."   # the old build's lesson plate (session_duel.cpp), which only had blades
+const OPEN_WITH := ["HAND", "BLOW", "CUDGEL", "CUDGEL", "BLADE"]   # what turned, by brawl.hpp's Weapon
 const EMBER_HELD := "GABRI'S EMBER, SHUTTERED"
 
 const CLASSES := {"fists": 0, "improvised": 1, "blunt": 2, "evictor": 3, "edged": 4}   # brawl.hpp's Weapon
@@ -106,6 +108,7 @@ var where := ""              # the cell, as the epitaph names it
 var craft: Craft             # what you've been taught and what's running off it (game/craft.gd)
 var ember := 0               # Gabri's: 0 you haven't got it, 1 it's in your hand and shut, 2 it's been opened on him
 var done: Dictionary = {}    # which of the two under the ward are settled: {"thin": true, "merle": true}
+var trinkets: Array = []     # what's in your pockets that isn't a thing to hit with: ["ring_of_illusion"]
 var spoken: Dictionary = {}  # and which have said their piece. It's said once
 var lines: Dictionary = {}   # the Outfall's own words, out of content/raws/quests/dungeon_outfall.json
 var tell := false            # print every blow
@@ -257,6 +260,7 @@ func add_foe(i: int, who: Node3D, ap: AnimationPlayer, called: String, rec: Dict
 		"route": PackedVector3Array(), "at": 0, "routed": -1000,
 		# the Outfall's clock
 		"kind": kind, "every": under[KINDS[kind]] if not kind.is_empty() else 0, "swing_in": 0, "notice": 0,
+		"gives": String(rec.get("gives", "")),
 		"sleeve": bool(rec.get("sleeve", false)), "rally": 0, "post": who.global_position, "post_yaw": who.rotation.y, "rest": rest, "telling": false,
 		# THE ANSWER's window, and the two who talk first
 		"open": 0, "boss": BOSSES.has(kind), "provoked": false,
@@ -289,7 +293,7 @@ func carried() -> Dictionary:
 	if _hand != null and _hand.get_parent() != null:
 		_hand.get_parent().remove_child(_hand)   # or it goes when the cell does
 	return {"hp": hp, "item": item, "hand": _hand, "craft": craft, "fallen": fallen, "ember": ember, "done": done,
-			"spoken": spoken}
+			"spoken": spoken, "trinkets": trinkets}
 
 
 ## Who's down in this cell and what's lying by them, kept for when you come back through.
@@ -325,6 +329,8 @@ func _lay_fallen() -> void:
 		who.global_transform = down[int(f["i"])]
 		var ap: AnimationPlayer = f["ap"]
 		var clip := "die" if int(f["id"]) % 2 == 1 else "die_back"
+		if ap == null and who.has_method("pose"):
+			who.call("pose", clip)
 		if ap != null and ap.has_animation(clip):
 			f["clip"] = clip
 			ap.speed_scale = 1.0
@@ -351,6 +357,12 @@ func _lay_fallen() -> void:
 		if arm != null:
 			arm.queue_free()
 			f["arm"] = null
+	for l: Array in was.get("left", []):   # and anything small that was left where it fell
+		if _is_trinket(String(l[0])):
+			var small := _trinket(String(l[0]))
+			get_parent().add_child(small)
+			small.global_transform = l[1]
+			lying.append({"item": String(l[0]), "node": small})
 	_tell("%d already down in here" % laid.size())
 
 
@@ -361,6 +373,8 @@ func carry_in(c: Dictionary) -> void:
 		done = c["done"]
 	if c.get("spoken") is Dictionary:
 		spoken = c["spoken"]
+	if c.get("trinkets") is Array:
+		trinkets = c["trinkets"]
 	if c.get("fallen") is Dictionary:
 		fallen = c["fallen"]
 		_lay_fallen()
@@ -930,7 +944,8 @@ func _step_under(f: Dictionary) -> void:
 			f["telling"] = true
 			var clip := "swing" if f["swings"] % 2 == 0 else "swing_back"
 			_pose(f, clip, 0.0, true, int(f["swing_in"]) + 20)
-			(f["ap"] as AnimationPlayer).speed_scale = _strike_at(clip) / (float(f["swing_in"]) / 60.0)
+			if f["ap"] != null:
+				(f["ap"] as AnimationPlayer).speed_scale = _strike_at(clip) / (float(f["swing_in"]) / 60.0)
 		elif not f["telling"]:
 			_pose(f, "guard")
 		return
@@ -992,7 +1007,7 @@ func _open_up(f: Dictionary) -> void:
 		return
 	f["open"] = under[Under.ANSWER_OPEN]
 	_pose(f, "hit_right", 0.0, true, under[Under.ANSWER_OPEN])
-	say("HE'S OPEN." if _opened else OPEN_LINE)
+	say("HE'S OPEN." if _opened else OPEN_LINE % OPEN_WITH[clampi(int(f["weapon"]), 0, 4)])
 	_opened = true
 	_tell("%s is open for %d steps" % [f["call"], f["open"]])
 
@@ -1140,11 +1155,57 @@ func _drop(f: Dictionary) -> void:
 		arm.global_transform = Transform3D(Basis(Vector3.UP, who.rotation.y + 1.1) * Basis(Vector3.RIGHT, PI * 0.5), at)
 		lying.append({"item": f["item"], "node": arm})
 		f["arm"] = null
+	if not String(f["gives"]).is_empty():
+		# and what was on his hand comes off it, the other side of him
+		var small := _trinket(String(f["gives"]))
+		get_parent().add_child(small)
+		small.global_position = who.global_position - who.global_transform.basis.x.normalized() * 0.6 + Vector3(0, 0.02, 0)
+		lying.append({"item": String(f["gives"]), "node": small})
+
+
+func _is_trinket(what: String) -> bool:
+	return String(_items.get(what, {}).get("slot", "")) == "trinket"
+
+
+## Something small enough to lie on a floor and be missed. The kit has no ring: it's a band of warm
+## metal and enough of a glow off it to be found by.
+func _trinket(what: String) -> Node3D:
+	var n := Node3D.new()
+	n.name = what
+	var band := TorusMesh.new()
+	band.inner_radius = 0.018
+	band.outer_radius = 0.03
+	band.rings = 14
+	band.ring_segments = 6
+	var mi := MeshInstance3D.new()
+	mi.mesh = band
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.80, 0.56, 0.24)
+	gold.metallic = 0.9
+	gold.roughness = 0.32
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.62, 0.26)
+	gold.emission_energy_multiplier = 0.9
+	mi.material_override = gold
+	mi.position.y = 0.008
+	n.add_child(mi)
+	var warm := OmniLight3D.new()
+	warm.light_color = Color(1.0, 0.66, 0.34)
+	warm.light_energy = 0.22
+	warm.omni_range = 1.1
+	warm.position.y = 0.12
+	n.add_child(warm)
+	return n
 
 
 func _pose(f: Dictionary, clip: String, from: float = 0.0, force: bool = false, hold_for: int = 0) -> void:
 	var ap: AnimationPlayer = f["ap"]
-	if ap == null or not ap.has_animation(clip):
+	if ap == null:   # a body with no clips does what it can with the name of one (game/rat.gd)
+		if (f["node"] as Node3D).has_method("pose") and (force or f["clip"] != clip):
+			f["clip"] = clip
+			(f["node"] as Node3D).call("pose", clip)
+		return
+	if not ap.has_animation(clip):
 		return
 	if not force and (f["held"] > 0 or f["clip"] == clip):
 		return
@@ -1191,6 +1252,16 @@ func take(k: int) -> void:
 	var node: Node3D = got["node"]
 	var left := node.global_transform
 	lying.remove_at(k)
+	if _is_trinket(String(got["item"])):
+		# it goes on a finger, not in the hand you hit with: what you're holding stays held
+		trinkets.append(String(got["item"]))
+		node.queue_free()
+		var thing: Dictionary = _items.get(got["item"], {})
+		say(String(thing.get("name", got["item"])), 2.2)
+		say_after(String(thing.get("desc", "")), 5.0)
+		_tell("you take the %s" % got["item"])
+		took.emit(String(got["item"]))
+		return
 	if _hand != null:
 		_hand.get_parent().remove_child(_hand)
 		get_parent().add_child(_hand)
@@ -1276,12 +1347,17 @@ func drive() -> Dictionary:
 		auto = {}
 		return out
 	var to: Vector3 = (mark["node"] as Node3D).global_position - _player.global_position
-	var chest := to + Vector3(0, 1.2, 0) - (_camera.global_position - _player.global_position)
+	# a man's looked at in the chest; something with no rig is down by your boots
+	var chest := to + Vector3(0, 1.2 if mark["ap"] != null else 0.12, 0) - (_camera.global_position - _player.global_position)
 	to.y = 0.0
 	out["yaw"] = atan2(-to.x, -to.z)
 	out["pitch"] = atan2(chest.y, maxf(to.length(), 0.4))
 	if to.length() > reach * 0.93:
-		out["wish"] = to.normalized()
+		out["wish"] = _toward((mark["node"] as Node3D).global_position, to)
+		if to.length() > 4.0:   # and while he's a walk off, it looks where it's going
+			var ahead: Vector3 = out["wish"]
+			out["yaw"] = atan2(-ahead.x, -ahead.z)
+			out["pitch"] = -0.06
 	var facing := absf(angle_difference(_player.rotation.y, out["yaw"])) < 0.2
 	if auto.get("still", false):   # walks up and keeps its hands down: what losing looks like
 		return out
@@ -1306,6 +1382,27 @@ func drive() -> Dictionary:
 			# a man who's open gets the quick one: the window's short and it lands three times over
 			out["attack"] = auto.get("hard", false) and charge < rule[Rule.HARD_HOLD] and mark["open"] == 0
 	return out
+
+
+## Which way the drive walks to get at him: straight at him when he's close, round the corners by
+## the cell's own squares when he isn't.
+func _toward(goal: Vector3, to: Vector3) -> Vector3:
+	if to.length() < 3.0 or not _way.is_valid():
+		return to.normalized()
+	if tick - int(auto.get("routed", -1000)) > 45:
+		auto["route"] = _way.call(_player.global_position, goal, 0)
+		auto["routed"] = tick
+		auto["at"] = 0
+	var route: PackedVector3Array = auto.get("route", PackedVector3Array())
+	var at := int(auto.get("at", 0))
+	while at < route.size():
+		var leg := route[at] - _player.global_position
+		leg.y = 0.0
+		if leg.length() > 0.5:
+			auto["at"] = at
+			return leg.normalized()
+		at += 1
+	return to.normalized()
 
 
 # ---------------------------------------------------------------- on the glass

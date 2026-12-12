@@ -52,6 +52,13 @@ def _pack(m, o):
                                    m[0][2], m[1][2], m[2][2], o[0], o[1], o[2])]
 
 
+def _scaled(x, s):
+    """A packed transform made that much bigger along each of its parent's axes."""
+    if not s:
+        return x
+    return [round(v * s[i % 3], 5) for i, v in enumerate(x)]
+
+
 def _unpack(a):
     return [[a[0], a[3], a[6]], [a[1], a[4], a[7]], [a[2], a[5], a[8]]], [a[9], a[10], a[11]]
 
@@ -337,11 +344,28 @@ class Cell:
         if foe:
             fight = dict(foe)
             looks = fight.pop("looks", None)
+            cut = fight.pop("looks_scale", None)     # (x, y, z): a torch stick cut down to a cudgel
             if looks:
-                fight["arm"] = [{"fbx": part["fbx"], "mesh": part["mesh"], "x": part["x"],
+                fight["arm"] = [{"fbx": part["fbx"], "mesh": part["mesh"], "x": _scaled(part["x"], cut),
                                  "mats": [self._skin(m, None) for m in part["mats"]]}
                                 for part in self.prefabs[looks]["parts"]]
             rec["foe"] = fight
+        self.people.append(rec)
+        return self
+
+    def critter(self, body, x, y, z, yaw=0.0, call=None, scale=1.0, face=None, foe=None):
+        """Something that isn't a person and isn't in the kit, built by the game out of plain shapes
+        (game/rat.gd). `body` is which: "rat". It stands, faces and fights the way a person does --
+        `foe=dict(kind="rat")` -- and nobody talks to it."""
+        if face:
+            yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
+        rec = {"kind": body, "body": body, "pos": [round(x, 3), round(y, 3), round(z, 3)], "yaw": round(yaw, 2)}
+        if scale != 1.0:
+            rec["scale"] = scale
+        if call:
+            rec["call"] = call
+        if foe:
+            rec["foe"] = dict(foe)
         self.people.append(rec)
         return self
 

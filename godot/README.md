@@ -108,6 +108,15 @@ them (by name or by `call`, see `greetings.json`) and nothing off their trade or
 `bare=("ShoulderAttach", "KneeAttach")` leaves off every body part with one of those in its
 name. The hero presets come dressed for a war, and that's how you get a clerk out of one.
 
+Something that isn't a person and isn't in the kit is `c.critter("rat", x, y, z, face=(x, z),
+call="A rat", scale=1.25, foe=dict(kind="rat", hp=4))`. The game builds the body out of plain
+shapes (`game/rat.gd`) and it stands in the cell's people like anybody, so steel and the drive
+find it. It's got no clips: steel hands it the name of the clip it would've played and it does
+what it can (`pose`). A new kind of body is a new script and a line in `_build_critter`.
+
+A foe's `looks` can be cut to size: `looks="SM_Prop_TorchStick_01", looks_scale=(0.9, 0.4, 0.9)`
+is a two-metre torch stick made a cudgel.
+
 `tools/people_sheet.py <sheet name> <name regex>...` lines a pile of them up with labels when you
 need to pick by eye. `tools/rig_probe.gd` prints a rig's bones, rest pose and clip tracks.
 
@@ -395,14 +404,16 @@ Hall's door:
 to get it is in through the grate.
 
 No-hands: `fight` is a `--talk` leg. It walks up to the nearest foe and fights till nobody's
-standing, or you aren't.
+standing, or you aren't. If he's a walk off it goes by the cell's own squares, round the
+corners, and looks where it's going.
 
     --spawn=stair --fight-log "--talk=fight:one;take;fight:hard,guard"
 
 `one` stops after the first man down, `hard` holds every swing, `guard` puts the guard up when
 he's winding up, `still` keeps its hands down (that's how you see the put-down), and `shots`
-saves a frame every time the drive looks up (wants `--snap`). `take` picks up the nearest thing
-somebody dropped. Without `shots` the leg ends on a frame-rate line, same as a drive's.
+saves a frame every time the drive looks up (wants `--snap`). `take` walks up to the nearest
+thing somebody dropped and picks it up. Without `shots` the leg ends on a frame-rate line, same
+as a drive's.
 `--fight-log` prints every blow with the step it landed on:
 
     steel: 232  A two-scar knife is onto you
@@ -419,6 +430,20 @@ long. `stand:corner,41,-12` puts you on a place looking that way, for a frame of
 that isn't in front of you.
 
     --scene=res://licensed/scenes/parlour.json --have=ember --fight-log "--talk=fight:guard,soon,ember;wait:2.5;read:skin;book"
+
+Merle's the other one who talks first, room 9 (`cells/tide_run.py`). He's a plain fight: no
+set guard, no ember, he goes down at nothing like anybody. `gives` on a foe is what comes off
+him when he drops, by its id in the item raws:
+
+    foe=dict(weapon="cudgel", looks="SM_Prop_TorchStick_01", looks_scale=(0.9, 0.4, 0.9),
+             kind="merle", gives="ring_of_illusion")
+
+A thing whose raws `slot` is `trinket` doesn't go in the hand you hit with. E on it and it's in
+your pocket (`steel.trinkets`), what you were holding stays held, and the glass reads its name
+and its `desc`. The kit has no ring, so a trinket on the floor is a small lit band
+(`steel._trinket`). `steel.took` fires when one's picked up.
+
+    --scene=res://licensed/scenes/tide_run.json --spawn=door --fight-log "--talk=fight:guard;take;take"
 
     steel: 191  THE THIN FELLOW: GABRI SENDS HIS APPRENTICE. HE MUST BE BUSY.
     steel: 225  HE SLAPS THE SHUTTER SHUT. "TOO SOON, APPRENTICE."
@@ -648,15 +673,40 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-1. The Tide-Run (room 9, the rats), Merle and his lift, out into his boathouse, the seven
-   epilogue cards, the four pages of credits, CONTINUE IN THE DISTRICT or NEW GAME. The
-   Parlour's west door already points at `tide_run`, and `steel.gd` already knows `merle`.
+1. Up through Merle's lift floor into his boathouse, the seven epilogue cards, the four pages
+   of credits, CONTINUE IN THE DISTRICT or NEW GAME. The Tide-Run, the rats and Merle are in
+   (below). The lift door points at `boathouse`, which isn't built, so it just stays shut.
 2. A title screen, creation and the quick start, a pause menu with the settings (VOLUME,
    EFFECTS, MUSIC, DAY LENGTH), save and load.
 3. Sound. There isn't any -- no music, no steps, no doors, no blows.
 4. One no-hands playthrough, creation to credits, with a save and a load in the middle.
 5. The Ring of Illusion and act-as.
 
+- The Tide-Run's in (`cells/tide_run.py`, room 9), through the Parlour's west door once he's
+  settled. A dry brick culvert going west, a lay-by where the crew stack what's going up, and
+  the footing of the seawall at the end of it: a barred tide-arch with the evening in it, a
+  stair up to a landing, and over the landing the boards of Merle's boathouse floor with light
+  between them. Three rats have a spilled cask of meal in the lay-by. Merle's at the foot of
+  the stair with an oak cudgel. He says the raws' line and then it's him or you, by the sim's
+  numbers (40, and THE ANSWER opens him like it opens anybody). When he drops, the cudgel's by
+  him and so is the ring: small, warm, lit enough to find. E on it and it's in your pocket and
+  the glass reads you its name and what it is. It doesn't DO anything yet, that's item 5.
+  Walked no-hands from the Parlour's door: three rats, Merle, the cudgel, the ring. 76 of 100
+  left.
+  New for it: bodies with no rig (see People, the rats), a held piece cut to size
+  (`looks_scale`), things that go in a pocket instead of the hand, and the drive finds its way
+  round corners to whoever's next and walks up to what it's told to `take`.
+  My calls, shout if any's wrong. The sim keeps its three rats in the Junction and the Old
+  Stone, and the draft says the Tide-Run is "rats -- the breather", so that's where I put all
+  three and the earlier rooms have none. The rats are seven plain shapes, the kit hasn't got
+  one. Merle's hero preset 38 in the drab skin. His cudgel's the kit's torch stick cut down to
+  a club, because the kit's only maces are spiked steel and the raws say oak. The ring's a
+  brass-coloured band with a bit of glow, I don't know what chromatis looks like. The run's
+  about forty metres where the draft has eighty-five tiles. NOT YET (the raws' line for trying
+  the lift with the Thin Fellow still up) can't happen down here, the only way in is past him.
+  Known rough: a rat dies by falling on its side. Nothing makes a sound. The stair's a ramp
+  with treads laid on it.
+  NEXT: the boathouse and the ending.
 - The Parlour's in (`cells/parlour.py`, room 8), through the Hanging Hall's door, and the case
   can be closed. The Thin Fellow's sat at a laid table under a hung lamp with the way on behind
   him. He talks first, gets up, and fights the way the sim fights him: his guard, the answer,
@@ -683,8 +733,7 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
   raws' close line. And the room: tall old stone with boards and a rug put down in it.
   Known rough: he slides out of his chair, he doesn't stand up. The ember's nothing in your
   hand, just a line over the bars, and opening it is a flash on the glass. The thing that
-  leaves is a blob. The room's very orange. The drive's `take` won't walk to a thing.
-  NEXT: the Tide-Run and Merle, then out and the ending.
+  leaves is a blob. The room's very orange.
 - The Hanging Hall's in (`cells/hanging_hall.py`, room 7 of the dungeon draft), through the Old
   Stone's west door. Twelve of the ward's missing on chains between the pillars, two glowstones,
   and round the turn Foreman Dray's night-watchman with the tally-board still on his belt. Past
