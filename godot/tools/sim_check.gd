@@ -324,6 +324,29 @@ func _the_ring(sim: Object) -> PackedStringArray:
 	if v != PackedInt32Array([0, 0, 3, 0]) or int(sim.call("face")) != 3:
 		wrong.append("steel in a priest's white with nobody there: %s" % [v])
 	sim.call("faces_take", PackedByteArray())
+	# G2: the Skyrunner's face, out of guises_extra.json, is the one a wire in a lock fits
+	var doc: Dictionary = JSON.parse_string(text)
+	var more: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			ProjectSettings.globalize_path("res://").path_join("../content/raws/persona/guises_extra.json")))
+	(doc["guises"] as Array).append_array(more.get("guises", []))
+	if int(sim.call("faces_load", JSON.stringify(doc).to_utf8_buffer())) != 5 \
+			or sim.call("face_row", 4) != PackedInt32Array([5, (1 << 9) | (1 << 5), 1, 0, 0]):
+		wrong.append("the skyrunner's face reads %s" % [sim.call("face_row", 4)])
+	sim.call("put_face", 5)
+	v = sim.call("street_act", 9, 10, 1, 0)
+	if v != PackedInt32Array([1, 0, 5, 10]) or int(sim.call("face")) != 5:
+		wrong.append("a skyrunner's wire in a lock, seen: %s" % [v])
+	sim.call("put_face", 1)
+	v = sim.call("street_act", 9, 10, 1, 0)
+	if int(v[1]) == 0 or int(sim.call("face")) != 0:
+		wrong.append("a dockhand's wire in a lock, seen, and the face stayed: %s" % [v])
+	kept = sim.call("faces_keep")
+	other = Bridge.open()
+	other.call("faces_load", JSON.stringify(doc).to_utf8_buffer())
+	if int(other.call("faces_take", PackedByteArray(Array(kept)))) != 1 or other.call("face_heat", 5) != sim.call("face_heat", 5):
+		wrong.append("the skyrunner's heat didn't come back out of a save image")
+	sim.call("faces_take", PackedByteArray())
+	sim.call("faces_load", text.to_utf8_buffer())
 	return wrong
 
 

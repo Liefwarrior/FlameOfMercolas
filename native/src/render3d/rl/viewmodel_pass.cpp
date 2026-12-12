@@ -74,6 +74,7 @@ namespace {
         case 2: return Color{58, 78, 140, 255};
         case 3: return Color{226, 222, 208, 255};
         case 4: return Color{66, 100, 72, 255};
+        case 5: return Color{60, 54, 72, 255};
         default: return Color{0, 0, 0, 0};
     }
 }

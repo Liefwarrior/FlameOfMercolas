@@ -17,11 +17,11 @@ using namespace savebytes;
 
 namespace {
 
-constexpr std::uint8_t kPersonaVersion = 1;
+constexpr std::uint8_t kPersonaVersion = 2;   // 2: the Skyrunner's face; 1 had five
 constexpr std::uint32_t kPersonaHashMarker = 0x5052534EU;  // "PRSN"
 
-constexpr std::string_view kGuiseSymbols[kGuiseCount] = {"none", "dockhand", "watchman",
-                                                         "priest", "shopkeeper"};
+constexpr std::string_view kGuiseSymbols[kGuiseCount] = {"none",   "dockhand",   "watchman",
+                                                         "priest", "shopkeeper", "skyrunner"};
 constexpr std::string_view kActSymbols[kGuiseActCount] = {
     "lift", "burgle", "smuggle", "fence", "extort", "roofrun", "brawl", "steel", "killing",
     "pick"};
@@ -100,6 +100,10 @@ std::filesystem::path guiseRawsPath(const std::filesystem::path& contentDir) {
     return contentDir / "raws" / "persona" / "guises.json";
 }
 
+std::filesystem::path guiseExtraPath(const std::filesystem::path& contentDir) {
+    return contentDir / "raws" / "persona" / "guises_extra.json";
+}
+
 GuiseTable GuiseTable::load(const std::filesystem::path& contentDir) {
     std::ifstream file(guiseRawsPath(contentDir), std::ios::binary);
     if (!file) {
@@ -107,7 +111,14 @@ GuiseTable GuiseTable::load(const std::filesystem::path& contentDir) {
     }
     std::ostringstream text;
     text << file.rdbuf();
-    return fromJson(text.str());
+    GuiseTable out = fromJson(text.str());
+    std::ifstream extra(guiseExtraPath(contentDir), std::ios::binary);
+    if (extra) {
+        std::ostringstream more;
+        more << extra.rdbuf();
+        (void)out.addJson(more.str());
+    }
+    return out;
 }
 
 GuiseTable GuiseTable::fromJson(std::string_view json) {
@@ -176,6 +187,23 @@ GuiseTable GuiseTable::fromJson(std::string_view json) {
         out.rows_.push_back(std::move(row));
     }
     return out;
+}
+
+std::size_t GuiseTable::addJson(std::string_view json) {
+    GuiseTable more = fromJson(json);
+    std::size_t added = 0;
+    for (const std::string& warning : more.warnings_) {
+        warnings_.push_back(warning);
+    }
+    for (GuiseRow& row : more.rows_) {
+        if (this->row(row.guise) != nullptr) {
+            warnings_.push_back(std::string(guiseSymbol(row.guise)) + ": listed twice");
+            continue;
+        }
+        rows_.push_back(std::move(row));
+        ++added;
+    }
+    return added;
 }
 
 const GuiseRow* GuiseTable::row(Guise guise) const noexcept {
@@ -321,22 +349,28 @@ void Persona::encodeSave(std::vector<std::uint8_t>& out) const {
 }
 
 bool Persona::decodeSave(std::span<const std::uint8_t> in) {
+    // a save from before the Skyrunner's face has five of each; the sixth starts clean
+    std::size_t faces = kGuiseCount;
     Reader r(in);
     if (!r.head('P', 'R', kPersonaVersion)) {
-        return false;
+        r = Reader(in);
+        if (!r.head('P', 'R', 1)) {
+            return false;
+        }
+        faces = kGuiseCountV1;
     }
     const std::uint8_t presented = r.u8();
     const std::int32_t breaks = r.i32();
     const std::int64_t cooledAt = r.i64();
     std::array<std::int32_t, kGuiseCount> heat{};
-    for (std::int32_t& h : heat) {
-        h = r.i32();
+    for (std::size_t i = 0; i < faces; ++i) {
+        heat[i] = r.i32();
     }
     std::array<bool, kGuiseCount> warrant{};
-    for (std::size_t i = 0; i < kGuiseCount; ++i) {
+    for (std::size_t i = 0; i < faces; ++i) {
         warrant[i] = r.boolean();
     }
-    if (!r.done() || presented >= kGuiseCount || breaks < 0 || cooledAt < 0 || heat[0] != 0 ||
+    if (!r.done() || presented >= faces || breaks < 0 || cooledAt < 0 || heat[0] != 0 ||
         warrant[0]) {
         return false;
     }

@@ -658,6 +658,24 @@ boots the crate, jams a master's lock on one pick:
 
     godot --headless --path godot --script res://tools/lock_check.gd
 
+## The ring
+
+Off Merle's hand and on yours, R turns the Ring of Illusion: a page of faces, your own at the top,
+and under each one what the Watch has heard of that name. Who a seen act goes down under, and
+what knocks a face off you, is the sim's one rule (`persona.hpp`, `judgeAct`) asked across the
+bridge, so it's the old build's ring. The faces are `persona/guises.json`, plus
+`persona/guises_extra.json` for the ones added since.
+
+The skyrunner's the new one: soot on the knees, soft boots, a wire in the cuff. It's the one face a
+pick fits, and a roof run. Put the wire in a lock with somebody watching and every other face
+comes off you on the spot; under the skyrunner's it goes down to the skyrunner and you keep it.
+A lock you're seen at counts the same as the Watch's steel for the eclipse's gift. The persona
+save is on its second version for the sixth face, and an old save still loads with the
+skyrunner's clean.
+
+`tools/sim_check.gd` checks it with the rest of the bridge: the faces load, a skyrunner's seen pick
+goes down to the skyrunner, a dockhand's breaks the face, and the save goes round.
+
 ## The sheet
 
 K. Who you are on paper, the old build's sheet in three columns: the body (the four numbers you
@@ -928,8 +946,8 @@ the day turns when the hour goes round past midnight, or when a wait or a sleep 
 it, and the run keeps which went on which day, so a save does too.
 
 - NOBODY TELLS (the eclipse): the first time the Watch sees you do something they'd stop you
-  for, they saw and won't say. Only the Watch's steel for now, it's the one crime the street
-  calls out yet.
+  for, they saw and won't say. That's the Watch's steel and a wire in a lock in front of
+  somebody for now, the two crimes the street calls out yet.
 - SPARED (the offering night): the blow that'd put you down leaves you on your last breath.
 - SECOND WIND (the almighty): the first time you're winded, the wind comes back whole.
 - SHIELD DRILL (Trojian): the first blow that'd land on you, you take on your guard.

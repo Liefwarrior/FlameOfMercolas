@@ -245,6 +245,22 @@ func _face_and_blade() -> void:
 	_judged(ring.act(Ring.Act.STEEL, 0, true, _seer))
 
 
+## A wire in somebody else's lock (game/lock_panel.gd), with somebody to see it. Nobody looking,
+## nothing. The Skyrunner's face carries it, any other comes off you for it, and your own name
+## takes it bare (G2).
+func picked() -> void:
+	if ring == null or _sight.is_empty():
+		return
+	# NOBODY TELLS: the first in a day who'd put it against you keeps it to themselves
+	if steel != null and steel.gifts != null and steel.gifts.take("eclipse"):
+		_tell("%s saw the wire and won't say" % _id(_sight[0]))
+		return
+	var v := ring.act(Ring.Act.PICK, ring.rule[Ring.Rule.OFFENCE_HEAT], true, _seer)
+	_tell("a wire in a lock, seen: %d on %s now" % [int(v["heat"]), "you" if int(v["report"]) == Ring.Report.TRUE
+			else ring.name_of(int(v["face"]))])
+	_judged(v)
+
+
 ## What the sim made of something you did. If a face came off, the street's heard about it.
 func _judged(v: Dictionary) -> void:
 	if int(v["breaks"]) == Ring.Break.NONE:

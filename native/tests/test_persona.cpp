@@ -39,12 +39,13 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("guises.json loads cleanly with all four ruled faces and ring_of_illusion") {
+TEST_CASE("guises.json loads cleanly with the four ruled faces, the skyrunner, and ring_of_illusion") {
     const GuiseTable table = GuiseTable::load(granadad::content::contentDir());
     REQUIRE(table.loaded());
     CHECK(table.warnings().empty());
     CHECK(table.ringId() == "ring_of_illusion");
-    CHECK(table.rows().size() == 4U);
+    // four in guises.json, plus the skyrunner from guises_extra.json
+    CHECK(table.rows().size() == 5U);
     CHECK_FALSE(table.menuLine().empty());
     CHECK_FALSE(table.breakLine().empty());
     CHECK_FALSE(table.pierceLine().empty());
@@ -74,6 +75,35 @@ TEST_CASE("guises.json loads cleanly with all four ruled faces and ring_of_illus
     CHECK(shop->frisked);
     CHECK_FALSE(shop->watchKin);
     CHECK(shop->posture == StreetPosture::None);
+
+    // the one face a wire fits
+    const GuiseRow* sky = table.row(Guise::Skyrunner);
+    REQUIRE(sky != nullptr);
+    CHECK(sky->frisked);
+    CHECK_FALSE(sky->watchKin);
+    CHECK(sky->posture == StreetPosture::None);
+    CHECK(table.fits(Guise::Skyrunner, GuiseAct::Pick));
+    CHECK(table.fits(Guise::Skyrunner, GuiseAct::RoofRun));
+    CHECK(guiseSymbol(Guise::Skyrunner) == "skyrunner");
+}
+
+TEST_CASE("a persona saved before the skyrunner still loads, with the sixth face clean") {
+    Persona p;
+    p.put(Guise::Watchman);
+    p.addHeat(Guise::Watchman, 7);
+    std::vector<std::uint8_t> v2;
+    p.encodeSave(v2);
+    // v2 is head(3) presented(1) breaks(4) cooled(8) heat(6*4) warrant(6); v1 had five of each
+    REQUIRE(v2.size() == 46U);
+    std::vector<std::uint8_t> v1(v2.begin(), v2.begin() + 36);
+    v1.insert(v1.end(), v2.begin() + 40, v2.end() - 1);
+    v1[2] = 1;
+    Persona old;
+    REQUIRE(old.decodeSave(v1));
+    CHECK(old.presented() == Guise::Watchman);
+    CHECK(old.heat(Guise::Watchman) == p.heat(Guise::Watchman));
+    CHECK(old.heat(Guise::Skyrunner) == 0);
+    CHECK_FALSE(old.wanted(Guise::Skyrunner));
 }
 
 TEST_CASE("judgeAct enforces fitting acts, out-of-character breaks, and Flame pierce") {

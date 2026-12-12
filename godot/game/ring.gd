@@ -1,13 +1,14 @@
 class_name Ring
 extends RefCounted
-## The Ring of Illusion: the four faces it has to give, the one that's up, and what the Watch has
+## The Ring of Illusion: the faces it has to give, the one that's up, and what the Watch has
 ## heard about each of them.
 ##
 ## Whose name a seen act goes down under, and what breaks a face, is the sim's one rule
 ## (persona.hpp, judgeAct). It's asked across the bridge (native/godot/granadad_gdext.cpp:
 ## faces_load, put_face, street_act, face_heat), and so are the Watch's numbers for the street:
 ## how far a watchman sees, how long he gives a raised blade, what ignoring him costs. What a face
-## is called and what the ring says are content/raws/persona/guises.json. What the street says
+## is called and what the ring says are content/raws/persona/guises.json (and guises_extra.json for
+## the faces added since). What the street says
 ## back is content/raws/barks/street_barks.json. Nothing here makes up a line.
 ##
 ## What's kept here is what goes with you from cell to cell and into a save: the sim's own image
@@ -18,7 +19,7 @@ extends RefCounted
 ##
 ## WHO sees you, and when, is game/street.gd's: it has the bodies.
 
-enum Face { OWN, DOCKHAND, WATCHMAN, PRIEST, SHOPKEEPER }                                   # persona.hpp's Guise
+enum Face { OWN, DOCKHAND, WATCHMAN, PRIEST, SHOPKEEPER, SKYRUNNER }                        # persona.hpp's Guise
 enum Act { LIFT, BURGLE, SMUGGLE, FENCE, EXTORT, ROOF_RUN, BRAWL, STEEL, KILLING, PICK }    # GuiseAct
 enum Posture { NONE, PART, REVERE }                                                         # StreetPosture
 enum Seer { STRANGER, PRIEST, WIELDER }
@@ -29,6 +30,7 @@ enum Row { FACE, FITS, FRISKED, WATCH_KIN, POSTURE }                            
 
 const ID := "ring_of_illusion"
 const FILE := "persona/guises.json"
+const EXTRA := "persona/guises_extra.json"   # faces added since: the Skyrunner's
 const BARKS := ["barks/street_barks.json", "barks/watch_voice_barks.json"]
 const ITEMS := "items/items_artifacts.json"
 const DROPPED := "YOU DROP THE FACE. BACK TO YOUR OWN."   # the sim's own line for it (tavern.cpp, setGuise)
@@ -57,6 +59,10 @@ func bind(s: Object) -> bool:
 		return false
 	var text := FileAccess.get_file_as_string(Talk.raws().path_join(FILE))
 	var doc = JSON.parse_string(text)
+	var more = JSON.parse_string(FileAccess.get_file_as_string(Talk.raws().path_join(EXTRA)))
+	if doc is Dictionary and more is Dictionary:   # one table: the extra faces go on after
+		(doc["guises"] as Array).append_array(more.get("guises", []))
+		text = JSON.stringify(doc)
 	if not (doc is Dictionary) or int(s.call("faces_load", text.to_utf8_buffer())) <= 0:
 		return false
 	for key: String in ["menuLine", "breakLine", "pierceLine"]:

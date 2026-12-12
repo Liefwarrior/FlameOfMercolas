@@ -943,6 +943,7 @@ namespace {
         case sim::Guise::Priest: return Rgb{0.96F, 0.94F, 0.88F};
         case sim::Guise::Dockhand: return Rgb{0.78F, 0.6F, 0.4F};
         case sim::Guise::Shopkeeper: return Rgb{0.6F, 0.84F, 0.54F};
+        case sim::Guise::Skyrunner: return Rgb{0.56F, 0.5F, 0.66F};
         case sim::Guise::None: break;
     }
     return Rgb{0.62F, 0.66F, 0.72F};

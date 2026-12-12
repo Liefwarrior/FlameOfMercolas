@@ -420,6 +420,7 @@ func _ready() -> void:
 				_street.tile = _steel.tile
 				_street.tell = _args.has("street-log")
 				add_child(_street)
+				_picking.seen = _street.picked
 			else:
 				_ring = null
 			# the purse, the pack and the shelves live in the sim too, and come in with you the same way

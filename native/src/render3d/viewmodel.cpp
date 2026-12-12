@@ -1393,6 +1393,7 @@ ViewmodelInstance viewmodelInstance(const render::Session& session, int forceKin
         case sim::Guise::Priest: dress.sleeve = Rgba8{228, 224, 212, 255}; break;
         case sim::Guise::Dockhand: dress.sleeve = Rgba8{96, 74, 52, 255}; break;
         case sim::Guise::Shopkeeper: dress.sleeve = Rgba8{70, 104, 64, 255}; break;
+        case sim::Guise::Skyrunner: dress.sleeve = Rgba8{58, 52, 70, 255}; break;
         case sim::Guise::None: break;
     }
     // PHASE 15 (F3): under the ward with Gabri's ember unspent, the left hand

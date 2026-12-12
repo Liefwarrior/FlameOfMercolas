@@ -75,10 +75,16 @@ enum class Guise : std::uint8_t {
     Priest = 3,
     /// Somebody who keeps a counter.
     Shopkeeper = 4,
+    /// One of the Skyrunners off the roofs: the face a wire in a lock fits
+    /// (PICK), which no other face carries.
+    Skyrunner = 5,
 };
-inline constexpr std::size_t kGuiseCount = 5;
+inline constexpr std::size_t kGuiseCount = 6;
+/// How many faces there were before the Skyrunner, for a save from then.
+inline constexpr std::size_t kGuiseCountV1 = 5;
 
-/// The raws' spelling: "none", "dockhand", "watchman", "priest", "shopkeeper".
+/// The raws' spelling: "none", "dockhand", "watchman", "priest", "shopkeeper",
+/// "skyrunner".
 [[nodiscard]] std::string_view guiseSymbol(Guise guise) noexcept;
 [[nodiscard]] bool guiseFromSymbol(std::string_view symbol, Guise& out) noexcept;
 
@@ -164,13 +170,17 @@ struct GuiseRow {
     StreetPosture posture = StreetPosture::None;
 };
 
-/// content/raws/persona/guises.json. Tolerant, never throwing: a missing or
+/// content/raws/persona/guises.json, then guises_extra.json's faces after it
+/// (the raws are add-only, so a new face comes in its own file). Tolerant, never throwing: a missing or
 /// half-typed file is an empty table, and an empty table means the ring has
 /// no faces to give -- the game boots exactly as before.
 class GuiseTable {
 public:
     [[nodiscard]] static GuiseTable load(const std::filesystem::path& contentDir);
     [[nodiscard]] static GuiseTable fromJson(std::string_view json);
+    /// Another file's faces after these: its "guises" only, a face already
+    /// here is refused as listed twice. Returns how many it added.
+    std::size_t addJson(std::string_view json);
 
     [[nodiscard]] bool loaded() const noexcept { return !rows_.empty(); }
     /// The row for a face, or nullptr (always nullptr for None).

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "notes": "Faces added after guises.json, which is add-only. Same row shape. The Skyrunner's is the one face a wire in somebody else's lock fits (PICK): off the roofs, the Skyrunners' own trade.",
+  "guises": [
+    {
+      "id": "skyrunner",
+      "name": "SKYRUNNER",
+      "line": "SOOT ON THE KNEES, SOFT BOOTS, A WIRE IN THE CUFF. THE ROOFS KNOW YOU.",
+      "fits": ["pick", "roofrun"],
+      "frisked": true,
+      "watchKin": false,
+      "posture": "none"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ var search: Search
 var trade: Trade
 var sheet: Sheet          # your CRACKSMANSHIP. None bound, you're an apprentice at it
 var gifts: Gifts          # a Reman's pick holds, once a day
+var seen: Callable        # the street's, told when the wire goes in: somebody may be looking
 var open := false
 var key := ""
 
@@ -116,6 +117,8 @@ func begin(k: String, what: String) -> void:
 		_limit = v[1]
 		_wired = true
 		_said.text = "WIRE IN. %d PINS, %d PICKS." % [_pins, picks]
+		if seen.is_valid():
+			seen.call()
 	_refresh()
 	Sound.play("UiOpen")
 	_root.visible = true
