@@ -28,6 +28,7 @@ enum Feel { IDLE, SET, TOO_SHALLOW, TOO_DEEP, NO_FEEL, BROKE, JAMMED, OPEN, FORC
 var search: Search
 var trade: Trade
 var sheet: Sheet          # your CRACKSMANSHIP. None bound, you're an apprentice at it
+var gifts: Gifts          # a Reman's pick holds, once a day
 var open := false
 var key := ""
 
@@ -149,7 +150,8 @@ func _probe() -> void:
 	var before := trade.count("picks")
 	var v: PackedInt32Array = trade.sim.call("lock_probe", before)
 	var feel := v[0]
-	if v[1] < before:
+	var held := feel == Feel.BROKE and gifts != null and gifts.take("reman")   # A SMALL MACHINE
+	if v[1] < before and not held:
 		trade.drop("picks", before - v[1])
 	# the hands are charged for the attempt, not the success: you get better at locks by working
 	# them, the ones that beat you too (Tavern::probeLock)
@@ -173,8 +175,12 @@ func _probe() -> void:
 			_said.text = "NOTHING. YOU CANNOT TELL WHERE."
 			Sound.play("UiTick")
 		Feel.BROKE:
-			_said.text = "THE PICK SNAPS. %d LEFT." % v[1]
-			Sound.play("UiError")
+			if held:
+				_said.text = gifts.line("reman")
+				Sound.play("UiTick")
+			else:
+				_said.text = "THE PICK SNAPS. %d LEFT." % v[1]
+				Sound.play("UiError")
 		Feel.JAMMED:
 			_wired = false
 			search.jam(key)

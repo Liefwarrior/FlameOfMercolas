@@ -923,6 +923,28 @@ the past summed (`standing_seed`), the past's coin in your purse and its heat on
 and the homeland's and past's health on your most. What the past says somebody thinks of you
 is kept on the sheet but nothing reads it yet -- that waits on the living ward.
 
+The gifts go off in play, once a day each (`game/gifts.gd`). Once a day means by the calendar:
+the day turns when the hour goes round past midnight, or when a wait or a sleep carries you over
+it, and the run keeps which went on which day, so a save does too.
+
+- NOBODY TELLS (the eclipse): the first time the Watch sees you do something they'd stop you
+  for, they saw and won't say. Only the Watch's steel for now, it's the one crime the street
+  calls out yet.
+- SPARED (the offering night): the blow that'd put you down leaves you on your last breath.
+- SECOND WIND (the almighty): the first time you're winded, the wind comes back whole.
+- SHIELD DRILL (Trojian): the first blow that'd land on you, you take on your guard.
+- A STEADY DRAW (Mercian): your first blow on somebody who hasn't marked you lands twice.
+- A SMALL MACHINE (Reman): the pick that'd snap in a lock holds.
+- BLOOD UP (Frandian): a blow takes you under half, the next one you land lands twice.
+
+Each says its line on the glass when it goes. Hesk has none of them: they come with somebody
+you made, whatever trade they took.
+
+`tools/gifts_check.gd` checks the day, then stands a dockhand in front of you and takes the
+blows: drilled, spared, the blood coming up, the wind coming back and the steady draw.
+
+    godot --headless --path godot --script res://tools/gifts_check.gd
+
 Esc pauses, when you're walking free. Not mid-word with somebody, not bent over a thing, not
 with the book open. From there: Resume, Wait, Save, Load, Settings, Keys, Back to the title, Quit.
 Anything that'd lose something asks twice.
@@ -1240,9 +1262,9 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 1. The Ring of Illusion and act-as.
 
 - Making somebody's in, in full (see the front pages): a man or a woman, the omen, the
-  homeland's trait and the thing it does, a calling of your own, and the past. NEXT: the omens'
-  and the traits' once-a-day gifts firing in play, the cudgel start, the starting spell, and the
-  spell meter.
+  homeland's trait and the thing it does, a calling of your own, and the past. The omens' and
+  the traits' gifts go off in play, once a day each (see The front pages). NEXT: the cudgel
+  start, the starting spell, and the spell meter.
 
 - The map's in (see The map): M, the cell from above with its parts and doors named, and everybody
   in it this moment, live under Space. NEXT: the living ward and the city's economy (waits on the

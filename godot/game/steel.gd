@@ -86,6 +86,9 @@ var tile := 0.9
 var reach := 1.125
 var half_width := 0.45
 var hp := HEALTH
+var gifts: Gifts             # what you were born under and what your homeland does, once a day each
+var _blood := false          # the Frandians' BLOOD UP: your next blow that lands lands twice
+var _numbers := [40, 40, 40] # might, agility, vigor, as who stepped ashore had them: the pool's own
 var hp_max := HEALTH
 var wind := PackedInt32Array([160, 160, 0, 320])   # points, most, winded, the term a blow is powered by
 var item := ""               # what's in the hand, by its id in the item raws; nothing is fists
@@ -156,7 +159,8 @@ static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell:
 	st.reach = st.rule[Rule.REACH] / 256.0 * st.rule[Rule.MM_PER_TILE] / 1000.0
 	st.half_width = st.rule[Rule.HALF_WIDTH] / 256.0 * st.rule[Rule.MM_PER_TILE] / 1000.0
 	# who stepped ashore, as the sim reads them: might, agility, vigor. Nobody in particular is 40s.
-	st.wind = s.call("wind_reset", int(who.get("might", 40)), int(who.get("agility", 40)), int(who.get("vigor", 40)))
+	st._numbers = [int(who.get("might", 40)), int(who.get("agility", 40)), int(who.get("vigor", 40))]
+	st.wind = s.call("wind_reset", st._numbers[0], st._numbers[1], st._numbers[2])
 	st.craft = Craft.new()
 	st.craft.bind(s)
 	st.world_seed = hash(cell) & 0x7fffffff
@@ -424,6 +428,10 @@ func step(attack: bool, guard: bool, moving: bool, sprinting: bool, cast: bool =
 			Sound.heat()   # somebody's still up: the fight's track doesn't go quiet on them
 			break
 	wind = sim.call("wind_step", 1 if moving else 0, 1 if sprinting else 0)
+	if wind[2] == 1 and gifts != null and gifts.take("almighty"):
+		# SECOND WIND: the pool whole again, and whatever you're holding back over it
+		sim.call("wind_reset", _numbers[0], _numbers[1], _numbers[2])
+		wind = craft.bind(sim)
 	var let_go := craft.step()
 	if not let_go.is_empty():
 		wind = let_go   # a tuning ran out, and the pool's been cut back to the sheet
@@ -495,6 +503,16 @@ func _swing() -> void:
 		_tell("you swing%s at %s and miss" % [" hard" if hard else "", f["call"]])
 		Sound.play("GrazeLight", 0.35)
 		return
+	# A STEADY DRAW on somebody who hadn't marked you, or the blood that's up: it lands twice over
+	var twice := not was_awake and gifts != null and gifts.take("mercian")
+	if not twice and _blood:
+		_blood = false
+		twice = true
+	if twice:
+		r[2] = maxi(0, int(f["hp"]) - 2 * (int(f["hp"]) - r[2]))
+		r[1] *= 2
+		if r[2] == 0:
+			r[4] = 1
 	if not String(f["kind"]).is_empty():
 		_land_under(f, r[2], hard, was_awake)
 		return
@@ -1044,13 +1062,23 @@ func _lands(f: Dictionary, in_reach: bool) -> void:
 	# the roll was drawn when he started his wind-up and kept: the blow reads the same one
 	var r: PackedInt32Array = sim.call("strike", f["weapon"], hp, hp_max, f["roll"], 0, rule[Rule.TERM_FULL],
 			rule[Rule.HARD_CHARGE] if f["hard"] else rule[Rule.CHARGE], 0 if caught else -1)
+	if r[0] != 0 and not caught and gifts != null and gifts.take("trojian"):
+		# SHIELD DRILL: you were ready for that one. The same blow, on your guard
+		caught = true
+		r = sim.call("strike", f["weapon"], hp, hp_max, f["roll"], 0, rule[Rule.TERM_FULL],
+				rule[Rule.HARD_CHARGE] if f["hard"] else rule[Rule.CHARGE], 0)
 	if r[0] == 0:
 		_tell("%s swings and misses" % f["call"])
 		Sound.play_at("Whoosh", from)
 		if caught:
 			_open_up(f)   # he swung at a raised guard and missed
 		return
+	var was := hp
 	hp = r[2]
+	if hp <= 0 and gifts != null and gifts.take("offering_night"):
+		hp = 1   # SPARED: on your last breath, but standing
+	elif hp > 0 and hp * 2 < hp_max and was * 2 >= hp_max and gifts != null and gifts.take("frandian"):
+		_blood = true
 	Sound.blow()
 	Sound.play("SwordClash" if caught else "ThudMedium")
 	if caught:

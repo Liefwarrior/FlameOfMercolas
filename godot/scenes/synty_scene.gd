@@ -384,6 +384,16 @@ func _ready() -> void:
 			_made = made.sums(_who, Making.land(String(_who.get("homeland", ""))))
 			_steel.hp_max = Steel.HEALTH + int(_made["hp"])
 			_steel.hp = _steel.hp_max
+			# what you were born under and what your homeland does, once a day each
+			var gifts := Gifts.new()
+			gifts.omen = String(_who.get("omen", ""))
+			gifts.land = String(_who.get("homeland", "")) if String(_who.get("origin", "")) == "own" else ""
+			if not (_run.get("gifts") is Dictionary):
+				_run["gifts"] = {}
+			gifts.spent = _run["gifts"]
+			gifts.day = int(_run.get("day", 0))
+			gifts.say = _steel.say
+			_steel.gifts = gifts
 			if _carry.has("steel"):
 				var kept: Dictionary = _carry["steel"]
 				if kept.get("held") is Dictionary and not (kept["held"] as Dictionary).is_empty():
@@ -432,6 +442,7 @@ func _ready() -> void:
 				_looting.search = _search
 				_picking.trade = _trade
 				_picking.search = _search
+				_picking.gifts = _steel.gifts
 			else:
 				_trade = null
 			# your skills live on the sim as well, and come through the door with you
@@ -2579,7 +2590,10 @@ func _process(delta: float) -> void:
 	else:
 		_played += delta
 		if not _args.has("shots"):   # a set of frames is all one hour
+			var was := _hour
 			_hour = fposmod(_hour + delta * 24.0 / (_day_min * 60.0), 24.0)
+			if _hour < was and was >= 0.0:
+				_next_day(1)
 			if _open_sky and _sun != null and absf(_hour - _lit) >= 0.004:
 				_light(_hour)
 	if _hud != null:
@@ -3463,6 +3477,7 @@ func _lie_down(i: int) -> void:
 ## The clock moves on `seconds` and the ward with it: the hour, the light, the craft clock the
 ## Watch cools on, so heat cools by what passed.
 func _skip(seconds: int) -> void:
+	_next_day(int((maxf(_hour, 0.0) + seconds / 3600.0) / 24.0))
 	_hour = fposmod(_hour + seconds / 3600.0, 24.0)
 	if _open_sky and _sun != null:
 		_light(_hour)
@@ -3470,6 +3485,15 @@ func _skip(seconds: int) -> void:
 		_steel.craft.now += seconds * Rest.STEPS
 		if _ring != null:
 			_ring.cool(int(_steel.craft.now / float(Rest.STEPS)))
+
+
+## The calendar goes round: the omens and the homelands' gifts are there again.
+func _next_day(days: int) -> void:
+	if days <= 0:
+		return
+	_run["day"] = int(_run.get("day", 0)) + days
+	if _steel != null and _steel.gifts != null:
+		_steel.gifts.day = int(_run["day"])
 
 
 ## A pick off the wait page, or the sleep page: checked again on the press, since somebody can come

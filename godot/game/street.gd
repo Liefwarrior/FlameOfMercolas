@@ -291,6 +291,11 @@ func _watch(delta: float) -> void:
 			_tell("the blade went down in time and %s leaves it there" % _id(c["i"]))
 			_back(c)
 			return
+		# NOBODY TELLS: the first in a day who'd put it against you keeps it to themselves
+		if steel != null and steel.gifts != null and steel.gifts.take("eclipse"):
+			_tell("%s saw and won't say" % _id(c["i"]))
+			_back(c)
+			return
 		_say(c["i"], ring.bark("street.offence", _id(c["i"]), int(now), true))
 		var v := ring.act(Ring.Act.STEEL, ring.rule[Ring.Rule.OFFENCE_HEAT], true, _seer)
 		_tell("it goes down against %s: %d on that name now" % ["you" if int(v["report"]) == Ring.Report.TRUE
