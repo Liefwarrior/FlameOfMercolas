@@ -70,9 +70,9 @@
     {
       "topic": "weighhouse-ledger",
       "person": "grieve",
-      "text": "If Crell struck a cargo line, it never reached {kings-bond|the King's Bond}. Check who unloaded it down at {harls-yard|Harl's Yard}.",
-      "canon": "casebook.json weighhouse-ledger & kings-bond; notables.json grieve.",
-      "provenance": "Phase 12a Bondsman Grieve customs cross-check."
+      "text": "His book and mine are kept to answer one another. What he enters as landed in dispute, I enter as received, and at the quarter the two are laid side by side by men who care for neither of us. That is the whole of the dealing between the Weighhouse and {kings-bond|the Bond}, and it has always come out even. This quarter it will not. I can tell you what I did not receive. For what was landed, and by whose hands, you want the yard she lay in. A ship on {harls-yard|Harl's slip} is worked by Harl's men, not by the quay gangs.",
+      "canon": "casebook.json weighhouse-ledger & kings-bond; notables.json grieve ('what is in the Bond is exactly what the ledger says').",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     },
     {
       "topic": "vanished-clerk",
@@ -91,16 +91,16 @@
     {
       "topic": "harls-yard",
       "person": "harl",
-      "text": "I patched that grain coaster's lower hold and took coin not to talk about the claw-marks inside. The crates rolled east to {drowned-hold|the Drowned Hold}.",
-      "canon": "casebook.json harls-yard; notables.json harl.",
-      "provenance": "Phase 12a Harl confession on the repaired coaster."
+      "text": "The grain coaster. Her master had her on my slip the day she berthed. Weeping at the garboard, he said, and he wanted her tight in three days and no talk in the taverns. He paid for six. I had the ceiling planks up out of her lower hold that first morning. The garboard was sound. It was the ceiling wanted replacing, and it wasn't rot. Scored, Wielder. Low down along the turn of the bilge, four cuts together and then four again, through tarred oak as thick as my thumb. I've planed out what rats do and what loose ballast does. I had never planed out that. He gave me a second purse to call it a sprung strake. I called it that to Crell's face, over a cup, and he let me. The old planking is on the shingle below the saw trestles. I should have burned it. Go and look, and then ask me {drowned-hold|where her cargo went}.",
+      "canon": "casebook.json harls-yard ('scratch-marks inside the repaired hold; he was paid not to mention them'); notables.json harl (drinks with Crell); bloodletter_letters.json gabri-dispatch ('paid to repair and paid again to forget').",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     },
     {
       "topic": "kings-bond",
       "person": "grieve",
-      "text": "Royal padlocks hold every crate under my roof, and the struck manifest line never crossed this sill. Try {harls-yard|Harl's Yard}.",
-      "canon": "casebook.json kings-bond; notables.json grieve.",
-      "provenance": "Phase 12a Bondsman Grieve inspection clearance."
+      "text": "Everything under this roof is waiting on a tariff or a judgment, and until one or the other comes it lies under the Emperor's lead, bale by bale. I count the seals when the gate is opened and again when it is shut. The count has never been out. You are here because a thing was {vanished-clerk|struck} from the grain coaster's manifest, and struck goods come to me. These did not. No cart came from her berth, and no chit, and no porter of mine was sent for. Walk the floor; I will carry the lamp myself. You will find what my book says you will find. I should be easier in my mind, Wielder, if you found one thing more.",
+      "canon": "casebook.json kings-bond ('the struck line never came here'; 'troubled by the erased line more than he lets on'); notables.json grieve.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     },
     {
       "topic": "gray-ledger",
@@ -119,16 +119,16 @@
     {
       "topic": "drowned-hold",
       "person": "tolley",
-      "text": "Lantern light under condemned planks at midnight, and scratching from inside an iron crate. {kennel-row|Cobb's dogs} know why.",
-      "canon": "casebook.json drowned-hold; notables.json tolley.",
-      "provenance": "Phase 12a Mad Tolley witness account."
+      "text": "I sleep in it. The dry corner at the back, through that door. So I will say what I saw, and only that. There are inner doors between my corner and the main floor. For two months of nights I have seen a light under them. A lamp, not a fire. It does not move the way a fire moves. I have heard men. I have heard a cart. Four nights back I heard a thing in there that was not men, working at the inside of a box. It went on until the light went out. Then it stopped. That is all of it. I told the Watch in the first week, and the man wrote nothing down. I told a carter. I told a woman I have known since before the Hold was shut. I watched each of their faces do the same thing, and I stopped telling it. Mag sits with me. Mag does not do the thing with her face. The ratcatcher's dogs sat down in the road at those doors; ask at {kennel-row|Kennel Row}. Now you.",
+      "canon": "casebook.json drowned-hold ('saw the lamplight and stopped telling people because of how they looked at him'; 'the crate is scratched from the inside'); notables.json tolley (the dry corner; the inner doors; only Gullet Mag will still sit with him).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     },
     {
       "topic": "drowned-hold",
       "person": "jek",
-      "text": "Men hauled crates in by night, and something thin slid under the door-crack without opening a latch. I sleep on the shingle now.",
-      "canon": "casebook.json tarry-jek; Lore/Lord of Trojia (indexable).txt L2335 ('slid through the crack').",
-      "provenance": "Phase 12a Tarry Jek entry-without-force observation."
+      "text": "I don't go that side now. I don't sleep under the slip neither, nor under nothing with a top on it. See the old hull? That's for the rain, and I sit against the outside of it. Out here I can see the wall and the grate and both ends of the strand, and there's no cracks in the sky. You'll think that's soft. You go and put your hand to that split in the cart doors, and then come and tell me where you'd sleep.",
+      "canon": "casebook.json tarry-jek ('he will not sleep under a roof that side of the ward').",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     },
     {
       "topic": "gilded-gull",
@@ -196,16 +196,16 @@
     {
       "topic": "wrackhouse-salvage",
       "person": "dagny",
-      "text": "What washes ashore is salvage, and I ask no names over wet copper. {tarry-jek|Jek} sold me a ring off cold fingers and vanished.",
-      "canon": "casebook.json wrackhouse-salvage; notables.json dagny.",
-      "provenance": "Phase 12a Dagny salvage admission."
+      "text": "What the sea leaves on that strand is salvage, and salvage is mine to buy, and I ask no names over wet copper. I've held to that against the Watch, the Weighhouse and two husbands. For you I'll break it, the once, and I'd thank you not to stand at my board afterward looking as if you'd been told. The morning after the Mission took their dead man in. A ring. Brass washed over tin, a hauler's ring, not worth the cup I'm drinking from. It was still wet and so was he. I gave three pennies, which was two too many, because of his face. I didn't ask where he had it. I didn't need to. The whole quay knew by then what had come up against the grate, and a mudlark doesn't shake like that over a thing he found in the mud. {tarry-jek|Jek}, off the strand. He's not been at my board since, and that one never misses a tide.",
+      "canon": "casebook.json wrackhouse-salvage ('bought something off a corpse, no questions; her silence has a Wielder-sized exception'); notables.json dagny & jek.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     },
     {
       "topic": "tarry-jek",
       "person": "dagny",
-      "text": "Sharp eyes on the shingle, empty pockets by noon. He has not darkened my shed since he pawned that ring.",
-      "canon": "casebook.json wrackhouse-salvage & tarry-jek.",
-      "provenance": "Phase 12a Dagny account of Tarry Jek."
+      "text": "Sharp eyes and no pockets. He walks the tide-line at low water and brings me what it leaves, and Fenner has paper on most of it before I ever see it. He used to sleep in the lee of {harls-yard|Harl's slip}. Not now. You'll find him out on the open shingle, east, past the beached boats, where he can watch the seawall. He's got an old hull turned over out there and he doesn't sleep under it. Ask him why. I didn't.",
+      "canon": "casebook.json tarry-jek ('sleeping on the shingle since; will not sleep under a roof that side of the ward'); histories.json fenner-jek-hook; notables.json jek.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     },
     {
       "topic": "tarry-jek",
@@ -217,9 +217,9 @@
     {
       "topic": "kennel-row",
       "person": "cobb",
-      "text": "Forty years breeding yard dogs and not one will walk past {drowned-hold|the Drowned Hold}. Even Herdis moved her goats off the waterline.",
-      "canon": "casebook.json kennel-row; bloodletter_letters.json maell-letter-3; notables.json cobb.",
-      "provenance": "Phase 12a Old Cobb hound testimony."
+      "text": "You'll be wanting to know why a ratter's sat on a bench with a jug and the sun still up. I'll tell you why. I took them up the Gullet. Four days back, five. They run together. A rat job, same as any, a woman up there had them in her wall. And we come level with {drowned-hold|the Hold}, the cart doors, and the old bitch stops. Not barks. Stops. Sits down in the road and looks at me. The dog and the young one behind her, the same. I've had that bitch go down a drain after a thing I couldn't see the end of and never once look back. She would not pass that door. I carried her. I carried a dog past a door, Wielder, with the whole Gullet stood watching. And here's the rest of it. When I had her up in my arms I didn't want to pass it neither.",
+      "canon": "casebook.json kennel-row ('the dogs will not pass the Drowned Hold's door; he has been drinking about it'); notables.json cobb (three rat-dogs).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     },
     {
       "topic": "kennel-row",
@@ -353,6 +353,125 @@
       "text": "I scrubbed it. Lye, then sand, then lye again. My hands came up raw and the stone came up white, and it is still there. It was cold. I do not mean cold like a floor.",
       "canon": "casebook.json mission-flagstones ('BLACK, TACKY ICHOR').",
       "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "grieve",
+      "text": "Crell sent the page across to me, to ask whether my book answered his. In all my service that is the first question the Weighhouse has put to {kings-bond|the Bond}. I gave him his answer. Then I sat a long while with the page. A wrong figure is a mistake. A line struck after the inspector has passed it is not a mistake. It is a man doing, with care, a thing he knew was not done, and then setting his initials to it like an honest clerk. If the goods were worth hiding, why sign? I have not got past that question, and I have been at it every night since.",
+      "canon": "casebook.json weighhouse-ledger (struck after inspection, initialed by a clerk); notables.json grieve; DOCKS-GAZETTEER.md 5.4 (2).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-flame",
+      "person": "grieve",
+      "text": "The law is that an officer of the Emperor refuses the Flame nothing. This is the Emperor's door, so you may suppose I have read that law closely. It says refuse. It does not say that I may not walk beside you while you look, or that I may not set down what you looked at, and at what hour. I shall do both. There is no discourtesy in it. The day-book goes up the hill with the quarter's count, and I would have it say that the Bond stood open to you and that every seal was whole when you left. It will be read by people who are looking for something else.",
+      "canon": "Owner ruling 2026-12-11 (the Emperor's officers and the Flame compete for control; nobody says so outright); notables.json grieve.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "harl",
+      "text": "I never saw it go in anywhere. I saw it come out of her. The second night her master sent my men home early and worked my sheers with his own crew, and no lantern. Crates. A cartload, and one long one strapped in iron that they walked down the plank like men carrying a sleeper. The cart went east along the quay. I stood at the head of my own slip and listened to it take the ramp up into the Gullet. There's nothing up the Gullet a loaded cart can be for. Only the Hold, and that's been condemned nine years. The mudlark who sleeps under my slip was there the whole while. I saw his fire go out when the cart came down, and it's not been lit since. What he finds he sells at {wrackhouse-salvage|the Wrackhouse}.",
+      "canon": "casebook.json harls-yard ('the struck cargo went east by cart, to a warehouse that is officially empty'); notables.json jek (sleeps in the lee of the careening slipway); DOCKS-GAZETTEER.md K13 (nine years condemned).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "harl",
+      "text": "Dagny. Buys what the tide brings and has the name sanded off it by supper. I've no quarrel with her. She takes my offcuts and pays on the day. If the lad from under my slip has gone to ground, she'll know which stone he's under. Tell her I sent you, if you like. It'll not get you a better price.",
+      "canon": "notables.json dagny & jek; histories.json brann-dagny-grayledger (the sanded labels).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "dagny",
+      "text": "Rusted shut. So the sergeant says, and he had a man put a shoulder to it, so it must be so. I'll tell you what comes over my board, though. These two months a mudlark will bring me a thing off the shingle by that grate that never came in on any tide. Lamp glass. A boot with the laces cut. Things from up the pipe. Now, how does a boot come down a sewer and out through bars a rat has to turn sideways for? I buy salvage. I don't buy riddles. But I've had that one on my shelf a while.",
+      "canon": "DOCKS-GAZETTEER.md K14 ('knows the outfall grate's secret'); casebook.json the-outfall (reopenDetail: the grate swings in, on the sewer side) & branns-grayledger (nine weeks).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "dagny",
+      "text": "The Weighhouse clerk who stopped coming to his desk. Every man this harbour drowns crosses my book sooner or later, by a boot or a belt buckle if not in the flesh. He hasn't. What I do have is a salvage chit in his hand. One crate, lodged, paid on, and never called for. It's against my back wall yet. I've not opened it. It isn't mine till the year's out.",
+      "canon": "DOCKS-GAZETTEER.md vanished-clerk knowledge domains (Dagny: 'no body ever logged; a salvage chit in his hand for a crate never claimed').",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "gray-ledger",
+      "person": "dagny",
+      "text": "Brann's other book. He keeps two, the same as I do, the same as every counter on this quay, and he'll tell you mine is theft with paperwork. His labels turn up on my board with the sea still in them and I sand them off, because salvage is salvage. That's the whole of the war. But I'll give him this for nothing. Somebody has been buying lamp oil off him by night for weeks and carting it east, and there's nothing east of me with a lamp to put it in.",
+      "canon": "histories.json brann-dagny-grayledger; casebook.json branns-grayledger (lamp oil going east by night for nine weeks).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "cobb",
+      "text": "I know it better than them that condemned it. I ratted the Hold every spring, when it had a floor you'd trust. There's the floor. Under the floor there's the undercellars, and they're below the tide, so they sweat. And under those there's the drain. Every cellar this end of the ward lets down into the one pipe, and the pipe comes out at {the-outfall|the Outfall}. I've gone the length of it bent double with a lantern in my teeth. So when a man tells me the Hold stands empty, I say, which part of it? You'll go in. Your sort does. Come by here first. I'll not go through that door, but I can scratch you out what's under it.",
+      "canon": "DOCKS-GAZETTEER.md K13 (undercellars below the tide line), K25 & 4 (rat-catchers are the natural dungeon guides; 'the descent's Virgil if asked'), 6 (cellars -> sewer outfall).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "cobb",
+      "text": "That pipe's the bottom end of my trade. Rats go up it on the flood and come down it on the ebb, regular as a bell. Used to. I've not seen a live rat on that shingle since before the moon turned. You find them along the foot of the wall of a morning. Not bit. Not poisoned; I know poison. Dead with their mouths open, and the gulls won't have them.",
+      "canon": "DOCKS-GAZETTEER.md 5.5 ('terror-dead vermin'); notables.json cobb.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "cobb",
+      "text": "There's a Watchman keeps the impound, name of Cull, and you can tell him from me the pup was mine. Twenty years. He kenneled her with the wrong litter and she went to another man's yard, and she'd have been the best ratter on this coast. She's dead these many years and I've not forgot it. Don't tell me it's a small thing. The sergeant I've no quarrel with.",
+      "canon": "histories.json cobb-cull-line (a pup mis-kenneled twenty years gone; the feud outlived the dog).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "jek",
+      "text": "What's Jek seen. That's what you mean. All right. I was under the slip, the yard's slip, that's my place. Was. Cart comes down with no light on it. Men off the grain boat load it, and Harl stood up top with his arms folded like a man that's being paid to fold them. I'm nosy. It's the trade. I go along behind, up on the seawall, to where it stops. {drowned-hold|The Hold}. There's a door round the back they use, and in go the crates, six men to the long one. Then they're all in and the door's shut and I'm thinking, that's your lot, Jek, go home. And there's one more. Thin. Coming along after them, not hurrying. I thought, he's late, they've shut him out. He never knocked. There's a split in the cart doors, down low, where a plank's sprung. You'd not get a cat's head in it. He went in by that. He just went in by it. Like you'd pour him.",
+      "canon": "casebook.json tarry-jek ('men carried crates in by night; a thin fellow walked in through a gap no man fits'); DOCKS-GAZETTEER.md 5.4 (3); Lore/Lord of Trojia (indexable).txt L2335 ('slid through the crack').",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "jek",
+      "text": "Dagny told you. She would, to you. A ring, off the one at the grate. I'm not proud of it. He was hard up against the bars on the inside, see, in the pipe, and the one hand was through. I took him for a drunk, and then I saw he wasn't anything. The ring come off easy. Too easy. There was nothing in the fingers. Then there's Onna's lantern coming along the wall, and I'd not have her find me at that, so I went. And she found him instead. I think on that. Three pennies. I'd have give it Dagny for nothing by the morning.",
+      "canon": "casebook.json wrackhouse-salvage & tarry-jek ('he sold what he took off the body to the Wrackhouse'); histories.json onna-jek-tideglass; DOCKS-GAZETTEER.md 5.4 (1) (the body was above the grate, inside the outfall).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "jek",
+      "text": "Shut, they say, and I've had both hands on it, and it's shut. Only I sit out here of a night where I can see it. Some nights it makes a noise. Not the sea on it. I know the sea on it. One knock, like. Iron on stone. And come the morning it's shut.",
+      "canon": "casebook.json the-outfall (reopenDetail: the grate swings in, on the sewer side); DOCKS-GAZETTEER.md 4 (mudlarks know the outfall grate).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "jek",
+      "text": "Weighhouse lad, ink on his cuffs. I saw him. Night, top of the quay wall, going along fast with papers held in against his chest like they'd blow off him, only there wasn't no wind. Not running. Clerks don't run. I never saw him after. A week on I had a brass cuff button out of the mud under that same bit of wall. Could be anybody's. It's a clerk's sort of button.",
+      "canon": "DOCKS-GAZETTEER.md vanished-clerk knowledge domains (Tarry Jek: 'a brass cuff-button a week later; the last sighting -- quay wall, papers, fast').",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "jek",
+      "text": "They feed you and they don't ask. I leave a bit of glass on the step, times. Sea glass, the green. It's not for the soup. Don't you go saying it's for the soup.",
+      "canon": "histories.json onna-jek-tideglass.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "jek",
+      "text": "I never touched him. All right. I touched him. I'll not tell it two ways to a Wielder. Ask me what I sold at {wrackhouse-salvage|the Wrackhouse} and you'll have the lot.",
+      "canon": "casebook.json wrackhouse-salvage & tarry-jek; notables.json jek.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "topic": "kennel-row",
+      "person": "tolley",
+      "text": "His dogs sat down in the road outside my door and would not get up. The whole Gullet saw it. Nobody looked at the dogs the way they look at me. I noticed that.",
+      "canon": "casebook.json kennel-row; notables.json tolley.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     }
   ]
 }

@@ -75,6 +75,7 @@
       "book": {
         "place": "The Outfall",
         "what": "The sewer mouth in the seawall",
+        "see": "The sewer mouth, at the foot of the seawall, a stride above the shingle on this tide. A stone arch with an iron grate set in it, the bars as thick as your wrist. You lean on it with both hands and nothing gives. Rust has run down every bar and welded it into the sill. It is orange and scaled on the seaward face, where the spray gets at it. Nobody has opened this in years. {mission-body|He} was found on the other side of it.",
         "found": "The grate is corroded shut. From outside.",
         "detail": "Nothing came in this way. Whatever used the Outfall was already under the ward when it did. The sea is the wrong question.",
         "reopenFound": "The rust on the bars is paste. It comes off on your thumb.",
@@ -115,6 +116,7 @@
       "book": {
         "place": "Harl's Yard",
         "what": "The hull that came in that night",
+        "see": "Oak ceiling planks out of a ship's hold, stacked wet side down where nobody walks. You turn the top one over. Four grooves, side by side, a hand's breadth across, cut through the tar and a finger deep into the oak. Then four more. They run the length of the plank and off the end of it. Every one is on the inside face, and none is higher than a man's knee. Something crossed the sea shut in that hold and wanted out of it. Then the hold was {drowned-hold|emptied by night, onto a cart}.",
         "found": "Scratch-marks inside the repaired hold. He was paid not to mention them.",
         "detail": "Something rode in that hull. Entry without forced entry: it slides through cracks like a snake. The struck cargo went east by cart, to a warehouse that is officially empty."
       },

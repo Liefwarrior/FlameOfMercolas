@@ -122,9 +122,14 @@ it. Crell is the test of that one -- he gives up the berth ledger and then the s
 only then does the Weighhouse count as looked at. Both bends want a yes or a no when the sim
 comes in. The second one switches itself off for any lead that has a thing to stand at (see
 "Things you read") -- once the body is in a room, nobody can talk you past looking at it.
+The end of the trail is never read by asking either. The Drowned Hold is a place you go into,
+and Tolley telling you about it doesn't count as going.
 
 Whoever is sitting on a lead you've heard of gets a small amber mark over their head until
 you've read it. It's in the world, it hides behind walls, it marks the person and not the way.
+When the rest of a lead is a thing or a place, the mark comes off the person as soon as they've
+said everything they have on it, and stays on the thing or the door. So the mark always means
+"there's more here", never "you've already had it all".
 
 The no-hands drive knows about all of it: `vess?` walks up and looks without speaking, and a leg
 called `book` opens the casebook and turns to the leads you name:
@@ -143,7 +148,9 @@ you.
 `to` is the cell's file name and `at` is a `place` in it to arrive on. The yaw is the way
 you're facing when you stand in front of the door. `leads` is which casebook leads are behind
 it -- a door with an open lead behind it gets the same amber mark a person does. A door to a cell
-nobody has built yet stays a wall, so you can put doors in ahead of the rooms.
+nobody has built yet stays a wall, so you can put doors in ahead of the rooms. Give one of those
+`shut="The Drowned Hold"` and looking at it at least tells you what it is (no E, it still
+doesn't open). It carries its mark either way.
 
 A cell says where it is with `c.title = ("The Docks of Granadad", "The Weighhouse", "")` and
 that goes up in the corner when you walk in.
@@ -159,6 +166,9 @@ The no-hands drive goes through doors too. `door:weighhouse` walks up to that do
 (off the real prompt), `see:hall` takes a frame of wherever you're standing:
 
     "--talk=boatman:the-bloodletter;door:weighhouse;see:hall;crell?;crell:weighhouse-ledger,vanished-clerk;door:street;see:back"
+
+Point `door:` at one with nothing behind it and the drive says it stays shut, takes the frame
+and carries on.
 
 Outdoor cells join at gates. Give a door `walk=True` and there's no E -- you walk through the
 arch and you're in the next cell, facing the way you were going:
@@ -186,6 +196,11 @@ an open lead on it gets the amber mark.
 In the drive, `read:body` stands you in front of it and reads it off the real prompt:
 
     "--talk=door:mission;maell:the-bloodletter,mission-body;read:body;onna:mission-body,the-outfall;read:flagstones;book:mission-backroom,mission-flagstones;door:street"
+
+And this one plays the case east from the street -- Crell, out the gate, everybody on the Strand
+and up the Gullet, the planking, the grate, the cart doors, and the Hold's back door at the end:
+
+    "--talk=boatman:the-bloodletter;door:weighhouse;crell:weighhouse-ledger,vanished-clerk,harls-yard,kings-bond;door:street;door:east.end;grieve:kings-bond,vanished-clerk,the-flame;harl:harls-yard,drowned-hold,wrackhouse-salvage;read:planks;dagny:wrackhouse-salvage,tarry-jek,the-outfall;jek:tarry-jek,wrackhouse-salvage,the-outfall,drowned-hold;cobb:kennel-row,drowned-hold;read:grate;tolley:drowned-hold,kennel-row;read:cartdoors;door:hold;book:drowned-hold"
 
 ## Checking a cell without playing it
 
@@ -219,6 +234,26 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- The case plays east now, all the way to the Hold's back door. Grieve, Harl, Dagny, Cobb, Jek
+  and Tolley have new lines (25 rows marked "the east end rewrite", plus a greeting each) and
+  they're meant to sound like six different people: Grieve talks like a man reading his own
+  day-book aloud, Harl in measures, Dagny in prices, Cobb goes round twice before he gets there,
+  Jek in bursts, Tolley watches your face. Grieve is where the crown-and-Flame thing shows --
+  he opens the Bond because the law says he must, and he writes down the hour you came because
+  the book goes up the hill. Nobody says it outright. Three new things to read: the planking
+  Harl took out of the coaster's hold (that's what reads Harl's Yard now), the Outfall grate
+  with its own words, and the Hold's nailed cart doors. The Hold's back door carries the mark
+  and its name and doesn't open -- there's no inside yet. Drive line is in "Things you read".
+  Linter clean, sim dialogue and casebook tests green.
+  Calls I made in those lines that want a yes or a no: the coaster SAILED (Crell says so), so
+  what's left to look at in Harl's Yard is her old hold planking stacked on the shingle, not
+  the ship (the gazetteer has it both ways). One long crate strapped in iron, carried up the
+  Gullet by cart. Dagny's buy off the dead man is a hauler's ring, brass over tin, three
+  pennies. Things have been turning up on the shingle by the grate that never came in on a
+  tide (that's the hint the grate isn't what it looks). Jek's thin fellow goes in by a split in
+  the cart doors. Cobb will draw you what's under the Hold but won't go in. Cobb and Tolley got
+  recast as plain bearded men (the presets they had were a woman's build, and Tolley's had
+  elf ears).
 - The east end is a place now: `cells/east_end.py`, "The Strand". Walk out the Tarwalk's east
   gate and it's there (and walk back). On the quay: the King's Bond behind its own wall with
   the gate barred and padlocked, the Wrackhouse with its hook rail and sorting board, Kennel
@@ -226,8 +261,8 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   a hull on the blocks, Tarry Jek's upturned boat, and the Outfall grate in the foot of the
   seawall (a thing you read). Up the ramp: the Gullet, half of it boarded, and the Drowned Hold
   at the end of it with the cart doors nailed and a light under them. Grieve, Dagny, Cobb, Harl,
-  Jek and Tolley are all standing where the case wants them and they still say the OLD lines --
-  that's the next job. Both walks in "Checking a cell" run clean, 1% low well over 60.
+  Jek and Tolley are all standing where the case wants them. Both walks in "Checking a cell"
+  run clean, 1% low well over 60.
   A lot of this layout is a guess and wants a yes or a no: Harl's Yard down on the strand at
   the foot of the slip; the ground rising east so the Gullet sits a storey up and the Hold
   stands right over the Outfall; the order Bond -> Wrackhouse -> Kennel Row along the quay;
@@ -262,10 +297,11 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   them, the Weighhouse reads once Crell has given up both the ledger and the struck line, and
   that opens Harl's Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead.
-- NEXT, in this order: the east end's people get their lines rewritten (Grieve, Harl, Dagny,
-  Cobb, Jek, Tolley) and the case gets played east with no hands; the Gull's taproom (Venn goes
-  inside); the ledger on Crell's desk as a thing you read; the casebook reopening a cold lead
-  (the Outfall grate is worth a second look once you've seen the Hold); then the sim underneath
+- NEXT, in this order: the inside of the Drowned Hold (the dry corner, the inner doors, the
+  main floor, what's hanging there, the hole in the floor) so the trail has an end you walk
+  into; the casebook reopening a cold lead (the Outfall grate is worth a second look once
+  you've seen the Hold); the Gull's taproom (Venn goes inside); the ledger on Crell's desk as a
+  thing you read; then the sim underneath
   (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their own hours;
   then steel and the Outfall.
 - Known rough: nothing in the kit is a cloth, so the dead man lies on his sheet and not under
@@ -276,6 +312,7 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   ready-made colour atlas instead of the pack's recolour shader. Two idle clips (scratch, kick)
   don't bake because their files import as a skeleton, not a node tree. The Watch has no spears
   (nothing hangs off a hand yet). No dogs, cages or bells in the kits, so Kennel Row's cages and
-  the Wrackhouse bell are plain blocks. Harl's hull is a rowboat stretched big and looks it.
+  the Wrackhouse bell are plain blocks. Harl's hull is a rowboat stretched big and looks it. Everybody's face paint and stubble comes
+out blue (that's the one ready-made atlas again).
 - Not decided: the sim baselines for a Godot-authored map (they only move on a yes).
 

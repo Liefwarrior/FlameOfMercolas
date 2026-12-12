@@ -16,6 +16,8 @@ extends RefCounted
 ##
 ## The second one is already on its way out: once a cell has a clue for a lead (`sited`), that lead
 ## is read by standing at it and looking, the way the sim does it, and asking no longer reads it.
+## The end of the trail is never read by asking either: it's a place you go into. In both cases
+## the person is `heard_out` once they've said all they have, and the mark leaves them for the place.
 
 signal opened(lead: String)                 # heard of
 signal looked(lead: String, fresh: Array)   # read; fresh is what that put in the book
@@ -29,6 +31,7 @@ var order: Array = []            # lead ids as the book lists them: in the order
 var state: Dictionary = {}       # lead id -> OPEN / COLD / FOLLOWED
 var told_by: Dictionary = {}     # lead id -> who or what pointed you at it
 var sited: Dictionary = {}       # lead id -> true once you've been in a cell that has it to look at
+var heard_out: Dictionary = {}   # lead id -> true once its person has nothing more and the rest is the place
 
 
 func load_all() -> void:
@@ -80,11 +83,17 @@ func asked(who: String, topic: String, talk: Talk) -> void:
 	var id: String = talk.topics.get(topic, {}).get("linkedLead", "")
 	if who.is_empty() or not leads.has(id) or leads[id].get("who", "") != who:
 		return
-	if state_of(id) == COLD or state_of(id) == FOLLOWED or sited.has(id):
+	if state_of(id) == COLD or state_of(id) == FOLLOWED or heard_out.has(id):
 		return
 	for t in talk.order:
 		if talk.topics[t].get("linkedLead", "") == id and talk.has_own_answer(who, t) and not talk.asked.has("%s/%s" % [who, t]):
 			return   # they are still sitting on something
+	if sited.has(id) or leads[id].get("endsTrail", false):
+		if state_of(id) == UNKNOWN:
+			_open(id, talk.notables.get(who, {}).get("name", ""))
+		heard_out[id] = true   # what's left of it is where it lies
+		changed.emit()
+		return
 	look(id)
 
 
@@ -111,7 +120,7 @@ func wants(who: String) -> bool:
 	if who.is_empty():
 		return false
 	for id in order:
-		if state[id] == OPEN and leads[id].get("who", "") == who:
+		if state[id] == OPEN and leads[id].get("who", "") == who and not heard_out.has(id):
 			return true
 	return false
 

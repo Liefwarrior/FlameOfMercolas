@@ -82,6 +82,48 @@
       "again": "Wielder.",
       "canon": "docs/design/DOCKS-GAZETTEER.md 3 (K17 the Mission almshouse).",
       "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "person": "grieve",
+      "text": "Wielder. The gate is barred. It is barred to the Harbormaster too, so do not take it for a judgment on you. I am Grieve. These are the Emperor's seals and I answer for each of them. There is a law that says I must show them to {the-flame|the Flame} when the Flame asks. I have never yet been asked. I find I had hoped to serve out my time without it.",
+      "again": "Wielder. Say the word and the bar comes down. I shall want a moment to note the hour.",
+      "canon": "notables.json grieve ('even the Harbormaster knocks'); owner ruling 2026-12-11 (crown officers and the Flame).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "harl",
+      "text": "Mind the shores. Kick one out and she comes down on the pair of us. Harl. It's my yard. I'd a notion the Flame would send somebody down that slip before the month was out. Well. You've come. I'll not make you drag it out of me.",
+      "again": "Wielder. Mind the shores.",
+      "canon": "notables.json harl.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "dagny",
+      "text": "Buying or selling? No. Look at you. Neither. Dagny. It's my roof and my hooks, and what's on the board is priced as it lies. If it's a thing you're after and not a price, say which thing. I've a tide of this to sort before dark.",
+      "again": "Still neither buying nor selling. Go on, then.",
+      "canon": "notables.json dagny; DOCKS-GAZETTEER.md K14 (diving hooks and a bell on the wall).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "cobb",
+      "text": "Sit if you're sitting. They'll not bite. They're {kennel-row|off their feed}, the three of them. Cobb. Rats, mostly. Rats, and what's worse than rats, when the city remembers where I live. And you've the look of somebody come to ask me about a door.",
+      "again": "You again. Sit. The jug's that side.",
+      "canon": "notables.json cobb (three rat-dogs; 'the city calls him when things gnaw'; he has been drinking about it).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "jek",
+      "text": "I've not took nothing. That's the first thing. Second thing is you're the Wielder, so it don't matter what I took, does it, I've to tell you anyway. Jek. {tarry-jek|Tarry Jek}, they say, on account of the feet. Ask it quick. Tide's on the turn and that's my day's bread walking off.",
+      "again": "You, is it. Tide's still turning.",
+      "canon": "notables.json jek (works the tide-line at low water).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "tolley",
+      "text": "Go on, then. Have your look. Everyone does; it costs nothing. I am Tolley. They put a word in front of it down the hill, and you will have had the word before you had the name. You want {drowned-hold|the Hold}. I will tell you what there is. I will tell it once, and I will be watching your face while I do.",
+      "again": "You came back. They do not, as a rule.",
+      "canon": "notables.json tolley ('stopped telling people, because of the way they looked at him').",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
     }
   ]
 }

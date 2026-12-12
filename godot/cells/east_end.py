@@ -412,6 +412,14 @@ for px_, pz_, n in ((38.6, -14.0, 7), (39.4, -15.7, 5), (51.6, -13.6, 6)):      
 for dx in (-0.7, 0.7):                                              # the saw trestles and the baulk on them
     c.box(40.4 + dx - 0.05, beach(-18.4) - 0.1, -19.0, 40.4 + dx + 0.05, beach(-18.4) + 0.7, -17.8, TIMBER_D)
 c.box(39.0, beach(-18.4) + 0.7, -18.62, 41.8, beach(-18.4) + 0.98, -18.3, PALE_WOOD, yaw=3)
+OLD_X, OLD_Z = 38.4, -21.2                                          # what he took out of her hold, and didn't burn
+for dx in (-0.8, 0.8):
+    c.box(OLD_X + dx - 0.07, beach(OLD_Z) - 0.06, OLD_Z - 0.45, OLD_X + dx + 0.07, beach(OLD_Z) + 0.1, OLD_Z + 0.45, TIMBER)
+for k in range(6):
+    c.box(OLD_X - 1.3, beach(OLD_Z) + 0.1 + 0.062 * k, OLD_Z - 0.16 + 0.05 * (k % 3), OLD_X + 1.3,
+          beach(OLD_Z) + 0.155 + 0.062 * k, OLD_Z + 0.16 + 0.05 * (k % 3), tone((0.13, 0.11, 0.10), 0.85, 1.25, sr),
+          yaw=sr.uniform(-5, 5))
+c.clue("planks", OLD_X, beach(OLD_Z), OLD_Z, "The planking out of her hold", lead="harls-yard", size=(2.8, 0.8, 0.9))
 FIRE_X, FIRE_Z = 51.0, -15.6                                        # the pitch pot
 c.put("SM_Prop_CampFire_01", FIRE_X, beach(FIRE_Z) - 0.05, FIRE_Z, ghost=True)
 c.box(FIRE_X - 0.2, beach(FIRE_Z) + 0.3, FIRE_Z - 0.2, FIRE_X + 0.2, beach(FIRE_Z) + 0.62, FIRE_Z + 0.2, IRON, yaw=25)
@@ -593,6 +601,13 @@ c.lamp(SD_X, T1 + 0.2, HZ1 + 0.9, color=(1.0, 0.62, 0.30), energy=0.7, reach=3.2
 c.put("SM_Env_Rubble_Slab_02", 107.6, T1, 3.4, yaw=35)
 heap(109.6, 6.4, 3, 1.0, T1, CRATES)
 c.place("hold.doors", HX0 - 2.4, T1, GULLET_Z, "door", site="K13")
+c.clue("cartdoors", HX0 - 0.6, T1, GULLET_Z, "The cart doors", size=(3.4, 3.0, 0.4), yaw=-90,
+       see="Cart doors, twice your height, spiked shut from the outside. The spike heads have rusted into the wood. "
+           "Nobody has drawn them in years. Low on the left leaf a plank has sprung and left a split you can get three "
+           "fingers into, and no more. Somewhere behind it a lamp is burning. The air that comes out of the split is "
+           "cold, and it has been a warm evening.")
+c.door("hold", SD_X, T1, HZ1 + 0.5, 0, to="drowned_hold", at="door", label="The Drowned Hold", leads=["drowned-hold"],
+       wide=1.3, tall=2.3, shut="The Drowned Hold")
 c.place("hold.corner", HX0 - 1.9, T1, HZ1 + 2.2, "crossing")
 c.place("hold.back", SD_X, T1, HZ1 + 2.6, "door", site="K13")
 c.place("hold.overlook", 93.6, T1, -10.2, "spot", site="K13")
@@ -637,7 +652,7 @@ c.person(HERO % 113, SBX + 0.1, 0, SBZ + 1.0, yaw=0, clip="idle_look", skin=SKIN
 c.person(GOODMAN, SBX - 0.6, 0, SBZ - 1.5, face=(SBX, SBZ), job="wastrel", call="Mudlark")
 
 # Kennel Row: the old man on his bench
-c.person(HERO % 72, COBB_X - 0.15, 0, KZ0 - 0.9, yaw=0, clip="sit", seated=True, skin=SKIN % "04_A", name="Old Cobb", who="cobb",
+c.person(HERO % 21, COBB_X - 0.15, 0, KZ0 - 0.9, yaw=0, clip="sit", seated=True, skin=SKIN % "04_A", name="Old Cobb", who="cobb",
          job="trade", call="Rat-catcher")
 
 # Harl's Yard: Harl under his hull, a hand at the trestles
@@ -650,7 +665,7 @@ c.person(HERO % 115, JEK_X + 1.6, beach(-15.0), -15.0, face=(JEK_X + 6.0, -22.0)
          name="Tarry Jek", who="jek", job="wastrel", call="Mudlark")
 
 # the Gullet: Mad Tolley, where he can see the Hold's back door
-c.person(HERO % 59, 99.2, T1, 6.2, face=(SD_X, HZ1), clip="idle_look", skin=SKIN % "04_A", name="Mad Tolley", who="tolley",
+c.person(HERO % 31, 99.2, T1, 6.2, face=(SD_X, HZ1), clip="idle_look", skin=SKIN % "04_A", name="Mad Tolley", who="tolley",
          job="wastrel", call="Beggar")
 c.person(GOODWIFE, 81.8, T1, 5.4, face=(84.0, -4.0), job="wastrel", call="Gullet woman")
 

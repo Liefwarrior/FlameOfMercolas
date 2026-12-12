@@ -47,6 +47,7 @@ var _page: CasebookPanel
 var _marks: Dictionary = {}      # index into _people -> the mark over their head
 var _doors: Array = []           # the doors of this cell that go somewhere: the cell's record, plus node and open
 var _door := -1                  # the door the player is looking at
+var _shut := ""                  # what a door that doesn't open says for itself, while you look at it
 var _door_marks: Dictionary = {} # index into _doors -> the mark over the lintel
 var _clues: Array = []           # the things in this cell you read by looking: the cell's record, plus node
 var _clue := -1                  # the one the player is looking at
@@ -835,6 +836,7 @@ func _find_focus() -> void:
 	var found := -1
 	var door := -1
 	var clue := -1
+	var shut := ""
 	if not hit.is_empty() and hit["collider"].has_meta("clue"):
 		clue = hit["collider"].get_meta("clue")
 	elif not hit.is_empty() and hit["collider"].has_meta("person"):
@@ -844,17 +846,19 @@ func _find_focus() -> void:
 	elif not hit.is_empty() and hit["collider"].has_meta("door"):
 		door = hit["collider"].get_meta("door")
 		if not _doors[door]["open"]:
+			shut = String(_doors[door].get("shut", ""))
 			door = -1
-	if found != _focus or door != _door or clue != _clue:
+	if found != _focus or door != _door or clue != _clue or shut != _shut:
 		_focus = found
 		_door = door
 		_clue = clue
+		_shut = shut
 		if found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
 		elif clue >= 0:
 			_panel.prompt("E    %s" % _clues[clue]["label"])
 		else:
-			_panel.prompt("" if door < 0 else ("%s" if _doors[door].get("walk", false) else "E    %s") % _doors[door].get("label", "Door"))
+			_panel.prompt(shut if door < 0 else ("%s" if _doors[door].get("walk", false) else "E    %s") % _doors[door].get("label", "Door"))
 
 
 func _speak_to(i: int) -> void:
@@ -953,7 +957,9 @@ func _run_script(delta: float) -> void:
 			var body: Node3D = _clues[i]["node"]
 			if _script_who != "read":
 				var out := body.global_transform.basis.z.normalized()
-				var stand := body.global_position + out * (float(_clues[i]["size"][2]) * 0.5 + 1.25)
+				# a tall thing is read from further back, so the frame has all of it
+				var stand := body.global_position + out * (float(_clues[i]["size"][2]) * 0.5
+						+ clampf(float(_clues[i]["size"][1]) * 0.8, 1.25, 2.4))
 				var down := get_world_3d().direct_space_state.intersect_ray(
 						PhysicsRayQueryParameters3D.create(stand + Vector3(0, 0.8, 0), stand - Vector3(0, 3.0, 0), 1))
 				_player.global_position = (down["position"] if not down.is_empty() else stand) + Vector3(0, 0.05, 0)
@@ -1001,6 +1007,14 @@ func _run_script(delta: float) -> void:
 					await _snap("door-" + called)
 					_script_busy = false
 				_go_through(i)
+			elif not _doors[i]["open"] and _shut != "":
+				_script = _script.slice(2)   # nothing built behind it yet: say so, save the frame, carry on
+				_script_who = ""
+				print("door: %s stays shut, there is no %s yet" % [called, _doors[i]["to"]])
+				if _args.has("snap"):
+					_script_busy = true
+					await _snap("door-" + called)
+					_script_busy = false
 			else:
 				print("talk: standing at the %s door and the prompt never came up" % called)
 				get_tree().quit(2)
