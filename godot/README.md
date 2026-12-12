@@ -77,7 +77,7 @@ it off the list (W/S or the arrows, E to ask). Esc or Tab walks away.
 
 Every line lives in `content/raws/dialogue/` -- the same files the sim reads, so there's one copy
 of everything anybody says. Two things are new in there: `greetings.json` (first words, and what
-they say when you come back) and `ask` on a topic (what the list calls it -- "The body at the
+they say when you come back -- by person, or by what the scene calls them, or by trade) and `ask` on a topic (what the list calls it -- "The body at the
 grate", not the topic's title). `game/talk.gd` picks the line the way the sim's topic catalog
 does: the person, then their trade, then common talk, then a brush-off. It's a stand-in and goes
 away when the sim comes in underneath.
@@ -264,6 +264,32 @@ textures that scene uses. The second lets Godot import them.
 
 Newest first. Keep this short -- it's so anybody picking the branch up cold knows where to start.
 
+- Brann's has an inside: `cells/branns.py`, and a front on Ropewynd -- second door east of the
+  Rise on the upper side, a lamp on the sign, a cask and cable by the step. One long low room.
+  Cordage down the west wall, biscuit and sacks east, lanterns for sale on a rail, the counter
+  across the back with the shelves and the nest of drawers behind it and the oil racked in the
+  far corner with sand either end. Both books are open on the counter when you walk in, turned
+  to face you -- the gazetteer has a shopkeeper's deference as open books and the gray ledger
+  coming out only for him, so it's already out. The calf one has every line named. The gray
+  one does too until nine weeks back, then the last column goes white, a line or two a week on
+  the first page and most of the facing one. Looking at the gray book is what reads the lead
+  (`book.see`, new found and detail). The oil rack reads too: the slate on the counter has
+  three rows and there's five casks. Brann has a greeting and three rows of his own
+  (gray-ledger rewritten, drowned-hold and wrackhouse-salvage new) -- he reckons everything
+  out loud and he doesn't have a name to give, on purpose. His two hands keep well away from
+  the counter and say so.
+  New in the talk code: a greeting can be keyed by what the scene calls somebody (`call`:
+  "Counter-hand") and that row can carry `says`, their own answers by topic, ahead of their
+  trade's. That's the fix for people indoors talking like they're on the street. Only Brann's
+  hands use it so far. Drive:
+  `--spawn=ropewynd.crossing "--talk=door:branns;see:shop;brann?;read:gray;brann:gray-ledger,drowned-hold;read:oil;counter_hand?;counter_hand:gray-ledger,drowned-hold;book:branns-grayledger,drowned-hold;door:street;see:back"`
+  Calls I made that want a yes or a no: the gray book already lying out when you come in; the
+  second drawer stood open and the only one with a lock; nobody else in the shop; silver as
+  the thing that marks those lines out (nothing else in the book is paid in it); Brann's read
+  that the buyers quit buying biscuit and cordage when the oil started ("men who mean to sail
+  buy biscuit"); Brann knowing no name at all; the Hold as a house he's sold to and never been
+  in; the slate and the two casks with no row; the plate of biscuit for the free samples;
+  which lot on Ropewynd it is; the hero rig he wears.
 - The berth ledger on Crell's desk is a thing you read now, and reading it is what reads the
   Weighhouse. The pages are ruled and written up line by line -- hour, keel, nights, tariff, the
   clerk's tick -- with the coaster's manifest line ruled through in red and initialed, and one
@@ -383,13 +409,14 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
   them, the Weighhouse reads when you look at the ledger on Crell's desk, and that opens Harl's
   Yard, the King's Bond and Brann's. The amber mark sits over whoever holds an
   open lead.
-- NEXT, in this order: Brann's on Ropewynd; then the sim underneath
+- NEXT, in this order: the sim underneath
   (walk grid baked off the cell, the C++ sim as a GDExtension) so people keep their own hours;
   then steel and the Outfall.
 - Known rough: the Gull is firelight-orange everywhere the windows don't reach, and the people
   sat in it are on forms because the sit clip leans back further than a chair lets them. A
   master or a factor in there answers with the same trade lines as one on the street ("bad for
-  the stalls"). Venn's rig reads armoured. Nothing in the kit is a cloth, so the dead man lies on his sheet and not under
+  the stalls") -- `call` rows fix that now, they just aren't written for the Gull yet. Venn's
+  rig reads armoured, and so do Brann's and both his hands' (a chandler in pauldrons). Nothing in the kit is a cloth, so the dead man lies on his sheet and not under
   it. The man on the hoist is the kit's one clothed corpse -- skull-faced, in a purple tunic,
   arms out stiff -- so he reads as hung and not as cut or white. The shape in the crate's straw
   is a plain dark patch. The corner note runs a step behind in a fast no-hands drive (it's

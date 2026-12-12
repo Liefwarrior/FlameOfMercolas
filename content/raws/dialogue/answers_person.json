@@ -105,9 +105,23 @@
     {
       "topic": "gray-ledger",
       "person": "brann",
-      "text": "To the Flame, then: the gray book logs nine weeks of lamp oil paid in silver and carted east toward {drowned-hold|the Drowned Hold}.",
-      "canon": "casebook.json branns-grayledger; notables.json brann.",
-      "provenance": "Phase 12a Chandler Brann gray-ledger disclosure."
+      "text": "Nine weeks of it. Lamp oil by the whole cask, after I've shuttered, and silver on the wood before I've reached down the measure. Nobody on this quay pays without asking what it comes to. These do. I'd give you their names if a name had ever come over this counter. That's the gray trade for you. I know the boat and the tide and the weight, and I take good care to know nothing past that. Here is what I do know. They used to buy as boatmen buy: biscuit, cordage, a little oil for the binnacle. Nine weeks back the biscuit and the cordage stopped. The oil went to a cask a week, then two, and now it's most nights. Men who mean to sail buy biscuit. And the handcart goes east from my door, toward {drowned-hold|the Hold}. That house was condemned nine years ago and hasn't bought a pint of anything since.",
+      "canon": "casebook.json branns-grayledger (nine weeks of lamp oil going east by night); notables.json brann (sold to nobody he will name, except to the Flame); harl/drowned-hold (condemned nine years).",
+      "provenance": "Godot migration, Brann's chandlery (2026-12-12). Replaces the Phase 12a row."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "brann",
+      "text": "I've sold to that door and never been through it. Nine years condemned, and a condemned house is the best store on the quay. No lease on it and no Watch near it. I took them for the old trade: keep it dry, move it on a dark tide. A man wants no more light for that than gets him to the door and back. These wanted a lamp burning every night, the whole night. I asked myself what it is a man has to watch that closely. I did not ask them.",
+      "canon": "casebook.json drowned-hold (smuggler occupation, lamplight under the doors); tolley/drowned-hold (a lamp, not a fire).",
+      "provenance": "Godot migration, Brann's chandlery (2026-12-12)."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "brann",
+      "text": "Dagny's. A cask of my biscuit goes over the side of some boat on a bad night, and inside the week it's on her board under my price with my label sanded off it. She calls that the sea's gift. I call it my biscuit. We've had it out twice, loudly, and I'll not have it out a third time with you stood there. But go and look along her shelves, Wielder. If a thing on this quay has been in the water that had no business there, it has crossed her board, and she'll have written it down. She writes everything down. It's the one good thing I know of her.",
+      "canon": "histories.json brann-dagny-grayledger (Brann's manifests surface at the Wrackhouse with the labels sanded off); DOCKS-GAZETTEER.md 4 (chandlery against Wrackhouse: salvage undercuts new stores).",
+      "provenance": "Godot migration, Brann's chandlery (2026-12-12)."
     },
     {
       "topic": "drowned-name-wall",

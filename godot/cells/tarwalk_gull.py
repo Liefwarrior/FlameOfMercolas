@@ -202,10 +202,58 @@ while x < 27:
 UP = [("jetty", "x", None), ("jetty", "x", "small"), ("room", "x", None), ("rock", "x", "small"),
       ("jetty", "z", "small"), ("room", "z", "small")]
 row(-112, 3.4, 22.6, "s", T1, UP, [TERRA, TERRA_L, TERRA])
-row(10.8, 112, 22.6, "s", T1, UP, [TERRA, TERRA_L, SLATE])
+# One lot on this side is the chandler's. The house is still rolled for, so nothing after it moves,
+# and then it comes down again.
+_up = []
+row(10.8, 112, 22.6, "s", T1, UP, [TERRA, TERRA_L, SLATE], lots=_up)
+for hx, p0, s0, p1, s1 in reversed(_up):
+    if 18.0 < hx < 23.0:
+        del c.placements[p0:p1]
+        del c.smokes[s0:s1]
 row(-112, 3.4, 29.4, "n", T1, UP + [("jetty", "z", "tall")], [TERRA, TERRA_L, TERRA])
 row(10.8, 112, 29.4, "n", T1, UP + [("jetty", "z", "tall")], [TERRA, TERRA, SLATE])
 c.place("ropewynd.crossing", 7, T1, 26, "crossing")
+
+# ---------------------------------------------------------------- K08 Brann's Chandlery
+# Ship's stores, the second door east of the Rise on the upper side. Built by hand, piece by piece,
+# so it draws nothing from the dice the rest of the street is rolled with.
+BRX, BRS = 20.56, 0.9
+BRZ = 22.6 - 5.43 * BRS / 2 - 0.15                                    # its middle; the jetty stops at the row's line
+BRW = BRZ + 1.66 * BRS                                                # the ground-floor wall the door is in
+br = Frame(BRX, T1, BRZ, face("s"), BRS, TERRA_L)
+br.put(F + "Foundation_04")
+br.put(F + "RoomTop_03", 0, 2.62, 0)
+br.put(F + "TopRoomSmall_02", 0, 4.88, 1.24)
+br.put(F + "Door_03", 1.66, 0, 0, 90)
+br.put(F + "Window_03", 1.42, 5.06, -1.37, 90)
+bx, by, bz = br.at(-0.56, 5.35, -2.07)
+c.put(F + "Chimney_03", bx, by, bz, yaw=face("s"), scale=BRS, mat=TERRA_L)
+c.smoke(bx, by + 4.5 * BRS, bz, 0.9 * BRS)
+# the sign, end-on to the wynd so you read it walking either way: a lamp, in yellow, on a tarred board
+SGX, SGY, SGZ = BRX + 1.75, T1 + 2.72, BRZ + 5.43 * BRS / 2
+c.box(SGX - 0.02, SGY + 0.86, SGZ - 0.1, SGX + 0.02, SGY + 0.92, SGZ + 1.05, (0.10, 0.09, 0.08))          # arm
+c.box(SGX - 0.035, SGY, SGZ + 0.18, SGX + 0.035, SGY + 0.8, SGZ + 0.92, TIMBER)                          # board
+for sy in (SGY + 0.8, SGY + 0.86):
+    c.box(SGX - 0.01, sy, SGZ + 0.3, SGX + 0.01, sy + 0.06, SGZ + 0.32, (0.10, 0.09, 0.08))
+    c.box(SGX - 0.01, sy, SGZ + 0.78, SGX + 0.01, sy + 0.06, SGZ + 0.8, (0.10, 0.09, 0.08))
+c.box(SGX - 0.045, SGY + 0.2, SGZ + 0.43, SGX + 0.045, SGY + 0.5, SGZ + 0.67, GILT, metal=True)           # the lamp on it
+c.box(SGX - 0.045, SGY + 0.5, SGZ + 0.47, SGX + 0.045, SGY + 0.56, SGZ + 0.63, (0.10, 0.09, 0.08))
+c.box(SGX - 0.045, SGY + 0.56, SGZ + 0.52, SGX + 0.045, SGY + 0.66, SGZ + 0.58, (0.10, 0.09, 0.08))
+c.box(SGX - 0.045, SGY + 0.14, SGZ + 0.45, SGX + 0.045, SGY + 0.2, SGZ + 0.65, (0.10, 0.09, 0.08))
+# what a chandler stands outside: a cask with a coil on it, cable, a lamp on a hook that's lit by day
+c.put("SM_Prop_Barrel_01", BRX - 1.55, T1, BRW + 0.5, yaw=15)
+c.put("SM_Gen_Prop_Rope_03", BRX - 1.55, T1 + 0.91, BRW + 0.5, yaw=40, scale=0.5)
+for j in range(3):
+    c.put("SM_Gen_Prop_Rope_02", BRX - 2.45, T1 + j * 0.07, BRW + 0.75, yaw=j * 41, scale=0.55)
+c.put("SM_Gen_Prop_Crate_03", BRX + 2.2, T1, BRW + 0.5, yaw=-8)
+c.put("SM_Gen_Prop_Sack_02", BRX + 2.25, T1 + 0.86, BRW + 0.5, yaw=60)
+c.box(BRX + 0.95, T1 + 2.1, BRW, BRX + 0.98, T1 + 2.13, BRW + 0.34, (0.10, 0.09, 0.08))
+c.put("SM_Prop_Camp_Lantern_01", BRX + 0.965, T1 + 2.1 - 1.19 * 0.42, BRW + 0.3, scale=0.42, ghost=True)
+c.lamp(BRX + 0.965, T1 + 1.8, BRW + 0.45, energy=1.3, reach=4.5, shadow=False)
+# the door is under a porch with a step up to it: you use it from the foot of the step
+c.place("branns.door", BRX, T1, BRW + 2.5, "door", site="K08")
+c.door("branns", BRX, T1, BRW + 1.5, 0, to="branns", at="door", label="Brann's Chandlery",
+       leads=["branns-grayledger"], wide=1.6, tall=2.5)
 
 # ================================================================ the gate court and the Inner Wall
 WALL_Z = 52.2
@@ -469,6 +517,7 @@ c.camera("tarwalk east", [-40.0, 1.75, -6.6], [8.0, 3.4, -3.0], 62)
 c.camera("the rise", [7.3, 1.75, -3.0], [7.0, 7.6, 46.0], 62)
 c.camera("down to the water", [8.6, T2 + 2.3, 47.5], [2.0, 0.5, -30.0], 60)
 c.camera("ropewynd", [-30.0, T1 + 1.7, 26.2], [6.0, T1 + 2.6, 26.0], 62)
+c.camera("branns", [14.2, T1 + 1.7, 27.4], [BRX + 0.4, T1 + 2.0, BRW], 60)
 c.camera("at the gull door", [-1.5, 1.6, 2.2], [-9.0, 1.2, 8.4], 52)
 c.camera("the watch", [9.6, T2 + 1.6, 41.6], [3.0, T2 + 1.1, 48.6], 56)
 c.camera("overview", [-58.0, 30.0, -52.0], [2.0, 2.0, 18.0], 55)

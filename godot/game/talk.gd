@@ -20,6 +20,8 @@ var _person: Dictionary = {}     # "topic/person" -> text
 var _job: Dictionary = {}        # "topic/job" -> text
 var _greet_person: Dictionary = {}
 var _greet_job: Dictionary = {}
+var _call: Dictionary = {}         # "topic/Counter-hand" -> text: a place in the scene, not a trade
+var _greet_call: Dictionary = {}   # by what the scene calls them: "Counter-hand"
 var _shrug: Dictionary = {}      # job -> [lines], "" -> anybody's
 var known: Dictionary = {}       # topic id -> who you first heard it from
 var fresh: Dictionary = {}       # learned, never yet asked about
@@ -52,6 +54,11 @@ func load_all() -> void:
 	for g in _rows("dialogue/greetings.json", "greetings"):
 		if g.has("person"):
 			_greet_person[g["person"]] = g
+		elif g.has("call"):
+			_greet_call[g["call"]] = g
+			var says: Dictionary = g.get("says", {})
+			for topic in says:
+				_call["%s/%s" % [topic, g["call"]]] = says[topic]
 		else:
 			_greet_job[g["job"]] = g
 	for d in _rows("dialogue/deflections.json", "deflections"):
@@ -103,6 +110,9 @@ func _answer(tags: Dictionary, topic: String) -> String:
 	var who: String = tags.get("who", "")
 	if _person.has("%s/%s" % [topic, who]):
 		return _person["%s/%s" % [topic, who]]
+	var call: String = tags.get("call", "")
+	if _call.has("%s/%s" % [topic, call]):
+		return _call["%s/%s" % [topic, call]]
 	var job: String = tags.get("job", "")
 	if _job.has("%s/%s" % [topic, job]):
 		return _job["%s/%s" % [topic, job]]
@@ -132,7 +142,7 @@ func _key(tags: Dictionary) -> String:
 ## Somebody's first words. Returns {text, learned}.
 func greet(tags: Dictionary) -> Dictionary:
 	var who: String = tags.get("who", "")
-	var g: Dictionary = _greet_person.get(who, _greet_job.get(tags.get("job", ""), {}))
+	var g: Dictionary = _greet_person.get(who, _greet_call.get(tags.get("call", ""), _greet_job.get(tags.get("job", ""), {})))
 	var line: String = g.get("again", g.get("text", "")) if met.has(_key(tags)) else g.get("text", "")
 	met[_key(tags)] = true
 	if notables.has(who):

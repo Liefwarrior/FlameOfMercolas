@@ -2,7 +2,8 @@
   "id": "dialogue_greetings",
   "notes": [
     "What somebody says when you first speak to them, and what they say when you come back (again).",
-    "Keyed by person (notables.json) or, failing that, by job family. Markers teach topics the same as any answer.",
+    "Keyed by person (notables.json), or by what the scene calls them (call), or failing both by job family. Markers teach topics the same as any answer.",
+    "A call row may carry says: answers by topic for people the scene names by their place in it (a counter-hand, a factor), ahead of their job family's.",
     "The Godot front end reads this today; the sim's topic catalog does not load it yet."
   ],
   "greetings": [
@@ -124,6 +125,25 @@
       "again": "You came back. They do not, as a rule.",
       "canon": "notables.json tolley ('stopped telling people, because of the way they looked at him').",
       "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "brann",
+      "text": "Wielder. Both books are out, and turned about so you needn't crane. The calf one any clerk off the Weighhouse may read, and now and then one does. {gray-ledger|The gray one} has not lain on this counter by daylight since the day I ruled its first page, and there it lies with the street door on the latch. So read at the pace I would. I'm Brann. Oil, biscuit, cordage, and whatever else a hull finds she's short of an hour before the tide. Take a biscuit. That's what the plate is for.",
+      "again": "Wielder. They're as you left them. I've not turned a page.",
+      "canon": "notables.json brann (two sets of books); DOCKS-GAZETTEER.md 4 (Shopkeeper deference: open books, free samples; the gray ledger comes out only for him).",
+      "provenance": "Godot migration, Brann's chandlery (2026-12-12)."
+    },
+    {
+      "call": "Counter-hand",
+      "text": "Wielder. It's the master you want. He's at the counter, with the -- he's at the counter. I've cordage to tally. I've had it to tally since he opened the drawer.",
+      "again": "The master's at the counter, Wielder. I've not looked at it. Nor has the other lad.",
+      "says": {
+        "gray-ledger": "The gray one? I've never had it open. It lives in the second drawer, and I dust round the second drawer. The calf book I can tell you all about. I wrote half of it.",
+        "drowned-hold": "That's the far end, past the breaker's yard. Nobody's had stores off us for that house in my time. Not by daylight. That's as much as I know, Wielder, and I'd as soon it stayed as much as I know.",
+        "the-bloodletter": "I only know what the quay knows, Wielder. White as tallow, they say, and I've handled enough tallow to not want to see it. Ask at {mission-of-the-flame|the Mission}. They've got him."
+      },
+      "canon": "notables.json brann ('His two counter-hands know better than to touch the second drawer').",
+      "provenance": "Godot migration, Brann's chandlery (2026-12-12)."
     }
   ]
 }

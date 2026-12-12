@@ -158,8 +158,9 @@
       "book": {
         "place": "Brann's Chandlery",
         "what": "The gray ledger",
-        "found": "Night-oil, sold to nobody he will name. He names it to the Flame.",
-        "detail": "Two ledgers, and the gray one shows lamp oil going east by night for nine weeks. A condemned warehouse does not buy oil."
+        "see": "Two books lie open on the counter, turned about to face the shop. The one bound in calf is the fair book. Stores sold, the keel they went to, the tariff carried out to the farthing. {gray-ledger|The other} is bound in gray cloth, and it is the same trade with the tariff left out. It is the better kept of the two. Every line in it has a boat against it, or a man. Then, nine weeks back, the first line that has neither. Lamp oil, a whole cask, sold after dark and paid in silver. The last column is left white. There is one such line that week and two the next. Down the facing page they come most nights. No other line in the book is paid in silver at all.",
+        "found": "Nine weeks of lamp oil, sold by the cask after dark and paid in silver. No name against any of it.",
+        "detail": "Brann keeps two books and laid both open. He does not know the buyers and has taken care not to. What he will name is where the handcart goes: east, toward the Drowned Hold. A condemned warehouse does not buy oil."
       },
       "opens": ["drowned-hold"]
     },
