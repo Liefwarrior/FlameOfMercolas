@@ -107,6 +107,11 @@ var _street: Street              # what the street does about a face, and about 
 var _trade: Trade                # your purse, your pack and the ward's counters (game/trade.gd)
 var _shop: TradePanel            # a counter on screen, opened out of a conversation
 var _pack: PackPanel             # what's on you, on I (game/pack_panel.gd)
+var _search: Search              # what's on the bodies and in the stashes, and what you've had out of them
+var _looting: SearchPanel        # a body or a stash, opened (game/search_panel.gd)
+var _stashes: Array = []         # this cell's stashes: their raws row and the look-box over them
+var _stash := -1                 # the one the player is looking at
+var _body := -1                  # the body the player is stood over, as the fight counts its foes
 var _kit_index: Variant = null   # licensed/kit/index.json once it's been read, for making things to hold
 var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
 var _script_walk := false        # a drive's walk leg has the feet: what's next waits till you're there
@@ -207,6 +212,10 @@ func _ready() -> void:
 		var e: Array = data["bounds"]
 		_bounds = Rect2(e[0], e[1], e[2] - e[0], e[3] - e[1])
 	_build_clues(data.get("clues", []))
+	_search = Search.new()
+	if _carry.has("search"):
+		_search.take_back(_carry["search"])
+	_build_stashes(path.get_file().get_basename())
 	_rooms = data.get("rooms", [])
 	_title = String(data.get("title", ""))
 	for l in data.get("labels", []):
@@ -291,6 +300,9 @@ func _ready() -> void:
 		_pack = PackPanel.new()
 		add_child(_pack)
 		_pack.closed.connect(_on_pack_closed)
+		_looting = SearchPanel.new()
+		add_child(_looting)
+		_looting.closed.connect(_on_pack_closed)
 		_talk.trade = null   # till this cell's sim has the counters on it
 		_page = CasebookPanel.new()
 		_page.book = _book
@@ -376,6 +388,8 @@ func _ready() -> void:
 					if _trade.give(_steel.item):
 						_trade.wear(_steel.item)
 				_pack.sync_hand()
+				_looting.trade = _trade
+				_looting.search = _search
 			else:
 				_trade = null
 			_steel.settled.connect(_on_settled)
@@ -1404,6 +1418,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _open_pack():
 			get_viewport().set_input_as_handled()
 			return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
+			and _arm < 0 and (_stash >= 0 or _body >= 0):
+		if _open_search():
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _arm >= 0:
 		_take_arm(_arm)
 		_arm = -1
@@ -1710,6 +1729,7 @@ func _find_focus() -> void:
 	var found := -1
 	var door := -1
 	var clue := -1
+	var stash := -1
 	var shut := ""
 	if not hit.is_empty() and hit["collider"].has_meta("clue"):
 		clue = hit["collider"].get_meta("clue")
@@ -1718,6 +1738,8 @@ func _find_focus() -> void:
 				door = i
 				clue = -1
 				break
+	elif not hit.is_empty() and hit["collider"].has_meta("stash"):
+		stash = hit["collider"].get_meta("stash")
 	elif not hit.is_empty() and hit["collider"].has_meta("person"):
 		var i: int = hit["collider"].get_meta("person")
 		if _people[i]["tags"].has("job"):
@@ -1733,22 +1755,34 @@ func _find_focus() -> void:
 	if _ending != null:   # the case is ending where you stand: no door takes you out from under it
 		door = -1
 		shut = ""
+	if _trade == null:
+		stash = -1   # nothing to put it in
 	var arm := -1
-	if found < 0 and door < 0 and clue < 0 and shut.is_empty() and _steel != null:
+	var body := -1
+	if found < 0 and door < 0 and clue < 0 and stash < 0 and shut.is_empty() and _steel != null:
 		arm = _steel.near()
+		if arm < 0 and _trade != null:
+			body = _steel.body_near()
 	# with him in front of you and the ember in your hand, the use key is the ember's
 	var ember := _steel != null and not _steel.ember_on().is_empty()
-	if found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm or ember != _ember:
+	if found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm or ember != _ember \
+			or stash != _stash or body != _body:
 		_focus = found
 		_door = door
 		_clue = clue
 		_shut = shut
 		_arm = arm
 		_ember = ember
+		_stash = stash
+		_body = body
 		if ember:
 			_panel.prompt("E    Open the ember")
 		elif arm >= 0:
 			_panel.prompt("E    %s" % _steel.name_of(arm))
+		elif body >= 0:
+			_panel.prompt("E    Search %s" % _called(String(_steel.foes[body]["call"])))
+		elif stash >= 0:
+			_panel.prompt("E    %s" % _stashes[stash]["label"])
 		elif found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
 		elif clue >= 0:
@@ -2976,6 +3010,8 @@ func _mine(c: Dictionary) -> Dictionary:
 		c["ring"] = _ring.keep()
 	if _trade != null:
 		c["trade"] = _trade.keep()
+	if _search != null:
+		c["search"] = _search.keep()
 	return c
 
 
@@ -3011,6 +3047,65 @@ func _open_pack() -> bool:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_pack.begin()
 	return true
+
+
+## E over a body or at a stash: the search page, with the world stopped under it. False if this
+## isn't a moment for it.
+func _open_search() -> bool:
+	if _trade == null or _search == null or _steel == null or _steel.down:
+		return false
+	if _front == null or _front.open or _player == null or _with >= 0 or _reading >= 0 or _page.open or _leaving \
+			or (_ending != null and _ending.open):
+		return false
+	if _steel.standing() > 0:
+		_steel.say("NOT WITH SOMEBODY UP AND AFTER YOU.", 2.0)
+		return true
+	var cell := String(_steel.cell_name).get_file().get_basename()
+	if _stash >= 0:
+		var rec: Dictionary = _stashes[_stash]
+		_looting.begin(_search.stash(cell, rec), String(rec["label"]), false)
+	else:
+		var f: Dictionary = _steel.foes[_body]
+		var job := ""
+		var i := int(f["i"])
+		if i >= 0 and i < _people.size():
+			job = String((_people[i]["tags"] as Dictionary).get("job", ""))
+		_looting.begin(_search.body(cell, f, job), _called(String(f["call"])).capitalize(), true)
+	_panel.prompt("")
+	_page.visible = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	return true
+
+
+## "A one-scar knife" as it reads after a verb: "a one-scar knife". A name stays a name.
+func _called(call: String) -> String:
+	if call.begins_with("A ") or call.begins_with("An ") or call.begins_with("The "):
+		return call.substr(0, 1).to_lower() + call.substr(1)
+	return call
+
+
+## The stashes the raws put in this cell, each a look-box over the prop the cell already has
+## there, the way a clue is.
+func _build_stashes(cell: String) -> void:
+	_stashes.clear()
+	for d: Dictionary in _search.stashes(cell):
+		var rec := d.duplicate()
+		var box := BoxShape3D.new()
+		var sz: Array = d.get("size", [0.8, 0.7, 0.8])
+		box.size = Vector3(sz[0], sz[1], sz[2])
+		var cs := CollisionShape3D.new()
+		cs.shape = box
+		var body := StaticBody3D.new()
+		body.collision_layer = 4
+		body.collision_mask = 0
+		body.add_child(cs)
+		body.position = Vector3(d["pos"][0], d["pos"][1] + box.size.y * 0.5, d["pos"][2])
+		body.rotation.y = deg_to_rad(float(d.get("yaw", 0.0)))
+		body.set_meta("stash", _stashes.size())
+		add_child(body)
+		rec["node"] = body
+		_stashes.append(rec)
 
 
 func _on_pack_closed() -> void:
@@ -3207,6 +3302,8 @@ func _save(slot: String, picture: Image = null) -> bool:
 		d["ring"] = _ring.keep()
 	if _trade != null:
 		d["trade"] = _trade.keep()
+	if _search != null:
+		d["search"] = _search.keep()
 	var ok := Saves.write(slot, d, picture)
 	print("save: slot %s, %s%s" % [slot, d["title"], "" if ok else " -- FAILED"])
 	return ok
@@ -3234,6 +3331,8 @@ func _load(slot: String) -> bool:
 		_carry["ring"] = d["ring"]
 	if d.get("trade") is Dictionary:
 		_carry["trade"] = d["trade"]
+	if d.get("search") is Dictionary:
+		_carry["search"] = d["search"]
 	print("load: slot %s, %s" % [slot, d.get("title", "")])
 	_leave()
 	return true

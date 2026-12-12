@@ -239,6 +239,14 @@ func give(id: String, count: int = 1, stolen: bool = false) -> bool:
 	return int(sim.call("pack_give", _at[id], count, 1 if stolen else 0)[0]) == 0
 
 
+## Coin into the purse (or out of it, negative) that isn't a deal: what's loose on a body or in a box.
+func add_coin(n: int) -> void:
+	if sim == null:
+		coin += n
+		return
+	coin = int(sim.call("purse", n))
+
+
 ## [drams on you, drams you can carry].
 func weight() -> Vector2i:
 	if sim == null:

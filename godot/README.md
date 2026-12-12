@@ -595,6 +595,35 @@ an ale, the coat on, the knife then the cudgel over it, the cudgel down and back
 
     godot --headless --path godot --script res://tools/pack_check.gd
 
+## Searching
+
+Stood over somebody you've put down, E says Search. A stash says what it is, the way a thing
+you read does. Either one opens a page split down the middle: what's on him or in it on the
+left, your pack on the right. The world stops under it, and it won't open with anybody up and
+after you.
+
+    W / S         pick a row
+    A / D, Tab    the other side
+    E             take one, or put one in
+    R             take all of it
+    Esc           done
+
+What a body carries is the tavern's corpse kit first (`carried` in `items/items.json`, by his name,
+then his job). Failing that, it's `kinds` in `items/searches.json`, by the kind of foe he is.
+What was in his hand isn't listed again: it's on the floor by him already. Rats aren't searched.
+The lines are the tavern's: "TAKEN - BANDAGE. 4 DRAMS. 22/240.", "TOO MUCH ON YOU ALREADY.",
+"PUT BACK - X.", "TAKEN - ALL OF IT. 3 THINGS.". What you take or put back stays that way through
+doors and in a save (`game/search.gd`).
+
+The stashes are in `items/searches.json` too, a look-box each over a prop the cell already has:
+the pair's crate in the Old Stone, a crate in the Drowned Hold and another along the Tide-Run,
+and the camp chest in the Parlour. Nothing locks yet. The lodgers' strongboxes and the lock tiers
+come with picking.
+
+`tools/search_check.gd` drives it with real key presses, no cell and no art:
+
+    godot --headless --path godot --script res://tools/search_check.gd
+
 ## The ending
 
 The way out of the Outfall is a door with `ends=True` (the Tide-Run's lift). Go through it and
@@ -969,6 +998,12 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Searching's in (see Searching). E over a body you've put down or at a stash, take one, take
+  all, put back, through doors and saves. Four stashes under the ward, and what the knives and
+  Merle carry, are my calls, in `content/raws/items/searches.json`, shout if any's wrong. The
+  stash boxes are placed off the cell files' numbers and haven't been looked at in a cell yet.
+  NEXT: locks, picks and the lodgers' strongboxes, then the character sheet.
 
 - The pack's in (see The pack). I, the worn rows and what you carry, eat and drink and wear
   and put down off the tavern's own lines, and the fight's hand follows what's worn. Picking

@@ -1327,6 +1327,27 @@ func name_of(k: int) -> String:
 	return String(_items.get(lying[k]["item"], {}).get("name", lying[k]["item"])).capitalize()
 
 
+## The body you're stood over and facing, as an index into foes, or -1. Rats aren't searched.
+func body_near() -> int:
+	var from := _player.global_position
+	var dir := -_camera.global_transform.basis.z
+	var best := -1
+	var best_d := 1.7
+	for k in foes.size():
+		var f: Dictionary = foes[k]
+		if not f["dead"] or String(f["kind"]) == "rat" or not is_instance_valid(f["node"]):
+			continue
+		var to: Vector3 = (f["node"] as Node3D).global_position - from
+		var flat := Vector3(to.x, 0.0, to.z)
+		if absf(to.y) > 1.2 or flat.length() > best_d:
+			continue
+		if flat.length() > 0.5 and flat.normalized().dot(Vector3(dir.x, 0.0, dir.z).normalized()) < 0.5:
+			continue
+		best = k
+		best_d = flat.length()
+	return best
+
+
 ## Pick it up. What you had, if anything, is left where this was -- unless `stow`, when it's gone
 ## into your pack and only the thing in view goes (the pack keeps the item: see game/trade.gd).
 func take(k: int, stow: bool = false) -> void:
