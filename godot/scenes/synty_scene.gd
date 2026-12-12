@@ -110,6 +110,8 @@ var _pack: PackPanel             # what's on you, on I (game/pack_panel.gd)
 var _search: Search              # what's on the bodies and in the stashes, and what you've had out of them
 var _looting: SearchPanel        # a body or a stash, opened (game/search_panel.gd)
 var _picking: LockPanel          # a locked stash with the wire in it (game/lock_panel.gd)
+var _sheet: Sheet                # your skills, on the cell's sim (game/sheet.gd)
+var _paper: SheetPanel           # the sheet on K: the body, the skills, where you stand
 var _stashes: Array = []         # this cell's stashes: their raws row and the look-box over them
 var _stash := -1                 # the one the player is looking at
 var _body := -1                  # the body the player is stood over, as the fight counts its foes
@@ -308,6 +310,9 @@ func _ready() -> void:
 		add_child(_picking)
 		_picking.closed.connect(_on_pack_closed)
 		_picking.opened.connect(_on_lock_opened)
+		_paper = SheetPanel.new()
+		add_child(_paper)
+		_paper.closed.connect(_on_pack_closed)
 		_talk.trade = null   # till this cell's sim has the counters on it
 		_page = CasebookPanel.new()
 		_page.book = _book
@@ -399,6 +404,23 @@ func _ready() -> void:
 				_picking.search = _search
 			else:
 				_trade = null
+			# your skills live on the sim as well, and come through the door with you
+			_sheet = Sheet.new()
+			_sheet.start = _who
+			if _carry.get("sheet") is Dictionary:
+				_sheet.take(_carry["sheet"])
+			if _sheet.bind(_steel.sim):
+				_picking.sheet = _sheet
+				if _steel.craft != null:
+					_steel.craft.sheet = _sheet
+				if _trade != null:
+					_trade.sheet = _sheet
+				_paper.sheet = _sheet
+				_paper.trade = _trade
+				_paper.steel = _steel
+				_paper.book = _book
+			else:
+				_sheet = null
 			_steel.settled.connect(_on_settled)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
@@ -1421,6 +1443,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_look_at(_clue)
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
+		if _open_sheet():
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I:
 		if _open_pack():
 			get_viewport().set_input_as_handled()
@@ -3020,6 +3046,8 @@ func _mine(c: Dictionary) -> Dictionary:
 		c["trade"] = _trade.keep()
 	if _search != null:
 		c["search"] = _search.keep()
+	if _sheet != null:
+		c["sheet"] = _sheet.keep()
 	return c
 
 
@@ -3054,6 +3082,25 @@ func _open_pack() -> bool:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_pack.begin()
+	return true
+
+
+## K: the sheet, with the world stopped under it. False if this isn't a moment for it.
+func _open_sheet() -> bool:
+	if _paper == null or _steel == null or _steel.down:
+		return false
+	if _front == null or _front.open or _player == null or _with >= 0 or _reading >= 0 or _page.open or _leaving \
+			or (_ending != null and _ending.open) or _pack.open or _looting.open or _picking.open:
+		return false
+	if _steel.standing() > 0:
+		_steel.say("NOT WITH SOMEBODY UP AND AFTER YOU.", 2.0)
+		return true
+	_paper.who = _who
+	_panel.prompt("")
+	_page.visible = false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_paper.begin()
 	return true
 
 
@@ -3330,6 +3377,8 @@ func _save(slot: String, picture: Image = null) -> bool:
 		d["trade"] = _trade.keep()
 	if _search != null:
 		d["search"] = _search.keep()
+	if _sheet != null:
+		d["sheet"] = _sheet.keep()
 	var ok := Saves.write(slot, d, picture)
 	print("save: slot %s, %s%s" % [slot, d["title"], "" if ok else " -- FAILED"])
 	return ok
@@ -3359,6 +3408,8 @@ func _load(slot: String) -> bool:
 		_carry["trade"] = d["trade"]
 	if d.get("search") is Dictionary:
 		_carry["search"] = d["search"]
+	if d.get("sheet") is Dictionary:
+		_carry["sheet"] = d["sheet"]
 	print("load: slot %s, %s" % [slot, d.get("title", "")])
 	_leave()
 	return true

@@ -643,9 +643,9 @@ and more strain a probe. The lines are the tavern's: "WIRE IN. 3 PINS, 5 PICKS."
 1/3.", "THE PICK SNAPS. 4 LEFT.", "IT GIVES. THE BOX IS OPEN.", "THE LID GOES. LOUDLY.".
 
 A fresh body starts with five picks (`kStartingPicks`), and they're in the pack like anything
-else: bought, carried, counted, and they don't drop with X. Till skills are in the craft is 0, so
+else: bought, carried, counted, and they don't drop with X. The craft is your CRACKSMANSHIP off the sheet: low,
 there's no feel -- a wrong probe says "NOTHING. YOU CANNOT TELL WHERE." and not which way. That's
-the apprentice's lock and it's meant to be. Picked, jammed and forced all stay that way through
+the apprentice's lock and it's meant to be. Every probe works the skill. Picked, jammed and forced all stay that way through
 doors and in a save.
 
 The Hold's crate is a plain lock and the Parlour's chest a stout one, my calls. The lodgers'
@@ -655,6 +655,36 @@ strongboxes want the Gull's guest floor, which isn't a cell yet -- they come wit
 boots the crate, jams a master's lock on one pick:
 
     godot --headless --path godot --script res://tools/lock_check.gd
+
+## The sheet
+
+K. Who you are on paper, the old build's sheet in three columns: the body (the four numbers you
+stepped ashore with, your health and your wind), the skills, and where you stand. K or Esc shuts
+it, and the world's stopped while it's up.
+
+The skills are the sim's own `SkillTrack` (`social.hpp`, through the bridge's `skills_*`, `skill`
+and `skill_use`), the same one the tavern levels, so they come up the way the old build's did:
+Hesk gets `hesk.json`'s sheet whole, and somebody of your own gets their trade's Primary at 30,
+Major at 15 and Minor at 5, with the homeland's leanings on top (`character_build.cpp`'s calls).
+The sheet lists the six you're best at as major skills, the next six as minor, and the rest under
+other skills, each with how far it is to the next level and what governs it. They go through
+doors and into saves as the sim's own bytes (`game/sheet.gd`).
+
+You get better at a thing by doing it, and it says so: "CRACKSMANSHIP RISES TO 1.". What reads the
+sheet so far:
+
+- the lock: CRACKSMANSHIP is the craft that buys the feel and the slack, every probe works it, and
+  a lock that comes open works it three times over (`Tavern::probeLock`'s rule)
+- the haggle: STREETWISE
+- the priest's shelf: LINKCRAFT
+
+Standing says nobody in the ward knows your name yet -- the guilds aren't over. That's the next
+piece, along with the rest of the skills getting worked by the things that work them.
+
+`tools/sheet_check.gd` starts Hesk and a Trojian dockhand off the raws, works a skill till it
+rises, takes it through a door, and reads the page:
+
+    godot --headless --path godot --script res://tools/sheet_check.gd
 
 ## The ending
 
@@ -1030,6 +1060,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The sheet's in (see The sheet). K, the body and the skills and the ward. Skills are the sim's
+  own off Hesk or your trade and homeland, rise with use, and the lock, the haggle and the priest
+  read them. Standings show empty. NEXT: standings and guilds, then healing, sleep and wait.
 
 - Locks are in (see Locks). The wire on the sim's own lock, picks in the pack, the boot, the
   old tiers. The Hold's crate and the Parlour's chest are locked, my calls. Lodgers' strongboxes

@@ -35,7 +35,7 @@ const KEYS := [
 	["W  A  S  D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["Mouse", "Look"],
 	["E", "Speak, open, read, take"], ["Left button", "Swing. Hold it for the hard one"],
 	["Right button", "Guard"], ["C", "Cast the crafting in hand"], ["X", "Turn to the next crafting"],
-	["R", "Turn the ring, once it's on your hand"],
+	["R", "Turn the ring, once it's on your hand"], ["I", "What you carry"], ["K", "Yourself: the sheet"],
 	["J", "The casebook"], ["Esc", "This page"], ["F11", "Full screen"],
 ]
 const SURE := {

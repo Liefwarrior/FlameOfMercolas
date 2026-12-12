@@ -21,12 +21,13 @@ const DIM := TalkPanel.DIM
 const AMBER := TalkPanel.AMBER
 const PINS := 3         # lockpick.hpp's kStrongboxPins
 const DEPTHS := 9       # lockpick.hpp's kPinDepths
-const CRAFT := 0        # CRACKSMANSHIP, till the skills are in: no feel, which way you were wrong
+const CRACKSMAN := "cracksmanship"   # what buys the feel (which way you were wrong) and some slack
 
 enum Feel { IDLE, SET, TOO_SHALLOW, TOO_DEEP, NO_FEEL, BROKE, JAMMED, OPEN, FORCED, NOTHING }
 
 var search: Search
 var trade: Trade
+var sheet: Sheet          # your CRACKSMANSHIP. None bound, you're an apprentice at it
 var open := false
 var key := ""
 
@@ -108,7 +109,8 @@ func begin(k: String, what: String) -> void:
 	elif picks <= 0:
 		_said.text = "NO WIRE LEFT."
 	else:
-		var v: PackedInt32Array = trade.sim.call("lock_begin", Search.SEED, search.lock_id(k), PINS, search.wards(k), CRAFT)
+		var craft := sheet.level(CRACKSMAN) if sheet != null else 0
+		var v: PackedInt32Array = trade.sim.call("lock_begin", Search.SEED, search.lock_id(k), PINS, search.wards(k), craft)
 		_pins = v[0]
 		_limit = v[1]
 		_wired = true
@@ -149,6 +151,9 @@ func _probe() -> void:
 	var feel := v[0]
 	if v[1] < before:
 		trade.drop("picks", before - v[1])
+	# the hands are charged for the attempt, not the success: you get better at locks by working
+	# them, the ones that beat you too (Tavern::probeLock)
+	var rose := sheet.use(CRACKSMAN) if sheet != null else ""
 	_set = v[2]
 	_pins = v[3]
 	_depth = v[4]
@@ -178,10 +183,18 @@ func _probe() -> void:
 		Feel.OPEN:
 			_wired = false
 			search.unlock(key)
-			_finish("IT GIVES. THE BOX IS OPEN.")
+			# a lock that comes open is worth more than a pin: a cracksman rises by finishing
+			var more := sheet.use(CRACKSMAN, 3) if sheet != null else ""
+			var said := "IT GIVES. THE BOX IS OPEN."
+			for line: String in [rose, more]:
+				if not line.is_empty() and not said.contains(line):
+					said += "  " + line
+			_finish(said)
 			return
 		_:
 			_said.text = "IT IS ALREADY OPEN."
+	if not rose.is_empty():
+		_said.text += "  " + rose
 	_refresh()
 
 

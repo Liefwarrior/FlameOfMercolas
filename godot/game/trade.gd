@@ -39,6 +39,7 @@ const WONT := ["", "NOT TOUCHING STOLEN GOODS. TAKE IT TO FENNER.", "WATCH PAPER
 
 var sim: Object
 var coin := START_COIN
+var sheet: Sheet           # your skills: STREETWISE is your haggle
 var fresh := true          # nothing carried in: a body just starting out, who gets the picks
 var heat := 0              # what the Watch thinks of you, for a pawnbroker's ears. The street's to set
 var _pack: Array = []      # the sim's image of what you carry, between cells
@@ -134,9 +135,9 @@ func attitude(_counter_id: String) -> int:
 	return STRANGER
 
 
-## Your haggle. Nobody has a skill sheet yet.
+## Your haggle: STREETWISE, off the sheet.
 func haggle_skill() -> int:
-	return 0
+	return sheet.level("streetwise") if sheet != null else 0
 
 
 func _terms(counter: String) -> Array:

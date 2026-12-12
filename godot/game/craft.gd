@@ -21,7 +21,7 @@ enum Mode { INSTANT, OVER_TIME, HELD }
 enum Cast { OPENED, SLIPPED, NO_WIND, CANT }                              # what cast() answers first
 
 const FILES := ["spells/spells.json", "spells/spells_core.json"]
-const LINKCRAFT := 0   # nobody has a skill sheet yet: everybody's a beginner
+const LINKCRAFT := 0   # with no sheet bound, everybody's a beginner
 ## Why a crafting won't open at all, by craft()'s refusal number. The tavern's own lines.
 const NO := [
 	"",
@@ -38,6 +38,7 @@ const NOT_HERE := "NOTHING HERE CARRIES THAT LINK YET."   # the sim opens it; th
 const NONE_HELD := "NO CRAFTING HELD. THE PRIEST OF THE FLAME TEACHES."
 
 var sim: Object
+var sheet: Sheet             # your LINKCRAFT, which is what the priest's shelf opens to
 var rule := PackedInt32Array([10, 1, 30, 60])
 var known: Array = []        # ids, in the order they were handed over
 var held := ""               # the one C opens
@@ -131,7 +132,7 @@ func lessons() -> Array:
 	var out: Array = []
 	if sim == null:
 		return out
-	for i: int in sim.call("craft_offer", LINKCRAFT):
+	for i: int in sim.call("craft_offer", sheet.level("linkcraft") if sheet != null else LINKCRAFT):
 		var id: String = _id.get(i, "")
 		if not id.is_empty() and not known.has(id) and carries(id):
 			out.append(id)
