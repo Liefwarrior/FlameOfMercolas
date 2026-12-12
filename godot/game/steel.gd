@@ -121,6 +121,7 @@ var dial := 0                # the difficulty dial, -100 to +100 (difficulty.hpp
 var said := ""               # the last line that went up on the glass
 
 var make: Callable           # the cell's way of making a held thing again from how it was made, or none
+var unhook: Callable         # the cell's way of taking a body off its chain: unhook([x, y, z]) (F7's traps)
 
 var _player: CharacterBody3D
 var _camera: Camera3D
@@ -281,9 +282,15 @@ func add_foe(i: int, who: Node3D, ap: AnimationPlayer, called: String, rec: Dict
 		"open": 0, "boss": BOSSES.has(kind), "provoked": false,
 		# somebody sat at a table has a spot he gets up to, clear of it: [x, z]
 		"up": rec.get("up"), "rising": false,
+		# one of the hung that isn't dead (F7): off his chain and at you once you're clear of the door
+		"trap": rec.get("trap", {}), "sprung": not rec.has("trap"), "spring_in": -1,
 		"pace": (tile * 60.0 / under[Under.STEP_EVERY]) if not kind.is_empty() else PACE})
 	if arm != null and bool(rec.get("sleeve", false)):
 		arm.visible = false   # up his sleeve until he turns on you
+	if rec.has("trap"):
+		who.visible = false   # he's the body on the chain till he isn't
+		for body: StaticBody3D in who.find_children("*", "StaticBody3D", true, false):
+			body.collision_layer = 0
 
 
 ## How many are up and after you.
@@ -352,6 +359,11 @@ func _lay_fallen() -> void:
 		f["awake"] = true
 		var who: Node3D = f["node"]
 		who.global_transform = down[int(f["i"])]
+		if not f["sprung"]:   # one of the hung you put down: he stays off his chain
+			f["sprung"] = true
+			who.visible = true
+			if unhook.is_valid():
+				unhook.call(f["trap"].get("hook", []))
 		var ap: AnimationPlayer = f["ap"]
 		var clip := "die" if int(f["id"]) % 2 == 1 else "die_back"
 		if ap == null and who.has_method("pose"):
@@ -470,6 +482,7 @@ func step(attack: bool, guard: bool, moving: bool, sprinting: bool, cast: bool =
 			_swing()
 		guarding = guard and state == IDLE and broken == 0 and recoil == 0
 	_was = attack
+	_spring_traps()
 	for f: Dictionary in foes:
 		_step_foe(f)
 	_show()
@@ -879,7 +892,7 @@ func _in_front() -> Dictionary:
 	var best := {}
 	var best_along := INF
 	for f: Dictionary in foes:
-		if f["dead"]:
+		if f["dead"] or not f["sprung"]:
 			continue
 		var to: Vector3 = (f["node"] as Node3D).global_position - from
 		if absf(to.y) > 1.2:
@@ -893,7 +906,54 @@ func _in_front() -> Dictionary:
 
 
 # ---------------------------------------------------------------- them
+## F7: the hung that aren't dead. Once you're far enough in from the door they came by, they
+## come off their chains one after another and at you. Till then they're the bodies on the chains.
+func _spring_traps() -> void:
+	if down:
+		return
+	var next := 0
+	for f: Dictionary in foes:
+		if f["sprung"] or f["dead"]:
+			continue
+		if f["spring_in"] < 0:
+			var trap: Dictionary = f["trap"]
+			var door: Array = trap.get("door", [0.0, 0.0])
+			var off := Vector2(_player.global_position.x - float(door[0]), _player.global_position.z - float(door[1]))
+			if off.length() < float(trap.get("clear", 6.0)):
+				return   # still in the doorway: nothing moves
+			f["spring_in"] = next * int(trap.get("apart", 50))
+			next += 1
+		elif f["spring_in"] > 0:
+			f["spring_in"] -= 1
+		if f["spring_in"] == 0:
+			_spring(f)
+
+
+## One of them off his chain: the body leaves the hook, he drops to the floor under it, takes a
+## beat to get his feet, and he's at you.
+func _spring(f: Dictionary) -> void:
+	f["sprung"] = true
+	var who: Node3D = f["node"]
+	var trap: Dictionary = f["trap"]
+	if unhook.is_valid():
+		unhook.call(trap.get("hook", []))
+	var floor_at := who.global_position
+	var hook: Array = trap.get("hook", [floor_at.x, floor_at.y + 1.0, floor_at.z])
+	who.global_position = Vector3(floor_at.x, maxf(floor_at.y, float(hook[1]) - 1.9), floor_at.z)
+	who.visible = true
+	for body: StaticBody3D in who.find_children("*", "StaticBody3D", true, false):
+		body.collision_layer = 2
+	var fall := create_tween()
+	fall.tween_property(who, "global_position", floor_at, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_pose(f, "hit", 0.0, true, 40)
+	Sound.play_at("ThudHeavy", floor_at)
+	_wake(f, true)
+	_tell("%s comes down off his chain" % f["call"])
+
+
 func _step_foe(f: Dictionary) -> void:
+	if not f["sprung"]:
+		return
 	if f["dead"]:
 		return
 	if not String(f["kind"]).is_empty():
@@ -1603,6 +1663,8 @@ func drive() -> Dictionary:
 	for f: Dictionary in foes:
 		if f["dead"]:
 			fallen += 1
+			continue
+		if not f["sprung"]:
 			continue
 		var d: float = (f["node"] as Node3D).global_position.distance_to(_player.global_position)
 		if d < mark_d:

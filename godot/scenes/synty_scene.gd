@@ -377,6 +377,7 @@ func _ready() -> void:
 			_steel.set_dial(int(_args["dial"]) if _args.has("dial") else int(Saves.settings().get("dial", 0)))
 			add_child(_steel)
 			_steel.fell.connect(_put_down)
+			_steel.unhook = _unhook
 			for f: Dictionary in _foes:
 				var who: Dictionary = _people[f["i"]]
 				_steel.add_foe(f["i"], who["node"], who["ap"], String(who["tags"].get("call", "somebody")), f["rec"],
@@ -717,6 +718,15 @@ func _hang(piece: Node3D, rec: Dictionary) -> void:
 	var stood := piece.transform
 	pivot.add_child(piece)
 	piece.transform = Transform3D(stood.basis, stood.origin - pivot.position)
+
+
+## A body off its chain (F7): whatever hung from that hook goes. The chain stays.
+func _unhook(at: Array) -> void:
+	if at.size() < 3:
+		return
+	var key := "%.2f,%.2f,%.2f" % [at[0], at[1], at[2]]
+	if _hung_at.has(key):
+		(_hung[_hung_at[key]]["pivot"] as Node3D).visible = false
 
 
 ## What hangs turns a little in the draught, each in its own time. Somebody hung is woken when a
@@ -3296,8 +3306,8 @@ func _map_now() -> Dictionary:
 	for i in _people.size():
 		var p: Dictionary = _people[i]
 		var who: Node3D = p["node"]
-		if not is_instance_valid(who) or not who.is_inside_tree():
-			continue
+		if not is_instance_valid(who) or not who.is_inside_tree() or not who.visible:
+			continue   # nor one of the hung who's still on his chain
 		var tags: Dictionary = p["tags"]
 		var f: Dictionary = foes.get(who, {})
 		if not f.is_empty() and not f["awake"] and not f["dead"]:

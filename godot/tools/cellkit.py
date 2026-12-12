@@ -346,6 +346,10 @@ class Cell:
         the numbers), `sleeve` if what he's carrying stays out of sight until he turns on you.
         Without a kind they fight like the street does: `pro` for somebody who keeps
         a guard up like it's their trade, `wakes` for how far off they see you (9 m).
+        `trap` is for one of the hung who isn't dead: a dict of `hook` (the hang point of the body
+        he is till then), `door` (x, z) and `clear` (metres). Till you're that far in from the door
+        he's out of sight and the body on the hook stands for him; then the body goes, he drops, and
+        he's at you. `apart` is the steps between one of them and the next (50).
         `bare` takes things off them: any part of theirs with one of these in its name is left in
         the box ("ShoulderAttach" for a soldier's pauldrons on somebody who isn't one)."""
         body = self.cast()[kind]

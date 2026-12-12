@@ -335,6 +335,18 @@ you're holding has found them they turn to you, and go on turning to you. The li
 lantern wisp, and found means well inside it, about six tenths of its throw. Nothing else wakes
 them and it's all they do. Stand an unseen box under them or you walk through.
 
+Some of them aren't dead. Give a hung person `foe` with a `trap` in it and he stays on his chain,
+out of the fight and off the map, while you're stood in the doorway. Get `clear` metres (6 by
+default) in from `door` and he comes down, and the next one `apart` steps (50) after him, one
+at a time. The body on the hook goes, a fellow drops to the floor under it with a jolt and a
+thud, and he's awake and after you. A save that has him dead loads him off his chain too.
+
+    foe=dict(kind="knife", hp=14, trap=dict(hook=hook, door=[x, z], clear=6.0, apart=50))
+
+`tools/trap_check.gd` stands in the door, walks in, and counts them down:
+
+    godot --headless --path godot --script res://tools/trap_check.gd
+
 `cells/hanging_hall.py` is the one to copy. Of the kit's three dead bodies only `Nomad_01` is laid
 out straight enough to hang -- the other two are sprawled, and off one ankle they stick out
 sideways. It lies face down, so its front is -x at yaw 0, and a pitch of about -15 brings its
@@ -1311,6 +1323,11 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
   sixth face, the skyrunner's, the one a pick fits, and a wire in a lock is seen now (see The
   ring). Hesk's in a serf's clothes, not Gabri's white -- his own look when there's art.
 
+- Three of the Hanging Hall's twelve aren't dead (see Things that hang). Walk clear of the door
+  and they come off their chains at you, one after another, with the knives' numbers and no
+  blade. Rerun `cells/hanging_hall.py` -- the three bodies and their skin are a guess I've not
+  seen, and there's no climb in the kit so they drop.
+
 - The map's in (see The map): M, the cell from above with its parts and doors named, and everybody
   in it this moment, live under Space. NEXT: the living ward and the city's economy (waits on the
   population baseline), meanwhile full creation, the cudgel start, the starting spell and the
@@ -1548,7 +1565,7 @@ all four settings, save and load, sound, and one run through all of it with no h
   him is a door with lamplight under it. They turn in the draught.
   Bring the lantern wisp and the ones it finds turn to you, and go on turning to you -- see
   Things that hang.
-  My calls, shout if any's wrong. The hung don't fight. The draft has them down as "the worse",
+  My calls, shout if any's wrong. The hung don't fight (three do now -- see Where it's at). The draft has them down as "the worse",
   but the sim's Outfall has four kinds of foe and the hung aren't one, so down here all they do
   is look at you. A fight means a new foe kind in the sim, and that's yours to say. They're
   grown men and women, the draft's "unreported missing", not the novel's children. All twelve

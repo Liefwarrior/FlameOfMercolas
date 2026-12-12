@@ -7,8 +7,9 @@ nobody in the ward reported. By the feet, the way the man in the Drowned Hold wa
 glowstones are still alight and that's all the light there is, till you bring your own.
 
 They turn a little in the draught. One your light has found turns to it, and goes on turning to
-you after. That's all they do: the sim has nobody down here called the hung, so nobody down here
-fights you (see README, Where it's at).
+you after. That's all most of them do. Three aren't dead: once you're clear of the door they come
+off their chains one after another and at you, bare-handed, on the Outfall's clock for a knife
+(the sim has nobody called the hung, so they borrow the knives' numbers).
 
 Round the turn, one of them still has his tally-board on his belt. Past him is a door with
 lamplight under it.
@@ -194,6 +195,23 @@ for x, z, yaw, ankle, lean, size, off in (
         (5.3, 27.6, 30, 2.90, -10, 1.05, -16), (2.6, 17.6, 235, 3.00, -17, 0.98, 10),
         (2.8, 8.2, 340, 2.90, -14, 1.02, -22)):
     hang(x, z, yaw, ankle, lean, size, off)
+# THE THREE WHO AREN'T DEAD (F7). Each is one of the hung above, by his hook, and somebody stood
+# just off the spot he'll drop to. Till you're clear of the door the body on the chain is all there
+# is of him; then the body goes, he's on the floor, and he's at you (game/steel.gd, _spring_traps).
+HERO = "Chr_FantasyHero_Preset_%d"
+SKIN = "PolygonFantasyHero_Texture_%s"
+DOOR = (AX1 - 1.4, LANE)            # where you come in, the east.door place below
+TRAPS = ((12.4, 19.9, 71), (9.4, 23.2, 94), (2.6, 17.6, 51))
+TRAPPED = set()
+for tx, tz, preset in TRAPS:
+    hook = next(h for h in HUNG if (h[0], h[2]) == (tx, tz))
+    TRAPPED.add((tx, tz))
+    # he lands a step into the aisle, clear of the post you walk round
+    lz = tz + (0.7 if tz < LANE else -0.7)
+    c.person(HERO % preset, tx, 0, lz, face=DOOR, clip="stand", skin=SKIN % "04_C", call="One of the hung",
+             foe=dict(kind="knife", hp=14, trap=dict(hook=hook, door=list(DOOR), clear=6.0, apart=50)),
+             bare=("ShoulderAttach",))
+
 # and hooks with nobody on them yet
 for x, z, ankle in ((22.5, 20.0, 2.6), (7.5, 25.0, 2.7), (7.4, 4.6, 2.65)):
     chain(x, ankle, z)
@@ -231,6 +249,8 @@ SEE = ("%s of them before the hall turns, hung by the feet from staples let into
        "white as the man in the {drowned-hold|Drowned Hold}. There is no blood under any of them. Nobody in the "
        "ward ever said that they were gone. Some of the hooks are empty." % NUMBER[BEFORE])
 for i, h in enumerate(HUNG[:-1]):
+    if (h[0], h[2]) in TRAPPED:
+        continue   # nothing to read on a hook he's come down off
     # the one hung in the middle of the aisle is the one the no-hands drive reads
     name = "hung" if (h[0], h[2]) == (14.9, 22.1) else "hung.%d" % i
     c.clue(name, h[0], 0.9, h[2], "The hung", size=(0.9, 2.2, 0.9), yaw=-90, back=2.2, see=SEE)
