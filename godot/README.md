@@ -10,12 +10,13 @@ whatever ground the cell ended up with -- not the other way round.
 
 Godot 4.8. Point it at this folder:
 
-    godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json  walk the first real cell
-    godot --path godot                                                     walk Synty's Knights town
+    godot --path godot                                                     the title, then the game
+    godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json  straight into a cell, as nobody in particular
+    godot --path godot -- --scene=res://licensed/scenes/knights_demo.json  walk Synty's Knights town
     godot --path godot -- --mood=noon                                      noon | gold | dusk | cave
     godot --path godot -- --look=toon                                      banded light
 
-WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc lets go of the mouse (Esc again quits).
+WASD, mouse, Shift to run, Space to jump, F11 fullscreen, Esc is the pause page.
 E talks to whoever you're looking at, goes through a door, or reads a thing. J is the casebook.
 Left mouse swings (hold it to go in hard), right mouse is your guard -- see Steel.
 C opens the crafting you've got to hand, X turns to the next one you know -- see Craftings.
@@ -538,8 +539,7 @@ Then four pages of credits, then the choice. E (or space, or a click) goes on. W
 the choice.
 
 CONTINUE IN THE DISTRICT loads the same cell again with `ended` set on the run. NEW GAME drops
-everything and puts you ashore at the start (`START` in the scene script, till there's a title
-screen).
+everything and goes to the title, turned to who steps ashore (see The front pages).
 
 The run remembers what's happened in it (only `ended`, so far) and that goes through every door
 with you. A cell can be two places on it:
@@ -562,6 +562,62 @@ it as `ending-NN`, and picks. The whole way out, no hands:
 
     --scene=res://licensed/scenes/tide_run.json --spawn=door --snap=C:/abs/dir
     "--talk=fight:guard;take;take;door:lift;see:up;ending:continue;read:lift;door:street;stand:merles.door,0,4;door:merles;see:inside"
+
+## The front pages
+
+`game/front.gd` is the title, who steps ashore, the pause page, settings, keys, and the save
+and load lists. They're one page with several faces: a column down the left, the world left
+showing past it. The title sits over the quay you're about to land on (the Tarwalk's `title`
+camera, people walking about behind it). The pause page sits over wherever you're stood, and
+the world stops while it's up.
+
+Run with nothing asked for and you get the title. `--scene=` skips it and puts you in that
+cell as nobody in particular (every number 40), which is what every drive before this did and
+still does.
+
+Who steps ashore is Hesk, the quick start, or somebody of your own: a name you type, one of
+the four homelands and one of the nine trades. All of it's read out of the raws
+(`companions/hesk.json`, `chargen/homelands/`, `chargen/callings.json`), nothing's made up
+here. What comes out is a name and four numbers -- 40, plus what the trade and the homeland
+add. The sim's told three of them (might, agility, vigor) and that sets your wind. Wit's
+carried and saved and nothing reads it yet. Traits, skills and omens aren't wired, so they
+aren't offered.
+
+Esc pauses, when you're walking free. Not mid-word with somebody, not bent over a thing, not
+with the book open. From there: Resume, Save, Load, Settings, Keys, Back to the title, Quit.
+Anything that'd lose something asks twice.
+
+Saves are `game/saves.gd`. Five slots that are yours and one the game keeps for you, written
+a breath after you come through any door and when you first step ashore. A save is one text
+file (`slot-1.json` .. `slot-5.json`, `slot-auto.json`) in `user://saves`, with a small jpg of
+what was on the glass beside it. It holds where you're stood, who you are, what's happened,
+what you've heard and who you've asked, the casebook, your health, what's in your hand and
+how it's made, your craftings and how long the link's got left to cool, and who's lying where
+in every cell you've fought in. It's Godot's typed JSON, so nothing in a save file can make
+an object when it's read. You can't save with somebody up and after you.
+
+Loading builds the saved cell again and stands you where you stood. A thing in your hand is
+made again from the kit pieces it was made of, so it comes back in a cell that never had one.
+
+Settings are Volume, Effects and Music, 0 to 10, kept in `settings.json` beside the saves.
+They set three audio buses (Master, Effects, Music). There's nothing on them yet -- see Where
+it's at. DAY LENGTH isn't here yet either, the build has no day to stretch.
+
+No-hands, `menu` is a `--talk` leg. Bare, it's Esc. With rows after it, it puts the cursor on
+each by its id, saves a frame if `--snap` is on, and presses it. `id=value` sets a row that
+holds a value. A row that asks twice wants naming twice.
+
+    godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots "--talk=menu:new,hesk;boatman:the-bloodletter;door:gull;menu:settings,music=0,back,save,slot-1,back,resume;door:street;menu:load,slot-1,slot-1;menu:title,title;menu:continue"
+    godot --path godot -- --title --saves=C:/some/folder "--talk=menu:new,own,name=Ysolde,homeland=reman,calling=mudlark,begin"
+
+The row ids: `continue new load settings keys credits quit` on the title, `hesk own` and
+`name homeland calling begin` making somebody, `resume save load settings keys title quit`
+paused, `volume effects music` in settings, `slot-1` .. `slot-5` and `slot-auto` in the lists,
+`back` anywhere. Homelands and trades go by their ids in the raws.
+
+ALWAYS give a drive `--saves=` somewhere of its own. That's where its saves and its settings
+go, so it never writes over a real game. A drive without it doesn't autosave at all, but a
+`menu:save` in one would still land in the real folder.
 
 ## Checking a cell without playing it
 
@@ -722,13 +778,43 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-1. A title screen, creation and the quick start, a pause menu with the settings (VOLUME,
-   EFFECTS, MUSIC, DAY LENGTH), save and load.
-2. Sound. There isn't any -- no music, no steps, no doors, no blows.
+1. DAY LENGTH. The slice's settings list has it and this build has no day: every cell is one
+   fixed light. Either the street gets a day of its own to stretch, or the sim's clock comes
+   in, and that second one moves baselines.
+2. Sound. There isn't any -- no music, no steps, no doors, no blows. The three volume rows
+   are wired to buses with nothing on them.
 3. One no-hands playthrough, creation to credits, with a save and a load in the middle.
 4. The Ring of Illusion and act-as.
 
-The nine rooms, the way out of them and the ending are in.
+The nine rooms, the way out of them, the ending, the title, making somebody, the pause page
+and save and load are in.
+
+- The title, who steps ashore, the pause page, settings, save and load are in (`game/front.gd`,
+  `game/saves.gd`, see The front pages). Run it with nothing and you get GRANADAD over the
+  quay, pick Hesk or make somebody, and the dark lifts on the west pier with the place's name
+  in the corner. Esc anywhere you're walking free is the pause page. Five save slots and one
+  the game keeps at every door.
+  Driven no-hands four ways. Title, Hesk, the boatman, into the Gull, Venn, music to 0, save,
+  out the door, load it back from the street, casebook still has its three leads, back to the
+  title, Continue. The Old Stone: three knife men down, one knife taken, up the stair, save,
+  back down, load -- 60 of 100 health, the knife in your hand, stood where you saved. The
+  Mission: Father Maell's lesson, a cast, save, out, load, and the link's still cooling with
+  28 seconds left on it. And somebody made from scratch (Ysolde, Rema, mudlark), ashore, saved.
+  My calls, shout if any's wrong. Hesk is the only quick start. Devin's bio in the raws says
+  things about him I didn't want on a title screen, so he's not offered. The pages are in
+  sentence case like the ending's cards, not the old build's capitals. "Trade" is what the
+  page calls a calling. The old title's WAIT and CONTROLS rows are gone: there's no clock to
+  wait on, and Keys is a list, you can't rebind. The title looks at the Tarwalk from the boat.
+  NEW GAME at the end of the credits now goes to the title, turned to who steps ashore.
+  Coming through a door doesn't save if you're being chased. Going down in a fight still does
+  what it did (you come round where you fell), it doesn't offer you a save.
+  Also fixed on the way: coming back into a cell where you'd taken a dead man's knife threw
+  an engine error every time. Harmless, but it's gone.
+  Known rough: nothing on the title moves but the people and the camera, and there's no
+  music under it. A save's picture has the health bars in it. The mouse works on every page
+  but no drive can click, so that's only been tried by hand... which is to say not yet.
+  Typing a name takes letters, space, apostrophe and hyphen, 14 at most.
+  NEXT: DAY LENGTH, then sound.
 
 - The way out and the ending are in. Merle's lift floor comes up in his boathouse
   (`cells/boathouse.py`): a tarred shed on piles off the seawall by the Weighhouse, his boat in
@@ -738,8 +824,8 @@ The nine rooms, the way out of them and the ending are in.
   ending). Continue puts you back in the boathouse the morning after -- lamp out, casks gone,
   the floor nailed down under two new battens -- and the street door lets you out onto the
   Tarwalk, where the shed now stands (K20, between the gantry and the east pier). Before the
-  ending that door says it's barred. New game puts you ashore at the west pier with nothing,
-  same as starting.
+  ending that door says it's barred. New game goes back to the title, turned to who steps
+  ashore.
   Driven no-hands from the Parlour's door both ways: the fight, the cudgel, the ring, up
   through the floor, every card and page, then CONTINUE and out the street door and back in.
   And again with NEW GAME and a try of the barred door.
@@ -753,12 +839,10 @@ The nine rooms, the way out of them and the ending are in.
   before anything ships. "Monastery" on the priest's card is the old card's word. The
   boathouse sits just west of the east pier, across the Tarwalk from the Weighhouse. "Barred
   on the inside" and the two things you can read in there after (his slate, the nailed floor)
-  are my words. NEW GAME is the west pier till there's a title screen.
+  are my words.
   Known rough: the cards have no sound and nothing behind them but black. You can't go back
   down the hole, and the few seconds before the cards won't let you use a door. The shed's
   street face is in shade most of the day and reads very dark.
-  NEXT: the title screen, creation and the quick start, the pause menu and its settings, save
-  and load.
 - The Tide-Run's in (`cells/tide_run.py`, room 9), through the Parlour's west door once he's
   settled. A dry brick culvert going west, a lay-by where the crew stack what's going up, and
   the footing of the seawall at the end of it: a barred tide-arch with the evening in it, a

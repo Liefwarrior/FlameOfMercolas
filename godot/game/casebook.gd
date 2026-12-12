@@ -190,3 +190,19 @@ func _open(id: String, from: String) -> void:
 		told_by[id] = from
 	opened.emit(id)
 	changed.emit()
+
+
+## What a save holds of the book: everything but the words, which are the raws'.
+func keep() -> Dictionary:
+	return {"order": order, "state": state, "told_by": told_by, "sited": sited, "heard_out": heard_out,
+			"back": back, "closed": closed}
+
+
+func take(d: Dictionary) -> void:
+	order = d.get("order", [])
+	state = d.get("state", {})
+	told_by = d.get("told_by", {})
+	sited = d.get("sited", {})
+	heard_out = d.get("heard_out", {})
+	back = d.get("back", {})
+	closed = bool(d.get("closed", false))

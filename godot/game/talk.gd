@@ -250,3 +250,17 @@ func _take(raw: String, from: String, from_book: String) -> Dictionary:
 			out += words
 		pos = close + 1
 	return {"text": out, "learned": learned}
+
+
+## What a save holds of this: what you've heard, what you haven't asked about yet, who you've
+## asked what, and who you've met.
+func keep() -> Dictionary:
+	return {"known": known, "fresh": fresh, "asked": asked, "met": met, "turned": _turned_away}
+
+
+func take(d: Dictionary) -> void:
+	known = d.get("known", known)
+	fresh = d.get("fresh", {})
+	asked = d.get("asked", {})
+	met = d.get("met", {})
+	_turned_away = int(d.get("turned", 0))

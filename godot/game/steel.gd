@@ -140,7 +140,8 @@ var _opened := false         # whether the long way of saying he's open has been
 
 
 ## The fight for this cell, or null when the sim isn't built (SimBridge.why says what's wrong).
-static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell: String, title: String) -> Steel:
+static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell: String, title: String,
+		who: Dictionary = {}) -> Steel:
 	var s: Object = SimBridge.open()
 	if s == null:
 		return null
@@ -151,7 +152,8 @@ static func open(player: CharacterBody3D, camera: Camera3D, way: Callable, cell:
 	st.tile = st.rule[Rule.MM_PER_TILE] / 1000.0
 	st.reach = st.rule[Rule.REACH] / 256.0 * st.rule[Rule.MM_PER_TILE] / 1000.0
 	st.half_width = st.rule[Rule.HALF_WIDTH] / 256.0 * st.rule[Rule.MM_PER_TILE] / 1000.0
-	st.wind = s.call("wind_reset", 40, 40, 40)   # nobody has a sheet yet: everybody's the base one
+	# who stepped ashore, as the sim reads them: might, agility, vigor. Nobody in particular is 40s.
+	st.wind = s.call("wind_reset", int(who.get("might", 40)), int(who.get("agility", 40)), int(who.get("vigor", 40)))
 	st.craft = Craft.new()
 	st.craft.bind(s)
 	st.world_seed = hash(cell) & 0x7fffffff
@@ -296,6 +298,15 @@ func carried() -> Dictionary:
 			"spoken": spoken, "trinkets": trinkets}
 
 
+## What a save holds of the fight. The same as carried(), but nothing leaves your hand: the thing
+## in it goes down as how it was made, and the shelf as what's on it.
+func keep() -> Dictionary:
+	_note_fallen()
+	var made: Dictionary = _hand.get_meta("made", {}) if _hand != null else {}
+	return {"hp": hp, "item": item, "held": made, "craft": craft.keep(), "fallen": fallen, "ember": ember,
+			"done": done, "spoken": spoken, "trinkets": trinkets}
+
+
 ## Who's down in this cell and what's lying by them, kept for when you come back through.
 func _note_fallen() -> void:
 	var down := {}
@@ -381,6 +392,9 @@ func carry_in(c: Dictionary) -> void:
 	if c.get("craft") is Craft:
 		craft = c["craft"]
 		wind = craft.bind(sim)   # what you were holding goes back over the sheet
+	elif c.get("craft") is Dictionary:   # out of a save
+		craft.take(c["craft"])
+		wind = craft.bind(sim)
 	var thing = c.get("hand")
 	if thing is Node3D and is_instance_valid(thing):
 		hold(String(c.get("item", "")), thing)

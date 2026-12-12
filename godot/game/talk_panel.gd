@@ -10,7 +10,7 @@ const PAPER := Color("eadfc4")
 const DIM := Color("9c8f74")
 const AMBER := Color("e3a23c")
 const FACES := ["Palatino Linotype", "Book Antiqua", "Constantia", "Georgia"]   # stand-ins until the game has its own face
-const SIZES := [17, 18, 20, 22, 23, 24, 25, 26, 27, 28, 30, 38, 44, 58]   # every size anything is set in
+const SIZES := [17, 18, 20, 22, 23, 24, 25, 26, 27, 28, 30, 38, 44, 58, 88]   # every size anything is set in
 
 var talk: Talk
 var tags: Dictionary = {}

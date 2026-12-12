@@ -215,3 +215,17 @@ func _retune() -> PackedInt32Array:
 		if h["kind"] == Kind.ATTRIBUTE and int(h["param"]) >= 0 and int(h["param"]) < 4:
 			add[int(h["param"])] += int(h["size"])
 	return sim.call("tune", add[0], add[1], add[2], add[3]) if sim != null else PackedInt32Array()
+
+
+## What a save holds of the shelf: what you've been taught, which is in hand, and what's running.
+func keep() -> Dictionary:
+	return {"known": known, "held": held, "now": now, "cool_until": cool_until, "casts": casts, "holds": holds}
+
+
+func take(d: Dictionary) -> void:
+	known = d.get("known", [])
+	held = String(d.get("held", ""))
+	now = int(d.get("now", 0))
+	cool_until = int(d.get("cool_until", 0))
+	casts = int(d.get("casts", 0))
+	holds = d.get("holds", [])

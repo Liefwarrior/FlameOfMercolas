@@ -1,0 +1,834 @@
+class_name Front
+extends CanvasLayer
+## The front pages: the title, who steps ashore, the pause page, settings, keys, save and load.
+##
+## One column down the left of the glass and the world left showing past it: the quay behind the
+## title, the place you're stood behind the pause page. Every page is the same four things --
+## what it's called, a line under that, a list, and what the row under the cursor has to say for
+## itself -- so they read as one page with several faces.
+##
+## The title's words are the old build's (native/src/render/session_save.cpp): the name, its
+## second name, and the novel's own line on where the city really lives. Who steps ashore reads
+## content/raws/companions/hesk.json and content/raws/chargen/. Nothing here makes up a name,
+## a land or a trade.
+##
+## W and S move, E picks, A and D change a row that holds a value, Esc goes back. The mouse does
+## the same by pointing. A drive does it by a row's id: point(), press(), set_row().
+
+signal chose(what: String, arg: Variant)   # resume, new (the sheet), load (slot), save (slot), title, quit
+signal moved(what: String, value: int)     # a setting, as it's changed
+
+const INK := TalkPanel.INK
+const PAPER := TalkPanel.PAPER
+const DIM := TalkPanel.DIM
+const AMBER := TalkPanel.AMBER
+
+const GAME := "GRANADAD"
+const SECOND := "The Darkstreets"
+const EPIGRAPH := "Outside the inner walls was where the true character of the city was."
+const BASE := 40                 # what everybody has of each before a trade or a homeland adds to it
+const NUMBERS := [["MGT", "might", "Might"], ["AGI", "agility", "Agility"], ["VIG", "vigor", "Vigor"], ["WIT", "wit", "Wit"]]
+const NAME_MOST := 14
+const NAMED := ["Gabri", "Flame", "Hesk", "Granadad", "Trojia", "Trojian", "Mercia", "Mercian", "Rema", "Reman",
+		"Frandia", "Frandian", "Watch"]   # what keeps its capital when a line out of the raws is set in this build's case
+const KEYS := [
+	["W  A  S  D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["Mouse", "Look"],
+	["E", "Speak, open, read, take"], ["Left button", "Swing. Hold it for the hard one"],
+	["Right button", "Guard"], ["C", "Cast the crafting in hand"], ["X", "Turn to the next crafting"],
+	["J", "The casebook"], ["Esc", "This page"], ["F11", "Full screen"],
+]
+const SURE := {
+	"quit": "Again to quit. Anything not saved goes with it.",
+	"title": "Again for the title. Anything not saved goes with it.",
+	"load": "Again to load it. Anything not saved goes with it.",
+	"over": "Again to write over it.",
+}
+
+var open := false
+var tick: Callable               # the scene's no-hands drive: run from here, because a stopped world doesn't run it
+var playing := false             # there's a game stood behind the page
+var ending := false              # ...and it's past where a save means anything
+var no_save := ""                # why this isn't a moment you can save in, if it isn't
+var settings: Dictionary = {}
+
+var _stack: Array = []           # the pages, the one on show last
+var _who: Dictionary = {}        # the sheet being made: name, and which homeland and trade
+var _typing := false
+var _hesk: Dictionary = {}
+var _lands: Array = []
+var _trades: Array = []
+var _root: Control
+var _shade: ColorRect
+var _head: VBoxContainer
+var _list: VBoxContainer
+var _foot: VBoxContainer
+var _key: Label
+var _picture: TextureRect
+var _frame: ColorRect
+var _rows: Array = []            # the row on show for each of the page's rows: {box, mark, text, right, pips}
+var _wide: FontVariation
+
+
+func _ready() -> void:
+	layer = 45
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+	settings = Saves.settings()
+	_wide = FontVariation.new()
+	_wide.base_font = TalkPanel.face()
+	_wide.spacing_glyph = 12
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	_shade = ColorRect.new()
+	_shade.color = Color(INK, 0.0)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_shade)
+	var fall := TextureRect.new()   # the dark the column stands on, thinning out to nothing past it
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	g.colors = PackedColorArray([Color(INK, 0.95), Color(INK, 0.80), Color(INK, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	fall.texture = gt
+	fall.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fall.stretch_mode = TextureRect.STRETCH_SCALE
+	fall.anchor_right = 0.66
+	fall.anchor_bottom = 1.0
+	fall.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(fall)
+	_head = _box(0.07, 0.14, 0.52, 10)
+	_list = _box(0.07, 0.455, 0.45, 4)
+	_foot = _box(0.07, 0.765, 0.45, 8)
+	_key = _label(false, 18, DIM)
+	_key.anchor_left = 0.07
+	_key.anchor_right = 0.6
+	_key.anchor_top = 0.935
+	_key.anchor_bottom = 0.935
+	_root.add_child(_key)
+	_frame = ColorRect.new()      # a save's picture, and the thin line round it
+	_frame.color = Color(DIM, 0.55)
+	_frame.anchor_left = 0.585
+	_frame.anchor_right = 0.925
+	_frame.anchor_top = 0.30
+	_frame.anchor_bottom = 0.64
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.visible = false
+	_root.add_child(_frame)
+	_picture = TextureRect.new()
+	_picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_picture.offset_left = 2
+	_picture.offset_top = 2
+	_picture.offset_right = -2
+	_picture.offset_bottom = -2
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.add_child(_picture)
+	_read_raws()
+
+
+func _box(left: float, top: float, right: float, gap: int) -> VBoxContainer:
+	var b := VBoxContainer.new()
+	b.anchor_left = left
+	b.anchor_right = right
+	b.anchor_top = top
+	b.anchor_bottom = top
+	b.grow_vertical = Control.GROW_DIRECTION_END
+	b.add_theme_constant_override("separation", gap)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(b)
+	return b
+
+
+func _label(italic: bool, size: int, colour: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", TalkPanel.face(italic))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", colour)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _json(rel: String) -> Dictionary:
+	var file := Talk.raws().path_join(rel)
+	if not FileAccess.file_exists(file):
+		push_warning("front: nothing at %s" % rel)
+		return {}
+	var got: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+	return got if got is Dictionary else {}
+
+
+func _read_raws() -> void:
+	_hesk = _json("companions/hesk.json")
+	_trades = _json("chargen/callings.json").get("callings", [])
+	var lands := Talk.raws().path_join("chargen/homelands")
+	var files := Array(DirAccess.get_files_at(lands))
+	files.sort()
+	for f: String in files:
+		if f.ends_with(".json"):
+			var land := _json("chargen/homelands".path_join(f))
+			if land.has("id"):
+				_lands.append(land)
+
+
+# ---------------------------------------------------------------- opening and shutting
+## The title. `at` "new" opens it already turned to who steps ashore.
+func open_title(at: String = "") -> void:
+	playing = false
+	ending = false
+	_stack = [_title_page()]
+	if at == "new":
+		_stack.append(_origin_page())
+	_up()
+
+
+func open_pause() -> void:
+	playing = true
+	_stack = [_pause_page()]
+	_up()
+
+
+func _up() -> void:
+	open = true
+	visible = true
+	_typing = false
+	_shade.color.a = 0.56 if playing else 0.0
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_root.modulate.a = 0.0
+	create_tween().tween_property(_root, "modulate:a", 1.0, 0.18)
+	_show()
+
+
+func shut() -> void:
+	open = false
+	visible = false
+	_typing = false
+	_stack.clear()
+
+
+## Which page is on show: title, pause, origin, make, settings, keys, credits, save, load.
+func page() -> String:
+	return String(_stack.back()["id"]) if not _stack.is_empty() else ""
+
+
+# ---------------------------------------------------------------- the pages
+func _title_page() -> Dictionary:
+	var rows: Array = []
+	var saves := Saves.all()
+	if not saves.is_empty():
+		var s: Dictionary = saves[0]
+		rows.append({"id": "continue", "text": "Continue", "detail": [_where(s), Saves.stamp(int(s["when"]))]})
+	rows.append({"id": "new", "text": "New game", "detail": ["Gabri's apprentice, off the boat."]})
+	if not saves.is_empty():
+		rows.append({"id": "load", "text": "Load"})
+	rows.append({"id": "settings", "text": "Settings"})
+	rows.append({"id": "keys", "text": "Keys"})
+	rows.append({"id": "credits", "text": "Credits"})
+	rows.append({"id": "quit", "text": "Quit"})
+	return {"id": "title", "heading": GAME, "big": true, "sub": SECOND, "lines": [EPIGRAPH], "rows": rows, "sel": 0}
+
+
+func _pause_page() -> Dictionary:
+	var rows: Array = [{"id": "resume", "text": "Resume"}]
+	if not ending:
+		rows.append({"id": "save", "text": "Save"})
+		if not Saves.all().is_empty():
+			rows.append({"id": "load", "text": "Load"})
+	rows.append({"id": "settings", "text": "Settings"})
+	rows.append({"id": "keys", "text": "Keys"})
+	rows.append({"id": "title", "text": "Back to the title", "sure": "title"})
+	rows.append({"id": "quit", "text": "Quit", "sure": "quit"})
+	return {"id": "pause", "heading": "Paused", "sub": "", "rows": rows, "sel": 0}
+
+
+func _origin_page() -> Dictionary:
+	var rows: Array = []
+	if not _hesk.is_empty():
+		var sheet := _hesk_sheet()
+		rows.append({"id": "hesk", "text": String(_hesk.get("name", "Hesk")), "right": "Quick start",
+				"detail": [_cased(String(_hesk.get("bio", ""))), _numbers(sheet)]})
+	rows.append({"id": "own", "text": "Somebody of your own", "detail": ["A name, a homeland and the trade you had before Gabri."]})
+	rows.append({"id": "back", "text": "Back"})
+	return {"id": "origin", "heading": "Who steps ashore", "sub": "Gabri's apprentice, whoever else they are.", "rows": rows, "sel": 0}
+
+
+func _make_page() -> Dictionary:
+	if _who.is_empty():
+		_who = {"name": "", "land": 0, "trade": 0}
+	var rows: Array = [
+		{"id": "name", "kind": "name", "text": "Name"},
+		{"id": "homeland", "kind": "choice", "text": "Homeland", "key": "land", "from": _lands},
+		{"id": "calling", "kind": "choice", "text": "Trade", "key": "trade", "from": _trades},
+		{"id": "begin", "text": "Step ashore"},
+		{"id": "back", "text": "Back"},
+	]
+	return {"id": "make", "heading": "Somebody of your own", "sub": "", "rows": rows, "sel": 0}
+
+
+func _settings_page() -> Dictionary:
+	var rows: Array = [
+		{"id": "volume", "kind": "level", "text": "Volume", "detail": ["All of it."]},
+		{"id": "effects", "kind": "level", "text": "Effects", "detail": ["Steps, doors, steel, the quay."]},
+		{"id": "music", "kind": "level", "text": "Music", "detail": ["All the way down turns it off."]},
+		{"id": "back", "text": "Back"},
+	]
+	return {"id": "settings", "heading": "Settings", "sub": "", "rows": rows, "sel": 0}
+
+
+func _keys_page() -> Dictionary:
+	var rows: Array = []
+	for k: Array in KEYS:
+		rows.append({"kind": "line", "text": k[0], "right": k[1]})
+	rows.append({"kind": "gap"})
+	rows.append({"id": "back", "text": "Back"})
+	return {"id": "keys", "heading": "Keys", "sub": "", "rows": rows, "sel": rows.size() - 1, "tight": true}
+
+
+func _credits_page() -> Dictionary:
+	var rows: Array = []
+	for p: Array in Ending.PAGES:
+		rows.append({"kind": "line", "text": p[0]})
+		rows.append({"kind": "line", "text": p[1], "quiet": true})
+		rows.append({"kind": "gap"})
+	rows.append({"id": "back", "text": "Back"})
+	return {"id": "credits", "heading": "Credits", "sub": "", "rows": rows, "sel": rows.size() - 1, "tight": true}
+
+
+## The slots. To save into: the five that are yours, full or not. To load from: whatever's there,
+## the one the game keeps for you among them, newest first.
+func _slots_page(saving: bool) -> Dictionary:
+	var rows: Array = []
+	var saves := Saves.all()
+	if saving:
+		for slot: String in Saves.HAND:
+			var row := {"id": "slot-" + slot, "slot": slot, "text": "%s     Empty" % slot}
+			for s: Dictionary in saves:
+				if s["slot"] == slot:
+					row = _slot_row(s)
+					row["sure"] = "over"
+			rows.append(row)
+	else:
+		for s: Dictionary in saves:
+			var row := _slot_row(s)
+			if playing:
+				row["sure"] = "load"
+			rows.append(row)
+	rows.append({"id": "back", "text": "Back"})
+	return {"id": "save" if saving else "load", "heading": "Save" if saving else "Load", "sub": "", "rows": rows, "sel": 0}
+
+
+func _slot_row(s: Dictionary) -> Dictionary:
+	var slot := String(s["slot"])
+	var kept := slot == Saves.AUTO   # the one the game keeps says so; yours go by their number
+	return {"id": "slot-" + slot, "slot": slot, "full": true, "wide": 400,
+			"text": "Kept at the last door" if kept else "%s     %s" % [slot, s["title"]],
+			"right": Saves.stamp(int(s["when"])),
+			"detail": [_where(s), "Played %s" % Saves.span(float(s["played"]))]}
+
+
+func _where(s: Dictionary) -> String:
+	var at := String(s["title"])
+	if not String(s["room"]).is_empty() and String(s["room"]) != at:
+		at = "%s, %s" % [s["room"], at]
+	return "%s. %s" % [s["name"], at] if not String(s["name"]).is_empty() else at
+
+
+# ---------------------------------------------------------------- the sheet
+func _sheet(called: String, origin: String, land: String, trade: String, adds: Array) -> Dictionary:
+	var s := {"name": called, "origin": origin, "homeland": land, "calling": trade}
+	for n: Array in NUMBERS:
+		var v := BASE
+		for add: Dictionary in adds:
+			v += int(add.get(n[0], 0))
+		s[n[1]] = v
+	return s
+
+
+func _hesk_sheet() -> Dictionary:
+	var spend: Dictionary = (_hesk.get("chargenPreset", {}) as Dictionary).get("attributeBonusSpend", {})
+	return _sheet(String(_hesk.get("name", "Hesk")), "hesk", "", "", [spend])
+
+
+func _own_sheet() -> Dictionary:
+	var land: Dictionary = _lands[int(_who["land"])] if not _lands.is_empty() else {}
+	var trade: Dictionary = _trades[int(_who["trade"])] if not _trades.is_empty() else {}
+	return _sheet(String(_who["name"]).strip_edges(), "own", String(land.get("id", "")), String(trade.get("id", "")),
+			[trade.get("attributeBonusSpend", {}), land.get("attributes", {})])
+
+
+func _numbers(sheet: Dictionary) -> String:
+	var parts: Array = []
+	for n: Array in NUMBERS:
+		parts.append("%s %d" % [n[2], int(sheet[n[1]])])
+	return "     ".join(parts)
+
+
+func _adds(add: Dictionary) -> String:
+	var parts: Array = []
+	for n: Array in NUMBERS:
+		if int(add.get(n[0], 0)) != 0:
+			parts.append("%s +%d" % [n[2], int(add[n[0]])])
+	return ", ".join(parts)
+
+
+## A line the raws shout, in this build's case: sentences, and the names that keep their capital.
+func _cased(text: String) -> String:
+	if text != text.to_upper():
+		return text
+	var out := ""
+	var start := true
+	for ch in text.to_lower():
+		out += ch.to_upper() if start and ch != " " else ch
+		if ch != " ":
+			start = ch == "." or ch == "?" or ch == "!"
+	var words := out.split(" ")
+	for i in words.size():
+		var bare := words[i].rstrip(".,;:!?")
+		var own := bare.trim_suffix("'s")
+		for n: String in NAMED:
+			if own.to_lower() == n.to_lower():
+				words[i] = n + words[i].substr(own.length())
+	return " ".join(words)
+
+
+func _choice_name(row: Dictionary) -> String:
+	var from: Array = row["from"]
+	if from.is_empty():
+		return ""
+	var it: Dictionary = from[int(_who[row["key"]])]
+	return String(it["land"]).capitalize() if it.has("land") else String(it.get("name", it.get("id", "")))
+
+
+func _choice_detail(row: Dictionary) -> Array:
+	var from: Array = row["from"]
+	if from.is_empty():
+		return []
+	var it: Dictionary = from[int(_who[row["key"]])]
+	var line := String(it.get("oneLine", ""))
+	if not line.is_empty() and not line.ends_with("."):
+		line += "."
+	return [line, _adds(it.get("attributes", it.get("attributeBonusSpend", {})))]
+
+
+# ---------------------------------------------------------------- drawing a page
+func _show() -> void:
+	for box: VBoxContainer in [_head, _list, _foot]:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
+	_rows.clear()
+	var p: Dictionary = _stack.back()
+	var big: bool = p.get("big", false)
+	var heading := _label(false, 88 if big else 44, PAPER)
+	if big:
+		heading.add_theme_font_override("font", _wide)
+	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+	heading.text = String(p["heading"])
+	_head.add_child(heading)
+	var rule := ColorRect.new()
+	rule.color = AMBER
+	rule.custom_minimum_size = Vector2(72, 2)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_head.add_child(rule)
+	if not String(p.get("sub", "")).is_empty():
+		var sub := _label(true, 30 if big else 22, AMBER if big else DIM)
+		sub.text = String(p["sub"])
+		_head.add_child(sub)
+	for text: String in p.get("lines", []):
+		var line := _label(true, 20, DIM)
+		line.text = text
+		_head.add_child(line)
+	var tight: bool = p.get("tight", false)
+	_list.anchor_top = 0.455 if big else (0.27 if tight else 0.33)
+	_list.anchor_bottom = _list.anchor_top
+	_list.offset_top = 0
+	_list.add_theme_constant_override("separation", 7 if tight else 4)
+	var rows: Array = p["rows"]
+	for i in rows.size():
+		_rows.append(_row(rows[i], i))
+	_paint()
+
+
+func _row(r: Dictionary, i: int) -> Dictionary:
+	var kind := String(r.get("kind", ""))
+	if kind == "gap":   # a breath between two lots of lines
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 12)
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_list.add_child(gap)
+		return {}
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	var line := kind == "line"
+	var quiet: bool = r.get("quiet", false)
+	var size := (18 if quiet else 20) if line else 28
+	var mark := _label(false, size, AMBER)
+	mark.autowrap_mode = TextServer.AUTOWRAP_OFF
+	mark.custom_minimum_size = Vector2(22, 0)
+	box.add_child(mark)
+	var text := _label(quiet, size, DIM if quiet else PAPER)
+	text.text = String(r.get("text", ""))
+	var valued := r.has("right") or kind == "level" or kind == "choice" or kind == "name"
+	if valued:   # what it holds sits a fixed step from what it's called, not out over the water
+		text.autowrap_mode = TextServer.AUTOWRAP_OFF
+		text.custom_minimum_size = Vector2(float(r.get("wide", 200 if line else 230)), 0)
+	else:
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(text)
+	var pips: Array = []
+	if kind == "level":
+		var bar := HBoxContainer.new()
+		bar.add_theme_constant_override("separation", 5)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for k in 10:
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = Vector2(12, 18)
+			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bar.add_child(pip)
+			pips.append(pip)
+		box.add_child(bar)
+	var right := _label(false, size if line else 22, DIM)
+	right.autowrap_mode = TextServer.AUTOWRAP_OFF
+	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	right.visible = valued
+	if kind == "level":
+		right.custom_minimum_size = Vector2(40, 0)
+		right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(right)
+	if not line:
+		box.mouse_filter = Control.MOUSE_FILTER_STOP
+		box.mouse_entered.connect(_point_at.bind(i))
+		box.gui_input.connect(_clicked.bind(i))
+	_list.add_child(box)
+	return {"box": box, "mark": mark, "text": text, "right": right, "pips": pips}
+
+
+## The cursor, what each row holds right now, and what the one under the cursor says for itself.
+func _paint() -> void:
+	var p: Dictionary = _stack.back()
+	var rows: Array = p["rows"]
+	var sel := int(p["sel"])
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var on: Dictionary = _rows[i]
+		var kind := String(r.get("kind", ""))
+		if kind == "gap":
+			continue
+		if kind == "line":
+			(on["right"] as Label).text = String(r.get("right", ""))
+			continue
+		var here := i == sel
+		(on["mark"] as Label).text = char(0x203a) if here else ""
+		(on["text"] as Label).add_theme_color_override("font_color", AMBER if here else Color(PAPER, 0.84))
+		var right: Label = on["right"]
+		right.add_theme_color_override("font_color", PAPER if here else DIM)
+		match kind:
+			"level":
+				var v := int(settings.get(r["id"], 0))
+				right.text = "Off" if v == 0 else str(v)
+				for k in 10:
+					(on["pips"][k] as ColorRect).color = (AMBER if here else PAPER) if k < v else Color(DIM, 0.28)
+			"choice":
+				right.text = "%s  %s  %s" % [char(0x2039), _choice_name(r), char(0x203a)]
+			"name":
+				var called := String(_who.get("name", ""))
+				right.text = called + ("_" if _typing else "") if _typing or not called.is_empty() else "Nobody yet"
+			_:
+				right.text = String(r.get("right", ""))
+	for c in _foot.get_children():
+		_foot.remove_child(c)
+		c.queue_free()
+	var r: Dictionary = rows[sel]
+	var detail: Array = r.get("detail", [])
+	if String(r.get("kind", "")) == "choice":
+		detail = _choice_detail(r)
+	if p["id"] == "make":
+		detail = detail.duplicate()
+		detail.append(_numbers(_own_sheet()))
+	var note := String(p.get("note", ""))
+	if not note.is_empty():
+		var n := _label(false, 22, AMBER)
+		n.text = note
+		_foot.add_child(n)
+	for k in detail.size():
+		if String(detail[k]).is_empty():
+			continue
+		var last: bool = k == detail.size() - 1 and detail.size() > 1
+		var d := _label(not last, 20, Color(PAPER, 0.8) if last else DIM)
+		d.text = String(detail[k])
+		_foot.add_child(d)
+	var pic: Texture2D = Saves.picture(String(r["slot"])) if r.get("full", false) else null
+	_frame.visible = pic != null
+	_picture.texture = pic
+	var keys := "W  S     E  Choose"
+	match String(r.get("kind", "")):
+		"level", "choice":
+			keys = "W  S     A  D  Change"
+		"name":
+			keys = "Type it.     Enter  Done" if _typing else "W  S     E  Name them"
+	if _stack.size() > 1 or playing:
+		keys += "     Esc  %s" % ("Back" if _stack.size() > 1 else "Resume")
+	_key.text = keys
+
+
+# ---------------------------------------------------------------- hands
+func _input(event: InputEvent) -> void:
+	if not open:
+		return
+	if not (event is InputEventKey):
+		return
+	get_viewport().set_input_as_handled()
+	var key := event as InputEventKey
+	if not key.pressed:
+		return
+	if _typing:
+		_type(key)
+		return
+	match key.physical_keycode:
+		KEY_W, KEY_UP:
+			_step(-1)
+		KEY_S, KEY_DOWN:
+			_step(1)
+		KEY_A, KEY_LEFT:
+			_change(-1)
+		KEY_D, KEY_RIGHT:
+			_change(1)
+		KEY_E, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if not key.echo:
+				press()
+		KEY_ESCAPE, KEY_BACKSPACE:
+			if not key.echo:
+				back()
+		KEY_F11:
+			if not key.echo:
+				var w := get_window()
+				w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+
+func _physics_process(delta: float) -> void:
+	if open and tick.is_valid() and get_tree().paused:
+		tick.call(delta)
+
+
+func _type(key: InputEventKey) -> void:
+	var called := String(_who.get("name", ""))
+	match key.keycode:
+		KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE, KEY_TAB:
+			_typing = false
+			_who["name"] = called.strip_edges()
+		KEY_BACKSPACE:
+			_who["name"] = called.left(-1) if not called.is_empty() else ""
+		_:
+			var ch := char(key.unicode) if key.unicode > 0 else ""
+			var fits := called.length() < NAME_MOST and (ch == " " or ch == "'" or ch == "-" \
+					or (ch.to_lower() != ch.to_upper() and key.unicode < 0x250))
+			if fits and not (called.is_empty() and ch == " "):
+				_who["name"] = called + ch
+	_paint()
+
+
+func _step(by: int) -> void:
+	var p: Dictionary = _stack.back()
+	var rows: Array = p["rows"]
+	var at := int(p["sel"])
+	for n in rows.size():
+		at = posmod(at + by, rows.size())
+		if rows[at].has("id"):
+			break
+	_point_at(at)
+
+
+func _point_at(i: int) -> void:
+	if _typing or _stack.is_empty():
+		return
+	var p: Dictionary = _stack.back()
+	if int(p["sel"]) == i:
+		return
+	p["sel"] = i
+	p.erase("armed")
+	p.erase("note")
+	_paint()
+
+
+func _clicked(event: InputEvent, i: int) -> void:
+	if event is InputEventMouseButton and event.pressed and not _typing:
+		_point_at(i)
+		var kind := String((_stack.back()["rows"][i] as Dictionary).get("kind", ""))
+		if kind == "level" or kind == "choice":
+			_change(-1 if event.button_index == MOUSE_BUTTON_RIGHT else 1)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			press()
+
+
+func _change(by: int) -> void:
+	var p: Dictionary = _stack.back()
+	var r: Dictionary = p["rows"][int(p["sel"])]
+	match String(r.get("kind", "")):
+		"level":
+			_set_level(String(r["id"]), int(settings.get(r["id"], 0)) + by)
+		"choice":
+			var from: Array = r["from"]
+			if not from.is_empty():
+				_who[r["key"]] = posmod(int(_who[r["key"]]) + by, from.size())
+	_paint()
+
+
+func _set_level(id: String, to: int) -> void:
+	var v := clampi(to, 0, 10)
+	if v == int(settings.get(id, -1)):
+		return
+	settings[id] = v
+	Saves.keep_settings(settings)
+	Saves.apply(settings)
+	moved.emit(id, v)
+
+
+func _push(p: Dictionary) -> void:
+	_stack.append(p)
+	_show()
+
+
+## Esc: the page before this one, and off the first page of a pause, back to the game.
+func back() -> void:
+	if _typing:
+		_typing = false
+		_paint()
+		return
+	if _stack.size() > 1:
+		_stack.pop_back()
+		var p: Dictionary = _stack.back()
+		p.erase("armed")
+		p.erase("note")
+		if p["id"] == "title":   # what's saved may have changed while you were away from it
+			_stack[_stack.size() - 1] = _title_page()
+		_show()
+	elif playing:
+		chose.emit("resume", null)
+
+
+## Put the cursor on the row called `id`. False if this page has no such row.
+func point(id: String) -> bool:
+	if _stack.is_empty():
+		return false
+	var rows: Array = _stack.back()["rows"]
+	for i in rows.size():
+		if String(rows[i].get("id", "")) == id:
+			_point_at(i)
+			return true
+	return false
+
+
+## Set a row that holds a value: a level 0..10, a homeland or a trade by its id, the name.
+func set_row(id: String, to: String) -> bool:
+	if not point(id):
+		return false
+	var p: Dictionary = _stack.back()
+	var r: Dictionary = p["rows"][int(p["sel"])]
+	match String(r.get("kind", "")):
+		"level":
+			_set_level(id, int(to))
+		"name":
+			_who["name"] = to.left(NAME_MOST)
+		"choice":
+			var from: Array = r["from"]
+			var found := false
+			for i in from.size():
+				if String(from[i].get("id", "")) == to:
+					_who[r["key"]] = i
+					found = true
+			if not found:
+				return false
+		_:
+			return false
+	_paint()
+	return true
+
+
+## E on the row under the cursor.
+func press() -> void:
+	if _stack.is_empty():
+		return
+	var p: Dictionary = _stack.back()
+	var r: Dictionary = p["rows"][int(p["sel"])]
+	var id := String(r.get("id", ""))
+	if id == "save" and not no_save.is_empty():
+		p["note"] = no_save
+		_paint()
+		return
+	if r.has("sure") and p.get("armed", "") != id:   # the ones that lose something ask twice
+		p["armed"] = id
+		p["note"] = SURE[r["sure"]]
+		_paint()
+		return
+	p.erase("armed")
+	p.erase("note")
+	match id:
+		"back":
+			back()
+		"resume":
+			chose.emit("resume", null)
+		"continue":
+			chose.emit("load", String(Saves.all()[0]["slot"]))
+		"new":
+			_push(_origin_page())
+		"load":
+			_push(_slots_page(false))
+		"save":
+			_push(_slots_page(true))
+		"settings":
+			_push(_settings_page())
+		"keys":
+			_push(_keys_page())
+		"credits":
+			_push(_credits_page())
+		"title":
+			chose.emit("title", null)
+		"quit":
+			chose.emit("quit", null)
+		"hesk":
+			chose.emit("new", _hesk_sheet())
+		"own":
+			_push(_make_page())
+		"name":
+			_typing = true
+			_paint()
+		"homeland", "calling":
+			_change(1)
+		"begin":
+			if String(_who.get("name", "")).strip_edges().is_empty():
+				p["note"] = "Nobody steps ashore without a name."
+				_paint()
+			else:
+				chose.emit("new", _own_sheet())
+		_:
+			if r.has("slot"):
+				chose.emit("save" if p["id"] == "save" else "load", String(r["slot"]))
+
+
+## A line of amber on the page that's up: something that didn't go.
+func note(text: String) -> void:
+	if _stack.is_empty():
+		return
+	_stack.back()["note"] = text
+	_paint()
+
+
+## The scene's answer to a save: the list again, with the slot as it is now, and what came of it.
+func saved(slot: String, ok: bool) -> void:
+	if _stack.is_empty() or _stack.back()["id"] != "save":
+		return
+	var fresh := _slots_page(true)
+	fresh["note"] = "Saved." if ok else "That didn't save. The disk said no."
+	var rows: Array = fresh["rows"]
+	for i in rows.size():
+		if String(rows[i].get("slot", "")) == slot:
+			fresh["sel"] = i
+	_stack[_stack.size() - 1] = fresh
+	_show()

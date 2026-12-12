@@ -86,6 +86,14 @@ var _ember := false              # Gabri's ember would open on somebody if E wen
 var _plate: Label                # the two lines you're put down under
 var _run: Dictionary = {}        # what's happened that the world shows: {"ended": true} once the last card's read
 var _ending: Ending              # the cards, the credits and what next (game/ending.gd)
+var _front: Front                # the title, the pause page and what hangs off them (game/front.gd)
+var _titled := false             # this is the quay behind the title, and nobody's stood on it
+var _title_at := Transform3D()   # where the title looks from
+var _who: Dictionary = {}        # who stepped ashore: a name and the four numbers (game/front.gd)
+var _played := 0.0               # seconds of this run
+var _thumb: Image                # what was on the glass as the pause page came up
+var _mat_recs: Dictionary = {}   # this cell's materials as its file has them: what a save needs to make a thing again
+static var _snaps := 0           # how many menu frames the drive has saved, every cell together
 ## What comes through a door with you: the talk, the casebook, where you arrive, what's left of a
 ## hands-free run. A door loads the next cell by starting this scene over, and this is all that stays.
 static var _carry: Dictionary = {}
@@ -97,7 +105,16 @@ func _ready() -> void:
 		if a.begins_with("--"):
 			var kv := a.substr(2).split("=", true, 1)
 			_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	var path: String = _carry.get("scene", _args.get("scene", DEFAULT_SCENE))
+	if _args.has("saves"):   # --saves=dir: a drive keeps its saves and its settings somewhere of its own
+		Saves.dir = String(_args["saves"])
+	Saves.apply(Saves.settings())
+	# run with nothing asked for and you get the title, over the quay you'll step ashore on
+	_titled = _carry.get("title", false) or (_carry.is_empty() and (_args.has("title") \
+			or (not _args.has("scene") and not _args.has("shots"))))
+	# the title's always over the quay, whatever cell the run was started in
+	var path: String = _start_file() if _titled else String(_carry.get("scene", _args.get("scene", DEFAULT_SCENE)))
+	_who = _carry.get("who", {})
+	_played = float(_carry.get("played", 0.0))
 	if _carry.has("run"):
 		_run = _carry["run"]
 	else:   # --run=ended: a cell walked on its own, the way it is after
@@ -123,7 +140,8 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	_need_ground = not _args.has("shots") or not data.get("people", []).is_empty() \
 			or _args.has("sim-map")   # the cameras alone don't need a floor; the bake does
-	_build_materials(data.get("materials", {}))
+	_mat_recs = data.get("materials", {})
+	_build_materials(_mat_recs)
 	_build_placements(data.get("placements", []))
 	_build_prims(data.get("prims", []))
 	_build_sky_and_sun(data.get("lights", []))
@@ -174,10 +192,37 @@ func _ready() -> void:
 		_camera.make_current()
 		_build_collision(_faces)
 		_shoot.call_deferred()
+	elif _titled:   # the quay with nobody stood on it yet, and the title over it
+		add_child(_camera)
+		_camera.make_current()
+		_build_collision(_faces)
+		_title_at = _cams[0]["x"] if not _cams.is_empty() else Transform3D(Basis(), Vector3(0, 2, 0))
+		_camera.fov = 58.0
+		for c: Dictionary in _cams:
+			if c["name"] == "title":
+				_title_at = c["x"]
+				_camera.fov = c["fov"]
+		if _args.has("eye"):  # --eye=x,y,z,yawdeg,pitchdeg: try the title from somewhere else
+			var v := String(_args["eye"]).split(",")
+			_title_at = Transform3D(Basis.from_euler(Vector3(deg_to_rad(float(v[4])), deg_to_rad(float(v[3])), 0.0)),
+				Vector3(float(v[0]), float(v[1]), float(v[2])))
+		_camera.global_transform = _title_at
+		_front = Front.new()
+		add_child(_front)
+		_front.chose.connect(_on_front)
+		_take_script()
+		_front.open_title(String(_carry.get("page", "")))
+		_carry = {}
 	else:
 		_build_collision(_faces)
 		_spawn_player()
+		if _carry.has("stand"):   # out of a save: stood where you were, facing the way you were
+			var stood: Array = _carry["stand"]
+			_player.global_position = Vector3(stood[0], float(stood[1]) + 0.05, stood[2])
+			_yaw = float(stood[3])
+			_pitch = float(stood[4])
 		var arrived := _carry.has("talk")
+		var ashore := _carry.has("who") and not arrived   # a new game's first breath
 		if arrived:
 			_talk = _carry["talk"]
 			_book = _carry["book"]
@@ -194,6 +239,10 @@ func _ready() -> void:
 		_page = CasebookPanel.new()
 		_page.book = _book
 		add_child(_page)
+		_front = Front.new()
+		add_child(_front)
+		_front.chose.connect(_on_front)
+		_front.tick = _run_script   # a stopped world doesn't run the drive, so the page does
 		_book.changed.connect(_refresh_marks)
 		for cl: Dictionary in _clues:   # a lead that lies in this cell is read here from now on
 			if cl.has("lead"):
@@ -201,7 +250,7 @@ func _ready() -> void:
 		var layer := CanvasLayer.new()
 		layer.layer = 30
 		_shade = ColorRect.new()
-		_shade.color = Color(TalkPanel.INK, 1.0 if arrived else 0.0)
+		_shade.color = Color(TalkPanel.INK, 1.0 if arrived or ashore else 0.0)
 		_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 		_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(_shade)
@@ -217,7 +266,7 @@ func _ready() -> void:
 		layer.add_child(_plate)
 		add_child(layer)
 		var called := String(data.get("title", path.get_file().get_basename().replace("_", " ")))
-		_steel = Steel.open(_player, _camera, _way, path, called)
+		_steel = Steel.open(_player, _camera, _way, path, called, _who)
 		if _steel == null:
 			if not _foes.is_empty():
 				push_warning("steel: %s; nobody in this cell will fight" % SimBridge.why)
@@ -230,7 +279,10 @@ func _ready() -> void:
 				_steel.add_foe(f["i"], who["node"], who["ap"], String(who["tags"].get("call", "somebody")), f["rec"],
 						f["arm"], who["clip"])
 			if _carry.has("steel"):
-				_steel.carry_in(_carry["steel"])
+				var kept: Dictionary = _carry["steel"]
+				if kept.get("held") is Dictionary and not (kept["held"] as Dictionary).is_empty():
+					kept["hand"] = _held_from(kept["held"])   # out of a save: made again the way it was made
+				_steel.carry_in(kept)
 			_talk.craft = _steel.craft   # what Father Maell hands over goes in here
 			if not arrived:   # --have=ember: a cell walked on its own, with what the way here would have handed you
 				for thing in String(_args.get("have", "")).split(",", false):
@@ -242,11 +294,11 @@ func _ready() -> void:
 					_left_behind(f, false)
 			if _carry.has("beat"):   # what you were handed on the way in, said once the plate's been read
 				_steel.say_later(_carry["beat"], 2.6)
-		if arrived:
+		if arrived or ashore:   # the dark lifts and the place says what it's called
 			_refresh_marks()
 			var tw := create_tween()
-			tw.tween_interval(0.15)
-			tw.tween_property(_shade, "color:a", 0.0, 0.55)
+			tw.tween_interval(0.5 if ashore else 0.15)
+			tw.tween_property(_shade, "color:a", 0.0, 1.8 if ashore else 0.55)
 			if data.has("title"):
 				# a door can have first words of its own, and a cell with rooms says the one you're stood in
 				var under := String(_carry.get("says", ""))
@@ -258,18 +310,10 @@ func _ready() -> void:
 					_page.say(_title.to_upper(), _rooms[room]["name"], under)
 				else:
 					_page.say(String(data.get("where", "")).to_upper(), _title, under)
-		else:
+		if not arrived:   # and then what you came about goes in the book
 			_book.begin()
 			_refresh_marks()
-		if _carry.has("script"):
-			_script = _carry["script"]
-		elif _args.has("talk"):  # --talk=who[:topic,topic][;who:topic...]  [--snap=dir]
-			for leg in String(_args["talk"]).split(";", false):
-				var parts := leg.split(":", true, 1)
-				_script.append("@" + parts[0])
-				if parts.size() > 1:
-					_script.append_array(parts[1].split(",", false))
-			_script.append("@")
+		_take_script()
 		var legs: Array = _carry["drive"] if _carry.has("drive") else Array(String(_args.get("drive", "")).split(",", false))
 		var beyond := false  # past a gate the names belong to the cell it opens on
 		for n: String in legs:
@@ -284,9 +328,31 @@ func _ready() -> void:
 			print("drive: through the gate and nowhere further to walk")
 			get_tree().quit()
 		var ends: bool = _carry.get("ends", false)
+		# kept for you at every door, and as you step ashore. Not by a drive, unless it has its own folder
+		var keep_it: bool = (arrived or _carry.has("who")) and not _carry.has("stand") \
+				and (_args.has("saves") or (_script.is_empty() and _drive.is_empty()))
 		_carry = {}
 		if ends:
 			_the_ending()
+		elif keep_it:
+			_autosave()
+
+
+## --talk=who[:topic,topic][;who:topic...]  [--snap=dir], or what's left of it from the last cell.
+func _take_script() -> void:
+	if _carry.has("script"):
+		_script = _carry["script"]
+	elif _args.has("talk"):
+		for leg in String(_args["talk"]).split(";", false):
+			var parts := leg.split(":", true, 1)
+			_script.append("@" + parts[0])
+			if parts.size() > 1:
+				_script.append_array(parts[1].split(",", false))
+		_script.append("@")
+
+
+func _start_file() -> String:
+	return "res://licensed/scenes/%s.json" % START[0]
 
 
 # ---------------------------------------------------------------- build
@@ -628,8 +694,24 @@ const GRIP_AT := Vector3(-0.055, 0.015, -0.03)       # metres from the wrist to 
 func _in_hand(sk: Skeleton3D, parts: Array) -> Node3D:
 	if parts.is_empty() or sk.find_bone("Hand_R") < 0:
 		return null
+	var arm := _arm_of(parts)
+	var hand := BoneAttachment3D.new()
+	hand.bone_name = "Hand_R"
+	sk.add_child(hand)
+	hand.add_child(arm)
+	# the kit's blades stand upright with the grip at the origin: turned to point out past the thumb
+	arm.transform = Transform3D(Basis.from_euler(GRIP_TURN), Vector3.ZERO)
+	_fit_hand.call_deferred(arm, hand)
+	return arm
+
+
+## The kit pieces a held thing is made of, as one thing. It remembers how it was made (the
+## pieces, and their materials as the cell's file has them), so a save can make it again in a
+## cell that never had it.
+func _arm_of(parts: Array) -> Node3D:
 	var arm := Node3D.new()
 	arm.name = "Arm"
+	var recs := {}
 	for part: Dictionary in parts:
 		var mesh := _mesh_for(part["fbx"], part["mesh"])
 		if mesh == null:
@@ -642,23 +724,31 @@ func _in_hand(sk: Skeleton3D, parts: Array) -> Node3D:
 			var mat_name = mats[min(surface, mats.size() - 1)] if mats.size() > 0 else null
 			if mat_name != null and _materials.has(mat_name):
 				mi.set_surface_override_material(surface, _materials[mat_name])
+				if _mat_recs.has(mat_name):
+					recs[mat_name] = _mat_recs[mat_name]
 		arm.add_child(mi)
-	var hand := BoneAttachment3D.new()
-	hand.bone_name = "Hand_R"
-	sk.add_child(hand)
-	hand.add_child(arm)
-	# the kit's blades stand upright with the grip at the origin: turned to point out past the thumb
-	arm.transform = Transform3D(Basis.from_euler(GRIP_TURN), Vector3.ZERO)
-	_fit_hand.call_deferred(arm, hand)
+	arm.set_meta("made", {"parts": parts, "mats": recs})
 	return arm
+
+
+## What was in your hand when you saved, made again.
+func _held_from(made: Dictionary) -> Node3D:
+	var need := {}
+	var recs: Dictionary = made.get("mats", {})
+	for mat_name in recs:
+		if not _materials.has(mat_name):
+			need[mat_name] = recs[mat_name]
+			_mat_recs[mat_name] = recs[mat_name]
+	_build_materials(need)
+	return _arm_of(made.get("parts", []))
 
 
 ## The rigs are built in centimetres and the kit's blades in metres: once he's stood in the world,
 ## what's in his hand is put back to its own size.
-func _fit_hand(arm: Node3D, hand: Node3D) -> void:
+func _fit_hand(arm, hand) -> void:   # untyped: one already picked up off him is gone by now, and that's fine
 	if not is_instance_valid(arm) or not is_instance_valid(hand) or arm.get_parent() != hand:
 		return
-	var s := hand.global_transform.basis.get_scale()
+	var s: Vector3 = hand.global_transform.basis.get_scale()
 	if s.x > 0.0001 and absf(s.x - 1.0) > 0.01:
 		arm.scale = Vector3.ONE / s
 	arm.position = GRIP_AT / maxf(s.x, 0.0001)
@@ -1122,10 +1212,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.physical_keycode == KEY_X and _steel != null:
 			_steel.turn_craft()
 		elif event.physical_keycode == KEY_ESCAPE:
-			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			else:
-				get_tree().quit()
+			_pause()
+			get_viewport().set_input_as_handled()
 		elif event.physical_keycode == KEY_F11:
 			var w := get_window()
 			w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -1497,6 +1585,50 @@ func _run_script(delta: float) -> void:
 		return
 	_script_t = 0.0
 	var step: String = _script[0]
+	# menu[:row,row=value,back,...] works the page on show a row a tick; bare, it's Esc. Not till
+	# whoever the last leg left you talking to has been walked away from, further down
+	if step == "@menu" and (_titled or _front.open or not (_with >= 0 or _reading >= 0 or _page.open)):
+		var item := ""
+		if _script.size() > 1 and not String(_script[1]).begins_with("@"):
+			item = _script[1]
+		if not _front.open:
+			if _pause() and item.is_empty():
+				_script.remove_at(0)
+			return
+		if item.is_empty():
+			_script.remove_at(0)
+			return
+		_script.remove_at(1)
+		if _script.size() == 1 or String(_script[1]).begins_with("@"):
+			_script.remove_at(0)   # that was the last of them, and the row may take the whole cell with it
+		var kv := item.split("=", true, 1)
+		if kv.size() == 2:
+			if not _front.set_row(kv[0], kv[1]):
+				print("menu: no setting %s to %s on %s" % [kv[0], kv[1], _front.page()])
+			else:
+				print("menu: %s is %s" % [kv[0], kv[1]])
+			return
+		if item != "back" and not _front.point(item):
+			print("menu: %s has no row called %s" % [_front.page(), item])
+			return
+		if _args.has("snap"):
+			_script_busy = true
+			_snaps += 1
+			await _snap("menu-%02d-%s" % [_snaps, item])
+			_script_busy = false
+		print("menu: %s on %s" % [item, _front.page()])
+		if item == "back":
+			_front.back()
+		else:
+			_front.press()
+		return
+	if _front != null and _front.open and _front.playing:   # any other leg wants the world moving
+		_resume()
+	if _titled:   # nothing else has anybody to do it
+		if step != "@":
+			print("menu: only menu legs till somebody's ashore, and this is %s" % step)
+		get_tree().quit()
+		return
 	if not step.begins_with("@"):
 		_script.remove_at(0)
 		if _page.open:
@@ -1863,6 +1995,8 @@ func _physics_process(delta: float) -> void:
 		if _args.has("sim-map"):
 			_show_sim_map()
 	if _player == null:
+		if _titled and not _script.is_empty():
+			_run_script(delta)
 		return
 	_player.rotation.y = _yaw
 	_camera.rotation.x = _pitch
@@ -1996,6 +2130,12 @@ func _step_up(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _titled:   # the title looks along the quay and never quite holds still
+		var t := Time.get_ticks_msec() * 0.001
+		_camera.global_transform = _title_at * Transform3D(
+				Basis.from_euler(Vector3(sin(t * 0.13) * 0.006, sin(t * 0.07) * 0.03, 0.0)), Vector3.ZERO)
+	else:
+		_played += delta
 	if _snap_skip > 0:
 		_snap_skip -= 1
 	elif not _drive.is_empty() or _fight_timed:
@@ -2380,7 +2520,7 @@ func _go_through(i: int) -> void:
 	tw.tween_property(_shade, "color:a", 1.0, 0.3)
 	await tw.finished
 	print("door: %s -> %s at %s" % [d["name"], d["to"], d.get("at", "")])
-	_carry = {"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book, "run": _run}
+	_carry = _mine({"scene": d["file"], "spawn": d.get("at", ""), "talk": _talk, "book": _book, "run": _run})
 	if d.has("says"):
 		_carry["says"] = d["says"]
 	if d.get("ends", false) and not _run.get("ended", false):
@@ -2418,7 +2558,7 @@ func _put_down(top: String, bottom: String) -> void:
 	await get_tree().create_timer(_steel.rule[Steel.Rule.DEATH_HOLD] / 60.0).timeout
 	var kept := _steel.carried()
 	kept.erase("hp")
-	_carry = {"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "steel": kept, "run": _run}
+	_carry = _mine({"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "steel": kept, "run": _run})
 	get_tree().reload_current_scene()
 
 
@@ -2451,15 +2591,15 @@ func _the_ending() -> void:
 
 
 ## Continue in the district: the same cell again, as it is now it's over, and you stood where you
-## were. New game: nothing carried, ashore at the start.
+## were. New game: nothing carried, and the title turned to who steps ashore.
 func _after_the_ending(what: String) -> void:
 	print("ending: chose %s" % what)
 	_leaving = true
 	_run["ended"] = true
 	if what == "new":
-		_carry = {"scene": _here.get_base_dir().path_join(START[0] + ".json"), "spawn": START[1]}
+		_carry = {"title": true, "page": "new"}
 	else:
-		_carry = {"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "run": _run}
+		_carry = _mine({"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "run": _run})
 		if _steel != null:
 			_carry["steel"] = _steel.carried()
 	if not _script.is_empty():
@@ -2510,3 +2650,116 @@ func _exit_tree() -> void:
 				part.free()
 	if _player != null:
 		print("player at %s on_floor=%s fps=%d" % [_player.position, _player.is_on_floor(), Engine.get_frames_per_second()])
+
+
+# ---------------------------------------------------------------- the front pages
+## What goes with you whatever happens: who you are, and how long you've been at it.
+func _mine(c: Dictionary) -> Dictionary:
+	c["who"] = _who
+	c["played"] = _played
+	return c
+
+
+## Esc. The world stops where it is and the page comes up over it. False if this isn't a moment
+## for it: mid-word with somebody, bent over something, the book open, a door closing on you.
+func _pause() -> bool:
+	if _front == null or _front.open or _player == null or _with >= 0 or _reading >= 0 or _page.open or _leaving:
+		return false
+	_thumb = get_viewport().get_texture().get_image()
+	_front.ending = _ending != null
+	_front.no_save = _why_no_save()
+	_panel.prompt("")
+	_page.visible = false   # the place's name in the corner, if it's still up, would sit under the heading
+	get_tree().paused = true
+	_front.open_pause()
+	return true
+
+
+func _resume() -> void:
+	_front.shut()
+	_page.visible = true
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _why_no_save() -> String:
+	if _ending != null:
+		return "Not now."
+	if _steel != null and (_steel.down or _steel.standing() > 0):
+		return "Not with somebody up and after you."
+	return ""
+
+
+func _on_front(what: String, arg: Variant) -> void:
+	match what:
+		"resume":
+			_resume()
+		"save":
+			_front.saved(String(arg), _save(String(arg), _thumb))
+		"load":
+			if not _load(String(arg)):
+				_front.note("That one won't load.")
+		"new":
+			print("new: %s steps ashore" % String((arg as Dictionary).get("name", "somebody")))
+			_carry = {"scene": _start_file(), "spawn": START[1], "who": arg}
+			_leave()
+		"title":
+			_carry = {"title": true}
+			_leave()
+		"quit":
+			get_tree().quit()
+
+
+## Off to whatever _carry says, with what's left of a drive.
+func _leave() -> void:
+	if not _script.is_empty():
+		_carry["script"] = _script
+	_leaving = true
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+## Everything a run is, into a slot: where you're stood, who you are, what's happened, what you've
+## heard, the book, and what the fight has to remember.
+func _save(slot: String, picture: Image = null) -> bool:
+	var at := _player.global_position
+	var room := _room_at(at)
+	var d := {"cell": _here, "title": _title if not _title.is_empty() else _here.get_file().get_basename().replace("_", " "),
+			"room": String(_rooms[room]["name"]) if room >= 0 else "", "spawn": String(_args.get("spawn", "")),
+			"stand": [at.x, at.y, at.z, _yaw, _pitch], "who": _who, "run": _run, "played": _played,
+			"talk": _talk.keep(), "book": _book.keep()}
+	if _steel != null:
+		d["steel"] = _steel.keep()
+	var ok := Saves.write(slot, d, picture)
+	print("save: slot %s, %s%s" % [slot, d["title"], "" if ok else " -- FAILED"])
+	return ok
+
+
+## A slot, back into the world: the cell it was saved in, built as the run had left it.
+func _load(slot: String) -> bool:
+	var d := Saves.read(slot)
+	if d.is_empty() or not FileAccess.file_exists(String(d.get("cell", ""))):
+		print("load: nothing to load in slot %s" % slot)
+		return false
+	var talk := Talk.new()
+	talk.load_all()
+	talk.take(d.get("talk", {}))
+	var book := Casebook.new()
+	book.load_all()
+	book.take(d.get("book", {}))
+	talk.book = book
+	_carry = {"scene": d["cell"], "spawn": d.get("spawn", ""), "stand": d["stand"], "talk": talk, "book": book,
+			"run": d.get("run", {}), "who": d.get("who", {}), "played": d.get("played", 0.0)}
+	if d.has("steel"):
+		_carry["steel"] = d["steel"]
+	print("load: slot %s, %s" % [slot, d.get("title", "")])
+	_leave()
+	return true
+
+
+## The one the game keeps for you: a breath after you've come through a door, if nobody's at you.
+func _autosave() -> void:
+	await get_tree().create_timer(1.5, false).timeout   # a timer the pause page stops too
+	if _leaving or _player == null or _front.open or not _why_no_save().is_empty():
+		return
+	_save(Saves.AUTO)

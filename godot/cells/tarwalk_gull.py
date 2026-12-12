@@ -613,6 +613,9 @@ c.person(WATCH % 1, -61.2, 0, -6.6, face=(0.0, -4.5), clip="stand", job="watch",
 c.person(WATCH % 1, 61.2, 0, -2.4, face=(0.0, -4.5), job="watch", call="Watchman")
 
 c.camera("arrival", [-24.5, 2.3, head_a + 0.5], [-2.0, 5.0, 16.0], 62)
+# what the title looks at: the same water you come in over, turned so the town stands to the
+# right of the glass and the words have the left of it
+c.camera("title", [-24.2, 2.7, head_a + 0.6], [6.0, 6.4, 9.0], 56)
 c.camera("plaza", [-15.5, 1.7, -7.5], [-4.5, 3.6, 12.0], 66)
 c.camera("the gull", [-9.6, 1.7, -2.4], [-4.6, 4.3, 12.0], 64)
 c.camera("weighhouse", [27.0, 1.7, -9.0], [14.0, 4.6, 5.0], 64)
