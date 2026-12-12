@@ -722,6 +722,35 @@ takes it through a door and reads the sheet:
 
     godot --headless --path godot --script res://tools/standing_check.gd
 
+## Rest
+
+Waiting, sleeping and lying up, the old build's (`session_menus.cpp`, `session_combat.cpp`), all
+of it in `game/rest.gd`. Where you can lie down is `content/raws/rest/beds.json`.
+
+- T, or Wait off the pause page, brings up the wait page: every hour round the clock, twelve to a
+  side, the hour you'd get up at and how far off it is. A pick puts the clock on the top of that
+  hour. Waiting mends nothing. It lets the ward forget: the Watch cools a point every five minutes
+  of it, the sim's own rate, so you can wait out a warrant the way you always could
+- not from the floor, not with your fists or your guard up, not with somebody awake within six
+  metres (a knife, under the ward), not in mid-air. The page still comes up and says which, and
+  it's asked again on the pick, since somebody can come at you while the list is up
+- a bed that's yours is the same page as SLEEP. It mends you whole and the game keeps its save.
+  The Mission's end bunk is a Disciple's, the `bunk` unlock on the Temple's first rung that the
+  old build had on the ladder and never used. Anybody else gets NO BED HERE IS YOURS. The Gull's
+  rooms come with its guest floor
+- a bedroll is an hour and a basin twenty minutes, no page, you get up whole: the bedroll behind
+  the Holdout's barricade, the kept bed in the Drowned Hold's dry corner, and the Thin Fellow's
+  basin in the Parlour, not with him up. Nobody awake within eight metres, and not if you're whole
+  already
+
+The Mission's end bunk and the kept bed in the Hold are my picks. The old build lay you up on the
+Grate Arm's sacking, and there's no Grate Arm on this ground.
+
+`tools/rest_check.gd` reads the rows and the sums, the refusals, a bedroll and the basin, the end
+bunk before and after Maell's oath, and the page off T and off the pause page:
+
+    godot --headless --path godot --script res://tools/rest_check.gd
+
 ## The ending
 
 The way out of the Outfall is a door with `ends=True` (the Tide-Run's lift). Go through it and
@@ -784,7 +813,7 @@ carried and saved and nothing reads it yet. Traits, skills and omens aren't wire
 aren't offered.
 
 Esc pauses, when you're walking free. Not mid-word with somebody, not bent over a thing, not
-with the book open. From there: Resume, Save, Load, Settings, Keys, Back to the title, Quit.
+with the book open. From there: Resume, Wait, Save, Load, Settings, Keys, Back to the title, Quit.
 Anything that'd lose something asks twice.
 
 Saves are `game/saves.gd`. Five slots that are yours and one the game keeps for you, written
@@ -1096,6 +1125,11 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Rest is in (see Rest). T waits any hour round the clock and cools your heat, a Disciple sleeps
+  in the Mission's end bunk and gets up whole with a save kept, and under the ward the Holdout's
+  bedroll, the Hold's kept bed and the Thin Fellow's basin lie you up. The end bunk and the kept
+  bed are my picks. NEXT: the living ward and the city's economy.
 
 - Standings are in (see Standing). The five guilds on the sim's own ledger, SIGN ON and ASK TO BE
   MADE off their recruiters, Maell's oath, deals moving the Row and its prices, the mirror, the

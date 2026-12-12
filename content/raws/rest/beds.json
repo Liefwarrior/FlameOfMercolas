@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "Where you can lie down, for the Godot front end (godot/game/rest.gd). Same look-box as a stash in items/searches.json: pos is the middle of its foot in the cell's own numbers, size is wide, tall, deep, yaw in degrees, and it sits on whatever the cell already put there.",
+    "A `bed` is a night's sleep: E brings up the sleep page and you pick the hour you get up at. It mends you whole and the game keeps a save, the old build's sleep (Tavern::sleepUntil, settleSleep). `whose` says who it belongs to: a guild and the unlock on its ladder that gives you the use of it. Not yours, it's the old line: NO BED HERE IS YOURS.",
+    "A `lie` is the old build's lying up under the ward (session_combat.cpp, PHASE 15 G3): a stranger's bedroll, an hour, or the Thin Fellow's basin, twenty minutes. Whole on the spot, the clock pays for it, and not with anybody awake and close. `done` is what it says after, `whole` what it says when there's nothing to mend, `notWhile` what it says while the room's own man is up.",
+    "The Gull's rooms come when the Gull has a guest floor to put them on."
+  ],
+  "beds": {
+    "mission": [
+      {"name": "end_bunk", "label": "The end bunk", "kind": "bed", "pos": [-3.16, 0.0, 10.3], "size": [1.96, 0.62, 0.8], "yaw": 0,
+       "whose": {"guild": "temple", "unlock": "bunk"}}
+    ],
+    "outfall": [
+      {"name": "holdout_roll", "label": "A bedroll", "kind": "lie", "pos": [40.37, 0.0, 17.62], "size": [0.8, 0.4, 0.7], "yaw": 4,
+       "seconds": 3600, "done": "AN HOUR ON A STRANGER'S BEDROLL. YOU GET UP WHOLE.", "whole": "YOU'RE WHOLE. THE BEDROLL CAN WAIT."}
+    ],
+    "drowned_hold": [
+      {"name": "kept_bed", "label": "The kept bed", "kind": "lie", "pos": [4.325, 0.0, 10.15], "size": [0.85, 0.3, 1.9], "yaw": 0,
+       "seconds": 3600, "done": "AN HOUR ON A STRANGER'S BEDROLL. YOU GET UP WHOLE.", "whole": "YOU'RE WHOLE. THE BEDROLL CAN WAIT."}
+    ],
+    "parlour": [
+      {"name": "basin", "label": "The basin", "kind": "lie", "pos": [1.9, 0.0, 1.0], "size": [0.75, 0.95, 0.6], "yaw": 0,
+       "seconds": 1200, "done": "COLD WATER, A CLEAN RAG, TWENTY MINUTES. YOU'RE WHOLE.", "whole": "YOU'RE WHOLE. THE WATER'S COLD.",
+       "notWhile": "NOT WITH HIM IN THE ROOM."}
+    ]
+  }
+}

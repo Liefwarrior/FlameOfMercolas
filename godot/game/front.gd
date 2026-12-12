@@ -15,7 +15,7 @@ extends CanvasLayer
 ## W and S move, E picks, A and D change a row that holds a value, Esc goes back. The mouse does
 ## the same by pointing. A drive does it by a row's id: point(), press(), set_row().
 
-signal chose(what: String, arg: Variant)   # resume, new (the sheet), load (slot), save (slot), title, quit
+signal chose(what: String, arg: Variant)   # resume, new (the sheet), load (slot), save (slot), title, quit, wait (hours)
 signal moved(what: String, value: int)     # a setting, as it's changed
 
 const INK := TalkPanel.INK
@@ -35,7 +35,7 @@ const KEYS := [
 	["W  A  S  D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["Mouse", "Look"],
 	["E", "Speak, open, read, take"], ["Left button", "Swing. Hold it for the hard one"],
 	["Right button", "Guard"], ["C", "Cast the crafting in hand"], ["X", "Turn to the next crafting"],
-	["R", "Turn the ring, once it's on your hand"], ["I", "What you carry"], ["K", "Yourself: the sheet"],
+	["R", "Turn the ring, once it's on your hand"], ["T", "Wait"], ["I", "What you carry"], ["K", "Yourself: the sheet"],
 	["J", "The casebook"], ["Esc", "This page"], ["F11", "Full screen"],
 ]
 const SURE := {
@@ -50,6 +50,8 @@ var tick: Callable               # the scene's no-hands drive: run from here, be
 var playing := false             # there's a game stood behind the page
 var ending := false              # ...and it's past where a save means anything
 var no_save := ""                # why this isn't a moment you can save in, if it isn't
+var hour := -1.0                 # the clock behind the page, for the wait page's rows
+var no_wait := ""                # why this isn't anywhere safe to stand still in, if it isn't
 var settings: Dictionary = {}
 
 var _stack: Array = []           # the pages, the one on show last
@@ -196,6 +198,15 @@ func open_pause() -> void:
 	_up()
 
 
+## T, or Wait off the pause page: every hour round the clock, one pick each. `sleeping` is the same
+## page off a bed that's yours. The line under the heading is why you can't, if you can't.
+func open_wait(sleeping: bool) -> void:
+	playing = true
+	Sound.play("UiOpen")
+	_stack = [_wait_page(sleeping, 0)]
+	_up()
+
+
 ## R, with the ring on your hand: who walks on from here. The faces and their lines are the
 ## raws' (game/ring.gd); what's under each is what the Watch has heard of that face.
 func open_ring(ring: Ring) -> void:
@@ -242,7 +253,7 @@ func shut() -> void:
 	_stack.clear()
 
 
-## Which page is on show: title, pause, origin, make, settings, keys, credits, save, load.
+## Which page is on show: title, pause, origin, make, settings, keys, credits, save, load, wait, sleep.
 func page() -> String:
 	return String(_stack.back()["id"]) if not _stack.is_empty() else ""
 
@@ -266,6 +277,8 @@ func _title_page() -> Dictionary:
 
 func _pause_page() -> Dictionary:
 	var rows: Array = [{"id": "resume", "text": "Resume"}]
+	if not ending and hour >= 0.0:
+		rows.append({"id": "wait", "text": "Wait"})
 	if not ending:
 		rows.append({"id": "save", "text": "Save"})
 		if not Saves.all().is_empty():
@@ -275,6 +288,19 @@ func _pause_page() -> Dictionary:
 	rows.append({"id": "title", "text": "Back to the title", "sure": "title"})
 	rows.append({"id": "quit", "text": "Quit", "sure": "quit"})
 	return {"id": "pause", "heading": "Paused", "sub": "", "rows": rows, "sel": 0}
+
+
+## Twelve hours to a page, the old page's, and a row to the other twelve.
+func _wait_page(sleeping: bool, half: int) -> Dictionary:
+	var rows: Array = []
+	for k in Rest.PAGE:
+		rows.append(Rest.row(hour, half * Rest.PAGE + k + 1))
+	rows.append({"kind": "gap"})
+	rows.append({"id": "later" if half == 0 else "sooner", "text": "Later" if half == 0 else "Sooner"})
+	rows.append({"id": "back", "text": "Back"})
+	var line := no_wait if not sleeping and not no_wait.is_empty() else (Rest.SLEEPS if sleeping else Rest.WAITS)
+	return {"id": "sleep" if sleeping else "wait", "heading": "Sleep" if sleeping else "Wait", "sub": _cased(line),
+			"rows": rows, "sel": 0, "tight": true, "half": half}
 
 
 func _origin_page() -> Dictionary:
@@ -857,6 +883,13 @@ func press() -> void:
 			_push(_slots_page(false))
 		"save":
 			_push(_slots_page(true))
+		"wait":
+			_push(_wait_page(false, 0))
+		"later", "sooner":
+			var turned := _wait_page(p["id"] == "sleep", 1 if id == "later" else 0)
+			turned["sel"] = turned["rows"].size() - 2
+			_stack[_stack.size() - 1] = turned
+			_show()
 		"settings":
 			_push(_settings_page())
 		"keys":
@@ -887,13 +920,15 @@ func press() -> void:
 				chose.emit("save" if p["id"] == "save" else "load", String(r["slot"]))
 			elif r.has("face"):
 				chose.emit("face", int(r["face"]))
+			elif r.has("hours"):
+				chose.emit("sleep" if p["id"] == "sleep" else "wait", int(r["hours"]))
 
 
 ## A line of amber on the page that's up: something that didn't go.
 func note(text: String) -> void:
 	if _stack.is_empty():
 		return
-	_stack.back()["note"] = text
+	_stack.back()["note"] = _cased(text)
 	Sound.play("UiError")
 	_paint()
 

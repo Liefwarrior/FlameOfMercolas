@@ -115,6 +115,9 @@ var _standing: Standing          # where you stand with the guilds, on the cell'
 var _paper: SheetPanel           # the sheet on K: the body, the skills, where you stand
 var _stashes: Array = []         # this cell's stashes: their raws row and the look-box over them
 var _stash := -1                 # the one the player is looking at
+var _lying: Rest                 # where you can lie down here, and the wait page's rules (game/rest.gd)
+var _beds: Array = []            # this cell's beds and lie-ups: their raws row and the look-box over them
+var _bed := -1                   # the one the player is looking at
 var _body := -1                  # the body the player is stood over, as the fight counts its foes
 var _kit_index: Variant = null   # licensed/kit/index.json once it's been read, for making things to hold
 var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
@@ -220,6 +223,8 @@ func _ready() -> void:
 	if _carry.has("search"):
 		_search.take_back(_carry["search"])
 	_build_stashes(path.get_file().get_basename())
+	_lying = Rest.new()
+	_build_beds(path.get_file().get_basename())
 	_rooms = data.get("rooms", [])
 	_title = String(data.get("title", ""))
 	for l in data.get("labels", []):
@@ -1459,6 +1464,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		_look_at(_clue)
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
+			and _arm < 0 and _bed >= 0:
+		_lie_down(_bed)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
+		if _open_wait(false):
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
 		if _open_sheet():
 			get_viewport().set_input_as_handled()
@@ -1779,6 +1793,7 @@ func _find_focus() -> void:
 	var door := -1
 	var clue := -1
 	var stash := -1
+	var bed := -1
 	var shut := ""
 	if not hit.is_empty() and hit["collider"].has_meta("clue"):
 		clue = hit["collider"].get_meta("clue")
@@ -1789,6 +1804,8 @@ func _find_focus() -> void:
 				break
 	elif not hit.is_empty() and hit["collider"].has_meta("stash"):
 		stash = hit["collider"].get_meta("stash")
+	elif not hit.is_empty() and hit["collider"].has_meta("bed"):
+		bed = hit["collider"].get_meta("bed")
 	elif not hit.is_empty() and hit["collider"].has_meta("person"):
 		var i: int = hit["collider"].get_meta("person")
 		if _people[i]["tags"].has("job"):
@@ -1806,16 +1823,18 @@ func _find_focus() -> void:
 		shut = ""
 	if _trade == null:
 		stash = -1   # nothing to put it in
+	if _steel == null:
+		bed = -1     # nothing to mend
 	var arm := -1
 	var body := -1
-	if found < 0 and door < 0 and clue < 0 and stash < 0 and shut.is_empty() and _steel != null:
+	if found < 0 and door < 0 and clue < 0 and stash < 0 and bed < 0 and shut.is_empty() and _steel != null:
 		arm = _steel.near()
 		if arm < 0 and _trade != null:
 			body = _steel.body_near()
 	# with him in front of you and the ember in your hand, the use key is the ember's
 	var ember := _steel != null and not _steel.ember_on().is_empty()
 	if found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm or ember != _ember \
-			or stash != _stash or body != _body:
+			or stash != _stash or body != _body or bed != _bed:
 		_focus = found
 		_door = door
 		_clue = clue
@@ -1824,6 +1843,7 @@ func _find_focus() -> void:
 		_ember = ember
 		_stash = stash
 		_body = body
+		_bed = bed
 		if ember:
 			_panel.prompt("E    Open the ember")
 		elif arm >= 0:
@@ -1833,6 +1853,8 @@ func _find_focus() -> void:
 		elif stash >= 0:
 			var lock := _search.lock_word(_search.stash(_cell_key(), _stashes[stash])) if _search != null else ""
 			_panel.prompt("E    %s%s" % [_stashes[stash]["label"], "  --  " + lock if not lock.is_empty() else ""])
+		elif bed >= 0:
+			_panel.prompt("E    %s" % _beds[bed]["label"])
 		elif found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
 		elif clue >= 0:
@@ -3077,6 +3099,8 @@ func _pause() -> bool:
 	_thumb = get_viewport().get_texture().get_image()
 	_front.ending = _ending != null
 	_front.no_save = _why_no_save()
+	_front.hour = _hour if _steel != null else -1.0
+	_front.no_wait = _why_no_wait()
 	_panel.prompt("")
 	_page.visible = false   # the place's name in the corner, if it's still up, would sit under the heading
 	get_tree().paused = true
@@ -3197,6 +3221,114 @@ func _build_stashes(cell: String) -> void:
 		add_child(body)
 		rec["node"] = body
 		_stashes.append(rec)
+
+
+## The beds and lie-ups the raws put in this cell (content/raws/rest/beds.json), each a look-box
+## over the bunk or the bedroll the cell already has there, the way a stash is.
+func _build_beds(cell: String) -> void:
+	_beds.clear()
+	for d: Dictionary in _lying.beds(cell):
+		var rec := d.duplicate()
+		var box := BoxShape3D.new()
+		var sz: Array = d.get("size", [1.0, 0.6, 2.0])
+		box.size = Vector3(sz[0], sz[1], sz[2])
+		var cs := CollisionShape3D.new()
+		cs.shape = box
+		var body := StaticBody3D.new()
+		body.collision_layer = 4
+		body.collision_mask = 0
+		body.add_child(cs)
+		body.position = Vector3(d["pos"][0], d["pos"][1] + box.size.y * 0.5, d["pos"][2])
+		body.rotation.y = deg_to_rad(float(d.get("yaw", 0.0)))
+		body.set_meta("bed", _beds.size())
+		add_child(body)
+		rec["node"] = body
+		_beds.append(rec)
+
+
+func _why_no_wait() -> String:
+	if _steel == null or _player == null:
+		return "Not now."
+	if _ending != null:
+		return "Not now."
+	return Rest.refusal(_steel, _player.global_position, _player.is_on_floor())
+
+
+## T: the wait page over the world, or off a bed of yours, the sleep page. False if this isn't a
+## moment for a page at all; a moment that's only not safe gets the page with the reason on it.
+func _open_wait(sleeping: bool) -> bool:
+	if _steel == null or _steel.down:
+		return false
+	if _front == null or _front.open or _player == null or _with >= 0 or _reading >= 0 or _page.open or _leaving \
+			or (_ending != null and _ending.open):
+		return false
+	var no := _why_no_wait()
+	if sleeping and not no.is_empty():   # the bed's page has no room for a reason: say it where you stand
+		_steel.say(no, 2.0)
+		return true
+	_thumb = get_viewport().get_texture().get_image()
+	_front.ending = _ending != null
+	_front.no_save = _why_no_save()
+	_front.hour = _hour
+	_front.no_wait = no
+	_panel.prompt("")
+	_page.visible = false
+	get_tree().paused = true
+	_front.open_wait(sleeping)
+	return true
+
+
+## E at a bed or a bedroll. A bed of yours is a night's sleep and its page; a bedroll or a basin is
+## an hour or twenty minutes, there and then.
+func _lie_down(i: int) -> void:
+	var bed: Dictionary = _beds[i]
+	if String(bed.get("kind", "")) == "bed":
+		var no := Rest.whose(bed, _standing)
+		if not no.is_empty():
+			_steel.say(no, 2.0)
+			return
+		_open_wait(true)
+		return
+	var got := Rest.lie(bed, _steel, _player.global_position)
+	_steel.say(String(got["line"]), 3.0)
+	if got["ok"]:
+		_skip(int(got["seconds"]))
+		print("rest: %s, %d seconds, %d of %d health" % [bed["name"], int(got["seconds"]), _steel.hp, _steel.hp_max])
+
+
+## The clock moves on `seconds` and the ward with it: the hour, the light, the craft clock the
+## Watch cools on, so heat cools by what passed.
+func _skip(seconds: int) -> void:
+	_hour = fposmod(_hour + seconds / 3600.0, 24.0)
+	if _open_sky and _sun != null:
+		_light(_hour)
+	if _steel != null and _steel.craft != null:
+		_steel.craft.now += seconds * Rest.STEPS
+		if _ring != null:
+			_ring.cool(int(_steel.craft.now / float(Rest.STEPS)))
+
+
+## A pick off the wait page, or the sleep page: checked again on the press, since somebody can come
+## at you while the list is up. Sleep mends you whole and keeps a save; a wait doesn't.
+func _pass_hours(hours: int, sleeping: bool) -> void:
+	var no := _why_no_wait()
+	if not no.is_empty():
+		_front.note(no)
+		return
+	var to := Rest.target(_hour, hours)
+	var seconds := Rest.seconds_to(_hour, to)
+	_skip(seconds)
+	_hour = float(to)   # on the hour, the hour the row said
+	if _open_sky and _sun != null:
+		_light(_hour)
+	if sleeping:
+		_steel.hp = _steel.hp_max
+	_resume()
+	var line := Rest.woke(sleeping, to)
+	_steel.say(line, 3.0)
+	print("rest: %s, %d seconds%s" % [line, seconds, ", %d of %d health" % [_steel.hp, _steel.hp_max] if sleeping else ""])
+	if sleeping and _why_no_save().is_empty():
+		_save(Saves.AUTO)
 
 
 func _on_pack_closed() -> void:
@@ -3347,6 +3479,8 @@ func _on_front(what: String, arg: Variant) -> void:
 			_street.turn(int(arg))
 		"save":
 			_front.saved(String(arg), _save(String(arg), _thumb))
+		"wait", "sleep":
+			_pass_hours(int(arg), what == "sleep")
 		"load":
 			if not _load(String(arg)):
 				_front.note("That one won't load.")
