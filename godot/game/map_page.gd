@@ -82,6 +82,14 @@ var _drag := false
 var _taken: Array = []     # the names already put down on the sheet this frame: Rect2s
 var _list_long := false    # it doesn't fit even small: Page Up and Page Down turn it over
 var _list_top := 0         # the line it's turned to
+## Tab: the ward (game/ward_map.gd) in place of the cell. `ward` gives its view; left unset it's
+## asked of the scene the page is on.
+var ward: Callable
+var on_ward := false
+var _local := {}           # the cell's view, as it came, fog and all
+var _ward := {}            # the ward's, made the first time it's asked for this opening
+var _pick := 0             # the ward's index: the row W and S are on, the one E turns you to
+var _seen := -1            # the part of the cell's floors you've seen, 0..100, or -1 with no fog
 
 
 func _ready() -> void:
@@ -192,6 +200,20 @@ func _label(size: int, color: Color, font: SystemFont) -> Label:
 # ---------------------------------------------------------------- open and shut
 ## Lay the cell out. `view` is {title, where, floors, areas, doors, bounds: Rect2 (or empty)}.
 func begin(view: Dictionary) -> void:
+	_local = fogged(view, World.here)
+	_ward = {}
+	on_ward = false
+	_pick = 0
+	live = false
+	_show(_local)
+	open = true
+	Sound.play("UiOpen")
+	_root.modulate.a = 0.0
+	_root.visible = true
+	create_tween().tween_property(_root, "modulate:a", 1.0, 0.2)
+
+
+func _show(view: Dictionary) -> void:
 	title = String(view.get("title", ""))
 	where = String(view.get("where", ""))
 	floors = view.get("floors", [])
@@ -201,17 +223,109 @@ func begin(view: Dictionary) -> void:
 	_plan = plan(floors, world)
 	zoom = 1.0
 	pan = Vector2.ZERO
-	live = false
 	_hover = {}
-	open = true
 	_read()
 	_head.text = title if not title.is_empty() else "Here"
 	_sub.text = where
 	_say()
-	Sound.play("UiOpen")
-	_root.modulate.a = 0.0
-	_root.visible = true
-	create_tween().tween_property(_root, "modulate:a", 1.0, 0.2)
+
+
+## The cell's view with only what you've seen in it (World, the fog): the floors, the doors by
+## them, the parts of the street with anything seen in them. As it is with no fog to ask.
+func fogged(view: Dictionary, w: World) -> Dictionary:
+	_seen = -1
+	if w == null:
+		return view
+	w.look()
+	var known: Variant = w.seen()
+	if not known is Dictionary:
+		return view
+	var out := view.duplicate()
+	var fl: Array = []
+	for p: Vector3 in view.get("floors", []):
+		if (known as Dictionary).has(WalkGrid.square(p)):
+			fl.append(p)
+	_seen = World.share(view.get("floors", []), known)
+	out["floors"] = fl
+	var ds: Array = []
+	for d: Dictionary in view.get("doors", []):
+		var sq := WalkGrid.square(d["at"])
+		var near := false
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				near = near or (known as Dictionary).has(sq + Vector2i(dx, dz))
+		if near:
+			ds.append(d)
+	out["doors"] = ds
+	var ar: Array = []
+	for a: Dictionary in view.get("areas", []):
+		var b: Array = a["box"]
+		for p: Vector3 in fl:
+			if p.x >= b[0] and p.x <= b[2] and p.z >= b[1] and p.z <= b[3]:
+				ar.append(a)
+				break
+	out["areas"] = ar
+	out["known"] = known
+	return out
+
+
+## Tab: the ward, or back to the cell.
+func swap() -> void:
+	on_ward = not on_ward
+	if on_ward and _ward.is_empty():
+		_ward = ward.call() if ward.is_valid() else _ward_here()
+	_show(_ward if on_ward else _local)
+	_pick = clampi(_pick, 0, maxi(0, (_ward.get("index", []) as Array).size() - 1))
+	Sound.play("UiTick")
+
+
+## The ward as the scene the page is on knows it: its cells' folder, the fog, the open leads and
+## the stands you can hire at.
+func _ward_here() -> Dictionary:
+	var scene := get_parent()
+	var here := String(scene.get("_here")) if scene != null and scene.get("_here") != null else ""
+	if here.is_empty():
+		return {}
+	var dir := here.get_base_dir()
+	var leads: Array = []
+	var book: Variant = scene.get("_book")
+	if book is Casebook:
+		for id: String in (book as Casebook).order:
+			if (book as Casebook).state_of(id) == Casebook.OPEN and (book as Casebook).leads.has(id):
+				leads.append((book as Casebook).leads[id])
+	var stands: Array = []
+	var trips := Passage.new()
+	if trips.load_all():
+		for i in trips.stages.size():
+			if trips.built(i):
+				stands.append(trips.stages[i])
+	var v := WardMap.view(dir, World.here.seen_all(dir) if World.here != null else {}, leads, stands)
+	v["dir"] = dir
+	v["cell"] = here.get_file().get_basename()
+	return v
+
+
+## Where a thing on the ward is from you, and which way: "NE, 42 paces". Empty off the ward.
+func bearing_to(at: Vector2) -> String:
+	var you: Variant = _now.get("you")
+	return WardMap.bearing(Vector2(you.x, you.z), at) if on_ward and you is Vector3 else ""
+
+
+## E on the ward: turn to face the row W and S are on, and shut the map.
+func face_pick() -> bool:
+	var index: Array = _ward.get("index", [])
+	var you: Variant = _now.get("you")
+	if not on_ward or index.is_empty() or not you is Vector3:
+		return false
+	var to: Vector2 = index[_pick]["at"]
+	var d := to - Vector2(you.x, you.z)
+	if d.length() < WardMap.PACE * WardMap.HERE:
+		return false
+	var scene := get_parent()
+	if scene != null and scene.get("_yaw") != null:
+		scene.set("_yaw", -deg_to_rad(WardMap.heading(d)))   # Hud.facing's other way round
+	end()
+	return true
 
 
 func end() -> void:
@@ -329,6 +443,8 @@ func pick(p: Vector2, size: Vector2) -> Dictionary:
 
 ## What the side says about the thing under the pointer: [name, line].
 func about(h: Dictionary) -> PackedStringArray:
+	if h.is_empty() and on_ward:
+		return PackedStringArray(["The ward", index_text()])
 	if h.is_empty():
 		# nothing under the pointer: how the street's doing, this hour
 		if _now.has("list"):
@@ -350,6 +466,13 @@ func about(h: Dictionary) -> PackedStringArray:
 			return PackedStringArray([String(p.get("name", "Somebody")), line])
 		"door":
 			var d: Dictionary = doors[int(h["i"])]
+			if on_ward:
+				var bits: PackedStringArray = [bearing_to(Vector2(d["at"].x, d["at"].z))]
+				if not String(d.get("what", "")).is_empty():
+					bits.append(String(d["what"]).capitalize() + ".")
+				if not String(d.get("lead", "")).is_empty():
+					bits.append("The casebook: " + String(d["lead"]).to_lower() + ".")
+				return PackedStringArray([String(d["name"]), "\n".join(bits)])
 			var line := "Shut." if d.get("shut", false) else ("A way out." if d.get("way", false) else "A door.")
 			if d.get("wanted", false):
 				line += "\nSomething the casebook wants is in there."
@@ -361,6 +484,22 @@ func about(h: Dictionary) -> PackedStringArray:
 
 ## The street's list (Ward.street_list) as the side shows it: a small amber head over each lot, the
 ## place in paper and what it's at in the dim.
+## The ward's index as the side shows it: what the casebook wants first, in amber, then the rest,
+## each with which way it is from you; the row W and S are on marked.
+func index_text() -> String:
+	var out: PackedStringArray = []
+	var index: Array = _ward.get("index", [])
+	if index.is_empty():
+		return "Nowhere you've been is on it yet."
+	for i in index.size():
+		var m: Dictionary = index[i]
+		var c := AMBER if m["wanted"] else PAPER
+		var row := "[color=#%s]%s%s[/color]  %s" % [c.to_html(false), "> " if i == _pick else "", _bare(String(m["name"])),
+				bearing_to(m["at"])]
+		out.append("[b]%s[/b]" % row if i == _pick else row)
+	return "\n".join(out)
+
+
 static func listed(list: Array) -> String:
 	var out: PackedStringArray = []
 	for part: Dictionary in list:
@@ -395,6 +534,17 @@ func _process(_delta: float) -> void:
 
 func _read() -> void:
 	_now = read.call() if read.is_valid() else {}
+	if on_ward:
+		var you: Variant = _now.get("you")
+		var at: Variant = null
+		if you is Vector3 and _ward.has("dir"):
+			at = WardMap.you_at(String(_ward["dir"]), String(_ward["cell"]), you)
+		elif you is Vector3 and _ward.has("you_at"):
+			at = (_ward["you_at"] as Callable).call(you)
+		_now["you"] = Vector3(at.x, 0, at.y) if at is Vector2 else null
+		_now["people"] = []
+		_now.erase("list")
+		_now.erase("street")
 
 
 func _say() -> void:
@@ -405,9 +555,15 @@ func _say() -> void:
 		_fit_list.call_deferred()
 	var hour := float(_now.get("hour", -1.0))
 	var clock := "%02d:%02d  " % [int(hour), int(fposmod(hour, 1.0) * 60.0)] if hour >= 0.0 else ""
-	_sub.text = "%s\n%s%s" % [where, clock, "the street's going about its business" if live else "the street stood still"]
-	_keys.text = "SPACE  %s     WHEEL  in and out\nDRAG  move it     M or ESC  shut%s" % ["stop it" if live else "let it run",
-			"\nPG UP  PG DN  the list" if _list_long else ""]
+	var sky := Weather.words(Weather.now(get_parent())) if get_parent() != null else ""
+	var seen := "" if on_ward or _seen < 0 else "\n%d%% of it seen" % _seen
+	_sub.text = "%s\n%s%s%s%s" % [where, clock, "the street's going about its business" if live else "the street stood still",
+			"\n" + sky if not sky.is_empty() else "", seen]
+	if on_ward:
+		_keys.text = "W  S  the list     E  face it\nWHEEL  in and out     DRAG  move it\nTAB  the street     M or ESC  shut"
+	else:
+		_keys.text = "SPACE  %s     WHEEL  in and out\nDRAG  move it     TAB  the ward\nM or ESC  shut%s" % [
+				"stop it" if live else "let it run", "\nPG UP  PG DN  the list" if _list_long else ""]
 
 
 ## The side's list as big as it'll go and still fit under the heading; at its smallest, if it still
@@ -465,6 +621,8 @@ func _draw_sheet() -> void:
 		_marks.draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), INK)   # an ink edge, so it holds on the paper
 		_marks.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), c)
 		_text(String(d["name"]), p + Vector2(0, -16), DOOR_SIZE, c, _serif)
+		if on_ward and i == _pick:
+			_marks.draw_arc(p, 11.0, 0.0, TAU, 24, AMBER, 2.0)   # the row the list's on
 	# everybody, where they are
 	var people: Array = _now.get("people", [])
 	for i in people.size():
@@ -579,6 +737,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			live = not live
 			running.emit(live)
 			Sound.play("UiTick")
+		elif Actions.pressed(event, &"page_tab"):
+			swap()
+		elif on_ward and Actions.pressed(event, &"page_down"):
+			_pick = clampi(_pick + 1, 0, maxi(0, (_ward.get("index", []) as Array).size() - 1))
+		elif on_ward and Actions.pressed(event, &"page_up"):
+			_pick = maxi(0, _pick - 1)
+		elif on_ward and Actions.pressed(event, &"page_take"):
+			face_pick()
 		elif Actions.pressed(event, &"page_read_down"):
 			turn_list(1)
 		elif Actions.pressed(event, &"page_read_up"):
