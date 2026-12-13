@@ -81,6 +81,7 @@ var hushed := false:
 			_corner.visible = not on
 var now := 0.0
 var said := ""               # the last thing anybody said, for the drive to read
+var justice: Justice         # the law: the Watch on paper, the bench, the rope (game/justice.gd)
 
 var _people: Array = []
 var _player: CharacterBody3D
@@ -114,6 +115,7 @@ var _he: RegEx
 var _as: Label
 var _said_box: Plate
 var _corner: Control         # the face you're wearing, over the bars
+var _law: Dictionary = {}       # i -> [home, yaw]: a watchman the law has walking at you
 
 
 func _ready() -> void:
@@ -141,6 +143,9 @@ func _ready() -> void:
 	add_child(corner)
 	corner.add_child(_as)
 	_size_lines()
+	justice = Justice.new()
+	justice.street = self
+	add_child(justice)
 
 
 ## The line's two labels, small or large. Large is the steel's own news size and up, and a long
@@ -169,7 +174,7 @@ func _label(_font: Font, size: int, colour: Color) -> Label:
 
 ## Whether the street has somebody for the moment: the cell leaves them be till it lets them go.
 func has(i: int) -> bool:
-	return _room.has(i) or (not _closing.is_empty() and int(_closing["i"]) == i)
+	return _room.has(i) or (not _closing.is_empty() and int(_closing["i"]) == i) or _law.has(i)
 
 
 ## Turn the ring to a face (0 is your own) and put its line on the glass.
@@ -211,6 +216,11 @@ func step(delta: float, people: Array, player: CharacterBody3D, yaw: float, open
 		_voice()
 	if ring.up != 0:
 		_face_and_blade()
+	if justice != null:
+		if not justice.live() and justice.bind(ring.sim, ring.crimes):
+			justice.scene = get_parent()
+			justice.tell = tell
+		justice.step(delta)
 	if open_sky:
 		_watch(delta)
 		_remarks()
@@ -401,7 +411,9 @@ func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 		_judged(v)
 		_say(i, ring.bark("lift.caught", _id(i), int(now)))
 		return out
-	var got := search.lift(key, r[1], trade)
+	# what a hand the ward has taken still manages (crime.hpp's takePercent: half, after the Hand)
+	var hands := int(ring.crimes.state()[Crimes.State.TAKE_PERCENT]) if ring.crimes != null and ring.crimes.live() else 100
+	var got := search.lift(key, r[1] * hands / 100, trade)
 	out["coin"] = got["coin"]
 	out["item"] = got["item"]
 	if sheet != null:
@@ -889,3 +901,54 @@ func _words_t_for(text: String) -> float:
 func _tell(text: String) -> void:
 	if tell:
 		print("street: %s" % text)
+
+
+# ---------------------------------------------------------------- the law (game/justice.gd)
+## The Watch with eyes on you, nearest first: who the law's glance and chase go by.
+func law_eyes() -> Array:
+	return _sight.filter(func(i: int) -> bool: return _is_watch(i) and _a_body(i))
+
+
+## A watchman's on you already for a blade: the law waits on him.
+func busy() -> bool:
+	return not _closing.is_empty()
+
+
+func law_name(i: int) -> String:
+	if i < 0 or i >= _people.size():
+		return "The Watch"
+	return String(namer.call(_people[i]["tags"])) if namer.is_valid() else "The Watch"
+
+
+func law_id(i: int) -> String:
+	return _id(i) if i >= 0 and i < _people.size() else str(i)
+
+
+## Said by him, or put up on its own if he's nobody here.
+func law_say(i: int, text: String) -> void:
+	if i >= 0 and i < _people.size():
+		_say(i, text)
+	elif steel != null and not text.is_empty():
+		steel.say(text, 4.0)
+
+
+## He walks at you, a stride a frame. True once he's within `reach` squares.
+func law_walk(i: int, delta: float, reach: float) -> bool:
+	if i < 0 or i >= _people.size() or _player == null:
+		return false
+	var who: Node3D = _people[i]["node"]
+	if not _law.has(i):
+		_law[i] = [who.global_position, who.rotation.y]
+	return _go(_people[i], _player.global_position, delta, tile * reach)
+
+
+## Done with him: out of doors he walks back to where he was, the way the blade's watchman does.
+func law_let_go(i: int) -> void:
+	var was: Array = _law.get(i, [])
+	_law.erase(i)
+	if i < 0 or i >= _people.size():
+		return
+	_rest(_people[i])
+	if not was.is_empty() and _closing.is_empty() and _outside:
+		_closing = {"i": i, "by": now, "until": now, "told": true, "back": true, "home": was[0], "yaw": was[1],
+				"lost": 0.0, "since": now}

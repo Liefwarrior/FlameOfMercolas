@@ -4301,3 +4301,32 @@ func _autosave() -> void:
 	if _leaving or _player == null or _front.open or not _why_no_save().is_empty():
 		return
 	_save(Saves.AUTO)
+
+
+# ---------------------------------------------------------------- the law's way in (game/justice.gd)
+## What the bench reads off the cell, and the four things it does to it.
+func law() -> Dictionary:
+	return {"trade": _trade, "standing": _standing, "sheet": _sheet, "steel": _steel, "cell": _cell_key(),
+			"hour": maxf(_hour, 0.0), "day": int(_run.get("day", 0)), "who": _who, "open_sky": _open_sky}
+
+
+func law_skip(seconds: int) -> void:
+	_skip(seconds)
+
+
+func law_move(file: String, spawn: String, says: String) -> void:
+	_carry = _mine({"scene": file, "spawn": spawn, "talk": _talk, "book": _book, "run": _run})
+	if _steel != null:
+		_carry["steel"] = _steel.carried()
+	if not says.is_empty():
+		_carry["says"] = says
+	_leave()
+
+
+func law_load(slot: String) -> bool:
+	return _load(slot)
+
+
+func law_new() -> void:
+	_carry = {"title": true, "page": "new"}
+	_leave()

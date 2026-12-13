@@ -1628,9 +1628,25 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
+Not across from the old window build yet: the nemesis, burglary, and
 rebinding keys.
 
+- The law's across. A watchman with eyes on you looks you over every five seconds, indoors and
+  out: paper on whoever you look like and he might know the face, jars or dust in the sack and he
+  might find them (if the face is one that gets frisked; the sack's the crime ledger's, same as the
+  old build, so whatever ends up carrying contraband fills it or hands it over with
+  Justice.goods). Either and he says so and walks over --
+  out of his sight a second or twelve seconds of it and he gives up, reach you and you're taken.
+  No paper, it's the search at the door: the goods into the impound and the fine out of the purse.
+  Paper, it's his line, TAKEN TO THE MISSION, and the bench in the hall: the charge read off the
+  ledger, I DID IT / I DID NOT / HEAR THE PAPER (two presses each), the weighing in numbers, and
+  all seven answers served for real -- coin, nights, the yard's days, the guilds, the Hand (half of
+  what a hand lifts after), COMMUTED, and the rope, which ends the run (last save, a new man, or
+  leave). The rules came out of the old Tavern into native/src/sim/justice_desk.cpp, the Tavern
+  calls it too, and the twins didn't move. tools/court_check.gd walks every answer. Not across:
+  the pause menu at the bench (no way out of it but an answer), and the bench has no table of
+  its own in the Mission yet, you're just sat in the hall. The ward keeps no word on you this
+  side either, so the priest reads THE WARD as nothing.
 - Round two's notes. Pages hide the keys plate, the bars and any old line still up; talk and
   read boxes show whole lines only and PgUp/PgDn or the right stick reads on; the E prompt sits on
   the plate. The Gull's guest floor maps whole now (72 floors, walls across the squares, not on the
