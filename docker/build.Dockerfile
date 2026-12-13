@@ -2,12 +2,14 @@
 #
 # Granadad: The Darkstreets — reproducible build of the native C++ game.
 #
-# WHAT THIS IS: a BUILD surface. The container compiles a Windows .exe and hands
-# it back through a bind mount. It never runs the game, never opens a window,
-# never needs a GPU. The owner runs the resulting binary natively on Windows.
+# WHAT THIS IS: a BUILD surface. The container compiles the sim, its tests, the
+# twin-run gate and the tools, runs them on Linux, cross-compiles the Windows
+# .exes and hands them back through a bind mount. It never opens a window and
+# never needs a GPU. There is no game exe any more: the raylib front end is gone
+# and the Godot project is the front end.
 #
-# The cross-compile is Linux -> Windows x86-64 via mingw-w64, so the artifact is
-# a real PE executable you can double-click, not a Linux ELF.
+# The cross-compile is Linux -> Windows x86-64 via mingw-w64, so the artifacts
+# are real PE executables, not Linux ELFs.
 #
 # ---------------------------------------------------------------------------
 # On reproducibility, honestly
@@ -45,28 +47,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         xz-utils \
         gcc-mingw-w64-x86-64-posix \
         g++-mingw-w64-x86-64-posix \
-        libegl1 \
-        libegl-mesa0 \
-        libgl1 \
-        libgl1-mesa-dri \
     && rm -rf /var/lib/apt/lists/*
-
-# The Mesa RUNTIME and nothing else: the host check's 3D frame tests open a GL
-# 3.3 core context with no display server and no GPU, on SDL's `offscreen`
-# video driver, and Mesa's llvmpipe draws it on the CPU (phase 3 of
-# docs/design/OBLIVION-PLAN.md; before it the frames came from raylib's rlsw,
-# which runs no shader). libegl1 is the loader SDL dlopens, libegl-mesa0 the
-# EGL driver, libgl1-mesa-dri the llvmpipe/swrast gallium driver, and libgl1
-# the GLVND libGL.so.1 SDL's EGL path opens for a DESKTOP (not ES) profile:
-# without it SDL_CreateWindow fails on the offscreen driver ("Invalid
-# window"), raylib cannot open a context, and every frame test in the suite
-# goes red (test_golden, test_render3d, test_light_model, test_viewmodel,
-# test_weather). A box that happens to have libgl1 installed hides this,
-# which is how phases 3-8 passed off this container and failed in it. No -dev
-# package, no X11, no Wayland, no Xvfb: nothing is compiled or linked against
-# system GL (native/cmake/Dependencies.cmake says how raylib is told so). Mesa
-# and LLVM move low bits between versions, which is why a frame is compared
-# with a tolerance (native/tests/support/golden.hpp) and never by hash.
 
 # Debian ships two mingw threading models under the same unsuffixed name. The
 # win32 one has no std::thread, std::mutex or std::condition_variable at all —
@@ -339,24 +320,15 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     \
     echo "=== host check: build sim + tests for Linux and actually run them ==="; \
     # A cross-compiled .exe cannot be executed here, so correctness is proven on
-    # a host build of the same sources. The client is skipped: no SDL needed to
-    # test deterministic integer math, and skipping it keeps this pass quick.
-    #
-    # 3D BUILD: raylib IS built here, on its SDL platform (PLATFORM /
-    # OPENGL_VERSION are raylib's own option names, see
-    # native/cmake/Dependencies.cmake) and SDL is built with it, with no video
-    # driver but `offscreen`. No window, no GPU, no X server: a real 3D frame
-    # is drawn by Mesa's llvmpipe inside the test suite, through the same GL
-    # 3.3 shaders the .exe runs, and its pixels are asserted on every build.
-    # This container has no X11 or GL development packages and must never
-    # need them; the Desktop platform would want both.
+    # a host build of the same sources. SDL is skipped: it isn't needed to test
+    # deterministic integer math, and skipping it keeps this pass quick. (This
+    # used to build raylib on SDL's offscreen driver and draw real 3D frames on
+    # Mesa llvmpipe; the raylib front end is gone and those tests with it.)
     cmake -S /src/native -B /build-cache/hostcheck -G Ninja \
         -DCMAKE_BUILD_TYPE=Debug \
         -DGRANADAD_BUILD_CLIENT=OFF \
         -DGRANADAD_BUILD_TESTS=ON \
         -DGRANADAD_WERROR=ON \
-        -DPLATFORM=SDL \
-        -DOPENGL_VERSION=3.3 \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         -DGRANADAD_REVISION="${GRANADAD_REVISION}"; \
     cmake --build /build-cache/hostcheck; \
@@ -405,43 +377,6 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
            echo "       being judged by -Werror. See granadad_mark_headers_system."; \
            exit 1;; esac; \
     echo "ok: determinism codegen reaches miniz; -Werror reaches only our code"; \
-    \
-    # 3D BUILD: the same question asked of raylib, the other way round. It is
-    # renderer-side and never reaches simulation state, so it gets NONE of the
-    # determinism codegen flags and none of our -Werror (its own
-    # -Werror=pointer-arith is its business and is matched around, not
-    # against); and the translation units of ours that include raylib.h (all under render3d/rl/)
-    # compiles with -Werror and sees raylib through -isystem, so raymath.h's
-    # inline float math is not judged by our -Wconversion. Off the actual
-    # command lines, as above.
-    echo "=== flags: raylib gets no determinism flags; the raylib TU is ours ==="; \
-    raylib_line="$(grep '"command"' "$cc_json" | grep 'raylib-src/src/rcore\.c' | head -1)"; \
-    rl_tu="$(grep '"command"' "$cc_json" | grep 'render3d/rl/context\.cpp' | head -1)"; \
-    test -n "$raylib_line" || { echo "FATAL: raylib's rcore.c is not in compile_commands.json — is raylib still built from source?"; exit 1; }; \
-    test -n "$rl_tu" || { echo "FATAL: src/render3d/rl/context.cpp is not in compile_commands.json"; exit 1; }; \
-    echo "--- theirs (raylib rcore.c)"; \
-    echo "$raylib_line" | tr ' ' '\n' | grep -E '^-(f|W|std|D)' | sort | tr '\n' ' '; echo; \
-    for flag in -fwrapv -ffp-contract=off -fno-fast-math " -Werror " -Wconversion; do \
-        case "$raylib_line" in *"$flag"*) \
-            echo "FATAL: raylib compiles with $flag. It is renderer-side, gets no"; \
-            echo "       determinism codegen and no -Werror of ours. See the raylib"; \
-            echo "       block in native/cmake/Dependencies.cmake."; exit 1;; \
-            *) ;; esac; \
-    done; \
-    case "$raylib_line" in *"-DPLATFORM_DESKTOP_SDL"*) ;; \
-        *) echo "FATAL: the host check's raylib is not on the SDL platform, so"; \
-           echo "       the 3D frame tests have no headless GL context. Pass"; \
-           echo "       -DPLATFORM=SDL -DOPENGL_VERSION=3.3."; exit 1;; esac; \
-    case "$raylib_line" in *"-DSUPPORT_MODULE_RAUDIO=0"*) ;; \
-        *) echo "FATAL: raylib is compiling its audio module. granadad-audio owns"; \
-           echo "       sound; see Dependencies.cmake."; exit 1;; esac; \
-    case "$rl_tu" in *" -Werror "*|*" -Werror") ;; \
-        *) echo "FATAL: the raylib translation unit compiles without -Werror."; exit 1;; esac; \
-    case "$rl_tu" in *"-isystem"*"raylib-src"*) ;; \
-        *) echo "FATAL: render3d/rl/*.cpp does not see raylib through -isystem, so"; \
-           echo "       raylib's headers are being judged by our -Werror. See"; \
-           echo "       granadad_mark_headers_system(raylib)."; exit 1;; esac; \
-    echo "ok: raylib compiles with its own flags on PLATFORM_DESKTOP_SDL, no audio; the raylib TUs are ours"; \
     \
     # ----------------------------------------------------------------------
     # No unordered containers. Checked by grep, and that is not laziness.
@@ -673,17 +608,10 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
         || { echo "FATAL: the case that compares the C++ world hash against the"; \
              echo "       JVM's is not registered. Without it the hasher is only"; \
              echo "       being compared to itself."; exit 1; }; \
-    # S1's two by name. The renderer draws headless (Mesa llvmpipe, phase 3)
-    # precisely so that a frame of the real district can be drawn and checked
-    # HERE, with no window and no GPU; and the art case must load the owner's
-    # actual sheet rather than the procedural fallback, which is the one thing
-    # that never ships. (The case that did the first used to draw the software
-    # world; phase 7 retired that renderer and the case is the 3D one now.)
-    case "$ctest_list" in *"the Docks render to a 3D frame with a world in it"*) ;; *) false;; esac \
-        || { echo "FATAL: the case that renders the Docks in first person is not"; \
-             echo "       registered. Every sprint after S1 proves itself with a"; \
-             echo "       captured frame, and this is what keeps that path alive."; \
-             exit 1; }; \
+    # S1's art case by name: it must load the owner's actual sheet rather than
+    # the procedural fallback, which is the one thing that never ships. (S1's
+    # other one drew the Docks in 3D through raylib; it went with the raylib
+    # front end.)
     case "$ctest_list" in *"the owner's art pack loads when it is there"*) ;; *) false;; esac \
         || { echo "FATAL: the case that loads content/art/custom is not"; \
              echo "       registered, so the renderer is only ever being tested"; \
@@ -1134,32 +1062,24 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     done; \
     echo "ok: the casebook pass's cases are all registered"; \
     \
-    # 3D BUILD, the toolchain lane. Three claims the whole 3D programme rests
-    # on, each a case that goes red on its own: a real 3D frame is drawn
-    # HEADLESS in this container on Mesa's llvmpipe and its
-    # pixels are checked (the S1 discipline, carried into 3D); the same scene
-    # drawn twice is byte-identical, which is the in-process frame claim the
-    # software renderer always made; and the SceneDescription -- the thing
-    # that IS hashed, since a GPU frame never is -- hashes identically for
-    # identical state. A build that quietly dropped the raylib libraries would
-    # lose all three at once, and this is where it would say so.
+    # 3D BUILD, the toolchain lane. The SceneDescription -- the thing that IS
+    # hashed, since a GPU frame never is -- hashes identically for identical
+    # state. (The headless frame cases that sat beside it went with the
+    # raylib front end.)
     for case in \
-        "a 3D frame of a lit plane and a cube renders headless on llvmpipe" \
-        "the same 3D scene renders byte-identical twice" \
         "a SceneDescription hashes identically for identical state" \
         ; do \
         case "$ctest_list" in *"$case"*) ;; *) false;; esac \
             || { echo "FATAL: the case \"$case\" is not registered."; \
-                 echo "       It is what the 3D toolchain is judged on: a frame"; \
-                 echo "       drawn headless, drawn again byte for byte, and a"; \
+                 echo "       It is what the 3D toolchain is judged on: a"; \
                  echo "       scene whose bytes are the determinism claim."; \
                  exit 1; }; \
     done; \
     echo "ok: the 3D toolchain's cases are all registered"; \
     \
     # THE GPU ONLY DRAWS. The ctest entry that greps native/ for a pixel, depth
-    # or query readback outside render3d/rl/capture.cpp must exist: a frame
-    # leaving the GPU anywhere else is how rendering starts deciding gameplay.
+    # or query readback must exist: a frame leaving the GPU is how rendering
+    # starts deciding gameplay.
     case "$ctest_list" in *"granadad-no-gpu-readback"*) ;; \
         *) echo "FATAL: the ctest entry granadad-no-gpu-readback is not registered."; \
            echo "       It is the grep that keeps the GPU from deciding gameplay."; \
@@ -1169,18 +1089,16 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     # 3D BUILD, the world lane. The Docks as geometry: the chunk mesh is a
     # deterministic function of the tile bytes (built twice, same bytes,
     # same scene hash), a WALL emits wall quads and a FLOOR in a street does
-    # not (the wall-vs-floor fact the 2D/3D agreement rests on), and the real
-    # district renders headless on llvmpipe to a frame with a world in it.
+    # not (the wall-vs-floor fact the 2D/3D agreement rests on).
     for case in \
         "the Docks mesh is a deterministic function of the tile map" \
         "a wall tile produces wall quads and a floor tile does not" \
-        "the Docks render to a 3D frame with a world in it" \
         ; do \
         case "$ctest_list" in *"$case"*) ;; *) false;; esac \
             || { echo "FATAL: the case \"$case\" is not registered."; \
                  echo "       It is what the 3D world lane is judged on: the"; \
-                 echo "       tile map meshed deterministically, walls that are"; \
-                 echo "       walls, and the Docks drawn headless in 3D."; \
+                 echo "       tile map meshed deterministically, and walls that"; \
+                 echo "       are walls."; \
                  exit 1; }; \
     done; \
     echo "ok: the 3D world lane's cases are all registered"; \
@@ -1189,52 +1107,41 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     # instanced where the simulation says it stands (the ward's slide, the
     # Gull's Q8, the facing, the clip off the Activity), two sessions driven
     # by the same script describe the same crowd byte for byte (the scene
-    # hash now covers the actor list), and the ward's people render headless
-    # as figures in the frame -- through the placeholder rigs, since the
-    # licensed glb files are never in this container.
+    # hash now covers the actor list).
     for case in \
         "an actor is drawn where the simulation says the actor is" \
         "the scene description twin-runs identical" \
-        "the ward's people render as figures in the 3D frame" \
         ; do \
         case "$ctest_list" in *"$case"*) ;; *) false;; esac \
             || { echo "FATAL: the case \"$case\" is not registered."; \
                  echo "       It is what the 3D actors lane is judged on: a"; \
-                 echo "       body where the sim put it, a crowd that twin-runs,"; \
-                 echo "       and people drawn headless in the 3D frame."; \
+                 echo "       body where the sim put it, and a crowd that"; \
+                 echo "       twin-runs."; \
                  exit 1; }; \
     done; \
     echo "ok: the 3D actors lane's cases are all registered"; \
     \
-    # 3D BUILD, the viewmodel + HUD lane. The player's own hands follow the
+    # 3D BUILD, the viewmodel lane. The player's own hands follow the
     # combat state machine off the sim's public getters (idle, the charge
     # scrubbed by the hold, the hard tier, the swing at the tier the room
     # resolved, the guard, the cast, the flinch) and are described and
-    # hashed; the terminal HUD composites over the 3D frame byte for byte
-    # where it is opaque -- the eighteen pixel-exact HUD/page files keep
-    # their bytes AND the composite keeps them; and the raised fists render
-    # headless over the Docks, in front of a wall the body stands against.
+    # hashed. (The composite and fist frame cases went with raylib.)
     for case in \
         "the viewmodel clip follows the combat state machine" \
-        "the HUD overlay composites byte-identically over a 3D frame" \
-        "the raised fists render over the Docks and in front of the nearest wall" \
         ; do \
         case "$ctest_list" in *"$case"*) ;; *) false;; esac \
             || { echo "FATAL: the case \"$case\" is not registered."; \
                  echo "       It is what the 3D viewmodel lane is judged on:"; \
-                 echo "       hands that follow the fight, a HUD composited"; \
-                 echo "       byte for byte, and fists drawn headless over it."; \
+                 echo "       hands that follow the fight."; \
                  exit 1; }; \
     done; \
     echo "ok: the 3D viewmodel lane's cases are all registered"; \
     \
     # 3D BUILD, the static pieces lane. The Synty building kit placed from
     # the tile map: a corner tile gets the corner piece, a door gap gets the
-    # door frame, the real Docks placed twice describe and hash the same,
-    # and -- the placeholder rule -- a description full of pieces drawn by
-    # a backend with no licensed file is the chunk mesh's own frame, byte
-    # for byte. None of it needs content/art/lot-3d/, which this container
-    # never has; the catalogue it needs is content/raws/world3d/.
+    # door frame, and the real Docks placed twice describe and hash the same.
+    # None of it needs content/art/lot-3d/, which this container never has;
+    # the catalogue it needs is content/raws/world3d/.
     test -f /src/content/raws/world3d/docks-pieces.json \
         || { echo "FATAL: /src/content/raws/world3d/docks-pieces.json is missing from"; \
              echo "       the build context. .dockerignore must re-admit"; \
@@ -1244,13 +1151,12 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
         "a wall tile with two open neighbours places a corner piece" \
         "a door tile places the door frame" \
         "placement is a deterministic function of the tile map" \
-        "a missing piece falls back to the placeholder and the scene still renders" \
         ; do \
         case "$ctest_list" in *"$case"*) ;; *) false;; esac \
             || { echo "FATAL: the case \"$case\" is not registered."; \
                  echo "       It is what the 3D static pieces lane is judged on:"; \
-                 echo "       corners and doors off the tile grid, placements that"; \
-                 echo "       twin-run, and the chunk standing where a file is absent."; \
+                 echo "       corners and doors off the tile grid, and placements"; \
+                 echo "       that twin-run."; \
                  exit 1; }; \
     done; \
     echo "ok: the 3D static pieces lane's cases are all registered"; \
@@ -1481,13 +1387,13 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     # The content pack, and the standalone mechanism proven END TO END on the
     # one toolchain this container can execute.
     # ----------------------------------------------------------------------
-    # granadad-standalone.exe is the shipped exe's exact compiled bytes with
+    # granadad-twin-gate-standalone.exe is the gate's exact compiled bytes with
     # this pack concatenated after them -- strip, cat, done, no second compile
     # -- so proving the MECHANISM here (footer found, pack extracted to the
     # digest-keyed cache, contentDir() answering with it, and the world hash
     # coming out byte-identical) is proving the same code path the Windows
-    # binary will take. scripts/verify-standalone.ps1 then proves it again on
-    # the machine that matters.
+    # binary will take. (granadad-standalone.exe, the raylib game with a pack
+    # on it, went with the raylib front end.)
     echo "=== the content pack ==="; \
     pack_info="$(/build-cache/hostcheck/bin/granadad-pack-content \
         --content /src/content --out /tmp/content.pack)"; \
@@ -1532,12 +1438,9 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     rm -rf /tmp/standalone-linux; \
     \
     echo "=== cross-compile: Windows x86-64 .exe ==="; \
-    # 3D BUILD: raylib on its Desktop platform -- a GLFW window and an OpenGL
-    # 3.3 context, the .exe a player runs. GLFW's Win32 backend and the GL
-    # loader pull opengl32/gdi32/winmm, all system DLLs, so the self-contained
-    # binary check below still holds. The 3D frame tests SKIP in this binary
-    # (no window inside a test suite); the GPU frame is proved on the host by
-    # scripts/verify-windows.ps1's real --screenshot, never by a hash.
+    # No game exe any more (the raylib front end is gone). GRANADAD_BUILD_CLIENT
+    # stays ON so the SDL audio backend still gets compiled somewhere; nothing
+    # links it.
     cmake -S /src/native -B /build-cache/win -G Ninja \
         -DCMAKE_TOOLCHAIN_FILE=/src/native/cmake/toolchain-mingw-w64.cmake \
         -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
@@ -1545,44 +1448,22 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
         -DGRANADAD_BUILD_CLIENT=ON \
         -DGRANADAD_BUILD_TESTS=ON \
         -DGRANADAD_WERROR=ON \
-        -DPLATFORM=Desktop \
-        -DOPENGL_VERSION=3.3 \
         -DGRANADAD_REVISION="${GRANADAD_REVISION}"; \
     cmake --build /build-cache/win; \
     cmake --install /build-cache/win; \
     \
     # ----------------------------------------------------------------------
-    # The SHAREABLE exe: one file a friend double-clicks on a machine that
-    # has nothing else.
+    # The gate with the pack on it: one file that runs on a machine with no
+    # content tree. Strip BEFORE cat: strip discards trailing data, so the
+    # order is load-bearing. (This used to make granadad-standalone.exe and
+    # granadad-base-stripped.exe off the raylib game too; both went with it.)
     # ----------------------------------------------------------------------
-    # The standalone is dist/granadad.exe's exact compiled bytes: a COPY is
-    # stripped (the ~97 MB is ~92 MB of DWARF; code+data is ~6 MB) and the
-    # pack is concatenated after it -- no second compile, so "same binary
-    # logic" is true by construction, and the twin-gate gets the identical
-    # treatment so scripts/verify-standalone.ps1 can prove the world hash
-    # byte-identical from an empty directory. Strip BEFORE cat: strip
-    # discards trailing data, so the order is load-bearing. The dev exe in
-    # dist/ stays fat and debuggable, exactly as it was.
-    echo "=== granadad-standalone.exe: strip, append pack ==="; \
-    # The stripped-but-packless copy of the game is published AS ITS OWN
-    # ARTIFACT (granadad-base-stripped.exe), because strip is the one step of
-    # packaging only this container can do -- mingw-strip lives here. With it
-    # and granadad-pack-content.exe both in dist/, the owner re-packs a
-    # content tweak on the host in seconds (scripts/package-standalone.ps1)
-    # without compiling anything. It is captured BEFORE cat, obviously:
-    # base + pack is the standalone, and the base has to be the half without
-    # the pack in it.
-    for base in granadad granadad-twin-gate; do \
-        cp "/out/${base}.exe" "/tmp/${base}-standalone.exe"; \
-        x86_64-w64-mingw32-strip -s "/tmp/${base}-standalone.exe"; \
-        if [ "$base" = granadad ]; then \
-            cp "/tmp/${base}-standalone.exe" /out/granadad-base-stripped.exe; \
-        fi; \
-        cat /tmp/content.pack >> "/tmp/${base}-standalone.exe"; \
-        mv "/tmp/${base}-standalone.exe" "/out/${base}-standalone.exe"; \
-    done; \
-    ls -l /out/granadad-standalone.exe /out/granadad-twin-gate-standalone.exe \
-          /out/granadad-base-stripped.exe; \
+    echo "=== granadad-twin-gate-standalone.exe: strip, append pack ==="; \
+    cp /out/granadad-twin-gate.exe /tmp/granadad-twin-gate-standalone.exe; \
+    x86_64-w64-mingw32-strip -s /tmp/granadad-twin-gate-standalone.exe; \
+    cat /tmp/content.pack >> /tmp/granadad-twin-gate-standalone.exe; \
+    mv /tmp/granadad-twin-gate-standalone.exe /out/granadad-twin-gate-standalone.exe; \
+    ls -l /out/granadad-twin-gate-standalone.exe; \
     \
     echo "=== verify every artifact is a self-contained Windows binary ==="; \
     # Two failure modes worth failing the build over, both of which produce an
@@ -1620,8 +1501,7 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
     echo "=== the windows half must actually ship ==="; \
     for required in granadad-content-tests.exe content-fingerprint-linux-gcc.txt \
                     granadad-tests.exe granadad-twin-gate.exe world-hash-linux-gcc.txt \
-                    granadad-standalone.exe granadad-twin-gate-standalone.exe \
-                    granadad-pack-content.exe granadad-base-stripped.exe \
+                    granadad-twin-gate-standalone.exe granadad-pack-content.exe \
                     granadad-lint-dialogue.exe; do \
         test -f "/out/$required" \
             || { echo "FATAL: /out/$required is missing. Without it the"; \
@@ -1700,7 +1580,7 @@ RUN --mount=type=cache,target=/deps,sharing=locked \
       echo "cmake:       $(cmake --version | head -1)"; \
       echo "compiler:    $(x86_64-w64-mingw32-g++ --version | head -1)"; \
       echo ""; \
-      echo "content pack (appended to the -standalone exes):"; \
+      echo "content pack (appended to granadad-twin-gate-standalone.exe):"; \
       printf '%s\n' "$pack_info" | sed 's/^/  /'; \
       echo "  pack sha256:  $(sha256sum /tmp/content.pack | cut -d' ' -f1)"; \
       echo ""; \

@@ -90,6 +90,21 @@ func _run() -> void:
 	if said[0] != "The Gilded Gull" or not said[1].contains("casebook"):
 		wrong.append("the Gull's side reads %s" % [said])
 
+	# the street's side, as a list under heads; a name with a bracket in it stays a name
+	var list := MapPage.listed([{"head": "To eat", "rows": [["The [Hardtack] Oven", "2c a meal, plenty left"]]},
+			{"head": "To drink", "rows": []}, {"head": "Tonight so far", "rows": [["Nobody sleeping rough", ""]]}])
+	var shown := RichTextLabel.new()
+	shown.bbcode_enabled = true
+	shown.text = list
+	var plain := shown.get_parsed_text()
+	shown.free()
+	if not plain.contains("TO EAT") or plain.contains("TO DRINK") or not plain.contains("The [Hardtack] Oven  2c a meal") \
+			or not plain.contains("TONIGHT SO FAR\nNobody sleeping rough"):
+		wrong.append("the street's list reads %s" % plain.c_escape())
+	var named := MapPage.name_at(Vector2(3, 300), Vector2(200, 15), Vector2(800, 600))
+	if named.x - 100.0 < 0.0:
+		wrong.append("a name at the sheet's edge starts off it, at %s" % named)
+
 	# the wheel: in on Hesk and he stays under the pointer
 	page.zoom_at(at_hesk, 3, size)
 	if page.zoom <= 1.0 or page.to_sheet(Vector2(5, 1.0), size).distance_to(at_hesk) > 0.01:

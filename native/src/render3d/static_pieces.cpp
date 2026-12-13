@@ -5469,6 +5469,23 @@ StaticCatalogue StaticCatalogue::load(const std::filesystem::path& file) {
     }
     std::ostringstream text;
     text << in.rdbuf();
+    std::string catalogue = text.str();
+    // content/ only ever gets new files, so what's been retuned in the
+    // catalogue since it shipped (a piece's size, a material's tints) sits in
+    // <name>_more.json beside it, laid over it as a merge patch: an object
+    // merges key by key, a null drops a key, anything else replaces. A _more
+    // page that won't parse leaves the catalogue as it is.
+    if (std::ifstream later(file.parent_path() / (file.stem().string() + "_more.json"), std::ios::binary);
+        later) {
+        nlohmann::json patch = nlohmann::json::parse(later, nullptr, false);
+        nlohmann::json doc = nlohmann::json::parse(catalogue, nullptr, false);
+        if (!patch.is_discarded() && patch.is_object() && !doc.is_discarded() && doc.is_object()) {
+            patch.erase("id");  // the page's own name and notes, not the catalogue's
+            patch.erase("notes");
+            doc.merge_patch(patch);
+            catalogue = doc.dump();
+        }
+    }
     // The item rows a later phase added ride in a file of their own beside
     // the catalogue; a missing one is simply not there.
     std::string extra;
@@ -5493,7 +5510,7 @@ StaticCatalogue StaticCatalogue::load(const std::filesystem::path& file) {
         dressingText << dressingFile.rdbuf();
         dressing = dressingText.str();
     }
-    return fromJson(text.str(), extra, gear, dressing);
+    return fromJson(catalogue, extra, gear, dressing);
 }
 
 const PieceSpec* StaticCatalogue::piece(PieceRole role, std::uint8_t variant) const noexcept {

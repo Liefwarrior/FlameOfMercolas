@@ -31,7 +31,9 @@ enum Row { FACE, FITS, FRISKED, WATCH_KIN, POSTURE }                            
 const ID := "ring_of_illusion"
 const FILE := "persona/guises.json"
 const EXTRA := "persona/guises_extra.json"   # faces added since: the Skyrunner's
-const BARKS := ["barks/street_barks.json", "barks/watch_voice_barks.json", "barks/lift_barks.json"]
+# street_barks_more.json straight after street_barks.json: a key it has takes the table's place whole
+const BARKS := ["barks/street_barks.json", "barks/street_barks_more.json", "barks/watch_voice_barks.json",
+		"barks/lift_barks.json"]
 const ITEMS := "items/items_artifacts.json"
 const DROPPED := "YOU DROP THE FACE. BACK TO YOUR OWN."   # the sim's own line for it (tavern.cpp, setGuise)
 

@@ -1,5 +1,8 @@
 # How much of the frame is interface
 
+> Note: the `granadad.exe` command lines below were the raylib client's, which is gone. Kept as a
+> record of how the shots were taken.
+
 The owner's note was one sentence: *"I love the vibe of the UI but just be more
 careful with real estate."*
 

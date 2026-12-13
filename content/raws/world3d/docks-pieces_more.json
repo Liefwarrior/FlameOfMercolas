@@ -1,0 +1,22 @@
+{
+  "id": "docks-pieces_more",
+  "notes": [
+    "Added to docks-pieces.json, never edited into it: content/ only gets new files.",
+    "Laid over docks-pieces.json as a merge patch (StaticCatalogue::load): a piece or a material named here keeps every field it had and takes the ones written here, a null would take one away, and anything not named is as it was.",
+    "The setts go a cell at a time and the paving doesn't shadow itself, the fill under them comes up close to the stone tops and goes sandy, the rowboat's floating oarlocks are trimmed at load, and the indoor plaster on brick, granite and Reman goes a warm cream."
+  ],
+  "pieces": {
+    "floor_cobble": { "minBlock": 1, "maxBlock": 1, "castsShadow": false },
+    "floor_flag":   { "castsShadow": false },
+    "floor_fill":   { "lift": 0.062 },
+    "rowboat":      { "trimBand": [0.8, 1.1], "trimUv": [0.31, 0.33, 0.33, 0.35] }
+  },
+  "materials": {
+    "brick":          { "insideTint": [200, 172, 134], "fillTint": [150, 138, 120] },
+    "brick_facade":   { "insideTint": [200, 172, 134] },
+    "granite":        { "insideTint": [204, 182, 150], "fillTint": [138, 136, 134] },
+    "granite_facade": { "insideTint": [204, 182, 150] },
+    "reman_concrete": { "insideTint": [208, 188, 156] },
+    "reman_facade":   { "insideTint": [208, 188, 156] }
+  }
+}

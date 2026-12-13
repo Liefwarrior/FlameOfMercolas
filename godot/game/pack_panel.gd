@@ -56,7 +56,8 @@ func _ready() -> void:
 	left.anchor_left = 0.10
 	left.anchor_right = 0.52
 	left.anchor_top = 0.08
-	left.anchor_bottom = 0.92
+	left.anchor_bottom = 1.0
+	left.offset_bottom = -Steel.CORNER.y   # clear of the bars, which are still up under it
 	left.add_theme_constant_override("separation", 8)
 	_root.add_child(left)
 	var title := _label(44, AMBER, _serif)
@@ -201,6 +202,13 @@ func _next(from: int, way: int) -> int:
 	return -1
 
 
+## A thing in the hand on its row, the way the side writes it: "Cudgel 7-9 impact".
+func _hand_line(i: Dictionary) -> String:
+	if not i.has("lo"):
+		return String(i["name"])
+	return "%s %d-%d %s" % [String(i["name"]), i["lo"], i["hi"], "edge" if i["edge"] else "impact"]
+
+
 func _line(r: Dictionary) -> String:
 	if r.has("head"):
 		return r["head"]
@@ -214,7 +222,7 @@ func _line(r: Dictionary) -> String:
 		var i := trade.info(it)
 		var dr: String = "  DR %d" % i["dr"] if int(i["dr"]) > 0 else ""
 		var on := _bar_slot(it)
-		return "%-9s %s%s%s" % [word, trade.sheet_line(it).capitalize() if int(r["slot"]) == Trade.Slot.HAND else String(i["name"]), dr,
+		return "%-9s %s%s%s" % [word, _hand_line(i) if int(r["slot"]) == Trade.Slot.HAND else String(i["name"]), dr,
 				"     [%s]" % Quick.digit(on) if on >= 0 else ""]
 	var info := trade.info(r["id"])
 	var on := _bar_slot(String(r["id"]))

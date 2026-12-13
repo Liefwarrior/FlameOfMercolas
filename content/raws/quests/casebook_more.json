@@ -2,7 +2,8 @@
   "id": "casebook_more",
   "notes": [
     "Added to casebook.json, never edited into it: content/ only gets new files.",
-    "`case` and each lead (by id) carry only the fields they add, laid over casebook.json's. Today that's `book`: how the Godot casebook page writes the case and each lead, in sentence case. The sim doesn't read `book`; the Godot front end's casebook.gd does."
+    "`case` and each lead (by id) carry only the fields they add, laid over casebook.json's. `book` is how the Godot casebook page writes the case and each lead, in sentence case. The sim doesn't read `book`; the Godot front end's casebook.gd does.",
+    "The rest is Phase 15's, and both the sim (CasebookRaws::loadFile) and casebook.gd read it: the Outfall turns around once the Drowned Hold is read (`reopenedBy`, `reopenFound`, `reopenDetail`, `seam`), and the Hold ends the surface trail (`endsTrail`) instead of closing the case, with the hacksaw in its detail. A null takes a field away: the Hold's old `close` goes that way."
   ],
   "case": {
     "book": {
@@ -34,6 +35,10 @@
     },
     {
       "id": "the-outfall",
+      "reopenedBy": "drowned-hold",
+      "reopenFound": "THE RUST ON THE BARS IS PASTE. IT COMES OFF ON YOUR THUMB.",
+      "reopenDetail": "SOMEBODY SAWED THROUGH EVERY BAR AND DRESSED THE CUTS TO LOOK CORRODED. THE GRATE SWINGS IN, ON THE SEWER SIDE. WHOEVER USES IT COMES UP FROM UNDER THE WARD, AND GOES BACK THE SAME WAY.",
+      "seam": "dungeon_seam_outfall",
       "book": {
         "place": "The Outfall",
         "what": "The sewer mouth in the seawall",
@@ -123,6 +128,9 @@
     },
     {
       "id": "drowned-hold",
+      "close": null,
+      "endsTrail": true,
+      "detail": "SMUGGLER OCCUPATION, RECENT, ABANDONED IN A HURRY. THE CRATE IS SCRATCHED FROM THE INSIDE. MAD TOLLEY SAW THE LAMPLIGHT AND STOPPED TELLING PEOPLE BECAUSE OF HOW THEY LOOKED AT HIM. A HACKSAW UNDER THE BEDROLLS, TEETH RED WITH RUST. THE OUTFALL GRATE WAS NEVER SHUT. IT WAS CUT.",
       "book": {
         "place": "The Drowned Hold",
         "what": "Lamplight under the doors of a condemned warehouse",

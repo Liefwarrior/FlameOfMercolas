@@ -56,7 +56,8 @@ func _ready() -> void:
 	col.anchor_left = 0.18
 	col.anchor_right = 0.82
 	col.anchor_top = 0.10
-	col.anchor_bottom = 0.92
+	col.anchor_bottom = 1.0
+	col.offset_bottom = -Steel.CORNER.y   # clear of the bars
 	col.add_theme_constant_override("separation", 8)
 	_root.add_child(col)
 

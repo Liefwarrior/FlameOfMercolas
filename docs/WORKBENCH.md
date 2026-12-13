@@ -1,5 +1,9 @@
 # The Workbench -- a Unity-shaped editor over the live ward
 
+> Note: the workbench's window app (`granadad-workbench`) ran on the raylib backend and went with
+> it. The `granadad-workbench` library and its tests are still in `native/`; nothing builds an
+> executable for it now.
+
 *(Added 2026-10-09. Status: **BUILT** headless and tested; the window mode is **BUILT,
 NOT YET RUN** -- it compiles against the same raylib backend the game's window uses,
 but the session that wrote it had no display. The owner's first launch is its first

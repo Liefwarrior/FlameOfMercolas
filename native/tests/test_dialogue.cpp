@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <filesystem>
 #include <vector>
@@ -2039,4 +2040,60 @@ TEST_CASE("the TONE row is the dial's door: it turns normal, polite, blunt and b
         CHECK(turned.coinDelta == 0);
         CHECK(director.isOpen());
     }
+}
+
+TEST_CASE("a bark file's _more page is read with it: a key it has takes the table's place, a new one goes on") {
+    const TempTree tree("more-page");
+    tree.write("raws/barks/barks.json",
+               R"({"tables": [{"key": "a", "rows": ["the owner's a"]}, {"key": "c", "rows": ["the owner's c"]}]})");
+    tree.write("raws/barks/street_barks.json",
+               R"({"tables": [{"key": "b", "rows": ["one", "two", "three"]}, {"key": "c", "rows": ["street c"]}]})");
+    tree.write("raws/barks/street_barks_more.json",
+               R"({"tables": [{"key": "b", "rows": ["one", "three"]}, {"key": "c", "rows": ["street c again"]},
+                              {"key": "d", "rows": ["new d"]}]})");
+    tree.write("raws/barks/lone_more.json", R"({"tables": [{"key": "e", "rows": ["on its own"]}]})");
+    const BarkTables tables = BarkTables::load(tree.root());
+    REQUIRE(tables.rows("b") != nullptr);
+    CHECK(*tables.rows("b") == std::vector<std::string>{"one", "three"});  // a row dropped is the table again
+    CHECK(tables.rows("d") != nullptr);
+    // the owner's file still wins a key it has, _more page or no
+    REQUIRE(tables.rows("c") != nullptr);
+    CHECK(*tables.rows("c") == std::vector<std::string>{"the owner's c"});
+    // a _more page with no file of its own name is just another bark file
+    CHECK(tables.rows("e") != nullptr);
+    CHECK(tables.tableCount() == 5);
+}
+
+TEST_CASE("the shipped _more bark pages land: every table in them is what the tables serve") {
+    // content/ only gets new files, so street_barks.json and voice_barks.json
+    // are as they shipped and what's been rewritten since sits in a _more page
+    // beside each. If one stopped parsing or stopped landing, the old rows would
+    // come back with nothing saying so -- this is the something.
+    std::int32_t pages = 0;
+    for (const std::filesystem::path& file : barkRawsFiles(content::contentDir())) {
+        const std::string stem = file.stem().string();
+        if (stem.size() <= 5 || stem.compare(stem.size() - 5, 5, "_more") != 0 ||
+            !std::filesystem::exists(file.parent_path() / (stem.substr(0, stem.size() - 5) + ".json"))) {
+            continue;  // only a _more page with its own file beside it
+        }
+        ++pages;
+        std::ifstream in(file, std::ios::binary);
+        REQUIRE(in);
+        std::ostringstream text;
+        text << in.rdbuf();
+        const nlohmann::json doc = nlohmann::json::parse(text.str(), nullptr, false);
+        REQUIRE_MESSAGE((doc.is_object() && doc.contains("tables")), file.string());
+        for (const nlohmann::json& table : doc["tables"]) {
+            const std::string key = table["key"].get<std::string>();
+            INFO(file.filename().string(), ": ", key);
+            const std::vector<std::string>* served = barks().rows(key);
+            REQUIRE(served != nullptr);
+            std::vector<std::string> want;
+            for (const nlohmann::json& row : table["rows"]) {
+                want.push_back(foldToAscii(row.get<std::string>()));
+            }
+            CHECK(*served == want);
+        }
+    }
+    CHECK(pages >= 2);
 }

@@ -36,6 +36,62 @@ namespace {
     return found != node.end() && found->is_boolean() && found->get<bool>();
 }
 
+// One record's fields laid over another's: what `later` says wins, a null
+// takes the field away (a key the old file spells one way and the new pages
+// don't want any more), and anything `later` doesn't name stays as it was.
+void layOver(nlohmann::json& old, const nlohmann::json& later) {
+    for (auto it = later.begin(); it != later.end(); ++it) {
+        if (it->is_null()) {
+            old.erase(it.key());
+        } else {
+            old[it.key()] = *it;
+        }
+    }
+}
+
+// content/ only ever gets new files, so what's been rewritten in a case file
+// since it shipped sits in <name>_more.json beside it: `case` laid over the
+// file's own `case`, and each lead laid over the lead with its id (one with an
+// id the file hasn't got goes on the end). No _more page, or one that won't
+// parse, and it's the file as it is. test_casebook checks the shipped ones land.
+void withMorePage(nlohmann::json& root, const std::filesystem::path& path) {
+    std::ifstream file(path.parent_path() / (path.stem().string() + "_more.json"));
+    if (!file) {
+        return;
+    }
+    const nlohmann::json more = nlohmann::json::parse(file, nullptr, false);
+    if (more.is_discarded() || !more.is_object()) {
+        return;
+    }
+    if (const auto later = more.find("case"); later != more.end() && later->is_object()) {
+        if (!root.contains("case") || !root["case"].is_object()) {
+            root["case"] = nlohmann::json::object();
+        }
+        layOver(root["case"], *later);
+    }
+    const auto laterLeads = more.find("leads");
+    if (laterLeads == more.end() || !laterLeads->is_array()) {
+        return;
+    }
+    if (!root.contains("leads") || !root["leads"].is_array()) {
+        root["leads"] = nlohmann::json::array();
+    }
+    nlohmann::json& leads = root["leads"];
+    for (const nlohmann::json& later : *laterLeads) {
+        if (!later.is_object() || !later.contains("id") || !later["id"].is_string()) {
+            continue;
+        }
+        const auto same = std::find_if(leads.begin(), leads.end(), [&later](const nlohmann::json& one) {
+            return one.is_object() && one.contains("id") && one["id"] == later["id"];
+        });
+        if (same != leads.end()) {
+            layOver(*same, later);
+        } else {
+            leads.push_back(later);
+        }
+    }
+}
+
 void put_string(HashSink& sink, std::string_view text) {
     sink.put_int(static_cast<std::uint32_t>(text.size()));
     for (const char c : text) {
@@ -75,6 +131,10 @@ CasebookRaws CasebookRaws::load(const std::filesystem::path& contentDir) {
     return loadFile(casebookRawsPath(contentDir));
 }
 
+// A <name>_more.json beside the file is laid over it before anything is read
+// out of it (withMorePage, above): content/ only gets new files, so that's where
+// a case file's later rewrites live. casebook.json has one; the courier's and
+// the eviction's don't, and read as they are.
 CasebookRaws CasebookRaws::loadFile(const std::filesystem::path& path) {
     CasebookRaws out;
     std::ifstream file(path);
@@ -89,6 +149,7 @@ CasebookRaws CasebookRaws::loadFile(const std::filesystem::path& path) {
     if (root.is_discarded() || !root.is_object()) {
         return out;
     }
+    withMorePage(root, path);
 
     const auto caseNode = root.find("case");
     if (caseNode != root.end() && caseNode->is_object()) {

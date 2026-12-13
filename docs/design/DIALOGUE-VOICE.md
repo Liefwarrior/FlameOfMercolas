@@ -182,7 +182,7 @@ of an existing row goes in a page beside it with the same key: `<name>_more.json
 `talk.gd` lay the pages over the original in that order, field by field, so a later page wins and
 the fields it leaves out (`canon` among them) stay as they were. Greetings match on `person`,
 `call` or `job` and merge `says` topic by topic; deflections match on attitude, tone and family.
-Barks take a `<name>_short.json` page too. It is not a table file: the bark loader still keeps
+Barks take a `<name>_short.json` page too, laid on after any `<name>_more.json`. It is not a table file: the bark loader still keeps
 the first file that names a table, so no new file can take a key over, and the page is laid on
 last. Each table in it replaces the rows of the loaded table with the same key, row for row, and a
 key that never loaded is ignored. Keep the row count the same, so code that picks a row by number

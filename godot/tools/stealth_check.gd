@@ -1,7 +1,7 @@
 extends SceneTree
 ## Does creeping up on people work (R15)? No cell, no art: the sim's notice rule across the bridge,
-## the street's eyes run through it, and a knife under the ward who hears an upright step and not
-## a crouched one.
+## the street's eyes run through it, a knife under the ward who hears an upright step and not
+## a crouched one, and who can see you worked out by the sim over a lane with a wall across it.
 ##
 ##     godot --headless --path godot --script res://tools/stealth_check.gd
 ##
@@ -101,6 +101,56 @@ func _run() -> void:
 					"woke" if crouched else "never heard you"])
 		s2.queue_free()
 		man.queue_free()
+
+	# who can see you is the sim's, over a map: a lane twelve squares long, five wide, with a wall
+	# across it at x 6 that leaves a gap on the last row. A wall's a square with no floor in it,
+	# the way the cell's bake writes one
+	var wide := 12
+	var deep := 5
+	var forms := PackedByteArray()
+	forms.resize(wide * deep * 3)
+	forms.fill(SimMap.OPEN)
+	for y in deep:
+		for x in wide:
+			if x != 6 or y == deep - 1:
+				forms[x + y * wide] = SimMap.FLOOR
+	if int(sim.call("load_map", wide, deep, 3, forms)) != wide * deep - (deep - 1):
+		wrong.append("the lane didn't load as %d floors" % (wide * deep - (deep - 1)))
+	sim.call("map_at", 0, 0, 0)
+	if int(sim.call("sight_line", 3, 2, 0, 9, 2, 0)) != 0 or int(sim.call("sight_line", 9, 2, 0, 3, 2, 0)) != 0:
+		wrong.append("seen straight through the wall")
+	if int(sim.call("sight_line", 3, 4, 0, 9, 4, 0)) != 1:
+		wrong.append("not seen through the gap in it")
+	var at := func(x: int, y: int) -> Vector3: return Vector3((x + 0.5) * 0.9, 0.0, (y + 0.5) * 0.9)
+	var them: Array = []
+	for spot: Array in [[9, 2, -PI / 2], [4, 2, PI / 2], [3, 0, 0.0], [11, 4, -PI / 2]]:
+		var n := Node3D.new()   # rotation 0 faces +z, which is south, toward the higher rows
+		world.add_child(n)
+		n.global_position = at.call(spot[0], spot[1])
+		n.rotation.y = spot[2]
+		them.append({"node": n, "tags": {}})
+	street._people = them
+	player.global_position = at.call(3, 2)
+	street.crouched = false
+	street._look()
+	# behind the wall, no; at your elbow with his back to you, and two rows up facing you, yes,
+	# nearest first; the one by the gap is past the Watch's eight squares
+	if street._sight != [1, 2]:
+		wrong.append("in sight over the lane: %s, not [1, 2]" % [street._sight])
+	elif street._front.get(1, true) or not street._front.get(2, false):
+		wrong.append("in front of whom: %s" % [street._front])
+	elif int(street._far.get(1, 0)) != 256 or int(street._far.get(2, 0)) != 512:
+		wrong.append("how far off: %s, not a square and two" % [street._far])
+	if street._sees(0) or not street._sees(2):
+		wrong.append("one at a time, the wall doesn't hold")
+	# step into the gap and the one behind the wall has you
+	player.global_position = at.call(6, 4)
+	street._look()
+	if not street._sight.has(0):
+		wrong.append("stood in the gap, the one past the wall still can't see you: %s" % [street._sight])
+	var by_map: PackedInt32Array = sim.call("notice_by", 0, 70, 30, 0, 0, 0)
+	if by_map.size() < 7 or by_map[4] != 1 or by_map[5] != 1 or by_map[6] != int(sqrt(9.0 + 4.0) * 256.0):
+		wrong.append("notice_by off the squares came back %s" % [by_map])
 
 	if wrong.is_empty():
 		print("stealth check: ok")

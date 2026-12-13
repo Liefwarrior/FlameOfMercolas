@@ -48,6 +48,9 @@ enum Under { WAKE, HEAR, RALLY, RALLY_DELAY, LEASH, STEP_EVERY, NOTICE, WINDUP, 
 	MERLE, THIN, GUARD_BROKEN, WORN_NUM, WORN_DEN, BREAKS_NUM, BREAKS_DEN, THIN_HP, MERLE_HP, ANSWER_OPEN,
 	ANSWER_REEL, ANSWER_Q8, REACH_TILES }
 enum { IDLE, CHARGING, RECOVERY }
+## The bottom-left corner the bars and the lines over and under them take up, on the 1920 x 1080
+## the glass is laid out against. A page drawn over the street keeps its words out of it.
+const CORNER := Vector2(300, 140)
 const GRAZE := 4   # a blow that takes this or less is a graze, and sounds like one (the old build's band)
 const KINDS := {"knife": Under.KNIFE, "rat": Under.RAT, "merle": Under.MERLE, "thin": Under.THIN}
 ## the two the case is about: what each has for blood, and his first words by their name in the raws
@@ -77,6 +80,16 @@ const LEARNED_BODY := "THAT'S THE WHOLE OF IT. BLEED HIM AND THE EMBER TAKES HIM
 const OPEN_LINE := "HIS %s TURNED ON YOURS. HE'S OPEN."   # the old build's lesson plate (session_duel.cpp), which only had blades
 const OPEN_WITH := ["HAND", "BLOW", "CUDGEL", "CUDGEL", "BLADE"]   # what turned, by brawl.hpp's Weapon
 const EMBER_HELD := "GABRI'S EMBER, SHUTTERED"
+## The glare off the ember: a warm wash that's heaviest round the edge of the frame, so the man it
+## caught stays in the middle of it and you can see him go.
+const GLARE := """shader_type canvas_item;
+uniform float glare = 0.0;
+void fragment() {
+	vec2 d = (SCREEN_UV - vec2(0.5, 0.45)) * vec2(1.5, 1.0);
+	float edge = smoothstep(0.12, 0.75, length(d));
+	COLOR = vec4(1.0, 0.80, 0.50, glare * mix(0.16, 0.78, edge));
+}
+"""
 
 const CLASSES := {"fists": 0, "improvised": 1, "blunt": 2, "evictor": 3, "edged": 4}   # brawl.hpp's Weapon
 const BY := ["BARE HANDS", "WHAT CAME TO HAND", "THE CUDGEL", "THE CUDGEL", "STEEL"]   # the epitaph's weapon word
@@ -92,6 +105,7 @@ const LINK := Color("e0a24a")   # the link meter, ember-coloured: it's the Flame
 const HAND := Vector3(0.30, -0.27, -0.50)
 
 var sim: Object
+var map: SimMap              # the cell as the sim reads it, handed to `sim` too: who sees who is its
 var rule := PackedInt32Array()
 var under := PackedInt32Array()
 var tile := 0.9
@@ -130,6 +144,14 @@ var lines: Dictionary = {}   # the Outfall's own words, out of content/raws/ques
 var tell := false            # print every blow
 var dial := 0                # the difficulty dial, -100 to +100 (difficulty.hpp). 0 is the game as tuned
 var said := ""               # the last line that went up on the glass
+## A page that's read where the line goes is up (somebody talked to, something looked at): the
+## line goes over it, up above where its words start, so nothing said is said under it.
+var over_page := false:
+	set(on):
+		if on != over_page:
+			over_page = on
+			_place_line()
+var keys_told := false       # the keys have been named the once, on the way ashore (game/hud.gd's plate)
 
 var make: Callable           # the cell's way of making a held thing again from how it was made, or none
 var crouched := false        # down on your haunches: under the ward a crouched step isn't heard (R15)
@@ -150,6 +172,9 @@ var _wind_bar: ColorRect
 var _link_bar: ColorRect     # the link meter: what's left to open craftings with
 var _flash: ColorRect
 var _line: Label
+var _line_plate: Plate       # what the line sits on
+var _line_layer: CanvasLayer # ...and what that's drawn on: over the read pages while one's up
+var _bars: Control           # the corner: the bars and the lines over and under them
 var _line_t := 0.0
 var _bar_w := 240.0
 var _cast_was := false
@@ -159,11 +184,12 @@ var _wisp_t := 0.0
 var _queue: Array = []       # lines waiting their turn on the glass: [text, seconds]
 var _ember_line: Label
 var _glare := 0.0            # the ember, opened
+var _glare_rect: ColorRect   # and what it does to your eyes
 var lesson := 0              # the duel's lesson: 0 not yet, 1 asking for the guard, 2 for the answer, 3 learned
 var _lesson_hold := 0        # steps the fight's still held for the lesson
 var _lesson_show := 0        # steps the last word's still up
 var _swing_asked := false    # the answer's been asked for with the fight held, the once
-var _plate: VBoxContainer
+var _plate: Plate
 var _plate_head: Label
 var _plate_body: Label
 var _opened := false         # whether the long way of saying he's open has been said
@@ -213,7 +239,18 @@ func _ready() -> void:
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash)
+	# the ember's glare: hard at the edges of your eye and thin in the middle, where he is
+	_glare_rect = ColorRect.new()
+	_glare_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glare_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = GLARE
+	_glare_rect.material = ShaderMaterial.new()
+	(_glare_rect.material as ShaderMaterial).shader = sh
+	_glare_rect.visible = false
+	add_child(_glare_rect)
 	var bars := Control.new()
+	_bars = bars
 	bars.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	bars.position = Vector2(44, -94)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -240,48 +277,48 @@ func _ready() -> void:
 	_ember_line.text = EMBER_HELD
 	_ember_line.visible = false
 	bars.add_child(_ember_line)
-	_line = Label.new()
-	_line.add_theme_font_override("font", serif)
-	_line.add_theme_font_size_override("font_size", 26)
-	_line.add_theme_color_override("font_color", PAPER)
-	_line.add_theme_color_override("font_outline_color", INK)
-	_line.add_theme_constant_override("outline_size", 10)
-	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long one runs on down, clear of the bars
-	_line.anchor_left = 0.0
-	_line.anchor_right = 1.0
-	_line.offset_left = 330
-	_line.offset_right = -330
-	_line.anchor_top = 1.0
-	_line.anchor_bottom = 1.0
-	_line.offset_top = -150
-	_line.offset_bottom = -110
-	_line.visible = false
-	add_child(_line)
-	_plate = VBoxContainer.new()
-	_plate.anchor_left = 0.0
-	_plate.anchor_right = 1.0
-	_plate.anchor_top = 0.2
-	_plate.anchor_bottom = 0.2
-	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_plate.add_theme_constant_override("separation", 8)
+	# what the fight and the street say, on a plate at the foot of the glass, clear of the bars; its
+	# own layer, so it can go over a page that's read when it has to (over_page)
+	_line_layer = CanvasLayer.new()
+	_line_layer.layer = layer
+	add_child(_line_layer)
+	_line_plate = Plate.new()
+	_line_plate.visible = false
+	_line_layer.add_child(_line_plate)
+	_line = _line_plate.line(26, PAPER, false, true)
+	_place_line()
+	# the lesson, high up the middle of the glass
+	_plate = Plate.new()
+	_plate.most = 1100.0
 	_plate.visible = false
 	add_child(_plate)
-	_plate_head = _plate_label(serif, 44)
-	_plate_body = _plate_label(serif, 22)
+	_plate.box.add_theme_constant_override("separation", 6)
+	_plate_head = _plate.line(40, TalkPanel.AMBER, false, true)
+	_plate_body = _plate.line(24, PAPER, false, true)
+	_plate.pin(0.5, 0.2, Vector2.ZERO, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	_show()
 
 
-func _plate_label(font: Font, size: int) -> Label:
-	var l := Label.new()
-	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", PAPER)
-	l.add_theme_color_override("font_outline_color", INK)
-	l.add_theme_constant_override("outline_size", 10)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_plate.add_child(l)
-	return l
+## The corner -- the bars, and the lines over and under them -- shown or put away. A read page's
+## dark doesn't cover it, so it goes while one's up rather than show through.
+func show_corner(on: bool) -> void:
+	if _bars != null:
+		_bars.visible = on
+
+
+## Where the line goes: at the foot of the glass, the top of its words where they've always started
+## (between the prompt and the quick bar), or, with a read page up, over it -- its foot just above
+## where the page's words begin, so it's read first and never under it.
+func _place_line() -> void:
+	if _line_plate == null:
+		return
+	var glass := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1920, 1080)
+	_line_plate.most = maxf(400.0, glass.x - 660.0)
+	_line_layer.layer = 12 if over_page else layer
+	if over_page:
+		_line_plate.pin(0.5, TalkPanel.WORDS_AT, Vector2(0, -18), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
+	else:
+		_line_plate.pin(0.5, 1.0, Vector2(0, -150 - Plate.PAD.y), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 
 
 func _bar(on: Control, y: float, colour: Color) -> ColorRect:
@@ -357,7 +394,7 @@ func carried() -> Dictionary:
 	if _hand != null and _hand.get_parent() != null:
 		_hand.get_parent().remove_child(_hand)   # or it goes when the cell does
 	return {"hp": hp, "item": item, "hand": _hand, "craft": craft, "fallen": fallen, "ember": ember, "done": done,
-			"spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0}
+			"spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0, "keys": keys_told}
 
 
 ## What a save holds of the fight. The same as carried(), but nothing leaves your hand: the thing
@@ -366,7 +403,7 @@ func keep() -> Dictionary:
 	_note_fallen()
 	var made: Dictionary = _hand.get_meta("made", {}) if _hand != null else {}
 	return {"hp": hp, "item": item, "held": made, "craft": craft.keep(), "fallen": fallen, "ember": ember,
-			"done": done, "spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0}
+			"done": done, "spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0, "keys": keys_told}
 
 
 ## Who's down in this cell and what's lying by them, kept for when you come back through.
@@ -459,6 +496,7 @@ func _lay_fallen() -> void:
 func carry_in(c: Dictionary) -> void:
 	hp = int(c.get("hp", hp))
 	lesson = 3 if int(c.get("lesson", 0)) >= 3 else 0   # learned is learned, a lesson half through starts over
+	keys_told = bool(c.get("keys", keys_told))
 	ember = int(c.get("ember", ember))
 	if c.get("done") is Dictionary:
 		done = c["done"]
@@ -579,8 +617,9 @@ func _teach() -> void:
 
 func _teach_says(head: String, body: String) -> void:
 	if _plate_head != null:
-		_plate_head.text = head
-		_plate_body.text = body
+		_plate_head.text = Front.cased(head)
+		_plate_body.text = Front.cased(body)
+		_plate.fit()
 	_tell("the lesson: %s -- %s" % [head, body])
 
 
@@ -742,6 +781,31 @@ func _land_under(f: Dictionary, after: int, hard: bool, was_awake: bool) -> void
 		say(line)
 
 
+## The last one up went down: what the fight was telling you goes with it. The lesson's last word
+## and a line about how he's standing (he's open, his guard holds) were about a man who's on the
+## floor now. Anything else that's up or waiting -- what he says going down, a find -- stays.
+func _fight_done(down: Dictionary) -> void:
+	if String(down.get("kind", "")) == "thin" or lesson >= 3:   # the lesson was him
+		_lesson_show = 0
+		if _plate != null:
+			_plate.visible = false
+	for f: Dictionary in foes:
+		if f["awake"] and not f["dead"]:
+			return
+	_lesson_show = 0   # nobody left to answer: whatever the plate was teaching is done with
+	if _plate != null:
+		_plate.visible = false
+	if _line_t > 0.0 and said in _fight_lines():
+		_line_t = 0.001   # its time's up: the next frame takes it down, or puts up what's waiting
+
+
+func _fight_lines() -> Array:
+	var out := ["HE'S OPEN.", THIN_FLOORED, THIN_WORN, THIN_BROKEN, THIN_ANSWERED, THIN_HELD, "TOO WINDED TO SWING HARD."]
+	for w: String in OPEN_WITH:
+		out.append(OPEN_LINE % w)
+	return out
+
+
 ## Worn: the ember will take him. And the point a guard breaks at. Both the sim's fractions.
 func _worn(blood: int, most: int) -> bool:
 	return blood * under[Under.WORN_DEN] <= most * under[Under.WORN_NUM]
@@ -826,9 +890,30 @@ func open_ember() -> bool:
 	f["stagger"] = 0
 	f["open"] = 0
 	_glare = 1.0
+	_catch_light(f["node"])
 	_drop(f)
 	_settle(f)
 	return true
+
+
+## Where it caught him: a breath of the Flame's own light on his face, so the moment's lit on him
+## and not only on the glass.
+func _catch_light(who: Node3D) -> void:
+	if who == null or _player == null or _player.get_parent() == null:
+		return
+	var burn := OmniLight3D.new()
+	burn.light_color = Color(1.0, 0.70, 0.36)
+	burn.omni_range = 3.4
+	burn.omni_attenuation = 1.2
+	burn.shadow_enabled = false
+	burn.light_energy = 2.4
+	_player.get_parent().add_child(burn)
+	var toward := _player.global_position - who.global_position
+	toward.y = 0.0
+	burn.global_position = who.global_position + toward.normalized() * 0.55 + Vector3(0, 1.55, 0)
+	var tw := burn.create_tween()
+	tw.tween_property(burn, "light_energy", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(burn.queue_free)
 
 
 # ---------------------------------------------------------------- the cast
@@ -950,10 +1035,13 @@ func _hold_wisp(delta: float) -> void:
 		mote.mesh = ball
 		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_wisp.add_child(mote)
+		# the falloff's in the colour, not the alpha: it's added on, so black is nothing. Faded by
+		# alpha, any room with a lamp or two in it drew the whole card as a lit square on the wall
 		var fall := Gradient.new()
-		fall.set_color(0, Color(1.0, 0.86, 0.60, 0.55))
-		fall.set_color(1, Color(1.0, 0.80, 0.50, 0.0))
-		fall.add_point(0.35, Color(1.0, 0.82, 0.54, 0.12))
+		fall.set_color(0, Color(0.55, 0.47, 0.33))
+		fall.set_color(1, Color(0.0, 0.0, 0.0))
+		fall.add_point(0.18, Color(0.30, 0.24, 0.15))
+		fall.add_point(0.5, Color(0.07, 0.055, 0.035))
 		var disc := GradientTexture2D.new()
 		disc.gradient = fall
 		disc.fill = GradientTexture2D.FILL_RADIAL
@@ -1392,11 +1480,12 @@ func _wake(f: Dictionary, turning: bool = true) -> void:
 			_wake(other)
 
 
+## Whether he's got a line to you. The sim's, over the cell's own map, from his square to yours:
+## not a ray through the cell's collision.
 func _sees(who: Node3D) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(who.global_position + Vector3(0, 1.5, 0),
-			_player.global_position + Vector3(0, 1.5, 0), 1)
-	q.exclude = [_player.get_rid()]
-	return _player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var a := SimMap.square_at(map, who.global_position)
+	var b := SimMap.square_at(map, _player.global_position)
+	return int(sim.call("sight_line", a.x, a.y, a.z, b.x, b.y, b.z)) == 1
 
 
 func _close(f: Dictionary, goal: Vector3, stop: float) -> void:
@@ -1452,6 +1541,7 @@ func _close(f: Dictionary, goal: Vector3, stop: float) -> void:
 
 func _drop(f: Dictionary) -> void:
 	f["dead"] = true
+	_fight_done(f)
 	if String(f.get("kind", "")) != "rat":
 		Sound.play_at("ThudHeavy", (f["node"] as Node3D).global_position, 0.8)
 	f["windup"] = 0
@@ -1841,8 +1931,9 @@ func _toward(goal: Vector3, to: Vector3) -> Vector3:
 # ---------------------------------------------------------------- on the glass
 func say(text: String, hold: float = 2.6) -> void:
 	said = text
-	_line.text = text
-	_line.visible = true
+	_line.text = Front.cased(text)
+	_place_line()
+	_line_plate.visible = true
 	_line_t = hold
 	_tell(text)
 
@@ -1910,15 +2001,20 @@ func _process(delta: float) -> void:
 	if _hurt > 0.0:
 		_hurt = maxf(0.0, _hurt - delta * 2.2)
 	if _glare > 0.0:
-		_glare = maxf(0.0, _glare - delta * 0.8)
+		_glare = maxf(0.0, _glare - delta * 1.6)
 	if _flash != null:
-		# the ember opened is the Flame's own light, and for a breath it's all there is to see
-		_flash.color = Color(1.0, 0.80, 0.50, 0.92 * _glare * _glare) if _glare > 0.0 else Color(BLOOD, 0.34 * _hurt)
+		_flash.color = Color(BLOOD, 0.34 * _hurt) if _glare <= 0.0 else Color(BLOOD, 0.0)
+	if _glare_rect != null:
+		# the ember opened is the Flame's own light: a breath of it round the edges, and him in the
+		# middle of it, lit
+		_glare_rect.visible = _glare > 0.0
+		if _glare_rect.visible:
+			(_glare_rect.material as ShaderMaterial).set_shader_parameter("glare", _glare * _glare)
 	if _line_t > 0.0:
 		_line_t -= delta
 		if _line_t <= 0.0:
 			if _queue.is_empty():
-				_line.visible = false
+				_line_plate.visible = false
 			else:
 				var next: Array = _queue.pop_front()
 				say(next[0], next[1])

@@ -120,12 +120,20 @@ def gather(content):
                     who = r.get("person") or r.get("call") or r.get("job")
                     lines.put("%s|%s|%d" % (n, list_key, i), "answer", n, who, r["text"])
 
-    # A bark page (X_short.json) replaces the rows of X.json's tables, row for row, the way
-    # BarkTables::load lays it on top; X.json sorts before X_short.json, so the page lands last.
+    # A bark page (X_more.json, then X_short.json) takes the place of X.json's table with the
+    # same key, whole, the way BarkTables::load lays it on top. X.json sorts before its pages.
     for p in sorted(glob.glob(os.path.join(b, "*.json"))):
-        n = os.path.basename(p).replace("_short.json", ".json")
+        base = os.path.basename(p)
+        n = base.replace("_short.json", ".json").replace("_more.json", ".json")
+        page = n != base and os.path.exists(os.path.join(b, n))
+        if not page:
+            n = base
         for t in rows_of(load(p), "tables"):
             tk = t.get("key", "")
+            if page:
+                head = "bark|%s|%s|" % (n, tk)
+                for k in [k for k in lines.by_key if k.startswith(head)]:
+                    del lines.by_key[k]
             kind = ("voice" if tk.startswith(VOICE_PREFIXES)
                     else "answer" if tk.startswith("quest.") else "bark")
             for i, r in enumerate(t.get("rows", [])):

@@ -1,5 +1,8 @@
 # THE SCRIPTED DEMO
 
+> Note: `granadad.exe` and its `--demo` flags were the raylib client's, which is gone. Godot is the
+> front end now (`godot/README.md`).
+
 A curated route through the ward that plays itself, unattended, deterministically,
 and ends on a card instead of dumping the player on a street corner.
 

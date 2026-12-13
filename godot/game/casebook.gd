@@ -60,6 +60,11 @@ func load_all() -> void:
 				(leads[l["id"]] as Dictionary).merge(l, true)
 			else:
 				leads[l["id"]] = l
+		# a null in casebook_more.json takes the field away, the sim's rule (casebook.cpp, layOver)
+		for d: Dictionary in [head] + leads.values():
+			for k in d.keys():
+				if d[k] == null:
+					d.erase(k)
 
 
 ## The book opens on why you were sent.

@@ -10,11 +10,13 @@
 # (see THE STAMP NAMES THE COMMIT below). Type the compose command by hand and
 # it builds exactly the same; the stamp just says `unknown`.
 #
-# It compiles the C++ in a pinned container and drops the finished binaries in
-# ./dist. Then, on Windows, natively:
+# It compiles the C++ in a pinned container, runs the tests and the twin-run
+# gate, and drops the finished binaries in ./dist. Then, on Windows, natively:
 #
 #   .\scripts\verify-windows.ps1     <- finishes the gate; see below
-#   .\dist\granadad.exe
+#
+# There's no game exe in dist/ any more: the raylib front end is gone and the
+# Godot project (godot/) is the front end.
 #
 # ---------------------------------------------------------------------------
 # THE GATE DOES NOT FINISH IN HERE
@@ -63,10 +65,10 @@
 # WHAT DOCKER DOES AND DOES NOT DO HERE
 # ---------------------------------------------------------------------------
 # Docker is the BUILD surface, not the runtime. The container compiles and then
-# exits. It does not run the game, does not open a window, does not need a GPU
-# and does not want an X server. The artifact it produces is a native Windows
-# .exe (PE32+), cross-compiled with mingw-w64 — NOT a Linux binary and NOT a
-# WASM/browser target.
+# exits. It does not open a window, does not need a GPU and does not want an X
+# server. The artifacts it produces are native Windows .exes (PE32+),
+# cross-compiled with mingw-w64 -- NOT Linux binaries and NOT a WASM/browser
+# target.
 #
 # The build refuses to publish anything that is not a genuine Windows PE binary
 # (see the `file ... | grep PE32+` check in docker/build.Dockerfile), so this
@@ -125,8 +127,7 @@ x-granadad: &granadad
     context: .
     dockerfile: docker/build.Dockerfile
     args:
-      # Stamped into the binary (`granadad.exe --version`) and into
-      # dist/GATE-STAMP.txt. scripts/gate.ps1 sets it to the commit; by hand
+      # Stamped into the binaries and into dist/GATE-STAMP.txt. scripts/gate.ps1 sets it to the commit; by hand
       # it is whatever GRANADAD_REVISION is in your environment, or `unknown`.
       # See THE STAMP NAMES THE COMMIT above.
       GRANADAD_REVISION: ${GRANADAD_REVISION:-unknown}

@@ -8,6 +8,9 @@ const INK := TalkPanel.INK
 const PAPER := TalkPanel.PAPER
 const DIM := TalkPanel.DIM
 const AMBER := TalkPanel.AMBER
+const SOFT := Color("b9ad92")   # the page's quieter words: DIM brought up off the dark, so they read at a glance
+const NOTE_TOP := 72.0     # where the note's plate starts down the glass: clear of the compass's foot (48)
+const LONG_NOTE := 48      # a line longer than this in the note is something read, not a name
 const GROUPS := [[Casebook.OPEN, "TO LOOK AT"], [Casebook.FOLLOWED, "LOOKED AT"], [Casebook.COLD, "WENT COLD"]]
 
 var book: Casebook
@@ -21,10 +24,12 @@ var _hook: Label
 var _scroll: ScrollContainer
 var _list: VBoxContainer
 var _entry: RichTextLabel
+var _top: VBoxContainer
+var _under: Control
 var _ids: Array = []          # lead ids in the order the list shows them
 var _rows: Array = []         # the button for each
 var _sel := 0
-var _note: VBoxContainer
+var _note: Plate
 var _note_head: Label
 var _note_line: Label
 var _note_sub: Label
@@ -55,21 +60,15 @@ func _ready() -> void:
 	_serif = _face(false)
 	_italic = _face(true)
 
-	# the note in the corner
-	_note = VBoxContainer.new()
-	_note.anchor_left = 0.055
-	_note.anchor_right = 0.60
-	_note.anchor_top = 0.06
-	_note.add_theme_constant_override("separation", 0)
-	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# the note in the corner, on a plate: its top well under the compass, its right edge short of
+	# the middle, where the clock and the purse come up
+	_note = Plate.new()
 	_note.modulate.a = 0.0
 	add_child(_note)
-	_note_head = _label(_serif, 17, DIM.lerp(PAPER, 0.45), 4)
-	_note_line = _label(_serif, 30, AMBER, 5)
-	_note_sub = _label(_italic, 23, PAPER, 4)
-	_note_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for l in [_note_head, _note_line, _note_sub]:
-		_note.add_child(l)
+	_note_head = _note.line(17, DIM.lerp(PAPER, 0.55))
+	_note_line = _note.line(30, AMBER)
+	_note_sub = _note.line(23, PAPER, true)
+	_place_note()
 
 	# the page
 	_root = Control.new()
@@ -77,17 +76,23 @@ func _ready() -> void:
 	_root.visible = false
 	add_child(_root)
 	var dark := ColorRect.new()
-	dark.color = Color(INK, 0.90)
+	dark.color = Color(INK, 0.94)
 	dark.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dark)
 
+	# one column down the page, so however long the case's own line runs the list starts under it
+	var page := VBoxContainer.new()
+	page.anchor_left = 0.10
+	page.anchor_right = 0.90
+	page.anchor_top = 0.085
+	page.anchor_bottom = 1.0
+	page.offset_bottom = -Steel.CORNER.y   # clear of the bars
+	page.add_theme_constant_override("separation", 0)
+	_root.add_child(page)
 	var top := VBoxContainer.new()
-	top.anchor_left = 0.10
-	top.anchor_right = 0.74
-	top.anchor_top = 0.085
 	top.add_theme_constant_override("separation", 4)
-	_root.add_child(top)
-	var kicker := _label(_serif, 18, DIM)
+	page.add_child(top)
+	var kicker := _label(_serif, 18, SOFT)
 	kicker.text = "CASEBOOK"
 	top.add_child(kicker)
 	_title = _label(_serif, 58, AMBER)
@@ -98,43 +103,50 @@ func _ready() -> void:
 
 	var rule := ColorRect.new()
 	rule.color = Color(AMBER, 0.55)
-	rule.anchor_left = 0.10
-	rule.anchor_right = 0.90
-	rule.anchor_top = 0.245
-	rule.anchor_bottom = 0.245
-	rule.offset_bottom = 2
-	_root.add_child(rule)
+	rule.custom_minimum_size = Vector2(0, 2)
+	page.add_child(rule)
+	var under := Control.new()   # the breath between the rule and the list
+	page.add_child(under)
+	_top = top
+	_under = under
+	_root.resized.connect(_room)
 
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 0)
+	page.add_child(cols)
 	_scroll = ScrollContainer.new()
-	_scroll.anchor_left = 0.10
-	_scroll.anchor_right = 0.42
-	_scroll.anchor_top = 0.28
-	_scroll.anchor_bottom = 0.90
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_stretch_ratio = 0.32
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_root.add_child(_scroll)
+	cols.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 0)
 	_scroll.add_child(_list)
+	var between := Control.new()
+	between.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	between.size_flags_stretch_ratio = 0.06
+	cols.add_child(between)
 
 	_entry = RichTextLabel.new()
 	_entry.bbcode_enabled = true
-	_entry.anchor_left = 0.48
-	_entry.anchor_right = 0.90
-	_entry.anchor_top = 0.28
-	_entry.anchor_bottom = 0.90
+	_entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_entry.size_flags_stretch_ratio = 0.42
 	_entry.add_theme_font_override("normal_font", _serif)
 	_entry.add_theme_font_override("italics_font", _italic)
 	_entry.add_theme_font_size_override("normal_font_size", 28)
 	_entry.add_theme_font_size_override("italics_font_size", 25)
 	_entry.add_theme_color_override("default_color", PAPER)
 	_entry.add_theme_constant_override("line_separation", 7)
-	_root.add_child(_entry)
+	cols.add_child(_entry)
 
-	var foot := _label(_serif, 18, DIM)
+	var foot := _label(_serif, 18, SOFT)
 	foot.text = "J    close"
-	foot.anchor_left = 0.10
+	foot.anchor_left = 0.70
+	foot.anchor_right = 0.90
 	foot.anchor_top = 0.925
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(foot)
 
 	book.opened.connect(_on_opened)
@@ -142,7 +154,20 @@ func _ready() -> void:
 	book.turned.connect(_on_turned)
 
 
+## The rule sits where it always has, a sixth of the way down, unless the case's own line runs
+## past it; then it's under the line, and the list under that.
+func _room() -> void:
+	_top.custom_minimum_size.y = 0.16 * _root.size.y
+	_under.custom_minimum_size.y = 0.035 * _root.size.y
+
+
 # ---------------------------------------------------------------- the note
+func _place_note() -> void:
+	var glass := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1920, 1080)
+	_note.most = 0.395 * glass.x
+	_note.pin(0.055, 0.0, Vector2(0, NOTE_TOP), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_END)
+
+
 func _on_opened(id: String) -> void:
 	_waiting.append(["NEW IN THE CASEBOOK", book.text(id, "place"), book.text(id, "what"), true])
 	_next_note()
@@ -183,6 +208,11 @@ func _next_note() -> void:
 	_note_line.text = n[1]
 	_note_sub.text = n[2]
 	_note_sub.visible = not String(n[2]).is_empty()
+	# a place's name is a heading; what was found there is something to read, and set like the page's
+	var long := String(n[1]).length() > LONG_NOTE
+	_note_line.add_theme_font_size_override("font_size", 24 if long else 30)
+	_note_line.add_theme_color_override("font_color", PAPER if long else AMBER)
+	_place_note()
 	var tw := create_tween()
 	tw.tween_property(_note, "modulate:a", 1.0, 0.35)
 	tw.tween_interval(3.2 + 0.03 * String(n[1]).length())
@@ -204,6 +234,7 @@ func show_page() -> void:
 	open = true
 	Sound.play("BookOpen")
 	_note.visible = false
+	_room()
 	_title.text = book.title()
 	_hook.text = book.hook() if not book.closed else "%s\n\nClosed. %s" % [book.hook(), book.closing()]
 	_refresh()
@@ -248,7 +279,7 @@ func _refresh() -> void:
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(0, 0 if _ids.is_empty() else 22)
 		_list.add_child(gap)
-		var h := _label(_serif, 17, DIM)
+		var h := _label(_serif, 17, SOFT)
 		h.text = g[1]
 		_list.add_child(h)
 		for id: String in here:
@@ -259,13 +290,13 @@ func _refresh() -> void:
 			b.focus_mode = Control.FOCUS_NONE
 			b.add_theme_font_override("font", _serif)
 			b.add_theme_font_size_override("font_size", 28)
-			b.add_theme_color_override("font_color", PAPER if g[0] == Casebook.OPEN else DIM.lerp(PAPER, 0.45))
+			b.add_theme_color_override("font_color", PAPER if g[0] == Casebook.OPEN else SOFT.lerp(PAPER, 0.5))
 			b.add_theme_color_override("font_hover_color", AMBER)
 			b.pressed.connect(func() -> void:
 				_sel = i
 				_mark())
 			_list.add_child(b)
-			var what := _label(_italic, 20, DIM)
+			var what := _label(_italic, 20, SOFT)
 			what.text = "      " + book.text(id, "what")
 			what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_list.add_child(what)
@@ -290,7 +321,7 @@ func _mark() -> void:
 		return
 	_scroll.ensure_control_visible.call_deferred(_rows[_sel])
 	var id: String = _ids[_sel]
-	var dim := DIM.to_html(false)
+	var dim := SOFT.to_html(false)
 	var bb := "[font_size=42][color=#%s]%s[/color][/font_size]\n" % [AMBER.to_html(false), book.text(id, "place")]
 	bb += "[i][color=#%s]%s[/color][/i]\n\n" % [dim, book.text(id, "what")]
 	var st := book.state_of(id)
@@ -301,7 +332,7 @@ func _mark() -> void:
 		bb += "[i][color=#%s]Not yet looked at.[/color][/i]" % dim
 	else:
 		bb += book.text(id, "found") + "\n\n"
-		bb += "[color=#%s]%s[/color]" % [DIM.lerp(PAPER, 0.6).to_html(false), book.text(id, "detail")]
+		bb += "[color=#%s]%s[/color]" % [SOFT.lerp(PAPER, 0.6).to_html(false), book.text(id, "detail")]
 		if st == Casebook.COLD:
 			bb += "\n\n[i][color=#%s]It went nowhere.[/color][/i]" % dim
 	var from: Array = book.pointed_from(id).map(func(o: String) -> String: return book.text(o, "place"))

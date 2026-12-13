@@ -55,20 +55,17 @@ namespace {
 TEST_CASE("casebook rewrite: no 'the trail goes down', drowned-hold reopens the-outfall") {
     const std::filesystem::path rawPath =
         granadad::content::contentDir() / "raws" / "quests" / "casebook.json";
-    std::ifstream in(rawPath, std::ios::binary);
-    REQUIRE(in.good());
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    const std::string rawUpper = upper(ss.str());
-    CHECK(rawUpper.find("THE TRAIL GOES DOWN") == std::string::npos);
-    CHECK(rawUpper.find("IT WAS CUT.") != std::string::npos);
-
+    // casebook.json is as it shipped; the rewrite is casebook_more.json's,
+    // laid over it at load, so it's the loaded Hold that has to say it.
     const CasebookRaws raws = CasebookRaws::loadFile(rawPath);
     REQUIRE(raws.loaded());
     const std::int32_t outfall = raws.indexOf("the-outfall");
     const std::int32_t hold = raws.indexOf("drowned-hold");
     REQUIRE(outfall >= 0);
     REQUIRE(hold >= 0);
+    const std::string holdUpper = upper(raws.leads()[static_cast<std::size_t>(hold)].detail);
+    CHECK(holdUpper.find("THE TRAIL GOES DOWN") == std::string::npos);
+    CHECK(holdUpper.find("IT WAS CUT.") != std::string::npos);
 
     Casebook book;
     book.begin(raws);

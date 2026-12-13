@@ -144,6 +144,10 @@ them (by name or by `call`, see `greetings.json`) and nothing off their trade or
 
 `bare=("ShoulderAttach", "KneeAttach")` leaves off every body part with one of those in its
 name. The hero presets come dressed for a war, and that's how you get a clerk out of one.
+`wear=("Chr_Torso_Male_25", "Chr_HeadCoverings_No_Hair_01")` puts parts back on out of the same
+box, by their node names in the rig, in the stuff the rest of them is made of -- `bare` what it
+stands in for first. That's the old oil-runner's sea-grey smock and knit cap in the Outfall, the
+same rig the old build gave the smuggler, and Finch's plain shirt and slops.
 
 Something that isn't a person and isn't in the kit is `c.critter("rat", x, y, z, face=(x, z),
 call="A rat", scale=1.25, foe=dict(kind="rat", hp=4))`. The game builds the body out of plain
@@ -301,6 +305,11 @@ in the air, and whatever lamps and windows the cell hangs. The shell is plain `b
 bits every room wants -- flagstone floors, a lit window, a hanging lantern, a candle, a plank
 door in a stone frame. `cells/mission.py` is the one to copy (the Weighhouse still carries its
 own copies of those).
+
+A room under the ground can ask for more of its own murk with `"fill"` (the room's ambient, 0.16
+as made) and `"exposure"` in its defaults -- the Outfall's at 0.75 and 1.1. The renderer crushes
+the bottom of the curve hard, so a cellar with nothing but its lamps reads as black where the
+lamps don't reach. On Forward+ with the bounce on, a fill only gets half its lift.
 
 Three more things a big dark room wants, all in `cells/drowned_hold.py`:
 
@@ -596,6 +605,19 @@ how near they are, whether you're in front of them, the light on you, the noise 
 crouched or not, your Skyrunning, and whether looking's their job -- the Watch's is. The light on
 you is the sky at this hour (a quarter of it under a roof) and every lamp whose reach you're in,
 falling off the sim's way. No walls in the light: the sim's own doesn't cast shadows either.
+
+Who can see you at all is the sim's too, not a ray through the cell's collision. Every look (four
+a second) the street hands the sim everybody's square on the map the cell bakes (`game/sim_map.gd`,
+the same one people are routed on) and which way they're facing, and yours, and the sim says who
+has a line to you, how many squares off they are and whether you're in their front half
+(`sim/sight.hpp`). The Watch's eight tiles are eight squares, straight across. The line goes eye
+to eye over the map's squares: a square with ground under it, a few levels down at most, is open,
+and a square nobody can stand in is in the way. So a barrel, a cart, a counter or a low fence
+blocks sight all the way up -- the map has no height for them -- and so does open water, and a
+line down off a high walk goes over a house as if it had no upper floors. A knife under the ward
+waking up asks the sim for the same line. What it doesn't do: where everybody's stood still comes
+off where the cell has drawn them, snapped onto the map's squares (the sim doesn't walk the street's
+people yet, it only routes them), and the lamps in the light are the cell's own.
 
 What it decides is a wire in somebody else's lock and a hand in somebody's coat. Everybody who
 can see you gets asked, and only the ones who'd make you out count as having seen it. Nobody did
@@ -1233,6 +1255,28 @@ where it starts, same as the old build. See The hour. Difficulty is the fifth: t
 dial, -100 to +100 in tens, in the sim's own words for each stop (Gentle, Forgiving, Fair, Hard,
 Brutal), Fair to start. See Steel.
 
+Then the old build's VIDEO rows, after a gap, all in `settings.json` too:
+
+- Window: windowed or full screen. F11 flips it anywhere and the row follows.
+- Window size: As opened (leave it be), 1280 x 720, 1600 x 900, 1920 x 1080 or 2560 x 1440.
+  Only does anything windowed. Picking one sizes and centres the window.
+- Brightness: 0 to 10, 5 to start. It's the old build's curve, gamma 1 + 0.1 a step off 5, as a
+  colour ramp on the world's Environment. 5 puts no ramp on at all, so the picture's what it was.
+- View angle: the camera's FOV, 50 to 100 degrees in twos. 78 to start, which is what it always was.
+- Text size: Normal or Large. Large is the window's `content_scale_factor` at 1.25, so every page,
+  panel and the HUD come up a size. A page that still runs long goes tighter, then turns over
+  (W S at the end of a page goes to the next).
+- Subtitles: On or Off. Off hides what a body says over the street. The talk page still has it all.
+- Subtitle size: Small or Large, the street's lines.
+
+Every page is laid out on a 1920 x 1080 canvas and the window stretches it (`canvas_items`,
+`expand`), so 720 is 1080 shrunk, not 1080's fonts on a smaller glass. That was why pages piled
+up on each other at 720. `tools/layout_check.gd` builds every front page and every in-game panel
+at 1280x720, 1600x900, 1920x1080 and 2560x1440, in both text sizes, and fails on any two bits of
+writing on top of each other or anything off the glass:
+
+    godot --headless --path godot --script res://tools/layout_check.gd
+
 No-hands, `menu` is a `--talk` leg. Bare, it's Esc. With rows after it, it puts the cursor on
 each by its id, saves a frame if `--snap` is on, and presses it. `id=value` sets a row that
 holds a value. A row that asks twice wants naming twice.
@@ -1244,9 +1288,10 @@ The row ids: `continue new load settings keys credits quit` on the title, `hesk 
 `name sex homeland omen calling past begin` making somebody (`sex=woman`, `omen=eclipse`,
 `calling=own`; on your own calling's page `axis fav-AGI taught-A major-grit`, on the past's
 `q-B1` then `a-0` or `unsay`), `resume save load settings keys title quit`
-paused, `volume effects music` in settings, `slot-1` .. `slot-5` and `slot-auto` in the lists,
+paused, `volume effects music day dial window window_size brightness view text subtitles
+subtitle_size` in settings, `slot-1` .. `slot-5` and `slot-auto` in the lists,
 `back` anywhere. Homelands and trades go by their ids in the raws. `day` in settings goes by
-its minutes (`day=30`).
+its minutes (`day=30`), `view` by its degrees (`view=90`).
 
 ALWAYS give a drive `--saves=` somewhere of its own. That's where its saves and its settings
 go, so it never writes over a real game. A drive without it doesn't autosave at all, but a
@@ -1489,6 +1534,9 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     cast_link(i, level, roll, meter)          one cast off the meter: opened / slipped / short / can't, the odds, the meter after, the cost
     dial_rules()  dial_label(d)  dial_scale(kind, n, d, hard)   the difficulty dial: its reach and step, its word, what it makes of a blow or a wind-up
     stealth_rules()  sky_light(s, in)  notice(q8, los, ahead, light, noise, sneak, crouched, alert)   creeping: what moving costs in noise, the sky's light, and the sim's notice rule
+    map_at(x, y, z)  bodies_clear()  body_put(i, x, y, z, facing)  player_put(x, y, z)   who's where, in the cell's squares, for who can see who
+    look(squares)  sighting(i)  notice_by(i, light, noise, sneak, crouched, alert)   who has a line to you, nearest first; one of them; the notice rule off their square
+    sight_line(x, y, z, to_x, to_y, to_z)     a line between two squares over the map (a foe's)
     items_load(json)  items_add(json)  item_find(id)  item(i)   the sim's ItemRegistry: drams, royals, slot, weapon, span ...
     pack()  pack_give(i, n, stolen)  pack_drop(i, n)          what you carry (the sim's Kit), the load rule on the way in
     pack_wear(i)  pack_bare(slot)  pack_load()                wearing, taking off, the load and what it leaves your legs
@@ -1566,7 +1614,44 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-1. The Ring of Illusion and act-as.
+Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
+rebinding keys.
+
+- A look round. Under the Hold isn't black any more: the dust under the
+  breach gives some of the evening back up the walls, and the Outfall asks for more of its own
+  murk (a cell can say `fill` and `exposure` in its defaults now; on Forward+ with the bounce on
+  it only takes half the lift). The Mission's whitewash is a warm lime with a year of smoke under
+  the roof and a scuff over the stone. The wisp's glow was drawing as a lit square on the wall in
+  any room with a lamp in it -- its falloff's in the colour now. And the ember's glare is a
+  breath at the edges of your eye with him lit in the middle of it, not the whole frame gone
+  beige. Rerun `cells/outfall.py` and `cells/mission.py`.
+- A pass on the words on the glass. Everything the street, the steel and the casebook put up sits
+  on the same plate now (`game/plate.gd`): a dark plate with an amber top edge, the panels' font,
+  ordinary casing ("He's open." not "HE'S OPEN."). The words never changed, only how they're set.
+  The street's line keeps off a talk or read page, and the steel's story line (Gabri's ember)
+  goes on top of a read page, just above its words, so it's read first. The bars go while a page
+  is up. Talk starts its words half way down so an answer gets more than two lines, and a long
+  thing to ask about breaks onto a second line instead of losing its end. The fight's plates come
+  down when the fight does. The casebook note sits under the compass, not on it, and the book's
+  dim text is brighter. Stepping ashore the first time puts up a plate of the keys (E, J, I, K, M,
+  T, or the pad's buttons with a pad in) that goes after a bit or a row at a time as you use them,
+  saved like the duel lesson. The map's on paper now -- soft walls, low ground darker, a frame --
+  names don't get cut at its edge, and the side's a list under heads (to eat, to drink, to sleep,
+  tonight so far). The pack says "Cudgel 7-9 impact". `tools/layout_check.gd` also looks at the
+  street's line and the steel's over a talk page, the keys plate, and words cut at the side.
+- Who can see you is the sim's now (see Creeping): the street, a wire in a lock, a hand in a coat
+  and a knife waking under the ward all ask the sim for the line, over the cell's own map, and not
+  a ray through the collision. The fight's sim is handed the map at the start of every cell, so a
+  cell with no kept `.simmap` bakes one the first time. abi 18, so build the dll again. Put side
+  by side with the old ray on the East End (everybody against every other floor square in eight),
+  the two agree 846 times, the sim sees 2 the ray didn't, and it misses 297 the ray had -- nearly
+  all of those across a cart, a stall or a pile of crates, which the map has as squares nobody
+  stands on and no height for. If that's too blind, the bake wants a "low" mark for a square whose
+  collision tops out under the eyes, and the sim can look over those.
+
+- The old build's video rows are back on the settings page: Window, Window size, Brightness,
+  View angle, Text size, Subtitles, Subtitle size (see The front pages). And the pages fit at
+  720 now, in both text sizes. `tools/layout_check.gd` keeps them that way.
 
 - The Gull's guest floor is in (see The Gull's guest floor): rent the north-west room off Venn,
   sleep in it, keep things in its box. The masters' boxes are there to pick, with the chambermaid
@@ -1574,6 +1659,14 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 - Finch is at his hut against the old wall at the top of the Gullet (`cells/east_end.py`), so the
   skyrunners have somebody to sign you on, and Wake's on the Gull's guest floor at night for the
   dockhands. Rerun `cells/east_end.py`. Cull's still not placed: his Impound Yard isn't a cell.
+- The smuggler's in his sailor's rig (K7): the old oil-runner in the Cut wears a sea-grey smock,
+  a knit cap and slops off the licensed rig, and Finch is a man now (he was on a woman's preset).
+  The guest floor's passage has candles on brackets, not lanterns at head height. Rerun
+  `cells/outfall.py`, `cells/east_end.py` and `cells/gull_rooms.py`.
+- You can't walk off the quay and on along the bottom of the harbour any more. Wading's still
+  fine, but a step that'd put your feet more than 0.9 under the water stops at the edge and you
+  slide along it. And the wait / pause page doesn't throw an error every tick when nothing's
+  scripted. Both turned up driving the game with real keys.
 
 - The street's purses are in (see The street's purses): everybody's working, eating, drinking and
   bedding down off the clock, the sailors pay for the Gull's beds or sleep rough, and the map shows

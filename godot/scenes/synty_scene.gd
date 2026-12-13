@@ -313,6 +313,7 @@ func _ready() -> void:
 		_front = Front.new()
 		add_child(_front)
 		_front.chose.connect(_on_front)
+		_front.moved.connect(_on_setting)
 		_take_script()
 		_front.open_title(String(_carry.get("page", "")))
 		_carry = {}
@@ -449,6 +450,8 @@ func _ready() -> void:
 				if ashore:
 					_ring.raise(int(_made.get("heat", 0)))
 				_street = Street.new()
+				_street.subtitles = int(Saves.settings().get("subtitles", 1)) == 1
+				_street.big = int(Saves.settings().get("subtitle_size", 0)) == 1
 				_street.ring = _ring
 				_street.steel = _steel
 				_street.namer = _talk.name_of
@@ -563,6 +566,10 @@ func _ready() -> void:
 					_page.say(_title.to_upper(), _rooms[room]["name"], under)
 				else:
 					_page.say(String(data.get("where", "")).to_upper(), _title, under)
+			# a new game's first breath: the keys nobody would guess, named the once, as the dark lifts
+			if ashore and _steel != null and not _steel.keys_told:
+				_steel.keys_told = true
+				tw.tween_callback(_hud.teach_keys)
 		if not arrived:   # and then what you came about goes in the book
 			_book.begin()
 			_refresh_marks()
@@ -1351,6 +1358,7 @@ func _build_sky_and_sun(lights: Array) -> void:
 	_env.adjustment_enabled = true
 	_env.adjustment_saturation = 1.10
 	_env.adjustment_contrast = 1.07
+	Saves.light(_env, Saves.settings())   # the Brightness setting: nothing at all at 5
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
@@ -1418,6 +1426,16 @@ func _build_sky_and_sun(lights: Array) -> void:
 		_env.volumetric_fog_length = 40.0
 		_env.glow_intensity = 0.8
 		_env.glow_hdr_threshold = 1.0
+		# a cell under the ground can ask for more of the room's own murk ("fill", the ambient) and
+		# a touch more exposure, so the dark is dark but you can still read what's in it. Half the
+		# lift where the bounce is on: the walls are already giving some back there
+		if _args.has("fill"):
+			var lift := maxf(0.0, float(_args["fill"]) - float(m["amb_e"]))
+			if _env.sdfgi_enabled and RenderingServer.get_current_rendering_method() != "gl_compatibility":
+				lift *= 0.5
+			_env.ambient_light_energy = float(m["amb_e"]) + lift
+		if _args.has("exposure"):
+			_env.tonemap_exposure = float(_args["exposure"])
 		return
 	_sun = DirectionalLight3D.new()
 	for l in lights:
@@ -1552,7 +1570,7 @@ func _spawn_player() -> void:
 	_player.floor_max_angle = deg_to_rad(50.0)
 	add_child(_player)
 	_camera.position.y = EYE
-	_camera.fov = 78.0
+	_camera.fov = Saves.view(Saves.settings())   # the View angle setting, 78 as made
 	_player.add_child(_camera)
 	_camera.make_current()
 	var start := Vector3(0, 3, 0)
@@ -1574,6 +1592,8 @@ func _spawn_player() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _hud != null and event is InputEventKey and event.pressed and not event.echo:
+		_hud.used(event.physical_keycode)   # the keys' plate, if it's up: that one's been found
 	if _player == null or _with >= 0 or _reading >= 0 or _leaving:
 		return
 	if _ending != null and _ending.open and not (event is InputEventKey and event.physical_keycode == KEY_ESCAPE):
@@ -1659,9 +1679,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_ESCAPE:
 			_pause()
 			get_viewport().set_input_as_handled()
-		elif event.physical_keycode == KEY_F11:
-			var w := get_window()
-			w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		elif event.physical_keycode == KEY_F11:   # the Window setting, kept in step
+			Saves.flip_window(_front.settings if _front != null else Saves.settings())
 	elif event is InputEventMouseButton and event.pressed and _steel != null and not _steel.down \
 			and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		_quick_pick(_steel.craft.quick.step(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1))
@@ -1764,6 +1783,24 @@ func _start_walkers() -> void:
 	else:
 		print("walk: %d on a beat, %d squares read, %d questions put, %d ms" % [
 			_walkers.size(), _grid._floors.size(), _grid.asked, Time.get_ticks_msec() - t0])
+
+
+## Who can see who is the sim's, over this cell's map: the fight's sim, the one the ring and the
+## street ask, is handed it too, and the street and the steel keep it for whose square is whose.
+## Without it the sim knows of nothing in anybody's way, so it's said.
+func _hand_sight_map() -> void:
+	if _steel == null or _steel.sim == null:
+		return
+	var m := _the_sim_map()
+	if m.spot.is_empty():
+		push_warning("sight: no map of this cell, so the sim knows of nothing in anybody's way")
+		return
+	if not m.hand_to(_steel.sim):
+		push_warning("sight: the sim doesn't stand on the squares the map gave it")
+	_steel.map = m
+	if _street != null:
+		_street.map = m
+	print("sight: the sim has the map, %d floors" % m.spot.size())
 
 
 func _new_grid() -> WalkGrid:
@@ -2104,6 +2141,8 @@ func _on_talk_closed() -> void:
 ## then move on to the next person. With --snap=dir the last frame of each conversation is saved and
 ## the run quits at the end; without it a hand takes over. The same panel and lines a hand gets.
 func _run_script(delta: float) -> void:
+	if _script.is_empty():   # the page ticks this while the world's stopped, played by hand or not
+		return
 	_script_t += delta
 	if _script_busy or _script_walk or _script_t < 1.3:
 		return
@@ -2563,6 +2602,7 @@ func _physics_process(delta: float) -> void:
 		if not _unsettled.is_empty():
 			_settle_people()
 		_start_walkers()
+		_hand_sight_map()
 		if _args.has("sim-map"):
 			_show_sim_map()
 	if _player == null:
@@ -2683,6 +2723,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		v.y -= 14.0 * delta
 	_player.velocity = v
+	_keep_shallow(delta)
 	_step_up(delta)
 	_player.move_and_slide()
 	if _player.is_on_floor():
@@ -2734,6 +2775,38 @@ func _step_up(delta: float) -> void:
 		return
 	_player.global_position = over.origin + landing.get_travel()
 	_sink = minf(_sink + rise, 0.5)
+
+
+## Wading's fine. Walking on till the harbour shuts over your head isn't: a stride that'd put your
+## feet more than DEEP under the water stops at the edge, and slides along it. Already out deep
+## (knocked off a boat, say) and nothing's stopped, so you can get back in.
+const DEEP := 0.9
+
+func _shallow(at: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0.0, 1.2, 0.0), at + Vector3(0.0, -4.0, 0.0))
+	q.exclude = [_player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and hit["position"].y > _sea - DEEP
+
+
+func _keep_shallow(delta: float) -> void:
+	if _sea < -9999.0:
+		return
+	var v := _player.velocity
+	var flat := Vector3(v.x, 0.0, v.z)
+	if flat.length() < 0.1:
+		return
+	var p := _player.global_position
+	if not _shallow(p):
+		return
+	var reach := flat.length() * delta + 0.35
+	if _shallow(p + flat.normalized() * reach):
+		return
+	if absf(v.x) < 0.05 or not _shallow(p + Vector3(signf(v.x) * reach, 0.0, 0.0)):
+		v.x = 0.0
+	if absf(v.z) < 0.05 or not _shallow(p + Vector3(0.0, 0.0, signf(v.z) * reach)):
+		v.z = 0.0
+	_player.velocity = v
 
 
 ## What's under a pair of feet stood at `at`. In the water it's a splash. Stood on top of
@@ -2846,6 +2919,12 @@ func _read_hud() -> void:
 	var busy := _with >= 0 or _reading >= 0 or _page.open or _pack.open or _looting.open or _picking.open \
 			or _paper.open or _shop.open or (_map != null and _map.open) or _leaving or _args.has("shots") or (_ending != null and _ending.open)
 	_hud.visible = not busy and _player != null
+	var reading := _with >= 0 or _reading >= 0
+	if _steel != null:
+		_steel.over_page = reading   # a line said now goes over what's being read, not under it
+		_steel.show_corner(not reading)
+	if _street != null:
+		_street.hushed = busy and not _args.has("shots")
 	if not _hud.visible:
 		return
 	_hud.heading = Hud.facing(_yaw)
@@ -3505,7 +3584,8 @@ func _map_now() -> Dictionary:
 				"at": who.global_position, "foe": not f.is_empty(), "down": not f.is_empty() and f["dead"],
 				"wanted": _book.wants(String(tags.get("who", "")))})
 	return {"you": _player.global_position if _player != null else null, "heading": Hud.facing(_yaw),
-			"hour": _hour, "people": people, "street": _ward.street_lines() if _ward != null else []}
+			"hour": _hour, "people": people, "street": _ward.street_lines() if _ward != null else [],
+			"list": _ward.street_list() if _ward != null else []}
 
 
 ## K: the sheet, with the world stopped under it. False if this isn't a moment for it.
@@ -4071,6 +4151,13 @@ func _on_front(what: String, arg: Variant) -> void:
 ## A setting changed on the page. The volumes look after themselves; the day's length and the
 ## difficulty dial are ours.
 func _on_setting(what: String, value: Variant) -> void:
+	if what == "brightness":
+		Saves.light(_env, _front.settings)
+	if what == "view" and _player != null:
+		_camera.fov = Saves.view(_front.settings)
+	if (what == "subtitles" or what == "subtitle_size") and _street != null:
+		_street.subtitles = int(_front.settings.get("subtitles", 1)) == 1
+		_street.big = int(_front.settings.get("subtitle_size", 0)) == 1
 	if what == "day" and not _args.has("day"):
 		_day_min = maxi(1, int(value))
 		print("day: a whole one is %d minutes now" % _day_min)

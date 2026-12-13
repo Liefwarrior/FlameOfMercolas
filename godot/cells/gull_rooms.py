@@ -84,8 +84,11 @@ c.box(PW + 0.1, 0.0, SPLIT - 0.05, X1, H, SPLIT + 0.05, PLASTER)
 r.leaf(0.0, 0.0, wide=1.1, tall=2.2)
 c.door("stair", 0.0, 0.0, 0.0, 0, to="gilded_gull", at="stair", label="Down to the taproom", wide=1.1, tall=2.2)
 c.place("stair", 0.0, 0.0, 0.9, "spawn", yaw=180)
-r.lantern(0.0, 2.1, 1.6, energy=1.4, reach=5.0, shadow=False, top=H)
-r.lantern(0.0, 2.1, 7.4, energy=1.2, reach=5.0, shadow=False, top=H)
+# no lanterns hung in here, there's not the headroom for one -- a candle on a bracket either end
+for bz, glow in ((2.4, 1.4), (7.4, 1.2)):
+    c.box(-PW + 0.1, 1.5, bz - 0.12, -PW + 0.3, 1.54, bz + 0.12, OAK)              # the bracket
+    c.box(-PW + 0.1, 1.3, bz - 0.03, -PW + 0.13, 1.5, bz + 0.03, OAK)
+    r.candle(-PW + 0.2, 1.54, bz, energy=glow, reach=5.0)
 
 
 # ================================================================ four rooms
