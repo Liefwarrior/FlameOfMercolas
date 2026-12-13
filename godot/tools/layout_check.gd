@@ -491,7 +491,16 @@ func _panels(t: Dictionary) -> void:
 	map.begin({"title": "The Tarwalk", "where": "The Docks of Granadad", "floors": floors, "areas": areas,
 			"doors": doors, "bounds": Rect2()})
 	map._root.modulate.a = 1.0
-	await _down("map", [map], 20, bars)
+	await _down("map", [map], 20)   # the bars go under any page (the scene puts the corner away)
+	# the street's list on the side: it fits under the heading, or it says it turns over and does
+	var side := map._line
+	if side.get_content_height() > side.size.y + 1.0:
+		if not map._list_long or not map._keys.text.contains("PG DN"):
+			_wrong("map: the street's list runs past the side and nothing turns it over")
+		else:
+			await _key(KEY_PAGEDOWN)
+			if map._list_top == 0:
+				_wrong("map: Page Down doesn't turn the street's list over")
 	map.end()
 	if not t.has("pack"):
 		await _ending(t["ending"])

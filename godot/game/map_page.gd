@@ -28,6 +28,9 @@ const ZOOM_MIN := 1.0
 const ZOOM_MAX := 5.0
 const GROUND := Color("1c150e")   # round the floors: dark, warm, like the casebook's backing
 const EDGE := 8.0                 # pixels the names keep off the sheet's edge
+const AREA_SIZE := 28             # a part's name on the sheet: big and faint (19 px at 720)
+const DOOR_SIZE := 21             # a door's name over its door (14 px at 720, still reads)
+const LIST_SIZES := [22, 20, 19, 18, 17]   # the side's list, its rows: as big as fits, then it turns over
 ## The plan's pixels are a square each, so drawn big they're a blur. This puts them on the sheet as
 ## paper: hard-ish edges where the floor stops, an ink line along them, the low ground darker.
 const LOOK := """
@@ -76,6 +79,9 @@ var _keys: Label
 var _now: Dictionary = {}  # the last read
 var _hover := {}           # {kind: person|door|area, i}
 var _drag := false
+var _taken: Array = []     # the names already put down on the sheet this frame: Rect2s
+var _list_long := false    # it doesn't fit even small: Page Up and Page Down turn it over
+var _list_top := 0         # the line it's turned to
 
 
 func _ready() -> void:
@@ -163,8 +169,9 @@ func _ready() -> void:
 	_line.add_theme_font_size_override("bold_font_size", 18)
 	_line.add_theme_font_size_override("normal_font_size", 22)
 	_line.add_theme_color_override("default_color", DIM)
-	_line.scroll_active = false
+	_line.scroll_active = false   # turned over by the keys, not the wheel: the wheel's the zoom
 	_line.clip_contents = true
+	_line.resized.connect(func() -> void: _fit_list.call_deferred())
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_line.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(_line)
@@ -188,7 +195,7 @@ func begin(view: Dictionary) -> void:
 	title = String(view.get("title", ""))
 	where = String(view.get("where", ""))
 	floors = view.get("floors", [])
-	areas = view.get("areas", [])
+	areas = once_each(view.get("areas", []))
 	doors = view.get("doors", [])
 	world = reach(floors, areas, doors, view.get("bounds", Rect2()))
 	_plan = plan(floors, world)
@@ -395,10 +402,39 @@ func _say() -> void:
 	_what.text = a[0]
 	if _line.text != a[1]:
 		_line.text = a[1]
+		_fit_list.call_deferred()
 	var hour := float(_now.get("hour", -1.0))
 	var clock := "%02d:%02d  " % [int(hour), int(fposmod(hour, 1.0) * 60.0)] if hour >= 0.0 else ""
 	_sub.text = "%s\n%s%s" % [where, clock, "the street's going about its business" if live else "the street stood still"]
-	_keys.text = "SPACE  %s     WHEEL  in and out\nDRAG  move it     M or ESC  shut" % ["stop it" if live else "let it run"]
+	_keys.text = "SPACE  %s     WHEEL  in and out\nDRAG  move it     M or ESC  shut%s" % ["stop it" if live else "let it run",
+			"\nPG UP  PG DN  the list" if _list_long else ""]
+
+
+## The side's list as big as it'll go and still fit under the heading; at its smallest, if it still
+## runs past the keys, it turns over a screen at a time on Page Up and Page Down instead.
+func _fit_list() -> void:
+	if not open or _line.size.y <= 0.0:
+		return
+	var room := _line.size.y
+	var fits := false
+	for px: int in LIST_SIZES:
+		_line.add_theme_font_size_override("normal_font_size", px)
+		_line.add_theme_font_size_override("bold_font_size", px - 4)
+		if _line.get_content_height() <= room + 0.5:
+			fits = true
+			break
+	_list_long = not fits
+	_list_top = 0
+	_line.scroll_to_line(0)
+
+
+## The list a screen on (+1) or back (-1), when it's longer than the side.
+func turn_list(way: int) -> void:
+	if not _list_long:
+		return
+	var shown := maxi(1, _line.get_visible_line_count())
+	_list_top = clampi(_list_top + way * maxi(1, shown - 1), 0, maxi(0, _line.get_line_count() - shown))
+	_line.scroll_to_line(_list_top)
 
 
 func _draw_ground() -> void:
@@ -410,12 +446,15 @@ func _draw_ground() -> void:
 
 func _draw_sheet() -> void:
 	var size := _sheet.size
-	# the parts of the street, by name, faint and big under everything
+	_taken.clear()
+	# the parts of the street, by name, faint and big under everything; one wider than its part
+	# goes onto two lines, and none sits on another's
 	for i in areas.size():
 		var b: Array = areas[i]["box"]
 		var mid := to_sheet(Vector2((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5), size)
+		var wide := absf(b[2] - b[0]) * scale_for(size)
 		var on: bool = _hover.get("kind", "") == "area" and int(_hover.get("i", -1)) == i
-		_text(String(areas[i]["name"]), mid, 22, Color(AMBER, 1.0) if on else Color(AMBER, 0.8), _italic)
+		_text(String(areas[i]["name"]), mid, AREA_SIZE, Color(AMBER, 1.0) if on else Color(AMBER, 0.8), _italic, wide)
 	# the doors, and what's behind them
 	for i in doors.size():
 		var d: Dictionary = doors[i]
@@ -425,7 +464,7 @@ func _draw_sheet() -> void:
 		var c := AMBER if on or d.get("wanted", false) else (DIM if d.get("shut", false) else PAPER)
 		_marks.draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), INK)   # an ink edge, so it holds on the paper
 		_marks.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), c)
-		_text(String(d["name"]), p + Vector2(0, -14), 15, c, _serif)
+		_text(String(d["name"]), p + Vector2(0, -16), DOOR_SIZE, c, _serif)
 	# everybody, where they are
 	var people: Array = _now.get("people", [])
 	for i in people.size():
@@ -456,11 +495,59 @@ func _draw_sheet() -> void:
 		_marks.draw_polyline(arrow, INK, 2.0, true)
 
 
-func _text(s: String, at: Vector2, size: int, c: Color, font: Font) -> void:
-	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var o := name_at(at, Vector2(w, size), _sheet.size) - Vector2(w * 0.5, -size * 0.35)
-	_marks.draw_string_outline(font, o, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, INK)
-	_marks.draw_string(font, o, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
+func _text(s: String, at: Vector2, size: int, c: Color, font: Font, wide := INF) -> void:
+	var lines := split_name(s, font, size, wide)
+	var w := 0.0
+	for l: String in lines:
+		w = maxf(w, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	var tall := size * 1.15 * lines.size()
+	var spot := clear_of(_taken, name_at(at, Vector2(w, tall), _sheet.size), Vector2(w, tall))
+	_taken.append(Rect2(spot - Vector2(w, tall) * 0.5, Vector2(w, tall)))
+	for k in lines.size():
+		var lw := font.get_string_size(lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var o := spot + Vector2(-lw * 0.5, -tall * 0.5 + size * 1.15 * k + size * 0.85)
+		_marks.draw_string_outline(font, o, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, INK)
+		_marks.draw_string(font, o, lines[k], HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
+
+
+## The parts to name, each once: a cell can give a part as a room (the corner says it) and as an
+## area (the map names it), and the scene hands both, so the Gull's rooms came out twice.
+static func once_each(parts: Array) -> Array:
+	var out: Array = []
+	var seen := {}
+	for a: Dictionary in parts:
+		var key := "%s %s" % [a.get("name", ""), a.get("box", [])]
+		if not seen.has(key):
+			seen[key] = true
+			out.append(a)
+	return out
+
+
+## A name onto two lines, at the space nearest its middle, when it's wider than `wide`.
+static func split_name(s: String, font: Font, size: int, wide: float) -> PackedStringArray:
+	if font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= wide or not s.contains(" "):
+		return PackedStringArray([s])
+	var best := -1
+	for i in s.length():
+		if s[i] == " " and (best < 0 or absi(i - s.length() / 2) < absi(best - s.length() / 2)):
+			best = i
+	return PackedStringArray([s.left(best), s.substr(best + 1)])
+
+
+## Where a name `room` big, wanted at `at` (its middle), goes so it's on nothing already put down:
+## there if it can be, else the nearest step up or down that's clear.
+static func clear_of(taken: Array, at: Vector2, room: Vector2) -> Vector2:
+	for k in 9:
+		var dy := room.y * ceilf(k / 2.0) * (1.0 if k % 2 == 1 else -1.0)
+		var r := Rect2(at + Vector2(0, dy) - room * 0.5, room).grow(2.0)
+		var free := true
+		for t: Rect2 in taken:
+			if t.intersects(r):
+				free = false
+				break
+		if free:
+			return at + Vector2(0, dy)
+	return at
 
 
 ## Where a name `room` big goes for a thing at `at`: on it, but slid in off the sheet's edge so the
@@ -493,6 +580,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			live = not live
 			running.emit(live)
 			Sound.play("UiTick")
+		elif key == KEY_PAGEDOWN:
+			turn_list(1)
+		elif key == KEY_PAGEUP:
+			turn_list(-1)
 		get_viewport().set_input_as_handled()   # nothing else under the page hears a key
 	elif event is InputEventMouseButton:
 		var size := _sheet.size
