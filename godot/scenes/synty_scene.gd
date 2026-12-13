@@ -2104,6 +2104,8 @@ func _on_talk_closed() -> void:
 ## then move on to the next person. With --snap=dir the last frame of each conversation is saved and
 ## the run quits at the end; without it a hand takes over. The same panel and lines a hand gets.
 func _run_script(delta: float) -> void:
+	if _script.is_empty():   # the page ticks this while the world's stopped, played by hand or not
+		return
 	_script_t += delta
 	if _script_busy or _script_walk or _script_t < 1.3:
 		return
@@ -2683,6 +2685,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		v.y -= 14.0 * delta
 	_player.velocity = v
+	_keep_shallow(delta)
 	_step_up(delta)
 	_player.move_and_slide()
 	if _player.is_on_floor():
@@ -2734,6 +2737,38 @@ func _step_up(delta: float) -> void:
 		return
 	_player.global_position = over.origin + landing.get_travel()
 	_sink = minf(_sink + rise, 0.5)
+
+
+## Wading's fine. Walking on till the harbour shuts over your head isn't: a stride that'd put your
+## feet more than DEEP under the water stops at the edge, and slides along it. Already out deep
+## (knocked off a boat, say) and nothing's stopped, so you can get back in.
+const DEEP := 0.9
+
+func _shallow(at: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0.0, 1.2, 0.0), at + Vector3(0.0, -4.0, 0.0))
+	q.exclude = [_player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and hit["position"].y > _sea - DEEP
+
+
+func _keep_shallow(delta: float) -> void:
+	if _sea < -9999.0:
+		return
+	var v := _player.velocity
+	var flat := Vector3(v.x, 0.0, v.z)
+	if flat.length() < 0.1:
+		return
+	var p := _player.global_position
+	if not _shallow(p):
+		return
+	var reach := flat.length() * delta + 0.35
+	if _shallow(p + flat.normalized() * reach):
+		return
+	if absf(v.x) < 0.05 or not _shallow(p + Vector3(signf(v.x) * reach, 0.0, 0.0)):
+		v.x = 0.0
+	if absf(v.z) < 0.05 or not _shallow(p + Vector3(0.0, 0.0, signf(v.z) * reach)):
+		v.z = 0.0
+	_player.velocity = v
 
 
 ## What's under a pair of feet stood at `at`. In the water it's a splash. Stood on top of

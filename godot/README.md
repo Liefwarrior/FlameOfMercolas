@@ -1572,6 +1572,10 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
   a knit cap and slops off the licensed rig, and Finch is a man now (he was on a woman's preset).
   The guest floor's passage has candles on brackets, not lanterns at head height. Rerun
   `cells/outfall.py`, `cells/east_end.py` and `cells/gull_rooms.py`.
+- You can't walk off the quay and on along the bottom of the harbour any more. Wading's still
+  fine, but a step that'd put your feet more than 0.9 under the water stops at the edge and you
+  slide along it. And the wait / pause page doesn't throw an error every tick when nothing's
+  scripted. Both turned up driving the game with real keys.
 
 - The street's purses are in (see The street's purses): everybody's working, eating, drinking and
   bedding down off the clock, the sailors pay for the Gull's beds or sleep rough, and the map shows
