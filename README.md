@@ -34,7 +34,7 @@ A body came up against the outfall grate at low tide. Somebody down here knows w
   </tr>
 </table>
 
-<sub>Every shot is straight out of the game's own <code>--screenshot</code>. The busy street is a bare clone
+<sub>Every shot is straight out of the game (the old window build's <code>--screenshot</code>; the Godot one takes them with <code>--shots</code>). The busy street is a bare clone
 with no licensed art on disk, so every body in it is built in code. The title and night shots had the
 art packs installed (see <a href="#art-packs">Art packs</a>).</sub>
 
@@ -51,7 +51,7 @@ after seven, thieves come out at ten. They do all of it whether you're watching 
 street at eight in the morning and two at night is not the same street.
 
 **It moves like a game made this decade.** WASD and the mouse, sprint, crouch, jump, a gamepad if one's
-plugged in, every key rebindable. There's no climb key. Walk into a ledge and you climb it. The physics
+plugged in. There's no climb key. Walk into a ledge and you climb it. The physics
 are anchored to a real human body, so one storey is a knock, two is a serious injury and three is more
 than a person has.
 
@@ -167,9 +167,9 @@ next place the trail wants you.
 | `TAB`, arrows / `ENTER` / `PgUp` `PgDn` | in a conversation: step across the lit-up words / ask about one / scroll back |
 | `M` | the ward map |
 | `T` | wait |
-| `ESC` | pause. Save, load, settings, controls, quit |
+| `ESC` | pause. Save, load, settings, keys, quit |
 
-A pad works too. PAUSE, then CONTROLS, lists every key, and SETTINGS rebinds any of them.
+A pad works too. Pause, then Keys, lists every key. You can't rebind them yet.
 **[`PLAY.md`](PLAY.md)** is the long version, with what to try in your first ten minutes and an honest
 account of what is and isn't fun yet.
 

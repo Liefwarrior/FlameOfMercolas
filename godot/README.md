@@ -1604,7 +1604,8 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-1. The Ring of Illusion and act-as.
+Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
+rebinding keys.
 
 - A look round. Under the Hold isn't black any more: the dust under the
   breach gives some of the evening back up the walls, and the Outfall asks for more of its own
