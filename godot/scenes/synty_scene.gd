@@ -1426,6 +1426,16 @@ func _build_sky_and_sun(lights: Array) -> void:
 		_env.volumetric_fog_length = 40.0
 		_env.glow_intensity = 0.8
 		_env.glow_hdr_threshold = 1.0
+		# a cell under the ground can ask for more of the room's own murk ("fill", the ambient) and
+		# a touch more exposure, so the dark is dark but you can still read what's in it. Half the
+		# lift where the bounce is on: the walls are already giving some back there
+		if _args.has("fill"):
+			var lift := maxf(0.0, float(_args["fill"]) - float(m["amb_e"]))
+			if _env.sdfgi_enabled and RenderingServer.get_current_rendering_method() != "gl_compatibility":
+				lift *= 0.5
+			_env.ambient_light_energy = float(m["amb_e"]) + lift
+		if _args.has("exposure"):
+			_env.tonemap_exposure = float(_args["exposure"])
 		return
 	_sun = DirectionalLight3D.new()
 	for l in lights:

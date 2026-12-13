@@ -296,6 +296,11 @@ bits every room wants -- flagstone floors, a lit window, a hanging lantern, a ca
 door in a stone frame. `cells/mission.py` is the one to copy (the Weighhouse still carries its
 own copies of those).
 
+A room under the ground can ask for more of its own murk with `"fill"` (the room's ambient, 0.16
+as made) and `"exposure"` in its defaults -- the Outfall's at 0.75 and 1.1. The renderer crushes
+the bottom of the curve hard, so a cellar with nothing but its lamps reads as black where the
+lamps don't reach. On Forward+ with the bounce on, a fill only gets half its lift.
+
 Three more things a big dark room wants, all in `cells/drowned_hold.py`:
 
     c.spot((x, y, z), (x, y, z), color=SKY, energy=8, reach=13, angle=9)   a shaft of light, with the dust in it
@@ -1601,6 +1606,14 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 
 1. The Ring of Illusion and act-as.
 
+- A look round. Under the Hold isn't black any more: the dust under the
+  breach gives some of the evening back up the walls, and the Outfall asks for more of its own
+  murk (a cell can say `fill` and `exposure` in its defaults now; on Forward+ with the bounce on
+  it only takes half the lift). The Mission's whitewash is a warm lime with a year of smoke under
+  the roof and a scuff over the stone. The wisp's glow was drawing as a lit square on the wall in
+  any room with a lamp in it -- its falloff's in the colour now. And the ember's glare is a
+  breath at the edges of your eye with him lit in the middle of it, not the whole frame gone
+  beige. Rerun `cells/outfall.py` and `cells/mission.py`.
 - A pass on the words on the glass. Everything the street, the steel and the casebook put up sits
   on the same plate now (`game/plate.gd`): a dark plate with an amber top edge, the panels' font,
   ordinary casing ("He's open." not "HE'S OPEN."). The words never changed, only how they're set.

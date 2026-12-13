@@ -10,6 +10,7 @@ room, which is cold on purpose, and he is in there on a board under the Mission'
     python cells/mission.py        writes licensed/scenes/mission.json
 """
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
@@ -20,10 +21,13 @@ c = Cell("mission")
 W, HALL, H = 4.2, 12.8, 5.0       # half the width, how deep the hall is, its ceiling
 BACK0, BACK1, BH = 13.1, 17.5, 3.1   # the back room: where it starts and ends, and its ceiling
 r = Room(c, H, seed=23)
+rng = random.Random(29)                # the smoke's own, so the room's tones stay as they were
 
 STONE, STONE_D, TIMBER, TIMBER_D, IRON = r.STONE, r.STONE_D, r.TIMBER, r.TIMBER_D, r.IRON
-LIME = (0.80, 0.77, 0.69)         # whitewash, a year old
-LIME_D = (0.62, 0.59, 0.53)       # the same where the smoke gets at it
+LIME = (0.70, 0.65, 0.54)         # whitewash, a year old, and a year of tallow in it
+LIME_S = (0.62, 0.57, 0.47)       # where it's had a hand or a shoulder on it, or the first of the smoke
+LIME_D = (0.53, 0.48, 0.39)       # the same where the smoke gets at it
+SMOKE = (0.40, 0.35, 0.28)        # under the roof, where it all goes
 BOARD = (0.36, 0.26, 0.17)
 TICK = (0.62, 0.54, 0.37)         # a straw mattress
 WOOL = (0.37, 0.35, 0.32)         # undyed blanket
@@ -50,6 +54,33 @@ def wall(x0, z0, x1, z1, top=H + 0.3, foot=1.0):
     c.box(x0, foot, z0, x1, top, z1, LIME)
 
 
+def smoked(along, at, a0, a1, into, top, deep=(0.9, 0.6, 0.32), gaps=(), doors=()):
+    """What a year does to whitewash: smoke under the roof, darkest right up under it and thinning
+    down the wall, and a grey scuff over the stone where shoulders and benches rub. `along` "x" is a
+    wall whose face is z = at, "z" one whose face is x = at; `into` is which way the room is. `gaps`
+    are stretches the smoke stops for (a window head), `doors` ones the scuff does."""
+    def b(u0, y0, u1, y1, proud, col):
+        if along == "x":
+            c.box(u0, y0, at, u1, y1, at + proud * into, col)
+        else:
+            c.box(at, y0, u0, at + proud * into, y1, u1, col)
+
+    def clear(u0, u1, spans):
+        return all(u1 <= g0 or u0 >= g1 for g0, g1 in spans)
+
+    u = a0
+    while u < a1 - 0.01:
+        ua = min(u + rng.uniform(0.7, 1.3), a1)
+        if a1 - ua < 0.3:
+            ua = a1
+        if clear(u, ua, gaps):
+            for k, (d, col) in enumerate(zip(deep, (LIME_S, LIME_D, SMOKE))):
+                b(u, top - d + rng.uniform(-0.04, 0.04), ua, top, 0.006 * (k + 1), tuple(v * rng.uniform(0.98, 1.02) for v in col))
+        if clear(u, ua, doors):
+            b(u, 1.0, ua, 1.0 + rng.uniform(0.28, 0.4), 0.006, tuple(v * rng.uniform(0.98, 1.02) for v in LIME_S))
+        u = ua
+
+
 wall(-W - 0.4, -0.4, W + 0.4, 0.0)                    # north, the quay side
 wall(-W - 0.4, 0.0, -W, BACK1)                        # west
 wall(W, 0.0, W + 0.4, BACK1)                          # east
@@ -60,6 +91,15 @@ c.box(1.6, 2.2, HALL, 2.8, H + 0.3, BACK0, LIME)
 c.box(1.5, 0.0, HALL - 0.04, 1.6, 2.3, BACK0 + 0.04, TIMBER)             # its frame
 c.box(2.8, 0.0, HALL - 0.04, 2.9, 2.3, BACK0 + 0.04, TIMBER)
 c.box(1.5, 2.2, HALL - 0.04, 2.9, 2.34, BACK0 + 0.04, TIMBER)
+smoked("x", 0.0, -W, W, 1, H, doors=[(-0.95, 0.95)])                      # the hall: a fire and a lamp that never goes out
+smoked("z", -W, 0.0, HALL, 1, H)
+smoked("z", W, 0.0, HALL, -1, H)
+smoked("x", HALL, -W, W, -1, H, doors=[(1.5, 2.9)])
+BACK = (0.58, 0.4, 0.22)                                                 # the back room: two candles, and only lately
+smoked("x", BACK0, -W, W, 1, BH, deep=BACK, doors=[(1.5, 2.9)])
+smoked("z", -W, BACK0, BACK1, 1, BH, deep=BACK)
+smoked("z", W, BACK0, BACK1, -1, BH, deep=BACK, gaps=[(15.5 - 0.45, 15.5 + 0.45)])
+smoked("x", BACK1, -W, W, -1, BH, deep=BACK)
 c.box(2.8, 0.0, BACK0 + 0.04, 2.86, 2.15, BACK0 + 1.2, TIMBER_D)         # the leaf, stood open into the back room
 for by in (0.4, 1.7):
     c.box(2.78, by, BACK0 + 0.04, 2.8, by + 0.08, BACK0 + 1.2, IRON)

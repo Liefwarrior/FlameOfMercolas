@@ -80,6 +80,16 @@ const LEARNED_BODY := "THAT'S THE WHOLE OF IT. BLEED HIM AND THE EMBER TAKES HIM
 const OPEN_LINE := "HIS %s TURNED ON YOURS. HE'S OPEN."   # the old build's lesson plate (session_duel.cpp), which only had blades
 const OPEN_WITH := ["HAND", "BLOW", "CUDGEL", "CUDGEL", "BLADE"]   # what turned, by brawl.hpp's Weapon
 const EMBER_HELD := "GABRI'S EMBER, SHUTTERED"
+## The glare off the ember: a warm wash that's heaviest round the edge of the frame, so the man it
+## caught stays in the middle of it and you can see him go.
+const GLARE := """shader_type canvas_item;
+uniform float glare = 0.0;
+void fragment() {
+	vec2 d = (SCREEN_UV - vec2(0.5, 0.45)) * vec2(1.5, 1.0);
+	float edge = smoothstep(0.12, 0.75, length(d));
+	COLOR = vec4(1.0, 0.80, 0.50, glare * mix(0.16, 0.78, edge));
+}
+"""
 
 const CLASSES := {"fists": 0, "improvised": 1, "blunt": 2, "evictor": 3, "edged": 4}   # brawl.hpp's Weapon
 const BY := ["BARE HANDS", "WHAT CAME TO HAND", "THE CUDGEL", "THE CUDGEL", "STEEL"]   # the epitaph's weapon word
@@ -174,6 +184,7 @@ var _wisp_t := 0.0
 var _queue: Array = []       # lines waiting their turn on the glass: [text, seconds]
 var _ember_line: Label
 var _glare := 0.0            # the ember, opened
+var _glare_rect: ColorRect   # and what it does to your eyes
 var lesson := 0              # the duel's lesson: 0 not yet, 1 asking for the guard, 2 for the answer, 3 learned
 var _lesson_hold := 0        # steps the fight's still held for the lesson
 var _lesson_show := 0        # steps the last word's still up
@@ -228,6 +239,16 @@ func _ready() -> void:
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash)
+	# the ember's glare: hard at the edges of your eye and thin in the middle, where he is
+	_glare_rect = ColorRect.new()
+	_glare_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glare_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = GLARE
+	_glare_rect.material = ShaderMaterial.new()
+	(_glare_rect.material as ShaderMaterial).shader = sh
+	_glare_rect.visible = false
+	add_child(_glare_rect)
 	var bars := Control.new()
 	_bars = bars
 	bars.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -869,9 +890,30 @@ func open_ember() -> bool:
 	f["stagger"] = 0
 	f["open"] = 0
 	_glare = 1.0
+	_catch_light(f["node"])
 	_drop(f)
 	_settle(f)
 	return true
+
+
+## Where it caught him: a breath of the Flame's own light on his face, so the moment's lit on him
+## and not only on the glass.
+func _catch_light(who: Node3D) -> void:
+	if who == null or _player == null or _player.get_parent() == null:
+		return
+	var burn := OmniLight3D.new()
+	burn.light_color = Color(1.0, 0.70, 0.36)
+	burn.omni_range = 3.4
+	burn.omni_attenuation = 1.2
+	burn.shadow_enabled = false
+	burn.light_energy = 2.4
+	_player.get_parent().add_child(burn)
+	var toward := _player.global_position - who.global_position
+	toward.y = 0.0
+	burn.global_position = who.global_position + toward.normalized() * 0.55 + Vector3(0, 1.55, 0)
+	var tw := burn.create_tween()
+	tw.tween_property(burn, "light_energy", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(burn.queue_free)
 
 
 # ---------------------------------------------------------------- the cast
@@ -993,10 +1035,13 @@ func _hold_wisp(delta: float) -> void:
 		mote.mesh = ball
 		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_wisp.add_child(mote)
+		# the falloff's in the colour, not the alpha: it's added on, so black is nothing. Faded by
+		# alpha, any room with a lamp or two in it drew the whole card as a lit square on the wall
 		var fall := Gradient.new()
-		fall.set_color(0, Color(1.0, 0.86, 0.60, 0.55))
-		fall.set_color(1, Color(1.0, 0.80, 0.50, 0.0))
-		fall.add_point(0.35, Color(1.0, 0.82, 0.54, 0.12))
+		fall.set_color(0, Color(0.55, 0.47, 0.33))
+		fall.set_color(1, Color(0.0, 0.0, 0.0))
+		fall.add_point(0.18, Color(0.30, 0.24, 0.15))
+		fall.add_point(0.5, Color(0.07, 0.055, 0.035))
 		var disc := GradientTexture2D.new()
 		disc.gradient = fall
 		disc.fill = GradientTexture2D.FILL_RADIAL
@@ -1956,10 +2001,15 @@ func _process(delta: float) -> void:
 	if _hurt > 0.0:
 		_hurt = maxf(0.0, _hurt - delta * 2.2)
 	if _glare > 0.0:
-		_glare = maxf(0.0, _glare - delta * 0.8)
+		_glare = maxf(0.0, _glare - delta * 1.6)
 	if _flash != null:
-		# the ember opened is the Flame's own light, and for a breath it's all there is to see
-		_flash.color = Color(1.0, 0.80, 0.50, 0.92 * _glare * _glare) if _glare > 0.0 else Color(BLOOD, 0.34 * _hurt)
+		_flash.color = Color(BLOOD, 0.34 * _hurt) if _glare <= 0.0 else Color(BLOOD, 0.0)
+	if _glare_rect != null:
+		# the ember opened is the Flame's own light: a breath of it round the edges, and him in the
+		# middle of it, lit
+		_glare_rect.visible = _glare > 0.0
+		if _glare_rect.visible:
+			(_glare_rect.material as ShaderMaterial).set_shader_parameter("glare", _glare * _glare)
 	if _line_t > 0.0:
 		_line_t -= delta
 		if _line_t <= 0.0:

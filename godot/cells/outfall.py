@@ -402,6 +402,7 @@ c.box(39.0, RH + 2.86, 2.4, 39.5, RH + 2.9, 4.1, SKY, glow=2.6, yaw=10)
 c.box(40.3, RH + 2.86, 2.9, 40.5, RH + 2.9, 4.4, SKY, glow=2.2, yaw=-6)
 c.spot((39.7, RH + 2.7, 3.2), (39.4, 0.0, 3.7), color=SKY, energy=13.0, reach=11.0, angle=21, fall=0.35, dust=1.8)
 c.lamp(39.6, 2.0, 4.4, color=SKY, energy=0.45, reach=8.0, shadow=False, fall=0.7)
+c.lamp(39.5, 0.45, 3.7, color=(0.70, 0.68, 0.70), energy=1.1, reach=7.5, shadow=False, fall=0.55)   # and what the dust gives back
 # the rope they went up and down by
 c.put("SM_Gen_Prop_Rope_01", 39.35, 0.42, 2.95, ghost=True)
 c.put("SM_Gen_Prop_Rope_01", 39.35, 3.38, 2.95, ghost=True)
@@ -535,7 +536,7 @@ c.camera("round the end of it", [43.2, 1.66, 12.6], [38.6, 0.6, 16.4], 76)
 c.camera("the stair down", [45.6, 1.66, 15.0], [42.6, -1.4, 16.5], 76)
 c.title = ("The Docks of Granadad", "The Outfall", "")
 # under the ward: the cave's air and its drips, and the floor's never dry
-c.defaults = {"mood": "room", "bed": "underground", "music": "under", "step": "wet"}
+c.defaults = {"mood": "room", "bed": "underground", "music": "under", "step": "wet", "fill": 0.75, "exposure": 1.1}
 
 if __name__ == "__main__":
     c.write()
