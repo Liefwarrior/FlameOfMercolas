@@ -676,6 +676,9 @@ c.person(HERO % 115, JEK_X + 1.6, beach(-15.0), -15.0, face=(JEK_X + 6.0, -22.0)
 c.person(HERO % 31, 99.2, T1, 6.2, face=(SD_X, HZ1), clip="idle_look", skin=SKIN % "04_A", name="Mad Tolley", who="tolley",
          job="wastrel", call="Beggar")
 c.person(GOODWIFE, 81.8, T1, 5.4, face=(84.0, -4.0), job="wastrel", call="Gullet woman")
+# Finch, at the hut against the old wall he shares, keeping himself to himself
+c.person(HERO % 8, 75.6, T1, 7.3, face=(79.0, 2.0), clip="idle_look", skin=SKIN % "04_C", name="Finch", who="finch",
+         job="wastrel", call="Quiet tenant")
 
 # and the quay: a carter, hands, a sailor with nothing better to look at than the Bond
 c.person(GOODMAN, 21.4, 0, -9.0, face=(19.6, -8.0), job="serf", call="Carter's man")

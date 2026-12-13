@@ -135,7 +135,9 @@ HERO = "Chr_FantasyHero_Preset_%d"
 c.person(GOODWIFE, 0.0, 0, 5.4, face=(0.0, 9.0), clip="stand", job="serf", call="Chambermaid", hours=(7, 21),
          beat=[((0.0, 3.9), 1), ((-1.6, 3.9), 8), ((0.0, 3.9), 1), ((0.0, 9.0), 1), ((1.6, 9.0), 8), ((0.0, 9.0), 1),
                ((0.0, 1.4), 4)], linger=10)
-c.person(HERO % 28, 2.1, 0, 7.0, face=(3.2, 6.2), clip="stand", job="maritime", call="Ship's master", hours=(21, 7))
+# the south-east room's the Kestrel's master's when he's ashore, and he's up in it of a night
+c.person(HERO % 28, 2.1, 0, 7.0, face=(3.2, 6.2), clip="stand", name="Captain Ivo Wake", who="wake", job="maritime",
+         call="Captain", hours=(21, 7))
 
 c.title = ("The Docks of Granadad", "The Gull's guest floor", "")
 c.defaults = {"mood": "room"}
