@@ -146,3 +146,24 @@ const KEPT_SAYS := "A week's gone. The Mission kept you till you could stand."
 ## Does being put down in this cell (its file or its short name) cost you a week?
 static func loses_week(cell: String) -> bool:
 	return not UNDER.has(cell.get_file().get_basename())
+
+
+# ---------------------------------------------------------------- put down by somebody (game/nemesis.gd)
+## The old build's other way of being put down: by somebody with a name, who rose on it. No week
+## and no Mission -- the hours are gone, so is a quarter of your purse, and you come to on the
+## quay apron outside the Gull (Tavern::reviveAfterDefeat: kBlackoutHours, the street tile).
+const QUAY_HOURS := 3
+const QUAY_CELL := "tarwalk_gull"
+const QUAY_AT := "gilded_gull.plaza"
+
+
+static func on_quay(steel: Steel) -> bool:
+	return steel != null and not steel.beaten_by.is_empty() and loses_week(steel.cell_name)   # under the ward is its own
+
+
+## What he said standing over you, or what it made him if he said nothing.
+static func quay_says(steel: Steel) -> String:
+	if steel == null:
+		return ""
+	var taunt := String(steel.beaten_by.get("taunt", ""))
+	return taunt if not taunt.is_empty() else String(steel.beaten_by.get("line", ""))

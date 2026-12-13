@@ -561,6 +561,7 @@ func _ready() -> void:
 				_standing = null
 				_talk.standing = null
 			_steel.settled.connect(_on_settled)
+			Nemesis.open(self, _steel, _people, _cell_key(), _ward, _trade, _standing, _talk)   # anybody can be hit (game/nemesis.gd)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
 					_left_behind(f, false)
@@ -1930,6 +1931,8 @@ func _walk(delta: float) -> void:
 		var who: Node3D = p["node"]
 		var tags: Dictionary = p["tags"]
 		if _street != null and _street.has(i):   # giving you room, or coming over about a blade: the beat waits
+			continue
+		if _steel != null and _steel.busy(i):   # in a fight, on the floor, running from one
 			continue
 		w["t"] += delta
 		# they stop for you: spoken to, looked at from talking distance, or stood in their road
@@ -3370,11 +3373,12 @@ func _go_through(i: int) -> void:
 
 ## Put down. The light goes, the two lines of the sim's own epitaph, the hush it asks for. Under the
 ## ward you come to where you came into the cell with what you had in your hand. Anywhere else a
-## week goes by and you come to at the Mission (Rest.loses_week). (The sim's ruling is more than
-## this: your rung, your purse, and a rival who remembers. None of that is wired here yet.)
+## week goes by and you come to at the Mission (Rest.loses_week). Put down by somebody with a name
+## (game/nemesis.gd) it costs your purse, puts them up a rung, and you come to on the Tarwalk three hours on.
 func _put_down(top: String, bottom: String) -> void:
 	Hooks.on.defeated.emit(top, bottom)
-	var week := Rest.loses_week(_here)
+	var quay := Rest.on_quay(_steel)   # put down by somebody with a name: the Tarwalk, three hours on
+	var week := Rest.loses_week(_here) and not quay
 	_leaving = true
 	_focus = -1
 	_door = -1
@@ -3395,6 +3399,8 @@ func _put_down(top: String, bottom: String) -> void:
 	if week:
 		_skip(Rest.WEEK)   # the days, the meter, the Watch's heat: all of it moves on a week
 		print("steel: a week goes by, day %d" % int(_run.get("day", 0)))
+	elif quay:
+		_skip(Rest.QUAY_HOURS * 3600)
 	var kept := _steel.carried()
 	kept.erase("hp")
 	if week:
@@ -3402,6 +3408,10 @@ func _put_down(top: String, bottom: String) -> void:
 				"talk": _talk, "book": _book, "steel": kept, "run": _run})
 		_carry["hour"] = MORNING
 		_carry["says"] = Rest.KEPT_SAYS
+	elif quay:
+		_carry = _mine({"scene": "res://licensed/scenes/%s.json" % Rest.QUAY_CELL, "spawn": Rest.QUAY_AT,
+				"talk": _talk, "book": _book, "steel": kept, "run": _run})
+		_carry["says"] = Rest.quay_says(_steel)
 	else:
 		_carry = _mine({"scene": _here, "spawn": _args.get("spawn", ""), "talk": _talk, "book": _book, "steel": kept, "run": _run})
 	get_tree().reload_current_scene()

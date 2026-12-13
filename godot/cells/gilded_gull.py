@@ -451,6 +451,11 @@ c.person(HERO % 43, -3.9, 0, 4.7, face=(-W, 4.7), clip="idle_look", job="trade",
 # the house
 c.person(GOODWIFE, -0.4, 0, 7.0, face=(2.6, 7.6), job="serf", call="Tapster")
 c.person(GOODMAN, 4.7, 0, 10.9, face=(2.4, 9.0), job="serf", call="Potboy")
+# and the door's two, the old Gull's: Ox on days, Kled on nights, an hour or two both (game/nemesis.gd)
+c.person(HERO % 50, -1.3, 0, 1.5, face=(0.0, 5.0), clip="stand", name="Ox Gullbane", job="serf", call="Bouncer",
+         hours=(11, 20))
+c.person(HERO % 71, 1.4, 0, 1.4, face=(0.0, 5.0), clip="stand", name="Kled Tarbeck", job="serf", call="Bouncer",
+         hours=(18, 3))
 
 c.place("gull.floor", 0.0, 0, 5.5, "hall", site="K03")
 c.place("gull.counter", 1.7, 0, 8.7, "counter", site="K03")
