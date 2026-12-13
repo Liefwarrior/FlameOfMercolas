@@ -172,6 +172,7 @@ var _mark_mat: StandardMaterial3D
 func _ready() -> void:
 	Hooks.reset()   # a new cell: nobody listening, nothing offering, and the save's parts come back
 	Saves.arrive(_carry.get("parts", {}))
+	World.attach(self)   # the weather and what the map remembers (game/world.gd)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--"):
 			var kv := a.substr(2).split("=", true, 1)
@@ -1543,6 +1544,7 @@ func _light(h: float) -> void:
 		var lit := lerpf(0.14, 1.0, clampf(inverse_lerp(-8.0, 8.0, el), 0.0, 1.0))
 		var air: Color = fog.lerp(Color(0.62, 0.60, 0.62) * lit, 0.55)
 		_smoke_fade.colors = PackedColorArray([Color(air, 0.0), Color(air, 0.17), Color(air, 0.09), Color(air, 0.0)])
+	Weather.dress(self)   # and the weather over the hour (game/weather.gd)
 
 
 # ---------------------------------------------------------------- shoot

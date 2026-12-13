@@ -38,7 +38,10 @@ const BEDS := {
 var gain := [0.0, 0.0]      # where each layer is now
 var target := [0.0, 0.0]    # and where it's going
 var trim := 1.0             # --hiss: the whole thing up or down, for setting it by ear
-var wind := 1.0             # the weather's say on the wind (Weather::windGain). There's no weather here yet, so 1
+var wind := 1.0             # this player's own say on the wind on top of the weather's, for a check
+## The weather's say on the wind (game/weather.gd, the old Weather::windGain): over 2 in a full blow,
+## under 1 in a still fog. One for every player of it, set as the weather turns.
+static var weather := 1.0
 
 var _seed := 0x9E3779B9
 var _brown := 0.0
@@ -64,7 +67,7 @@ func want(share: Dictionary, day: float) -> void:
 		var rows: Array = BEDS[bed]
 		for l in 2:
 			t[l] += lerpf(float(rows[l][1]), float(rows[l][0]), day) * float(share[bed])
-	t[Layer.WIND] *= wind   # the weather's, before the cap, so a blow through the walls is still one
+	t[Layer.WIND] *= wind * weather   # before the cap, so a blow through the walls is still one
 	for l in 2:
 		target[l] = minf(float(t[l]), 1.0)
 
