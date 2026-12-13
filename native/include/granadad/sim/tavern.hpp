@@ -47,6 +47,7 @@
 #include "granadad/sim/dialogue.hpp"
 #include "granadad/sim/engine.hpp"
 #include "granadad/sim/items.hpp"
+#include "granadad/sim/justice_desk.hpp"
 #include "granadad/sim/shops.hpp"
 // TASK #81. earnedLegend() reads what a Trade or a Wire rung buys back.
 #include "granadad/sim/legend.hpp"
@@ -330,13 +331,9 @@ enum class Standing : std::uint8_t {
 
 /// How close a bouncer has to get before the warning counts as given, Q8.
 inline constexpr std::int32_t kWarnRadius = 2 * kSubOne;
-/// Seconds between being warned and being handled. Long enough to finish a
-/// drink and leave; short enough that "he warned me" is not a licence.
-inline constexpr std::int32_t kGraceSeconds = 20;
-/// What the ward's own balance of power can move that to. A house never gives
-/// no rope at all and never gives all night -- see graceSecondsForPlayer().
-inline constexpr std::int32_t kGraceSecondsFloor = 6;
-inline constexpr std::int32_t kGraceSecondsCeiling = 40;
+// kGraceSeconds and its floor and ceiling -- how long a warning lasts before
+// a bouncer handles you -- are justice_desk.hpp's now, beside the rule that
+// moves them (bouncerGraceSeconds, read by graceSecondsForPlayer()).
 /// Seconds you stay barred after being put out.
 inline constexpr std::int32_t kBarredSeconds = 300;
 /// Q8 a single shove moves somebody. Five-eighths of a tile, so being frog-

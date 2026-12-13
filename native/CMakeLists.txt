@@ -165,6 +165,9 @@ add_library(granadad-sim STATIC
     # judgment, rules only, beside watch.cpp (what the paper asks for) and
     # read by crime.cpp (what the record keeps).
     src/sim/justice.cpp
+    # The law's glue, Tavern-free: the arrest, the plea and the sentence as
+    # the taproom ran them, so a front end with no taproom can reach them.
+    src/sim/justice_desk.cpp
     src/sim/contract.cpp
     # S9 -- being unseen, and the lock. stealth.cpp is the first integer light
     # model on this side of the line; lockpick.cpp is a lock whose pins are a
@@ -747,6 +750,9 @@ if(GRANADAD_BUILD_TESTS)
         # fast path, the plea as a stepped input, a scripted arrest-and-plea
         # twin-run, and the two player-end paths asserted apart both ways.
         tests/test_court.cpp
+        # The justice desk: the taproom's arrest, plea and sentence glue on a
+        # bare ledger, no room around it.
+        tests/test_justice_desk.cpp
         # JUSTICE BUILD (HEARING PAGE LANE): the hearing page pixel-exact and
         # word-exact, the register grammar on keyboard and pad, the rope's
         # plate and the end rows, A NEW MAN reaching the creation screen.
@@ -1456,6 +1462,7 @@ if(GRANADAD_BUILD_GODOT)
         godot/gdext_cast.cpp
         godot/gdext_crime.cpp
         godot/gdext_fight.cpp
+        godot/gdext_justice.cpp
         godot/gdext_lock.cpp
         godot/gdext_map.cpp
         godot/gdext_ring.cpp

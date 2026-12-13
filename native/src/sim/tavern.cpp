@@ -3151,25 +3151,10 @@ std::int32_t Tavern::graceSecondsForPlayer() const noexcept {
     if (watch < 0 || roofs < 0) {
         return kGraceSeconds;
     }
-    // Divided by five so the whole 0..100 influence scale is worth twenty
-    // seconds of rope either way, and clamped so a house never gives none and
-    // never gives all night.
-    std::int32_t swing = (standings.influence(watch) - standings.influence(roofs)) / 5;
-    // S5. `grace` is the Watch's second rung, and until now it was a token with
-    // no reader -- the S4 review found it, and found the trap in it too: the
-    // swing above reads INFLUENCE, the ward's balance of power, which has
-    // nothing to do with the token that happens to share the word. Now the
-    // token means what it says. A house gives a watchman longer to finish his
-    // drink, because the house would rather not explain itself later.
-    if (standings.unlocked(watch, "grace")) {
-        swing += 8;
-    }
-    // And it gives a wanted man none of it: heat is what the ward has HEARD,
-    // and a bouncer hears everything.
-    if (dialogue_.crimes().warrant()) {
-        swing -= 10;
-    }
-    return std::clamp(kGraceSeconds + swing, kGraceSecondsFloor, kGraceSecondsCeiling);
+    // The rule is the justice desk's (bouncerGraceSeconds): the balance of
+    // the two guilds, the Watch's `grace` rung, and paper out.
+    return bouncerGraceSeconds(standings.influence(watch), standings.influence(roofs),
+                               standings.unlocked(watch, "grace"), dialogue_.crimes().warrant());
 }
 
 void Tavern::applyReply(Reply& reply) {
@@ -4202,11 +4187,9 @@ void Tavern::tickWatch() {
     // who he was. He is recognised at kCondemnedRecognisePermille whether or
     // not a warrant is out, which is what makes the rope a punishment rather
     // than the amnesty S6 shipped.
-    const std::int32_t recognisePermille =
-        guise != Guise::None
-            ? (persona_.wanted(guise) ? kRecognisePermille : 0)
-            : (crimes.condemned() ? kCondemnedRecognisePermille
-                                  : (crimes.warrant() ? kRecognisePermille : 0));
+    const std::int32_t recognisePermille = recognisePermilleFor(
+        guise != Guise::None, guise != Guise::None && persona_.wanted(guise), crimes.condemned(),
+        crimes.warrant());
     const bool recognised =
         recognisePermille > 0 &&
         passes(rng_.draw(static_cast<std::uint64_t>(officer->id()) ^ 0x57415252U,
@@ -4271,65 +4254,36 @@ void Tavern::arrestPlayer(std::string_view officerName, WatchCause cause) {
     }
     const Stash before = crimes.stash();
     const std::int32_t roofs = dialogue_.factions().indexOf("skyrunners");
-    const bool skyrunner = dialogue_.standings().isMember(roofs);
-
-    // JUSTICE BUILD. THE CHARGE SHEET FIRST, draw-free, off the ledger: what
-    // the paper asks for (the shipped ladder, the murder override with it),
-    // the worst line since the bench last heard you, and the three plea
-    // inputs the priest reads -- the tongue, what you gave at the Mission's
-    // door, and what the ward thinks of you -- captured now, because nothing
-    // between the arrest and the plea changes the charge.
     const std::int32_t temple = dialogue_.factions().indexOf("temple");
-    const ChargeSheet sheet =
-        crimes.charge(skyrunner, dialogue_.skills().level(kHaggleSkill),
-                      temple >= 0 ? dialogue_.standings().standing(temple) : 0,
-                      dialogue_.ledger().reputation());
+    // JUSTICE BUILD. Who the bench is reading, draw-free: on the roofs' roll
+    // or not, the tongue, what you gave at the Mission's door, and what the
+    // ward thinks of you -- captured now, because nothing between the arrest
+    // and the plea changes the charge.
+    Accused accused;
+    accused.skyrunner = dialogue_.standings().isMember(roofs);
+    accused.streetwise = dialogue_.skills().level(kHaggleSkill);
+    accused.templeStanding = temple >= 0 ? dialogue_.standings().standing(temple) : 0;
+    accused.reputation = dialogue_.ledger().reputation();
     // THE ONE DRAW, spent here at the same stream position it always was.
     // The nights read its low residue (heldHours); a denial at the bench
     // reads a declared band above them (justice.hpp). No new draw, no new
     // stream, whichever way the arrest resolves.
     const std::uint64_t draw = drawForPlayerAction();
 
+    // The charge, and the search at the door or the walk to the bench, are
+    // the justice desk's (takeIntoCustody). What is the room's is its purse.
+    const CustodyTaken taken = takeIntoCustody(crimes, accused, playerCoin_, draw, officerName);
     lastArrest_ = ArrestReport{};
     lastArrest_.happened = true;
-    lastArrest_.sentence = sheet.tier;
+    lastArrest_.sentence = taken.tier;
     lastArrest_.cause = cause;
     lastArrest_.officer = std::string(officerName);
-
-    const char* table = "watch.fined";
-    if (sheet.tier == Sentence::Fined) {
-        // NO PAPER, SO NO CELL FOR YOU. Cull's search at the door is the
-        // pre-court fast path exactly as shipped: the jars to the impound, a
-        // charge for his evening, the heat untouched, and out.
-        const CrimeLedger::ArrestOutcome outcome = crimes.arrest(skyrunner, playerCoin_, draw);
-        playerCoin_ = std::max(0, playerCoin_ - outcome.fine);
+    lastArrest_.unitsSeized = taken.unitsSeized;
+    if (!taken.hearingOpened) {
+        playerCoin_ = taken.purseAfter;
         dialogue_.setPlayerCoin(playerCoin_);
-        lastArrest_.unitsSeized = outcome.unitsSeized;
-        lastArrest_.fine = outcome.fine;
-        lastArrest_.heldHours = outcome.heldHours;
-    } else {
-        // WITH PAPER: the impound, and then the Mission. The sack is emptied
-        // here because seized cargo is Cull's job whatever the bench says; the
-        // fine, the nights and the record are the court's now, so none of
-        // them is written yet and the clock does not jump. The hearing opens
-        // on the ledger with the sheet, the seizure, the draw and the man who
-        // laid the paper; the plea is a stepped input and the sentence waits
-        // on it.
-        lastArrest_.unitsSeized = crimes.seizeAtArrest();
-        crimes.openHearing(sheet, lastArrest_.unitsSeized, draw, officerName);
-        switch (sheet.tier) {
-            case Sentence::Held:
-                table = "watch.held";
-                break;
-            case Sentence::Maimed:
-                table = "watch.maimed";
-                break;
-            case Sentence::Condemned:
-                table = "watch.condemned";
-                break;
-            default:
-                break;
-        }
+        lastArrest_.fine = taken.fine;
+        lastArrest_.heldHours = taken.heldHours;
     }
     // A job whose goods are in the impound is a job you have lost. THIS is what
     // makes an arrest cost more than a night: the coin was never the point.
@@ -4339,8 +4293,8 @@ void Tavern::arrestPlayer(std::string_view officerName, WatchCause cause) {
     // exactly that).
     lastArrest_.line = std::string(officerName) + ": " +
                        std::string(dialogue_.barks().line(
-                           dialogue_.barks().resolve({std::string(table)}),
-                           crimes.arrests() + lastArrest_.unitsSeized));
+                           dialogue_.barks().resolve({std::string(taken.barkTable)}),
+                           taken.barkIndex));
 
     // Whatever the house was minding is somebody else's problem now.
     standing_ = Standing::Welcome;
@@ -4366,12 +4320,8 @@ const HearingState& Tavern::hearing() const noexcept {
 }
 
 Arraignment Tavern::plead(Plea plea) {
-    CrimeLedger& crimes = dialogue_.crimes();
-    if (!crimes.hearing().awaitingPlea()) {
-        return Arraignment{};
-    }
-    const Arraignment answer = crimes.plead(plea);
-    if (answer.heard && answer.plea != Plea::NoPlea) {
+    const Arraignment answer = pleadAtBench(dialogue_.crimes(), plea);
+    if (pleaTrainsTongue(answer)) {
         // A plea is a haggle with your neck on the table. Daggerfall's
         // Streetwise trains on the plea, win or lose; so does the ward's.
         (void)dialogue_.skills().use(kHaggleSkill);
@@ -4392,7 +4342,7 @@ const Tavern::SentenceReport& Tavern::serveSentence() {
         return lastServed_;
     }
     const HearingState& hearing = crimes.hearing();
-    lastServed_.terms = sentenceTerms(hearing, playerCoin_);
+    lastServed_.terms = termsToServe(crimes, playerCoin_);
     lastServed_.coinBefore = playerCoin_;
     const SentenceTerms& terms = lastServed_.terms;
     if (!terms.served) {
@@ -4408,23 +4358,13 @@ const Tavern::SentenceReport& Tavern::serveSentence() {
         // clock face at the drop -- and then the bit is set. The drop itself
         // is silent and the plate is presentation's; the room refuses the
         // world from here on (see the executed() gates).
-        runEnd_ = RunEnd{};
-        runEnd_.ended = true;
-        runEnd_.place = std::string(kRopePlace);
-        runEnd_.blood = hearing.sheet.blood;
-        runEnd_.day = dayNumber();
-        runEnd_.secondOfDay = timeOfDay_;
-        if (hearing.sheet.blood) {
-            // The corpse is on the roster and the social ledger remembers who
-            // it was -- slainName(), the one rule the hearing page's reading
-            // of the charge shares with this plate.
-            runEnd_.reason = slainName();
-        }
-        if (runEnd_.reason.empty()) {
-            runEnd_.reason = std::string(kRopeForSecondRung);
-        }
+        // The corpse is on the roster and the social ledger remembers who it
+        // was -- slainName(), the one rule the hearing page's reading of the
+        // charge shares with this plate. The end itself is the desk's.
+        runEnd_ = ropeEnd(hearing, hearing.sheet.blood ? slainName() : std::string(), dayNumber(),
+                          timeOfDay_);
         lowerPlayerHands();
-        crimes.sentence(Judgment::TheRope, 0);
+        closeSentence(crimes, terms);
         lastServed_.coinAfter = playerCoin_;
         lastServed_.dayReleased = dayNumber();
         lastServed_.timeReleased = timeOfDay_;
@@ -4467,7 +4407,7 @@ const Tavern::SentenceReport& Tavern::serveSentence() {
     // THE RECORD, AFTER THE SKIP: the prior, the hand, the blood served or
     // the face remembered, and the heat the ward keeps -- kHeatAfterSentence,
     // live now because nothing cools it afterwards.
-    crimes.sentence(terms.judgment, terms.days);
+    closeSentence(crimes, terms);
     lastServed_.coinAfter = playerCoin_;
     lastServed_.dayReleased = dayNumber();
     lastServed_.timeReleased = timeOfDay_;
