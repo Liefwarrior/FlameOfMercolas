@@ -1,0 +1,137 @@
+# How people talk in the Docks
+
+The rules for every line somebody says out loud: greetings, answers, brush-offs, barks. They
+bind new lines in `content/raws/dialogue/` and `content/raws/barks/`. They don't reach back
+into lines already written; those change only when Eli says so.
+
+The ruling behind this page (Eli, 2026-12-13, verbatim): *"I'd like it to be a bit less verbose
+and with a larger variance in the number of words that each reply has. It sometimes feels like
+this person is telling me their whole life story and I just met them."* That settles the open
+question in `OBLIVION-PLAN.md` 8.1 item 5: replies are short, and the keywords carry the rest.
+
+## The five rules
+
+1. **Answer the question, then stop.** One thing per reply. Anything more goes behind a
+   `{keyword}` for the player to ask about. If a second fact is good, it's a second topic.
+2. **A stranger gives you a greeting, not an introduction.** Their name or their job, and one
+   beat about now. No history, no feelings, no scene the player can already see.
+3. **Lengths swing.** A person's lines should not all land within a few words of each other.
+   Some are one word. Most are a sentence or two. Now and then one runs long.
+4. **Long is earned.** A long answer belongs to somebody who is a party to the story, on the
+   topic the player asked, who has a reason to have been waiting to say it. One per person.
+5. **People are busy.** They have something in their hands, a tide to make, a reason to want you
+   gone. Short is the default and silence is fine.
+
+None of this is refusal. People still tell the Wielder things (DOCKS-GAZETTEER 5.3, DECISIONS
+"Talking is a list of topics"). Guarded means they answer exactly what was asked and no more,
+the way Crell does. The player gets the rest by asking the right person the right topic.
+
+## How long
+
+Words are counted on what the player reads: a `{topic|surface}` marker counts as its surface.
+
+| Line | Usually | Never more than |
+|---|---|---|
+| First greeting (`greetings.json` `text`) | 1-12 words | 25 |
+| Greeting again (`again`) | 1-6 words | 12 |
+| Brush-off (`deflections.json`) | 1-10 words | 15 |
+| Common talk (`general` on a topic) | 5-20 words | 30 |
+| Answer (person, job, faction, a call's `says`, a `quest.` bark) | 3-30 words | 60, and over 40 at most once a person |
+| Street voice (`pass.` `overheard.` `farewell.` `react.` `watch.` `brawl.` barks) | 1-10 words | 16 |
+| Any other bark (gossip, rumor, quest) | 4-20 words | 35 |
+
+**The swing.** Across one person's lines, aim for something like a third short (8 words or
+fewer), half middling (9-25), and the odd long one (26 and up). A set where every line sits
+between 15 and 25 words is flat even if nothing breaks a cap. Read the counts after you write
+a set: if three in a row land close together, cut one of them to a fragment.
+
+## What to cut
+
+These are the tells of a life story. Strike them on sight.
+
+- **The self-introduction stack.** "I am Maell. I keep this house and its lamp." Pick one: a
+  name or a job. The panel already says who they are once you know.
+- **Setting the scene.** "You find the house as it is at this hour: two masters arguing over a
+  chart..." The player is standing in the room. They can see it.
+- **Unasked backstory.** Husbands, letters that went unanswered, how long they've kept the
+  shop. It comes out when the player asks the topic it belongs to, or not at all.
+- **Feelings explained.** "I am slow; I have not been sleeping." Show it in a short line ("No.
+  I'm awake.") and let the player notice.
+- **Invitations to ask.** "Ask, and I will tell it the way it went." The topic list is the
+  invitation.
+- **The second and third fact.** If a reply has two places, two people and a date in it, it is
+  two or three replies.
+- **Marker stacking in a greeting.** A greeting teaches at most one topic. The list carries the
+  rest.
+
+Keep: fragments, one-word answers ("Ask." "Oil." "No."), people talking past the question, a
+line that stops before it's finished. Rhythm is voice. Length is one dial of it, not the only
+one.
+
+## Who says how much
+
+Voice still differs person to person, inside the caps. From `godot/README.md`: Venn is smooth
+and the closest thing the Docks has to a talker, and he still stops well short of a speech.
+Crell answers exactly what you asked, in as few words as it takes. Vess is plain and glad to be
+rid of it. A serf says six words and leaves. The Watch is curt by trade, priests may run a
+sentence longer, and the frightened talk in bursts and then go quiet.
+
+Warming up is how a person says more. Their second visit, their disposition, and asking them
+the topic that is theirs all open them up. A first meeting never does.
+
+## Before and after
+
+These rewrites only show the rules at work. The lines in the game are unchanged until Eli
+asks for them to be.
+
+**A greeting** (Venn, `greetings.json`, 93 words):
+
+> Before: Wielder. You find the house as it is at this hour: two masters arguing over a chart,
+> a factor who has been about to leave since last night, and myself. I am Venn. The Gull is
+> mine, and most of what is said in it comes round to me by closing. The carters swore the dead
+> man would fetch somebody, and I put a penny against it. So that is a penny gone. Stand where
+> you like and ask what you came to ask; I keep nothing under this counter but the cloth.
+>
+> After (12 words): Wielder. I had a penny against your coming. {gilded-gull|The Gull} is mine.
+
+**A greeting** (Onna, 41 words):
+
+> Before: You are the one for him. Good. I am Onna. I keep the night pot and the night door. You
+> must forgive me, I am slow; I have not been sleeping. Ask, and I will tell it the way it went.
+>
+> After (10 words): You are the one for him. Good. I am Onna.
+
+**A long answer, earned** (Tolley on `drowned-hold`, 181 words). He sleeps in the Hold and has
+waited two months for someone to believe him, so this is his one long one, and it still halves:
+
+> After (48 words): I sleep in the dry corner, through that door. Two months of nights, a lamp under
+> the inner doors. Men. A cart. Four nights back, something that was not men, working at a box
+> from the inside. The Watch wrote nothing down. Ask the dogs on {kennel-row|Kennel Row}.
+
+**A flat set made to swing** (one person, four topics):
+
+> Before: 22, 20, 24 and 19 words. Every answer the same shape: a fact, a clause about it, a
+> pointer to somebody else.
+>
+> After: "No." (1) / "Grain coaster. Three nights, then gone." (6) / the one they were waiting
+> to tell (38) / "Ask the Bond. They seal everything." (6)
+
+## Writing and checking a line
+
+New lines go in new files, never edits to an existing one (`content/` is add-only). A rewrite
+of an existing row goes in the `_more` file beside it with the same key; the sim's
+`TopicCatalog::load` and the Godot `talk.gd` both lay it over the original. Every row keeps its
+`canon` and `provenance`. The diction rule still holds: "bloodletter" belongs to priests and the
+well-studied, and nobody else says it.
+
+Then count and lint:
+
+    python scripts/dialogue-lengths.py            # the report: caps, flat sets, the swing
+    python scripts/dialogue-lengths.py --strict   # exits 1 if a line breaks a cap
+    granadad-lint-dialogue <repo>/content         # markers, provenance, cross-refs
+
+`--strict` holds the lines already written to the length they had on 2026-12-13
+(`scripts/dialogue-lengths.baseline.json`). They can get shorter, never longer; everything new
+has to fit the table. After shortening old lines, `--write-baseline` tightens the hold.
+
+The skill for this is `.claude/skills/write-dialogue/SKILL.md`.

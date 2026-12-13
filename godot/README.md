@@ -200,9 +200,17 @@ forty:
 The grain for anybody writing lines: the Emperor and the Wielder compete for Granadad (think
 Almalexia and King Hlaalu Helseth in Mournhold). Crown people -- the Harbormaster, the Watch, the
 Bond -- answer the white cloth because the law says they must, and it costs them. Flame people
-are the other camp. Nobody says so to your face. And no two people talk alike: Venn is long and
-smooth, Crell answers exactly what you asked, Vess is plain and glad to be rid of it, a serf says
-six words and leaves.
+are the other camp. Nobody says so to your face. And no two people talk alike: Venn is smooth
+and the closest the Docks has to a talker, Crell answers exactly what you asked, Vess is plain and
+glad to be rid of it, a serf says six words and leaves.
+
+Keep it short, and let the lengths swing (Eli, 2026-12-13: less verbose, a bigger spread in how
+many words each reply has, and nobody tells you their life story the moment you meet them). A
+greeting is a name or a job and one beat. An answer says one thing and hands the rest to its
+amber words. Some replies are one word; one long answer a person is plenty. The caps, what to cut
+and before/after examples are in `docs/design/DIALOGUE-VOICE.md`, and
+`python scripts/dialogue-lengths.py --strict` counts them. Lines already in the game stay as they
+are until a rewrite pass is asked for.
 
 Play conversations with no hands (same prompt, same panel, same lines), one frame per person
 into a folder:
@@ -210,7 +218,8 @@ into a folder:
     godot --path godot -- --scene=res://licensed/scenes/tarwalk_gull.json "--talk=door:gull;venn:the-bloodletter,weighhouse-ledger;door:street;vess:the-bloodletter" --snap=C:/some/folder
 
 Leave `--snap` off and the last conversation stays open for you. After touching the lines run
-the sim's linter (any native build has it): `granadad-lint-dialogue <repo>/content`.
+`python scripts/dialogue-lengths.py --strict` and the sim's linter (any native build has it):
+`granadad-lint-dialogue <repo>/content`.
 
 A long one's easier kept in a file. `--play=file` takes the same legs, one to a line (or a few
 with `;` between), and anything after a `#` is a note to whoever reads it next:

@@ -809,6 +809,10 @@ packs.
    limited, prose is not", the dialogue budget in 8.6 changes from "short replies" to
    "as long as the entry needs" and nothing else moves. Until confirmed, new dialogue
    text is written short and the existing HUD pins stay untouched.
+   **Settled for dialogue 2026-12-13 (Eli): short.** Replies get less verbose, swing more in
+   length, and a stranger never opens with their life story. The caps and the check are in
+   `docs/design/DIALOGUE-VOICE.md` (`scripts/dialogue-lengths.py`); the HUD pins are not
+   touched by it.
 6. **Every screen works on keyboard and pad**, with the existing action vocabulary
    (`render/controls.cpp`), and is photographed by a scripted `--flag` through the real
    verbs, like the existing ones.
