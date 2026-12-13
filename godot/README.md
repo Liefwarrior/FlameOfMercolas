@@ -587,11 +587,35 @@ crouched or not, your Skyrunning, and whether looking's their job -- the Watch's
 you is the sky at this hour (a quarter of it under a roof) and every lamp whose reach you're in,
 falling off the sim's way. No walls in the light: the sim's own doesn't cast shadows either.
 
-What it decides for now is a wire in somebody else's lock. Everybody who can see you gets asked,
-and only the ones who'd make you out count as having seen it. Nobody did and Skyrunning goes up
-a use -- you get better at not being seen by not being seen.
+What it decides is a wire in somebody else's lock and a hand in somebody's coat. Everybody who
+can see you gets asked, and only the ones who'd make you out count as having seen it. Nobody did
+and Skyrunning goes up a use -- you get better at not being seen by not being seen.
 
     godot --headless --path godot --script res://tools/stealth_check.gd
+
+### Lifting
+
+Crouched, with somebody's coat in reach (two tiles, the room's kReachQ8), E says Lift instead of
+their name. Not a foe, and not with somebody up and after you.
+
+It's the Gull's own lift (`Tavern::liftFrom`), across the bridge as `lift()`: your Cracksmanship
+against their Streetwise, and how well they had you (the notice rule above, for them alone) moves
+that by up to twelve either way. At arm's length anybody reads you some, so with no craft and no
+sneak you get caught every time -- Hesk starts with neither. Caught, they turn round on you, say
+so, and it goes down against whoever you look like. Not caught, you come away with a quarter of
+the purse and a bit, and the first small thing in there (two drams or less: their purse, a letter,
+picks), marked stolen for the fence. Skyrunning goes up a use for getting there, Cracksmanship for
+the hand. Anybody else who made you out says so, and that's heat too; nobody did and a few
+seconds later the mark finds out on their own.
+
+What's in a coat is `items/pockets.json`: Venn, Maell, Finch, Cull and Wake by name with the
+roster's own numbers, everybody else by their job, the pockets out of `carried` in
+`items/items.json`. A coat's kept with the bodies and stashes (`game/search.gd`), through doors
+and in a save, so it stays emptied. The lines are the tavern's ("LIFTED 4C AND PURSE OFF BRAM.",
+"MASTER VENN WAS WATCHING YOUR HANDS.", "BRAM HAS NOTHING ON THEM."), and what people say about
+it is `barks/lift_barks.json`.
+
+    godot --headless --path godot --script res://tools/lift_check.gd
 
 ## Craftings
 
@@ -1468,6 +1492,13 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Lifting's back (see Lifting): crouch at somebody and E is a hand in their coat, the Gull's own
+  rule across the bridge (abi 16, so build the dll again). What's in a coat is
+  `items/pockets.json`. Hesk can't do it till there's some craft and some sneak on the sheet.
+
+- The dialogue and casebook rewrites from these pages live in `_more.json` files beside the
+  originals now, which are back the way they were. Both front ends lay them over the same way.
 
 - The art has a home (see The art): `tools/art_repo.ps1` puts `godot/licensed/` in a private
   repo with LFS, cloned back into the same folder. The game repo stays public and never sees it.

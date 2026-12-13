@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "What people on the street have in their coats, for lifting (godot/game/street.gd, search.gd). Crouch at somebody's back and E lifts instead of talks.",
+    "`wits` is their STREETWISE, what your CRACKSMANSHIP is up against (tavern.hpp's liftOutcome). `coin` is what's in their purse the first time you put a hand in it. `kit` is which of items.json's `carried` lists their pockets hold; only the small things come away with the coin.",
+    "`people` is by the notables id the cell gives them (who=), and the numbers are the Gilded Gull roster's own (tavern.cpp kStaff, kPatrons). Anybody named there and not here goes by their notables.json streetwise if they have one, and their job's row for the rest.",
+    "`jobs` is by the job the cell gives them. The serf, maritime and dockhand purses are the roster's kPatronPurse; the rest are the roster's nearest body to them."
+  ],
+  "people": {
+    "venn":  {"wits": 30, "coin": 300},
+    "maell": {"wits": 8,  "coin": 8},
+    "finch": {"wits": 26, "coin": 60},
+    "cull":  {"wits": 20, "coin": 30},
+    "wake":  {"wits": 16, "coin": 45}
+  },
+  "jobs": {
+    "trade":      {"wits": 18, "coin": 80, "kit": "innkeeper"},
+    "shopkeeper": {"wits": 18, "coin": 40, "kit": "bartender"},
+    "serf":       {"wits": 8,  "coin": 14, "kit": "patron"},
+    "husbandry":  {"wits": 8,  "coin": 14, "kit": "patron"},
+    "maritime":   {"wits": 9,  "coin": 14, "kit": "patron"},
+    "dockhand":   {"wits": 9,  "coin": 14, "kit": "patron"},
+    "watch":      {"wits": 20, "coin": 30, "kit": "patron"},
+    "clergy":     {"wits": 8,  "coin": 8,  "kit": "priest"},
+    "wastrel":    {"wits": 12, "coin": 10, "kit": "skyrunner"}
+  },
+  "small": 2
+}

@@ -12,6 +12,7 @@ const DEFAULT_SCENE := "res://licensed/scenes/knights_demo.json"
 const ART_ROOT := "res://licensed/synty/"
 const EYE := 1.68                # the eye, above the feet
 const CROUCH_EYE := 1.05         # and crouched
+const LIFT_REACH := 1.8          # metres: two tiles, how near a hand in a coat has to be (tavern.hpp's kReachQ8)
 const STEP := 0.34               # the tallest thing walked up without a jump
 const ARRIVE := 18.1    # the hour you step ashore, where a cell doesn't say: the evening the quay's lit for
 const MORNING := 7.4    # and the hour the morning after
@@ -129,6 +130,7 @@ var _bed := -1                   # the one the player is looking at
 var _hud: Hud
 var _map: MapPage               # M: the cell from above, and everybody in it (game/map_page.gd)                    # the compass, the clock, the purse and the dot (game/hud.gd)
 var _body := -1                  # the body the player is stood over, as the fight counts its foes
+var _lifting := false            # crouched at somebody in reach: E is a hand in their coat, not a word
 var _kit_index: Variant = null   # licensed/kit/index.json once it's been read, for making things to hold
 var _guard_t := 0.0              # a drive's guard leg: how much longer the guard is held up
 var _script_walk := false        # a drive's walk leg has the feet: what's next waits till you're there
@@ -1567,7 +1569,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _focus >= 0:
-		_speak_to(_focus)
+		if _lifting:
+			_lift(_focus)
+		else:
+			_speak_to(_focus)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _door >= 0:
@@ -1969,9 +1974,11 @@ func _find_focus() -> void:
 	if found < 0 and door < 0 and clue < 0 and stash < 0 and bed < 0 and shut.is_empty() and arm < 0 and body < 0 \
 			and not ember:
 		stand = _stand_near()
+	var lifting := found >= 0 and _can_lift(found)
 	var fired := found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm \
-			or ember != _ember or stash != _stash or body != _body or bed != _bed
+			or ember != _ember or stash != _stash or body != _body or bed != _bed or lifting != _lifting
 	if fired:
+		_lifting = lifting
 		_focus = found
 		_door = door
 		_clue = clue
@@ -1992,6 +1999,8 @@ func _find_focus() -> void:
 			_panel.prompt("E    %s%s" % [_stashes[stash]["label"], "  --  " + lock if not lock.is_empty() else ""])
 		elif bed >= 0:
 			_panel.prompt("E    %s" % _beds[bed]["label"])
+		elif found >= 0 and lifting:
+			_panel.prompt("E    Lift  --  %s" % _talk.name_of(_people[found]["tags"]))
 		elif found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
 		elif clue >= 0:
@@ -2005,6 +2014,29 @@ func _find_focus() -> void:
 			_panel.prompt("E    %s" % Passage.hire(String(_passage.stages[stand]["mode"])))
 		elif not fired:
 			_panel.prompt("")
+
+
+## Down on your haunches with somebody's coat in reach (two tiles, the room's kReachQ8): a hand
+## in it instead of a word. Not a foe, not somebody you're already talking to, and not with
+## somebody up and after you.
+func _can_lift(i: int) -> bool:
+	if not _crouched or _street == null or _search == null or _trade == null or _steel == null or _steel.down:
+		return false
+	if not _steel.foe_of(i).is_empty() or _steel.standing() > 0:
+		return false
+	var who: Node3D = _people[i]["node"]
+	var d := Vector2(who.global_position.x - _player.global_position.x, who.global_position.z - _player.global_position.z)
+	return d.length() <= LIFT_REACH
+
+
+func _lift(i: int) -> void:
+	var key := _search.pocket(_cell_key(), _people[i]["tags"])
+	var r := _street.lift(i, _search, key, _trade)
+	if not String(r["line"]).is_empty():
+		_steel.say(String(r["line"]), 3.2)
+	if int(r["coin"]) > 0 or not String(r["item"]).is_empty():
+		Sound.play("ClothRustle", 0.5)
+	_focus = -1   # the prompt's asked again next look, for what's left in there
 
 
 func _speak_to(i: int) -> void:

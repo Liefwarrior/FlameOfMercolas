@@ -15,11 +15,14 @@ const SEED := 0x47_52_41_4E   # every run's locks are the same locks: their pins
 const WARDS := {"plain": 0, "warded": 1, "stout": 2, "master": 3}
 const TIERS := ["PLAIN LOCK", "WARDED LOCK", "STOUT LOCK", "MASTER'S LOCK"]   # lockpick.hpp's lockTierName
 const CARRIED := "items/items.json"
+const POCKETS := "items/pockets.json"
 
 var holds: Dictionary = {}     # "cell/body:i" or "cell/stash:name" -> {items, coin}
 var _kinds: Dictionary = {}    # foe kind -> {items, coin}
 var _carried: Dictionary = {}  # name or job -> [item ids]
 var _stashes: Dictionary = {}  # cell -> [{name, label, pos, size, yaw, items, coin}]
+var _pockets: Dictionary = {} # pockets.json: people, jobs, small
+var _wits: Dictionary = {}     # notables id -> their STREETWISE, for whoever pockets.json doesn't name
 
 
 func _init() -> void:
@@ -30,6 +33,15 @@ func _init() -> void:
 	var items: Variant = JSON.parse_string(FileAccess.get_file_as_string(Talk.raws().path_join(CARRIED)))
 	if items is Dictionary:
 		_carried = items.get("carried", {})
+	var pk: Variant = JSON.parse_string(FileAccess.get_file_as_string(Talk.raws().path_join(POCKETS)))
+	if pk is Dictionary:
+		_pockets = pk
+	var nb: Variant = JSON.parse_string(FileAccess.get_file_as_string(Talk.raws().path_join("names/notables.json")))
+	if nb is Dictionary:
+		for n: Dictionary in nb.get("notables", []):
+			var sk: Dictionary = n.get("skills", {})
+			if sk.has("streetwise"):
+				_wits[String(n["id"])] = int(sk["streetwise"])
 
 
 ## The stashes a cell has, by its short name (old_stone): what synty_scene builds look-boxes from.
@@ -69,6 +81,74 @@ func stash(cell: String, rec: Dictionary) -> String:
 		if WARDS.has(String(rec.get("lock", ""))):
 			holds[key]["lock"] = {"wards": WARDS[String(rec["lock"])], "open": false, "jammed": false}
 	return key
+
+
+## Somebody's coat on the street, seeded the first time a hand goes in it: their purse and the
+## small things in their pockets (pockets.json). `tags` are the cell's for them: who, job, name, id.
+func pocket(cell: String, tags: Dictionary) -> String:
+	var key := "%s/pocket:%s" % [cell, String(tags.get("id", ""))]
+	if holds.has(key):
+		return key
+	var row := _pocket_row(tags)
+	var kit: Array = []
+	var name := String(tags.get("name", ""))
+	if _carried.has(name):
+		kit = (_carried[name] as Array).duplicate()
+	elif _carried.has(String(row.get("kit", ""))):
+		kit = (_carried[String(row["kit"])] as Array).duplicate()
+	holds[key] = {"items": _stack(kit), "coin": int(row.get("coin", 0)), "pocket": true}
+	return key
+
+
+## Their STREETWISE: what a hand in their coat is up against.
+func wits(tags: Dictionary) -> int:
+	return int(_pocket_row(tags).get("wits", 0))
+
+
+func _pocket_row(tags: Dictionary) -> Dictionary:
+	var who := String(tags.get("who", ""))
+	var job: Dictionary = _pockets.get("jobs", {}).get(String(tags.get("job", "")), {})
+	if _pockets.get("people", {}).has(who):
+		return _pockets["people"][who]
+	var row := job.duplicate()
+	if _wits.has(who):
+		row["wits"] = _wits[who]
+	return row
+
+
+## Anything in a coat a hand could come away with: coin, or something small enough.
+func liftable(key: String, trade: Trade) -> bool:
+	if coin(key) > 0:
+		return true
+	var small := int(_pockets.get("small", 2))
+	for r: Dictionary in rows(key):
+		var i := trade.info(String(r["id"]))
+		if not i.is_empty() and int(i.get("drams", 99)) <= small:
+			return true
+	return false
+
+
+## What a lift comes away with: `n` of the coin and the first small thing that's still in there,
+## stolen (the fence's business). {coin, item}, either can be nothing.
+func lift(key: String, n: int, trade: Trade) -> Dictionary:
+	var h: Dictionary = holds.get(key, {})
+	var got := mini(n, coin(key))
+	if got > 0:
+		trade.add_coin(got)
+		h["coin"] = coin(key) - got
+	var small := int(_pockets.get("small", 2))
+	var item := ""
+	for r: Array in h.get("items", []):
+		if int(r[1]) <= 0:
+			continue
+		var i := trade.info(String(r[0]))
+		if i.is_empty() or int(i.get("drams", 99)) > small:
+			continue
+		if trade.give(String(r[0]), 1, true):
+			r[1] = int(r[1]) - 1
+			item = String(i.get("name", r[0]))
+		break
+	return {"coin": got, "item": item}
 
 
 ## Shut and locked: the wire or the boot first.

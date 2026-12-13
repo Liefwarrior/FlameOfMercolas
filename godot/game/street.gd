@@ -28,6 +28,8 @@ extends CanvasLayer
 ## content/raws/barks, a row to a mouth.
 
 const ROOF := "skyrunning"  # social.hpp's kRoofSkill: the sneak, the roofs, the takedown
+const HANDS := "cracksmanship"   # social.hpp's kThieverySkill: what the fingers do once they're there
+const FELT_AFTER := 7.0      # how long before somebody you've lifted from finds out
 const LETHAL := 4            # brawl.hpp's kFirstLethalWeapon, edged. A cudgel's nobody's business
 const SLIP_AFTER := 1.5      # a face holds a bare blade this long before it's judged (90 steps)
 const DEFER_EVERY := 15.0    # one "after you" in this many seconds
@@ -289,6 +291,75 @@ func picked() -> void:
 	_tell("a wire in a lock, seen by %s: %d on %s now" % [_id(eyes[0]), int(v["heat"]),
 			"you" if int(v["report"]) == Ring.Report.TRUE else ring.name_of(int(v["face"]))])
 	_judged(v)
+
+
+## A hand in somebody's coat (the people at `i`), the room's own lift (Tavern::liftFrom) played on
+## the street: getting close unseen is your SKYRUNNING, what the fingers do is your CRACKSMANSHIP
+## against their STREETWISE, and whether they had you moves that by a bounded amount (the sim's
+## liftOutcome, across the bridge). Caught, they turn round on you and it goes down against
+## whoever you look like. Not caught, you come away with some of the purse and the first small
+## thing in there, and whoever else made you out at it says so.
+## {caught, coin, item, seen, line}: `line` is the sim's own, for the glass.
+func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
+	var out := {"caught": false, "coin": 0, "item": "", "seen": false, "line": ""}
+	if ring == null or ring.sim == null or _player == null or i < 0 or i >= _people.size():
+		return out
+	var tags: Dictionary = _people[i]["tags"]
+	var called := (String(namer.call(tags)) if namer.is_valid() else "Somebody").to_upper()
+	if not search.liftable(key, trade):
+		out["line"] = "%s HAS NOTHING ON THEM." % called
+		return out
+	# their own read on you, the way made_out() asks it, with them the only one asked
+	var who: Node3D = _people[i]["node"]
+	var to := _player.global_position - who.global_position
+	to.y = 0.0
+	var ahead := to.dot(Vector3(sin(who.rotation.y), 0.0, cos(who.rotation.y))) > 0.0
+	var lit := int(light_on.call()) if light_on.is_valid() else 0
+	var sneak := sheet.level(ROOF) if sheet != null else 0
+	var n: PackedInt32Array = ring.sim.call("notice", int(round(to.length() / tile * 256.0)), 1 if _sees(i) else 0,
+			1 if ahead else 0, lit, noise, sneak, 1 if crouched else 0, 1 if _is_watch(i) else 0)
+	var craft := sheet.level(HANDS) if sheet != null else 0
+	var r: PackedInt32Array = ring.sim.call("lift", craft, search.wits(tags), n[0], n[1], search.coin(key))
+	# the approach is charged whether or not the hand was: you learn to move quietly by doing it
+	var rose := sheet.use(ROOF) if sheet != null else ""
+	var seer := Ring.Seer.PRIEST if _is_priest(i) else _seer
+	if r[0] == 1:
+		out["caught"] = true
+		out["line"] = "%s %s" % [called, "WAS WATCHING YOUR HANDS." if n[3] == 1 else "FEELS THE HAND AND TURNS."]
+		var v := ring.act(Ring.Act.LIFT, ring.rule[Ring.Rule.OFFENCE_HEAT], true, seer)
+		_tell("a hand in %s's coat, and caught: %d on %s now" % [_id(i), int(v["heat"]),
+				"you" if int(v["report"]) == Ring.Report.TRUE else ring.name_of(int(v["face"]))])
+		_judged(v)
+		_say(i, ring.bark("lift.caught", _id(i), int(now)))
+		return out
+	var got := search.lift(key, r[1], trade)
+	out["coin"] = got["coin"]
+	out["item"] = got["item"]
+	if sheet != null:
+		var more := sheet.use(HANDS)
+		if rose.is_empty():
+			rose = more
+	# who else saw it: the one whose coat it was didn't, that's what not caught means
+	var eyes := made_out(0).filter(func(e: int) -> bool: return e != i)
+	if not eyes.is_empty() and steel != null and steel.gifts != null and steel.gifts.take("eclipse"):
+		_tell("%s saw the hand and won't say" % _id(eyes[0]))
+		eyes = []
+	out["seen"] = not eyes.is_empty()
+	var v := ring.act(Ring.Act.LIFT, ring.rule[Ring.Rule.OFFENCE_HEAT] if out["seen"] else 0, out["seen"], seer)
+	if out["seen"]:
+		_judged(v)
+		_queue.append([now + 0.8, eyes[0], ring.bark("lift.seen", _id(eyes[0]), int(now), true)])
+	else:
+		_queue.append([now + FELT_AFTER, i, ring.bark("lift.felt", _id(i), int(now))])
+	var what := "%dC" % int(got["coin"]) if int(got["coin"]) > 0 else ""
+	if not String(got["item"]).is_empty():
+		what = (what + " AND " if not what.is_empty() else "") + String(got["item"]).to_upper()
+	out["line"] = "LIFTED %s OFF %s%s" % [what if not what.is_empty() else "NOTHING", called,
+			", AND SEEN." if out["seen"] else "."]
+	if not rose.is_empty() and steel != null:
+		out["line"] += "  " + rose
+	_tell("a hand in %s's coat: %s" % [_id(i), out["line"]])
+	return out
 
 
 ## Of those with eyes on you, the ones who'd actually make you out doing something, nearest first.

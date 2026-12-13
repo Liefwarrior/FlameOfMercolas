@@ -80,7 +80,7 @@ namespace {
 using namespace granadad;
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
-constexpr std::int64_t kAbi = 15;
+constexpr std::int64_t kAbi = 16;
 // What step_band answers for "can't". SimMap.NONE on the script side.
 constexpr std::int64_t kNone = -9999;
 // One square of VOID all round and one level under: the baked map sits inside
@@ -832,6 +832,17 @@ void notice(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
     in.alert = intArg(args, 7) != 0;
     const sim::Notice n = sim::noticeOf(in);
     intsRet(ret, {n.read, n.cover, n.noise, n.seen ? 1 : 0});
+}
+
+// lift(craft, wits, read, cover, purse) -> [caught, lifted, pieces]
+// A hand in somebody's coat, by the room's own rule (tavern.hpp's liftOutcome): your
+// CRACKSMANSHIP against their STREETWISE, moved a bounded way by whether they had you
+// (notice()'s read and cover, for them). Not caught, and you come away with `lifted`
+// of their purse and what a purse has in it that isn't coin.
+void lift(Sim&, const GDExtensionConstTypePtr* args, GDExtensionTypePtr ret) {
+    const sim::LiftOutcome out = sim::liftOutcome(smallArg(args, 0), smallArg(args, 1), smallArg(args, 2),
+                                                  smallArg(args, 3), std::max(0, smallArg(args, 4)));
+    intsRet(ret, {out.caught ? 1 : 0, out.lifted, out.caught ? 0 : sim::kLiftPieces});
 }
 
 // cast_link(index, level, roll, meter_fine) -> [outcome, chance, meter_fine, cost_fine]
@@ -1806,7 +1817,7 @@ struct Method {
     std::vector<const char*> called;
 };
 
-const std::array<Method, 91> kMethods = {{
+const std::array<Method, 92> kMethods = {{
     {"load_map", loadMap, Type::Int,
      {Type::Int, Type::Int, Type::Int, Type::Bytes},
      {"size_x", "size_y", "size_z", "forms"}},
@@ -1994,6 +2005,8 @@ const std::array<Method, 91> kMethods = {{
     {"notice", notice, Type::Ints,
      {Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int, Type::Int},
      {"distance_q8", "sight_line", "ahead", "light", "noise", "sneak", "crouched", "alert"}},
+    {"lift", lift, Type::Ints, {Type::Int, Type::Int, Type::Int, Type::Int, Type::Int},
+     {"craft", "wits", "read", "cover", "purse"}},
 }};
 
 GDExtensionVariantType variantTypeOf(Type t) {

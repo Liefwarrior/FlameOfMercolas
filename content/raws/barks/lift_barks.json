@@ -1,0 +1,27 @@
+{
+  "id": "lift_barks",
+  "notes": [
+    "What people say about a hand in a coat on the street (godot/game/street.gd). A row belongs to whoever says it.",
+    "lift.caught is the one whose coat it was, turning round on you. lift.seen is somebody else who saw it done and says so, loud. lift.felt is the one whose coat it was, a moment after you've gone, patting where it used to be."
+  ],
+  "tables": [
+    {"key": "lift.caught", "rows": [
+      "Hand out of my coat. Now.",
+      "That's my purse your fingers are in.",
+      "Try that again and you'll be counting them.",
+      "Oi. Thief. I felt that.",
+      "Watch! Hands in my coat!"
+    ]},
+    {"key": "lift.seen", "rows": [
+      "Saw that. Hand in a coat, bold as you like.",
+      "Mind your purse, friend -- that one's light-fingered.",
+      "Cutpurse! There, that one!",
+      "I saw what you took."
+    ]},
+    {"key": "lift.felt", "rows": [
+      "Where's -- I had it a moment ago.",
+      "Lighter. Why's my coat lighter.",
+      "Somebody's been in my pocket."
+    ]}
+  ]
+}

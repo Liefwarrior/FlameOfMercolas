@@ -33,6 +33,7 @@
 //
 // NO FLOATS.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -399,6 +400,27 @@ inline constexpr std::int32_t kLiftReachQ8 = kSubOne + kSubHalf;
 inline constexpr std::int32_t kLiftNoticePerPoint = 3;
 /// And the most, either way, that being seen or unseen is worth.
 inline constexpr std::int32_t kLiftStealthSwing = 12;
+
+/// What a hand in a coat comes away with: caught, or how much. The whole rule, both halves, so the
+/// room's lift and the Godot street's are the same lift. `read` and `cover` are the mark's own
+/// notice of you (stealth.hpp), `wits` their STREETWISE, `craft` your CRACKSMANSHIP.
+struct LiftOutcome {
+    bool caught = false;
+    std::int32_t lifted = 0;
+};
+
+[[nodiscard]] constexpr LiftOutcome liftOutcome(std::int32_t craft, std::int32_t wits, std::int32_t read,
+                                                std::int32_t cover, std::int32_t purse) noexcept {
+    const std::int32_t swing = std::clamp((read - cover) / kLiftNoticePerPoint, -kLiftStealthSwing,
+                                          kLiftStealthSwing);
+    const std::int32_t guard = std::max(0, wits + swing);
+    LiftOutcome out;
+    out.caught = craft < guard;
+    if (!out.caught) {
+        out.lifted = std::min(purse, 1 + craft / 8 + purse / 4);
+    }
+    return out;
+}
 
 /// Bales in the snug per night.
 ///

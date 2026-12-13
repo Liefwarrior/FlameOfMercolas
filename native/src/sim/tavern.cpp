@@ -3916,10 +3916,8 @@ Tavern::StealResult Tavern::liftFrom() {
     // dialogue layer's own PickPocket topic reads it with. One number, one
     // source, and no second table to let drift.
     const std::int32_t wits = speakerFor(*mark).awareness;
-    const std::int32_t swing = std::clamp((notice.read - notice.cover) / kLiftNoticePerPoint,
-                                          -kLiftStealthSwing, kLiftStealthSwing);
-    const std::int32_t guard = std::max(0, wits + swing);
-    const bool caught = craft < guard;
+    const LiftOutcome lift = liftOutcome(craft, wits, notice.read, notice.cover, mark->coin());
+    const bool caught = lift.caught;
 
     // THE APPROACH IS CHARGED WHETHER OR NOT THE HAND WAS. You learn to move
     // quietly by moving quietly at somebody, and being caught teaches more than
@@ -3940,7 +3938,7 @@ Tavern::StealResult Tavern::liftFrom() {
 
     const std::int32_t markId = mark->id();
     const std::int32_t purse = mark->coin();
-    const std::int32_t lifted = std::min(purse, 1 + craft / 8 + purse / 4);
+    const std::int32_t lifted = lift.lifted;
     if (Actor* lighter = mutableActorById(markId); lighter != nullptr) {
         lighter->setCoin(purse - lifted);
     }
