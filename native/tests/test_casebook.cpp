@@ -10,14 +10,19 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "granadad/content/content_dir.hpp"
 #include "granadad/content/world_reader.hpp"
 #include "granadad/render/session.hpp"
+#include "granadad/sim/barks.hpp"
 #include "granadad/sim/casebook.hpp"
 #include "granadad/sim/contract.hpp"
 #include "granadad/sim/dialogue.hpp"
@@ -142,6 +147,59 @@ TEST_CASE("the casebook loads the owner's own trail, and every lead is reachable
         CHECK(lead.found.size() < 96);
         CHECK(lead.dread > 0);
     }
+}
+
+TEST_CASE("casebook_more.json lands: what it says of a lead is what the sim reads, and a null drops a field") {
+    // content/ only gets new files, so casebook.json is as it shipped and the
+    // Phase 15 rewrites (the Outfall turning around, the Hold ending the trail
+    // instead of closing the case) sit in casebook_more.json, laid over it by
+    // lead id. If that page stopped parsing or stopped landing the old trail
+    // would come back with nothing saying so.
+    const std::filesystem::path page = content::contentDir() / "raws" / "quests" / "casebook_more.json";
+    std::ifstream in(page, std::ios::binary);
+    REQUIRE(in);
+    const nlohmann::json more = nlohmann::json::parse(in, nullptr, false);
+    REQUIRE(more.is_object());
+    const CasebookRaws& file = raws();
+    std::int32_t fields = 0;
+    for (const nlohmann::json& later : more["leads"]) {
+        const std::int32_t at = file.indexOf(later["id"].get<std::string>());
+        REQUIRE(at >= 0);
+        const Lead& lead = file.leads()[static_cast<std::size_t>(at)];
+        INFO("lead: ", lead.id);
+        const auto text = [&later](const char* key) { return foldToAscii(later[key].get<std::string>()); };
+        const auto flag = [&later](const char* key) { return later[key].is_boolean() && later[key].get<bool>(); };
+        for (const auto& [key, value] : later.items()) {
+            INFO("field: ", key);
+            if (key == "detail") {
+                CHECK(lead.detail == text("detail"));
+            } else if (key == "found") {
+                CHECK(lead.found == text("found"));
+            } else if (key == "reopenedBy") {
+                CHECK(lead.reopenedBy == text("reopenedBy"));
+            } else if (key == "reopenFound") {
+                CHECK(lead.reopenFound == text("reopenFound"));
+            } else if (key == "reopenDetail") {
+                CHECK(lead.reopenDetail == text("reopenDetail"));
+            } else if (key == "seam") {
+                CHECK(lead.seam == text("seam"));
+            } else if (key == "endsTrail") {
+                CHECK(lead.endsTrail == flag("endsTrail"));
+            } else if (key == "close") {
+                CHECK(lead.close == flag("close"));  // a null is false: the field's gone
+            } else {
+                continue;  // `book` and the like are the Godot page's, not the sim's
+            }
+            ++fields;
+        }
+    }
+    CHECK(fields > 0);
+    // the Hold, by name: it ends the surface trail and no longer closes the case
+    const std::int32_t hold = file.indexOf("drowned-hold");
+    REQUIRE(hold >= 0);
+    CHECK(file.leads()[static_cast<std::size_t>(hold)].endsTrail);
+    CHECK_FALSE(file.leads()[static_cast<std::size_t>(hold)].close);
+    CHECK(file.leads()[static_cast<std::size_t>(file.indexOf("the-outfall"))].reopenedBy == "drowned-hold");
 }
 
 TEST_CASE("the dread bands rise, and name the ward's nerve at every score") {

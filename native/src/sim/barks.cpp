@@ -211,52 +211,103 @@ std::vector<std::filesystem::path> barkRawsFiles(const std::filesystem::path& co
     return files;
 }
 
+namespace {
+
+/// One file's tables, in the file's order. Nothing here dedupes: that's load()'s.
+std::vector<BarkTables::Table> readTables(const std::filesystem::path& path) {
+    std::vector<BarkTables::Table> out;
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return out;
+    }
+    std::ostringstream text;
+    text << file.rdbuf();
+
+    const nlohmann::json document = nlohmann::json::parse(text.str(), nullptr, false);
+    if (document.is_discarded() || !document.is_object()) {
+        return out;
+    }
+    const auto tables = document.find("tables");
+    if (tables == document.end() || !tables->is_array()) {
+        return out;
+    }
+
+    for (const nlohmann::json& node : *tables) {
+        if (!node.is_object()) {
+            continue;
+        }
+        const auto key = node.find("key");
+        const auto rows = node.find("rows");
+        if (key == node.end() || !key->is_string() || rows == node.end() ||
+            !rows->is_array()) {
+            continue;
+        }
+        BarkTables::Table table;
+        table.key = key->get<std::string>();
+        if (table.key.empty()) {
+            continue;
+        }
+        for (const nlohmann::json& row : *rows) {
+            if (!row.is_string()) {
+                continue;
+            }
+            std::string line = foldToAscii(row.get<std::string>());
+            if (!line.empty()) {
+                table.rows.push_back(std::move(line));
+            }
+        }
+        if (table.rows.empty()) {
+            continue;
+        }
+        out.push_back(std::move(table));
+    }
+    return out;
+}
+
+/// The page a bark file's later rewrites sit in: voice_barks.json ->
+/// voice_barks_more.json, beside it. Empty for a file that's itself a _more page.
+std::filesystem::path barkMorePage(const std::filesystem::path& file) {
+    const std::string stem = file.stem().string();
+    if (stem.size() > 5 && stem.compare(stem.size() - 5, 5, "_more") == 0) {
+        return {};
+    }
+    return file.parent_path() / (stem + "_more.json");
+}
+
+}  // namespace
+
 BarkTables BarkTables::load(const std::filesystem::path& contentDir) {
     BarkTables out;
-    for (const std::filesystem::path& path : barkRawsFiles(contentDir)) {
-        std::ifstream file(path, std::ios::binary);
-        if (!file) {
-            continue;
+    const std::vector<std::filesystem::path> files = barkRawsFiles(contentDir);
+    const auto listed = [&files](const std::filesystem::path& p) {
+        return !p.empty() && std::find(files.begin(), files.end(), p) != files.end();
+    };
+    for (const std::filesystem::path& path : files) {
+        // content/ only ever gets new files, so what's been rewritten in a
+        // bark file since it shipped sits in <name>_more.json beside it and is
+        // read WITH it, at its place in the order, never on its own: a table
+        // there whose key is already in <name>.json takes that table's place
+        // whole (a row dropped or said another way is the table written out
+        // again), and a new key goes on the end. A _more page with no file of
+        // its own name beside it is just another bark file.
+        if (const std::string stem = path.stem().string();
+            barkMorePage(path).empty() &&
+            listed(path.parent_path() / (stem.substr(0, stem.size() - 5) + ".json"))) {
+            continue;  // read with its own file, below
         }
-        std::ostringstream text;
-        text << file.rdbuf();
-
-        const nlohmann::json document = nlohmann::json::parse(text.str(), nullptr, false);
-        if (document.is_discarded() || !document.is_object()) {
-            continue;
-        }
-        const auto tables = document.find("tables");
-        if (tables == document.end() || !tables->is_array()) {
-            continue;
-        }
-
-        for (const nlohmann::json& node : *tables) {
-            if (!node.is_object()) {
-                continue;
-            }
-            const auto key = node.find("key");
-            const auto rows = node.find("rows");
-            if (key == node.end() || !key->is_string() || rows == node.end() ||
-                !rows->is_array()) {
-                continue;
-            }
-            Table table;
-            table.key = key->get<std::string>();
-            if (table.key.empty()) {
-                continue;
-            }
-            for (const nlohmann::json& row : *rows) {
-                if (!row.is_string()) {
-                    continue;
-                }
-                std::string line = foldToAscii(row.get<std::string>());
-                if (!line.empty()) {
-                    table.rows.push_back(std::move(line));
+        std::vector<Table> tables = readTables(path);
+        if (const std::filesystem::path more = barkMorePage(path); listed(more)) {
+            for (Table& later : readTables(more)) {
+                const auto same = std::find_if(tables.begin(), tables.end(),
+                                               [&later](const Table& t) { return t.key == later.key; });
+                if (same != tables.end()) {
+                    same->rows = std::move(later.rows);
+                } else {
+                    tables.push_back(std::move(later));
                 }
             }
-            if (table.rows.empty()) {
-                continue;
-            }
+        }
+        for (Table& table : tables) {
             out.tables_.push_back(std::move(table));
         }
     }

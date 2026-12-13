@@ -12,13 +12,14 @@ extends RefCounted
 ##   WHAT THEY SAW. Hit somebody, or put them down, in front of people and the nearest one who saw
 ##   it says so. A blow with a blade in your hand is seen as the blade.
 ##
-## The lines are content/raws/barks/voice_barks.json as written. Which row comes is the mouth's
+## The lines are content/raws/barks/voice_barks.json as written, with voice_barks_more.json over it. Which row comes is the mouth's
 ## own (who it is), moved on one every ten seconds, and a row anybody's said in the last two
 ## minutes is skipped: a crowd that's had its say goes quiet before it repeats itself.
 
 enum Channel { OVERHEARD, PASS, REACT }
 
 const FILE := "barks/voice_barks.json"
+const MORE := "barks/voice_barks_more.json"   # content/ only gets new files: what's been rewritten since
 # street_voice.hpp's steps, at sixty a second
 const HOLD_MIN := 4.0             # kVoiceHoldMinSteps 240
 const HOLD_MAX := 9.0             # kVoiceHoldMaxSteps 540
@@ -54,15 +55,23 @@ func load_all() -> bool:
 	var doc = JSON.parse_string(FileAccess.get_file_as_string(Talk.raws().path_join(FILE)))
 	if not (doc is Dictionary):
 		return false
-	for t: Dictionary in doc.get("tables", []):
+	# voice_barks_more.json after it, the native loader's rule: a key it has takes the table's place
+	# whole, a new key goes on the end
+	var tables: Array = doc.get("tables", [])
+	var more_text := FileAccess.get_file_as_string(Talk.raws().path_join(MORE))
+	var more = JSON.parse_string(more_text) if not more_text.is_empty() else null
+	if more is Dictionary:
+		tables = tables + (more.get("tables", []) as Array)
+	for t: Dictionary in tables:
 		var key := String(t.get("key", ""))
 		var got: Array = []
 		for r in t.get("rows", []):
 			got.append(String(r))
 		rows[key] = got
+	for key: String in rows:
 		var at := key.find(".who.")
 		if at >= 0:
-			for r: String in got:
+			for r: String in rows[key]:
 				_owner[r] = key.substr(at + 5)
 	return not rows.is_empty()
 

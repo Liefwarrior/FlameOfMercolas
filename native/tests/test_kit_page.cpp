@@ -1487,6 +1487,62 @@ TEST_CASE("the detail pane takes the chart's and the letters' room, and only whi
     CHECK(without.second == kMenuFocusMap);
 }
 
+TEST_CASE("the catalogue's _more page is laid over it: what it names is what the pieces and materials read") {
+    // content/ only gets new files, so docks-pieces.json is as it shipped and
+    // the retunes since (the setts, the fill, the oarlocks, the plaster) sit in
+    // docks-pieces_more.json, laid over it as a merge patch at load.
+    namespace render3d = granadad::render3d;
+    const std::filesystem::path page =
+        content::contentDir() / "raws" / "world3d" / "docks-pieces_more.json";
+    std::ifstream in(page, std::ios::binary);
+    REQUIRE(in);
+    const nlohmann::json more = nlohmann::json::parse(in, nullptr, false);
+    REQUIRE(more.is_object());
+    const render3d::StaticCatalogue shipped =
+        render3d::StaticCatalogue::load(render3d::staticCataloguePath(content::contentDir()));
+    REQUIRE(shipped.error().empty());
+    const auto tint = [](const nlohmann::json& rgb, render3d::Rgba8 got) {
+        return got.r == rgb[0].get<int>() && got.g == rgb[1].get<int>() && got.b == rgb[2].get<int>();
+    };
+    std::int32_t checked = 0;
+    for (const auto& [name, row] : more["pieces"].items()) {
+        INFO("piece: ", name);
+        const render3d::PieceSpec* spec = shipped.piece(render3d::pieceRoleFromName(name));
+        REQUIRE(spec != nullptr);
+        if (row.contains("minBlock")) {
+            CHECK(spec->minBlock == row["minBlock"].get<int>());
+        }
+        if (row.contains("maxBlock")) {
+            CHECK(spec->maxBlock == row["maxBlock"].get<int>());
+        }
+        if (row.contains("lift")) {
+            CHECK(spec->lift == row["lift"].get<float>());
+        }
+        if (row.contains("trimBand")) {
+            CHECK(spec->trimBandLo == row["trimBand"][0].get<float>());
+            CHECK(spec->trimBandHi == row["trimBand"][1].get<float>());
+            CHECK(spec->trimV1 == row["trimUv"][3].get<float>());
+        }
+        ++checked;
+    }
+    for (const auto& [name, row] : more["materials"].items()) {
+        INFO("material: ", name);
+        const render3d::MaterialRule* rule = shipped.materialByName(name);
+        REQUIRE(rule != nullptr);
+        if (row.contains("insideTint")) {
+            CHECK(tint(row["insideTint"], rule->insideTint));
+        }
+        if (row.contains("fillTint")) {
+            CHECK(tint(row["fillTint"], rule->fillTint));
+        }
+        ++checked;
+    }
+    CHECK(checked > 0);
+    // and what it doesn't name is as the catalogue had it
+    REQUIRE(shipped.materialByName("brick") != nullptr);
+    CHECK(shipped.materialByName("brick")->topTint.r == 132);
+}
+
 TEST_CASE("an item table's extra file adds rows AFTER the first table's, so no existing variant moves") {
     namespace render3d = granadad::render3d;
     const std::string main = R"({"items": {
