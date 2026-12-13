@@ -1630,9 +1630,28 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 
 Not across from the old window build yet: climbing and the roofs, the deeper talk (tell me about,
 rumours, the tone dial, a drink, who remembers you) and the journal, the cases shelf and letters,
-contracts and errands and the guild beats past the oath, tenure and the legend, the priest's bench
-for making your own crafting, weather, the ward map and its fog, and the notables not placed yet.
+the priest's bench for making your own crafting, weather, the ward map and its fog, and the
+notables not placed yet.
 
+- Work's across (game/work.gd, game/work_panel.gd, native/godot/gdext_work.cpp, new glue so build
+  the dll again with `pwsh godot/tools/build_sim.ps1`). The sim's own contract board, questline
+  journal, legend and tenure roll, not copies of them. Venn talks work with anybody the Row isn't
+  down on, Finch only once you're sworn to the roofs, and the Watch's rat bounty is Sergeant Vess's
+  to give out (Cull isn't stood in a cell yet). Hand a job's goods over and you get its pay, the
+  broker's guild 2 + units/2 and the hands for it; scalps want the Flame's mark first; a job past
+  its night is gone, and one whose goods the Watch takes goes with them. A recovery job puts the
+  piece in the box you crack. Errands come off whoever's stood in the cell (fetch this, carry word
+  to them), and anybody can tell you who else needs a hand. Maell's oath starts the Disciple's line:
+  three drinks stood for the night pot, the Captain, the letters, the lamp is his next lesson, the
+  forge waits on a crafting of your own (Work.forged(), when the bench lands). Finch's oath starts
+  the Tenant's: two purses, a box, a climb, a leap, a fence, a lean, a bale (drinks, climbs and
+  leaps are counted with Work.count() from wherever those land). A Skyrunner can go to ground, a
+  Sergeant can lose the paper. Any priest reads you the roll, and the Gullet's vacant charge is
+  yours for 700. The legend's five tracks climb at 8/25/60/120 with a plate when you go up a rung,
+  it's on the sheet and on the work page (L), and the last card says what the quay calls you. The
+  sheet says what each rung opens and which tokens nothing reads yet (gang, call, credit, charge,
+  muster); the legend's boons (wire picks, flame sight, trade price) are worked out but nothing
+  uses them yet. `tools/work_check.gd` runs all of it.
 - The four below landed together: ABI 20 (justice, nemesis and goods glue), so build the dll again
   with `pwsh godot/tools/build_sim.ps1`. A killing somebody saw puts the dead man's name on the
   paper the bench reads.

@@ -8,7 +8,8 @@ extends CanvasLayer
 ## your minor ones, and the rest under other skills, each with how far it is to the next level
 ## and the attribute that governs it. Standing is the five guilds, what each thinks of you, your rung
 ## or OUTSIDE, and where the next rung is; the ward under it is your coin, your heat with the Watch,
-## your load and what's in the casebook.
+## your load and what's in the casebook. Under the body, the legend (game/work.gd): five tracks and
+## what the quay calls you; under a guild you're sworn to, what your rung opens.
 
 signal closed
 
@@ -125,6 +126,16 @@ func columns() -> Array:
 				"note": "/%d" % steel.hp_max})
 		body.append({"name": "WIND", "value": str(steel.wind[0]), "have": steel.wind[0], "need": steel.wind[1],
 				"note": "/%d" % steel.wind[1]})
+	# the legend (game/work.gd): what the ward's made of what you've done, a track a bar
+	var legend: Dictionary = Work.here.legend() if Work.here != null else {}
+	if not legend.is_empty():
+		body.append({"gap": true})
+		body.append({"head": "THE LEGEND"})
+		for r: Dictionary in legend["rows"]:
+			var next := int(r["next"])
+			body.append({"name": String(r["name"]).trim_prefix("THE "), "value": str(r["score"]), "have": int(r["score"]),
+					"need": next if next > 0 else maxi(1, int(r["score"])), "note": "/%d" % next if next > 0 else "TOP"})
+		body.append({"line": "THE QUAY CALLS YOU %s." % String(legend["title"]), "dim": int(legend["total"]) == 0})
 
 	var skills: Array = []
 	if sheet != null:
@@ -176,6 +187,9 @@ func columns() -> Array:
 				rung = "THE TOP"
 			stand.append({"name": "   " + (String(g["title"]).to_upper() if g["member"] else "OUTSIDE"),
 					"value": rung, "note": "", "dim": true, "lit": g["member"]})
+			if g["member"]:
+				for said: String in opens(id, int(g["rank"])):
+					stand.append({"line": said, "dim": true})
 			listed += 1
 	if listed == 0:
 		stand.append({"line": "NOBODY IN THE WARD KNOWS YOUR NAME YET.", "dim": true})
@@ -192,6 +206,27 @@ func columns() -> Array:
 	if steel != null and steel.craft != null:
 		stand.append({"name": "CRAFTINGS KNOWN", "value": str(steel.craft.known.size()), "note": ""})
 	return [body, skills, stand]
+
+
+## What the rung you hold opens, in so many words, and what it names that nothing in the ward reads
+## yet (ranks.json declares them; the old build never read them either).
+func opens(id: String, rank: int) -> Array:
+	var ranks: Array = standing._ladder.get(id, {}).get("ranks", []) if standing != null else []
+	if rank < 1 or rank > ranks.size():
+		return []
+	var words: Array = []
+	var idle: Array = []
+	for t: Variant in (ranks[rank - 1] as Dictionary).get("unlocks", []):
+		if Work.OPENS.has(String(t)):
+			words.append(String(Work.OPENS[String(t)]).to_upper())
+		else:
+			idle.append(String(t).to_upper())
+	var out: Array = []
+	if not words.is_empty():
+		out.append("      OPENS " + ", ".join(words) + ".")
+	if not idle.is_empty():
+		out.append("      ON THE LADDER, NOT READ YET: " + ", ".join(idle) + ".")
+	return out
 
 
 func _followed() -> int:

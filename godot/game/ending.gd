@@ -7,8 +7,8 @@ extends CanvasLayer
 ## this build's case, so change one and change the other. Three of them have two ways of being
 ## said and it's the run's own casebook that picks: who told you about the Thin Fellow, whether
 ## you know Tam as the clerk who stopped coming to work, whether you've read Maell's flagstones.
-## The last one is what the quay calls you, and there's no legend in this build yet, so it's
-## always nobody.
+## The last one is what the quay calls you: the legend's title off its best track (game/work.gd),
+## with what the old build said after it, or nobody if no track's climbed a rung.
 ##
 ## The credits are this build's and only say what's true of it. The sound pages are back now that
 ## there's sound (Little Robot's licence asks for the credit where the credits are). The old
@@ -37,6 +37,15 @@ const PRIEST := {
 	false: "Father Maell writes to the monastery. He uses the word nobody on the quay will.",
 }
 const NOBODY := "The quay still calls you nobody. Gabri says good -- nobody gets followed home."
+## What follows the title, by the track it's off (epilogue.hpp's legendLine).
+const CALLED := {
+	"wire": ", and keeps a hand on its purse when you pass.",
+	"roofs": ". Nobody sees you come, and nobody sees you go.",
+	"flame": ". Gabri says don't let it go to your head. He says it twice.",
+	"trade": ". Half the ward owes you coin and the other half owes you a favour.",
+	"law": ", and the Watch nods when you pass. The Gullet doesn't.",
+}
+const SMALL := ["the", "to", "of", "in", "for", "and"]
 
 const PAGES := [
 	["Made by Liefwarrior, after the novel Lord of Trojia.", "The ward, the case and every word said on the quay."],
@@ -77,7 +86,29 @@ static func read(book: Casebook, lead: String) -> bool:
 ## floor, the crate that went up the Rise, the priest, and you.
 static func cards(book: Casebook) -> Array:
 	return [CASE, WHO_SAW[read(book, "tarry-jek")], SKIN[read(book, "weighhouse-ledger")], FLOOR, CRATE,
-			PRIEST[read(book, "mission-flagstones")], NOBODY]
+			PRIEST[read(book, "mission-flagstones")], called(Work.here.legend() if Work.here != null else {})]
+
+
+## The last card: "The quay calls you Light Fingers now, and keeps a hand on its purse when you pass."
+static func called(legend: Dictionary) -> String:
+	if legend.is_empty() or int(legend.get("total", 0)) <= 0:
+		return NOBODY
+	var best: Dictionary = (legend["rows"] as Array)[int(legend["best"])]
+	return "The quay calls you %s now%s" % [titled(String(best["title"])), CALLED.get(String(best["track"]), ".")]
+
+
+## A title as a name in a sentence: "GABRI'S RIGHT HAND" -> "Gabri's Right Hand", "THE WARD'S OWN
+## SHADOW" -> "the Ward's Own Shadow".
+static func titled(title: String) -> String:
+	var words := title.to_lower().split(" ")
+	for i in words.size():
+		if (i > 0 and SMALL.has(words[i])) or (i == 0 and words[i] == "the"):
+			continue
+		var parts := words[i].split("-")
+		for j in parts.size():
+			parts[j] = parts[j].left(1).to_upper() + parts[j].substr(1)
+		words[i] = "-".join(parts)
+	return " ".join(words)
 
 
 func _label(italic: bool, size: int, colour: Color) -> Label:
