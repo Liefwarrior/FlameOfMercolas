@@ -23,6 +23,13 @@ extends CanvasLayer
 ## And the rest of what the old street said unasked -- a line in passing, a pair talking between
 ## themselves, somebody who saw you hit a man -- is game/voices.gd, said through here.
 ##
+## WHO CAN SEE YOU is the sim's, not the cell's physics. Every look, everybody's square on the
+## sim's own map (game/sim_map.gd, the one the cell bakes) and which way they face goes over the
+## bridge, with yours, and the sim says who's got a line to you, how far off they are in squares and
+## whether you're in front of them (native/godot/granadad_gdext.cpp: look, notice_by; the line is
+## sim/sight.hpp's). What's done here with it -- who walks over, who steps aside, who turns their
+## head -- is the cell's to draw, and it can use what it likes for that.
+##
 ## The numbers that are the sim's come across the bridge with the ring (Ring.Rule). The ones
 ## below were the old client's own and are kept the same. The lines are all out of
 ## content/raws/barks, a row to a mouth.
@@ -56,6 +63,7 @@ var woman := false           # who you are: a line that calls you "he" isn't sai
 var voices: Voices           # the lines nobody asked for, and their clocks
 var namer: Callable          # tags -> what to call them
 var tile := 0.9
+var map: SimMap              # the cell as the sim reads it, for whose square is whose. Null till it's baked
 var tell := false            # print what the street does
 ## The Subtitles and Subtitle size settings: what's said here written under it or not, and in
 ## bigger letters. Off, it's still said (the drive and the log hear it), just not written up.
@@ -70,6 +78,8 @@ var said := ""               # the last thing anybody said, for the drive to rea
 var _people: Array = []
 var _player: CharacterBody3D
 var _sight: Array = []       # who can see you, by their place in the cell's list, nearest first
+var _far: Dictionary = {}    # i -> how far off, in 256ths of a square, as the sim had it at the look
+var _front: Dictionary = {}  # i -> whether you were in front of them
 var _seer := 0               # Ring.Seer: whether one of them is a priest
 var _sweep := 0.0
 var _bare_t := 0.0           # how long the blade's been up without a break
@@ -247,36 +257,69 @@ func _common(i: int) -> bool:
 	return _a_body(i) and not _is_watch(i) and not _is_priest(i)
 
 
-func _sees(i: int) -> bool:
+## Somebody's square and which way they face, and yours, put on the sim for it to look with.
+func _put(i: int) -> void:
+	_put_body(i)
+	_put_you()
+
+
+func _put_body(i: int) -> void:
 	var who: Node3D = _people[i]["node"]
-	var from := who.global_position + Vector3(0, 1.5 * float(_people[i].get("scale", 1.0)), 0)
-	var q := PhysicsRayQueryParameters3D.create(from, _player.global_position + Vector3(0, 1.4, 0), 1)
-	q.exclude = [_player.get_rid()]
-	return _player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var c := SimMap.square_at(map, who.global_position)
+	ring.sim.call("body_put", i, c.x, c.y, c.z, SimMap.facing(who.rotation.y))
 
 
-## Who's got eyes on you: inside the Watch's own sight and nothing solid between.
+func _put_you() -> void:
+	var c := SimMap.square_at(map, _player.global_position)
+	ring.sim.call("player_put", c.x, c.y, c.z)
+
+
+## Whether somebody has a line to you, by the sim, however far off they are.
+func _sees(i: int) -> bool:
+	if ring == null or ring.sim == null:
+		return false
+	_put(i)
+	var v: PackedInt32Array = ring.sim.call("sighting", i)
+	return v.size() >= 3 and v[0] == 1
+
+
+## Who's got eyes on you: inside the Watch's own sight and nothing solid between, by the sim.
+## Everybody who's a body on the street goes over with their square, and back comes who can see
+## you, nearest first.
 func _look() -> void:
 	_sight.clear()
+	_far.clear()
+	_front.clear()
 	_seer = Ring.Seer.STRANGER
-	var far := float(ring.rule[Ring.Rule.SIGHT_TILES]) * tile
-	var by: Array = []
+	if ring.sim == null:
+		return
+	ring.sim.call("bodies_clear")
 	for i in _people.size():
-		if not _a_body(i):
+		if _a_body(i):
+			_put_body(i)
+	_put_you()
+	var v: PackedInt32Array = ring.sim.call("look", ring.rule[Ring.Rule.SIGHT_TILES])
+	for k in range(0, v.size() - 2, 3):
+		var i := v[k]
+		if i < 0 or i >= _people.size():
 			continue
-		var d := _flat(_people[i]["node"].global_position, _player.global_position)
-		if d <= far and _sees(i):
-			by.append([d, i])
-	by.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	for e: Array in by:
-		_sight.append(e[1])
-		if _is_priest(e[1]):
+		_sight.append(i)
+		_far[i] = v[k + 1]
+		_front[i] = v[k + 2] == 1
+		if _is_priest(i):
 			_seer = Ring.Seer.PRIEST
 
 
-func _nearest(within: float, common: bool) -> int:
+
+## How far off somebody in sight was at the look, in squares.
+func _off(i: int) -> float:
+	return int(_far.get(i, 0)) / 256.0
+
+
+## The nearest in sight within `tiles` squares: one of the street's common sort, or of the Watch.
+func _nearest(tiles: float, common: bool) -> int:
 	for i: int in _sight:
-		if _flat(_people[i]["node"].global_position, _player.global_position) > within:
+		if _off(i) > tiles:
 			break
 		if _common(i) if common else _is_watch(i):
 			return i
@@ -333,15 +376,16 @@ func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 	if not search.liftable(key, trade):
 		out["line"] = "%s HAS NOTHING ON THEM." % called
 		return out
-	# their own read on you, the way made_out() asks it, with them the only one asked
-	var who: Node3D = _people[i]["node"]
-	var to := _player.global_position - who.global_position
-	to.y = 0.0
-	var ahead := to.dot(Vector3(sin(who.rotation.y), 0.0, cos(who.rotation.y))) > 0.0
+	# their own read on you, the way made_out() asks it, with them the only one asked: where
+	# they're stood and which way they face goes to the sim, and it says how near, whether
+	# there's a line and whether you're in front of them
 	var lit := int(light_on.call()) if light_on.is_valid() else 0
 	var sneak := sheet.level(ROOF) if sheet != null else 0
-	var n: PackedInt32Array = ring.sim.call("notice", int(round(to.length() / tile * 256.0)), 1 if _sees(i) else 0,
-			1 if ahead else 0, lit, noise, sneak, 1 if crouched else 0, 1 if _is_watch(i) else 0)
+	_put(i)
+	var n: PackedInt32Array = ring.sim.call("notice_by", i, lit, noise, sneak, 1 if crouched else 0,
+			1 if _is_watch(i) else 0)
+	if n.size() < 4:
+		return out
 	var craft := sheet.level(HANDS) if sheet != null else 0
 	var r: PackedInt32Array = ring.sim.call("lift", craft, search.wits(tags), n[0], n[1], search.coin(key))
 	# the approach is charged whether or not the hand was: you learn to move quietly by doing it
@@ -389,20 +433,18 @@ func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 ## Of those with eyes on you, the ones who'd actually make you out doing something, nearest first.
 ## The sim's one rule (stealth.hpp's noticeOf): how near, whether you're in front of them, the
 ## light on you, the noise you're making, crouched or not, your SKYRUNNING, and whether looking's
-## their job (the Watch). `act` is the noise the thing itself makes, over what your feet are doing.
+## their job (the Watch). How near, the line and which way round are the sim's own, off the
+## squares everybody's stood on now. `act` is the noise the thing itself makes, over what your feet are doing.
 func made_out(act: int) -> Array:
 	if ring == null or ring.sim == null or _player == null:
 		return _sight.duplicate()
 	var lit := int(light_on.call()) if light_on.is_valid() else 0
 	var sneak := sheet.level(ROOF) if sheet != null else 0
 	var out: Array = []
+	_put_you()   # where everybody is now, which can be a step on from the look
 	for i: int in _sight:
-		var who: Node3D = _people[i]["node"]
-		var to := _player.global_position - who.global_position
-		to.y = 0.0
-		var ahead := to.dot(Vector3(sin(who.rotation.y), 0.0, cos(who.rotation.y))) > 0.0
-		var q8 := int(round(to.length() / tile * 256.0))
-		var v: PackedInt32Array = ring.sim.call("notice", q8, 1, 1 if ahead else 0, lit, maxi(noise, act), sneak,
+		_put_body(i)
+		var v: PackedInt32Array = ring.sim.call("notice_by", i, lit, maxi(noise, act), sneak,
 				1 if crouched else 0, 1 if _is_watch(i) else 0)
 		if v.size() >= 4 and v[3] == 1:
 			out.append(i)
@@ -425,7 +467,7 @@ func _judged(v: Dictionary) -> void:
 	steel.say(String(ring.says.get("pierceLine" if pierced else "breakLine", "")), 4.4)
 	_tell("the %s face is off you (%s)" % [ring.name_of(int(v["face"])), "a priest saw through it" if pierced else "it did what it wouldn't"])
 	_defer_at = now + DEFER_EVERY
-	var who := _nearest(UNMASK_TILES * tile, true)
+	var who := _nearest(UNMASK_TILES, true)
 	if who >= 0:
 		_queue.append([now + 1.8, who, ring.bark("street.unmasked", _id(who), int(now), true)])
 
@@ -434,7 +476,7 @@ func _judged(v: Dictionary) -> void:
 func _watch(delta: float) -> void:
 	if _closing.is_empty():
 		if now - _bare_at < 1.0 and not ring.kin():
-			var w := _nearest(float(ring.rule[Ring.Rule.SIGHT_TILES]) * tile, false)
+			var w := _nearest(float(ring.rule[Ring.Rule.SIGHT_TILES]), false)
 			if w >= 0:
 				var who: Node3D = _people[w]["node"]
 				_closing = {"i": w, "by": now + ring.rule[Ring.Rule.GRACE], "until": now + ring.rule[Ring.Rule.CLOSING],
@@ -535,15 +577,15 @@ func _remarks() -> void:
 	if key.is_empty():
 		return
 	for i: int in _sight:
-		var who: Node3D = _people[i]["node"]
-		var to := _player.global_position - who.global_position
-		to.y = 0.0
-		if to.length() > SAY_TILES * tile:
+		if _off(i) > SAY_TILES:
 			break
 		if not _is_watch(i) or now < float(_mouth.get(i, 0.0)):
 			continue
-		if to.normalized().dot(Vector3(sin(who.rotation.y), 0, cos(who.rotation.y))) < 0.2:
-			continue   # he says it to what's in front of him
+		var who: Node3D = _people[i]["node"]
+		var to := _player.global_position - who.global_position
+		to.y = 0.0
+		if not _front.get(i, false) or to.normalized().dot(Vector3(sin(who.rotation.y), 0, cos(who.rotation.y))) < 0.2:
+			continue   # he says it to what's in front of him, and squarely
 		_say(i, ring.bark(key, _id(i), int(now / WATCH_MOUTH), true))
 		_watch_row = now + WATCH_ROW
 		_mouth[i] = now + WATCH_MOUTH
@@ -611,7 +653,7 @@ func _give_room(delta: float, yaw: float, with: int, open_sky: bool) -> void:
 			_room.erase(i)
 	if posture == Ring.Posture.NONE or now < _defer_at or _words_t > 0.0:
 		return
-	var near := _nearest(SAY_TILES * tile, true)
+	var near := _nearest(SAY_TILES, true)
 	if near >= 0 and near != with:
 		var key := "street.defer"
 		if ring.up == Ring.Face.PRIEST:
@@ -705,10 +747,9 @@ func _in_passing() -> bool:
 	if not voices.open(Voices.Channel.PASS, now):
 		return false
 	for i: int in _sight:
-		var who: Node3D = _people[i]["node"]
-		if _flat(who.global_position, _player.global_position) > SAY_TILES * tile:
+		if _off(i) > SAY_TILES:
 			break
-		if has(i) or (crouched and not _ahead(i)):
+		if has(i) or (crouched and not _front.get(i, false)):
 			continue
 		var mouth := _id(i)
 		if not voices.mouth_free(Voices.Channel.PASS, mouth, now):
@@ -768,13 +809,6 @@ func _overheard() -> bool:
 		_say(i, text, false, true)
 		return true
 	return false
-
-
-func _ahead(i: int) -> bool:
-	var who: Node3D = _people[i]["node"]
-	var to := _player.global_position - who.global_position
-	to.y = 0.0
-	return to.normalized().dot(Vector3(sin(who.rotation.y), 0, cos(who.rotation.y))) > 0.0
 
 
 ## A line that'd call you "he", said to a woman, isn't said.

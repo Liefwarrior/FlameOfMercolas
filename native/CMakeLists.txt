@@ -171,6 +171,9 @@ add_library(granadad-sim STATIC
     # pure function of the seed and never re-rolled. Both listed BEFORE
     # tavern.cpp because the taproom is what owns a stance and four strongboxes.
     src/sim/stealth.cpp
+    # Godot cells: who can see who over the map a cell bakes, which knows
+    # where the ground is and nothing else (see sight.hpp).
+    src/sim/sight.cpp
     src/sim/lockpick.cpp
     src/sim/tavern.cpp
     # S7 -- the compounds. The roll (who holds what), the courtyard farms, and
@@ -708,6 +711,7 @@ if(GRANADAD_BUILD_TESTS)
         tests/test_twin_gate.cpp
         tests/test_angle.cpp
         tests/test_tile_query.cpp
+        tests/test_sight.cpp
         tests/test_player.cpp
         tests/test_fatigue.cpp
         tests/test_tavern.cpp

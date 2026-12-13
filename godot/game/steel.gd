@@ -95,6 +95,7 @@ const LINK := Color("e0a24a")   # the link meter, ember-coloured: it's the Flame
 const HAND := Vector3(0.30, -0.27, -0.50)
 
 var sim: Object
+var map: SimMap              # the cell as the sim reads it, handed to `sim` too: who sees who is its
 var rule := PackedInt32Array()
 var under := PackedInt32Array()
 var tile := 0.9
@@ -1395,11 +1396,12 @@ func _wake(f: Dictionary, turning: bool = true) -> void:
 			_wake(other)
 
 
+## Whether he's got a line to you. The sim's, over the cell's own map, from his square to yours:
+## not a ray through the cell's collision.
 func _sees(who: Node3D) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(who.global_position + Vector3(0, 1.5, 0),
-			_player.global_position + Vector3(0, 1.5, 0), 1)
-	q.exclude = [_player.get_rid()]
-	return _player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var a := SimMap.square_at(map, who.global_position)
+	var b := SimMap.square_at(map, _player.global_position)
+	return int(sim.call("sight_line", a.x, a.y, a.z, b.x, b.y, b.z)) == 1
 
 
 func _close(f: Dictionary, goal: Vector3, stop: float) -> void:

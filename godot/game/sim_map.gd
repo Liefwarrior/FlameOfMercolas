@@ -91,6 +91,23 @@ func near(p: Vector3) -> Vector3i:
 	return NOWHERE
 
 
+## The square somebody stood at `p` is on, for the sim: the map's own, if there's a floor of it
+## near enough, else just the square and level the spot is in. `m` can be null.
+static func square_at(m: SimMap, p: Vector3) -> Vector3i:
+	if m != null:
+		var c := m.near(p)
+		if c != NOWHERE:
+			return c
+	var sq := WalkGrid.square(p)
+	return Vector3i(sq.x, sq.y, roundi(p.y / LEVEL))
+
+
+## Which way a body faces, for the sim: its turn about the up axis as a binary angle, angle.hpp's
+## compass (0 is north, which is -z here, and it goes round clockwise from above).
+static func facing(yaw: float) -> int:
+	return posmod(32768 - roundi(yaw * 65536.0 / TAU), 65536)
+
+
 ## Hand the map to the sim (a GranadadSim from SimBridge). `shut` is squares somebody is stood
 ## still on, Vector2i(east, south): walled for the sim, so nobody's routed through them. True if
 ## the sim stands on exactly the squares the bake says it should.
@@ -103,7 +120,10 @@ func hand_to(sim: Object, shut: Dictionary = {}) -> bool:
 			if shut.has(Vector2i(c.x, c.y)):
 				given[_at(c)] = WALL
 				fewer += 1
-	return int(sim.call("load_map", size.x, size.y, size.z, given)) == spot.size() - fewer
+	var took := int(sim.call("load_map", size.x, size.y, size.z, given)) == spot.size() - fewer
+	if sim.has_method("map_at"):   # so the squares the street hands it line up with these
+		sim.call("map_at", origin.x, origin.y, origin.z)
+	return took
 
 
 ## Every step out of every square, put to the sim's own rule and to step() here. How many

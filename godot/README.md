@@ -591,6 +591,19 @@ crouched or not, your Skyrunning, and whether looking's their job -- the Watch's
 you is the sky at this hour (a quarter of it under a roof) and every lamp whose reach you're in,
 falling off the sim's way. No walls in the light: the sim's own doesn't cast shadows either.
 
+Who can see you at all is the sim's too, not a ray through the cell's collision. Every look (four
+a second) the street hands the sim everybody's square on the map the cell bakes (`game/sim_map.gd`,
+the same one people are routed on) and which way they're facing, and yours, and the sim says who
+has a line to you, how many squares off they are and whether you're in their front half
+(`sim/sight.hpp`). The Watch's eight tiles are eight squares, straight across. The line goes eye
+to eye over the map's squares: a square with ground under it, a few levels down at most, is open,
+and a square nobody can stand in is in the way. So a barrel, a cart, a counter or a low fence
+blocks sight all the way up -- the map has no height for them -- and so does open water, and a
+line down off a high walk goes over a house as if it had no upper floors. A knife under the ward
+waking up asks the sim for the same line. What it doesn't do: where everybody's stood still comes
+off where the cell has drawn them, snapped onto the map's squares (the sim doesn't walk the street's
+people yet, it only routes them), and the lamps in the light are the cell's own.
+
 What it decides is a wire in somebody else's lock and a hand in somebody's coat. Everybody who
 can see you gets asked, and only the ones who'd make you out count as having seen it. Nobody did
 and Skyrunning goes up a use -- you get better at not being seen by not being seen.
@@ -1506,6 +1519,9 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     cast_link(i, level, roll, meter)          one cast off the meter: opened / slipped / short / can't, the odds, the meter after, the cost
     dial_rules()  dial_label(d)  dial_scale(kind, n, d, hard)   the difficulty dial: its reach and step, its word, what it makes of a blow or a wind-up
     stealth_rules()  sky_light(s, in)  notice(q8, los, ahead, light, noise, sneak, crouched, alert)   creeping: what moving costs in noise, the sky's light, and the sim's notice rule
+    map_at(x, y, z)  bodies_clear()  body_put(i, x, y, z, facing)  player_put(x, y, z)   who's where, in the cell's squares, for who can see who
+    look(squares)  sighting(i)  notice_by(i, light, noise, sneak, crouched, alert)   who has a line to you, nearest first; one of them; the notice rule off their square
+    sight_line(x, y, z, to_x, to_y, to_z)     a line between two squares over the map (a foe's)
     items_load(json)  items_add(json)  item_find(id)  item(i)   the sim's ItemRegistry: drams, royals, slot, weapon, span ...
     pack()  pack_give(i, n, stolen)  pack_drop(i, n)          what you carry (the sim's Kit), the load rule on the way in
     pack_wear(i)  pack_bare(slot)  pack_load()                wearing, taking off, the load and what it leaves your legs
@@ -1584,6 +1600,16 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- Who can see you is the sim's now (see Creeping): the street, a wire in a lock, a hand in a coat
+  and a knife waking under the ward all ask the sim for the line, over the cell's own map, and not
+  a ray through the collision. The fight's sim is handed the map at the start of every cell, so a
+  cell with no kept `.simmap` bakes one the first time. abi 18, so build the dll again. Put side
+  by side with the old ray on the East End (everybody against every other floor square in eight),
+  the two agree 846 times, the sim sees 2 the ray didn't, and it misses 297 the ray had -- nearly
+  all of those across a cart, a stall or a pile of crates, which the map has as squares nobody
+  stands on and no height for. If that's too blind, the bake wants a "low" mark for a square whose
+  collision tops out under the eyes, and the sim can look over those.
 
 - The old build's video rows are back on the settings page: Window, Window size, Brightness,
   View angle, Text size, Subtitles, Subtitle size (see The front pages). And the pages fit at

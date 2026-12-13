@@ -1769,6 +1769,24 @@ func _start_walkers() -> void:
 			_walkers.size(), _grid._floors.size(), _grid.asked, Time.get_ticks_msec() - t0])
 
 
+## Who can see who is the sim's, over this cell's map: the fight's sim, the one the ring and the
+## street ask, is handed it too, and the street and the steel keep it for whose square is whose.
+## Without it the sim knows of nothing in anybody's way, so it's said.
+func _hand_sight_map() -> void:
+	if _steel == null or _steel.sim == null:
+		return
+	var m := _the_sim_map()
+	if m.spot.is_empty():
+		push_warning("sight: no map of this cell, so the sim knows of nothing in anybody's way")
+		return
+	if not m.hand_to(_steel.sim):
+		push_warning("sight: the sim doesn't stand on the squares the map gave it")
+	_steel.map = m
+	if _street != null:
+		_street.map = m
+	print("sight: the sim has the map, %d floors" % m.spot.size())
+
+
 func _new_grid() -> WalkGrid:
 	var grid := WalkGrid.new(get_world_3d().direct_space_state)
 	grid.wet = _water_y + 0.05
@@ -2568,6 +2586,7 @@ func _physics_process(delta: float) -> void:
 		if not _unsettled.is_empty():
 			_settle_people()
 		_start_walkers()
+		_hand_sight_map()
 		if _args.has("sim-map"):
 			_show_sim_map()
 	if _player == null:
