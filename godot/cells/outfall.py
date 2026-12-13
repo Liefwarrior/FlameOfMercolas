@@ -332,8 +332,11 @@ c.clue("hoops", 22.25, 0.0, 7.8, "The casks", size=(1.5, 1.0, 1.0), yaw=0,
            "paper on it, so it comes in here. None of this is what you came down for. It is only what paid for the lamp.")
 HERO = "Chr_FantasyHero_Preset_%d"
 SKIN = "PolygonFantasyHero_Texture_%s"
+SMOCK = ("Chr_Torso_Male_25", "Chr_HeadCoverings_No_Hair_01", "Chr_Hips_Male_11", "Chr_LegLeft_Male_11",
+         "Chr_LegRight_Male_11", "Chr_ArmUpperLeft_Male_04", "Chr_ArmUpperRight_Male_04", "Chr_ArmLowerLeft_Male_04",
+         "Chr_ArmLowerRight_Male_04")                                            # sea-grey smock, knit cap, slops
 c.person(HERO % 102, 24.4, 0, 7.8, face=(21.6, 9.1), clip="stand", skin=SKIN % "04_A", job="wastrel", call="Old oil-runner",
-         only=True)
+         only=True, bare=("Attach", "Torso", "Chr_Hair", "Leg", "Hips_", "ArmLower", "ArmUpper"), wear=SMOCK)
 c.person(HERO % 52, 24.9, 0, 10.25, face=(22.4, 9.0), clip="idle_look", skin=SKIN % "04_B", job="wastrel",
          call="Young oil-runner", only=True)
 c.room("The Cut", KX0, KZ0, KX1, KZ1)

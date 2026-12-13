@@ -144,6 +144,10 @@ them (by name or by `call`, see `greetings.json`) and nothing off their trade or
 
 `bare=("ShoulderAttach", "KneeAttach")` leaves off every body part with one of those in its
 name. The hero presets come dressed for a war, and that's how you get a clerk out of one.
+`wear=("Chr_Torso_Male_25", "Chr_HeadCoverings_No_Hair_01")` puts parts back on out of the same
+box, by their node names in the rig, in the stuff the rest of them is made of -- `bare` what it
+stands in for first. That's the old oil-runner's sea-grey smock and knit cap in the Outfall, the
+same rig the old build gave the smuggler, and Finch's plain shirt and slops.
 
 Something that isn't a person and isn't in the kit is `c.critter("rat", x, y, z, face=(x, z),
 call="A rat", scale=1.25, foe=dict(kind="rat", hp=4))`. The game builds the body out of plain
@@ -1564,6 +1568,10 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 - Finch is at his hut against the old wall at the top of the Gullet (`cells/east_end.py`), so the
   skyrunners have somebody to sign you on, and Wake's on the Gull's guest floor at night for the
   dockhands. Rerun `cells/east_end.py`. Cull's still not placed: his Impound Yard isn't a cell.
+- The smuggler's in his sailor's rig (K7): the old oil-runner in the Cut wears a sea-grey smock,
+  a knit cap and slops off the licensed rig, and Finch is a man now (he was on a woman's preset).
+  The guest floor's passage has candles on brackets, not lanterns at head height. Rerun
+  `cells/outfall.py`, `cells/east_end.py` and `cells/gull_rooms.py`.
 
 - The street's purses are in (see The street's purses): everybody's working, eating, drinking and
   bedding down off the clock, the sailors pay for the Gull's beds or sleep rough, and the map shows

@@ -325,7 +325,7 @@ class Cell:
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
                who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None, foe=None,
-               only=False, teaches=False, bare=(), hours=None):
+               only=False, teaches=False, bare=(), wear=(), hours=None):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
@@ -352,6 +352,8 @@ class Cell:
         he's at you. `apart` is the steps between one of them and the next (50).
         `bare` takes things off them: any part of theirs with one of these in its name is left in
         the box ("ShoulderAttach" for a soldier's pauldrons on somebody who isn't one).
+        `wear` puts parts on them out of the same box, by their node names in the rig (another torso,
+        a cap), in the stuff the rest of them is made of. Take off what it stands in for with `bare`.
         `hours` is (from, to) on the clock: they're only about between those hours, and gone the rest
         of the day (to=6 with from=21 runs over midnight)."""
         body = self.cast()[kind]
@@ -361,6 +363,10 @@ class Cell:
                "yaw": round(yaw, 2), "clip": clip,
                "show": {node: self._wear(mat, skin) for node, mat in body["show"].items()
                         if not any(b in node for b in bare)}}
+        if wear:
+            cloth = next(iter(body["show"].values()))
+            for node in wear:
+                rec["show"][node] = self._wear(cloth, skin)
         if name:
             rec["name"] = name
         if at is not None:
