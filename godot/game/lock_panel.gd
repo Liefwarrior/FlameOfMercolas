@@ -30,6 +30,7 @@ var trade: Trade
 var sheet: Sheet          # your CRACKSMANSHIP. None bound, you're an apprentice at it
 var gifts: Gifts          # a Reman's pick holds, once a day
 var seen: Callable        # the street's, told when the wire goes in: somebody may be looking
+var heard: Callable       # game/contraband.gd's, told the lid went: " SEEN." if somebody heard it, else ""
 var open := false
 var key := ""
 
@@ -213,7 +214,7 @@ func _force() -> void:
 		_wired = false
 	search.force(key)
 	Sound.play("ThudHeavy")
-	_finish("THE LID GOES. LOUDLY.")
+	_finish("THE LID GOES. LOUDLY." + (String(heard.call(key)) if heard.is_valid() else ""))
 
 
 func _finish(line: String) -> void:

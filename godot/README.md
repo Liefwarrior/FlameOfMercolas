@@ -1631,6 +1631,21 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
 rebinding keys.
 
+- Thievery's across (game/contraband.gd, game/ground.gd). The Gull's room boxes are somebody's:
+  the first hand in one is a burglary on the ledger (seen if anybody makes you out, 18 heat), a
+  loot piece for the fence (more as your CRACKSMANSHIP climbs), the coin's the box's plus a
+  cracksman's eye (skill / 4, half of it through a stove-in lid), and what comes out is THEIRS; the
+  PIECE goes in the sack, not the pack.
+  A boot through a lid is 88 noise and whoever hears it puts it against you. Things stood about --
+  a bottle, a lantern and a cudgel on the counter, a knife on the masters' table, a coat and a hood
+  on the pegs, rope and boots on the Tarwalk -- go with E, TAKE QUIETLY crouched, a lift if they're
+  somebody's. A caught hand in a coat sours their guild (Robbed, -8). Finch fences at the old rate
+  (35 + rung x 9 + standing / 8) and takes whole rows of THEIRS off you as well, which the old
+  fence didn't. Lean on anybody with a purse who isn't the Watch or Finch. Skin a dead rat, get the
+  Flame's mark at the Mission, any watchman pays 5 a marked scalp (no contract board for it yet).
+  The snug's three bales a night sit by the settle's end, roofs only, 22 when you're out of the
+  house with one. Every crime warms the roofs and works the skill the old noteCrime did, bar the
+  roof run. tools/thief_check.gd. The sack's illicit read is there for whoever does the frisk.
 - Round two's notes. Pages hide the keys plate, the bars and any old line still up; talk and
   read boxes show whole lines only and PgUp/PgDn or the right stick reads on; the E prompt sits on
   the plate. The Gull's guest floor maps whole now (72 floors, walls across the squares, not on the

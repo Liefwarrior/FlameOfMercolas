@@ -560,6 +560,7 @@ func _ready() -> void:
 			else:
 				_standing = null
 				_talk.standing = null
+			Contraband.attach(self)   # boxes, stands, bales, scalps, the fence and the lean (game/contraband.gd)
 			_steel.settled.connect(_on_settled)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
@@ -2131,6 +2132,7 @@ func _lift(i: int) -> void:
 	if _ward != null and not _ward.body(mark).is_empty():
 		_search.holds[key]["coin"] = int(_ward.body(mark)["coin"])   # what's in it is what the street says
 	var r := _street.lift(i, _search, key, _trade)
+	if Contraband.here != null: Contraband.here.lifted(tags, r)   # caught: their guild has it against you
 	if _ward != null and int(r["coin"]) > 0:
 		_ward.take(mark, int(r["coin"]))
 	if not String(r["line"]).is_empty():
