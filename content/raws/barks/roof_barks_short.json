@@ -1,0 +1,12 @@
+{
+  "id": "roof_barks_short",
+  "notes": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md. A page, not a table file: each table here replaces the rows of the table with the same key that already loaded, row for row, and a key nobody loaded is ignored. Keep the row count the same as the table it replaces.",
+  "tables": [
+    {
+      "key": "crime.ground",
+      "rows": [
+        "Up you go. A nook on the Gullet deck, no door. A week. The ward has the memory of a gull."
+      ]
+    }
+  ]
+}

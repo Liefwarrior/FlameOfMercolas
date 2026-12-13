@@ -28,7 +28,9 @@ tells you their life story the moment you meet them.
 6. **Put it in the right file.** `content/` is add-only: a new line goes in a new file, a rewrite
    of an existing row goes in the page beside it with the same key, `_more` or `_short` (the
    sim's `TopicCatalog::load` and Godot's `game/talk.gd` lay `_more`, then `_short`, over the
-   original). Keep every `{topic|...}` marker id the original had; the surface can change. Never edit an
+   original). A bark rewrite goes in `content/raws/barks/<file>_short.json`: same table key, the
+   whole row list, same row count; `BarkTables::load` lays it on last and it can't add a table.
+   Keep every `{topic|...}` marker id the original had; the surface can change. Never edit an
    existing file under `content/`. Every row keeps `canon` and `provenance`.
 7. **Check it.**
    - `python scripts/dialogue-lengths.py --strict` must exit 0. It reports flat sets and people
@@ -46,7 +48,7 @@ tells you their life story the moment you meet them.
   existing lines to follow the rules (2026-12-13), and that pass is done; a fresh pass on old
   lines is still his call.
 - Don't raise a cap or add to `scripts/dialogue-lengths.baseline.json` to make a new line pass.
-  The baseline only holds five old barks.
+  The baseline is empty: every line fits.
 - Don't put "bloodletter" in anybody's mouth but a priest's or a well-studied person's
   (DECISIONS, 2026-09-02 diction rule).
 - Don't make a person refuse to talk to stay brief. The Wielder gets answers

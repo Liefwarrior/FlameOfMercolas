@@ -126,8 +126,11 @@ of an existing row goes in a page beside it with the same key: `<name>_more.json
 `talk.gd` lay the pages over the original in that order, field by field, so a later page wins and
 the fields it leaves out (`canon` among them) stay as they were. Greetings match on `person`,
 `call` or `job` and merge `says` topic by topic; deflections match on attitude, tone and family.
-Barks have no pages: their loader keeps the first file that names a table on purpose, so a
-bark is shortened only by a new table key. Every row keeps its
+Barks take a `<name>_short.json` page too. It is not a table file: the bark loader still keeps
+the first file that names a table, so no new file can take a key over, and the page is laid on
+last. Each table in it replaces the rows of the loaded table with the same key, row for row, and a
+key that never loaded is ignored. Keep the row count the same, so code that picks a row by number
+still lands on a line. Every row keeps its
 `canon` and `provenance`. The diction rule still holds: "bloodletter" belongs to priests and the
 well-studied, and nobody else says it.
 
@@ -137,8 +140,8 @@ Then count and lint:
     python scripts/dialogue-lengths.py --strict   # exits 1 if a line breaks a cap
     granadad-lint-dialogue <repo>/content         # markers, provenance, cross-refs
 
-After the 2026-12-13 shortening, `--strict` holds only five old bark lines over their caps
-(`scripts/dialogue-lengths.baseline.json`). They can get shorter, never longer; everything else
-has to fit the table. After shortening a held line, `--write-baseline` tightens the hold.
+After the 2026-12-13 shortening, every line fits its cap and the baseline
+(`scripts/dialogue-lengths.baseline.json`) is empty. A line held there could only get shorter;
+nothing new goes in it.
 
 The skill for this is `.claude/skills/write-dialogue/SKILL.md`.

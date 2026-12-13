@@ -23,6 +23,8 @@
 #include <filesystem>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "granadad/content/content_dir.hpp"
 #include "granadad/content/world_reader.hpp"
 #include "granadad/sim/barks.hpp"
@@ -100,6 +102,39 @@ TEST_CASE("a second bark file adds to the ward's voice and can never overwrite i
     CHECK(barks().has("street.defer"));
     CHECK(barks().has("street.defer.watchman"));
     CHECK(barks().has("street.defer.priest"));
+}
+
+TEST_CASE("a bark page rewrites lines that loaded and adds nothing") {
+    // 2026-12-13 (Eli: say less, and let the length swing): content/ is
+    // add-only and the first file still wins a duplicate key, so the way an
+    // old bark line gets shorter is a *_short.json page. It is not a table
+    // file -- barkRawsFiles() leaves it out -- and BarkTables::load lays it on
+    // last: every table in it replaces the rows of the loaded table with the
+    // same key, and a key nobody loaded is ignored.
+    const std::vector<std::filesystem::path> files = barkRawsFiles(content::contentDir());
+    const std::vector<std::filesystem::path> pages = barkPageFiles(content::contentDir());
+    REQUIRE(!pages.empty());
+    for (const std::filesystem::path& page : pages) {
+        CHECK(std::find(files.begin(), files.end(), page) == files.end());
+        std::ifstream in(page, std::ios::binary);
+        REQUIRE(in);
+        const nlohmann::json pageDoc = nlohmann::json::parse(in);
+        for (const nlohmann::json& table : pageDoc.at("tables")) {
+            const std::string key = table.at("key").get<std::string>();
+            INFO(page.filename().string() << " " << key);
+            const std::vector<std::string>* served = barks().rows(key);
+            REQUIRE(served != nullptr);
+            std::vector<std::string> want;
+            for (const nlohmann::json& row : table.at("rows")) {
+                want.push_back(foldToAscii(row.get<std::string>()));
+            }
+            CHECK(*served == want);
+        }
+    }
+    // The pages leave the ones they were not asked to change alone: the
+    // Watch's paper line that session.hpp quotes is still word for word.
+    CHECK(barks().line("watch.held", 0) ==
+          "There is paper out on you and I am the man holding it. Walk.");
 }
 
 TEST_CASE("the owner's bark tables load, all of them") {

@@ -134,11 +134,20 @@ enum class TimeBand : std::uint8_t {
 [[nodiscard]] std::filesystem::path barkRawsPath(const std::filesystem::path& contentDir);
 [[nodiscard]] std::filesystem::path barkRawsDir(const std::filesystem::path& contentDir);
 
-/// Every *.json in content/raws/barks, the owner's first and the rest in sorted
+/// Every *.json in content/raws/barks but the *_short.json pages, the owner's first and the rest in sorted
 /// order. S4 added a SECOND table file rather than editing the owner's 59KB of
 /// canon; this is the seam that makes that legal, and the ordering is the rule
 /// that makes it safe.
 [[nodiscard]] std::vector<std::filesystem::path> barkRawsFiles(
+    const std::filesystem::path& contentDir);
+
+/// Every *_short.json in content/raws/barks, sorted: the 2026-12-13 pages that
+/// cut long lines to fit docs/design/DIALOGUE-VOICE.md. Not in barkRawsFiles(),
+/// so they never add a table or win a collision by accident. A page names a
+/// table that already loaded and replaces its rows, row for row; a key nobody
+/// loaded is ignored. That is the one way an old bark line changes without its
+/// file being edited.
+[[nodiscard]] std::vector<std::filesystem::path> barkPageFiles(
     const std::filesystem::path& contentDir);
 
 /// Every authored table, keyed and searchable. Loaded once and shared.

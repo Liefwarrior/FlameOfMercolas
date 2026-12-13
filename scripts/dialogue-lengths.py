@@ -2,7 +2,8 @@
 
 Counts the words in every line somebody says out loud -- content/raws/dialogue/*.json and
 content/raws/barks/*.json -- the way the player reads them: a {topic|surface} marker counts as
-its surface, and a row in a _more or _short file stands in for the row it rewrites. Then it checks them
+its surface, and a row in a _more or _short file (dialogue or bark) stands in for the row it
+rewrites. Then it checks them
 against the caps in DIALOGUE-VOICE.md and says where a person's lines have gone flat.
 
     python scripts/dialogue-lengths.py                   # report; always exits 0
@@ -119,8 +120,10 @@ def gather(content):
                     who = r.get("person") or r.get("call") or r.get("job")
                     lines.put("%s|%s|%d" % (n, list_key, i), "answer", n, who, r["text"])
 
+    # A bark page (X_short.json) replaces the rows of X.json's tables, row for row, the way
+    # BarkTables::load lays it on top; X.json sorts before X_short.json, so the page lands last.
     for p in sorted(glob.glob(os.path.join(b, "*.json"))):
-        n = os.path.basename(p)
+        n = os.path.basename(p).replace("_short.json", ".json")
         for t in rows_of(load(p), "tables"):
             tk = t.get("key", "")
             kind = ("voice" if tk.startswith(VOICE_PREFIXES)

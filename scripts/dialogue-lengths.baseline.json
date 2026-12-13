@@ -1,10 +1,4 @@
 {
   "note": "Lines over their cap in docs/design/DIALOGUE-VOICE.md, held at this length. They may get shorter, never longer. Rewrite with python scripts/dialogue-lengths.py --write-baseline.",
-  "held": {
-    "bark|contract_barks.json|watch.demand|2": 17,
-    "bark|contract_barks.json|watch.held|1": 18,
-    "bark|contract_barks.json|watch.held|2": 17,
-    "bark|contract_barks.json|watch.maimed|1": 19,
-    "bark|roof_barks.json|crime.ground|0": 37
-  }
+  "held": {}
 }

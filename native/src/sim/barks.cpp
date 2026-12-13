@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <system_error>
 
@@ -180,6 +181,75 @@ std::filesystem::path barkRawsDir(const std::filesystem::path& contentDir) {
     return contentDir / "raws" / "barks";
 }
 
+namespace {
+// A page that shortens existing lines (barkPageFiles), never a table file of its own.
+[[nodiscard]] bool isBarkPage(const std::filesystem::path& path) {
+    const std::string name = path.filename().string();
+    constexpr std::string_view suffix = "_short.json";
+    return name.size() > suffix.size() &&
+           name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+// One file's tables, rows folded to ASCII, empty tables dropped.
+void readBarkTables(const std::filesystem::path& path,
+                    const std::function<void(std::string, std::vector<std::string>)>& take) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return;
+    }
+    std::ostringstream text;
+    text << file.rdbuf();
+    const nlohmann::json document = nlohmann::json::parse(text.str(), nullptr, false);
+    if (document.is_discarded() || !document.is_object()) {
+        return;
+    }
+    const auto tables = document.find("tables");
+    if (tables == document.end() || !tables->is_array()) {
+        return;
+    }
+    for (const nlohmann::json& node : *tables) {
+        if (!node.is_object()) {
+            continue;
+        }
+        const auto key = node.find("key");
+        const auto rows = node.find("rows");
+        if (key == node.end() || !key->is_string() || rows == node.end() || !rows->is_array()) {
+            continue;
+        }
+        std::string name = key->get<std::string>();
+        if (name.empty()) {
+            continue;
+        }
+        std::vector<std::string> lines;
+        for (const nlohmann::json& row : *rows) {
+            if (!row.is_string()) {
+                continue;
+            }
+            std::string line = foldToAscii(row.get<std::string>());
+            if (!line.empty()) {
+                lines.push_back(std::move(line));
+            }
+        }
+        if (!lines.empty()) {
+            take(std::move(name), std::move(lines));
+        }
+    }
+}
+}  // namespace
+
+std::vector<std::filesystem::path> barkPageFiles(const std::filesystem::path& contentDir) {
+    std::vector<std::filesystem::path> pages;
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry :
+         std::filesystem::directory_iterator(barkRawsDir(contentDir), error)) {
+        if (entry.is_regular_file(error) && isBarkPage(entry.path())) {
+            pages.push_back(entry.path());
+        }
+    }
+    std::sort(pages.begin(), pages.end());
+    return pages;
+}
+
 std::vector<std::filesystem::path> barkRawsFiles(const std::filesystem::path& contentDir) {
     std::vector<std::filesystem::path> files;
     const std::filesystem::path owner = barkRawsPath(contentDir);
@@ -198,7 +268,7 @@ std::vector<std::filesystem::path> barkRawsFiles(const std::filesystem::path& co
         if (!entry.is_regular_file(error) || entry.path().extension() != ".json") {
             continue;
         }
-        if (entry.path().filename() == owner.filename()) {
+        if (entry.path().filename() == owner.filename() || isBarkPage(entry.path())) {
             continue;
         }
         extras.push_back(entry.path());
@@ -214,51 +284,12 @@ std::vector<std::filesystem::path> barkRawsFiles(const std::filesystem::path& co
 BarkTables BarkTables::load(const std::filesystem::path& contentDir) {
     BarkTables out;
     for (const std::filesystem::path& path : barkRawsFiles(contentDir)) {
-        std::ifstream file(path, std::ios::binary);
-        if (!file) {
-            continue;
-        }
-        std::ostringstream text;
-        text << file.rdbuf();
-
-        const nlohmann::json document = nlohmann::json::parse(text.str(), nullptr, false);
-        if (document.is_discarded() || !document.is_object()) {
-            continue;
-        }
-        const auto tables = document.find("tables");
-        if (tables == document.end() || !tables->is_array()) {
-            continue;
-        }
-
-        for (const nlohmann::json& node : *tables) {
-            if (!node.is_object()) {
-                continue;
-            }
-            const auto key = node.find("key");
-            const auto rows = node.find("rows");
-            if (key == node.end() || !key->is_string() || rows == node.end() ||
-                !rows->is_array()) {
-                continue;
-            }
+        readBarkTables(path, [&](std::string key, std::vector<std::string> rows) {
             Table table;
-            table.key = key->get<std::string>();
-            if (table.key.empty()) {
-                continue;
-            }
-            for (const nlohmann::json& row : *rows) {
-                if (!row.is_string()) {
-                    continue;
-                }
-                std::string line = foldToAscii(row.get<std::string>());
-                if (!line.empty()) {
-                    table.rows.push_back(std::move(line));
-                }
-            }
-            if (table.rows.empty()) {
-                continue;
-            }
+            table.key = std::move(key);
+            table.rows = std::move(rows);
             out.tables_.push_back(std::move(table));
-        }
+        });
     }
 
     // Sorted by key so lookup is a binary search and iteration order is a
@@ -273,6 +304,20 @@ BarkTables BarkTables::load(const std::filesystem::path& contentDir) {
     out.tables_.erase(std::unique(out.tables_.begin(), out.tables_.end(),
                                   [](const Table& a, const Table& b) { return a.key == b.key; }),
                       out.tables_.end());
+
+    // The pages last: each replaces the rows of a table that is already here,
+    // by key, and adds nothing. Row counts are the page author's to keep, so a
+    // caller's index into a table still lands on a line.
+    for (const std::filesystem::path& path : barkPageFiles(contentDir)) {
+        readBarkTables(path, [&](std::string key, std::vector<std::string> rows) {
+            const auto found = std::lower_bound(
+                out.tables_.begin(), out.tables_.end(), key,
+                [](const Table& table, const std::string& probe) { return table.key < probe; });
+            if (found != out.tables_.end() && found->key == key) {
+                found->rows = std::move(rows);
+            }
+        });
+    }
     return out;
 }
 
