@@ -561,6 +561,28 @@ func _cased(text: String) -> String:
 	return cased(text)
 
 
+## A shouted line about somebody, cased, with their name back the way it's written ("Harl",
+## "Master Venn") wherever the line has it, not lowered with the rest.
+static func cased_about(text: String, name: String) -> String:
+	var out := cased(text)
+	name = name.strip_edges()
+	if name.is_empty():
+		return out
+	var low := out.to_lower()
+	var at := low.find(name.to_lower())
+	while at >= 0:
+		var before := at == 0 or not _letter(low[at - 1])
+		var after := at + name.length() >= low.length() or not _letter(low[at + name.length()])
+		if before and after:
+			out = out.substr(0, at) + name + out.substr(at + name.length())
+		at = low.find(name.to_lower(), at + name.length())
+	return out
+
+
+static func _letter(ch: String) -> bool:
+	return ch.to_lower() != ch.to_upper()
+
+
 ## The same, for anything that puts a shouted line on the glass. A quote or a bracket before a
 ## sentence's first word doesn't take its capital off it.
 static func cased(text: String) -> String:

@@ -107,6 +107,7 @@ var _event_at := -100.0      # when something was last said to you that wasn't c
 var _outside := true
 var _was_at: Dictionary = {}    # i -> where they were at the last look
 var _still: Dictionary = {}     # i -> stood still since it
+var _reach := -1   # the sim's kWitnessReachTiles, once asked
 var _hp_seen: Dictionary = {}   # a foe's id -> [health, down] at the last look
 var _seen: Array = []           # what was last done in front of people: [when, deed, who to, their i]
 var _he: RegEx
@@ -367,24 +368,23 @@ func picked() -> void:
 ## liftOutcome, across the bridge). Caught, they turn round on you and it goes down against
 ## whoever you look like. Not caught, you come away with some of the purse and the first small
 ## thing in there, and whoever else made you out at it says so.
-## {caught, coin, item, seen, line}: `line` is the sim's own, for the glass.
+## {caught, coin, item, seen, line, name}: `line` is the sim's own, for the glass, about `name`.
 func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 	var out := {"caught": false, "coin": 0, "item": "", "seen": false, "line": ""}
 	if ring == null or ring.sim == null or _player == null or i < 0 or i >= _people.size():
 		return out
 	var tags: Dictionary = _people[i]["tags"]
-	var called := (String(namer.call(tags)) if namer.is_valid() else "Somebody").to_upper()
+	var own := String(namer.call(tags)) if namer.is_valid() else "Somebody"
+	out["name"] = own   # shouted here; the glass puts it back the way it's written when it cases the line
+	var called := own.to_upper()
 	if not search.liftable(key, trade):
 		out["line"] = "%s HAS NOTHING ON THEM." % called
 		return out
 	# their own read on you, the way made_out() asks it, with them the only one asked: where
 	# they're stood and which way they face goes to the sim, and it says how near, whether
 	# there's a line and whether you're in front of them
-	var lit := int(light_on.call()) if light_on.is_valid() else 0
-	var sneak := sheet.level(ROOF) if sheet != null else 0
 	_put(i)
-	var n: PackedInt32Array = ring.sim.call("notice_by", i, lit, noise, sneak, 1 if crouched else 0,
-			1 if _is_watch(i) else 0)
+	var n := _notice(i, noise)
 	if n.size() < 4:
 		return out
 	var craft := sheet.level(HANDS) if sheet != null else 0
@@ -439,17 +439,38 @@ func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 func made_out(act: int) -> Array:
 	if ring == null or ring.sim == null or _player == null:
 		return _sight.duplicate()
-	var lit := int(light_on.call()) if light_on.is_valid() else 0
-	var sneak := sheet.level(ROOF) if sheet != null else 0
 	var out: Array = []
 	_put_you()   # where everybody is now, which can be a step on from the look
 	for i: int in _sight:
 		_put_body(i)
-		var v: PackedInt32Array = ring.sim.call("notice_by", i, lit, maxi(noise, act), sneak,
-				1 if crouched else 0, 1 if _is_watch(i) else 0)
+		var v := _notice(i, maxi(noise, act))
 		if v.size() >= 4 and v[3] == 1:
 			out.append(i)
 	return out
+
+
+## One body's read on you (notice_by), with the room's own arm's-reach clause on top
+## (Tavern::noticeBy): inside kWitnessReachTiles nobody needs a sight line to feel a hand, so a
+## wall square or a step of the beach between you and them doesn't blind them. The bridge's
+## notice_by takes the line off the map as it is, so the close case goes back through the sim's
+## notice() with the line handed in.
+func _notice(i: int, din: int) -> PackedInt32Array:
+	var lit := int(light_on.call()) if light_on.is_valid() else 0
+	var sneak := sheet.level(ROOF) if sheet != null else 0
+	var low := 1 if crouched else 0
+	var alert := 1 if _is_watch(i) else 0
+	var n: PackedInt32Array = ring.sim.call("notice_by", i, lit, din, sneak, low, alert)
+	if n.size() < 7 or n[4] == 1:
+		return n
+	if _reach < 0:
+		var r: PackedInt32Array = ring.sim.call("stealth_rules")
+		_reach = r[6] if r.size() > 6 else 2
+	if n[6] > _reach * 256:
+		return n
+	var v: PackedInt32Array = ring.sim.call("notice", n[6], 1, n[5], lit, din, sneak, low, alert)
+	if v.size() < 4:
+		return n
+	return PackedInt32Array([v[0], v[1], v[2], v[3], n[4], n[5], n[6]])
 
 
 ## What a pick's probe makes, the sim's kProbeNoise.

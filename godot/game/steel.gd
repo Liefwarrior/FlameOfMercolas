@@ -1930,10 +1930,12 @@ func _toward(goal: Vector3, to: Vector3) -> Vector3:
 
 
 # ---------------------------------------------------------------- on the glass
-func say(text: String, hold: float = 2.6) -> void:
+## `about` is whoever the line names, so their name comes back the way it's written once the
+## shout is cased ("off Harl", not "off harl").
+func say(text: String, hold: float = 2.6, about := "") -> void:
 	said = text
 	_said_ms = Time.get_ticks_msec()
-	_line.text = Front.cased(text)
+	_line.text = Front.cased_about(text, about) if not about.is_empty() else Front.cased(text)
 	_place_line()
 	_line_plate.visible = true
 	_line_t = hold

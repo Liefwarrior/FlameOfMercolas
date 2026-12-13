@@ -2099,7 +2099,7 @@ func _lift(i: int) -> void:
 	if _ward != null and int(r["coin"]) > 0:
 		_ward.take(mark, int(r["coin"]))
 	if not String(r["line"]).is_empty():
-		_steel.say(String(r["line"]), 3.2)
+		_steel.say(String(r["line"]), 3.2, String(r.get("name", "")))
 	if int(r["coin"]) > 0 or not String(r["item"]).is_empty():
 		Sound.play("ClothRustle", 0.5)
 	_focus = -1   # the prompt's asked again next look, for what's left in there
