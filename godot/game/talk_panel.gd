@@ -415,9 +415,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_mark()
 	elif Actions.pressed(event, &"page_take"):
 		_pick(_choices[_sel])
-	elif key == KEY_PAGEDOWN:
+	elif Actions.pressed(event, &"page_read_down", true):
 		_turn(maxi(1, lines_shown() - 1))
-	elif key == KEY_PAGEUP:
+	elif Actions.pressed(event, &"page_read_up", true):
 		_turn(-maxi(1, lines_shown() - 1))
 	else:
 		return

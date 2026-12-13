@@ -25,7 +25,8 @@ const WORLD := [&"interact", &"crouch", &"vertical", &"ring", &"cast", &"pack", 
 		&"quick_9", &"quick_0"]
 ## On a page, the same.
 const PAGE := [&"page_take", &"page_back", &"page_alt", &"page_up", &"page_down", &"page_left",
-		&"page_right", &"page_tab", &"page_erase", &"page_drop", &"page_all", &"page_force"]
+		&"page_right", &"page_tab", &"page_erase", &"page_drop", &"page_all", &"page_force",
+		&"page_read_up", &"page_read_down"]
 ## The number row, slot 1 to slot 10.
 const QUICK := [&"quick_1", &"quick_2", &"quick_3", &"quick_4", &"quick_5", &"quick_6", &"quick_7",
 		&"quick_8", &"quick_9", &"quick_0"]

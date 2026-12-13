@@ -579,9 +579,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			live = not live
 			running.emit(live)
 			Sound.play("UiTick")
-		elif key == KEY_PAGEDOWN:
+		elif Actions.pressed(event, &"page_read_down"):
 			turn_list(1)
-		elif key == KEY_PAGEUP:
+		elif Actions.pressed(event, &"page_read_up"):
 			turn_list(-1)
 		get_viewport().set_input_as_handled()   # nothing else under the page hears a key
 	elif event is InputEventMouseButton:
