@@ -88,8 +88,8 @@ func _keys() -> void:
 				_first(&"screenshot"), _first(&"quick_radial")])
 
 	# a free key onto a verb: its first key goes, the second stays
-	var got := Controls.bind(&"forward", _key(KEY_O))
-	if not got["ok"] or _first(&"forward") != KEY_O or not _has_key(&"forward", KEY_UP) or _has_key(&"forward", KEY_W):
+	var got := Controls.bind(&"forward", _key(KEY_Z))
+	if not got["ok"] or _first(&"forward") != KEY_Z or not _has_key(&"forward", KEY_UP) or _has_key(&"forward", KEY_W):
 		wrong.append("O onto forward leaves %s (%s)" % [Controls.shown(&"forward"), got])
 	if Controls.holder(_key(KEY_W)) != &"":
 		wrong.append("W still belongs to %s" % Controls.holder(_key(KEY_W)))
@@ -106,14 +106,14 @@ func _keys() -> void:
 
 	# a verb's last key: not taken, and why
 	var before := Controls.shown(&"forward")
-	got = Controls.bind(&"vertical", _key(KEY_O))
-	if got["ok"] or _first(&"forward") != KEY_O or not String(got["note"]).contains("all Walk on has"):
+	got = Controls.bind(&"vertical", _key(KEY_Z))
+	if got["ok"] or _first(&"forward") != KEY_Z or not String(got["note"]).contains("all Walk on has"):
 		wrong.append("taking forward's only key went %s, forward %s" % [got, Controls.shown(&"forward")])
 	if Controls.shown(&"forward") != before:
 		wrong.append("a refused bind still moved forward to %s" % Controls.shown(&"forward"))
 
 	# the same key again
-	got = Controls.bind(&"forward", _key(KEY_O))
+	got = Controls.bind(&"forward", _key(KEY_Z))
 	if not got["ok"] or not String(got["note"]).ends_with("already."):
 		wrong.append("O onto forward twice says %s" % got)
 

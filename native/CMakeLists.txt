@@ -1478,6 +1478,7 @@ if(GRANADAD_BUILD_GODOT)
         godot/gdext_talk.cpp
         godot/gdext_trade.cpp
         godot/gdext_vertical.cpp
+        godot/gdext_work.cpp
     )
     target_include_directories(granadad-godot PRIVATE "${GRANADAD_GODOT_HEADER_DIR}")
     target_link_libraries(granadad-godot PRIVATE granadad-sim)

@@ -246,6 +246,7 @@ func ask(topic: String, tags: Dictionary) -> Dictionary:
 		var own: Array = _lines.get(String(oath.get("barkKey", "")), [])
 		if not own.is_empty():
 			line = String(own[0])
+		Work.sworn(id)   # the line's oath is behind you: its next stage is on (game/work.gd)
 	var said := ""
 	if ok:
 		said = "YOU ARE %s OF %s." % [_a(String(row(id)["title"])).to_upper(), name_of(id).to_upper()]
