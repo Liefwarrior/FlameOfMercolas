@@ -181,6 +181,7 @@ var _cast_was := false
 var _craft_line: Label       # what's in hand to cast, under the bars
 var _wisp: OmniLight3D       # the light you're holding, if you are
 var _wisp_t := 0.0
+var _said_ms := 0            # when the line that's up went up (ticks), so a page can tell it's old
 var _queue: Array = []       # lines waiting their turn on the glass: [text, seconds]
 var _ember_line: Label
 var _glare := 0.0            # the ember, opened
@@ -1931,11 +1932,25 @@ func _toward(goal: Vector3, to: Vector3) -> Vector3:
 # ---------------------------------------------------------------- on the glass
 func say(text: String, hold: float = 2.6) -> void:
 	said = text
+	_said_ms = Time.get_ticks_msec()
 	_line.text = Front.cased(text)
 	_place_line()
 	_line_plate.visible = true
 	_line_t = hold
 	_tell(text)
+
+
+## A page just came up over the world: a line that was already up before it (said a while back,
+## in the street or through the last door) comes down rather than sit on the new page, and what
+## was waiting behind it goes too. A line said as the page opens stays, and goes over it.
+func hush(older := 0.25) -> void:
+	if _line_plate == null or not _line_plate.visible:
+		return
+	if (Time.get_ticks_msec() - _said_ms) * 0.001 < older:
+		return
+	_line_plate.visible = false
+	_line_t = 0.0
+	_queue.clear()
 
 
 ## The same, but it waits for whatever's up there to come down first.

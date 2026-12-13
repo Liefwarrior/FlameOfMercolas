@@ -35,6 +35,8 @@ var _note_line: Label
 var _note_sub: Label
 var _waiting: Array = []      # notes still to show: [head, line, sub]
 var _showing := false
+var _note_ms := 0             # when the note that's up went up (ticks)
+var _note_tw: Tween           # and what's taking it up and down
 
 
 func _face(italic: bool) -> SystemFont:
@@ -213,13 +215,27 @@ func _next_note() -> void:
 	_note_line.add_theme_font_size_override("font_size", 24 if long else 30)
 	_note_line.add_theme_color_override("font_color", PAPER if long else AMBER)
 	_place_note()
+	_note_ms = Time.get_ticks_msec()
 	var tw := create_tween()
+	_note_tw = tw
 	tw.tween_property(_note, "modulate:a", 1.0, 0.35)
 	tw.tween_interval(3.2 + 0.03 * String(n[1]).length())
 	tw.tween_property(_note, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(func() -> void:
 		_showing = false
 		_next_note())
+
+
+## A page just came up over the world: a note that was already up before it comes down now rather
+## than sit on the new page. One that went up as the page opened (what it put in the book) stays.
+func hush(older := 0.25) -> void:
+	if not _showing or (Time.get_ticks_msec() - _note_ms) * 0.001 < older:
+		return
+	if _note_tw != null and _note_tw.is_valid():
+		_note_tw.kill()
+	_note.modulate.a = 0.0
+	_showing = false
+	_next_note.call_deferred()
 
 
 # ---------------------------------------------------------------- the page
