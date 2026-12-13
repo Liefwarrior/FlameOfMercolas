@@ -80,6 +80,7 @@ class Cell:
         self.clues = []
         self.rooms = []
         self.areas = []
+        self.roofs = []       # the tops a body up on is on the roofs (game/climb.gd): a roof run's
         self.title = None     # (where, name, a line under it): said in the corner when you walk in
         self.people, self._cast, self._atlases = [], None, None
         self.count = 0
@@ -244,6 +245,13 @@ class Cell:
         """A part of a street with a name on the map (M) -- the Rise, the wynd, the plaza. Unlike a
         room, walking into it says nothing; it's only for the map to name."""
         self.areas.append({"name": name, "box": [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]})
+
+    def roof(self, name, x0, z0, x1, z1, y0, y1=None):
+        """A top that's a roof: stand on it, anywhere between y0 and y1, and you're up on the roofs. The
+        first time you're up on one higher than you've been in the cell, that's a roof run (game/climb.gd).
+        Only what's marked counts -- a crate stack isn't the roofs."""
+        self.roofs.append({"name": name, "box": [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)],
+                           "y": [y0, y0 if y1 is None else y1]})
 
     def place(self, name, x, y, z, kind="spot", **more):
         """A named place the simulation will be told about when it comes in under the cell."""
@@ -477,6 +485,8 @@ class Cell:
             doc["rooms"] = self.rooms
         if self.areas:
             doc["areas"] = self.areas
+        if self.roofs:
+            doc["roofs"] = self.roofs
         with open(out, "w", encoding="utf-8") as f:
             json.dump(doc, f)
         print("%s: %d pieces (%d meshes), %d blocks, %d lights, %d cameras, %d people -> %s" % (

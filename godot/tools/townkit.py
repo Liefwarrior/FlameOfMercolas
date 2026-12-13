@@ -218,6 +218,29 @@ class Town:
             self.c.put("SM_Bld_Castle_Tower_%02d" % (1 + (i + first) % 4), x, y + 3.02 * i * s / 1.1, z, scale=s, mat=skin)
         self.c.put("SM_Bld_Castle_Tower_Top_01", x, y + 3.02 * floors * s / 1.1 + 0.3, z, scale=s, mat=skin)
 
+    # ------------------------------------------------------------ the roofs
+    def shack(self, x0, z0, x1, z1, y, top, boards=None, roof=None, rng=None):
+        """A box of a shack in tarred boards, solid from y to its flat top: a shed against a wall, a loft
+        stood on a yard. Its top is planked, so it's somewhere to stand. Hand it a `roof` name and the top's
+        marked as one of the roofs (Cell.roof)."""
+        c, rng = self.c, rng or self.rng
+        col = boards or self.timber
+        c.box(x0, y, z0, x1, top - 0.06, z1, tuple(v * 0.8 for v in col))
+        n = max(2, round((x1 - x0) / 0.32))
+        for i in range(n):                                          # the planks on top, none quite alike
+            px0 = x0 + (x1 - x0) * i / n
+            k = rng.uniform(0.85, 1.15)
+            c.box(px0 + 0.01, top - 0.06, z0 - 0.04, px0 + (x1 - x0) / n - 0.01, top, z1 + 0.04,
+                  tuple(min(1.0, v * k * 1.3) for v in col))
+        for cx in (x0, x1):                                         # the corner posts
+            for cz in (z0, z1):
+                c.box(cx - 0.09, y, cz - 0.09, cx + 0.09, top + 0.04, cz + 0.09, tuple(v * 0.6 for v in col))
+        for k in range(1, max(2, round((top - y) / 0.9))):          # a batten round it every so often
+            yy = y + (top - y) * k / max(2, round((top - y) / 0.9))
+            c.box(x0 - 0.03, yy - 0.05, z0 - 0.03, x1 + 0.03, yy + 0.05, z1 + 0.03, tuple(v * 0.7 for v in col))
+        if roof:
+            c.roof(roof, x0, z0, x1, z1, top)
+
     # ------------------------------------------------------------ dressing
     def heap(self, x, z, n, spread, y=0.0, kinds=None):
         """A stand of cargo: nothing standing inside anything else."""
