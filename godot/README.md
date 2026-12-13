@@ -758,7 +758,8 @@ either side of it, each with a bed and a strongbox at its foot. The old build's 
   The masters' boxes are locked -- the north ones warded, the south plain -- with 14c and a piece
   in each. Pick one and it's a wire in a lock like anywhere else.
 - The chambermaid's about from seven till nine at night, going round the rooms. At nine she's gone
-  to bed and a ship's master's up in the south-east room till seven. Somebody with `hours` on them
+  to bed and Captain Wake of the Kestrel is up in the south-east room till seven -- ask him about
+  the dockhands' roll then. Somebody with `hours` on them
   in a cell (cellkit's `person(hours=(from, to))`) is only drawn, solid and watching between
   those hours, so whoever's about is who sees you at a box.
 
@@ -938,8 +939,9 @@ build:
 Who signs you on is a table in `game/standing.gd`, the same as the old tavern's roster: Venn for
 the Row, Maell for the Temple, Finch for the Skyrunners, Cull and Sergeant Vess for the Watch,
 Captain Wake for the dockhands. Vess is my call -- Cull isn't standing anywhere in the ward yet and
-Vess is the Watch you can walk up to. Finch, Cull and Wake aren't placed in a cell yet, so the
-Skyrunners and the dockhands can't be joined till the living ward puts them somewhere.
+Vess is the Watch you can walk up to. Finch is at the top of the Gullet and Wake's on the Gull's
+guest floor of a night, so the Skyrunners and the dockhands can both be joined. Cull still isn't
+anywhere: the Impound Yard isn't a cell.
 
 It goes through doors and into saves as the sim's own bytes, and the sheet lists all five.
 
@@ -1558,7 +1560,10 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 
 - The Gull's guest floor is in (see The Gull's guest floor): rent the north-west room off Venn,
   sleep in it, keep things in its box. The masters' boxes are there to pick, with the chambermaid
-  about by day and a master by night. Rerun `cells/gilded_gull.py` and `cells/gull_rooms.py`.
+  about by day and Captain Wake by night. Rerun `cells/gilded_gull.py` and `cells/gull_rooms.py`.
+- Finch is at his hut against the old wall at the top of the Gullet (`cells/east_end.py`), so the
+  skyrunners have somebody to sign you on, and Wake's on the Gull's guest floor at night for the
+  dockhands. Rerun `cells/east_end.py`. Cull's still not placed: his Impound Yard isn't a cell.
 
 - The street's purses are in (see The street's purses): everybody's working, eating, drinking and
   bedding down off the clock, the sailors pay for the Gull's beds or sleep rough, and the map shows
