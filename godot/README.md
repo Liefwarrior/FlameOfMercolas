@@ -1628,9 +1628,26 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: the nemesis, burglary, and
-rebinding keys.
+Not across from the old window build yet: climbing and the roofs, the deeper talk (tell me about,
+rumours, the tone dial, a drink, who remembers you) and the journal, the cases shelf and letters,
+contracts and errands and the guild beats past the oath, tenure and the legend, the priest's bench
+for making your own crafting, weather, the ward map and its fog, and the notables not placed yet.
 
+- Thievery's across (game/contraband.gd, game/ground.gd). The Gull's room boxes are somebody's:
+  the first hand in one is a burglary on the ledger (seen if anybody makes you out, 18 heat), a
+  loot piece for the fence (more as your CRACKSMANSHIP climbs), the coin's the box's plus a
+  cracksman's eye (skill / 4, half of it through a stove-in lid), and what comes out is THEIRS; the
+  PIECE goes in the sack, not the pack.
+  A boot through a lid is 88 noise and whoever hears it puts it against you. Things stood about --
+  a bottle, a lantern and a cudgel on the counter, a knife on the masters' table, a coat and a hood
+  on the pegs, rope and boots on the Tarwalk -- go with E, TAKE QUIETLY crouched, a lift if they're
+  somebody's. A caught hand in a coat sours their guild (Robbed, -8). Finch fences at the old rate
+  (35 + rung x 9 + standing / 8) and takes whole rows of THEIRS off you as well, which the old
+  fence didn't. Lean on anybody with a purse who isn't the Watch or Finch. Skin a dead rat, get the
+  Flame's mark at the Mission, any watchman pays 5 a marked scalp (no contract board for it yet).
+  The snug's three bales a night sit by the settle's end, roofs only, 22 when you're out of the
+  house with one. Every crime warms the roofs and works the skill the old noteCrime did, bar the
+  roof run. tools/thief_check.gd. The sack's illicit read is there for whoever does the frisk.
 - The law's across. A watchman with eyes on you looks you over every five seconds, indoors and
   out: paper on whoever you look like and he might know the face, jars or dust in the sack and he
   might find them (if the face is one that gets frisked; the sack's the crime ledger's, same as the

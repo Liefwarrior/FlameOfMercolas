@@ -166,6 +166,10 @@ func _refresh() -> void:
 			list.add_child(l)
 	var w := trade.weight()
 	_load.text = "LOAD %d/%d     PURSE %dC" % [w.x, w.y, trade.coin]
+	if search.thief != null and is_instance_valid(search.thief):
+		var bag := String(search.thief.call("sack_said"))
+		if not bag.is_empty():
+			_load.text += "     " + bag
 
 
 func _line(r: Dictionary) -> String:

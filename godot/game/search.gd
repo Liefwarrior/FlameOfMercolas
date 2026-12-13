@@ -23,6 +23,7 @@ var _carried: Dictionary = {}  # name or job -> [item ids]
 var _stashes: Dictionary = {}  # cell -> [{name, label, pos, size, yaw, items, coin}]
 var _pockets: Dictionary = {} # pockets.json: people, jobs, small
 var _wits: Dictionary = {}     # notables id -> their STREETWISE, for whoever pockets.json doesn't name
+var thief: Object             # game/contraband.gd, if the cell has one: the sack, and whose box it is
 
 
 func _init() -> void:
@@ -80,6 +81,13 @@ func stash(cell: String, rec: Dictionary) -> String:
 		holds[key] = {"items": _stack(rec.get("items", [])), "coin": int(rec.get("coin", 0))}
 		if WARDS.has(String(rec.get("lock", ""))):
 			holds[key]["lock"] = {"wards": WARDS[String(rec["lock"])], "open": false, "jammed": false}
+	# a box with a room or a lock on it is somebody's: what's in it is theirs (a save from before
+	# this was said gets it said now, once)
+	if not holds[key].has("owned"):
+		holds[key]["owned"] = rec.has("room") or rec.has("lock")
+		if holds[key]["owned"]:
+			for r: Array in holds[key]["items"]:
+				r[2] = true
 	return key
 
 
@@ -246,24 +254,45 @@ func take(key: String, id: String, trade: Trade) -> Dictionary:
 		if r[0] != id or int(r[1]) <= 0:
 			continue
 		var i := trade.info(id)
+		if bool(i.get("sack", false)) and thief != null and is_instance_valid(thief):
+			# a sack good doesn't go in the pack: it's the sack or nowhere (contraband.hpp's Stash)
+			var bag: Dictionary = thief.call("into_sack", id, String(i.get("name", id)))
+			if not bag["done"]:
+				return bag
+			r[1] = int(r[1]) - 1
+			var whose := _whose(key)
+			if not whose.is_empty():
+				bag["line"] = String(bag["line"]).trim_suffix(".") + ". " + whose + "."
+			return bag
 		if not trade.give(id, 1, bool(r[2])):
 			var l := trade.weight()
 			return {"done": false, "line": "TOO MUCH ON YOU ALREADY. %d OF %d DRAMS." % [l.x, l.y]}
 		r[1] = int(r[1]) - 1
 		var l := trade.weight()
+		var whose := _whose(key)
 		return {"done": true, "line": "TAKEN - %s. %s. %d/%d." % [String(i.get("name", id)).to_upper(),
-				_drams(int(i.get("drams", 0))), l.x, l.y]}
+				whose if not whose.is_empty() else _drams(int(i.get("drams", 0))), l.x, l.y]}
 	return {"done": false, "line": "NOTHING THERE."}
 
 
 ## The loose coin, all of it.
 func take_coin(key: String, trade: Trade) -> Dictionary:
-	var n := coin(key)
-	if n <= 0:
+	if coin(key) <= 0:
 		return {"done": false, "line": "NOTHING THERE."}
+	var whose := _whose(key)   # first: a burglary's hand says what the coin comes to
+	var n := coin(key)
 	trade.add_coin(n)
 	holds[key]["coin"] = 0
-	return {"done": true, "line": "TAKEN - %d COIN. %dC IN THE PURSE." % [n, trade.coin]}
+	return {"done": true, "line": "TAKEN - %d COIN. %dC IN THE PURSE.%s" % [n, trade.coin,
+			"  " + whose + "." if not whose.is_empty() and whose != "THEIRS" else ""]}
+
+
+## Somebody's box: the first hand in it is a burglary (game/contraband.gd says so and puts it on
+## the ledger), and what comes out is THEIRS. "" for a box that's nobody's or yours.
+func _whose(key: String) -> String:
+	if thief == null or not is_instance_valid(thief) or not bool(holds.get(key, {}).get("owned", false)):
+		return ""
+	return String(thief.call("took_from", key))
 
 
 ## Everything, the coin first, till the load says no.
