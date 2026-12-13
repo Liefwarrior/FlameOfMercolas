@@ -158,6 +158,11 @@ var keys_told := false       # the keys have been named the once, on the way ash
 var make: Callable           # the cell's way of making a held thing again from how it was made, or none
 var crouched := false        # down on your haunches: under the ward a crouched step isn't heard (R15)
 var unhook: Callable         # the cell's way of taking a body off its chain: unhook([x, y, z]) (F7's traps)
+var folk: Dictionary = {}    # the cell's people who aren't out for you, by their place in its list, for if you go for them
+var nemesis: Object          # game/nemesis.gd: the brawl's rules, the door, and who's put you down
+var lethal := false          # the brawl's gone lethal: steel's out, somebody means to kill, or there's blood and harm meant
+var intent := 0              # yours, brawl.hpp's Intent: you mean to subdue till your first hard swing says harm
+var beaten_by: Dictionary = {}   # who put you down last and what it made them, if they had a name to rise on
 
 var _player: CharacterBody3D
 var _camera: Camera3D
@@ -660,11 +665,16 @@ func _swing() -> void:
 			int(sim.call("melee_bonus")), term, rule[Rule.HARD_CHARGE] if hard else rule[Rule.CHARGE],
 			0 if caught else -1)
 	var was_awake: bool = f["awake"] or f["rally"] > 0
-	if not f["awake"]:
+	var anybody: bool = f.get("folk", false) and nemesis != null
+	if anybody:
+		nemesis.call("swung_at", f, hard)   # the door hears of it, and in a house he's in it now
+	elif not f["awake"]:
 		_wake(f)
 	if r[0] == 0:
 		_tell("you swing%s at %s and miss" % [" hard" if hard else "", f["call"]])
 		Sound.play("GrazeLight", 0.35)
+		if anybody:
+			nemesis.call("struck", f, false, false, false)
 		return
 	# the dial on your own blow: same roll, same whiff, same crown, only what it's worth moves
 	if r[5] == 0 and r[1] > 0 and dial != 0:
@@ -692,6 +702,10 @@ func _swing() -> void:
 			" on his guard" if r[6] == 1 else "", f["hp"], f["hp_max"]])
 	Sound.blow()
 	Sound.play("PunchHeavy" if r[4] == 1 else ("SwordClash" if r[6] == 1 else ("GrazeLight" if r[1] <= GRAZE else "PunchMedium")))
+	if anybody:
+		nemesis.call("struck", f, true, r[4] == 1, r[5] == 1)   # floored, killed, or what he does about it
+		if r[4] == 1:
+			return
 	if r[4] == 1:
 		_drop(f)
 	elif r[6] == 1:
@@ -1089,7 +1103,7 @@ func _in_front() -> Dictionary:
 	var best := {}
 	var best_along := INF
 	for f: Dictionary in foes:
-		if f["dead"] or not f["sprung"]:
+		if f["dead"] or not f["sprung"] or int(f.get("floored", 0)) > 0:
 			continue
 		var to: Vector3 = (f["node"] as Node3D).global_position - from
 		if absf(to.y) > 1.2:
@@ -1099,7 +1113,204 @@ func _in_front() -> Dictionary:
 		if along > 0.0 and along <= reach and across <= half_width and along < best_along:
 			best = f
 			best_along = along
+	var anybody := -1   # and anybody at all: the old build's swing hit whoever was in front of it
+	for i: int in folk:
+		var who: Node3D = folk[i]["node"]
+		if not foe_of(i).is_empty() or not is_instance_valid(who) or not who.is_visible_in_tree():
+			continue
+		var to: Vector3 = who.global_position - from
+		if absf(to.y) > 1.2:
+			continue
+		var along := to.x * dir.x + to.z * dir.z
+		var across := absf(to.x * dir.z - to.z * dir.x)
+		if along > 0.0 and along <= reach and across <= half_width and along < best_along:
+			anybody = i
+			best_along = along
+	if anybody >= 0:
+		best = enlist(anybody)
 	return best
+
+
+# ---------------------------------------------------------------- anybody at all
+## The cell's people who aren't out for you can still be gone for (game/nemesis.gd has the rules:
+## who swings back, who runs, the door, the floor and the dead). What's here is the moving of them.
+const FLOOR_STEPS := 360     # kStreetFloorSeconds: six seconds on the boards, then up at a quarter
+const RUN_STEPS := 300       # somebody who breaks and runs keeps at it five seconds
+const COWER_STEPS := 240     # and somebody who cowers keeps their hands up four
+const BACK_STEPS := 90       # a step or two back from steel, a second and a half of it
+
+
+## Somebody of the cell's, handed over in case you go for them. `pro` keeps a guard up like it's
+## their trade (a bouncer, the Watch).
+func add_folk(i: int, who: Node3D, ap: AnimationPlayer, called: String, tags: Dictionary, clip: String = "idle",
+		pro: bool = false) -> void:
+	folk[i] = {"node": who, "ap": ap, "call": called, "tags": tags, "clip": clip, "pro": pro}
+
+
+## Whether the steel has one of them in hand -- in the fight, on the floor, dead, running, cowering
+## or stood back -- so their own beat waits.
+func busy(i: int) -> bool:
+	var f := foe_of(i)
+	if f.is_empty() or not f.get("folk", false):
+		return false
+	return f["awake"] or f["dead"] or int(f["floored"]) > 0 or int(f["away"]) > 0
+
+
+## One of them made somebody the steel moves, the first time they're in anything. The same record
+## a foe has, and they fight on the street's clock (_step_foe) once they're in it.
+func enlist(i: int) -> Dictionary:
+	var f := foe_of(i)
+	if not f.is_empty() or not folk.has(i):
+		return f
+	var p: Dictionary = folk[i]
+	add_foe(i, p["node"], p["ap"], String(p["call"]), {"wakes": -1.0, "pro": bool(p["pro"])}, null, String(p["clip"]))
+	f = foes[foes.size() - 1]
+	f["folk"] = true
+	f["tags"] = p["tags"]
+	f["floored"] = 0        # steps left on the boards
+	f["away"] = 0           # steps left running, cowering or stood back
+	f["away_to"] = Vector3.INF   # where to; nowhere is cowering where they stand
+	f["fight_for"] = -1     # the step a street fight runs out on; -1 is till somebody's down
+	f["intent"] = 1         # brawl.hpp's Intent: harm, once they've been hit
+	f["layers"] = []
+	return f
+
+
+## In it: they come at you on the street's clock.
+func fight(f: Dictionary, steps: int = -1) -> void:
+	f["away"] = 0
+	f["fight_for"] = tick + steps if steps > 0 else -1
+	if f["awake"]:
+		return
+	f["awake"] = true
+	f["provoked"] = true
+	f["timer"] = int(f["id"]) % rule[Rule.NPC_OFFSET]   # so two don't swing as one
+	Sound.blow()
+	_tell("%s is onto you" % f["call"])
+
+
+## Broke and ran: away from you, the way they're facing from you.
+func run_from(f: Dictionary, steps: int = RUN_STEPS) -> void:
+	var who: Node3D = f["node"]
+	var off := who.global_position - _player.global_position
+	off.y = 0.0
+	if off.length() < 0.01:
+		off = Vector3.RIGHT
+	f["awake"] = false
+	f["away"] = steps
+	f["away_to"] = who.global_position + off.normalized() * 6.0
+	f["pace"] = PACE * 1.3
+	_tell("%s runs" % f["call"])
+
+
+## Hands up where they stand.
+func cower(f: Dictionary, steps: int = COWER_STEPS) -> void:
+	f["awake"] = false
+	f["away"] = steps
+	f["away_to"] = Vector3.INF
+	_pose(f, "block", 0.0, true, steps)
+	_tell("%s cowers" % f["call"])
+
+
+## A step or two back from steel: `to` is where, on their own level.
+func stand_back(f: Dictionary, to: Vector3) -> void:
+	f["away"] = BACK_STEPS
+	f["away_to"] = to
+	f["pace"] = PACE
+
+
+## Down on the boards and not dead: up again at a quarter in FLOOR_STEPS, and done with it.
+func floor_them(f: Dictionary) -> void:
+	f["awake"] = false
+	f["away"] = 0
+	f["floored"] = FLOOR_STEPS
+	f["windup"] = 0
+	f["guard"] = false
+	f["layers"] = []
+	for body: StaticBody3D in (f["node"] as Node3D).find_children("*", "StaticBody3D", true, false):
+		f["layers"].append([body, body.collision_layer])
+		body.collision_layer = 0
+	_pose(f, "die" if int(f["id"]) % 2 == 1 else "die_back", 0.0, true, FLOOR_STEPS)
+	Sound.play_at("ThudHeavy", (f["node"] as Node3D).global_position, 0.8)
+	_tell("%s is on the floor" % f["call"])
+	_fight_done(f)
+
+
+## Dead. The same as a foe going down, and they don't get up.
+func kill(f: Dictionary) -> void:
+	f["away"] = 0
+	f["floored"] = 0
+	_drop(f)
+
+
+## Out of it: their own beat again.
+func calm(f: Dictionary) -> void:
+	f["awake"] = false
+	f["away"] = 0
+	f["fight_for"] = -1
+	f["windup"] = 0
+	f["stagger"] = 0
+	f["guard"] = false
+	f["held"] = 0
+	_pose(f, String(f["rest"]), 0.0, true)
+	if nemesis != null:
+		nemesis.call("left", f)
+
+
+## Laid where they died, coming back into the cell (game/nemesis.gd keeps where).
+func lay_dead(i: int, at: Transform3D) -> void:
+	var f := enlist(i)
+	if f.is_empty():
+		return
+	f["dead"] = true
+	var who: Node3D = f["node"]
+	who.global_transform = at
+	var clip := "die" if int(f["id"]) % 2 == 1 else "die_back"
+	var ap: AnimationPlayer = f["ap"]
+	if ap != null and ap.has_animation(clip):
+		f["clip"] = clip
+		ap.play(clip)
+		ap.seek(ap.get_animation(clip).length, true)
+	for body: StaticBody3D in who.find_children("*", "StaticBody3D", true, false):
+		body.collision_layer = 0
+
+
+## One step of one of them that the steel has in hand, if it isn't the fight itself: true if it
+## was, and _step_foe's clock is left alone.
+func _step_folk(f: Dictionary) -> bool:
+	if int(f["floored"]) > 0:
+		f["floored"] -= 1
+		if f["floored"] == 0:   # up, at a quarter, and it's over for them (standUp)
+			f["hp"] = maxi(1, int(f["hp_max"]) / 4)
+			for l: Array in f["layers"]:
+				if is_instance_valid(l[0]):
+					(l[0] as StaticBody3D).collision_layer = l[1]
+			f["layers"] = []
+			f["held"] = 0
+			calm(f)
+		return true
+	if int(f["away"]) > 0:
+		f["away"] -= 1
+		var to: Vector3 = f["away_to"]
+		if to != Vector3.INF:
+			_close(f, to, 0.0)
+			if (f["node"] as Node3D).global_position.distance_to(Vector3(to.x, (f["node"] as Node3D).global_position.y, to.z)) < 0.2:
+				f["away"] = mini(int(f["away"]), 1)
+		if f["away"] == 0:
+			f["pace"] = PACE
+			calm(f)
+		return true
+	if not f["awake"]:
+		return true
+	if not down and int(f["fight_for"]) >= 0 and tick >= int(f["fight_for"]):
+		calm(f)   # the street's fight clock ran out on him
+		return true
+	if lethal and tick % 10 == 0 and nemesis != null and bool(nemesis.call("routs", f)):
+		run_from(f)
+		if nemesis != null:
+			nemesis.call("left", f)
+		return true
+	return false
 
 
 # ---------------------------------------------------------------- them
@@ -1155,6 +1366,8 @@ func _step_foe(f: Dictionary) -> void:
 		return
 	if not String(f["kind"]).is_empty():
 		_step_under(f)
+		return
+	if f.get("folk", false) and _step_folk(f):
 		return
 	var who: Node3D = f["node"]
 	var to := _player.global_position - who.global_position
@@ -1398,7 +1611,13 @@ func _lands(f: Dictionary, in_reach: bool) -> void:
 		auto = {}
 		_tell("you are put down by %s" % f["call"])
 		Sound.play("ThudHeavy")
+		if f.get("folk", false) and nemesis != null:
+			var said: Array = nemesis.call("put_down", f)   # he rises on it, and the plate says so
+			fell.emit(String(said[0]), String(said[1]))
+			return
 		fell.emit("PUT DOWN IN %s." % where, "BY %s. BY %s." % [String(f["call"]).to_upper(), BY[f["weapon"]]])
+	elif f.get("folk", false) and nemesis != null:
+		nemesis.call("classify")   # your blood's in it now too
 
 
 ## THE ANSWER's window: over-reached, and open for it (the sim's openFoe). Not a rat, and not
@@ -1482,7 +1701,7 @@ func _wake(f: Dictionary, turning: bool = true) -> void:
 	var at: Vector3 = (f["node"] as Node3D).global_position
 	for other: Dictionary in foes:   # and whoever's near enough to hear it
 		if not other["awake"] and not other["dead"] and String(other["kind"]).is_empty() \
-				and (other["node"] as Node3D).global_position.distance_to(at) < 8.0:
+				and not other.get("folk", false) and (other["node"] as Node3D).global_position.distance_to(at) < 8.0:
 			_wake(other)
 
 

@@ -1631,6 +1631,23 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
 rebinding keys.
 
+- You can hit anybody now, and the nemesis is across. A swing at somebody who isn't out for you
+  takes them on (game/nemesis.gd, game/steel.gd's add_folk/enlist): in the Gull they're in it
+  with you (brawl.join), on the street a sailor, a cutpurse or the Watch swings back, a shopkeeper
+  or the Flame's people cower, everybody else runs (street.routed). You mean to subdue till your
+  first hard swing. Steel out, the Watch meaning to kill, or blood with harm meant makes it lethal
+  and the crowd near you stands back (crowd.flee). Brawl rules floor a man six seconds and he gets
+  up at a quarter; lethal rules kill him, and if anybody saw it that's murder on the ledger. The
+  Gull has its two bouncers back (Ox days, Kled nights) and the door: one warning, the Watch's
+  rope, walked out, barred five minutes. Put down by somebody with a name and he rises on it --
+  a rung on his guild's ladder, his own house at two wins, a quarter of your purse, a taunt -- and
+  you come to on the Tarwalk outside the Gull three hours on, not the week at the Mission. After
+  that he's got "What they want now". The dead stay where they fell (save part "bodies"). The
+  rules are the Tavern's own, lifted into native/src/sim/brawl_roster and bridged with the book in
+  gdext_nemesis.cpp; the Tavern still calls them so the twins don't move. tools/brawl_check.gd.
+  Not yet: a barred house still serves you (Nemesis.barred() is there for whoever wires the
+  counter), a rival doesn't show the weapon he's carrying, and a hunting rival doesn't come
+  looking (the old build didn't either).
 - Controls. Settings on the title and the pause page is Controls now: every verb on a row, E and
   the next key, mouse button, pad button or trigger goes on it. A key another verb had comes off
   that one and the page says so, same as the old build, except a verb's last key won't go (the pad

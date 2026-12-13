@@ -273,6 +273,9 @@ add_library(granadad-sim STATIC
     # PHASE 15+ -- the street's purses: food, coin, ale and beds for the Godot
     # cells' people, an hour at a time.
     src/sim/street_economy.cpp
+    # The Gull's brawl rules with the room taken out, so a Godot cell fights on
+    # the same ones the Tavern does.
+    src/sim/brawl_roster.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -1458,6 +1461,7 @@ if(GRANADAD_BUILD_GODOT)
         godot/gdext_fight.cpp
         godot/gdext_lock.cpp
         godot/gdext_map.cpp
+        godot/gdext_nemesis.cpp
         godot/gdext_ring.cpp
         godot/gdext_sight.cpp
         godot/gdext_skills.cpp
