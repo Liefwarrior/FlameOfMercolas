@@ -1,5 +1,8 @@
 # PLAY.md -- Granadad: The Darkstreets
 
+> Note: this was written for the old raylib client (`granadad.exe`), which is gone. The game is the
+> Godot project in `godot/` now -- see `godot/README.md` for how to start it.
+
 How to start it, how to build a character, what topic/tone dialogue is, how
 to find and finish a piece of faction work, and an honest account of what is
 fun and what is not.

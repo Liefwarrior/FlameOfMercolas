@@ -144,10 +144,11 @@ The novel always wins on canon. The setting bible for the Docks is
 
 ## Play it
 
-There's no download yet. Build it (next section) and run it.
+There's no download yet. The game is the Godot 4 project in [`godot/`](godot/README.md) now. The old
+raylib front end (`granadad.exe`) is gone. Run it with:
 
 ```
-.\dist\granadad.exe
+godot --path godot
 ```
 
 No launcher, no config file. Title screen, then character creation, then you're on the Tarwalk at eight
@@ -174,19 +175,18 @@ account of what is and isn't fun yet.
 
 ## Build it
 
-You need Docker. The game it builds is a Windows `.exe`.
+You need Docker for the native gate. It builds the sim, its tests, the twin-run gate and the tools.
+There's no game `.exe` any more -- the raylib front end is gone and Godot is the front end (see
+[`godot/README.md`](godot/README.md) for running it and building the sim extension).
 
 ```
 .\scripts\gate.ps1               # build in a pinned container, test, publish to dist\
-.\dist\granadad.exe --selftest   # proves the binary works, no window
-.\dist\granadad.exe              # the game
 .\scripts\verify-windows.ps1     # finish the cross-toolchain check on this machine
-.\dist\granadad-workbench.exe    # the workbench
 ```
 
 `gate.ps1` (`scripts/gate.sh` off Windows) is `docker compose run --rm --build build` with
 `GRANADAD_REVISION` set to the commit you're on, `-dirty` appended if tracked files differ, so
-`dist\GATE-STAMP.txt` and `granadad.exe --version` name the tree that was built. Type the compose command
+`dist\GATE-STAMP.txt` names the tree that was built. Type the compose command
 by hand and it builds exactly the same. The stamp just says `unknown`. `verify-windows.ps1 -Build` runs
 both halves as one command.
 
@@ -216,9 +216,9 @@ are layered on top where they're mirrored in.
 
 ### Scripted lines
 
-A lot of the game can be played back with no hands on the keyboard, through exactly the calls a
-keypress makes. That's how a feature proves itself with a picture.
-`.\dist\granadad.exe --help` lists every one of them.
+These were the raylib client's flags, and went with it. Kept here as a record. A lot of the game
+could be played back with no hands on the keyboard, through exactly the calls a keypress makes.
+That's how a feature proved itself with a picture.
 
 ```
 .\dist\granadad.exe --smoke=120 --screenshot=frame.png      # one frame
@@ -231,7 +231,7 @@ keypress makes. That's how a feature proves itself with a picture.
 .\dist\granadad.exe --playthrough                          # creation to the ending, saved and reloaded midway
 ```
 
-There are more: `--guise=...`, `--epilogue`, `--credits`, `--pause=settings`. `--help` has them all.
+There were more: `--guise=...`, `--epilogue`, `--credits`, `--pause=settings`.
 
 ## Under the hood
 
@@ -246,22 +246,20 @@ The ward is a deterministic simulation, and the build doesn't take that on trust
   them again with the second run saved to disk and loaded back partway, midnight included, and it still
   has to land on the same hash. A separate two-year soak fails the build if the ward's economy can't
   feed itself.
-- **Two toolchains, one world.** The `.exe` comes out of mingw-w64 and the tests run on Linux GCC. Both
+- **Two toolchains, one world.** The `.exe`s come out of mingw-w64 and the tests run on Linux GCC. Both
   sides write a report of what they decoded from the shipped world files (a CRC over every decoded lane,
   histograms over about 2.7 million tiles), plus the world hash and a fixed 240-tick run.
   `verify-windows.ps1` compares the two byte for byte. A difference is a finding, never a flake.
 - **Reproducible to the byte.** The base image is pinned by digest and every dependency by full commit
   SHA. Build paths and the PE timestamp are stripped. Two clean `--no-cache` builds came out
   byte-identical.
-- **The GPU only draws.** Nothing is read back from it outside the screenshot path, and a test greps
-  for it, so rendering can never decide gameplay. Stealth reads the sim's own integer light field,
-  built on the same lamp curve the shaders draw with.
-- **Frames are test artifacts.** Inside the container, with no window and no GPU, Mesa's llvmpipe
-  renders real frames of the Docks and the tests compare them to committed goldens.
+- **The GPU only draws.** There's no GPU code in `native/` at all now, and a test greps for readback
+  calls, so rendering can never decide gameplay. Stealth reads the sim's own integer light field.
 - **No `std::unordered_map`.** Its iteration order would quietly become a property of the standard
   library, which the twin-run gate can't see. The build greps all of `native/` for it and fails.
 
-The renderer is raylib on OpenGL 3.3 with hand-written GLSL. The district is meshed by chunk from the
+(The raylib renderer this paragraph describes is gone. Godot draws the game now.) The renderer was
+raylib on OpenGL 3.3 with hand-written GLSL. The district is meshed by chunk from the
 tile data and lit per pixel by the sim's own lamps, plus a sun and a moon off the clock, with a shadow
 map, sky and water shaders, fog, bloom and a grade. The HUD and every page are a software overlay on
 top, so the interface stays pixel-exact whatever the GPU does.
@@ -273,13 +271,14 @@ The constraints that aren't negotiable, and why, are in [`native/README.md`](nat
 
 | Where | What |
 |---|---|
-| [`native/`](native/) | The game, in C++20. The world-format reader, the simulation, the 3D renderer, SDL3 audio and gamepad, the twin-run gate, the workbench. |
+| [`native/`](native/) | The sim, in C++20. The world-format reader, the simulation, the 3D scene description, audio, the twin-run gate, the workbench library, and the Godot extension. |
+| [`godot/`](godot/README.md) | The front end, in Godot 4. |
 | [`content/`](content/) | The authored canon. Raws, barks, notables, names, rumors, factions, skills, spells, jobs, quests, the Tiled sources and the baked worlds. Read-only. New files can be added, nothing existing gets edited. |
 | [`docs/design/`](docs/design/) | Binding rulings ([`DECISIONS.md`](docs/design/DECISIONS.md)), the plan ([`OBLIVION-PLAN.md`](docs/design/OBLIVION-PLAN.md)), the setting bible, the controls, the combat feel bar. |
 | [`docs/frames/`](docs/frames/) | Proof shots, one folder per feature, each with the command line that took it. |
 | [`docs/WORKBENCH.md`](docs/WORKBENCH.md) | The workbench. One live world shown six ways at once, driven by mouse, command line, script or a shared folder. |
 | `Lore/` | The novel. It always wins. |
-| [`scripts/`](scripts/) | The gate, the Windows check, the shot scripts. |
+| [`scripts/`](scripts/) | The gate and the Windows check. |
 | [`docker/`](docker/) | The pinned build image. |
 | [`sim-core/`](sim-core/), [`tools/`](tools/) | What's left of the Java build. The only `.trojsav` writer, the Tiled importer and the golden vectors the C++ is checked against. Plus the art pack pipeline in `tools/lot-pipeline/`. |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The original design, with every claim marked BUILT, PARTIAL, NOT BUILT or SUPERSEDED. Trust the markings. |
@@ -303,10 +302,10 @@ What's coming. The next big update is in review.
 The codename is Flame of Mercolas. The engine's marketing name is the Mercolas Engine, which is a name
 only. Nothing in the source tree is called that.
 
-Built on [raylib](https://github.com/raysan5/raylib), [SDL3](https://github.com/libsdl-org/SDL),
+Built on [Godot](https://godotengine.org/), [SDL3](https://github.com/libsdl-org/SDL),
 [miniz](https://github.com/richgel999/miniz), [nlohmann/json](https://github.com/nlohmann/json),
-[doctest](https://github.com/doctest/doctest) and [stb](https://github.com/nothings/stb), every one
-pinned to a commit. Headless frames are drawn by [Mesa](https://www.mesa3d.org/)'s llvmpipe.
+[doctest](https://github.com/doctest/doctest) and [stb](https://github.com/nothings/stb), the native
+ones pinned to a commit. The old front end was built on [raylib](https://github.com/raysan5/raylib).
 
 Sound effects in part by Little Robot Sound Factory ([www.littlerobotsoundfactory.com](https://www.littlerobotsoundfactory.com)),
 from the "Fantasy Sound Effects Library", used under

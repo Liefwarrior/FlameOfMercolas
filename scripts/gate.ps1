@@ -10,8 +10,8 @@ is
 run from the repo root with GRANADAD_REVISION set to `git rev-parse --short HEAD`,
 plus `-dirty` when a tracked file differs from HEAD -- the rule `git describe
 --dirty` uses. The container cannot work that out for itself: .git is not in the
-build context (see .dockerignore), so without this dist\GATE-STAMP.txt and
-`granadad.exe --version` say `unknown`. They used to say `docker`, and a stale
+build context (see .dockerignore), so without this dist\GATE-STAMP.txt says
+`unknown`. It used to say `docker`, and a stale
 hash whenever somebody had once set the variable by hand; a reviewer was misled
 by it. This exists so nobody has to remember the variable.
 

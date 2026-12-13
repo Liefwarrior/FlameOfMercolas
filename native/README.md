@@ -9,6 +9,13 @@ There are two ways to build. Use docker when you want a binary you can trust and
 hand to someone; use the CMake presets when you are writing code and want a
 fast loop.
 
+> **The raylib front end is gone.** `granadad.exe` (the old C++ window client),
+> `granadad-workbench`'s window and the raylib adapter under `src/render3d/rl/`
+> were taken out -- the Godot 4 project in the top-level `godot/` is the front end now, and
+> it loads the sim through the `granadad-godot` extension built here (see the
+> top-level `godot/README.md`). Anything below that tells you to run `granadad.exe` or
+> its flags is history.
+
 ---
 
 ## 1. Docker — the reproducible build
@@ -22,27 +29,20 @@ From the repo root:
 That is the whole thing. It is `docker compose run --rm --build build` with
 `GRANADAD_REVISION` set to the commit you are on (`-dirty` appended when a
 tracked file differs from it, the rule `git describe --dirty` uses), so
-`dist/GATE-STAMP.txt` and `granadad.exe --version` name the tree that was built.
+`dist/GATE-STAMP.txt` names the tree that was built.
 The container cannot find that out for itself: `.git` is not in the build
 context. Type the compose command by hand and it builds exactly the same; the
 stamp just says `unknown`.
 
-Either way it compiles the C++ inside a pinned container, runs the test suite,
-and puts a native Windows binary in `dist/`. Then, on Windows, natively:
+Either way it compiles the C++ inside a pinned container, runs the test suite
+and the twin-run gate, and puts the Windows test, gate and tool binaries in
+`dist/`. Then, on Windows, `.\scripts\verify-windows.ps1` finishes the gate.
+There's no game exe in `dist/` any more -- the game is the Godot project.
 
-```
-.\dist\granadad.exe --selftest     # no window, just proves the binary works
-.\dist\granadad.exe                # the game
-.\dist\granadad.exe --smoke=120 --screenshot=frame.png   # a frame (a window for one frame)
-```
-
-`--screenshot` needs no GPU and no display server in the Linux build: the 3D
-frame is drawn on Mesa's llvmpipe (section 3, "Headless GL"). That is the point
-of it: every sprint has to be able to prove visually that it works, and a
-capture path that needs a desktop is a capture path nobody runs. (The shipped
-`.exe` draws the same frame on the player's GPU and opens a window for one frame
-to take it.) `--help` lists the rest — `--time`,
-`--spawn`, `--yaw`, `--fov`, `--width/--height/--scale`.
+The flags below (`--screenshot`, `--talk`, `--flame` and the rest) were the
+raylib client's. The capture drivers behind them still live in
+`src/render/scripted/`, but nothing in this tree has a command line for them
+now.
 
 `--talk`, `--topic=N[,N...]`, `--offer=N`, `--again` and `--flame` drive a
 conversation before the shutter goes, through exactly the calls a keypress
@@ -134,11 +134,12 @@ back down among the people who did hear him.
 
 ### The workbench
 
-`granadad-workbench` (2026-10-09) is a second executable beside the game: a
+`granadad-workbench` (2026-10-09) was a second executable beside the game: a
 Unity-shaped editor over one live `render::Session` -- hierarchy, scene,
 game, inspector, console and a command line -- built from the same render
-primitives as the game's own pages, with no new dependency. It has a window
-(through the same raylib backend) and two headless modes for agents:
+primitives as the game's own pages, with no new dependency. The executable ran
+on the raylib backend and went with it; the `granadad-workbench` library and
+its tests are still here. It had a window and two headless modes for agents:
 
 ```
 granadad-workbench --script=look.wbs     # commands in, answers out
@@ -477,7 +478,6 @@ missing from `dist/` — but nothing forces you to type it.
 
 | File | What it is |
 |---|---|
-| `dist/granadad.exe` | The game. Self-contained — no DLLs to ship beside it. |
 | `dist/granadad-bake-lamps.exe` | Re-derives a fixture's baked light sources from its authored `.tmx`. Run by hand; the output is committed beside the world. |
 | `dist/granadad-tests.exe` | The sim suite — RNG, hasher, engine, gate — as a Windows binary. Needs `$env:GRANADAD_CONTENT_DIR`. |
 | `dist/granadad-content-tests.exe` | The TROJSAV reader suite + `--fingerprint`, as a Windows binary. Needs `$env:GRANADAD_CONTENT_DIR`. |
@@ -519,40 +519,16 @@ Unset, it is `unknown`.
 
 ---
 
-### Headless GL: Mesa llvmpipe (phase 3 of `docs/design/OBLIVION-PLAN.md`)
+### Headless GL: gone with raylib
 
-The 3D frame is drawn by raylib on OpenGL 3.3 core with our own GLSL
-(`src/render3d/rl/shaders.cpp`). The shipped `.exe` runs it on the player's GPU
-through raylib's GLFW platform. Everything else -- the docker host check, the
-Linux build, `--screenshot` on Linux -- runs **the same shaders on Mesa's
-llvmpipe**, on the CPU, with no window, no display server and no GPU:
+This section used to cover the raylib adapter drawing the 3D frame headless on
+Mesa's llvmpipe, and the golden-image frame tests. Both went with the raylib
+front end. The scene description is still built and hashed here
+(`render3d::sceneHash` is the cross-machine proof); Godot draws it.
 
-| | |
-|---|---|
-| configure | `-DPLATFORM=SDL -DOPENGL_VERSION=3.3` (raylib's SDL platform; SDL3 is built too, as a console build, so no X11 or Wayland headers are needed) |
-| runtime | `BackendConfig::headless` sets `SDL_VIDEODRIVER=offscreen`, `EGL_PLATFORM=surfaceless` and `GALLIUM_DRIVER=llvmpipe` (a caller's own values win), so a box with a desktop or a GPU still draws on llvmpipe |
-| packages | the Mesa *runtime* only: `libegl1 libegl-mesa0 libgl1-mesa-dri`. No `-dev`, no Xvfb |
-| proof | `Backend::rendererName()` says `llvmpipe (...)`; the first frame case asserts it |
-| what it is compared with | a committed golden PNG, by tolerance (`tests/support/golden.hpp`): Mesa and LLVM move low bits between versions, so a frame is never hashed. The scene hash (`render3d::sceneHash`) is the exact cross-machine proof |
-
-The routes the plan weighed were A (SDL's offscreen driver), B (Xvfb) and C (our
-own EGL platform file); A worked on the first try and is what is built.
-
-To rebuild the goldens after a change that is *meant* to move pixels, and review
-the PNG diff:
-
-```
-GRANADAD_BLESS_GOLDEN=1 ./granadad-tests --source-file=*test_golden.cpp
-```
-
-**The GPU only draws.** No pixel, depth value or query result is ever read back
-anywhere but `src/render3d/rl/capture.cpp` (the ctest entry
-`granadad-no-gpu-readback` greps `native/` for it), so rendering can never decide
-gameplay. A test that cannot open a context fails; only a build whose raylib is
-not on the SDL platform (the `.exe`'s own GLFW build) skips the frame cases.
-
-The Windows `.exe` is *not* built, run or tested by any of this: its GLFW window,
-the offscreen target and the shaders on a real GPU need a check on Windows.
+**The GPU only draws.** There's no GPU code left in `native/`, and the ctest
+entry `granadad-no-gpu-readback` greps for readback calls so rendering can
+never decide gameplay.
 
 ### World geometry and materials (phase 4 of `docs/design/OBLIVION-PLAN.md`)
 
@@ -694,12 +670,12 @@ ctest --preset sim-only          # run the tests
 | Preset | For |
 |---|---|
 | `sim-only` | Simulation + tests, **no SDL fetched at all**. The quickest loop; use this by default. |
-| `local` | Everything including the SDL3 client, RelWithDebInfo. |
+| `local` | Everything including the SDL3 audio backend, RelWithDebInfo. |
 | `local-debug` | Same, Debug. |
 | `mingw-cross` | Cross-compile to Windows. Needs a mingw-w64 toolchain; on Windows just use docker instead. |
 
 `sim-only` is the one to reach for. SDL3 is by far the heaviest dependency and
-deterministic integer math does not need a window to be tested.
+deterministic integer math does not need it to be tested.
 
 **Every preset is Ninja.** The hidden `base` preset they all inherit from sets
 `"generator": "Ninja"`, and a preset's generator wins over the `CMAKE_GENERATOR`
@@ -749,21 +725,17 @@ native/
                               Session is one class defined across session*.cpp
   src/render/scripted/        the --flag capture drivers behind runSmoke (--trail, --flame, ...)
   src/render3d/               the 3D world path: chunk meshes, scene description, hashing
-  src/render3d/rl/            the raylib adapter: the ONLY code that includes raylib.h
-                              (context, resources, shaders, models, pieces, passes,
-                              viewmodel_pass, offscreen, capture, input)
   src/audio/                  the audio engine and its backends
   src/gate/                   the twin-run gate and its reports
-  src/workbench/              the workbench executable
+  src/workbench/              the workbench library (its window app went with raylib)
   src/tools/                  bake tools, run by hand
-  src/client/                 the SDL3 window, and nothing else
+  godot/                      the granadad-godot extension (the sim for the Godot front end)
   tests/
 ```
 
-The dependency arrow only ever points one way: `client -> render -> sim ->
-content`. `granadad-render` links no SDL on purpose, which is what makes
-`--screenshot` and the in-gate frame tests possible; `granadad-sim` links no
-renderer, which is what keeps a float out of the world hash.
+The dependency arrow only ever points one way: `render -> sim -> content`.
+`granadad-render` links no SDL on purpose; `granadad-sim` links no renderer,
+which is what keeps a float out of the world hash.
 
 ---
 
@@ -829,13 +801,16 @@ All fetched by CMake FetchContent, all pinned to full commit SHAs in
 
 | Dep | Version | For |
 |---|---|---|
-| SDL3 | release-3.4.12 | window, input, audio — client only |
+| SDL3 | release-3.4.12 | audio (`granadad-audio-sdl`) -- only with `GRANADAD_BUILD_CLIENT=ON` |
 | miniz | 3.1.2 | zlib inflate for TROJSAV sections |
 | nlohmann/json | v3.12.0 | raws loading |
 | doctest | v2.5.3 | tests |
 | stb | pinned commit | PNG decode |
 
 ## Current state
+
+(Written when the raylib client was the front end; the game is the Godot
+project now.)
 
 **Playable enough to walk around.** `granadad.exe` loads the owner's baked
 Docks, puts a body on Tarwalk and draws the district in first person: walls,

@@ -19,8 +19,7 @@
 //     one -- while its frame is a different picture;
 //   * THE SAME INPUTS ARE THE SAME FRAME. Two sessions, one config, one fog:
 //     byte-identical frames. One description refreshed twice: one scene hash.
-//     The veil is in the 3D picture headless on llvmpipe, twice the same,
-//     and a clear description has no veil in it at all.
+//     A clear description has no veil in it at all.
 //
 // Plus the wiring at both ends: the capture summary's `weather=` field, the
 // --weather= names, the chunk version moving with the weather, and the wind
@@ -49,7 +48,6 @@
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/render/vertical.hpp"
-#include "granadad/render3d/backend.hpp"
 #include "granadad/render3d/chunk_mesher.hpp"
 #include "granadad/render3d/scene.hpp"
 #include "granadad/render3d/scene_rig.hpp"
@@ -166,28 +164,6 @@ const render::TileAtlas& proceduralAtlas() {
     eye.pitch = 0.0F;
     eye.hfovTan = 1.0F;
     return eye;
-}
-
-[[nodiscard]] BackendConfig headlessConfig() {
-    BackendConfig config;
-    config.width = kWidth;
-    config.height = kHeight;
-    config.windowScale = 1;
-    config.headless = true;
-    config.vsync = false;
-    return config;
-}
-
-[[nodiscard]] render::Framebuffer drawOnce(Backend& video, const SceneDescription& scene,
-                                           SceneStats* stats) {
-    video.beginFrame(scene.clearColour);
-    const SceneStats drawn = video.drawScene(scene);
-    if (stats != nullptr) {
-        *stats = drawn;
-    }
-    render::Framebuffer shot(1, 1);
-    video.endFrame(&shot);
-    return shot;
 }
 
 /// How far a mesh vertex sits from the mesh's own origin.
@@ -728,50 +704,6 @@ TEST_CASE("a fog is in the description, a clear description has no veil in it, a
     CHECK(fogScene.veils.empty());
     CHECK(fogScene.findMesh(kVeilMeshId) == nullptr);
     CHECK(sceneHash(fogScene) == clearHash);
-}
-
-TEST_CASE("the fog is in the 3D frame, headless on llvmpipe, and the same bytes twice") {
-    if (!Backend::headlessCapable()) {
-        MESSAGE("skipped: this build is not on raylib's SDL platform, so it has no headless context");
-        return;
-    }
-    const sim::TileQuery tiles(docksWorld());
-    const render::TileAtlas& atlas = proceduralAtlas();
-    const render::Camera eye = spawnCamera();
-    // Noon, where a milky fog over the district is the loudest it gets.
-    WorldSceneParams clearParams;
-    clearParams.timeOfDaySeconds = 12 * 3600;
-    WorldSceneParams fogParams = clearParams;
-    fogParams.weather = pinned(WeatherKind::Fog, 1.0F);
-
-    WorldScene world(tiles, atlas, nullptr);
-    SceneDescription clearScene;
-    world.refresh(clearScene, eye, kAspect, clearParams);
-    WorldScene fogWorld(tiles, atlas, nullptr);
-    SceneDescription fogScene;
-    fogWorld.refresh(fogScene, eye, kAspect, fogParams);
-    REQUIRE(fogScene.veils.size() == 1U);
-
-    std::unique_ptr<Backend> video = Backend::open(headlessConfig());
-    REQUIRE(video != nullptr);
-    const render::Framebuffer clearFrame = drawOnce(*video, clearScene, nullptr);
-    SceneStats stats;
-    const render::Framebuffer fogFrame = drawOnce(*video, fogScene, &stats);
-    REQUIRE(fogFrame.pixels().size() == clearFrame.pixels().size());
-    // The veil went through the same mesh path as any instance, last.
-    CHECK(stats.instancesDrawn == fogScene.instances.size() + fogScene.veils.size());
-    // And it is in the picture: most of the frame moved.
-    std::size_t moved = 0;
-    for (std::size_t i = 0; i < fogFrame.pixels().size(); ++i) {
-        if (fogFrame.pixels()[i] != clearFrame.pixels()[i]) {
-            ++moved;
-        }
-    }
-    MESSAGE("fog moved " << moved << " of " << fogFrame.pixels().size() << " pixels");
-    CHECK(moved > fogFrame.pixels().size() / 2);
-    // The same bytes again.
-    const render::Framebuffer again = drawOnce(*video, fogScene, nullptr);
-    CHECK(again.pixels() == fogFrame.pixels());
 }
 
 // ---------------------------------------------------------------------------

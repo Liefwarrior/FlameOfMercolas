@@ -34,7 +34,10 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 option(GRANADAD_BUILD_TESTS  "Build the doctest suite" ON)
-option(GRANADAD_BUILD_CLIENT "Build the SDL3 observer client (OFF = sim only, no SDL fetch)" ON)
+# The raylib window client is gone (the godot front end replaced it). This
+# now only fetches SDL3 and builds granadad-audio-sdl, which nothing in this
+# tree links any more. OFF = sim only, no SDL fetch.
+option(GRANADAD_BUILD_CLIENT "Fetch SDL3 and build the SDL audio backend (OFF = sim only, no SDL fetch)" ON)
 option(GRANADAD_BUILD_GODOT "Build the sim as a Godot extension" OFF)
 
 # The Godot extension is a shared library, so on Linux everything it pulls in
@@ -507,7 +510,7 @@ target_include_directories(granadad-render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/i
 # GRANADAD_CONTENT_DIR_DEFAULT arrives through granadad-content.
 # PRIVATE granadad-audio: the wiring pass (audio_engine.hpp's own plan) put
 # the event hooks in session.cpp, so render calls the CORE audio engine --
-# never granadad-audio-sdl, which stays the client's alone. PRIVATE because
+# never granadad-audio-sdl, which nothing links now. PRIVATE because
 # session.hpp only forward-declares AudioEngine; no audio header is in
 # render's interface. The determinism argument is unchanged: granadad-sim
 # and the gate targets still link no audio, and nothing under src/sim can
@@ -532,16 +535,15 @@ granadad_static_runtime(granadad-bake-lamps)
 # src/sim/ or the gate targets links it back — that structure IS the
 # determinism argument: the twin-run gate and the world hash cannot be
 # affected by code they cannot reach. The one file that touches SDL
-# (backend_sdl.cpp) compiles into its own wrapper library below, client
-# builds only, so the sim-only docker host check builds and tests the whole
-# engine headless on the null backend. stb::stb is here for stb_vorbis: the
+# (backend_sdl.cpp) compiles into its own wrapper library below, only when
+# GRANADAD_BUILD_CLIENT is on, so the sim-only docker host check builds and
+# tests the whole engine headless on the null backend. stb::stb is here for stb_vorbis: the
 # vendored Kenney audio is OGG end to end and SDL3 has no Vorbis decoder.
 # granadad-content provides contentDir() so the sound bank resolves the same
 # way every other asset does.
 #
-# The client links granadad-audio-sdl (below) as of the wiring pass —
-# createSdlAudioEngine() in main.cpp, event hooks in session.cpp; see
-# audio_engine.hpp's wiring plan, now made.
+# The old raylib client linked granadad-audio-sdl (below) -- that client is
+# gone, the event hooks in session.cpp stay. See audio_engine.hpp.
 # ---------------------------------------------------------------------------
 add_library(granadad-audio STATIC
     src/audio/mixer.cpp
@@ -571,7 +573,7 @@ target_link_libraries(granadad-audio-probe PRIVATE granadad-audio)
 granadad_apply_determinism(granadad-audio-probe)
 granadad_static_runtime(granadad-audio-probe)
 
-# The content packer — the build-time half of granadad-standalone.exe. Same
+# The content packer -- the build-time half of a -standalone exe. Same
 # standing as the probe: a dev tool, run by the docker build. It links
 # granadad-audio so the audio subset it packs IS the compiled soundPaths()
 # manifest — the 2 MB the game opens, never the 1.2 GB kenney dump — and it
@@ -589,8 +591,8 @@ granadad_apply_determinism(granadad-lint-dialogue)
 granadad_static_runtime(granadad-lint-dialogue)
 
 if(GRANADAD_BUILD_CLIENT)
-    # The ONLY audio target that sees SDL. The client links THIS at wiring
-    # time, never granadad-audio directly.
+    # The ONLY audio target that sees SDL. The old raylib client linked this;
+    # nothing does now, but it's kept building so the SDL backend doesn't rot.
     add_library(granadad-audio-sdl STATIC src/audio/backend_sdl.cpp)
     target_link_libraries(granadad-audio-sdl
         PUBLIC granadad-audio PRIVATE ${GRANADAD_SDL_TARGET})
@@ -606,10 +608,11 @@ endif()
 # tint), a camera and a clear colour. This library BUILDS that struct as a
 # pure function of Session state -- the chunk mesher, the actor instancer,
 # the viewmodel state machine, the starter scene -- and hashes it (FNV-1a
-# over its canonical byte image), and it never sees raylib.h. That is the
-# renderer's determinism claim: a GPU frame is never hashed, the description
-# is, and two sessions driven by the same script must produce identical scene
-# bytes. Built and tested in the sim-only host check like everything else.
+# over its canonical byte image). That is the renderer's determinism claim: a
+# GPU frame is never hashed, the description is, and two sessions driven by
+# the same script must produce identical scene bytes. Built and tested in the
+# sim-only host check like everything else. (The raylib adapter that drew it
+# is gone -- the godot front end draws the game now.)
 #
 # Links granadad-render (PUBLIC: render::Camera, the day curve, bandSurface)
 # and through it the sim -- read-only. Nothing here writes to a sim struct.
@@ -636,7 +639,7 @@ add_library(granadad-render3d-core STATIC
     # camera from the body.
     src/render3d/world_scene.cpp
     src/render3d/room_portals.cpp  # PHASE 15+ (LANE P): the room the eye stands in
-    # The Session -> SceneDescription assembly the client and the workbench share.
+    # The Session -> SceneDescription assembly.
     src/render3d/scene_rig.cpp
     src/render3d/outfall_stage.cpp
     # PHASE 5: lighting and atmosphere as pure functions (the lamp falloff the
@@ -674,89 +677,15 @@ target_link_libraries(granadad-gen-world-materials PRIVATE granadad-render3d-cor
 granadad_apply_determinism(granadad-render3d-core)
 
 # ---------------------------------------------------------------------------
-# granadad-render3d-rl — the raylib adapter. EXACTLY ONE translation unit in
-# the whole project includes raylib.h, and it is this library's one source.
-#
-# raylib is PRIVATE: its headers, its global-namespace names (Rectangle,
-# Camera, CloseWindow...) and its PUBLIC platform defines stop here. The
-# client and the tests see include/granadad/render3d/backend.hpp and nothing
-# of raylib's. Built in BOTH configures -- on the Memory platform with the
-# software rasterizer for the host check, on Desktop/GL 3.3 for the .exe --
-# so the frame tests can draw a real 3D frame headless on every build. The
-# HUD keeps drawing into its render::Framebuffer; this composites it over the
-# 3D frame as a point-filtered, integer-scaled overlay texture, which is what
-# keeps the eighteen pixel-exact HUD/page test files byte-identical.
-# ---------------------------------------------------------------------------
-add_library(granadad-render3d-rl STATIC
-    src/render3d/rl/context.cpp
-    src/render3d/rl/resources.cpp
-    src/render3d/rl/shaders.cpp
-    src/render3d/rl/models.cpp
-    src/render3d/rl/pieces.cpp
-    src/render3d/rl/passes.cpp
-    src/render3d/rl/dress_pass.cpp
-    # PHASE 15+ (LANE P): the 60 fps work -- a glb body's CPU skin with the
-    # per-bone work hoisted, DrawMesh without its per-draw teardown, the placed
-    # pieces worked out once a frame, and the shadow map's pieces merged per cell.
-    src/render3d/rl/rig_skin.cpp
-    src/render3d/rl/skin_gpu.cpp
-    src/render3d/rl/room_cull.cpp
-    src/render3d/rl/instanced_pieces.cpp
-    src/render3d/rl/lean_draw.cpp
-    src/render3d/rl/static_prep.cpp
-    src/render3d/rl/shadow_batch.cpp
-    src/render3d/rl/viewmodel_pass.cpp
-    src/render3d/rl/capture.cpp
-    src/render3d/rl/offscreen.cpp
-    # PHASE 5: the shadow map the sun or the moon draws first.
-    src/render3d/rl/lighting.cpp
-    src/render3d/rl/input.cpp
-    # PHASE 15+ (Lane F): the VIDEO tab's window mode.
-    src/render3d/rl/window_mode.cpp)
-target_link_libraries(granadad-render3d-rl
-    PUBLIC granadad-render3d-core
-    PRIVATE raylib)
-granadad_apply_determinism(granadad-render3d-rl)
-
-# ---------------------------------------------------------------------------
-# client — the window. 3D BUILD: raylib owns the window, the GL context, the
-# 3D pass and the composite (granadad-render3d-rl); SDL stays for the audio
-# device and the gamepad, and is never initialised with VIDEO any more.
-# ---------------------------------------------------------------------------
-if(GRANADAD_BUILD_CLIENT)
-    # PHASE 15+ (LANE P): gpu_preference.cpp asks a two-GPU laptop for its
-    # fast card (the NVIDIA/AMD export symbols); without it the game ran on
-    # the integrated chip at ~10 fps.
-    add_executable(granadad src/client/main.cpp src/client/gpu_preference.cpp)
-    # granadad-audio-sdl per audio_engine.hpp's wiring plan: the client is the
-    # ONE target that reaches a real sound device. granadad-render3d-rl for
-    # video; ${GRANADAD_SDL_TARGET} for the gamepad and the event queue the
-    # input routing still reads (see VideoBridge in main.cpp).
-    target_link_libraries(granadad
-        PRIVATE granadad-render granadad-render3d-rl granadad-audio-sdl ${GRANADAD_SDL_TARGET})
-    granadad_apply_determinism(granadad)
-    # Console subsystem stays on — the sim prints, and we want stdout to work
-    # when the game is launched from a terminal on Windows.
-    granadad_static_runtime(granadad)
-endif()
-
-# ---------------------------------------------------------------------------
 # the workbench (2026-10-09) -- a Unity-shaped editor over the live ward: six
-# panes over one render::Session, driven through the game's own public verbs,
-# in a window or headless (--script, --serve) for agent workflows. The library
-# has no window in it, so the suite links it on every build; the executable
-# opens its window through the same raylib backend as the game, and on the
-# Memory build answers only --script and --serve. See workbench.hpp.
+# panes over one render::Session, driven through the game's own public verbs.
+# The library has no window in it, so the suite links it on every build. The
+# window app that went with it ran on the raylib backend and went with it.
+# See workbench.hpp.
 # ---------------------------------------------------------------------------
 add_library(granadad-workbench STATIC src/workbench/workbench.cpp)
 target_link_libraries(granadad-workbench PUBLIC granadad-render)
 granadad_apply_determinism(granadad-workbench)
-# PHASE 15+ (LANE P): it opens a window too, so it asks for the fast GPU too.
-add_executable(granadad-workbench-app src/workbench/main.cpp src/client/gpu_preference.cpp)
-set_target_properties(granadad-workbench-app PROPERTIES OUTPUT_NAME granadad-workbench)
-target_link_libraries(granadad-workbench-app PRIVATE granadad-workbench granadad-render3d-rl)
-granadad_apply_determinism(granadad-workbench-app)
-granadad_static_runtime(granadad-workbench-app)
 
 # ---------------------------------------------------------------------------
 # tests
@@ -1176,24 +1105,15 @@ if(GRANADAD_BUILD_TESTS)
         # the viewmodel machine's integer clock. No raylib, no window, no
         # licensed asset: the starter scene is procedural.
         tests/test_scene3d.cpp
-        # 3D BUILD -- THE 3D FRAME, ASSERTED ON ITS PIXELS, HEADLESS. A real
-        # frame of a lit plane and a cube drawn through raylib's software
-        # rasterizer inside the test suite -- no window, no GPU, no display
-        # server -- with the pixels checked: non-trivial, the sky where the
-        # sky is, the ground where the ground is, the lit face brighter than
-        # the shaded one, and the same description drawn twice byte-identical.
-        # Under a GPU build (the .exe's own test binary) the frame cases skip
-        # rather than open a window; the overlay-alpha cases run everywhere.
+        # 3D BUILD -- the HUD overlay's straight-alpha blend, the halo fan and
+        # the lantern pool. (The headless frame cases went with the raylib
+        # front end.)
         tests/test_render3d.cpp
         tests/test_world_surfaces.cpp
         tests/test_world_geometry.cpp
-        # PHASE 3 -- THE SAME FRAME AGAINST COMMITTED GOLDEN IMAGES, by a stated
-        # tolerance (tests/support/golden.hpp): the starter scene, the Docks at
-        # noon and at night, and TRUE pitch looking up and down.
-        tests/test_golden.cpp
         # PHASE 5 -- LIGHTING AND ATMOSPHERE: the lamp curve the shader and the
         # simulation share, the sun and the moon from the clock, the sky, the fog,
-        # the lit description, and the lit frames against goldens.
+        # and the lit description.
         tests/test_light_model.cpp
         # 3D BUILD -- THE WORLD LANE. The chunk mesher over the real Docks:
         # the mesh is a deterministic function of the tile map (built twice,
@@ -1206,11 +1126,8 @@ if(GRANADAD_BUILD_TESTS)
         # 3D BUILD -- THE VIEWMODEL + HUD LANE. The player's own hands follow
         # the combat sim's state through Session (charge, hard hold, the
         # swing at the resolved tier, the guard, the cast, the flinch), the
-        # posed parts are described and hashed, the terminal HUD composites
-        # over the 3D frame BYTE-IDENTICALLY where it is opaque (llvmpipe), the
-        # raised fists draw over the Docks and in front of a wall the body
-        # stands against, and the washes are overlay pixels. Placeholder
-        # arms: no licensed glb required.
+        # posed parts are described and hashed. Placeholder arms: no licensed
+        # glb required.
         tests/test_viewmodel.cpp
         # PHASE 6 -- THE PEOPLE: the look, the figure, the clips, and that the
         # animation is a pure function of sim integers.
@@ -1226,8 +1143,8 @@ if(GRANADAD_BUILD_TESTS)
         # the old sky byte for byte at every minute, a session pinned to fog,
         # overcast or wind stepping to the clear run's tavern and population
         # digests while its frame moves, two sessions under one fog drawing
-        # one frame, the veil in the description and in the headless frame twice
-        # over, the summary's weather= field, and the wind bed's one-way wire.
+        # one frame, the veil in the description, the summary's weather=
+        # field, and the wind bed's one-way wire.
         tests/test_weather.cpp
         # PHASE 14 -- THE SESSION, SAVED AND LOADED. A live session written to
         # a .granasav, a fresh one built from the bytes, the hashes equal on
@@ -1303,10 +1220,12 @@ if(GRANADAD_BUILD_TESTS)
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
+    # The golden images went with the raylib frame tests, but the define stays:
+    # test_outfall_walk.cpp finds tests/fixtures off its parent directory.
     target_compile_definitions(granadad-tests PRIVATE
         GRANADAD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
     target_link_libraries(granadad-tests
-        PRIVATE granadad-gate granadad-render granadad-render3d-rl granadad-audio
+        PRIVATE granadad-gate granadad-render granadad-render3d-core granadad-audio
                 granadad-workbench doctest::doctest)
 
     # GRANADAD_CONTENT_DIR_DEFAULT and _CRT_SECURE_NO_WARNINGS arrive through
@@ -1383,9 +1302,10 @@ if(GRANADAD_BUILD_TESTS)
         add_test(NAME granadad-tests COMMAND granadad-tests)
     endif()
 
-    # THE GPU ONLY DRAWS: no readback outside render3d/rl/capture.cpp, by
-    # grep (cmake/CheckNoGpuReadback.cmake). Runs on every build, cross
-    # included -- it reads source files, not a binary.
+    # THE GPU ONLY DRAWS: no GPU readback anywhere in native/, by grep
+    # (cmake/CheckNoGpuReadback.cmake). There's no GPU code here at all since
+    # the raylib adapter went; this keeps it that way. Runs on every build,
+    # cross included -- it reads source files, not a binary.
     add_test(NAME granadad-no-gpu-readback
              COMMAND ${CMAKE_COMMAND}
                      "-DGRANADAD_NATIVE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
@@ -1538,13 +1458,6 @@ endif()
 # ---------------------------------------------------------------------------
 # install — this is what the docker build harvests into dist/
 # ---------------------------------------------------------------------------
-if(GRANADAD_BUILD_CLIENT)
-    install(TARGETS granadad RUNTIME DESTINATION .)
-    # If SDL ended up shared (it should not — we ask for static) carry the DLL.
-    if(TARGET SDL3::SDL3-shared)
-        install(FILES $<TARGET_FILE:SDL3::SDL3-shared> DESTINATION .)
-    endif()
-endif()
 if(GRANADAD_BUILD_TESTS)
     install(TARGETS granadad-tests RUNTIME DESTINATION .)
     # Shipped so the format reader can be tested on the toolchain that actually
@@ -1557,8 +1470,6 @@ endif()
 # is the determinism proof, and its --fingerprint report is the sim-side half of
 # the cross-toolchain comparison scripts/verify-windows.ps1 completes.
 install(TARGETS granadad-twin-gate RUNTIME DESTINATION .)
-# The workbench beside the game in dist/, so the owner's Windows build carries it.
-install(TARGETS granadad-workbench-app RUNTIME DESTINATION .)
 
 # The lamp baker ships for one reason: content/maps/src is not in the build
 # context, so the only place the bake can actually be RE-DERIVED from the
@@ -1573,13 +1484,10 @@ install(TARGETS granadad-bake-lamps RUNTIME DESTINATION .)
 # sound bank to an inspectable WAV is the one with the repo.
 install(TARGETS granadad-audio-probe RUNTIME DESTINATION .)
 
-# The content packer ships so that PACKAGING NEVER NEEDS A BUILD. The owner
-# directive behind it: producing granadad-standalone.exe must not depend on
-# compiling the game or running its test cycle. With this tool in dist/ (and
-# granadad-base-stripped.exe beside it, published by docker/build.Dockerfile),
-# scripts/package-standalone.ps1 re-packs a content tweak on the host in
-# seconds: run the packer over content/, concatenate onto the stripped base,
-# done. The docker build still packs its own standalone every green run --
-# that is the CI proof of the mechanism -- but it is no longer the only path.
+# The content packer ships so a pack can be re-made on the host without a
+# build. It used to feed granadad-standalone.exe (the raylib client plus a
+# pack); that's gone with the client. The docker build still packs
+# granadad-twin-gate-standalone.exe every green run -- that is the CI proof
+# of the pack mechanism.
 install(TARGETS granadad-pack-content RUNTIME DESTINATION .)
 install(TARGETS granadad-lint-dialogue RUNTIME DESTINATION .)
