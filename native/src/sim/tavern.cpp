@@ -14,6 +14,7 @@
 // STREET SENSES leg (b): kWardSpeakerIdBase, the one lift that keeps a ward
 // body's ledger row clear of the Gull's fourteen when a street swing lands.
 #include "granadad/sim/ward_voice.hpp"
+#include "brawl_roster.hpp"
 
 namespace granadad::sim {
 
@@ -1089,25 +1090,12 @@ const Actor* Tavern::respondingBouncer() const noexcept {
 
 void Tavern::reportOffence(Offence offence) {
     ++offences_;
-    switch (standing_) {
-        case Standing::Welcome:
-            standing_ = Standing::BeingWarned;
-            respondingBouncerId_ = -1;
-            break;
-        case Standing::BeingWarned:
-        case Standing::Warned:
-            // Told once. There is no third position between "warned" and
-            // "out", and refusing to leave is the same answer as swinging
-            // again -- which is the whole of the door policy.
-            standing_ = Standing::BeingEjected;
-            break;
-        case Standing::BeingEjected:
-        case Standing::Barred:
-            break;
+    // The ladder itself is brawl_roster's now, so a Godot room climbs the
+    // same one. What's the Tavern's is who answers it.
+    if (standing_ == Standing::Welcome) {
+        respondingBouncerId_ = -1;
     }
-    if (offence == Offence::RefusedToLeave && standing_ == Standing::Warned) {
-        standing_ = Standing::BeingEjected;
-    }
+    standing_ = nextDoorStanding(standing_, offence);
 }
 
 void Tavern::tickBouncers() {
@@ -2325,12 +2313,10 @@ bool Tavern::violenceInView() const noexcept {
 }
 
 bool Tavern::shouldRout(const Actor& actor) const noexcept {
-    if (moraleOffsetOf(actor.id()) < 0) {
-        // Phase 11: Frenzy suppresses rout.
-        return false;
-    }
-    return actor.role() != ActorRole::Vermin && !isProfessional(actor) &&
-           actor.intent() != Intent::Kill && isBloodied(actor.hp(), actor.hpMax());
+    // Phase 11: Frenzy suppresses rout.
+    return routsUnderLethal(actor.role() == ActorRole::Vermin, isProfessional(actor),
+                            moraleOffsetOf(actor.id()) < 0, actor.intent(), actor.hp(),
+                            actor.hpMax());
 }
 
 void Tavern::standBack() {
@@ -2357,13 +2343,9 @@ void Tavern::standBack() {
         // and the first standable tile inside the footprint on that line, the
         // far tile first. Somebody standing ON the player goes east, along
         // the bar; nobody stands still and nobody goes through a wall.
-        const std::int32_t dx = actor.x() - playerX_;
-        const std::int32_t dy = actor.y() - playerY_;
-        std::int32_t sx = dx > 0 ? 1 : (dx < 0 ? -1 : 0);
-        const std::int32_t sy = dy > 0 ? 1 : (dy < 0 ? -1 : 0);
-        if (sx == 0 && sy == 0) {
-            sx = 1;
-        }
+        const StepAway away = standBackStep(actor.x() - playerX_, actor.y() - playerY_);
+        const std::int32_t sx = away.x;
+        const std::int32_t sy = away.y;
         for (std::int32_t n = kStandBackTiles; n >= 1; --n) {
             const std::int32_t tx = actor.tileX() + sx * n;
             const std::int32_t ty = actor.tileY() + sy * n;
@@ -2541,7 +2523,7 @@ void Tavern::applyDefeat(std::int32_t winnerId) {
 
     // WHAT THE ROOM OWNS, applied here and nowhere else: the purse he went
     // through, and what everybody is carrying afterwards.
-    const std::int32_t taken = std::min(playerCoin_, lastDefeat_.coinTaken);
+    const std::int32_t taken = defeatPurseTaken(playerCoin_, lastDefeat_.coinTaken);
     playerCoin_ -= taken;
     lastDefeat_.coinTaken = taken;
     if (Actor* paid = mutableActorById(winnerId); paid != nullptr) {
@@ -3149,27 +3131,13 @@ std::int32_t Tavern::graceSecondsForPlayer() const noexcept {
     const std::int32_t watch = dialogue_.factions().indexOf("watch");
     const std::int32_t roofs = dialogue_.factions().indexOf("skyrunners");
     if (watch < 0 || roofs < 0) {
-        return kGraceSeconds;
+        return graceSeconds(false, 0, 0, false, false);
     }
-    // Divided by five so the whole 0..100 influence scale is worth twenty
-    // seconds of rope either way, and clamped so a house never gives none and
-    // never gives all night.
-    std::int32_t swing = (standings.influence(watch) - standings.influence(roofs)) / 5;
-    // S5. `grace` is the Watch's second rung, and until now it was a token with
-    // no reader -- the S4 review found it, and found the trap in it too: the
-    // swing above reads INFLUENCE, the ward's balance of power, which has
-    // nothing to do with the token that happens to share the word. Now the
-    // token means what it says. A house gives a watchman longer to finish his
-    // drink, because the house would rather not explain itself later.
-    if (standings.unlocked(watch, "grace")) {
-        swing += 8;
-    }
-    // And it gives a wanted man none of it: heat is what the ward has HEARD,
-    // and a bouncer hears everything.
-    if (dialogue_.crimes().warrant()) {
-        swing -= 10;
-    }
-    return std::clamp(kGraceSeconds + swing, kGraceSecondsFloor, kGraceSecondsCeiling);
+    // S5. `grace` is the Watch's second rung, and the swing reads INFLUENCE,
+    // the ward's balance of power, which has nothing to do with the token that
+    // happens to share the word. The sums are brawl_roster's.
+    return graceSeconds(true, standings.influence(watch), standings.influence(roofs),
+                        standings.unlocked(watch, "grace"), dialogue_.crimes().warrant());
 }
 
 void Tavern::applyReply(Reply& reply) {
