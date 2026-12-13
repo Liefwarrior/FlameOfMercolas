@@ -80,14 +80,15 @@ const LEARNED_BODY := "THAT'S THE WHOLE OF IT. BLEED HIM AND THE EMBER TAKES HIM
 const OPEN_LINE := "HIS %s TURNED ON YOURS. HE'S OPEN."   # the old build's lesson plate (session_duel.cpp), which only had blades
 const OPEN_WITH := ["HAND", "BLOW", "CUDGEL", "CUDGEL", "BLADE"]   # what turned, by brawl.hpp's Weapon
 const EMBER_HELD := "GABRI'S EMBER, SHUTTERED"
-## The glare off the ember: a warm wash that's heaviest round the edge of the frame, so the man it
-## caught stays in the middle of it and you can see him go.
+## The glare off the ember: a burn round the edge of the frame and nothing over the middle, so the
+## man it caught stays clear in it and you can see him go. Orange, not cream: it's fire in your eye,
+## not a page turning white.
 const GLARE := """shader_type canvas_item;
 uniform float glare = 0.0;
 void fragment() {
 	vec2 d = (SCREEN_UV - vec2(0.5, 0.45)) * vec2(1.5, 1.0);
-	float edge = smoothstep(0.12, 0.75, length(d));
-	COLOR = vec4(1.0, 0.80, 0.50, glare * mix(0.16, 0.78, edge));
+	float edge = smoothstep(0.42, 0.95, length(d));
+	COLOR = vec4(1.0, 0.58, 0.22, glare * 0.72 * edge);
 }
 """
 
@@ -907,11 +908,11 @@ func _catch_light(who: Node3D) -> void:
 	burn.omni_range = 3.4
 	burn.omni_attenuation = 1.2
 	burn.shadow_enabled = false
-	burn.light_energy = 2.4
+	burn.light_energy = 0.9   # a glow on him, not a lamp in his face: any more and the face goes white
 	_player.get_parent().add_child(burn)
 	var toward := _player.global_position - who.global_position
 	toward.y = 0.0
-	burn.global_position = who.global_position + toward.normalized() * 0.55 + Vector3(0, 1.55, 0)
+	burn.global_position = who.global_position + toward.normalized() * 0.9 + Vector3(0, 1.3, 0)
 	var tw := burn.create_tween()
 	tw.tween_property(burn, "light_energy", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(burn.queue_free)
