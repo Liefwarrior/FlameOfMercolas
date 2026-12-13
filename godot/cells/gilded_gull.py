@@ -102,7 +102,8 @@ HZ = 4.4                                              # the middle of the hearth
 FS = 0.66                                             # the kit's hearth is cut for a hall; this one is not
 panels("x", 0.0, -W, W, 1, gaps=[(-1.1, 1.1)])
 panels("z", -W, 0.0, D, 1)
-panels("z", W, 0.0, D, -1, gaps=[(HZ - 2.0, HZ + 2.0)])
+SZ = 7.9                                             # the stair door, in the hearth wall past the fire
+panels("z", W, 0.0, D, -1, gaps=[(HZ - 2.0, HZ + 2.0), (SZ - 0.75, SZ + 0.75)])
 panels("x", D, -W, W, -1, gaps=[(-0.9, 3.7)])
 
 # the floor of the chambers over: boards, joists, two long beams on four posts
@@ -130,6 +131,17 @@ r.leaf(0.0, 0.0)
 c.door("street", 0.0, 0.0, 0.0, 0, to="tarwalk_gull", at="gilded_gull.door", label="The Tarwalk", wide=1.7, tall=2.5)
 c.place("door", 0.0, 0.0, 1.3, "spawn", yaw=180)
 c.box(-0.8, 0.0, 0.2, 0.8, 0.012, 1.3, (0.27, 0.22, 0.15))               # a mat
+
+# the stair to the rooms over, behind a plank door in the hearth wall
+c.box(W - 0.07, 0.0, SZ - 0.5, W, 2.2, SZ + 0.5, OAK_D)
+for sy in (0.5, 1.3, 1.95):
+    c.box(W - 0.095, sy, SZ - 0.5, W - 0.07, sy + 0.08, SZ + 0.5, IRON, metal=True)
+c.box(W - 0.13, 1.0, SZ - 0.36, W - 0.095, 1.14, SZ - 0.24, IRON, metal=True)    # the latch
+c.box(W - 0.16, 0.0, SZ - 0.68, W, 2.36, SZ - 0.5, OAK)                         # the frame
+c.box(W - 0.16, 0.0, SZ + 0.5, W, 2.36, SZ + 0.68, OAK)
+c.box(W - 0.16, 2.2, SZ - 0.68, W, 2.36, SZ + 0.68, OAK)
+c.door("stair", W - 0.1, 0.0, SZ, -90, to="gull_rooms", at="stair", label="Up to the rooms", wide=1.0, tall=2.2)
+c.place("stair", W - 0.9, 0.0, SZ, "spawn", yaw=90)
 
 # no steel is drawn under this roof: it hangs by the door until its owner goes
 PEGS = [-2.2, -2.0, -1.8, -1.6, -1.4, -1.2]

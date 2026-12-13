@@ -118,6 +118,7 @@ var _shop: TradePanel            # a counter on screen, opened out of a conversa
 var _pack: PackPanel             # what's on you, on I (game/pack_panel.gd)
 var _search: Search              # what's on the bodies and in the stashes, and what you've had out of them
 var _ward: Ward                  # the street's purses: who's eating, drinking, working, abed (game/ward.gd)
+var _lodging: Lodging            # a room at the Gull, if Venn's let you one (game/lodging.gd)
 var _looting: SearchPanel        # a body or a stash, opened (game/search_panel.gd)
 var _picking: LockPanel          # a locked stash with the wire in it (game/lock_panel.gd)
 var _sheet: Sheet                # your skills, on the cell's sim (game/sheet.gd)
@@ -361,6 +362,11 @@ func _ready() -> void:
 		_map.closed.connect(_on_pack_closed)
 		_map.running.connect(func(on: bool) -> void: get_tree().paused = not on)
 		_talk.trade = null   # till this cell's sim has the counters on it
+		_lodging = Lodging.new()
+		if _carry.get("lodging") is Dictionary:
+			_lodging.take_back(_carry["lodging"])
+		_lodging.clock = _ward_now
+		_talk.lodging = _lodging
 		_talk.standing = null   # and its guilds
 		_page = CasebookPanel.new()
 		_page.book = _book
@@ -497,6 +503,7 @@ func _ready() -> void:
 					_trade.ward = _ward
 			else:
 				_ward = null
+			_show_hours()
 			# your skills live on the sim as well, and come through the door with you
 			_sheet = Sheet.new()
 			_sheet.start = _who
@@ -938,7 +945,7 @@ func _build_people(list: Array) -> void:
 		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s, "ap": ap,
 			"clip": String(p.get("clip", "idle")), "beat": p.get("beat", []),
 			"linger": float(p.get("linger", 6.0)), "pace": float(p.get("pace", 1.0)),
-			"seated": bool(p.get("seated", false))})
+			"seated": bool(p.get("seated", false)), "hours": p.get("hours", [])})
 		if p.has("foe"):
 			_foes.append({"i": _people.size() - 1, "rec": p["foe"], "arm": _in_hand(sk, p["foe"].get("arm", []))})
 		if solid:
@@ -2765,8 +2772,10 @@ func _process(delta: float) -> void:
 			_hour = fposmod(_hour + delta * 24.0 / (_day_min * 60.0), 24.0)
 			if _hour < was and was >= 0.0:
 				_next_day(1)
-			if _ward != null and int(_hour) != int(was):
-				_ward.run_to(_ward_now())
+			if int(_hour) != int(was):
+				if _ward != null:
+					_ward.run_to(_ward_now())
+				_show_hours()
 			if _open_sky and _sun != null and absf(_hour - _lit) >= 0.004:
 				_light(_hour)
 	if _hud != null:
@@ -3376,6 +3385,8 @@ func _mine(c: Dictionary) -> Dictionary:
 		c["search"] = _search.keep()
 	if _ward != null:
 		c["ward"] = _ward.keep()
+	if _lodging != null:
+		c["lodging"] = _lodging.keep()
 	if _sheet != null:
 		c["sheet"] = _sheet.keep()
 	if _standing != null:
@@ -3531,6 +3542,8 @@ func _open_search() -> bool:
 	if _stash >= 0:
 		var rec: Dictionary = _stashes[_stash]
 		var k := _search.stash(cell, rec)
+		if _lodging != null and _lodging.yours(String(rec.get("room", ""))):
+			_search.unlock(k)   # your own room's box: you've the key off Venn
 		if _search.locked(k):
 			_picking.begin(k, String(rec["label"]))
 		else:
@@ -3653,7 +3666,7 @@ func _open_wait(sleeping: bool) -> bool:
 func _lie_down(i: int) -> void:
 	var bed: Dictionary = _beds[i]
 	if String(bed.get("kind", "")) == "bed":
-		var no := Rest.whose(bed, _standing)
+		var no := Rest.whose(bed, _standing, _lodging)
 		if not no.is_empty():
 			_steel.say(no, 2.0)
 			return
@@ -3728,6 +3741,24 @@ func _skip(seconds: int) -> void:
 			_ring.cool(int(_steel.craft.now / float(Rest.STEPS)))
 	if _ward != null:
 		_ward.run_to(_ward_now())
+	_show_hours()
+
+
+## Who's about at this hour. Somebody the cell gives `hours` is only there between them: the Gull's
+## chambermaid by day, gone to bed at nine, and the master in the south-east room the other way about.
+## Gone, they're not drawn, not in the way and nobody's eyes.
+func _show_hours() -> void:
+	var h := int(maxf(_hour, 0.0)) % 24
+	for p: Dictionary in _people:
+		var span: Array = p.get("hours", [])
+		var who: Node3D = p["node"]
+		if span.size() != 2 or not is_instance_valid(who):
+			continue
+		var on := Ward.about(h, int(span[0]), int(span[1]))
+		who.visible = on
+		for c in who.get_children():
+			if c is StaticBody3D:
+				(c as StaticBody3D).collision_layer = 2 if on else 0
 
 
 ## The calendar goes round: the omens and the homelands' gifts are there again, and the shelves
@@ -4077,6 +4108,8 @@ func _save(slot: String, picture: Image = null) -> bool:
 		d["search"] = _search.keep()
 	if _ward != null:
 		d["ward"] = _ward.keep()
+	if _lodging != null:
+		d["lodging"] = _lodging.keep()
 	if _sheet != null:
 		d["sheet"] = _sheet.keep()
 	if _standing != null:
@@ -4112,6 +4145,8 @@ func _load(slot: String) -> bool:
 		_carry["search"] = d["search"]
 	if d.get("ward") is Dictionary:
 		_carry["ward"] = d["ward"]
+	if d.get("lodging") is Dictionary:
+		_carry["lodging"] = d["lodging"]
 	if d.get("sheet") is Dictionary:
 		_carry["sheet"] = d["sheet"]
 	if d.get("standing") is Dictionary:

@@ -325,7 +325,7 @@ class Cell:
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
                who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None, foe=None,
-               only=False, teaches=False, bare=()):
+               only=False, teaches=False, bare=(), hours=None):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
@@ -351,7 +351,9 @@ class Cell:
         he's out of sight and the body on the hook stands for him; then the body goes, he drops, and
         he's at you. `apart` is the steps between one of them and the next (50).
         `bare` takes things off them: any part of theirs with one of these in its name is left in
-        the box ("ShoulderAttach" for a soldier's pauldrons on somebody who isn't one)."""
+        the box ("ShoulderAttach" for a soldier's pauldrons on somebody who isn't one).
+        `hours` is (from, to) on the clock: they're only about between those hours, and gone the rest
+        of the day (to=6 with from=21 runs over midnight)."""
         body = self.cast()[kind]
         if face:
             yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
@@ -385,6 +387,8 @@ class Cell:
             rec["linger"] = linger
         if pace is not None:
             rec["pace"] = pace
+        if hours is not None:
+            rec["hours"] = [int(hours[0]), int(hours[1])]
         for key, value in (("who", who), ("job", job), ("call", call), ("only", only), ("teaches", teaches)):
             if value:
                 rec[key] = value

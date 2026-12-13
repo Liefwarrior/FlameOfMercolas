@@ -98,11 +98,14 @@ static func _awake_near(steel: Steel, at: Vector3, reach: float) -> Dictionary:
 	return {}
 
 
-## A bed's own gate: "" if it's yours to sleep in. The Mission's end bunk is a Disciple's.
-static func whose(bed: Dictionary, standing: Standing) -> String:
+## A bed's own gate: "" if it's yours to sleep in. The Mission's end bunk is a Disciple's, and a
+## Gull room's bed is whoever's paid Venn for the room tonight.
+static func whose(bed: Dictionary, standing: Standing, lodging: Lodging = null) -> String:
 	var w: Dictionary = bed.get("whose", {})
 	if w.is_empty():
 		return ""
+	if w.has("room"):
+		return "" if lodging != null and lodging.yours(String(w["room"])) else NOT_YOURS
 	if standing == null or not standing.unlocked(String(w.get("guild", "")), String(w.get("unlock", ""))):
 		return NOT_YOURS
 	return ""

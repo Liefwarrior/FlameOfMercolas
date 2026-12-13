@@ -189,6 +189,15 @@ func ledger() -> Dictionary:
 			"rough": v[6], "hungry": v[7], "begged": v[8], "bodies": v[9]}
 
 
+## Whether an hour falls in a (from, to) on the clock: 7 to 21 is the day, 21 to 7 runs over midnight.
+static func about(hour: int, from: int, to: int) -> bool:
+	if from == to:
+		return true
+	if from < to:
+		return hour >= from and hour < to
+	return hour >= from or hour < to
+
+
 func keep() -> Dictionary:
 	if sim != null:
 		_image = Array(sim.call("street_keep"))

@@ -743,6 +743,33 @@ Crumb and a save round trip, no cell and no art:
 
     godot --headless --path godot --script res://tools/street_check.gd
 
+## The Gull's guest floor
+
+Up the stair in the Gilded Gull's east wall (`cells/gull_rooms.py`): a passage, and two rooms
+either side of it, each with a bed and a strongbox at its foot. The old build's four
+(Tavern::rentRoom, crackStrongbox).
+
+- Ask Venn for "A room for the night" and it's 12c (the old kRoomPrice) for the north-west room
+  till noon after. Ask in the morning and it runs out at noon that same day. The 12 goes in his
+  coat. That's `game/lodging.gd`, off `rent` in `content/raws/rest/beds.json`.
+- Your room's bed sleeps you like any bed of yours. The other three are the masters' and it's
+  NO BED HERE IS YOURS.
+- Your room's box opens without the wire and keeps whatever you put in it, through doors and saves.
+  The masters' boxes are locked -- the north ones warded, the south plain -- with 14c and a piece
+  in each. Pick one and it's a wire in a lock like anywhere else.
+- The chambermaid's about from seven till nine at night, going round the rooms. At nine she's gone
+  to bed and a ship's master's up in the south-east room till seven. Somebody with `hours` on them
+  in a cell (cellkit's `person(hours=(from, to))`) is only drawn, solid and watching between
+  those hours, so whoever's about is who sees you at a box.
+
+`tools/lodging_check.gd` rents it short and paid, at night and in the morning, and checks the
+beds, the boxes, Venn's list, the noon it runs out and the hours:
+
+    godot --headless --path godot --script res://tools/lodging_check.gd
+
+Rerun `cells/gilded_gull.py` (the door's on the east wall now) and `cells/gull_rooms.py` -- both
+went in without me seeing them built, so look at the stair door and the room sizes.
+
 ## The pack
 
 I anywhere you're on your feet and nobody's up and after you. The world stops under it like the
@@ -830,7 +857,7 @@ the apprentice's lock and it's meant to be. Every probe works the skill. Picked,
 doors and in a save.
 
 The Hold's crate is a plain lock and the Parlour's chest a stout one, my calls. The lodgers'
-strongboxes want the Gull's guest floor, which isn't a cell yet -- they come with the living ward.
+strongboxes are on the Gull's guest floor (see The Gull's guest floor).
 
 `tools/lock_check.gd` drives it with real key presses, no cell and no art: picks the chest blind,
 boots the crate, jams a master's lock on one pick:
@@ -1528,6 +1555,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The Gull's guest floor is in (see The Gull's guest floor): rent the north-west room off Venn,
+  sleep in it, keep things in its box. The masters' boxes are there to pick, with the chambermaid
+  about by day and a master by night. Rerun `cells/gilded_gull.py` and `cells/gull_rooms.py`.
 
 - The street's purses are in (see The street's purses): everybody's working, eating, drinking and
   bedding down off the clock, the sailors pay for the Gull's beds or sleep rough, and the map shows

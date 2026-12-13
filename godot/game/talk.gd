@@ -16,6 +16,7 @@ const START_TOPICS := ["the-bloodletter"]   # why you were sent: you step ashore
 const LESSON := "lesson"
 ## Not a topic either: what you ask somebody who keeps a counter, and it opens their shelf.
 const TRADE := "trade"
+const ROOM := Lodging.ROOM   # a night upstairs, at the Gull's counter
 ## Which of his lines go with the first lesson, the second, the third: [teaching.offered, teaching.taken].
 const LESSON_ROWS := [[1, 0], [0, 2], [2, 1]]
 
@@ -37,6 +38,7 @@ var book: Casebook               # told what you hear, if there is one
 var craft: Craft                 # handed what you're taught, if there is one (it needs the sim built)
 var trade: Trade                 # the counters, if this cell's sim has them on it
 var standing: Standing           # the guilds, if this cell's sim has them on it
+var lodging: Lodging             # the Gull's rooms, if there's anybody to let them
 var _guild_title: Dictionary = {}   # the guild topic on the list now -> what it's called
 var _teach: Dictionary = {}      # "offered" / "taken" / "beyond" -> the priest's lines
 var _turned_away := 0
@@ -121,6 +123,8 @@ func title_of(topic: String) -> String:
 		return "Learn a crafting"
 	if topic == TRADE:
 		return "Trade"
+	if topic == ROOM and lodging != null:
+		return "%s (%dc)" % [lodging.ask, lodging.price]
 	if _guild_title.has(topic):
 		return _guild_title[topic]
 	var t: Dictionary = topics.get(topic, {})
@@ -170,6 +174,8 @@ func topics_for(tags: Dictionary) -> Array:
 	var out: Array = []
 	if trade != null and not trade.counter_of(tags).is_empty():
 		out.append(TRADE)   # first, because it's what you came to a counter for
+	if lodging != null and lodging.lets(tags):
+		out.append(ROOM)
 	for id in order:
 		if known.has(id) and not _answer(tags, id).is_empty():
 			out.append(id)
@@ -194,7 +200,7 @@ func teaches(tags: Dictionary) -> bool:
 func is_new(tags: Dictionary, topic: String) -> bool:
 	if topic == LESSON:
 		return craft != null and not craft.lessons().is_empty()
-	if topic == TRADE:
+	if topic == TRADE or topic == ROOM:
 		return false
 	if topic == Standing.JOIN or topic == Standing.RISE:
 		return true
@@ -220,6 +226,8 @@ func greet(tags: Dictionary) -> Dictionary:
 func ask(tags: Dictionary, topic: String) -> Dictionary:
 	if topic == LESSON and teaches(tags):
 		return _lesson(tags)
+	if topic == ROOM and lodging != null and lodging.lets(tags):
+		return _heard(lodging.rent(trade), tags)
 	if (topic == Standing.JOIN or topic == Standing.RISE) and standing != null:
 		return _guild(tags, topic)
 	asked["%s/%s" % [_key(tags), topic]] = true
