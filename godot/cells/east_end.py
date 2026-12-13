@@ -713,5 +713,23 @@ c.title = ("The Docks of Granadad", "The Strand", "")
 # lit for the evening you step ashore in; "sky": "open" lets the hour move it from there
 c.defaults = {"mood": "gold", "sun": "-112,19", "sky": "open"}
 
+# ================================================================ the roofs' boards
+# Where the Gullet goes up. A coal shed against the back lane's houses, and over it the boards the roofs
+# keep: two lofts stood on the lane a long stride apart, tarred black, nothing on their tops but planks.
+# Up the shed, up the loft, over the gap, and off the far one back into the lane (game/climb.gd). Both
+# loft tops are roofs: the first time you're up there, that's a roof run.
+rr = random.Random(2121)
+TAR = (0.16, 0.13, 0.10)
+BOARDS_Y = T1 + 4.6                                                 # a storey and more off the lane
+t.shack(103.5, 7.6, 106.5, 10.3, T1 - 0.02, T1 + 2.3, boards=TIMBER, rng=rr)                 # the coal shed
+t.shack(106.5, 7.6, 109.0, 10.3, T1 - 0.02, BOARDS_Y, boards=TAR, roof="the boards", rng=rr)
+t.shack(110.8, 7.6, 113.2, 10.3, T1 - 0.02, BOARDS_Y, boards=TAR, roof="the boards", rng=rr)
+c.put(SACKS[2], 104.4, T1 + 2.3, 9.4, yaw=rr.uniform(0, 360))      # what the shed keeps on its lid
+c.put(CASKS[5], 108.3, BOARDS_Y, 9.7, yaw=rr.uniform(0, 360))      # and somebody's left a keg up top
+c.place("boards.foot", 104.8, T1, 6.4, "crossing", site="gullet")
+c.place("boards.top", 107.6, BOARDS_Y, 9.0, "spot", site="gullet")
+c.roof("the hold", HX0 - 0.5, HZ0 - 0.6, HX1 + 0.5, HZ1 + 0.6, EAVE, EAVE + 3.6)   # the Drowned Hold's own, if you get up there
+c.camera("the boards", [101.2, T1 + 1.7, 3.4], [109.6, T1 + 4.0, 9.0], 62)
+
 if __name__ == "__main__":
     c.write()

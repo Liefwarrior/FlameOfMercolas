@@ -1628,11 +1628,23 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: climbing and the roofs, the deeper talk (tell me about,
+Not across from the old window build yet: the deeper talk (tell me about,
 rumours, the tone dial, a drink, who remembers you) and the journal, the cases shelf and letters,
 contracts and errands and the guild beats past the oath, tenure and the legend, the priest's bench
 for making your own crafting, weather, the ward map and its fog, and the notables not placed yet.
 
+- Climbing and the roofs are back (game/climb.gd, native/godot/gdext_vertical.cpp). Space does what
+  the old Vertical key did: up onto a ledge no more than a storey up, else over a gap to the far roof
+  (three tiles, four with the roofs' rung or at skyrunning 20), else down off the edge, else it's a
+  jump. Walking face-on into a ledge you can make hauls you up it unless you're crouched. The sim
+  does the sums -- wind (5 a jump, 10 a haul, 8 a leap, winded means no haul and no leap), the old
+  fall table (a storey 7, two 50, three 109, less taught, less into water) and a use of SKYRUNNING
+  on every climb, leap and drop. A fall off the end of a walk is charged too now, and a fall
+  never finishes you. Getting higher than you've been on a marked roof is a ROOF_RUN on the
+  ledger -- nobody saw it, the roofs like you 2 better. The east end grew a coal shed and two
+  lofts behind the Hold to try it on (`python3 cells/east_end.py` in the art overlay). New
+  methods only, the ABI number stays, but build the dll again with `pwsh godot/tools/build_sim.ps1`.
+  `tools/climb_check.gd` walks a yard and the east end's boards.
 - The four below landed together: ABI 20 (justice, nemesis and goods glue), so build the dll again
   with `pwsh godot/tools/build_sim.ps1`. A killing somebody saw puts the dead man's name on the
   paper the bench reads.
