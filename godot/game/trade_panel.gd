@@ -245,10 +245,9 @@ func _strike() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed):
 		return
-	var key: int = event.physical_keycode
-	if key == KEY_ESCAPE:
+	if Actions.pressed(event, &"page_back", true):
 		end()
-	elif key == KEY_TAB and not event.echo:
+	elif Actions.pressed(event, &"page_tab"):
 		if trade.buys(counter):
 			selling = not selling
 			slider = 0
@@ -256,23 +255,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			_said.text = ""
 			Sound.play("UiTick")
 			_refresh()
-	elif (key == KEY_DOWN or key == KEY_S) and not _rows.is_empty():
+	elif Actions.pressed(event, &"page_down", true) and not _rows.is_empty():
 		_sel = (_sel + 1) % _rows.size()
 		slider = 0
 		Sound.play("UiTick")
 		_mark()
-	elif (key == KEY_UP or key == KEY_W) and not _rows.is_empty():
+	elif Actions.pressed(event, &"page_up", true) and not _rows.is_empty():
 		_sel = (_sel - 1 + _rows.size()) % _rows.size()
 		slider = 0
 		Sound.play("UiTick")
 		_mark()
-	elif key == KEY_D or key == KEY_RIGHT:
+	elif Actions.pressed(event, &"page_right", true):
 		slider = mini(Trade.SLIDE_MAX, slider + STEP)
 		_show_deal()
-	elif key == KEY_A or key == KEY_LEFT:
+	elif Actions.pressed(event, &"page_left", true):
 		slider = maxi(0, slider - STEP)
 		_show_deal()
-	elif (key == KEY_E or key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE) and not event.echo:
+	elif Actions.pressed(event, &"page_take"):
 		_strike()
 	else:
 		return

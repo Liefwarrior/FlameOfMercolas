@@ -939,25 +939,21 @@ func _input(event: InputEvent) -> void:
 	if _typing:
 		_type(key)
 		return
-	match key.physical_keycode:
-		KEY_W, KEY_UP:
-			_step(-1)
-		KEY_S, KEY_DOWN:
-			_step(1)
-		KEY_A, KEY_LEFT:
-			_change(-1)
-		KEY_D, KEY_RIGHT:
-			_change(1)
-		KEY_E, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			if not key.echo:
-				press()
-		KEY_ESCAPE, KEY_BACKSPACE:
-			if not key.echo:
-				back()
-		KEY_F11:
-			if not key.echo:   # the Window row, kept in step
-				Saves.flip_window(settings)
-				_paint()
+	if Actions.pressed(key, &"page_up", true):
+		_step(-1)
+	elif Actions.pressed(key, &"page_down", true):
+		_step(1)
+	elif Actions.pressed(key, &"page_left", true):
+		_change(-1)
+	elif Actions.pressed(key, &"page_right", true):
+		_change(1)
+	elif Actions.pressed(key, &"page_take"):
+		press()
+	elif Actions.pressed(key, &"page_back") or Actions.pressed(key, &"page_erase"):
+		back()
+	elif Actions.pressed(key, &"fullscreen"):   # the Window row, kept in step
+		Saves.flip_window(settings)
+		_paint()
 
 
 func _physics_process(delta: float) -> void:

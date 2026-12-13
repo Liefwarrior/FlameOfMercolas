@@ -4,7 +4,7 @@ extends CanvasLayer
 ##
 ## WHAT a blow does is the sim's: strike(), what a guard keeps of it, what an NPC's swing roll says
 ## about that swing, the wind pool, and every step count the rhythm runs on come over the bridge
-## (native/godot/granadad_gdext.cpp), the same rules the tavern fights on. WHEN is this file's: it has
+## (native/godot/gdext_fight.cpp), the same rules the tavern fights on. WHEN is this file's: it has
 ## the bodies and the clock. One step() is one sim step -- sixty a second, Godot's physics tick.
 ##
 ## The rhythm, in the sim's words: press and let go to swing, hold past the hard threshold and it
@@ -38,8 +38,9 @@ extends CanvasLayer
 signal fell(top: String, bottom: String)
 signal settled(who: String, i: int)   # one of the two under the ward is done with: thin, merle
 signal took(what: String)             # something small went in a pocket: the ring
+signal landed(foe: Dictionary, damage: int, downed: bool)   # a blow of yours that landed, and what it took
 
-## what rules() hands back, in its order (granadad_gdext.cpp). Add at the END, there and here.
+## what rules() hands back, in its order (gdext_fight.cpp). Add at the END, there and here.
 enum Rule { STEPS, HARD_HOLD, RECOVERY, CHARGE, HARD_CHARGE, TERM_FULL, HARD_RECOVERY, SWING_COST,
 	HARD_COST, CATCH_COST, REACH, HALF_WIDTH, NPC_INTERVAL, NPC_OFFSET, NPC_RETRY, STAGGER, RECOIL,
 	BLOCK_STAGGER, DEATH_HOLD, HEALTH, BOUNCER_HEALTH, BLOODIED_NUM, BLOODIED_DEN, MM_PER_TILE }
@@ -679,9 +680,12 @@ func _swing() -> void:
 		if r[2] == 0:
 			r[4] = 1
 	if not String(f["kind"]).is_empty():
+		var before := int(f["hp"])
 		_land_under(f, r[2], hard, was_awake)
+		landed.emit(f, before - int(f["hp"]), int(f["hp"]) <= 0)
 		return
 	f["hp"] = r[2]
+	landed.emit(f, r[1], r[4] == 1)
 	_tell("you hit %s%s for %d%s, he has %d of %d" % [f["call"], " hard" if hard else "", r[1],
 			" on his guard" if r[6] == 1 else "", f["hp"], f["hp_max"]])
 	Sound.blow()

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Does the pad stand in for the keys the way the old build laid it out (R10)? The deadzone and the
-## cubic turn, the buttons in the world and on a page, a button held and let go, the quick bar's
+## cubic turn, the buttons in the world and on a page (out of InputMap now), a button held and let go, the quick bar's
 ## steps, and the keys page's own rows. No pad needed: the buttons are pressed by hand.
 ##
 ##     godot --headless --path godot --script res://tools/pad_check.gd
@@ -54,12 +54,24 @@ func _run() -> void:
 		wrong.append("X on a page isn't the page's own")
 	# nothing in the world is doubled up on one button, and the triggers aren't buttons at all
 	var seen := {}
-	for b: JoyButton in Pad.WORLD:
-		if seen.has(Pad.WORLD[b]):
-			wrong.append("two buttons in the world press %d" % Pad.WORLD[b])
-		seen[Pad.WORLD[b]] = true
-	if Pad.WHEEL.has(JOY_BUTTON_DPAD_UP) or Pad.WORLD.has(JOY_BUTTON_DPAD_LEFT):
+	var in_world := Pad.world()
+	for b: int in in_world:
+		if seen.has(in_world[b]):
+			wrong.append("two buttons in the world press %d" % in_world[b])
+		seen[in_world[b]] = true
+	if in_world.size() != world.size():
+		wrong.append("the world has %d buttons on keys, wants %d" % [in_world.size(), world.size()])
+	var steps := Pad.wheel()
+	if steps.get(JOY_BUTTON_DPAD_LEFT, -1) != MOUSE_BUTTON_WHEEL_UP \
+			or steps.get(JOY_BUTTON_DPAD_RIGHT, -1) != MOUSE_BUTTON_WHEEL_DOWN \
+			or steps.has(JOY_BUTTON_DPAD_UP) or in_world.has(JOY_BUTTON_DPAD_LEFT):
 		wrong.append("the quick bar's steps are on the wrong D-pad")
+	# the D-pad and the stick walk a page with the arrows
+	if Pad.arrows() != [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+		wrong.append("a page's arrows aren't the arrows: %s" % [Pad.arrows()])
+	# the keys page names the same buttons InputMap has
+	if Pad.button_for(KEY_E) != "A" or Pad.button_for(KEY_J) != "D-pad up":
+		wrong.append("E reads %s and J %s on the glass" % [Pad.button_for(KEY_E), Pad.button_for(KEY_J)])
 
 	# a button pressed and let go presses and lets go of its key
 	var pad := Pad.new()

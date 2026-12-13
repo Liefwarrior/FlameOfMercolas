@@ -237,15 +237,14 @@ func end() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed):
 		return
-	var k: int = event.physical_keycode
-	if k == KEY_ESCAPE and not event.echo:
+	if Actions.pressed(event, &"page_back"):
 		end()
-	elif k == KEY_W or k == KEY_UP:
+	elif Actions.pressed(event, &"page_up", true):
 		_move(-1)
-	elif k == KEY_S or k == KEY_DOWN:
+	elif Actions.pressed(event, &"page_down", true):
 		_move(1)
-	elif (k == KEY_E or k == KEY_SPACE or k == KEY_ENTER or k == KEY_KP_ENTER) and not event.echo:
+	elif Actions.pressed(event, &"page_take"):
 		_probe()
-	elif k == KEY_F and not event.echo:
+	elif Actions.pressed(event, &"page_force"):
 		_force()
 	get_viewport().set_input_as_handled()

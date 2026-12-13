@@ -10,6 +10,12 @@ extends RefCounted
 ## What's in one is the scene script's business (its _save and _load). This only knows the
 ## envelope: the version, when it was written, and the few lines a list of saves shows.
 ##
+## The parts. Something with its own state to keep goes in a save, and through a door, without
+## the scene's _save and _load knowing about it: it says part("its name", keep, take) once it's
+## made in a cell, and its keep() goes in under "parts" with everything else. What comes back is
+## handed to its take() -- straight away if it's already there, or when it says part(). A save
+## from before there were parts has none, and loads the same as it always did.
+##
 ## Settings are settings.json in the same folder. --saves=dir points all of it somewhere else,
 ## which is what a no-hands drive does so it never writes over anybody's game.
 
@@ -43,8 +49,53 @@ const BUSES := [["Master", "volume"], ["Effects", "effects"], ["Music", "music"]
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 static var dir := "user://saves"
+static var _parts: Dictionary = {}     # name -> [keep, take], this cell's
+static var _pending: Dictionary = {}   # name -> what came back for a part that hasn't said part() yet
 static var _sized := false       # the window's been given its size once this run
 static var _gamma: Dictionary = {}   # brightness step -> its curve, made once
+
+
+## A part of the save, by its name. `keep` gives what goes in (anything JSON.from_native takes),
+## `take` gets it back. If something came back for it already it's taken now.
+static func part(name: String, keep: Callable, take: Callable) -> void:
+	_parts[name] = [keep, take]
+	if _pending.has(name):
+		var got: Variant = _pending[name]
+		_pending.erase(name)
+		take.call(got)
+
+
+## What came back, out of a save or through a door: {name: what its keep gave}. A part that's
+## there already takes its own now; the rest wait for theirs.
+static func arrive(parts: Variant) -> void:
+	_pending.clear()
+	if not parts is Dictionary:
+		return
+	for name: String in (parts as Dictionary):
+		if _parts.has(name):
+			((_parts[name] as Array)[1] as Callable).call(parts[name])
+		else:
+			_pending[name] = parts[name]
+
+
+## Every part's keep, and anything that came back for a part this cell never made, so it isn't
+## lost on the way through.
+static func kept() -> Dictionary:
+	var out := _pending.duplicate(true)
+	for name: String in _parts:
+		var keep: Callable = (_parts[name] as Array)[0]
+		if keep.is_valid():
+			out[name] = keep.call()
+	return out
+
+
+static func has_part(name: String) -> bool:
+	return _parts.has(name)
+
+
+## A new cell: nobody's said part() in it yet.
+static func forget_parts() -> void:
+	_parts.clear()
 
 
 static func path(slot: String) -> String:

@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## The shelf is content/raws/spells, read by the sim's own Spellbook. What a crafting costs, whether
 ## it opens, how long before the next and what order the priest hands them over in are all asked
-## across (native/godot/granadad_gdext.cpp: craft_load, craft, craft_offer, cast_link, link_rules,
+## across (native/godot/gdext_cast.cpp: craft_load, craft, craft_offer, cast_link, link_rules,
 ## tune). What's kept here is what you know, what's in hand, the link meter and the holds, on a
 ## clock of its own that goes with you from cell to cell. WHO a crafting lands on is the fight's
 ## (game/steel.gd has the bodies).

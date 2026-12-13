@@ -7,6 +7,18 @@ extends RefCounted
 ## brush-off. A {topic-id|words} marker in a line is a keyword -- hearing it is how a topic gets
 ## onto your list.
 ##
+## Topics that aren't the raws' -- a charge to answer, a job somebody's offering -- come from a
+## provider: anything that says Talk.provide(itself) and has
+##
+##   topics_for(tags) -> Array            the topic ids it has for this person, [] for none
+##   title_of(topic, tags) -> String      what the list calls one
+##   answer(topic, tags) -> Variant       asked: the raw line ({id|words} keywords and all), or
+##                                        {text, ...} with whatever else the panel should get back
+##   is_new(topic, tags) -> bool          optional: lit on the list (else till it's asked)
+##
+## They go on the list after everything of the raws', in the order they were provided. Every cell
+## starts with none (Hooks.reset).
+##
 ## STAND-IN. The sim already does all of this in C++ (native/include/granadad/sim/dialogue_topics.hpp),
 ## with attitude and faction on top. Once the sim is wired in under Godot this file turns into one
 ## call across. Same files, same order, so nothing written against it has to change.
@@ -47,6 +59,23 @@ var lodging: Lodging             # the Gull's rooms, if there's anybody to let t
 var _guild_title: Dictionary = {}   # the guild topic on the list now -> what it's called
 var _teach: Dictionary = {}      # "offered" / "taken" / "beyond" -> the priest's lines
 var _turned_away := 0
+var _provided: Dictionary = {}   # a provider's topic on the list now -> [provider, title]
+
+static var _providers: Array = []
+
+
+## Topics from somewhere other than the raws (see the top).
+static func provide(p: Object) -> void:
+	if not _providers.has(p):
+		_providers.append(p)
+
+
+static func unprovide(p: Object) -> void:
+	_providers.erase(p)
+
+
+static func forget_providers() -> void:
+	_providers.clear()
 
 
 static func raws() -> String:
@@ -156,6 +185,8 @@ func name_of(tags: Dictionary) -> String:
 
 
 func title_of(topic: String) -> String:
+	if _provided.has(topic):
+		return String(_provided[topic][1])
 	if topic == LESSON:
 		return "Learn a crafting"
 	if topic == TRADE:
@@ -223,6 +254,15 @@ func topics_for(tags: Dictionary) -> Array:
 		if not g.is_empty():
 			_guild_title[g] = standing.title_of(g, tags)
 			out.append(g)
+	for p: Object in _providers:
+		if not is_instance_valid(p):
+			continue
+		for topic: Variant in p.call("topics_for", tags):
+			var id := String(topic)
+			if id.is_empty() or out.has(id):
+				continue
+			_provided[id] = [p, String(p.call("title_of", id, tags))]
+			out.append(id)
 	return out
 
 
@@ -235,6 +275,11 @@ func teaches(tags: Dictionary) -> bool:
 
 
 func is_new(tags: Dictionary, topic: String) -> bool:
+	if _provided.has(topic):
+		var p: Object = _provided[topic][0]
+		if is_instance_valid(p) and p.has_method("is_new"):
+			return bool(p.call("is_new", topic, tags))
+		return not asked.has("%s/%s" % [_key(tags), topic])
 	if topic == LESSON:
 		return craft != null and not craft.lessons().is_empty()
 	if topic == TRADE or topic == ROOM:
@@ -261,6 +306,8 @@ func greet(tags: Dictionary) -> Dictionary:
 
 ## Ask about a topic. Returns {text, learned}; text is empty only if they have nothing at all.
 func ask(tags: Dictionary, topic: String) -> Dictionary:
+	if _provided.has(topic) and is_instance_valid(_provided[topic][0]):
+		return _ask_provided(tags, topic)
 	if topic == LESSON and teaches(tags):
 		return _lesson(tags)
 	if topic == ROOM and lodging != null and lodging.lets(tags):
@@ -276,6 +323,19 @@ func ask(tags: Dictionary, topic: String) -> Dictionary:
 	var got := _heard(line, tags)
 	if book != null:
 		book.asked(tags.get("who", ""), topic, self)
+	return got
+
+
+## A provider's topic: its answer, heard the way any line is (its keywords go on your list), with
+## whatever else it handed back laid on top.
+func _ask_provided(tags: Dictionary, topic: String) -> Dictionary:
+	asked["%s/%s" % [_key(tags), topic]] = true
+	var said: Variant = (_provided[topic][0] as Object).call("answer", topic, tags)
+	var more: Dictionary = said if said is Dictionary else {"text": String(said)}
+	var got := _heard(String(more.get("text", "")), tags)
+	for k: Variant in more:
+		if k != "text" and k != "learned":
+			got[k] = more[k]
 	return got
 
 

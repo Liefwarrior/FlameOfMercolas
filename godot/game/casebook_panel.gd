@@ -354,14 +354,13 @@ func _mark() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed):
 		return
-	var key: int = event.physical_keycode
-	if (key == KEY_ESCAPE or key == KEY_TAB or key == KEY_J) and not event.echo:
+	if Actions.pressed(event, &"page_back") or Actions.pressed(event, &"page_tab") or Actions.pressed(event, &"menu"):
 		shut()
-	elif (key == KEY_DOWN or key == KEY_S) and not _ids.is_empty():
+	elif Actions.pressed(event, &"page_down", true) and not _ids.is_empty():
 		_sel = (_sel + 1) % _ids.size()
 		Sound.play("BookFlip")
 		_mark()
-	elif (key == KEY_UP or key == KEY_W) and not _ids.is_empty():
+	elif Actions.pressed(event, &"page_up", true) and not _ids.is_empty():
 		_sel = (_sel - 1 + _ids.size()) % _ids.size()
 		Sound.play("BookFlip")
 		_mark()

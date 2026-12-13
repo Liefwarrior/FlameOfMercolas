@@ -3,7 +3,7 @@ extends RefCounted
 ## Your purse, what you carry, and the ward's counters.
 ##
 ## The things are content/raws/items, the counters content/raws/shops, both read by the sim itself
-## (native/godot/granadad_gdext.cpp: items_load, shops_load, shelf, pawn, buy, sell, haggle). The
+## (native/godot/gdext_trade.cpp: items_load, shops_load, shelf, pawn, buy, sell, haggle). The
 ## prices are the sim's: the thing's own royals, what the keeper thinks of you, the haggle gap, and
 ## for a sale what the counter pays and whether it'll touch stolen goods. What's kept here is what
 ## goes with you from cell to cell, because every cell has a sim of its own: the purse, and the

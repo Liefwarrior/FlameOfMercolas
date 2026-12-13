@@ -26,7 +26,7 @@ extends CanvasLayer
 ## WHO CAN SEE YOU is the sim's, not the cell's physics. Every look, everybody's square on the
 ## sim's own map (game/sim_map.gd, the one the cell bakes) and which way they face goes over the
 ## bridge, with yours, and the sim says who's got a line to you, how far off they are in squares and
-## whether you're in front of them (native/godot/granadad_gdext.cpp: look, notice_by; the line is
+## whether you're in front of them (native/godot/gdext_sight.cpp: look, notice_by; the line is
 ## sim/sight.hpp's). What's done here with it -- who walks over, who steps aside, who turns their
 ## head -- is the cell's to draw, and it can use what it likes for that.
 ##
@@ -395,7 +395,7 @@ func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 	if r[0] == 1:
 		out["caught"] = true
 		out["line"] = "%s %s" % [called, "WAS WATCHING YOUR HANDS." if n[3] == 1 else "FEELS THE HAND AND TURNS."]
-		var v := ring.act(Ring.Act.LIFT, ring.rule[Ring.Rule.OFFENCE_HEAT], true, seer)
+		var v := ring.act(Ring.Act.LIFT, ring.crimes.heat_of(Crimes.Act.LIFT), true, seer, Crimes.Act.LIFT)
 		_tell("a hand in %s's coat, and caught: %d on %s now" % [_id(i), int(v["heat"]),
 				"you" if int(v["report"]) == Ring.Report.TRUE else ring.name_of(int(v["face"]))])
 		_judged(v)
@@ -414,7 +414,9 @@ func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 		_tell("%s saw the hand and won't say" % _id(eyes[0]))
 		eyes = []
 	out["seen"] = not eyes.is_empty()
-	var v := ring.act(Ring.Act.LIFT, ring.rule[Ring.Rule.OFFENCE_HEAT] if out["seen"] else 0, out["seen"], seer)
+	# a lift's the ledger's: its tally either way, and the old build's 8 on whoever it went down to
+	var v := ring.act(Ring.Act.LIFT, ring.crimes.heat_of(Crimes.Act.LIFT) if out["seen"] else 0, out["seen"], seer,
+			Crimes.Act.LIFT)
 	if out["seen"]:
 		_judged(v)
 		_queue.append([now + 0.8, eyes[0], ring.bark("lift.seen", _id(eyes[0]), int(now), true)])

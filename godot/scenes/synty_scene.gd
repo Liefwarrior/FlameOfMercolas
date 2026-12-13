@@ -112,6 +112,10 @@ var _sim: Object                 # the C++ sim, when it's been built (game/sim_b
 var _bounds := Rect2()           # where the cell ends for the sim, if it says
 var _steel: Steel                # the fight, and the two bars (game/steel.gd). Null till the sim's built.
 var _ring: Ring                  # the Ring of Illusion: its faces, and what the Watch has on each (game/ring.gd)
+var _crimes: Crimes              # what's on your own name: the sim's crime ledger (game/crimes.gd)
+var _offer: Object               # a hook's E (game/hooks.gd) that's up on the prompt, if one is
+var _offer_said := ""
+var _offer_at: Dictionary = {}
 var _street: Street              # what the street does about a face, and about a blade (game/street.gd)
 var _trade: Trade                # your purse, your pack and the ward's counters (game/trade.gd)
 var _shop: TradePanel            # a counter on screen, opened out of a conversation
@@ -165,6 +169,8 @@ var _mark_mat: StandardMaterial3D
 
 
 func _ready() -> void:
+	Hooks.reset()   # a new cell: nobody listening, nothing offering, and the save's parts come back
+	Saves.arrive(_carry.get("parts", {}))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--"):
 			var kv := a.substr(2).split("=", true, 1)
@@ -179,9 +185,9 @@ func _ready() -> void:
 	_pad = Pad.new()
 	_pad.process_mode = Node.PROCESS_MODE_ALWAYS   # pages stop the world, and a pad still works them
 	_pad.other = func() -> Key:   # X on a page: the pack drops, a body or stash gives it all up, a lock's forced
-		if _pack != null and _pack.open: return KEY_X
-		if _looting != null and _looting.open: return KEY_R
-		if _picking != null and _picking.open: return KEY_F
+		if _pack != null and _pack.open: return Actions.key(&"page_drop")
+		if _looting != null and _looting.open: return Actions.key(&"page_all")
+		if _picking != null and _picking.open: return Actions.key(&"page_force")
 		return KEY_NONE
 	add_child(_pad)
 	# run with nothing asked for and you get the title, over the quay you'll step ashore on
@@ -411,6 +417,10 @@ func _ready() -> void:
 			_steel.set_dial(int(_args["dial"]) if _args.has("dial") else int(Saves.settings().get("dial", 0)))
 			add_child(_steel)
 			_steel.fell.connect(_put_down)
+			_steel.landed.connect(func(f: Dictionary, damage: int, downed: bool) -> void:   # said for the hooks
+				var who: Node3D = f.get("node")
+				Hooks.on.struck.emit({"node": who, "i": int(f.get("i", -1)), "call": String(f.get("call", "")),
+						"at": who.global_position if is_instance_valid(who) else Vector3.ZERO}, damage, downed))
 			_steel.unhook = _unhook
 			for f: Dictionary in _foes:
 				var who: Dictionary = _people[f["i"]]
@@ -443,7 +453,11 @@ func _ready() -> void:
 					if not _have(thing):
 						print("have: nobody hands out a %s" % thing)
 			# the ring's faces live in the sim, and what it's done so far comes in with you
+			_crimes = Crimes.new()
+			_crimes.bind(_steel.sim)
+			Saves.part(Crimes.PART, _crimes.keep, _crimes.take)
 			_ring = Ring.new()
+			_ring.crimes = _crimes
 			if _carry.get("ring") is Dictionary:
 				_ring.take(_carry["ring"])
 			if _ring.bind(_steel.sim):
@@ -1593,73 +1607,77 @@ func _spawn_player() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _hud != null and event is InputEventKey and event.pressed and not event.echo:
-		_hud.used(event.physical_keycode)   # the keys' plate, if it's up: that one's been found
+		_hud.used(event)   # the keys' plate, if it's up: that one's been found
 	if _player == null or _with >= 0 or _reading >= 0 or _leaving:
 		return
-	if _ending != null and _ending.open and not (event is InputEventKey and event.physical_keycode == KEY_ESCAPE):
+	if _ending != null and _ending.open and not (event is InputEventKey and event.is_action(&"pause")):
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
+	if Actions.pressed(event, &"menu"):
 		_panel.prompt("")
 		_page.toggle()
 		get_viewport().set_input_as_handled()
 		return
 	if _page.open:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _ember:
+	if Actions.pressed(event, &"interact") and _offer != null:   # a hook's, up on the prompt
+		if Hooks.interact(_offer, _offer_at):
+			get_viewport().set_input_as_handled()
+			return
+	if Actions.pressed(event, &"interact") and _ember:
 		_steel.open_ember()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _focus >= 0:
+	if Actions.pressed(event, &"interact") and _focus >= 0:
 		if _lifting:
 			_lift(_focus)
 		else:
 			_speak_to(_focus)
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _door >= 0:
+	if Actions.pressed(event, &"interact") and _door >= 0:
 		_go_through(_door)
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _clue >= 0:
+	if Actions.pressed(event, &"interact") and _clue >= 0:
 		_look_at(_clue)
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
+	if Actions.pressed(event, &"interact") \
 			and _arm < 0 and _bed >= 0:
 		_lie_down(_bed)
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_CTRL \
+	if Actions.pressed(event, &"crouch") \
 			and _steel != null and not _steel.down:
 		_crouch(not _crouched)
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
+	if Actions.pressed(event, &"wait"):
 		if _open_wait(false):
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_M:
+	if Actions.pressed(event, &"map"):
 		if _open_map():
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_K:
+	if Actions.pressed(event, &"sheet"):
 		if _open_sheet():
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_I:
+	if Actions.pressed(event, &"pack"):
 		if _open_pack():
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
+	if Actions.pressed(event, &"interact") \
 			and _arm < 0 and (_stash >= 0 or _body >= 0):
 		if _open_search():
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _stand >= 0:
+	if Actions.pressed(event, &"interact") and _stand >= 0:
 		if _open_passage():
 			get_viewport().set_input_as_handled()
 			return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and _arm >= 0:
+	if Actions.pressed(event, &"interact") and _arm >= 0:
 		_take_arm(_arm)
 		_arm = -1
 		_panel.prompt("")
@@ -1668,22 +1686,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw -= event.relative.x * 0.0022
 		_pitch = clampf(_pitch - event.relative.y * 0.0022, -1.45, 1.45)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_X and _steel != null:
+	elif Actions.pressed(event, &"craft_next"):
+		if _steel != null:
 			_steel.turn_craft()
-		elif Quick.slot_of(event.physical_keycode) >= 0 and _steel != null and not _steel.down:
-			_quick_pick(Quick.slot_of(event.physical_keycode))
-		elif event.physical_keycode == KEY_R:
-			if _turn_ring():
-				get_viewport().set_input_as_handled()
-		elif event.physical_keycode == KEY_ESCAPE:
-			_pause()
+	elif Actions.slot(event) >= 0:
+		if _steel != null and not _steel.down:
+			_quick_pick(Actions.slot(event))
+	elif Actions.pressed(event, &"ring"):
+		if _turn_ring():
 			get_viewport().set_input_as_handled()
-		elif event.physical_keycode == KEY_F11:   # the Window setting, kept in step
-			Saves.flip_window(_front.settings if _front != null else Saves.settings())
-	elif event is InputEventMouseButton and event.pressed and _steel != null and not _steel.down \
-			and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-		_quick_pick(_steel.craft.quick.step(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1))
+	elif Actions.pressed(event, &"pause"):
+		_pause()
+		get_viewport().set_input_as_handled()
+	elif Actions.pressed(event, &"fullscreen"):   # the Window setting, kept in step
+		Saves.flip_window(_front.settings if _front != null else Saves.settings())
+	elif Actions.pressed(event, &"quick_prev") or Actions.pressed(event, &"quick_next"):
+		if _steel != null and not _steel.down:
+			_quick_pick(_steel.craft.quick.step(-1 if Actions.pressed(event, &"quick_prev") else 1))
+		elif event is InputEventMouseButton:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventMouseButton and event.pressed:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -2028,14 +2049,26 @@ func _find_focus() -> void:
 			body = _steel.body_near()
 	# with him in front of you and the ember in your hand, the use key is the ember's
 	var ember := _steel != null and not _steel.ember_on().is_empty()
+	# a hook's E (game/hooks.gd): one that goes first is asked before all of that, the rest only
+	# when there's nothing else here
+	var at := {"hit": hit, "collider": hit.get("collider"), "player": _player, "camera": _camera,
+			"crouched": _crouched, "people": _people, "cell": _here, "scene": self}
+	var offer := Hooks.offer(at, true)
 	var stand := -1
 	if found < 0 and door < 0 and clue < 0 and stash < 0 and bed < 0 and shut.is_empty() and arm < 0 and body < 0 \
-			and not ember:
+			and not ember and offer.is_empty():
 		stand = _stand_near()
+		if stand < 0:
+			offer = Hooks.offer(at, false)
+	_offer = offer[0] if not offer.is_empty() else null
+	_offer_at = at
+	var offered: String = offer[1] if not offer.is_empty() else ""
 	var lifting := found >= 0 and _can_lift(found)
 	var fired := found != _focus or door != _door or clue != _clue or shut != _shut or arm != _arm \
-			or ember != _ember or stash != _stash or body != _body or bed != _bed or lifting != _lifting
+			or ember != _ember or stash != _stash or body != _body or bed != _bed or lifting != _lifting \
+			or offered != _offer_said
 	if fired:
+		_offer_said = offered
 		_lifting = lifting
 		_focus = found
 		_door = door
@@ -2046,7 +2079,9 @@ func _find_focus() -> void:
 		_stash = stash
 		_body = body
 		_bed = bed
-		if ember:
+		if not offered.is_empty():
+			_panel.prompt("E    %s" % offered)
+		elif ember:
 			_panel.prompt("E    Open the ember")
 		elif arm >= 0:
 			_panel.prompt("E    %s" % _steel.name_of(arm))
@@ -2624,7 +2659,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var wish := Vector3.ZERO
 	var push := 1.0   # how far over the stick is: a gentle push walks slow
-	var run := Input.is_physical_key_pressed(KEY_SHIFT)
+	var run := Actions.held(&"sprint")
 	if not _drive.is_empty():
 		# a leg is a place to stand, or a gate to walk through into the next cell
 		var gate := -1 if _places.has(_drive[0]) else _gate_called(_drive[0])
@@ -2664,10 +2699,10 @@ func _physics_process(delta: float) -> void:
 			_yaw = lerp_angle(_yaw, atan2(-to.x, -to.z), 0.1)
 			run = not _script_walk   # --drive is in a hurry. A play walks
 	else:
-		if Input.is_physical_key_pressed(KEY_W): wish.z -= 1.0
-		if Input.is_physical_key_pressed(KEY_S): wish.z += 1.0
-		if Input.is_physical_key_pressed(KEY_A): wish.x -= 1.0
-		if Input.is_physical_key_pressed(KEY_D): wish.x += 1.0
+		if Actions.held(&"forward"): wish.z -= 1.0
+		if Actions.held(&"back"): wish.z += 1.0
+		if Actions.held(&"strafe_left"): wish.x -= 1.0
+		if Actions.held(&"strafe_right"): wish.x += 1.0
 		if _pad != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			var turn := _pad.look() * Pad.LOOK * delta
 			_yaw -= turn.x
@@ -2700,9 +2735,9 @@ func _physics_process(delta: float) -> void:
 			_pitch = lerpf(_pitch, hands["pitch"], 0.15)
 			run = false
 		elif _drive.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			attack = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Pad.held(JOY_AXIS_TRIGGER_RIGHT)
-			guard = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Pad.held(JOY_AXIS_TRIGGER_LEFT)
-			cast = cast or Input.is_physical_key_pressed(KEY_C)
+			attack = Actions.held(&"attack")   # the left button, or the right trigger
+			guard = Actions.held(&"block")   # the right button, or the left trigger
+			cast = cast or Actions.held(&"cast")
 		if _guard_t > 0.0:   # a drive's guard leg has the right button down
 			_guard_t -= delta
 			guard = true
@@ -2714,23 +2749,27 @@ func _physics_process(delta: float) -> void:
 	var speed := 6.5 if run else 3.4
 	if _crouched:
 		speed *= (_stealth[3] if _stealth.size() > 3 else 50) / 100.0
-	var v := _player.velocity
-	var accel := 14.0 if _player.is_on_floor() else 3.0
-	v.x = move_toward(v.x, wish.x * speed, accel * delta * speed)
-	v.z = move_toward(v.z, wish.z * speed, accel * delta * speed)
-	if _player.is_on_floor():
-		v.y = 4.6 if Input.is_physical_key_pressed(KEY_SPACE) else -0.5
-	else:
-		v.y -= 14.0 * delta
-	_player.velocity = v
-	_keep_shallow(delta)
-	_step_up(delta)
-	_player.move_and_slide()
-	if _player.is_on_floor():
-		_stride += Vector2(_player.velocity.x, _player.velocity.z).length() * delta
-		if _stride >= (2.15 if run else 1.6):   # about two footfalls a second at a walk, three at a run
-			_stride = 0.0
-			Sound.play(_step_on(_player.global_position), 0.75 if run else (0.18 if _crouched else 0.55))
+	# a hook that moves you its own way this frame -- up a wall, over a roof (game/hooks.gd)
+	var carried := Hooks.moving() and Hooks.move({"player": _player, "camera": _camera, "wish": wish, "speed": speed, "run": run,
+			"crouched": _crouched, "jump": Actions.held(&"vertical"), "cell": _here, "scene": self}, delta)
+	if not carried:
+		var v := _player.velocity
+		var accel := 14.0 if _player.is_on_floor() else 3.0
+		v.x = move_toward(v.x, wish.x * speed, accel * delta * speed)
+		v.z = move_toward(v.z, wish.z * speed, accel * delta * speed)
+		if _player.is_on_floor():
+			v.y = 4.6 if Actions.held(&"vertical") else -0.5
+		else:
+			v.y -= 14.0 * delta
+		_player.velocity = v
+		_keep_shallow(delta)
+		_step_up(delta)
+		_player.move_and_slide()
+		if _player.is_on_floor():
+			_stride += Vector2(_player.velocity.x, _player.velocity.z).length() * delta
+			if _stride >= (2.15 if run else 1.6):   # about two footfalls a second at a walk, three at a run
+				_stride = 0.0
+				Sound.play(_step_on(_player.global_position), 0.75 if run else (0.18 if _crouched else 0.55))
 	if fighting:
 		var moving := Vector2(_player.velocity.x, _player.velocity.z).length() > 0.5
 		if _street != null:
@@ -3326,6 +3365,7 @@ func _go_through(i: int) -> void:
 ## week goes by and you come to at the Mission (Rest.loses_week). (The sim's ruling is more than
 ## this: your rung, your purse, and a rival who remembers. None of that is wired here yet.)
 func _put_down(top: String, bottom: String) -> void:
+	Hooks.on.defeated.emit(top, bottom)
 	var week := Rest.loses_week(_here)
 	_leaving = true
 	_focus = -1
@@ -3470,6 +3510,7 @@ func _mine(c: Dictionary) -> Dictionary:
 		c["sheet"] = _sheet.keep()
 	if _standing != null:
 		c["standing"] = _standing.keep()
+	c["parts"] = Saves.kept()   # the crimes, and anything else that's said Saves.part()
 	return c
 
 
@@ -4201,6 +4242,7 @@ func _save(slot: String, picture: Image = null) -> bool:
 		d["sheet"] = _sheet.keep()
 	if _standing != null:
 		d["standing"] = _standing.keep()
+	d["parts"] = Saves.kept()
 	var ok := Saves.write(slot, d, picture)
 	print("save: slot %s, %s%s" % [slot, d["title"], "" if ok else " -- FAILED"])
 	return ok
@@ -4238,6 +4280,8 @@ func _load(slot: String) -> bool:
 		_carry["sheet"] = d["sheet"]
 	if d.get("standing") is Dictionary:
 		_carry["standing"] = d["standing"]
+	if d.get("parts") is Dictionary:   # a save from before there were parts has none
+		_carry["parts"] = d["parts"]
 	print("load: slot %s, %s" % [slot, d.get("title", "")])
 	_leave()
 	return true

@@ -283,7 +283,6 @@ func _head(text: String) -> Label:
 func _unhandled_input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed):
 		return
-	var k: int = event.physical_keycode
-	if (k == KEY_ESCAPE or k == KEY_K) and not event.echo:
+	if Actions.pressed(event, &"page_back") or Actions.pressed(event, &"sheet"):
 		end()
 	get_viewport().set_input_as_handled()

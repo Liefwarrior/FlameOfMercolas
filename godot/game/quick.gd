@@ -32,12 +32,12 @@ static func digit(n: int) -> String:
 	return str((n + 1) % COUNT)
 
 
-## Which slot a number-row key is, or -1. KEY_1 is slot 0, KEY_0 is slot 9.
+## Which slot a key is, or -1: quick_1's key (1) is slot 0, quick_0's (0) is slot 9. A key press
+## goes through Actions.slot() instead.
 static func slot_of(key: int) -> int:
-	if key >= KEY_1 and key <= KEY_9:
-		return key - KEY_1
-	if key == KEY_0:
-		return 9
+	for i in Actions.QUICK.size():
+		if Actions.key(Actions.QUICK[i]) == key:
+			return i
 	return -1
 
 

@@ -6,10 +6,11 @@ extends Node
 ## quick bar. The left stick walks and the right one looks, with the old deadzone and the cubic turn.
 ##
 ## Every button just stands in for the key it'd be on a keyboard, so everything that already takes
-## a key takes the pad too and nothing has to know there's one plugged in. What a button stands in
-## for goes by whether a page is up (the mouse is loose) or you're stood in the world (it's held).
-## The sticks and the triggers are read straight off, by the scene, through move(), look() and
-## held().
+## a key takes the pad too and nothing has to know there's one plugged in. Which key is InputMap's:
+## the button's action (game/actions.gd, project.godot's [input]) and the first key or mouse button
+## that action's on. What a button stands in for goes by whether a page is up (the mouse is loose)
+## or you're stood in the world (it's held). The sticks and the triggers are read straight off, by
+## the scene, through move(), look() and held().
 ##
 ## My calls, for the buttons the old build left free or had on pages Godot doesn't have:
 ##   X turns the ring, LB opens the pack, R3 the sheet, D-pad down the map.
@@ -25,33 +26,6 @@ const LOOK := 40000.0 / 65536.0 * TAU   # lookBamPerSecond: about 220 degrees a 
 const FIRST := 0.4               # an arrow held on a page: the first repeat
 const AGAIN := 0.12              # ...and every one after
 
-## A button in the world: the key it stands in for.
-const WORLD := {
-	JOY_BUTTON_A: KEY_E,
-	JOY_BUTTON_B: KEY_CTRL,
-	JOY_BUTTON_Y: KEY_SPACE,
-	JOY_BUTTON_X: KEY_R,
-	JOY_BUTTON_RIGHT_SHOULDER: KEY_C,
-	JOY_BUTTON_LEFT_SHOULDER: KEY_I,
-	JOY_BUTTON_RIGHT_STICK: KEY_K,
-	JOY_BUTTON_DPAD_UP: KEY_J,
-	JOY_BUTTON_DPAD_DOWN: KEY_M,
-	JOY_BUTTON_BACK: KEY_T,
-	JOY_BUTTON_START: KEY_ESCAPE,
-}
-## ...and on a page.
-const PAGE := {
-	JOY_BUTTON_A: KEY_ENTER,
-	JOY_BUTTON_B: KEY_ESCAPE,
-	JOY_BUTTON_START: KEY_ESCAPE,
-	JOY_BUTTON_Y: KEY_SPACE,
-	JOY_BUTTON_DPAD_UP: KEY_UP,
-	JOY_BUTTON_DPAD_DOWN: KEY_DOWN,
-	JOY_BUTTON_DPAD_LEFT: KEY_LEFT,
-	JOY_BUTTON_DPAD_RIGHT: KEY_RIGHT,
-	JOY_BUTTON_LEFT_SHOULDER: KEY_LEFT,
-	JOY_BUTTON_RIGHT_SHOULDER: KEY_RIGHT,
-}
 ## What the buttons are called on the glass.
 const NAMES := {
 	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
@@ -59,10 +33,6 @@ const NAMES := {
 	JOY_BUTTON_RIGHT_STICK: "Right stick, pressed", JOY_BUTTON_DPAD_UP: "D-pad up",
 	JOY_BUTTON_DPAD_DOWN: "D-pad down", JOY_BUTTON_BACK: "Back", JOY_BUTTON_START: "Start",
 }
-## The quick bar steps like the mouse wheel.
-const WHEEL := {JOY_BUTTON_DPAD_LEFT: MOUSE_BUTTON_WHEEL_UP, JOY_BUTTON_DPAD_RIGHT: MOUSE_BUTTON_WHEEL_DOWN}
-const ARROWS := [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
-
 ## The keys page, when there's a pad plugged in.
 const ROWS := [
 	["Left stick", "Walk. Push it gently to go slow"], ["Left stick, pressed", "Run"], ["Right stick", "Look"],
@@ -88,10 +58,40 @@ static func plugged() -> bool:
 
 ## The button that stands in for a key in the world, by its name on the glass: "" if none does.
 static func button_for(k: Key) -> String:
-	for b: JoyButton in WORLD:
-		if WORLD[b] == k:
-			return String(NAMES.get(b, ""))
+	for a: StringName in Actions.WORLD:
+		if Actions.key(a) == k and Actions.button(a) >= 0:
+			return String(NAMES.get(Actions.button(a), ""))
 	return ""
+
+
+## The same for an action.
+static func button_for_action(action: StringName) -> String:
+	return String(NAMES.get(Actions.button(action), "")) if Actions.button(action) >= 0 else ""
+
+
+## The world's buttons and the key each one presses, out of InputMap.
+static func world() -> Dictionary:
+	var out := {}
+	for b: int in range(JOY_BUTTON_SDL_MAX):
+		var k := key_for(b as JoyButton, false)
+		if k != KEY_NONE:
+			out[b] = k
+	return out
+
+
+## The world's buttons that step the quick bar like the wheel, and which way.
+static func wheel() -> Dictionary:
+	var out := {}
+	for b: int in range(JOY_BUTTON_SDL_MAX):
+		var e := Actions.stand_in(Actions.of_button(b as JoyButton, false))
+		if e is InputEventMouseButton:
+			out[b] = (e as InputEventMouseButton).button_index
+	return out
+
+
+## The four arrows a page is walked with: up, down, left, right.
+static func arrows() -> Array:
+	return [Actions.key(&"page_up"), Actions.key(&"page_down"), Actions.key(&"page_left"), Actions.key(&"page_right")]
 
 
 ## A page is up when the mouse is loose: every page lets it go and the world holds it.
@@ -144,9 +144,10 @@ static func held(trigger: JoyAxis) -> bool:
 
 ## The key a button stands in for, on a page or in the world. X on a page is the page's own.
 static func key_for(b: JoyButton, paged: bool, page_other: Key = KEY_NONE) -> Key:
-	if paged:
-		return page_other if b == JOY_BUTTON_X else PAGE.get(b, KEY_NONE)
-	return WORLD.get(b, KEY_NONE)
+	if paged and b == JOY_BUTTON_X:
+		return page_other
+	var a := Actions.of_button(b, paged)
+	return Actions.key(a) if a != &"" and Actions.stand_in(a) is InputEventKey else KEY_NONE
 
 
 func _input(event: InputEvent) -> void:
@@ -158,24 +159,25 @@ func _input(event: InputEvent) -> void:
 		if _held.has(b):
 			_key(_held[b], false)
 			_held.erase(b)
-		if ARROWS.has(PAGE.get(b, KEY_NONE)) and _arrow == PAGE[b] and not _arrow_by_stick:
+		var was := key_for(b, true)
+		if arrows().has(was) and _arrow == was and not _arrow_by_stick:
 			_arrow = KEY_NONE
 		return
 	if b == JOY_BUTTON_LEFT_STICK and not in_page():
 		running = true
 		return
-	if not in_page() and WHEEL.has(b):
-		var w := InputEventMouseButton.new()
-		w.button_index = WHEEL[b]
-		w.pressed = true
-		Input.parse_input_event(w)
-		return
+	if not in_page():
+		var w := Actions.stand_in(Actions.of_button(b, false))
+		if w is InputEventMouseButton:   # the quick bar's steps: the wheel, and no letting go of it
+			w.pressed = true
+			Input.parse_input_event(w)
+			return
 	var k := key_for(b, in_page(), other.call() if other.is_valid() else KEY_NONE)
 	if k == KEY_NONE:
 		return
 	_key(k, true)
 	_held[b] = k
-	if ARROWS.has(k):
+	if arrows().has(k):
 		_arrow = k
 		_arrow_by_stick = false
 		_arrow_t = FIRST
@@ -193,10 +195,11 @@ func _process(delta: float) -> void:
 	var s := move()
 	var by := KEY_NONE
 	if s.length() > 0.5:
+		var four := arrows()
 		if absf(s.x) > absf(s.y):
-			by = KEY_RIGHT if s.x > 0.0 else KEY_LEFT
+			by = four[3] if s.x > 0.0 else four[2]
 		else:
-			by = KEY_DOWN if s.y > 0.0 else KEY_UP
+			by = four[1] if s.y > 0.0 else four[0]
 	if _arrow_by_stick and by != _arrow:
 		_key(_arrow, false)
 		_arrow = KEY_NONE

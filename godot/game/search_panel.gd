@@ -202,23 +202,22 @@ func _all() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed):
 		return
-	var k: int = event.physical_keycode
-	if k == KEY_ESCAPE and not event.echo:
+	if Actions.pressed(event, &"page_back"):
 		end()
-	elif k == KEY_S or k == KEY_DOWN:
+	elif Actions.pressed(event, &"page_down", true):
 		_sel[side] = mini(_sel[side] + 1, maxi(0, (_rows[side] as Array).size() - 1))
 		Sound.play("UiTick")
 		_refresh()
-	elif k == KEY_W or k == KEY_UP:
+	elif Actions.pressed(event, &"page_up", true):
 		_sel[side] = maxi(_sel[side] - 1, 0)
 		Sound.play("UiTick")
 		_refresh()
-	elif (k == KEY_A or k == KEY_D or k == KEY_TAB or k == KEY_LEFT or k == KEY_RIGHT) and not event.echo:
+	elif Actions.pressed(event, &"page_left") or Actions.pressed(event, &"page_right") or Actions.pressed(event, &"page_tab"):
 		side = 1 - side
 		Sound.play("UiTick")
 		_refresh()
-	elif (k == KEY_E or k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE) and not event.echo:
+	elif Actions.pressed(event, &"page_take"):
 		_act()
-	elif k == KEY_R and not event.echo:
+	elif Actions.pressed(event, &"page_all"):
 		_all()
 	get_viewport().set_input_as_handled()

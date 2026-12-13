@@ -322,18 +322,17 @@ func _bye() -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed) or (shop != null and shop.open):
 		return
-	var key: int = event.physical_keycode
-	if key == KEY_ESCAPE or key == KEY_TAB:
+	if Actions.pressed(event, &"page_back", true) or Actions.pressed(event, &"page_tab", true):
 		end()
-	elif key == KEY_DOWN or key == KEY_S:
+	elif Actions.pressed(event, &"page_down", true):
 		_sel = (_sel + 1) % _choices.size()
 		Sound.play("UiTick")
 		_mark()
-	elif key == KEY_UP or key == KEY_W:
+	elif Actions.pressed(event, &"page_up", true):
 		_sel = (_sel - 1 + _choices.size()) % _choices.size()
 		Sound.play("UiTick")
 		_mark()
-	elif (key == KEY_E or key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE) and not event.echo:
+	elif Actions.pressed(event, &"page_take"):
 		_pick(_choices[_sel])
 	else:
 		return

@@ -38,7 +38,9 @@ anything that takes a key takes the pad.
 
 The keys page shows the pad's layout when one's plugged in. The deadzone (18%, the whole push not
 an axis at a time), the edge (95%), the triggers (12%) and the cubic look (about 220 degrees a
-second all the way over) are the old build's. `game/pad.gd` is all of it, and this checks it:
+second all the way over) are the old build's. Which button's which is InputMap's, the same actions
+the keys are (`project.godot`'s `[input]`, `game/actions.gd`): a button presses the first key its
+action's on. `game/pad.gd` is the rest of it, and this checks it:
 
     godot --headless --path godot --script res://tools/pad_check.gd
 
@@ -1503,8 +1505,8 @@ committed, and the game runs fine without it -- people just walk by the script's
 
     pwsh godot/tools/build_sim.ps1 -Godot C:\path\to\Godot_v4.8-stable_win64_console.exe
 
-That asks your Godot to write out its own extension header, builds `granadad-sim` plus one file
-of glue (`native/godot/granadad_gdext.cpp`) against it with clang, drops the dll in `bin/` and
+That asks your Godot to write out its own extension header, builds `granadad-sim` plus the glue
+(`native/godot/`) against it with clang, drops the dll in `bin/` and
 runs `tools/sim_check.gd` on it. Wants cmake and ninja (Visual Studio's get found on their own)
 and clang++ on PATH. `-Deps <folder>` if you've got the sim's dependencies fetched already, so
 the configure stays off the network. No godot-cpp, nothing of Godot's kept in the repo. Twelve
@@ -1548,13 +1550,25 @@ loads it (`SimBridge.open()` gives you one, or null and `SimBridge.why`):
     haggle(buying, worth, most, attitude, haggle, keeper, guild, slider)   one deal on the slider
     restock(day, supply)                      a day's top-up of every shelf
     pack_keep() pack_take(img)  shelves_keep() shelves_take(img)   save images, the sim's own codecs
+    crime_note(act, witnessed)                one act on your own name's ledger (the sim's CrimeLedger): the tally, the heat if seen
+    crime_heat(delta)  crime_cool(second)  crime_murder(n)  crime_quash()  crime_lie_low()   the heat and the paper
+    crimes()  crime_tallies()  crime_rules()  the ledger at a glance, the six tallies, crime.hpp's numbers
+    crime_loot(n)  crime_sell_loot(n, rate)  fence_rate(rank, standing)   what wants a fence, and what one gives
+    crimes_keep()  crimes_take(img)           its save image
+
+The glue's one file a part of the sim: `granadad_gdext.cpp` is the class and the loading, and
+`gdext_common.hpp` the marshalling every part uses. Each `gdext_<part>.cpp` (map, fight, cast,
+sight, ring, trade, lock, skills, standing, street, crime) hands its methods over with
+`addMethods({...})` as the library loads, and keeps any state of its own in a `Part` on the
+`Sim`. A new part's a new file and one line in `native/CMakeLists.txt`; two parts naming the same
+method and the class won't register.
 
 It's a real `content::World` with a real `sim::TileQuery` and `sim::PathFinder` over it, the
 same code the sim's tests run, and the fight is the sim's own strike and wind code with the
 numbers read out of its headers (see Steel), and the cast is its Spellbook and its cost and odds
 code (see Craftings). What it ISN'T yet: no sim people, no clock, no world state. It's the
 ground, the rules for walking on it and the rules for a fight and a cast, nothing more. The
-glue has a version (`abi()`, 4 now) and `sim_bridge.gd` won't load a dll that's behind
+glue has a version (`abi()`, 19 now) and `sim_bridge.gd` won't load a dll that's behind
 -- build again if it says so. `bin/` has a `.gdignore` so Godot doesn't
 go hunting for a dll that might not be there. An exported game finds it in `bin/` beside the exe
 instead -- see A build.
@@ -1617,6 +1631,17 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
 rebinding keys.
 
+- The seams. Nothing new to look at, it's so the next things go in without the scene being torn
+  open each time. The glue's split one file a part of the sim (see The sim underneath), ABI 19 --
+  on Windows, `pwsh godot/tools/build_sim.ps1` again or the game won't load the old dll. The sim's
+  crime ledger is across (`game/crimes.gd`), and your own name's heat is on it now instead of a
+  number the ring kept by hand; an old save's heat goes onto it the first time it loads. A lift's
+  the ledger's Lift like it was in the old build: tallied seen or not, and 8 heat if seen, not
+  the 10 the Watch's steel puts on you. Every key's an InputMap action in `project.godot`
+  (`game/actions.gd`), same keys and pad buttons as before, so a rebinding page is only a page
+  now. `game/hooks.gd` says when a blow lands, a crime goes on the books, the Watch takes you, the
+  steel puts you down, and takes an E-prompt from anything that wants one. The save has parts
+  (`Saves.part`) and talk has topics from elsewhere (`Talk.provide`). `tools/seams_check.gd`.
 - A look round. Under the Hold isn't black any more: the dust under the
   breach gives some of the evening back up the walls, and the Outfall asks for more of its own
   murk (a cell can say `fill` and `exposure` in its defaults now; on Forward+ with the bounce on

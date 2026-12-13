@@ -35,7 +35,8 @@ const NEWS := 2.5                # seconds a row stays up for its news
 const CELL := 92.0               # one slot of the strip, in pixels
 const TOLD := 2                  # how many risings the wheel line rides on
 ## the keys the plate names, in its order, and what each one's for
-const KEYS := [[KEY_E, "Talk"], [KEY_J, "Casebook"], [KEY_I, "Pack"], [KEY_K, "You"], [KEY_M, "Map"], [KEY_T, "Wait"]]
+const KEYS := [[&"interact", "Talk"], [&"menu", "Casebook"], [&"pack", "Pack"], [&"sheet", "You"], [&"map", "Map"],
+		[&"wait", "Wait"]]   # by action, so the plate reads whatever they're bound to
 const KEYS_UP := 14.0            # seconds walking about that the plate's up for, at most
 
 var heading := 0.0               # degrees clockwise from north, the way you're looking
@@ -207,12 +208,20 @@ func teach_keys() -> void:
 	_keys_t = KEYS_UP
 
 
-## A key that's been pressed out in the world: its row's done its job.
-func used(key: int) -> void:
-	if not _key_rows.has(key) or _keys_t <= 0.0:
+## A key that's been pressed out in the world: its row's done its job. The key press itself, or
+## just the key.
+func used(what: Variant) -> void:
+	if _keys_t <= 0.0:
 		return
-	(_key_rows[key] as Control).visible = false
-	_key_rows.erase(key)
+	var gone := false
+	for k: Array in KEYS:
+		var hit: bool = Actions.pressed(what, k[0]) if what is InputEvent else Actions.key(k[0]) == what
+		if hit and _key_rows.has(k[0]):
+			(_key_rows[k[0]] as Control).visible = false
+			_key_rows.erase(k[0])
+			gone = true
+	if not gone:
+		return
 	_keys.call_deferred("fit")
 	if _key_rows.is_empty():
 		_keys_t = 0.0
@@ -222,13 +231,14 @@ func keys_up() -> bool:
 	return _keys != null and _keys.visible and _keys_t > 0.0
 
 
-## What a key's called on the glass: the pad's button for it when there's a pad in, else the key.
-static func key_name(key: Key) -> String:
+## What an action's key is called on the glass: the pad's button for it when there's a pad in,
+## else the key.
+static func key_name(action: StringName) -> String:
 	if Pad.plugged():
-		var b := Pad.button_for(key)
+		var b := Pad.button_for_action(action)
 		if not b.is_empty():
 			return b
-	return OS.get_keycode_string(key)
+	return OS.get_keycode_string(Actions.key(action))
 
 
 ## Whether the strip is wanted up right now (its fade is its own business).

@@ -486,10 +486,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not open:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		var key: int = event.physical_keycode
-		if key == KEY_ESCAPE or key == KEY_M:
+		if Actions.pressed(event, &"page_back") or Actions.pressed(event, &"map"):
 			end()
-		elif key == KEY_SPACE:
+		elif Actions.pressed(event, &"page_alt"):
 			live = not live
 			running.emit(live)
 			Sound.play("UiTick")

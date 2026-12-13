@@ -255,19 +255,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var go := false
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.physical_keycode:
-			KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
-				go = true
-			KEY_W, KEY_UP:
-				if settled() and choosing():
-					_sel = maxi(_sel - 1, 0)
-					_mark()
-			KEY_S, KEY_DOWN:
-				if settled() and choosing():
-					_sel = mini(_sel + 1, NEXT.size() - 1)
-					_mark()
-			_:
-				return
+		if Actions.pressed(event, &"page_take"):
+			go = true
+		elif Actions.pressed(event, &"page_up"):
+			if settled() and choosing():
+				_sel = maxi(_sel - 1, 0)
+				_mark()
+		elif Actions.pressed(event, &"page_down"):
+			if settled() and choosing():
+				_sel = mini(_sel + 1, NEXT.size() - 1)
+				_mark()
+		else:
+			return
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		go = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED   # the first click only takes the mouse back

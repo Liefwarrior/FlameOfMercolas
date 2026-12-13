@@ -384,25 +384,24 @@ func sync_hand() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed):
 		return
-	var key: int = event.physical_keycode
-	if (key == KEY_ESCAPE or key == KEY_I) and not event.echo:
+	if Actions.pressed(event, &"page_back") or Actions.pressed(event, &"pack"):
 		end()
-	elif key == KEY_DOWN or key == KEY_S:
+	elif Actions.pressed(event, &"page_down", true):
 		_sel = _next(_sel, 1)
 		Sound.play("UiTick")
 		_said.text = ""
 		_mark()
-	elif key == KEY_UP or key == KEY_W:
+	elif Actions.pressed(event, &"page_up", true):
 		_sel = _next(_sel, -1)
 		Sound.play("UiTick")
 		_said.text = ""
 		_mark()
-	elif (key == KEY_E or key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE) and not event.echo:
+	elif Actions.pressed(event, &"page_take"):
 		_act()
-	elif (key == KEY_X or key == KEY_Q) and not event.echo:
+	elif Actions.pressed(event, &"page_drop"):
 		_drop()
-	elif Quick.slot_of(key) >= 0 and not event.echo:
-		_bind(Quick.slot_of(key))
+	elif Actions.slot(event) >= 0:
+		_bind(Actions.slot(event))
 	else:
 		return
 	get_viewport().set_input_as_handled()
