@@ -1617,6 +1617,13 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
 rebinding keys.
 
+- Round two's notes. Pages hide the keys plate, the bars and any old line still up; talk and
+  read boxes show whole lines only and PgUp/PgDn or the right stick reads on; the E prompt sits on
+  the plate. The Gull's guest floor maps whole now (72 floors, walls across the squares, not on the
+  lines between), and walkmap_check walks the chambermaid's round. A hand in a coat at arm's length
+  doesn't need a sight line to get felt, same as the Gull's own rule (Harl, behind his hull, was
+  blind to it). Thin light under doors is a crack, not a bar. Cells to run again:
+  gull_rooms, hanging_hall, drowned_hold, boathouse, east_end, tide_run.
 - A look round. Under the Hold isn't black any more: the dust under the
   breach gives some of the evening back up the walls, and the Outfall asks for more of its own
   murk (a cell can say `fill` and `exposure` in its defaults now; on Forward+ with the bounce on

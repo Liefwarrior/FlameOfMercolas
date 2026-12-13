@@ -237,9 +237,10 @@ There were more: `--guise=...`, `--epilogue`, `--credits`, `--pause=settings`.
 
 The ward is a deterministic simulation, and the build doesn't take that on trust.
 
-- **No floats in the sim.** Integers and fixed-point only, the player's position included (sub-tile
-  fixed-point, 256 steps across a tile, owned by the sim and never by the client). Floats are legal in
-  the renderer and nowhere else. The compile lines carry `-fwrapv`, `-ffp-contract=off` and no
+- **No floats in the sim.** Integers and fixed-point only. In the Godot game the player is a body
+  Godot moves, in floats; what the sim gets is that spot snapped onto a square of the cell's walk map
+  (and the light there), and everything it works out from that is integers. Floats are fine in the
+  front end and never cross into sim state. The compile lines carry `-fwrapv`, `-ffp-contract=off` and no
   fast-math, and the build reads its own compile lines to check.
 - **The twin-run gate.** The same workload runs twice in one process and the world hashes have to
   match. The Gull, the whole ward, the population at different hours, the radiant errands. Then it runs

@@ -1460,7 +1460,7 @@ if(GRANADAD_BUILD_GODOT)
 endif()
 
 # ---------------------------------------------------------------------------
-# install — this is what the docker build harvests into dist/
+# install -- this is what the docker build harvests into dist/
 # ---------------------------------------------------------------------------
 if(GRANADAD_BUILD_TESTS)
     install(TARGETS granadad-tests RUNTIME DESTINATION .)
