@@ -1,8 +1,8 @@
 # How people talk in the Docks
 
 The rules for every line somebody says out loud: greetings, answers, brush-offs, barks. They
-bind new lines in `content/raws/dialogue/` and `content/raws/barks/`. They don't reach back
-into lines already written; those change only when Eli says so.
+bind every line in `content/raws/dialogue/` and `content/raws/barks/`, old and new: on
+2026-12-13 Eli said they apply to the lines already written too.
 
 The ruling behind this page (Eli, 2026-12-13, verbatim): *"I'd like it to be a bit less verbose
 and with a larger variance in the number of words that each reply has. It sometimes feels like
@@ -79,6 +79,53 @@ sentence longer, and the frightened talk in bursts and then go quiet.
 Warming up is how a person says more. Their second visit, their disposition, and asking them
 the topic that is theirs all open them up. A first meeting never does.
 
+## How the ward talks
+
+The second ruling (Eli, 2026-12-13, verbatim, after the first shortening pass): *"the language
+should still contain lots of slang but it should be more natural and gritty"*. Short is not
+enough; it has to sound said, by somebody tired, on a wet quay.
+
+- **Talk, don't write.** Contractions everywhere but the priests' mouths, and even Maell says
+  "isn't". Drop the subject when a dockhand would ("Never saw him." "Ratted it every spring.").
+  Lists of three, tidy clauses and "which" belong in Crell's ledger, not in anybody's mouth.
+- **Slang carries the place.** Use the ward's words below before plain English, and use them the
+  way the speaker would: a mudlark's grammar is wrong ("It come off too easy", "I ain't took
+  nothing"), a shipwright says "the grain tub", a sergeant says "the job".
+- **Gritty is concrete.** A dead rat's open mouth, a boot with its laces cut, oak thick as a
+  thumb. Feelings show in what people do or won't do, never in what they say about themselves.
+- **Mild swearing is fine** in rough mouths: "bloody", "arse", "piss". It's seasoning; one in a
+  person's set is plenty. Priests, the Harbormaster and the Bondsman never swear.
+- **Who stays clean.** Maell and the Mission talk plainly and kindly. Crell is exact and dry.
+  Grieve is formal and frightened. Everybody else is the street.
+- **The rules above still win.** Slang never turns a short line into a long one, and every
+  `{keyword}` stays.
+
+The ward's words (add to this list rather than inventing a synonym for one already here):
+
+| Say | Means |
+|---|---|
+| brass, coppers | money; "put your brass away" |
+| hush-brass | a bribe |
+| the spears | the Watch, its men |
+| the Rise | Saltgate Rise and the Watch post on it |
+| stiff, cold one | a corpse |
+| the drain, the grate | the Outfall |
+| Maell's, Maell's lot | the Mission and its people |
+| the Duke | your Den Duke |
+| sworn over | gone bondsworn for missed ground pennies |
+| linen, linen-folk | the rich inside the wall |
+| the slates, the roof lot | the rooftops; the Skyrunners |
+| kip | sleep, or where you sleep |
+| scran | food |
+| a jar | a drink |
+| flog, nick, lift | sell, steal, pick a pocket |
+| bilge | nonsense ("Bilge.") |
+| tub | any ship, said fondly or not |
+| mudlark | a shore scavenger |
+| put the wind up | frighten |
+| sling your hook | go away |
+| Flame keep you | the ward's blessing, and its curse said through teeth |
+
 ## Before and after
 
 These three are in the game now. On 2026-12-13 Eli asked for the rules to apply to the lines
@@ -94,21 +141,30 @@ rewrites sit in `content/raws/dialogue/*_short.json`, laid over the originals.
 > man would fetch somebody, and I put a penny against it. So that is a penny gone. Stand where
 > you like and ask what you came to ask; I keep nothing under this counter but the cloth.
 >
-> After (12 words): Wielder. I had a penny against your coming. {gilded-gull|The Gull} is mine.
+> After (12 words): Wielder. I had a penny on you turning up. {gilded-gull|The Gull}'s mine.
 
 **A greeting** (Onna, 41 words):
 
 > Before: You are the one for him. Good. I am Onna. I keep the night pot and the night door. You
 > must forgive me, I am slow; I have not been sleeping. Ask, and I will tell it the way it went.
 >
-> After (10 words): You are the one for him. Good. I am Onna.
+> After (9 words): You're the one for him. Good. I'm Onna.
 
 **A long answer, earned** (Tolley on `drowned-hold`, 181 words). He sleeps in the Hold and has
 waited two months for someone to believe him, so this is his one long one, and it still halves:
 
-> After (48 words): I sleep in the dry corner, through that door. Two months of nights, a lamp under
-> the inner doors. Men. A cart. Four nights back, something that was not men, working at a box
-> from the inside. The Watch wrote nothing down. Ask the dogs on {kennel-row|Kennel Row}.
+> After (46 words): I sleep in the dry corner, through that door. Two months of nights: a lamp under
+> the inner doors. Men. A cart. Four nights back, something that wasn't men, working at a box
+> from inside. The spears wrote nothing down. Ask the dogs on {kennel-row|Kennel Row}.
+
+**Shorter, then natural** (Dagny on `the-outfall`). The first pass cut it to length; the second
+made it sound like her:
+
+> First pass: Rusted shut, says the sergeant. Then tell me how a boot with its laces cut comes out
+> through bars a rat turns sideways for.
+>
+> Now: Rusted shut, says the sergeant. Then how'd a boot with its laces cut come out through bars
+> a rat goes sideways for? Bilge.
 
 **A flat set made to swing** (one person, four topics):
 

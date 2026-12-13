@@ -25,6 +25,10 @@ tells you their life story the moment you meet them.
 5. **Strike the life-story tells.** A self-introduction stack, the scene described back to the
    player, unasked backstory, feelings explained, "ask and I'll tell you", a second and third
    fact. Backstory comes out only on the topic it belongs to, or on a later visit.
+5a. **Make it sound said, with the ward's slang.** Contractions, dropped subjects, concrete grit,
+   and the words in the glossary under "How the ward talks" in `docs/design/DIALOGUE-VOICE.md`
+   (brass, the spears, stiff, kip, sworn over...). Rough mouths may swear mildly, once a set;
+   Maell, the Mission, Crell and Grieve stay clean. Read it aloud: if it sounds written, it is.
 6. **Put it in the right file.** `content/` is add-only: a new line goes in a new file, a rewrite
    of an existing row goes in the page beside it with the same key, `_more` or `_short` (the
    sim's `TopicCatalog::load` and Godot's `game/talk.gd` lay `_more`, then `_short`, over the

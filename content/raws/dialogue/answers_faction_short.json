@@ -6,50 +6,50 @@
       "topic": "the-ropewalk",
       "faction": "dockhands",
       "minAttitude": "cold",
-      "text": "Coin, not talk. Mind your {ground-penny|own penny}.",
-      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+      "text": "Brass, not talk. Mind your {ground-penny|own penny}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing; then: still lots of slang, but more natural and gritty). See docs/design/DIALOGUE-VOICE.md."
     },
     {
       "topic": "weighhouse-ledger",
       "faction": "merchants",
       "minAttitude": "neutral",
-      "text": "Merchant Row pays its tariffs and asks nothing, unless {saltgate-watch|the Watch} waves a seal.",
-      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+      "text": "Merchant Row pays its tariffs and keeps its head down, unless {saltgate-watch|the Watch} waves a seal.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing; then: still lots of slang, but more natural and gritty). See docs/design/DIALOGUE-VOICE.md."
     },
     {
       "topic": "the-skyrunners",
       "faction": "skyrunners",
       "minAttitude": "cold",
-      "text": "We keep the high slates; {saltgate-watch|the Watch} keeps the mud. Don't look up.",
-      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+      "text": "We keep the high slates; {saltgate-watch|the spears} keep the mud. Don't look up.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing; then: still lots of slang, but more natural and gritty). See docs/design/DIALOGUE-VOICE.md."
     },
     {
       "topic": "ground-penny",
       "faction": "temple",
       "minAttitude": "neutral",
-      "text": "The Mission holds the covenants, so no family is turned out unweighed.",
-      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+      "text": "The Mission keeps the covenants, so no family's turned out unweighed.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing; then: still lots of slang, but more natural and gritty). See docs/design/DIALOGUE-VOICE.md."
     },
     {
       "topic": "the-flame",
       "faction": "temple",
       "minAttitude": "neutral",
-      "text": "Public {source-crafting|Source craft} only. Respect the altar.",
-      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+      "text": "Public {source-crafting|Source craft} only. Mind the altar.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing; then: still lots of slang, but more natural and gritty). See docs/design/DIALOGUE-VOICE.md."
     },
     {
       "topic": "saltgate-watch",
       "faction": "watch",
       "minAttitude": "neutral",
       "text": "We keep the king's peace on the Rise. Keep your steel sheathed.",
-      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing; then: still lots of slang, but more natural and gritty). See docs/design/DIALOGUE-VOICE.md."
     },
     {
       "topic": "saltgate-watch",
       "faction": "watch",
       "minAttitude": "warm",
-      "text": "You stand well with us, so: watch {harls-yard|Harl's Yard} and {drowned-hold|the east warehouse}. We're stretched.",
-      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+      "text": "You're square with us, so: eyes on {harls-yard|Harl's Yard} and {drowned-hold|the east warehouse}. We're stretched thin.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing; then: still lots of slang, but more natural and gritty). See docs/design/DIALOGUE-VOICE.md."
     }
   ]
 }
