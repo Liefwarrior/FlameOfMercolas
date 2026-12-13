@@ -63,14 +63,23 @@ func _ready() -> void:
 	rule.color = Color(AMBER, 0.55)
 	rule.custom_minimum_size = Vector2(0, 2)
 	top.add_child(rule)
+	var body := VBoxContainer.new()   # the two sides, then what's said and the keys under them
+	body.anchor_left = 0.10
+	body.anchor_right = 0.90
+	body.anchor_top = 0.21
+	body.anchor_bottom = 1.0
+	body.offset_bottom = -Steel.CORNER.y   # clear of the bars
+	body.add_theme_constant_override("separation", 12)
+	_root.add_child(body)
+	var sides := HBoxContainer.new()
+	sides.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sides.add_theme_constant_override("separation", 110)
+	body.add_child(sides)
 	for s in 2:
 		var col := VBoxContainer.new()
-		col.anchor_left = 0.10 if s == 0 else 0.53
-		col.anchor_right = 0.47 if s == 0 else 0.90
-		col.anchor_top = 0.21
-		col.anchor_bottom = 0.80
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 6)
-		_root.add_child(col)
+		sides.add_child(col)
 		var head := _label(24, DIM, _serif)
 		col.add_child(head)
 		_heads.append(head)
@@ -83,11 +92,7 @@ func _ready() -> void:
 		scroll.add_child(list)
 		_lists.append(list)
 	var foot := VBoxContainer.new()
-	foot.anchor_left = 0.10
-	foot.anchor_right = 0.90
-	foot.anchor_top = 0.81
-	foot.anchor_bottom = 0.94
-	_root.add_child(foot)
+	body.add_child(foot)
 	_said = _label(24, DIM, _italic)
 	_said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	foot.add_child(_said)

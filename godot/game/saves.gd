@@ -16,7 +16,25 @@ extends RefCounted
 const VERSION := 1
 const HAND := ["1", "2", "3", "4", "5"]     # the slots you save into yourself
 const AUTO := "auto"                        # the one written for you at a door
-const DEFAULTS := {"volume": 8, "effects": 8, "music": 6, "day": 1440, "dial": 0}
+const DEFAULTS := {"volume": 8, "effects": 8, "music": 6, "day": 1440, "dial": 0,
+		"window": 0, "window_size": 0, "brightness": 5, "view": 78, "text": 0, "subtitles": 1, "subtitle_size": 0}
+## The old build's VIDEO rows (native controls.hpp). The window: 0 a window, 1 the whole screen
+## (the desktop as it is, no mode switch). Its size while it's a window: 0 leaves it as it opened.
+const WINDOWS := [[0, "Windowed"], [1, "Full screen"]]
+const SIZES := [[0, "As opened"], [1, "1280 x 720"], [2, "1600 x 900"], [3, "1920 x 1080"], [4, "2560 x 1440"]]
+## Brightness 0 to 10, 5 the picture as it's lit. Each step either side is a tenth on the gamma,
+## the old build's brightnessGamma: 0.5 to 1.5 end to end.
+const LIT := 5
+## The view angle, up and down, in degrees. 78 is what the game's always had.
+const VIEWS := [50, 100, 2]
+## Text size. Large is every page and the HUD a size up: the whole of what's drawn flat on the
+## glass, by this much. The pages are laid out to take it at 1280 x 720 (tools/layout_check.gd).
+const TEXT_SIZES := [[0, "Normal"], [1, "Large"]]
+const LARGE := 1.25
+const SWITCH := [[0, "Off"], [1, "On"]]
+const SUB_SIZES := [[0, "Small"], [1, "Large"]]
+## What everything flat is laid out against: the project's own size, stretched to the window.
+const CANVAS := Vector2(1920, 1080)
 ## How long a whole day and night takes, in real minutes. Longest first, and the first is the
 ## clock on your wall.
 const DAYS := [[1440, "24 hours"], [720, "12 hours"], [360, "6 hours"], [120, "2 hours"], [60, "1 hour"],
@@ -25,6 +43,8 @@ const BUSES := [["Master", "volume"], ["Effects", "effects"], ["Music", "music"]
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 static var dir := "user://saves"
+static var _sized := false       # the window's been given its size once this run
+static var _gamma: Dictionary = {}   # brightness step -> its curve, made once
 
 
 static func path(slot: String) -> String:
@@ -133,7 +153,7 @@ static func keep_settings(s: Dictionary) -> void:
 
 
 ## Everything heard goes out through one of three buses: all of it, the world's own noises, and
-## the music. Each is 0 to 10, and 0 is off.
+## the music. Each is 0 to 10, and 0 is off. And the window and the text size, while it's at it.
 static func apply(s: Dictionary) -> void:
 	for pair: Array in BUSES:
 		var bus := AudioServer.get_bus_index(pair[0])
@@ -145,3 +165,99 @@ static func apply(s: Dictionary) -> void:
 		var level := clampi(int(s.get(pair[1], DEFAULTS[pair[1]])), 0, 10)
 		AudioServer.set_bus_mute(bus, level == 0)
 		AudioServer.set_bus_volume_db(bus, linear_to_db(pow(maxf(level, 1.0) / 10.0, 2.0)))
+	apply_window(s)
+
+
+## The text size and the window, as the settings hold them. Cheap enough to call on every page:
+## the text is one number on the window, and the window's only touched when it's not already so.
+## Its size is only set the first time and when the row's changed (`sized`), so a window somebody's
+## dragged bigger stays that way through a door.
+static func apply_window(s: Dictionary, sized: bool = false) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var w := tree.root
+	w.content_scale_factor = LARGE if int(s.get("text", 0)) == 1 else 1.0
+	if DisplayServer.get_name() == "headless":
+		return
+	var full := int(s.get("window", 0)) == 1
+	if full and w.mode != Window.MODE_FULLSCREEN:
+		w.mode = Window.MODE_FULLSCREEN
+	elif not full and (w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN):
+		w.mode = Window.MODE_WINDOWED
+	var pick := clampi(int(s.get("window_size", 0)), 0, SIZES.size() - 1)
+	if full or pick == 0 or (_sized and not sized):
+		_sized = true
+		return
+	_sized = true
+	var want := window_size(pick)
+	var screen := DisplayServer.screen_get_usable_rect(w.current_screen)
+	if w.size != want:
+		w.size = want
+		w.position = screen.position + (screen.size - want) / 2
+
+
+## The window's size for a row of SIZES.
+static func window_size(pick: int) -> Vector2i:
+	var words := String(SIZES[clampi(pick, 1, SIZES.size() - 1)][1]).split(" x ")
+	return Vector2i(int(words[0]), int(words[1]))
+
+
+## F11: the other way from how it is now, kept, and done.
+static func flip_window(s: Dictionary) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var full := tree != null and tree.root.mode == Window.MODE_FULLSCREEN
+	s["window"] = 0 if full else 1
+	keep_settings(s)
+	apply_window(s)
+
+
+## What the flat things on the glass are laid out against, for a window this size: the project's
+## 1920 x 1080 stretched to fit it, and a fifth less of it again with large text.
+static func canvas(window: Vector2i, large: bool) -> Vector2:
+	var k := minf(window.x / CANVAS.x, window.y / CANVAS.y) * (LARGE if large else 1.0)
+	return Vector2(window) / k
+
+
+## Brightness on the world's light: nothing at all at 5, so the picture's as graded, and a gamma
+## curve either side of it through the environment's colour correction.
+static func light(env: Environment, s: Dictionary) -> void:
+	if env == null:
+		return
+	var step := clampi(int(s.get("brightness", LIT)), 0, 10)
+	if step == LIT:
+		env.adjustment_color_correction = null
+		return
+	if not _gamma.has(step):
+		var g := 1.0 + 0.1 * float(step - LIT)
+		var grad := Gradient.new()
+		var at := PackedFloat32Array()
+		var cols := PackedColorArray()
+		for i in 33:
+			var x := float(i) / 32.0
+			var y := pow(x, 1.0 / g)
+			at.append(x)
+			cols.append(Color(y, y, y))
+		grad.offsets = at
+		grad.colors = cols
+		var tex := GradientTexture1D.new()
+		tex.gradient = grad
+		tex.width = 256
+		_gamma[step] = tex
+	env.adjustment_enabled = true
+	env.adjustment_color_correction = _gamma[step]
+
+
+## The view angle the settings hold, as one of VIEWS' stops.
+static func view(s: Dictionary) -> float:
+	return float(clampi(int(s.get("view", DEFAULTS["view"])), VIEWS[0], VIEWS[1]))
+
+
+## VIEWS as a pick row's list.
+static func views() -> Array:
+	var out: Array = []
+	var at: int = VIEWS[0]
+	while at <= VIEWS[1]:
+		out.append([at, "%d degrees" % at])
+		at += VIEWS[2]
+	return out

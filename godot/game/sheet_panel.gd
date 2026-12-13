@@ -35,6 +35,7 @@ var _italic: SystemFont
 var _root: Control
 var _title: Label
 var _cols: Array[VBoxContainer] = []
+var _tight := 0              # how many steps smaller it's drawn to fit
 
 
 func _ready() -> void:
@@ -73,9 +74,13 @@ func _ready() -> void:
 		col.add_theme_constant_override("separation", 3)
 		_root.add_child(col)
 		_cols.append(col)
+	_cols[0].anchor_bottom = 1.0
+	_cols[0].offset_bottom = -Steel.CORNER.y   # the bars are down there under it
 	var keys := _label(18, DIM, _serif)
-	keys.anchor_left = 0.06
+	keys.anchor_left = 0.66
+	keys.anchor_right = 0.94
 	keys.anchor_top = 0.92
+	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	keys.text = "K  ESC  done"
 	_root.add_child(keys)
 
@@ -90,6 +95,7 @@ func _label(size: int, color: Color, font: SystemFont) -> Label:
 
 func begin() -> void:
 	open = true
+	_tight = 0
 	_title.text = String(who.get("name", "")).to_upper() if not String(who.get("name", "")).is_empty() else "YOURSELF"
 	_refresh()
 	Sound.play("BookOpen")
@@ -205,17 +211,35 @@ func _refresh() -> void:
 			k.queue_free()
 		for r: Dictionary in cols[c]:
 			col.add_child(_row(r))
+	_settle.call_deferred(3)
+
+
+## Once the columns have sized themselves: a column that's longer than the page is drawn again
+## smaller, a step at a time (large text, a short window). Twenty skills is a long column.
+func _settle(turns: int) -> void:
+	if turns > 0:
+		_settle.call_deferred(turns - 1)
+		return
+	if not open or _tight >= 2:
+		return
+	for col in _cols:
+		var room := _root.size.y * (col.anchor_bottom - col.anchor_top) + col.offset_bottom - col.offset_top
+		if col.get_combined_minimum_size().y > room + 1.0:
+			_tight += 1
+			_refresh()
+			return
 
 
 func _row(r: Dictionary) -> Control:
+	var less := 2 * _tight   # a step smaller for each time it didn't fit
 	if r.has("gap"):
 		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(0, 14)
+		gap.custom_minimum_size = Vector2(0, 14 - 4 * _tight)
 		return gap
 	if r.has("head"):
 		return _head(String(r["head"]))
 	if r.has("line"):
-		var l := _label(19, DIM if r.get("dim", false) else PAPER, _italic)
+		var l := _label(19 - less, DIM if r.get("dim", false) else PAPER, _italic)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.text = String(r["line"])
 		return l
@@ -223,16 +247,16 @@ func _row(r: Dictionary) -> Control:
 	box.add_theme_constant_override("separation", 0)
 	var line := HBoxContainer.new()
 	var dim: bool = r.get("dim", false)
-	var called := _label(16 if dim else 20, (PAPER if r.get("lit", false) else DIM) if dim else PAPER, _serif)
+	var called := _label((16 if dim else 20) - less, (PAPER if r.get("lit", false) else DIM) if dim else PAPER, _serif)
 	called.text = String(r["name"])
 	called.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	called.clip_text = true
 	line.add_child(called)
-	var value := _label(16 if dim else 20, DIM if dim else (WORSE if r.get("worse", false) else AMBER), _serif)
+	var value := _label((16 if dim else 20) - less, DIM if dim else (WORSE if r.get("worse", false) else AMBER), _serif)
 	value.text = String(r["value"])
 	line.add_child(value)
 	if not String(r.get("note", "")).is_empty():
-		var note := _label(16, DIM, _serif)
+		var note := _label(16 - less, DIM, _serif)
 		note.text = "  " + String(r["note"])
 		note.custom_minimum_size = Vector2(52, 0)
 		line.add_child(note)
@@ -251,7 +275,7 @@ func _row(r: Dictionary) -> Control:
 
 
 func _head(text: String) -> Label:
-	var l := _label(24, AMBER, _serif)
+	var l := _label(24 - 2 * _tight, AMBER, _serif)
 	l.text = text
 	return l
 

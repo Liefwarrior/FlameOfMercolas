@@ -50,7 +50,7 @@ var _plan: ImageTexture
 var _head: Label
 var _sub: Label
 var _what: Label
-var _line: Label
+var _line: RichTextLabel
 var _keys: Label
 var _now: Dictionary = {}  # the last read
 var _hover := {}           # {kind: person|door|area, i}
@@ -101,8 +101,13 @@ func _ready() -> void:
 	_what = _label(28, PAPER, _serif)
 	_what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(_what)
-	_line = _label(22, DIM, _italic)
-	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_line = RichTextLabel.new()   # takes what room the side has and no more: a long street scrolls
+	_line.add_theme_font_override("normal_font", _italic)
+	_line.add_theme_font_size_override("normal_font_size", 22)
+	_line.add_theme_color_override("default_color", DIM)
+	_line.scroll_active = false
+	_line.clip_contents = true
+	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_line.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(_line)
 	_keys = _label(17, DIM, _serif)
@@ -304,7 +309,8 @@ func _read() -> void:
 func _say() -> void:
 	var a := about(_hover)
 	_what.text = a[0]
-	_line.text = a[1]
+	if _line.text != a[1]:
+		_line.text = a[1]
 	var hour := float(_now.get("hour", -1.0))
 	var clock := "%02d:%02d  " % [int(hour), int(fposmod(hour, 1.0) * 60.0)] if hour >= 0.0 else ""
 	_sub.text = "%s\n%s%s" % [where, clock, "the street's going about its business" if live else "the street stood still"]

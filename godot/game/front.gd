@@ -71,6 +71,8 @@ var _picture: TextureRect
 var _frame: ColorRect
 var _rows: Array = []            # the row on show for each of the page's rows: {box, mark, text, right, pips}
 var _wide: FontVariation
+var _fitting := false            # a fit's waiting on the boxes to settle
+var _turned := [false, false]    # a long page that's turned over: more before the part on show, more after
 
 
 func _ready() -> void:
@@ -134,6 +136,7 @@ func _ready() -> void:
 	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.add_child(_picture)
 	_read_raws()
+	get_viewport().size_changed.connect(_refit)
 
 
 func _box(left: float, top: float, right: float, gap: int) -> VBoxContainer:
@@ -255,10 +258,16 @@ func open_ring(ring: Ring) -> void:
 
 
 func _up() -> void:
+	settings = Saves.settings()   # F11 in the street keeps them too
 	open = true
 	visible = true
 	_typing = false
 	_shade.color.a = 0.56 if playing else 0.0
+	# over a game the bars are still up in the bottom corner, so the keys line sits clear of them
+	_key.anchor_top = 1.0 if playing else 0.935
+	_key.anchor_bottom = _key.anchor_top
+	_key.offset_top = -(Steel.CORNER.y + 30.0) if playing else 0.0
+	_key.offset_bottom = _key.offset_top
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_root.modulate.a = 0.0
 	create_tween().tween_property(_root, "modulate:a", 1.0, 0.18)
@@ -422,9 +431,24 @@ func _settings_page() -> Dictionary:
 			"detail": ["A whole day and night, by your own clock."]},
 		{"id": "dial", "kind": "pick", "text": "Difficulty", "from": _dials(),
 			"detail": ["What a blow's worth, yours and theirs, and how long a man winds up before he swings. Never whether it lands."]},
+		{"kind": "gap"},
+		{"id": "window", "kind": "pick", "text": "Window", "from": Saves.WINDOWS,
+			"detail": ["Full screen takes the desktop as it is. No change of resolution, and Alt-Tab stays quick. F11 does the same."]},
+		{"id": "window_size", "kind": "pick", "text": "Window size", "from": Saves.SIZES,
+			"detail": ["How big the window is while it's a window. Full screen always takes the whole desktop."]},
+		{"id": "brightness", "kind": "level", "text": "Brightness", "zero": "0",
+			"detail": ["Lift it till the alleys read at night and the sky still looks like night. Five is the ward as it's lit."]},
+		{"id": "view", "kind": "pick", "text": "View angle", "from": Saves.views(),
+			"detail": ["How much you see, up and down. Wider shows more of the street and makes it look longer. 78 is as it was made."]},
+		{"id": "text", "kind": "pick", "text": "Text size", "from": Saves.TEXT_SIZES,
+			"detail": ["Large sets every page and the HUD a size up. A page that runs long turns over."]},
+		{"id": "subtitles", "kind": "pick", "text": "Subtitles", "from": Saves.SWITCH,
+			"detail": ["What the street says, written under it. The game's own news stays up either way."]},
+		{"id": "subtitle_size", "kind": "pick", "text": "Subtitle size", "from": Saves.SUB_SIZES,
+			"detail": ["Large sets the street's lines in bigger letters. A long one breaks onto a second line."]},
 		{"id": "back", "text": "Back"},
 	]
-	return {"id": "settings", "heading": "Settings", "sub": "", "rows": rows, "sel": 0}
+	return {"id": "settings", "heading": "Settings", "sub": "", "rows": rows, "sel": 0, "tight": true}
 
 
 func _keys_page() -> Dictionary:
@@ -644,8 +668,9 @@ func _show() -> void:
 			c.queue_free()
 	_rows.clear()
 	var p: Dictionary = _stack.back()
+	var fit := int(p.get("fit", 0))
 	var big: bool = p.get("big", false)
-	var small: bool = p.get("small", false)
+	var small: bool = p.get("small", false) or fit >= 3
 	var heading := _label(false, 88 if big else (32 if small else 44), PAPER)
 	if big:
 		heading.add_theme_font_override("font", _wide)
@@ -670,7 +695,8 @@ func _show() -> void:
 	_list.anchor_top = 0.455 if big else (0.27 if tight else 0.33)
 	_list.anchor_bottom = _list.anchor_top
 	_list.offset_top = 0
-	_list.add_theme_constant_override("separation", 7 if tight else 4)
+	_list.offset_bottom = 0
+	_list.add_theme_constant_override("separation", 2 if fit >= 2 else (7 if tight else 4))
 	var rows: Array = p["rows"]
 	for i in rows.size():
 		_rows.append(_row(rows[i], i))
@@ -679,17 +705,20 @@ func _show() -> void:
 
 func _row(r: Dictionary, i: int) -> Dictionary:
 	var kind := String(r.get("kind", ""))
+	var fit := int(_stack.back().get("fit", 0))
 	if kind == "gap":   # a breath between two lots of lines
 		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(0, 12)
+		gap.custom_minimum_size = Vector2(0, 6 if fit >= 2 else 12)
 		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_list.add_child(gap)
-		return {}
+		return {"box": gap}
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	var line := kind == "line"
 	var quiet: bool = r.get("quiet", false)
-	var size := (18 if quiet else 20) if line else (22 if _stack.back().get("small", false) else 28)
+	var size := (18 if quiet else 20) if line else (22 if _stack.back().get("small", false) or fit >= 2 else 28)
+	if line and fit >= 3:
+		size -= 2
 	var mark := _label(false, size, AMBER)
 	mark.autowrap_mode = TextServer.AUTOWRAP_OFF
 	mark.custom_minimum_size = Vector2(22, 0)
@@ -754,7 +783,7 @@ func _paint() -> void:
 		match kind:
 			"level":
 				var v := int(settings.get(r["id"], 0))
-				right.text = "Off" if v == 0 else str(v)
+				right.text = String(r.get("zero", "Off")) if v == 0 else str(v)
 				for k in 10:
 					(on["pips"][k] as ColorRect).color = (AMBER if here else PAPER) if k < v else Color(DIM, 0.28)
 			"choice":
@@ -766,6 +795,16 @@ func _paint() -> void:
 				right.text = called + ("_" if _typing else "") if _typing or not called.is_empty() else "Nobody yet"
 			_:
 				right.text = _live(r) if r.has("live") else String(r.get("right", ""))
+	if p.has("shown"):   # a page that runs long shows the part of it the cursor's in
+		var n := int(p["shown"])
+		var first := (sel / n) * n
+		for i in rows.size():
+			var on: Dictionary = _rows[i]
+			if not on.is_empty():
+				(on["box"] as Control).visible = i >= first and i < first + n
+		_turned = [first > 0, first + n < rows.size()]
+	else:
+		_turned = [false, false]
 	for c in _foot.get_children():
 		_foot.remove_child(c)
 		c.queue_free()
@@ -789,7 +828,7 @@ func _paint() -> void:
 		if String(detail[k]).is_empty():
 			continue
 		var last: bool = k == detail.size() - 1 and detail.size() > 1
-		var d := _label(not last, 20, Color(PAPER, 0.8) if last else DIM)
+		var d := _label(not last, 17 if int(p.get("fit", 0)) >= 3 else 20, Color(PAPER, 0.8) if last else DIM)
 		d.text = String(detail[k])
 		_foot.add_child(d)
 	var pic: Texture2D = Saves.picture(String(r["slot"])) if r.get("full", false) else null
@@ -801,9 +840,81 @@ func _paint() -> void:
 			keys = "W  S     A  D  Change"
 		"name":
 			keys = "Type it.     Enter  Done" if _typing else "W  S     E  Name them"
+	if _turned[0] or _turned[1]:
+		keys = keys.replace("W  S", "W  S  %s" % ("turn over" if _turned[1] else "turn back"))
 	if _stack.size() > 1 or playing:
 		keys += "     Esc  %s" % ("Back" if _stack.size() > 1 else "Resume")
 	_key.text = keys
+	_fit_soon()
+
+
+# ---------------------------------------------------------------- fitting it on the glass
+# The page is laid out for 1920 x 1080, where everything has room. The glass stretches it to the
+# window, so a smaller window is the same page smaller -- but large text gives it a fifth less
+# room, and a long list or a long say under the cursor can want more than there is. So once the
+# boxes have settled: the list comes up under the heading and what the row says comes up under
+# the list as far as they need to, and if that's still not enough the page is drawn again
+# tighter, a step at a time. Nothing moves on a page that has the room.
+const FITS := 3
+
+
+func _fit_soon() -> void:
+	if not _fitting:
+		_fitting = true
+		_settle.call_deferred(3)
+
+
+## A few turns of the queue first, so every box has had its children sized and sized itself.
+func _settle(turns: int) -> void:
+	if turns > 0:
+		_settle.call_deferred(turns - 1)
+		return
+	_fitting = false
+	if open and not _stack.is_empty():
+		_fit()
+
+
+func _fit() -> void:
+	var p: Dictionary = _stack.back()
+	var h := _root.size.y
+	var gap := 14.0
+	var head_end := _head.position.y + _head.size.y
+	var list_at := _list.anchor_top * h
+	var foot_at := _foot.anchor_top * h
+	var room := _key.position.y - 8.0
+	var list_h := _list.size.y
+	var foot_h := _foot.size.y if _foot.get_child_count() > 0 else 0.0
+	var top := maxf(list_at, head_end + gap)          # never under the heading
+	var foot := maxf(foot_at, top + list_h + gap)     # never under the list
+	if foot + foot_h > room:   # up as far as it'll go: the list to the heading, the say to the list
+		foot = maxf(room - foot_h, top + list_h + gap)
+		if foot + foot_h > room:
+			top = maxf(head_end + gap, room - foot_h - gap - list_h)
+			foot = maxf(room - foot_h, top + list_h + gap)
+	if foot + foot_h > room and int(p.get("fit", 0)) < FITS:
+		p["fit"] = int(p.get("fit", 0)) + 1
+		_show()
+		return
+	if foot + foot_h > room and not p.has("shown"):   # tight as it goes and still long: it turns over
+		var rows: Array = p["rows"]
+		var have := maxf(room - foot_h - gap - (head_end + gap), 1.0)
+		p["shown"] = maxi(3, floori(rows.size() * have / maxf(list_h, 1.0)) - 1)
+		_show()
+		return
+	_list.offset_top = top - list_at
+	_list.offset_bottom = _list.offset_top
+	_foot.offset_top = foot - foot_at
+	_foot.offset_bottom = _foot.offset_top
+
+
+## The glass changed size (the window, or the text size): every page starts from its own layout
+## again and fits itself to the new room.
+func _refit() -> void:
+	for p: Dictionary in _stack:
+		p.erase("fit")
+		p.erase("shown")
+	if open and not _stack.is_empty():
+		_show()
 
 
 # ---------------------------------------------------------------- hands
@@ -835,9 +946,9 @@ func _input(event: InputEvent) -> void:
 			if not key.echo:
 				back()
 		KEY_F11:
-			if not key.echo:
-				var w := get_window()
-				w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+			if not key.echo:   # the Window row, kept in step
+				Saves.flip_window(settings)
+				_paint()
 
 
 func _physics_process(delta: float) -> void:
@@ -953,6 +1064,10 @@ func _set_pick(id: String, to: int) -> void:
 		return
 	settings[id] = to
 	Saves.keep_settings(settings)
+	if id in ["window", "window_size", "text"]:   # these are the window's, and there's a window on the title too
+		Saves.apply_window(settings, id == "window_size")
+	if id == "text":
+		_refit()
 	moved.emit(id, to)
 
 
@@ -1039,6 +1154,24 @@ func set_row(id: String, to: String) -> bool:
 		_:
 			return false
 	_paint()
+	return true
+
+
+## The row called `id` on the page that's up, or nothing.
+func row(id: String) -> Dictionary:
+	if _stack.is_empty():
+		return {}
+	for r: Dictionary in _stack.back()["rows"]:
+		if String(r.get("id", "")) == id:
+			return r
+	return {}
+
+
+## The cursor on the row called `id`, and E on it. False if there's no such row.
+func press_id(id: String) -> bool:
+	if not point(id):
+		return false
+	press()
 	return true
 
 

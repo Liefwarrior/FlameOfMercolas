@@ -1227,6 +1227,28 @@ where it starts, same as the old build. See The hour. Difficulty is the fifth: t
 dial, -100 to +100 in tens, in the sim's own words for each stop (Gentle, Forgiving, Fair, Hard,
 Brutal), Fair to start. See Steel.
 
+Then the old build's VIDEO rows, after a gap, all in `settings.json` too:
+
+- Window: windowed or full screen. F11 flips it anywhere and the row follows.
+- Window size: As opened (leave it be), 1280 x 720, 1600 x 900, 1920 x 1080 or 2560 x 1440.
+  Only does anything windowed. Picking one sizes and centres the window.
+- Brightness: 0 to 10, 5 to start. It's the old build's curve, gamma 1 + 0.1 a step off 5, as a
+  colour ramp on the world's Environment. 5 puts no ramp on at all, so the picture's what it was.
+- View angle: the camera's FOV, 50 to 100 degrees in twos. 78 to start, which is what it always was.
+- Text size: Normal or Large. Large is the window's `content_scale_factor` at 1.25, so every page,
+  panel and the HUD come up a size. A page that still runs long goes tighter, then turns over
+  (W S at the end of a page goes to the next).
+- Subtitles: On or Off. Off hides what a body says over the street. The talk page still has it all.
+- Subtitle size: Small or Large, the street's lines.
+
+Every page is laid out on a 1920 x 1080 canvas and the window stretches it (`canvas_items`,
+`expand`), so 720 is 1080 shrunk, not 1080's fonts on a smaller glass. That was why pages piled
+up on each other at 720. `tools/layout_check.gd` builds every front page and every in-game panel
+at 1280x720, 1600x900, 1920x1080 and 2560x1440, in both text sizes, and fails on any two bits of
+writing on top of each other or anything off the glass:
+
+    godot --headless --path godot --script res://tools/layout_check.gd
+
 No-hands, `menu` is a `--talk` leg. Bare, it's Esc. With rows after it, it puts the cursor on
 each by its id, saves a frame if `--snap` is on, and presses it. `id=value` sets a row that
 holds a value. A row that asks twice wants naming twice.
@@ -1238,9 +1260,10 @@ The row ids: `continue new load settings keys credits quit` on the title, `hesk 
 `name sex homeland omen calling past begin` making somebody (`sex=woman`, `omen=eclipse`,
 `calling=own`; on your own calling's page `axis fav-AGI taught-A major-grit`, on the past's
 `q-B1` then `a-0` or `unsay`), `resume save load settings keys title quit`
-paused, `volume effects music` in settings, `slot-1` .. `slot-5` and `slot-auto` in the lists,
+paused, `volume effects music day dial window window_size brightness view text subtitles
+subtitle_size` in settings, `slot-1` .. `slot-5` and `slot-auto` in the lists,
 `back` anywhere. Homelands and trades go by their ids in the raws. `day` in settings goes by
-its minutes (`day=30`).
+its minutes (`day=30`), `view` by its degrees (`view=90`).
 
 ALWAYS give a drive `--saves=` somewhere of its own. That's where its saves and its settings
 go, so it never writes over a real game. A drive without it doesn't autosave at all, but a
@@ -1561,6 +1584,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The old build's video rows are back on the settings page: Window, Window size, Brightness,
+  View angle, Text size, Subtitles, Subtitle size (see The front pages). And the pages fit at
+  720 now, in both text sizes. `tools/layout_check.gd` keeps them that way.
 
 - The Gull's guest floor is in (see The Gull's guest floor): rent the north-west room off Venn,
   sleep in it, keep things in its box. The masters' boxes are there to pick, with the chambermaid

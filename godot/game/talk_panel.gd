@@ -99,7 +99,8 @@ func _ready() -> void:
 	said.anchor_left = 0.10
 	said.anchor_right = 0.60
 	said.anchor_top = 0.575
-	said.anchor_bottom = 0.955
+	said.anchor_bottom = 1.0
+	said.offset_bottom = -Steel.CORNER.y   # clear of the bars, under the dark at the foot of it
 	said.add_theme_constant_override("separation", 6)
 	_root.add_child(said)
 

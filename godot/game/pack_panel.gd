@@ -56,7 +56,8 @@ func _ready() -> void:
 	left.anchor_left = 0.10
 	left.anchor_right = 0.52
 	left.anchor_top = 0.08
-	left.anchor_bottom = 0.92
+	left.anchor_bottom = 1.0
+	left.offset_bottom = -Steel.CORNER.y   # clear of the bars, which are still up under it
 	left.add_theme_constant_override("separation", 8)
 	_root.add_child(left)
 	var title := _label(44, AMBER, _serif)

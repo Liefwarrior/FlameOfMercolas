@@ -48,6 +48,9 @@ enum Under { WAKE, HEAR, RALLY, RALLY_DELAY, LEASH, STEP_EVERY, NOTICE, WINDUP, 
 	MERLE, THIN, GUARD_BROKEN, WORN_NUM, WORN_DEN, BREAKS_NUM, BREAKS_DEN, THIN_HP, MERLE_HP, ANSWER_OPEN,
 	ANSWER_REEL, ANSWER_Q8, REACH_TILES }
 enum { IDLE, CHARGING, RECOVERY }
+## The bottom-left corner the bars and the lines over and under them take up, on the 1920 x 1080
+## the glass is laid out against. A page drawn over the street keeps its words out of it.
+const CORNER := Vector2(300, 140)
 const GRAZE := 4   # a blow that takes this or less is a graze, and sounds like one (the old build's band)
 const KINDS := {"knife": Under.KNIFE, "rat": Under.RAT, "merle": Under.MERLE, "thin": Under.THIN}
 ## the two the case is about: what each has for blood, and his first words by their name in the raws

@@ -57,6 +57,13 @@ var voices: Voices           # the lines nobody asked for, and their clocks
 var namer: Callable          # tags -> what to call them
 var tile := 0.9
 var tell := false            # print what the street does
+## The Subtitles and Subtitle size settings: what's said here written under it or not, and in
+## bigger letters. Off, it's still said (the drive and the log hear it), just not written up.
+var subtitles := true
+var big := false:
+	set(on):
+		big = on
+		_size_lines()
 var now := 0.0
 var said := ""               # the last thing anybody said, for the drive to read
 
@@ -87,17 +94,27 @@ var _hp_seen: Dictionary = {}   # a foe's id -> [health, down] at the last look
 var _seen: Array = []           # what was last done in front of people: [when, deed, who to, their i]
 var _he: RegEx
 var _as: Label
+var _said_box: VBoxContainer
 
 
 func _ready() -> void:
 	layer = 6
 	var serif := TalkPanel.face()
+	# who said it over what they said, sat on one line above the prompt: a line that breaks in
+	# two pushes the name up, not the words down onto the prompt
+	_said_box = VBoxContainer.new()
+	_said_box.anchor_left = 0.0
+	_said_box.anchor_right = 1.0
+	_said_box.anchor_top = 1.0
+	_said_box.anchor_bottom = 1.0
+	_said_box.offset_left = 330
+	_said_box.offset_right = -330
+	_said_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_said_box.add_theme_constant_override("separation", 2)
+	_said_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_said_box)
 	_name = _label(serif, 18, AMBER)
-	_name.offset_top = -292
-	_name.offset_bottom = -268
 	_words = _label(serif, 25, PAPER)
-	_words.offset_top = -266
-	_words.offset_bottom = -224
 	_as = Label.new()
 	_as.add_theme_font_override("font", serif)
 	_as.add_theme_font_size_override("font_size", 17)
@@ -111,6 +128,19 @@ func _ready() -> void:
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(corner)
 	corner.add_child(_as)
+	_size_lines()
+
+
+## The line's two labels, small or large. Large is the steel's own news size and up, and a long
+## line breaks onto a second one, down toward the bars and never onto them.
+func _size_lines() -> void:
+	if _name == null:
+		return
+	_name.add_theme_font_size_override("font_size", 22 if big else 18)
+	_words.add_theme_font_size_override("font_size", 32 if big else 25)
+	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long one breaks rather than run off the glass
+	_said_box.offset_top = -224
+	_said_box.offset_bottom = -224
 
 
 func _label(font: Font, size: int, colour: Color) -> Label:
@@ -121,15 +151,9 @@ func _label(font: Font, size: int, colour: Color) -> Label:
 	l.add_theme_color_override("font_outline_color", INK)
 	l.add_theme_constant_override("outline_size", 9)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.anchor_left = 0.0
-	l.anchor_right = 1.0
-	l.anchor_top = 1.0
-	l.anchor_bottom = 1.0
-	l.offset_left = 330
-	l.offset_right = -330
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.visible = false
-	add_child(l)
+	_said_box.add_child(l)
 	return l
 
 
@@ -780,8 +804,8 @@ func _say(i: int, text: String, to_you: bool = true, chatter: bool = false) -> v
 		_turn_to_you(i, text)
 	_name.text = called
 	_words.text = text
-	_name.visible = true
-	_words.visible = true
+	_name.visible = subtitles
+	_words.visible = subtitles
 	_tell("%s: %s" % [called, text])
 
 

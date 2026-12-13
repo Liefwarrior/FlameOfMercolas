@@ -21,6 +21,8 @@ var _hook: Label
 var _scroll: ScrollContainer
 var _list: VBoxContainer
 var _entry: RichTextLabel
+var _top: VBoxContainer
+var _under: Control
 var _ids: Array = []          # lead ids in the order the list shows them
 var _rows: Array = []         # the button for each
 var _sel := 0
@@ -58,7 +60,7 @@ func _ready() -> void:
 	# the note in the corner
 	_note = VBoxContainer.new()
 	_note.anchor_left = 0.055
-	_note.anchor_right = 0.60
+	_note.anchor_right = 0.45   # short of the middle, where the clock and the purse come up
 	_note.anchor_top = 0.06
 	_note.add_theme_constant_override("separation", 0)
 	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -81,12 +83,18 @@ func _ready() -> void:
 	dark.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dark)
 
+	# one column down the page, so however long the case's own line runs the list starts under it
+	var page := VBoxContainer.new()
+	page.anchor_left = 0.10
+	page.anchor_right = 0.90
+	page.anchor_top = 0.085
+	page.anchor_bottom = 1.0
+	page.offset_bottom = -Steel.CORNER.y   # clear of the bars
+	page.add_theme_constant_override("separation", 0)
+	_root.add_child(page)
 	var top := VBoxContainer.new()
-	top.anchor_left = 0.10
-	top.anchor_right = 0.74
-	top.anchor_top = 0.085
 	top.add_theme_constant_override("separation", 4)
-	_root.add_child(top)
+	page.add_child(top)
 	var kicker := _label(_serif, 18, DIM)
 	kicker.text = "CASEBOOK"
 	top.add_child(kicker)
@@ -98,48 +106,62 @@ func _ready() -> void:
 
 	var rule := ColorRect.new()
 	rule.color = Color(AMBER, 0.55)
-	rule.anchor_left = 0.10
-	rule.anchor_right = 0.90
-	rule.anchor_top = 0.245
-	rule.anchor_bottom = 0.245
-	rule.offset_bottom = 2
-	_root.add_child(rule)
+	rule.custom_minimum_size = Vector2(0, 2)
+	page.add_child(rule)
+	var under := Control.new()   # the breath between the rule and the list
+	page.add_child(under)
+	_top = top
+	_under = under
+	_root.resized.connect(_room)
 
+	var cols := HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 0)
+	page.add_child(cols)
 	_scroll = ScrollContainer.new()
-	_scroll.anchor_left = 0.10
-	_scroll.anchor_right = 0.42
-	_scroll.anchor_top = 0.28
-	_scroll.anchor_bottom = 0.90
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_stretch_ratio = 0.32
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_root.add_child(_scroll)
+	cols.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 0)
 	_scroll.add_child(_list)
+	var between := Control.new()
+	between.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	between.size_flags_stretch_ratio = 0.06
+	cols.add_child(between)
 
 	_entry = RichTextLabel.new()
 	_entry.bbcode_enabled = true
-	_entry.anchor_left = 0.48
-	_entry.anchor_right = 0.90
-	_entry.anchor_top = 0.28
-	_entry.anchor_bottom = 0.90
+	_entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_entry.size_flags_stretch_ratio = 0.42
 	_entry.add_theme_font_override("normal_font", _serif)
 	_entry.add_theme_font_override("italics_font", _italic)
 	_entry.add_theme_font_size_override("normal_font_size", 28)
 	_entry.add_theme_font_size_override("italics_font_size", 25)
 	_entry.add_theme_color_override("default_color", PAPER)
 	_entry.add_theme_constant_override("line_separation", 7)
-	_root.add_child(_entry)
+	cols.add_child(_entry)
 
 	var foot := _label(_serif, 18, DIM)
 	foot.text = "J    close"
-	foot.anchor_left = 0.10
+	foot.anchor_left = 0.70
+	foot.anchor_right = 0.90
 	foot.anchor_top = 0.925
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(foot)
 
 	book.opened.connect(_on_opened)
 	book.looked.connect(_on_looked)
 	book.turned.connect(_on_turned)
+
+
+## The rule sits where it always has, a sixth of the way down, unless the case's own line runs
+## past it; then it's under the line, and the list under that.
+func _room() -> void:
+	_top.custom_minimum_size.y = 0.16 * _root.size.y
+	_under.custom_minimum_size.y = 0.035 * _root.size.y
 
 
 # ---------------------------------------------------------------- the note
@@ -204,6 +226,7 @@ func show_page() -> void:
 	open = true
 	Sound.play("BookOpen")
 	_note.visible = false
+	_room()
 	_title.text = book.title()
 	_hook.text = book.hook() if not book.closed else "%s\n\nClosed. %s" % [book.hook(), book.closing()]
 	_refresh()

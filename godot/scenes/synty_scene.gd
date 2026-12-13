@@ -313,6 +313,7 @@ func _ready() -> void:
 		_front = Front.new()
 		add_child(_front)
 		_front.chose.connect(_on_front)
+		_front.moved.connect(_on_setting)
 		_take_script()
 		_front.open_title(String(_carry.get("page", "")))
 		_carry = {}
@@ -449,6 +450,8 @@ func _ready() -> void:
 				if ashore:
 					_ring.raise(int(_made.get("heat", 0)))
 				_street = Street.new()
+				_street.subtitles = int(Saves.settings().get("subtitles", 1)) == 1
+				_street.big = int(Saves.settings().get("subtitle_size", 0)) == 1
 				_street.ring = _ring
 				_street.steel = _steel
 				_street.namer = _talk.name_of
@@ -1351,6 +1354,7 @@ func _build_sky_and_sun(lights: Array) -> void:
 	_env.adjustment_enabled = true
 	_env.adjustment_saturation = 1.10
 	_env.adjustment_contrast = 1.07
+	Saves.light(_env, Saves.settings())   # the Brightness setting: nothing at all at 5
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
@@ -1552,7 +1556,7 @@ func _spawn_player() -> void:
 	_player.floor_max_angle = deg_to_rad(50.0)
 	add_child(_player)
 	_camera.position.y = EYE
-	_camera.fov = 78.0
+	_camera.fov = Saves.view(Saves.settings())   # the View angle setting, 78 as made
 	_player.add_child(_camera)
 	_camera.make_current()
 	var start := Vector3(0, 3, 0)
@@ -1659,9 +1663,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_ESCAPE:
 			_pause()
 			get_viewport().set_input_as_handled()
-		elif event.physical_keycode == KEY_F11:
-			var w := get_window()
-			w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		elif event.physical_keycode == KEY_F11:   # the Window setting, kept in step
+			Saves.flip_window(_front.settings if _front != null else Saves.settings())
 	elif event is InputEventMouseButton and event.pressed and _steel != null and not _steel.down \
 			and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		_quick_pick(_steel.craft.quick.step(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1))
@@ -4106,6 +4109,13 @@ func _on_front(what: String, arg: Variant) -> void:
 ## A setting changed on the page. The volumes look after themselves; the day's length and the
 ## difficulty dial are ours.
 func _on_setting(what: String, value: Variant) -> void:
+	if what == "brightness":
+		Saves.light(_env, _front.settings)
+	if what == "view" and _player != null:
+		_camera.fov = Saves.view(_front.settings)
+	if (what == "subtitles" or what == "subtitle_size") and _street != null:
+		_street.subtitles = int(_front.settings.get("subtitles", 1)) == 1
+		_street.big = int(_front.settings.get("subtitle_size", 0)) == 1
 	if what == "day" and not _args.has("day"):
 		_day_min = maxi(1, int(value))
 		print("day: a whole one is %d minutes now" % _day_min)
