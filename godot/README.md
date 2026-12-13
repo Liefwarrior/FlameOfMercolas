@@ -1036,7 +1036,8 @@ Where a stage stands in Godot is `Passage.STANDS` in `game/passage.gd`, a place 
   Long Quay's crane stands by it. The Long Store, Dawnstalls and the Ropewalk light up once they've
   got cells and a line in STANDS.
 
-Nobody stands there yet, it's the place that's hired from. `tools/passage_check.gd` checks the
+A waterman stands outside Merle's and Carter Weyland at the Weighhouse, nobody at the rest yet, but
+it's the place that's hired from either way. `tools/passage_check.gd` checks the
 fares, the order, the lines and that every stand's on a place its cell has:
 
     godot --headless --path godot --script res://tools/passage_check.gd
@@ -1631,7 +1632,26 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 Not across from the old window build yet: climbing and the roofs, the deeper talk (tell me about,
 rumours, the tone dial, a drink, who remembers you) and the journal, the cases shelf and letters,
 contracts and errands and the guild beats past the oath, tenure and the legend, the priest's bench
-for making your own crafting, weather, the ward map and its fog, and the notables not placed yet.
+for making your own crafting, and the notables still not placed (most want a cell of their own first:
+the impound, the bathhouse, the ropewalk, the guardhouse, the pawnshop, the Lantern Room).
+
+- Weather, the map's fog and the ward map (game/weather.gd, game/world.gd, game/ward_map.gd). The
+  weather's the old build's sum off the seed, the day and the hour, same pinned days: fog, overcast
+  or wind, two to four spells a day with an hour's ramp either end. Under the open sky it thickens
+  the fog and flattens the light, and the wind bed gets the old windGain (2.4 in a full blow, 0.65
+  in a still fog); indoors you only hear it. Still looks and sound only, the sim never sees it, and
+  the lamps aren't touched since the light on you is what the sim's sight reads. `--weather=fog`
+  pins one for pictures. The map's clock line says what it's doing.
+  The map only shows what you've seen now: the old map_fog (16 squares round you, walls stop it),
+  kept by the sim a layer a cell, carried through doors and in the save as "mapfog". Tab on the map
+  is the ward: the street cells laid end to end where their gates meet, every inside cell at its
+  street door, names off the old plan's signs, open leads in amber with which way and how many
+  paces, W and S down the list, E turns you to face it. fog_* is appended, ABI stays 20, build the
+  dll again. `tools/world_check.gd` checks the weather's pins, the fog and the ward.
+  On the street: a waterman outside Merle's door, Carter Weyland at the Weighhouse stand (he goes
+  back and forth to the hay cart, it's his), Sergeant Brakk at the foot of the Rise, Haddie Longline
+  on the end of the west pier, and the Gull's two masters at the chart are Bregga and Vane. Run
+  `python godot/cells/tarwalk_gull.py` and `gilded_gull.py` again.
 
 - The four below landed together: ABI 20 (justice, nemesis and goods glue), so build the dll again
   with `pwsh godot/tools/build_sim.ps1`. A killing somebody saw puts the dead man's name on the

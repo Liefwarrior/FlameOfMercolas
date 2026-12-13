@@ -612,6 +612,20 @@ c.person(WATCH % 1, -61.2, 0, -6.6, face=(0.0, -4.5), clip="stand", job="watch",
          beat=[((-30.0, -3.0), 4), ((3.0, -1.5), 10), ((-30.0, -5.5), 3)], linger=12, pace=0.9)
 c.person(WATCH % 1, 61.2, 0, -2.4, face=(0.0, -4.5), job="watch", call="Watchman")
 
+# who stands at the stands (game/passage.gd's STANDS): a waterman on the quay outside Merle's door, and
+# Carter Weyland at the Weighhouse with his eye on the hay cart, which is his
+c.person(HERO % 7, MBD - 1.5, 0, MBZ1 + 1.6, face=(MBD - 1.0, MBZ1 + 6.0), clip="stand", job="maritime", call="Waterman",
+         hours=(5, 21))
+c.person(GOODMAN, 16.6, 0, 0.5, face=(19.0, -3.0), name="Carter Weyland", who="weyland", job="serf", call="Carter",
+         beat=[((-13.6, -3.4), 12)], linger=45, pace=0.85, hours=(6, 19))
+# Sergeant Brakk at the foot of the Rise, where his guardhouse would be, and up to Vess's post and down once in a while
+c.person(WATCH % 2, 7.6, 0, 6.0, face=(3.0, -1.5), clip="stand", name="Sergeant Brakk", who="brakk", job="watch",
+         call="Sergeant of the guardhouse", beat=[((5.4, T1, 24.8), 4), ((1.0, T2, 43.6), 20)], linger=90, pace=0.9,
+         hours=(6, 22))
+# Haddie Longline, first onto the west pier in the morning and last off it, at the end over the deep water
+c.person(HERO % 45, -28.6, 0.1, head_a + 2.6, face=(-34.0, head_a - 2.0), clip="idle_look", name="Haddie Longline",
+         who="haddie", job="maritime", call="Line-fisher", hours=(4, 20))
+
 c.camera("arrival", [-24.5, 2.3, head_a + 0.5], [-2.0, 5.0, 16.0], 62)
 # what the title looks at: the same water you come in over, turned so the town stands to the
 # right of the glass and the words have the left of it

@@ -442,8 +442,11 @@ GOODWIFE, GOODMAN = "SM_Gen_Chr_Peasent_Female_01", "SM_Gen_Chr_Peasent_Male_01"
 
 c.person(HERO % 6, 1.7, 0, BZ1 + 0.65, yaw=0, clip="stand", name="Master Venn", who="venn", job="trade", call="Landlord")
 # two masters with a chart between them, and a third who would rather have the fire
-c.person(HERO % 17, MX - 0.98, 0, MZ - 0.45, face=(MX, MZ - 0.45), clip="sit", seated=True, job="maritime", call="Ship's master")
-c.person(HERO % 25, MX + 0.98, 0, MZ + 0.45, face=(MX, MZ + 0.45), clip="sit", seated=True, job="maritime", call="Ship's master")
+# -- Bregga of the Promise and Vane of the Deep Keel, the fishbone's two big hulls, who don't like each other
+c.person(HERO % 17, MX - 0.98, 0, MZ - 0.45, face=(MX, MZ - 0.45), clip="sit", seated=True, name="Captain Wull Bregga",
+         who="bregga", job="maritime", call="Ship's master")
+c.person(HERO % 25, MX + 0.98, 0, MZ + 0.45, face=(MX, MZ + 0.45), clip="sit", seated=True, name="Captain Sorrel Vane",
+         who="vane", job="maritime", call="Ship's master")
 c.person(HERO % 34, W - 2.0, 0, HZ + 1.75, face=(W - 0.8, HZ + 0.3), clip="stand", job="maritime", call="Ship's mate")
 # a factor with his papers, and one reading the harbour off the wall
 c.person(HERO % 19, FX + 0.4, 0, FZ + 0.92, face=(FX + 0.4, FZ), clip="sit", seated=True, job="trade", call="Factor")
