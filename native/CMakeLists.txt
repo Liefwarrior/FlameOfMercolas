@@ -1448,7 +1448,23 @@ if(GRANADAD_BUILD_GODOT)
             "GRANADAD_BUILD_GODOT needs GRANADAD_GODOT_HEADER_DIR to hold gdextension_interface.h "
             "(run godot --headless --dump-gdextension-interface in it)")
     endif()
-    add_library(granadad-godot SHARED godot/granadad_gdext.cpp)
+    # One file a thing the sim gets asked about, each handing its own methods
+    # over as the library loads (godot/gdext_common.hpp). A new one is a new
+    # line here and nothing else.
+    add_library(granadad-godot SHARED
+        godot/granadad_gdext.cpp
+        godot/gdext_cast.cpp
+        godot/gdext_crime.cpp
+        godot/gdext_fight.cpp
+        godot/gdext_lock.cpp
+        godot/gdext_map.cpp
+        godot/gdext_ring.cpp
+        godot/gdext_sight.cpp
+        godot/gdext_skills.cpp
+        godot/gdext_standing.cpp
+        godot/gdext_street.cpp
+        godot/gdext_trade.cpp
+    )
     target_include_directories(granadad-godot PRIVATE "${GRANADAD_GODOT_HEADER_DIR}")
     target_link_libraries(granadad-godot PRIVATE granadad-sim)
     set_target_properties(granadad-godot PROPERTIES OUTPUT_NAME granadad_sim PREFIX "")

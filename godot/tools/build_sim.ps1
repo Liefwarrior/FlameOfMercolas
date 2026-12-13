@@ -4,8 +4,9 @@
 #
 # What it wants:
 #   - the Godot you run the game with (4.7 or newer). It's asked to write out its own
-#     gdextension_interface.h, and the glue (native/godot/granadad_gdext.cpp) is built against
-#     that. Nothing of Godot's is kept in the repo and nothing is downloaded for it.
+#     gdextension_interface.h, and the glue (native/godot/: granadad_gdext.cpp and a gdext_*.cpp
+#     for each part of the sim) is built against that. Nothing of Godot's is kept in the repo and
+#     nothing is downloaded for it.
 #   - cmake and ninja. The ones Visual Studio ships are found on their own.
 #   - clang++ on PATH (llvm-mingw is what it's been built with; the dll comes out needing
 #     nothing but Windows).
