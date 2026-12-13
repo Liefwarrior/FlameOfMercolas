@@ -1628,11 +1628,24 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: climbing and the roofs, the deeper talk (tell me about,
-rumours, the tone dial, a drink, who remembers you) and the journal, the cases shelf and letters,
+Not across from the old window build yet: climbing and the roofs, the cases shelf and letters,
 contracts and errands and the guild beats past the oath, tenure and the legend, the priest's bench
 for making your own crafting, weather, the ward map and its fog, and the notables not placed yet.
 
+- The deeper talk's across, on the old build's own DialogueDirector (game/social.gd, new glue in
+  native/godot/gdext_talk.cpp, so build the dll again with `pwsh godot/tools/build_sim.ps1`).
+  Everybody you deal with remembers you now -- a drink stood is +12, a hard haggle -4, a hand in
+  their coat -45, and seeing it done to somebody else counts for less -- and the ward hears a
+  quarter of what's seen, which the bench and leaning on somebody both read. What they think of
+  you picks their greeting once you're no stranger, their price at a counter, whether their guild's
+  answer is yours and how they turn you down. Under the keyword list: Tell me about... (a place, a
+  person and the feuds they'll talk about, a thing, their work, the vanished clerk), Buy them a
+  drink (2c) and the tone dial (Normal, Polite, Blunt -- polite reads you 15 warmer for the gates,
+  so the Watch tells you about Harl's Yard a drink sooner). The journal's on L, or I off the
+  casebook page: every topic, who told you what and who turned you down, places, and the
+  casebook's leads, with tabs, / to search and Shift+letter to jump. Errands and quest stages
+  the director would offer in the tree aren't shown, those are the boards'. The goodbye line the
+  old build said as you left isn't said yet. tools/talk_depth_check.gd runs it.
 - The four below landed together: ABI 20 (justice, nemesis and goods glue), so build the dll again
   with `pwsh godot/tools/build_sim.ps1`. A killing somebody saw puts the dead man's name on the
   paper the bench reads.

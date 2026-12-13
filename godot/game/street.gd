@@ -405,6 +405,7 @@ func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 	if r[0] == 1:
 		out["caught"] = true
 		out["line"] = "%s %s" % [called, "WAS WATCHING YOUR HANDS." if n[3] == 1 else "FEELS THE HAND AND TURNS."]
+		ring.crimes.victim = i   # they'll remember it (game/social.gd)
 		var v := ring.act(Ring.Act.LIFT, ring.crimes.heat_of(Crimes.Act.LIFT), true, seer, Crimes.Act.LIFT)
 		_tell("a hand in %s's coat, and caught: %d on %s now" % [_id(i), int(v["heat"]),
 				"you" if int(v["report"]) == Ring.Report.TRUE else ring.name_of(int(v["face"]))])
@@ -426,6 +427,7 @@ func lift(i: int, search: Search, key: String, trade: Trade) -> Dictionary:
 		_tell("%s saw the hand and won't say" % _id(eyes[0]))
 		eyes = []
 	out["seen"] = not eyes.is_empty()
+	ring.crimes.seers = eyes
 	# a lift's the ledger's: its tally either way, and the old build's 8 on whoever it went down to
 	var v := ring.act(Ring.Act.LIFT, ring.crimes.heat_of(Crimes.Act.LIFT) if out["seen"] else 0, out["seen"], seer,
 			Crimes.Act.LIFT)

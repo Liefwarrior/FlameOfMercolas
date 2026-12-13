@@ -19,9 +19,11 @@ extends RefCounted
 ## They go on the list after everything of the raws', in the order they were provided. Every cell
 ## starts with none (Hooks.reset).
 ##
-## STAND-IN. The sim already does all of this in C++ (native/include/granadad/sim/dialogue_topics.hpp),
-## with attitude and faction on top. Once the sim is wired in under Godot this file turns into one
-## call across. Same files, same order, so nothing written against it has to change.
+## Past the person's own words, their trade's and their scene's, it's the sim's (game/social.gd, on
+## the DialogueDirector): their guild's answer if they think well enough of you, the ward's talk if
+## they're one to repeat it, and a brush-off by what they think of you and how you asked. The same
+## takes the TELL ME ABOUT tree, a drink stood, the tone dial, and the journal. With no sim up
+## (a check, a cell with no steel) it's the old order: common talk, then a shrug.
 
 const START_TOPICS := ["the-bloodletter"]   # why you were sent: you step ashore knowing this much
 ## Not a topic: the ask somebody who teaches has for as long as you've a crafting book to put it in.
@@ -29,6 +31,11 @@ const LESSON := "lesson"
 ## Not a topic either: what you ask somebody who keeps a counter, and it opens their shelf.
 const TRADE := "trade"
 const ROOM := Lodging.ROOM   # a night upstairs, at the Gull's counter
+## The root list's own, when the sim's talking (game/social.gd): the tree, a drink, the dial.
+const ABOUT := "about"
+const DRINK := Social.DRINK
+const TONE := "tone"
+const TREE := "tree:"   # + the director's index: one off the tree's list
 ## Which of his lines go with the first lesson, the second, the third: [teaching.offered, teaching.taken].
 const LESSON_ROWS := [[1, 0], [0, 2], [2, 1]]
 ## Each answer raw and the pages laid over it, in order: the later page's row wins.
@@ -60,6 +67,9 @@ var _guild_title: Dictionary = {}   # the guild topic on the list now -> what it
 var _teach: Dictionary = {}      # "offered" / "taken" / "beyond" -> the priest's lines
 var _turned_away := 0
 var _provided: Dictionary = {}   # a provider's topic on the list now -> [provider, title]
+var social: Social               # this cell's ledger and director, if it has one (it sets this)
+var tree: Array = []             # the TELL ME ABOUT list that's up: [{i, kind, arg, label}], [] at the root
+var _opened: Dictionary = {}     # what the director said opening on whoever's in front of you
 
 static var _providers: Array = []
 
@@ -193,6 +203,14 @@ func title_of(topic: String) -> String:
 		return "Trade"
 	if topic == ROOM and lodging != null:
 		return "%s (%dc)" % [lodging.ask, lodging.price]
+	if topic == ABOUT:
+		return "Tell me about..."
+	if topic == DRINK:
+		return "Buy them a drink (%dc)" % int(_opened.get("drink", 2))
+	if topic == TONE:
+		return "Tone: %s" % (_s().tone_name() if _s() != null else "Normal")
+	if topic.begins_with(TREE):
+		return _tree_title(topic)
 	if _guild_title.has(topic):
 		return _guild_title[topic]
 	var t: Dictionary = topics.get(topic, {})
@@ -231,6 +249,10 @@ func _answer(tags: Dictionary, topic: String) -> String:
 	var job: String = tags.get("job", "")
 	if _job.has("%s/%s" % [topic, job]):
 		return _job["%s/%s" % [topic, job]]
+	if _s() != null and _s().opened(tags):
+		# their guild's, the ward's if they'll repeat it: the sim's, by what they think of you
+		var r := _s().resolve(topic)
+		return r["raw"] if int(r["tier"]) in [Social.Tier.FACTION, Social.Tier.GENERAL] else ""
 	var t: Dictionary = topics.get(topic, {})
 	if t.get("publicRumor", false) and t.has("general"):
 		return t["general"]
@@ -239,6 +261,8 @@ func _answer(tags: Dictionary, topic: String) -> String:
 
 ## The topics on your list this person has something to say about, newest knowledge last.
 func topics_for(tags: Dictionary) -> Array:
+	if not tree.is_empty():
+		return tree.map(func(e: Dictionary) -> String: return TREE + str(e["i"]))
 	var out: Array = []
 	if trade != null and not trade.counter_of(tags).is_empty():
 		out.append(TRADE)   # first, because it's what you came to a counter for
@@ -263,6 +287,12 @@ func topics_for(tags: Dictionary) -> Array:
 				continue
 			_provided[id] = [p, String(p.call("title_of", id, tags))]
 			out.append(id)
+	if _s() != null and _s().opened(tags):
+		if _opened.get("tree", false):
+			out.append(ABOUT)
+		if int(_opened.get("drink", -1)) >= 0:
+			out.append(DRINK)
+		out.append(TONE)
 	return out
 
 
@@ -282,8 +312,10 @@ func is_new(tags: Dictionary, topic: String) -> bool:
 		return not asked.has("%s/%s" % [_key(tags), topic])
 	if topic == LESSON:
 		return craft != null and not craft.lessons().is_empty()
-	if topic == TRADE or topic == ROOM:
+	if topic == TRADE or topic == ROOM or topic == DRINK or topic == TONE or topic.begins_with(TREE):
 		return false
+	if topic == ABOUT:
+		return true
 	if topic == Standing.JOIN or topic == Standing.RISE:
 		return true
 	return not asked.has("%s/%s" % [_key(tags), topic])
@@ -301,7 +333,85 @@ func greet(tags: Dictionary) -> Dictionary:
 	met[_key(tags)] = true
 	if notables.has(who):
 		met[who] = true
+	tree = []
+	_opened = _s().open(tags) if _s() != null else {}
+	if not _opened.is_empty():
+		_guild_deed(tags, Standing.Deed.SPOKE)
+		# somebody who's no stranger to you any more says so: the director's greeting, by what they
+		# think of you, the hour and how you're asking (greet.<family>.<attitude>.<band>)
+		var theirs := _s().greeting()
+		if int(_opened["attitude"]) != Social.Attitude.NEUTRAL and not theirs.is_empty():
+			line = theirs
 	return _heard(line, tags)
+
+
+## The talk's over: the director lets go of them.
+func bye(_tags: Dictionary = {}) -> void:
+	tree = []
+	_opened = {}
+	if _s() != null:
+		_s().close()
+
+
+## This cell's ledger, if it's still about (Talk's carried through doors; a cell's Social isn't).
+func _s() -> Social:
+	return social if social != null and is_instance_valid(social) and social.sim != null else null
+
+
+## The guild hears what you did to one of theirs (the director's recordDeed: one deed, both books).
+func _guild_deed(tags: Dictionary, deed: int) -> void:
+	if standing != null:
+		var g := standing.faction_of(tags)
+		if not g.is_empty():
+			standing.deed(g, deed)
+
+
+## How you heard them out, by the dial: politely, plainly, or flat (toneListenDeed).
+func _listen_deed() -> int:
+	var t := _s().tone() if _s() != null else Social.Tone.NORMAL
+	return [Standing.Deed.SPOKE_POLITELY, Standing.Deed.LISTENED, Standing.Deed.SPOKE_BLUNTLY][clampi(t, 0, 2)]
+
+
+func _tree_title(topic: String) -> String:
+	var i := int(topic.trim_prefix(TREE))
+	for e: Dictionary in tree:
+		if int(e["i"]) != i:
+			continue
+		var label := String(e["label"])
+		if int(e["kind"]) == Social.Kind.BACK:
+			return "Back"
+		var words := label.to_lower().split(" ")
+		var sentence := int(e["kind"]) in [Social.Kind.CATEGORY, Social.Kind.PERSONAL, Social.Kind.WARD_TALK]
+		for w in words.size():
+			if w == 0 or (not sentence and not words[w] in ["of", "the", "and", "at", "a", "on", "in"]):
+				words[w] = words[w].substr(0, 1).to_upper() + words[w].substr(1)
+		return " ".join(words)
+	return topic
+
+
+## Something that happened rather than something said: dim, in italics, under whatever's above.
+static func report(text: String) -> String:
+	return "[i][color=#%s]%s[/color][/i]" % [TalkPanel.DIM.to_html(false), text]
+
+
+## The root's own verbs and the tree: {text, learned}, and quiet when there's nothing to put down.
+func _ask_sim(tags: Dictionary, topic: String) -> Dictionary:
+	var s := _s()
+	if topic == ABOUT:
+		s.verb(Social.Kind.ASK)
+		tree = s.tree()
+		return {"text": "", "learned": [], "quiet": true}
+	if topic == DRINK or topic == TONE:
+		var r := s.verb(Social.Kind.DRINK if topic == DRINK else Social.Kind.TONE)
+		if topic == DRINK and r["ok"]:
+			_guild_deed(tags, Standing.Deed.BOUGHT_DRINK)
+		return {"text": report(String(r["line"])), "learned": [], "coin": r["coin"]}
+	var r := s.pick(int(topic.trim_prefix(TREE)))
+	tree = s.tree() if int(r["menu"]) != 0 else []
+	if not r["ok"] or String(r["line"]).is_empty():
+		return {"text": "", "learned": [], "quiet": true}   # a step in or out of the tree
+	_guild_deed(tags, _listen_deed())   # the director's put it on their ledger already
+	return _heard(String(r["line"]), tags)
 
 
 ## Ask about a topic. Returns {text, learned}; text is empty only if they have nothing at all.
@@ -314,16 +424,48 @@ func ask(tags: Dictionary, topic: String) -> Dictionary:
 		return _heard(lodging.rent(trade), tags)
 	if (topic == Standing.JOIN or topic == Standing.RISE) and standing != null:
 		return _guild(tags, topic)
+	if (topic == ABOUT or topic == DRINK or topic == TONE or topic.begins_with(TREE)) and _s() != null:
+		return _ask_sim(tags, topic)
 	asked["%s/%s" % [_key(tags), topic]] = true
 	fresh.erase(topic)
 	var line := _answer(tags, topic)
+	var tier := _tier_of(tags, topic) if not line.is_empty() else Social.Tier.DEFLECTION
+	if line.is_empty() and _s() != null and _s().opened(tags) and not tags.get("only", false):
+		# nothing they'll tell you: how they turn you down goes by what they think of you and how
+		# you asked (deflections.json, attitude by tone by trade)
+		var r := _s().resolve(topic)
+		if int(r["tier"]) == Social.Tier.DEFLECTION:
+			line = r["raw"]
 	if line.is_empty():
 		var pool: Array = _shrug.get(tags.get("job", ""), _shrug.get("", ["I've nothing for you on that."]))
 		line = pool[absi(hash(_key(tags) + topic)) % pool.size()]
+	if _s() != null:
+		if known.has(topic):   # heard of before the journal was keeping: it goes in as it was heard
+			var from := String(known[topic])
+			_s().note(topic, from if not from.is_empty() else "your own notes", not from.is_empty())
+		_s().seen_topic(topic)
+		if _s().opened(tags) and tier != Social.Tier.DEFLECTION:
+			_s().record(tags, _listen_deed())   # heard out, and how
+			_guild_deed(tags, _listen_deed())
+		_s().log_ask(tags, name_of(tags), topic, tier, line)
 	var got := _heard(line, tags)
 	if book != null:
 		book.asked(tags.get("who", ""), topic, self)
 	return got
+
+
+## Which tier an answer came from, for the journal: their own, their trade's (or their scene's), or
+## common talk (the guild's and the ward's are the sim's own to say).
+func _tier_of(tags: Dictionary, topic: String) -> int:
+	if _person.has("%s/%s" % [topic, tags.get("who", "")]):
+		return Social.Tier.PERSON
+	if _call.has("%s/%s" % [topic, tags.get("call", "")]) or _job.has("%s/%s" % [topic, tags.get("job", "")]):
+		return Social.Tier.JOB
+	if _s() != null and _s().opened(tags):
+		var r := _s().resolve(topic)
+		if int(r["tier"]) in [Social.Tier.FACTION, Social.Tier.GENERAL]:
+			return int(r["tier"])
+	return Social.Tier.GENERAL
 
 
 ## A provider's topic: its answer, heard the way any line is (its keywords go on your list), with
@@ -379,15 +521,15 @@ func _guild(tags: Dictionary, topic: String) -> Dictionary:
 
 ## Words that are nobody's: what a thing you looked at shows you. `what` is how the book names it.
 func seen(raw: String, what: String) -> Dictionary:
-	return _take(raw, what, what)
+	return _take(raw, what, what, {})
 
 
 func _heard(raw: String, tags: Dictionary) -> Dictionary:
-	return _take(raw, name_of(tags), source_of(tags))
+	return _take(raw, name_of(tags), source_of(tags), tags)
 
 
 ## Turn a raw line into rich text with its keywords as links, and note what it taught you.
-func _take(raw: String, from: String, from_book: String) -> Dictionary:
+func _take(raw: String, from: String, from_book: String, tags: Dictionary = {}) -> Dictionary:
 	var learned: Array = []
 	var out := ""
 	var pos := 0
@@ -409,6 +551,11 @@ func _take(raw: String, from: String, from_book: String) -> Dictionary:
 				known[id] = from
 				fresh[id] = true
 				learned.append(id)
+			if _s() != null:   # the journal: off whom, or off your own eyes
+				if tags.is_empty():
+					_s().note(id, from)
+				else:
+					_s().learn(id, tags, from)
 			if book != null:
 				book.hear(topics[id], from_book)
 			out += "[url=%s]%s[/url]" % [id, words]

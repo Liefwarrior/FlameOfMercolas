@@ -28,6 +28,8 @@ static var here: Crimes
 var sim: Object
 var image: Array = []        # the ledger as the sim saves it, kept for a door or a save when there's no sim
 var rule := PackedInt32Array([8, 18, 26, 4, 14, 1, 3, 6, 8, 2, 5, 2, 100, 60, 20, 300, 60, 8])
+var seers: Array = []        # who saw the next act (the scene's people), set by whoever's doing it; read on Hooks.on.crime
+var victim := -1             # and whose it was, if they knew (game/social.gd remembers both)
 var _took := false           # a ledger came back from a door or a save, so there's nothing to seed
 
 
@@ -62,6 +64,8 @@ func note(act: int, witnessed: bool) -> Dictionary:
 	out["warrant"] = v[2] == 1
 	_kept()
 	Hooks.on.crime.emit(act, witnessed, v[1])
+	seers = []
+	victim = -1
 	return out
 
 

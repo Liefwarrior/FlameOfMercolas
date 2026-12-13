@@ -53,6 +53,7 @@ const ROWS := [
 	[&"ring", "Ring", "Turn the ring, once it's on your hand."],
 	[&"craft_next", "Next crafting", "Turn to the next crafting you know."],
 	[&"menu", "Casebook", "What you've found out, and who you're after."],
+	[&"journal", "Journal", "Everything you've heard of and who told you. On the casebook page the pack key turns to it too."],
 	[&"pack", "Pack", "What you carry."],
 	[&"sheet", "Yourself", "The sheet: your body, what you're good at, where you stand."],
 	[&"map", "Map", "The map of where you're stood."],

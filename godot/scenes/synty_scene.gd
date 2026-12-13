@@ -563,6 +563,7 @@ func _ready() -> void:
 				_standing = null
 				_talk.standing = null
 			Contraband.attach(self)   # boxes, stands, bales, scalps, the fence and the lean (game/contraband.gd)
+			Social.attach(self)   # who remembers you and what they saw, and the deeper talk (game/social.gd)
 			_steel.settled.connect(_on_settled)
 			Nemesis.open(self, _steel, _people, _cell_key(), _ward, _trade, _standing, _talk)   # anybody can be hit (game/nemesis.gd)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in

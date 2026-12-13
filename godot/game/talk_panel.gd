@@ -237,6 +237,8 @@ func end() -> void:
 	if not open:
 		return
 	open = false
+	if not _reading:
+		talk.bye(tags)
 	_root.visible = false
 	Sound.play("UiClose")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -255,8 +257,12 @@ func _pick(topic: String) -> void:
 		_to_counter()
 		return
 	Sound.play("UiConfirm")
+	var asked := talk.title_of(topic)
 	var got := talk.ask(tags, topic)
-	_entries.append({"ask": talk.title_of(topic), "text": got["text"]})
+	if not got.get("quiet", false) and not String(got["text"]).is_empty():
+		_entries.append({"ask": "" if topic == Talk.DRINK or topic == Talk.TONE else asked, "text": got["text"]})
+	if not talk.tree.is_empty() or got.get("quiet", false):
+		_sel = 0   # a new list: from its top
 	_refresh()
 
 
@@ -300,6 +306,7 @@ func _refresh() -> void:
 		c.queue_free()
 	_choices = [] if _reading else talk.topics_for(tags)
 	_choices.append("")
+	_asks_head.text = "TELL ME ABOUT" if not talk.tree.is_empty() else "ASK ABOUT"
 	_asks_head.visible = not _reading
 	_asks_rule.visible = not _reading
 	_sel = clampi(_sel, 0, _choices.size() - 1)
@@ -396,6 +403,16 @@ func _mark() -> void:
 		(kids[i] as Button).text = ("\u203a  " if i == _sel else "    ") + (_bye() if id.is_empty() else talk.title_of(id))
 
 
+## Back a level in the tree: its own Back, so the director knows where you are.
+func _up() -> void:
+	for id: String in _choices:
+		if id.begins_with(Talk.TREE) and talk.title_of(id) == "Back":
+			_pick(id)
+			return
+	talk.tree = []
+	_refresh()
+
+
 func _bye() -> String:
 	return "Step back" if _reading else "Farewell"
 
@@ -403,7 +420,9 @@ func _bye() -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	if not open or not (event is InputEventKey and event.pressed) or (shop != null and shop.open):
 		return
-	if Actions.pressed(event, &"page_back", true) or Actions.pressed(event, &"page_tab", true):
+	if Actions.pressed(event, &"page_back", true) and not talk.tree.is_empty():
+		_up()
+	elif Actions.pressed(event, &"page_back", true) or Actions.pressed(event, &"page_tab", true):
 		end()
 	elif Actions.pressed(event, &"page_down", true):
 		_sel = (_sel + 1) % _choices.size()

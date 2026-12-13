@@ -464,10 +464,10 @@ func arrest(by: String, i: int = -1) -> Dictionary:
 	var t: Trade = c.get("trade")
 	_sack()
 	var purse := t.coin if t != null else 0
-	# the ward keeps no word on you this side (the old Tavern's social ledger), so the bench reads 0 for it
+	# what the ward's heard of you (the old Tavern's social ledger, game/social.gd) goes to the bench
 	var v: PackedInt32Array = sim.call("watch_arrest", _seed_of(), int(_day() * 86400 + _hour() * 3600.0),
 			1 if standing != null and standing.member(ROOFS) else 0, _streetwise(),
-			standing.standing(TEMPLE) if standing != null else 0, 0, purse, by.to_utf8_buffer())
+			standing.standing(TEMPLE) if standing != null else 0, Social.reputation(), purse, by.to_utf8_buffer())
 	if v.size() < Taken.size():
 		return {}
 	crimes.keep()
