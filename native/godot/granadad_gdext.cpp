@@ -34,7 +34,7 @@ namespace {
 
 // Bumped when a method's meaning changes, so the scripts can tell an old DLL.
 // godot/game/sim_bridge.gd's ABI is the other half of it.
-constexpr std::int64_t kAbi = 19;
+constexpr std::int64_t kAbi = 20;
 
 // abi() -> this file's kAbi
 void abi(Sim&, const GDExtensionConstTypePtr*, GDExtensionTypePtr ret) {

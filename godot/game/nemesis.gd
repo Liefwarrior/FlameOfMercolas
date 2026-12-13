@@ -221,6 +221,8 @@ func struck(f: Dictionary, landed: bool, downed: bool, crowned: bool) -> void:
 			_bodies[cell][str(int(f["i"]))] = _numbers((f["node"] as Node3D).global_transform)
 			if seen > 0 and Crimes.here != null:
 				Crimes.here.murder(seen)
+				Justice.slain = str(f["call"])   # the name the bench reads off the paper
+				Justice.slain_on_street = not house
 			steel._tell("%s is dead, %d saw it" % [f["call"], seen])
 		else:
 			steel.floor_them(f)

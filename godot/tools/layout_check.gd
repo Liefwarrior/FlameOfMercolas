@@ -235,6 +235,7 @@ func _front_pages(front: Front) -> void:
 	if front.press_id("quiz"):   # the ward's ten, each answer the first, then the verdict
 		front._said.clear()
 		front._stack[front._stack.size() - 1] = front._quiz_page()
+		front._show()   # the page swapped under it, so draw it again
 		for n in 10:
 			await _rows(front, "the ward asks %d" % (n + 1))
 			front.press_id("answer-%d" % (n % 3))

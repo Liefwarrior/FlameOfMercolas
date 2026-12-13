@@ -1633,6 +1633,9 @@ rumours, the tone dial, a drink, who remembers you) and the journal, the cases s
 contracts and errands and the guild beats past the oath, tenure and the legend, the priest's bench
 for making your own crafting, weather, the ward map and its fog, and the notables not placed yet.
 
+- The four below landed together: ABI 20 (justice, nemesis and goods glue), so build the dll again
+  with `pwsh godot/tools/build_sim.ps1`. A killing somebody saw puts the dead man's name on the
+  paper the bench reads.
 - Thievery's across (game/contraband.gd, game/ground.gd). The Gull's room boxes are somebody's:
   the first hand in one is a burglary on the ledger (seen if anybody makes you out, 18 heat), a
   loot piece for the fence (more as your CRACKSMANSHIP climbs), the coin's the box's plus a
