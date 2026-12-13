@@ -16,6 +16,7 @@ KIT = os.path.join(GODOT, "licensed", "kit", "index.json")
 CATALOG = os.path.join(GODOT, "licensed", "catalog.json")
 PEOPLE = os.path.join(GODOT, "licensed", "kit", "people.json")
 ART = os.path.join(GODOT, "licensed", "synty")
+CRACK_GLOW = 0.4      # the most a thin strip of light gives off (box(): under a door, between boards)
 
 
 def _rot_y(deg):
@@ -149,6 +150,11 @@ class Cell:
                "x": _pack(_basis(yaw, pitch, roll), [cx, cy, cz])}
         if metal:
             rec["metal"] = True
+        if glow and abs(y1 - y0) <= 0.05 and min(abs(x1 - x0), abs(z1 - z0)) <= 0.12:
+            # a crack of light (under a door, between the leaves): a hot strip that thin reads as a
+            # bar on the glass, not as light, and it eats whatever's said over it. It glows, a little.
+            glow = min(glow, CRACK_GLOW)
+            color = [ch * 0.75 for ch in color]
         if glow:
             rec["glow"] = glow
         if unseen:
