@@ -232,6 +232,14 @@ func _front_pages(front: Front) -> void:
 			await _rows(front, "question " + String(q["id"]))
 			front.back()
 	front.back()
+	if front.press_id("quiz"):   # the ward's ten, each answer the first, then the verdict
+		front._said.clear()
+		front._stack[front._stack.size() - 1] = front._quiz_page()
+		for n in 10:
+			await _rows(front, "the ward asks %d" % (n + 1))
+			front.press_id("answer-%d" % (n % 3))
+		await _rows(front, "the ward's verdict")
+		front.press_id("eye")
 	front.back()
 	front.back()
 	front.press_id("settings")

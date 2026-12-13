@@ -16,12 +16,19 @@ extends RefCounted
 ## handed to its take() -- straight away if it's already there, or when it says part(). A save
 ## from before there were parts has none, and loads the same as it always did.
 ##
+## The one kept for you goes round by run, the old build's two autosaves: the first time a run
+## (a new game, or a load) writes it, the one already there -- some other run's -- moves to
+## slot-older.json first, and every write after that in the same run goes over it in place. So
+## loading something old and walking through a door can't eat a newer game, and a new game never
+## costs the last one its door. Any save can be deleted off the save and load lists.
+##
 ## Settings are settings.json in the same folder. --saves=dir points all of it somewhere else,
 ## which is what a no-hands drive does so it never writes over anybody's game.
 
 const VERSION := 1
 const HAND := ["1", "2", "3", "4", "5"]     # the slots you save into yourself
 const AUTO := "auto"                        # the one written for you at a door
+const OLDER := "older"                      # ...and the one before it, from the run before this one
 const DEFAULTS := {"volume": 8, "effects": 8, "music": 6, "day": 1440, "dial": 0,
 		"window": 0, "window_size": 0, "brightness": 5, "view": 78, "text": 0, "subtitles": 1, "subtitle_size": 0}
 ## The old build's VIDEO rows (native controls.hpp). The window: 0 a window, 1 the whole screen
@@ -53,6 +60,7 @@ static var _parts: Dictionary = {}     # name -> [keep, take], this cell's
 static var _pending: Dictionary = {}   # name -> what came back for a part that hasn't said part() yet
 static var _sized := false       # the window's been given its size once this run
 static var _gamma: Dictionary = {}   # brightness step -> its curve, made once
+static var _rotated := false     # this run's moved the last run's door save along already
 
 
 ## A part of the save, by its name. `keep` gives what goes in (anything JSON.from_native takes),
@@ -106,9 +114,19 @@ static func picture_path(slot: String) -> String:
 	return dir.path_join("slot-%s.jpg" % slot)
 
 
+## A new run's starting: a new game, or a load. Its first door save moves the last run's along.
+static func begin_run() -> void:
+	_rotated = false
+
+
 ## Write a run into a slot. `picture` is what was on the glass, if anybody caught it.
 static func write(slot: String, data: Dictionary, picture: Image = null) -> bool:
 	DirAccess.make_dir_recursive_absolute(dir)
+	if slot == AUTO and not _rotated:
+		_rotated = true
+		if FileAccess.file_exists(path(AUTO)):
+			_move(path(AUTO), path(OLDER))
+			_move(picture_path(AUTO), picture_path(OLDER))
 	data["v"] = VERSION
 	data["when"] = int(Time.get_unix_time_from_system())
 	var f := FileAccess.open(path(slot), FileAccess.WRITE)
@@ -124,6 +142,24 @@ static func write(slot: String, data: Dictionary, picture: Image = null) -> bool
 	elif FileAccess.file_exists(picture_path(slot)):
 		DirAccess.remove_absolute(picture_path(slot))   # the old picture isn't of this
 	return true
+
+
+## Gone off the disk, picture and all. False if there was nothing there or the disk said no.
+static func delete(slot: String) -> bool:
+	if not FileAccess.file_exists(path(slot)):
+		return false
+	var ok := DirAccess.remove_absolute(path(slot)) == OK
+	if FileAccess.file_exists(picture_path(slot)):
+		DirAccess.remove_absolute(picture_path(slot))
+	return ok
+
+
+## A file to where another was, the other gone first (or a picture that isn't of it would stay).
+static func _move(from: String, to: String) -> void:
+	if FileAccess.file_exists(to):
+		DirAccess.remove_absolute(to)
+	if FileAccess.file_exists(from):
+		DirAccess.rename_absolute(from, to)
 
 
 ## A slot's run, or nothing: no file, a file that isn't one of these, or one from another version.
@@ -149,7 +185,7 @@ static func picture(slot: String) -> Texture2D:
 ## Every slot with something in it, newest first: {slot, when, title, room, name, played}.
 static func all() -> Array:
 	var out: Array = []
-	for slot: String in [AUTO] + HAND:
+	for slot: String in [AUTO, OLDER] + HAND:
 		var d := read(slot)
 		if d.is_empty():
 			continue

@@ -191,6 +191,8 @@ func _ready() -> void:
 		if _picking != null and _picking.open: return Actions.key(&"page_force")
 		return KEY_NONE
 	add_child(_pad)
+	Controls.start()   # the keys as they were left (game/controls.gd), and F12 and the quick ring
+	add_child(Controls.new(self))
 	# run with nothing asked for and you get the title, over the quay you'll step ashore on
 	_titled = _carry.get("title", false) or (_carry.is_empty() and (_args.has("title") \
 			or (not _args.has("scene") and not _args.has("shots"))))
@@ -1651,7 +1653,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if Actions.pressed(event, &"crouch") \
 			and _steel != null and not _steel.down:
-		_crouch(not _crouched)
+		_crouch(Controls.crouch.press(_crouched))   # tap stays down, hold's up again on letting go
 		get_viewport().set_input_as_handled()
 		return
 	if Actions.pressed(event, &"wait"):
@@ -1686,8 +1688,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_yaw -= event.relative.x * 0.0022
-		_pitch = clampf(_pitch - event.relative.y * 0.0022, -1.45, 1.45)
+		var turn := Controls.look(event.relative)   # the speed and invert Y on the Controls page
+		_yaw -= turn.x
+		_pitch = clampf(_pitch - turn.y, -1.45, 1.45)
 	elif Actions.pressed(event, &"craft_next"):
 		if _steel != null:
 			_steel.turn_craft()
@@ -2706,7 +2709,7 @@ func _physics_process(delta: float) -> void:
 		if Actions.held(&"strafe_left"): wish.x -= 1.0
 		if Actions.held(&"strafe_right"): wish.x += 1.0
 		if _pad != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			var turn := _pad.look() * Pad.LOOK * delta
+			var turn := (_pad.look() * Pad.LOOK + Controls.turning(1.0)) * delta   # and the arrows, PgUp, PgDn
 			_yaw -= turn.x
 			_pitch = clampf(_pitch - turn.y, -1.45, 1.45)
 			var s := _pad.move()
@@ -2746,6 +2749,8 @@ func _physics_process(delta: float) -> void:
 		# winded, there's no sprint till the pool is some of the way back (the sim says when)
 		if _drive.is_empty() and (_steel.wind[2] == 1 or guard):
 			run = false
+	if Controls.crouch.let_go(Actions.held(&"crouch")):   # a held crouch, let go
+		_crouch(false)
 	if _crouched:
 		run = false
 	var speed := 6.5 if run else 3.4

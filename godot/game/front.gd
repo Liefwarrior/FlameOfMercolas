@@ -14,6 +14,12 @@ extends CanvasLayer
 ##
 ## W and S move, E picks, A and D change a row that holds a value, Esc goes back. The mouse does
 ## the same by pointing. A drive does it by a row's id: point(), press(), set_row().
+##
+## Controls is the old build's CONTROLS tab: the mouse's speed, invert Y and the pad's deadzone,
+## then a row a verb -- E on one and the next key, mouse button, pad button or trigger goes on it
+## (game/controls.gd says how) -- and Reset keys. On the save and load lists Backspace (X on a
+## pad) deletes the one under the cursor, asking first. Who steps ashore can answer the ward's ten
+## questions for a trade (game/quiz.gd), the old build's Answer for yourself, as well as pick one.
 
 signal chose(what: String, arg: Variant)   # resume, new (the sheet), load (slot), save (slot), title, quit, wait (hours)
 signal moved(what: String, value: int)     # a setting, as it's changed
@@ -31,19 +37,15 @@ const NUMBERS := [["MGT", "might", "Might"], ["AGI", "agility", "Agility"], ["VI
 const NAME_MOST := 14
 const NAMED := ["Gabri", "Flame", "Hesk", "Granadad", "Trojia", "Trojian", "Mercia", "Mercian", "Rema", "Reman",
 		"Frandia", "Frandian", "Watch", "Illusion"]   # what keeps its capital when a line out of the raws is set in this build's case
-const KEYS := [
-	["W  A  S  D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["Ctrl", "Crouch and creep"], ["Mouse", "Look"],
-	["E", "Speak, open, read, take"], ["Left button", "Swing. Hold it for the hard one"],
-	["Right button", "Guard"], ["C", "Cast the crafting in hand"], ["X", "Turn to the next crafting"],
-	["R", "Turn the ring, once it's on your hand"], ["T", "Wait"], ["I", "What you carry"], ["K", "Yourself: the sheet"],
-	["J", "The casebook"], ["M", "The map"], ["Esc", "This page"], ["F11", "Full screen"],
-]
 const SURE := {
 	"quit": "Again to quit. Anything not saved goes with it.",
 	"title": "Again for the title. Anything not saved goes with it.",
 	"load": "Again to load it. Anything not saved goes with it.",
 	"over": "Again to write over it.",
+	"reset": "Again to put every key back where it shipped.",
 }
+
+static var erasing := false      # a save or load list's up: X on a pad is delete
 
 var open := false
 var tick: Callable               # the scene's no-hands drive: run from here, because a stopped world doesn't run it
@@ -61,6 +63,8 @@ var _hesk: Dictionary = {}
 var _lands: Array = []
 var _trades: Array = []
 var _making: Making
+var _quiz: Quiz
+var _said: Array = []            # the ward's questions answered so far, by the raws' own order of answers
 var _root: Control
 var _shade: ColorRect
 var _head: VBoxContainer
@@ -174,6 +178,7 @@ func _json(rel: String) -> Dictionary:
 func _read_raws() -> void:
 	_hesk = _json("companions/hesk.json")
 	_making = Making.new()
+	_quiz = Quiz.new()
 	_trades = (_json("chargen/callings.json").get("callings", []) as Array).duplicate()
 	_trades.append({"id": Making.OWN, "name": "One of your own",
 			"oneLine": "None of those. What you lean to, two you're strong in, seven you were taught. E sets it up."})
@@ -278,10 +283,12 @@ func shut() -> void:
 	open = false
 	visible = false
 	_typing = false
+	Controls.listening = false
+	erasing = false
 	_stack.clear()
 
 
-## Which page is on show: title, pause, origin, make, settings, keys, credits, save, load, wait, sleep.
+## Which page is on show: title, pause, origin, make, quiz, verdict, settings, keys, credits, save, load, wait, sleep.
 func page() -> String:
 	return String(_stack.back()["id"]) if not _stack.is_empty() else ""
 
@@ -297,7 +304,7 @@ func _title_page() -> Dictionary:
 	if not saves.is_empty():
 		rows.append({"id": "load", "text": "Load"})
 	rows.append({"id": "settings", "text": "Settings"})
-	rows.append({"id": "keys", "text": "Keys"})
+	rows.append({"id": "keys", "text": "Controls"})
 	rows.append({"id": "credits", "text": "Credits"})
 	rows.append({"id": "quit", "text": "Quit"})
 	return {"id": "title", "heading": GAME, "big": true, "sub": SECOND, "lines": [EPIGRAPH], "rows": rows, "sel": 0}
@@ -312,7 +319,7 @@ func _pause_page() -> Dictionary:
 		if not Saves.all().is_empty():
 			rows.append({"id": "load", "text": "Load"})
 	rows.append({"id": "settings", "text": "Settings"})
-	rows.append({"id": "keys", "text": "Keys"})
+	rows.append({"id": "keys", "text": "Controls"})
 	rows.append({"id": "title", "text": "Back to the title", "sure": "title"})
 	rows.append({"id": "quit", "text": "Quit", "sure": "quit"})
 	return {"id": "pause", "heading": "Paused", "sub": "", "rows": rows, "sel": 0}
@@ -352,11 +359,15 @@ func _make_page() -> Dictionary:
 		{"id": "homeland", "kind": "choice", "text": "Homeland", "key": "land", "from": _lands},
 		{"id": "omen", "kind": "choice", "text": "Born under", "key": "omen", "from": _making.omens},
 		{"id": "calling", "kind": "choice", "text": "Trade", "key": "trade", "from": _trades},
+		{"id": "quiz", "text": "Answer for yourself", "live": "quiz",
+			"detail": ["Ten things the ward would ask you, and the trade your answers add up to. Or pick one by eye above."]},
 		{"id": "past", "text": "Your past", "live": "past",
 			"detail": ["Twelve things the ward could know about you. Answer any of them, all of them, or none."]},
 		{"id": "begin", "text": "Step ashore"},
 		{"id": "back", "text": "Back"},
 	]
+	if not _quiz.loaded():
+		rows = rows.filter(func(r: Dictionary) -> bool: return r.get("id", "") != "quiz")
 	return {"id": "make", "heading": "Somebody of your own", "sub": "", "rows": rows, "sel": 0}
 
 
@@ -451,13 +462,69 @@ func _settings_page() -> Dictionary:
 	return {"id": "settings", "heading": "Settings", "sub": "", "rows": rows, "sel": 0, "tight": true}
 
 
+## The old CONTROLS tab: how the mouse and the pad feel, then a row a verb, then Reset keys.
 func _keys_page() -> Dictionary:
-	var rows: Array = []
-	for k: Array in (Pad.ROWS if Pad.plugged() else KEYS):   # a pad plugged in gets its own layout
-		rows.append({"kind": "line", "text": k[0], "right": k[1]})
+	var rows: Array = [
+		{"id": "sensitivity", "kind": "pick", "text": "Mouse speed", "from": Controls.speeds(),
+			"detail": ["How far the view turns for an inch of mouse. Raw, no smoothing and no speeding up. %d is as it was made." % Controls.SPEED]},
+		{"id": "invert", "kind": "pick", "text": "Invert Y", "from": Saves.SWITCH,
+			"detail": ["Push up to look down. The pad's right stick follows it too."]},
+		{"id": "deadzone", "kind": "pick", "text": "Pad deadzone", "from": Controls.deadzones(),
+			"detail": ["How far a stick moves before the game listens. Raise it if you drift with your hands off. %d%% as it was made." % Controls.DEAD]},
+		{"kind": "gap"},
+	]
+	for r: Array in Controls.ROWS:
+		rows.append({"id": "bind." + String(r[0]), "kind": "bind", "text": r[1], "action": r[0],
+				"detail": [r[2]]})
 	rows.append({"kind": "gap"})
+	rows.append({"id": "reset", "text": "Reset keys", "sure": "reset",
+			"detail": ["Every key back where it shipped. The mouse, the pad's deadzone and the sound stay as they are."]})
 	rows.append({"id": "back", "text": "Back"})
-	return {"id": "keys", "heading": "The pad" if Pad.plugged() else "Keys", "sub": "", "rows": rows, "sel": rows.size() - 1, "tight": true}
+	return {"id": "keys", "heading": "Controls", "sub": "", "rows": rows, "sel": 0, "tight": true, "small": true}
+
+
+## The ward asks: question n, its three answers in that question's order, and where the answers
+## so far are heading. All ten answered, it's the verdict instead.
+func _quiz_page() -> Dictionary:
+	var n := _said.size()
+	if n >= _quiz.questions.size():
+		return _verdict_page()
+	var q: Dictionary = _quiz.questions[n]
+	var so_far := _quiz.tally(_said)
+	var heading := ""
+	if not String(so_far["calling"]).is_empty():
+		heading = "If it judged you now: %s." % _calling_name(String(so_far["calling"]))
+	var rows: Array = []
+	for k: int in Quiz.order(n):
+		var a: Dictionary = q["answers"][k]
+		rows.append({"id": "answer-%d" % k, "text": String(a.get("text", "")), "answer": k, "detail": [heading]})
+	rows.append({"kind": "gap"})
+	rows.append({"id": "back", "text": "Back" if n == 0 else "The one before"})
+	return {"id": "quiz", "heading": "The ward asks", "sub": "%d of %d" % [n + 1, _quiz.questions.size()],
+			"lines": [String(q.get("prompt", ""))], "rows": rows, "sel": 0, "tight": true, "small": true}
+
+
+## What the ten add up to: take it, or go back and pick one by eye with the answers kept.
+func _verdict_page() -> Dictionary:
+	var v := _quiz.tally(_said)
+	var calling := _calling(String(v["calling"]))
+	var take := {"id": "take", "text": "Take the calling", "right": "Pure" if v["pure"] else "Mixed",
+			"detail": [String(calling.get("oneLine", "")), _adds(calling.get("attributeBonusSpend", {}))]}
+	var eye := {"id": "eye", "text": "Pick one by eye", "detail": ["Back to the trades. Your answers are kept."]}
+	return {"id": "verdict", "heading": "The ward's verdict", "sub": _calling_name(String(v["calling"])),
+			"lines": [_quiz.counts_line(v["counts"])],
+			"rows": [take, eye, {"kind": "gap"}, {"id": "back", "text": "The one before"}], "sel": 0, "tight": true}
+
+
+func _calling(id: String) -> Dictionary:
+	for c: Dictionary in _trades:
+		if String(c.get("id", "")) == id:
+			return c
+	return {}
+
+
+func _calling_name(id: String) -> String:
+	return String(_calling(id).get("name", id.capitalize()))
 
 
 func _credits_page() -> Dictionary:
@@ -496,8 +563,11 @@ func _slots_page(saving: bool) -> Dictionary:
 func _slot_row(s: Dictionary) -> Dictionary:
 	var slot := String(s["slot"])
 	var kept := slot == Saves.AUTO   # the one the game keeps says so; yours go by their number
+	var text := "Kept at the last door" if kept else "%s     %s" % [slot, s["title"]]
+	if slot == Saves.OLDER:
+		text = "Kept at a door, the run before"
 	return {"id": "slot-" + slot, "slot": slot, "full": true, "wide": 400,
-			"text": "Kept at the last door" if kept else "%s     %s" % [slot, s["title"]],
+			"text": text,
 			"right": Saves.stamp(int(s["when"])),
 			"detail": [_where(s), "Played %s" % Saves.span(float(s["played"]))]}
 
@@ -677,6 +747,10 @@ func _live(r: Dictionary) -> String:
 	match String(r["live"]):
 		"past":
 			return "%d of %d" % [said.size(), _making.past.size()] if not said.is_empty() else "Optional"
+		"quiz":
+			if _said.size() >= _quiz.questions.size():
+				return _calling_name(String(_quiz.tally(_said)["calling"]))
+			return "%d of %d" % [_said.size(), _quiz.questions.size()] if not _said.is_empty() else "Be told"
 		"fav":
 			return "Strong" if (own.get("favoured", []) as Array).has(r["attr"]) else ""
 		"taught":
@@ -756,7 +830,8 @@ func _row(r: Dictionary, i: int) -> Dictionary:
 	box.add_child(mark)
 	var text := _label(quiet, size, DIM if quiet else PAPER)
 	text.text = String(r.get("text", ""))
-	var valued := r.has("right") or r.has("live") or kind == "level" or kind == "choice" or kind == "pick" or kind == "name"
+	var valued := r.has("right") or r.has("live") or kind == "level" or kind == "choice" or kind == "pick" or kind == "name" \
+			or kind == "bind"
 	if valued:   # what it holds sits a fixed step from what it's called, not out over the water
 		text.autowrap_mode = TextServer.AUTOWRAP_OFF
 		text.custom_minimum_size = Vector2(float(r.get("wide", 200 if line else 230)), 0)
@@ -824,6 +899,8 @@ func _paint() -> void:
 			"name":
 				var called := String(_who.get("name", ""))
 				right.text = called + ("_" if _typing else "") if _typing or not called.is_empty() else "Nobody yet"
+			"bind":
+				right.text = "Press it now" if p.get("listen", &"") == r["action"] else Controls.shown(r["action"])
 			_:
 				right.text = _live(r) if r.has("live") else String(r.get("right", ""))
 	if p.has("shown"):   # a page that runs long shows the part of it the cursor's in
@@ -865,16 +942,23 @@ func _paint() -> void:
 	var pic: Texture2D = Saves.picture(String(r["slot"])) if r.get("full", false) else null
 	_frame.visible = pic != null
 	_picture.texture = pic
+	erasing = p["id"] in ["save", "load"]
 	var keys := "W  S     E  Choose"
 	match String(r.get("kind", "")):
 		"level", "choice", "pick":
 			keys = "W  S     A  D  Change"
 		"name":
 			keys = "Type it.     Enter  Done" if _typing else "W  S     E  Name them"
+		"bind":
+			keys = "W  S     E  Rebind"
+	if erasing and r.get("full", false):
+		keys += "     Backspace  Delete"
 	if _turned[0] or _turned[1]:
 		keys = keys.replace("W  S", "W  S  %s" % ("turn over" if _turned[1] else "turn back"))
 	if _stack.size() > 1 or playing:
 		keys += "     Esc  %s" % ("Back" if _stack.size() > 1 else "Resume")
+	if p.has("listen"):
+		keys = "Press the key or the button.     Esc  Leave it"
 	_key.text = keys
 	_fit_soon()
 
@@ -952,6 +1036,9 @@ func _refit() -> void:
 func _input(event: InputEvent) -> void:
 	if not open:
 		return
+	if Controls.listening:
+		_listen(event)
+		return
 	if not (event is InputEventKey):
 		return
 	get_viewport().set_input_as_handled()
@@ -971,11 +1058,96 @@ func _input(event: InputEvent) -> void:
 		_change(1)
 	elif Actions.pressed(key, &"page_take"):
 		press()
+	elif Actions.pressed(key, &"page_erase") and erasing:
+		erase()
 	elif Actions.pressed(key, &"page_back") or Actions.pressed(key, &"page_erase"):
 		back()
 	elif Actions.pressed(key, &"fullscreen"):   # the Window row, kept in step
 		Saves.flip_window(settings)
 		_paint()
+
+
+## The keys page waiting on a key: the next key down, mouse button, pad button or trigger pulled
+## goes on the verb. Esc leaves it as it was.
+func _listen(event: InputEvent) -> void:
+	var got: InputEvent = null
+	if event is InputEventKey and event.pressed and not event.echo:
+		got = event
+	elif event is InputEventMouseButton and event.pressed:
+		got = event
+	elif event is InputEventJoypadButton and event.pressed:
+		got = event
+	elif event is InputEventJoypadMotion and Controls.TRIGGERS.has(event.axis) and event.axis_value > 0.5:
+		got = event
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
+		get_viewport().set_input_as_handled()
+	if got == null:
+		return
+	if got is InputEventKey and (got as InputEventKey).physical_keycode == KEY_ESCAPE:
+		hear(null)
+	else:
+		hear(got)
+
+
+## What the keys page heard: on the verb it was listening for, and what came of it said. Null
+## leaves it.
+func hear(event: InputEvent) -> void:
+	if _stack.is_empty() or not _stack.back().has("listen"):
+		return
+	var p: Dictionary = _stack.back()
+	var action: StringName = p["listen"]
+	p.erase("listen")
+	Controls.listening = false
+	if event == null:
+		p.erase("note")
+		Sound.play("UiClose")
+		_paint()
+		return
+	var got := Controls.bind(action, event)
+	if got["ok"]:
+		Controls.save()
+		Sound.play("UiConfirm")
+	else:
+		Sound.play("UiError")
+	p["note"] = String(got["note"])
+	_paint()
+
+
+## Backspace on a save or load list: the one under the cursor, gone, once it's been asked twice.
+func erase() -> void:
+	if _stack.is_empty():
+		return
+	var p: Dictionary = _stack.back()
+	var r: Dictionary = p["rows"][int(p["sel"])]
+	if not r.has("slot"):
+		return
+	var slot := String(r["slot"])
+	if not r.get("full", false):
+		p["note"] = "That one's empty."
+		Sound.play("UiError")
+		_paint()
+		return
+	if p.get("erase", "") != slot:
+		p["erase"] = slot
+		p.erase("armed")
+		p["note"] = "Again to delete it. It doesn't come back."
+		Sound.play("UiTick")
+		_paint()
+		return
+	var ok := Saves.delete(slot)
+	var fresh := _slots_page(p["id"] == "save")
+	fresh["note"] = ("Deleted: %s." % _slot_said(slot)) if ok else "That wouldn't delete. The disk said no."
+	Sound.play("UiConfirm" if ok else "UiError")
+	fresh["sel"] = mini(int(p["sel"]), (fresh["rows"] as Array).size() - 1)
+	_stack[_stack.size() - 1] = fresh
+	_show()
+
+
+func _slot_said(slot: String) -> String:
+	match slot:
+		Saves.AUTO: return "the one kept at the last door"
+		Saves.OLDER: return "the one kept from the run before"
+	return "slot %s" % slot
 
 
 func _physics_process(delta: float) -> void:
@@ -1019,6 +1191,7 @@ func _point_at(i: int) -> void:
 		return
 	p["sel"] = i
 	p.erase("armed")
+	p.erase("erase")
 	p.erase("note")
 	Sound.play("UiTick")
 	_paint()
@@ -1078,7 +1251,7 @@ func _dials() -> Array:
 ## Which of a pick row's values the settings hold: the nearest, if it's none of them.
 func _picked(r: Dictionary) -> int:
 	var from: Array = r["from"]
-	var want := int(settings.get(r["id"], from[0][0]))
+	var want := Controls.setting(r["id"]) if Controls.is_setting(r["id"]) else int(settings.get(r["id"], from[0][0]))
 	var at := 0
 	for i in from.size():
 		if absi(int(from[i][0]) - want) < absi(int(from[at][0]) - want):
@@ -1087,6 +1260,12 @@ func _picked(r: Dictionary) -> int:
 
 
 func _set_pick(id: String, to: int) -> void:
+	if Controls.is_setting(id):   # the mouse and the pad: the controls file's, not the settings'
+		if to != Controls.setting(id):
+			Controls.set_setting(id, to)
+			Controls.save()
+			moved.emit(id, to)
+		return
 	if to == int(settings.get(id, -1)):
 		return
 	settings[id] = to
@@ -1118,6 +1297,15 @@ func back() -> void:
 	if _typing:
 		_typing = false
 		_paint()
+		return
+	if Controls.listening:
+		hear(null)
+		return
+	if not _stack.is_empty() and _stack.back()["id"] in ["quiz", "verdict"] and not _said.is_empty():
+		_said.pop_back()   # one answer back, the old quiz's own back
+		Sound.play("UiClose")
+		_stack[_stack.size() - 1] = _quiz_page()
+		_show()
 		return
 	if _stack.size() > 1 or playing:
 		Sound.play("UiClose")
@@ -1227,6 +1415,12 @@ func press() -> void:
 		return
 	p.erase("armed")
 	p.erase("note")
+	if String(r.get("kind", "")) == "bind":   # listen for the key that goes on it
+		p["listen"] = r["action"]
+		Controls.listening = true
+		Sound.play("UiTick")
+		_paint()
+		return
 	if id == "begin" and String(_who.get("name", "")).strip_edges().is_empty():
 		Sound.play("UiError")
 	elif not (id in ["back", "homeland", "calling", "sex", "omen", "axis"]) and not id.begins_with("fav-") \
@@ -1240,6 +1434,7 @@ func press() -> void:
 		"resume":
 			chose.emit("resume", null)
 		"continue":
+			Saves.begin_run()
 			chose.emit("load", String(Saves.all()[0]["slot"]))
 		"new":
 			_push(_origin_page())
@@ -1258,6 +1453,25 @@ func press() -> void:
 			_push(_settings_page())
 		"keys":
 			_push(_keys_page())
+		"reset":
+			Controls.reset_keys()
+			Controls.save()
+			var again := _keys_page()
+			again["sel"] = p["sel"]
+			again["note"] = "Every key's back where it shipped."
+			_stack[_stack.size() - 1] = again
+			_show()
+		"quiz":
+			_push(_quiz_page())
+		"take", "eye":
+			if id == "take":
+				var want := String(_quiz.tally(_said)["calling"])
+				for i in _trades.size():
+					if String(_trades[i].get("id", "")) == want:
+						_who["trade"] = i
+			_stack.pop_back()
+			_show()
+			point("calling")
 		"credits":
 			_push(_credits_page())
 		"title":
@@ -1265,6 +1479,7 @@ func press() -> void:
 		"quit":
 			chose.emit("quit", null)
 		"hesk":
+			Saves.begin_run()
 			chose.emit("new", _hesk_sheet())
 		"own":
 			_push(_make_page())
@@ -1291,10 +1506,17 @@ func press() -> void:
 				Sound.play("UiError")
 				_paint()
 			else:
+				Saves.begin_run()
 				chose.emit("new", _own_sheet())
 		_:
 			if r.has("slot"):
+				if p["id"] != "save":
+					Saves.begin_run()
 				chose.emit("save" if p["id"] == "save" else "load", String(r["slot"]))
+			elif r.has("answer"):   # one of the ward's questions answered: the next, or the verdict
+				_said.append(int(r["answer"]))
+				_stack[_stack.size() - 1] = _quiz_page()
+				_show()
 			elif r.has("face"):
 				chose.emit("face", int(r["face"]))
 			elif r.has("hours"):

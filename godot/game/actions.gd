@@ -22,7 +22,8 @@ const WORLD := [&"interact", &"crouch", &"vertical", &"ring", &"cast", &"pack", 
 		&"forward", &"back", &"strafe_left", &"strafe_right", &"sprint", &"attack", &"block",
 		&"craft_next", &"fullscreen",
 		&"quick_1", &"quick_2", &"quick_3", &"quick_4", &"quick_5", &"quick_6", &"quick_7", &"quick_8",
-		&"quick_9", &"quick_0"]
+		&"quick_9", &"quick_0",
+		&"turn_left", &"turn_right", &"look_up", &"look_down", &"quick_radial", &"screenshot"]
 ## On a page, the same.
 const PAGE := [&"page_take", &"page_back", &"page_alt", &"page_up", &"page_down", &"page_left",
 		&"page_right", &"page_tab", &"page_erase", &"page_drop", &"page_all", &"page_force",

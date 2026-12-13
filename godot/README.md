@@ -1631,6 +1631,20 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
 rebinding keys.
 
+- Controls. Settings on the title and the pause page is Controls now: every verb on a row, E and
+  the next key, mouse button, pad button or trigger goes on it. A key another verb had comes off
+  that one and the page says so, same as the old build, except a verb's last key won't go (the pad
+  stands its buttons in as keys, so a keyless verb's dead on the pad too) and it tells you why.
+  Reset keys asks twice. Mouse speed 1 to 200 (14's how it always felt), invert Y, pad deadzone
+  (18%). It all keeps in `controls.cfg` beside the settings, one `bind` line a verb, fine to edit
+  by hand. Crouch is tap or hold like it was. The arrows turn and PgUp/PgDn look up and down
+  again in the street (on pages they still read on), Up and Down walk. Q, or holding D-pad down,
+  is the quick ring: lean the mouse or the right stick at a slot and let go; a tap of D-pad down
+  is still the map. F12 drops a picture in `user://shots`, a new file each time. Backspace (X on
+  a pad) on the load or save list deletes one, asked twice, and the door save keeps the run
+  before's as its own slot. The making page has Answer for yourself back: the ward's ten
+  questions, the old tally to the letter, then take the calling or pick by eye.
+  `tools/controls_check.gd`.
 - Round two's notes. Pages hide the keys plate, the bars and any old line still up; talk and
   read boxes show whole lines only and PgUp/PgDn or the right stick reads on; the E prompt sits on
   the plate. The Gull's guest floor maps whole now (72 floors, walls across the squares, not on the

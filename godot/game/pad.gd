@@ -17,9 +17,15 @@ extends Node
 ##   L3 runs till the stick comes back to the middle (the old build read the gait off how far the
 ##   stick was pushed; Godot's got a walk and a run, so push it gently to walk slow).
 ##   On a page: the D-pad and the left stick are the arrows, A takes, B and Start back out, the
-##   bumpers are left and right, Y is Space, and X is whatever the page has as its other act.
+##   bumpers are left and right, Y is Space, and X is whatever the page has as its other act (on
+##   the save and load lists that's delete, the old build's X).
+##
+## The deadzone's the Controls setting (game/controls.gd), and invert Y turns the right stick over
+## too. A button two verbs share in the world is a tap for the first and a hold for the second:
+## D-pad down is the map tapped and the quick ring held, the old build's quarter-second tap. While
+## the keys page is listening for a button, a button's left alone for it to take.
 
-const DEAD := 0.18               # PadSettings::deadzonePercent: ignored in the middle, the whole push not each axis
+const DEAD := 0.18               # PadSettings::deadzonePercent as shipped (Controls.dead holds what's set)
 const SATURATE := 0.95           # PadSettings::saturationPercent: counts as all the way
 const TRIGGER := 0.12            # PadSettings::triggerDeadzonePercent: a trigger's pulled past this
 const LOOK := 40000.0 / 65536.0 * TAU   # lookBamPerSecond: about 220 degrees a second, all the way over
@@ -50,6 +56,7 @@ var _held := {}                  # a button -> the key it pressed, so it's let g
 var _arrow := KEY_NONE           # the arrow held on a page, by the D-pad or the stick
 var _arrow_by_stick := false
 var _arrow_t := 0.0
+var _tapping := {}               # a shared button down, not yet a hold: button -> [tap's key, hold's key, how long]
 
 
 static func plugged() -> bool:
@@ -102,11 +109,12 @@ static func in_page() -> bool:
 ## A stick with the deadzone taken out and the edge rescaled, the old build's applyDeadzone: the
 ## whole push measured, so a diagonal isn't a D-pad, and 0..1 from the deadzone to the edge.
 static func dead(raw: Vector2) -> Vector2:
+	var zone := Controls.dead_zone()
 	var push := raw.length()
-	if push <= DEAD:
+	if push <= zone:
 		return Vector2.ZERO
-	var live := minf(push, SATURATE) - DEAD
-	return raw / push * (live / (SATURATE - DEAD))
+	var live := minf(push, SATURATE) - zone
+	return raw / push * (live / (SATURATE - zone)) if SATURATE > zone else Vector2.ZERO
 
 
 ## The cubic turn, padLook: a quarter push turns at a sixty-fourth of the rate.
@@ -132,9 +140,18 @@ func move() -> Vector2:
 	return _stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
 
 
-## The right stick through the cubic, x right and y down: times LOOK for radians a second.
+## The right stick through the cubic, x right and y down: times LOOK for radians a second. Invert Y
+## turns it over; the quick ring out has it leaning, not looking.
 func look() -> Vector2:
-	return cubic(_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y))
+	if Radial.up:
+		return Vector2.ZERO
+	var s := cubic(_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y))
+	return Vector2(s.x, -s.y) if Controls.invert_y else s
+
+
+## The right stick with the deadzone out, for the quick ring to lean on.
+static func right_stick() -> Vector2:
+	return _stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 
 
 ## A trigger pulled: JOY_AXIS_TRIGGER_RIGHT swings, JOY_AXIS_TRIGGER_LEFT guards.
@@ -145,17 +162,22 @@ static func held(trigger: JoyAxis) -> bool:
 ## The key a button stands in for, on a page or in the world. X on a page is the page's own.
 static func key_for(b: JoyButton, paged: bool, page_other: Key = KEY_NONE) -> Key:
 	if paged and b == JOY_BUTTON_X:
-		return page_other
+		return page_other if page_other != KEY_NONE or not Front.erasing else Actions.key(&"page_erase")
 	var a := Actions.of_button(b, paged)
 	return Actions.key(a) if a != &"" and Actions.stand_in(a) is InputEventKey else KEY_NONE
 
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventJoypadButton:
+	if not event is InputEventJoypadButton or Controls.listening:
 		return
 	var b: JoyButton = event.button_index
 	get_viewport().set_input_as_handled()
 	if not event.pressed:
+		if _tapping.has(b):   # let go before it was a hold: the tap's
+			_key(_tapping[b][0], true)
+			_key(_tapping[b][0], false)
+			_tapping.erase(b)
+			return
 		if _held.has(b):
 			_key(_held[b], false)
 			_held.erase(b)
@@ -167,6 +189,10 @@ func _input(event: InputEvent) -> void:
 		running = true
 		return
 	if not in_page():
+		var two := shared(b)
+		if not two.is_empty():
+			_tapping[b] = [Actions.key(two[0]), Actions.key(two[1]), 0.0]
+			return
 		var w := Actions.stand_in(Actions.of_button(b, false))
 		if w is InputEventMouseButton:   # the quick bar's steps: the wheel, and no letting go of it
 			w.pressed = true
@@ -183,7 +209,22 @@ func _input(event: InputEvent) -> void:
 		_arrow_t = FIRST
 
 
+## The two verbs a button's on in the world, tap's first, if it's on two that each have a key: [].
+static func shared(b: JoyButton) -> Array:
+	var on: Array = []
+	for a: StringName in Actions.WORLD:
+		if Actions.button(a) == b and Actions.stand_in(a) is InputEventKey:
+			on.append(a)
+	return on.slice(0, 2) if on.size() >= 2 else []
+
+
 func _process(delta: float) -> void:
+	for b: int in _tapping.keys():   # held past a tap: it's the hold's, down till it's let go
+		_tapping[b][2] += delta
+		if _tapping[b][2] * 1000.0 > Controls.TAP_MS:
+			_key(_tapping[b][1], true)
+			_held[b] = _tapping[b][1]
+			_tapping.erase(b)
 	if move() == Vector2.ZERO:
 		running = false
 	if not in_page():
