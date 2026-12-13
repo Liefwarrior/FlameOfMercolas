@@ -276,7 +276,7 @@ func _show() -> void:
 		facts.append("on the bar: %s" % Quick.digit(on))
 	facts.append("%d drams" % i["drams"])
 	if int(i["royals"]) > 0:
-		facts.append("worth %d royals" % i["royals"])
+		facts.append("worth %dc" % i["royals"])   # the counters price in c, and so does this
 	_facts.text = "\n".join(facts)
 
 
