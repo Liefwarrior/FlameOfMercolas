@@ -1419,7 +1419,7 @@ you ask, so the normal build and the gate don't see any of it.
 
 A build you can hand somebody, on Windows:
 
-    pwsh godot/tools/export.ps1 -Godot C:\path\to\Godot_v4.8-stable_win64_console.exe
+    powershell -File godot/tools/export.ps1 -Godot C:\path\to\Godot_v4.8-stable_win64_console.exe
 
 It wants Godot's export templates once (in the editor: Editor > Manage Export Templates > Download
 and Install) and says so if they aren't there. It builds the sim if there's no dll, exports the

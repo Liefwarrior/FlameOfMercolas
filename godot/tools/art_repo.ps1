@@ -7,8 +7,8 @@
 #
 # This script is the first time only, run on the PC that has the art:
 #
-#   pwsh godot/tools/art_repo.ps1               says what it'd do and how big it is, changes nothing
-#   pwsh godot/tools/art_repo.ps1 -Go           does it: makes the repo, commits, pushes
+#   powershell -File godot/tools/art_repo.ps1       says what it'd do and how big it is, changes nothing
+#   powershell -File godot/tools/art_repo.ps1 -Go   does it: makes the repo, commits, pushes
 #
 # It wants git, git-lfs (comes with Git for Windows) and gh, signed in as Liefwarrior. The push is
 # the whole art folder through LFS, so it's a long one -- start it and walk away.
@@ -78,7 +78,7 @@ foreach ($c in $copies) {
 *.cfg -filter -diff -merge text
 .gitattributes -filter -diff -merge text
 .gitignore -filter -diff -merge text
-"@ | Set-Content (Join-Path $art ".gitattributes") -Encoding utf8
+"@ | ForEach-Object { [IO.File]::WriteAllText((Join-Path $art ".gitattributes"), $_ + "`n") }
 
 @"
 # Flame of Mercolas -- the licensed art
@@ -92,7 +92,7 @@ It lives at godot/licensed/ in a checkout of the game:
     git clone https://github.com/Liefwarrior/FlameOfMercolas-art godot/licensed
 
 Everything that isn't text is in Git LFS, so it needs git-lfs installed before the clone.
-"@ | Set-Content (Join-Path $art "README.md") -Encoding utf8
+"@ | ForEach-Object { [IO.File]::WriteAllText((Join-Path $art "README.md"), $_ + "`n") }
 
 Push-Location $art
 try {

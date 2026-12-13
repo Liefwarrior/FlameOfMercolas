@@ -1,6 +1,6 @@
 # Makes a build of the game you can hand somebody: a folder and a zip under dist\godot.
 #
-#   pwsh godot/tools/export.ps1 -Godot C:\path\to\Godot_v4.8-stable_win64_console.exe
+#   powershell -File godot/tools/export.ps1 -Godot C:\path\to\Godot_v4.8-stable_win64_console.exe
 #
 # What comes out:
 #
