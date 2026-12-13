@@ -1,0 +1,384 @@
+{
+  "id": "answers_person_short",
+  "notes": "Added over answers_person.json and its _more page, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-13 pass on how much people say.",
+  "answers": [
+    {
+      "topic": "drowned-hold",
+      "person": "brann",
+      "text": "I've sold to that door and never been through it. These wanted a lamp burning all night, every night. I asked myself what a man has to watch that closely. I did not ask them.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gray-ledger",
+      "person": "brann",
+      "text": "Nine weeks of lamp oil by the cask, after I've shuttered, and silver down before I've reached the measure. No names. They used to buy biscuit and cordage like boatmen. That stopped. Men who mean to sail buy biscuit. The handcart goes east, toward {drowned-hold|the Hold}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "brann",
+      "text": "Dagny's. Ask her; she writes everything down.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kennel-row",
+      "person": "cobb",
+      "text": "I took the dogs up the Gullet on a rat job. At {drowned-hold|the Hold}'s cart doors the old bitch sat down in the road. Wouldn't pass. I carried her past. And with her in my arms, I didn't want to pass it neither.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "cobb",
+      "text": "I ratted it every spring. Under the floor, the undercellars. Under those, the drain, out to {the-outfall|the Outfall}. Come by first; I'll scratch you what's under it.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "cobb",
+      "text": "Cull. The pup was mine. Tell him.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "cobb",
+      "text": "No live rat on that shingle since the moon turned. Dead ones at the foot of the wall, mouths open. The gulls won't have them.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gilded-gull",
+      "person": "crell",
+      "text": "I do not drink there. The captains do.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "harls-yard",
+      "person": "crell",
+      "text": "Harl's slip. I record that a hull went on and came off. Not what he found under her planks.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kings-bond",
+      "person": "crell",
+      "text": "Royal warehouse. Struck goods lie there under seal. Bondsman Grieve holds the keys.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "crell",
+      "text": "The sergeant wrote to the monastery and has slept soundly since. I envy him.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "crell",
+      "text": "Stevedores are paid by the tide, not entered in my books. Was there something in my books?",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "crell",
+      "text": "One item, struck from her manifest after inspection. That is not done. The initials are my clerk's, and he has not sat at his desk since. Struck goods go to {kings-bond|the King's Bond}. He lodges with the Widow Sedge.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "crell",
+      "text": "Which night? Your dead man's, then. One arrival fits: a grain coaster from across the sea. Three nights berthed, repairs at {harls-yard|Harl's Yard}, cleared on the dawn tide. There is also a line {vanished-clerk|struck out} beneath it. You did not ask about that.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gray-ledger",
+      "person": "dagny",
+      "text": "Brann's other book. Somebody's been buying lamp oil off him by night and carting it east. There's nothing east of me with a lamp to put it in.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "dagny",
+      "text": "Mudlark. He used to sleep under {harls-yard|Harl's slip}. Now it's the open shingle, east, where he can watch the seawall. Ask him why. I didn't.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "dagny",
+      "text": "Rusted shut, says the sergeant. Then tell me how a boot with its laces cut comes out through bars a rat turns sideways for.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "dagny",
+      "text": "He lodged a crate. Never called for it.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "dagny",
+      "text": "Salvage is mine to buy, no names asked. For you I'll break that once. The morning after the grate, {tarry-jek|Jek} sold me a hauler's ring, still wet. So was he, and shaking. I gave three pennies. Two too many.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kings-bond",
+      "person": "grieve",
+      "text": "{vanished-clerk|Struck} goods come to me. These did not: no cart from her berth, no chit, no porter sent for. Walk the floor; I'll carry the lamp. I should be easier, Wielder, if you found one thing more than my book.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-flame",
+      "person": "grieve",
+      "text": "You are refused nothing. I note the hour.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "grieve",
+      "text": "Crell sent the page to {kings-bond|the Bond}, the first time ever. A line struck after inspection is no mistake. So why sign it?",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "grieve",
+      "text": "His book and {kings-bond|the Bond}'s answer each other. This quarter they won't. For whose hands landed her cargo, ask at {harls-yard|Harl's slip}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "harls-yard",
+      "person": "harl",
+      "text": "The grain coaster. Her master wanted three days and no talk. I had her ceiling planks up: scored low along the bilge, four cuts and four again, through oak as thick as my thumb. He paid me to call it a sprung strake. The planks are under the trestles. Then ask {drowned-hold|where her cargo went}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "harl",
+      "text": "Second night her master sent my men home and unloaded with his own crew, no lantern. Crates, one long one strapped in iron. The cart went up the Gullet. The mudlark saw; he sells at {wrackhouse-salvage|the Wrackhouse}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "harl",
+      "text": "Dagny. She'll know which stone the lad's under.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "jek",
+      "text": "Cart off the grain boat, no light, Harl up top paid to fold his arms. I followed on the seawall to {drowned-hold|the Hold}. Crates in, door shut. Then one more. Thin. Not hurrying. He went in by a split in the cart doors you'd not get a cat's head through. Like you'd pour him.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "jek",
+      "text": "I don't go that side now. I sleep outside the old hull, where there's no cracks in the sky.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "jek",
+      "text": "They feed you and don't ask. I leave sea glass on the step. It's not for the soup.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "jek",
+      "text": "I touched him. I'll not tell it two ways. Ask what I sold at {wrackhouse-salvage|the Wrackhouse}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "jek",
+      "text": "Shut. I've had both hands on it. Some nights, one knock. Iron on stone. Come morning, it's shut.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "jek",
+      "text": "Weighhouse lad, papers to his chest, going fast along the quay wall at night. Never saw him after. Found a clerk's cuff button there.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "jek",
+      "text": "The ring. It come off too easy.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "maell",
+      "text": "A stevedore, found against {the-outfall|the Outfall grate} two nights gone, with less blood in him than {mission-body|his wounds} answer for. You know the word. I have not said it where the bunks can hear. Look at him, then at the flagstones by the third bunk.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "black-ichor",
+      "person": "maell",
+      "text": "It was under him. Lye would not lift it. It does not dry, and it is cold when the room is not. The only other thing here that came early is a name on {drowned-name-wall|the Drowned-Name Wall}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-name-wall",
+      "person": "maell",
+      "text": "There is a name on it nobody is missing. That wall fills after grief. I had never seen it get ahead.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-body",
+      "person": "maell",
+      "text": "Cuts across the chest, one at the throat, and nothing on the board when we washed him. Go and look. Then {black-ichor|the flag by the third bunk}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "source-crafting",
+      "person": "maell",
+      "text": "The public books. Small links. Nothing past.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-flame",
+      "person": "maell",
+      "text": "An office and a vigil. Someone is always awake, and the lamp never goes out. For craft, ask about {source-crafting|the Source}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "maell",
+      "text": "Three nights before, the water off that grate ran warm on the ebb. I put my hand in it. That was my first letter.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-body",
+      "person": "onna",
+      "text": "I washed him. There was nothing to wash off. No blood on him, none in the water. And he was on the drain side of the bars. Why would a man go in there to die? We laid him by the bunks, and it left {black-ichor|that mark}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "black-ichor",
+      "person": "onna",
+      "text": "Lye, sand, lye. Still there. Still cold.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "onna",
+      "text": "He was at {the-outfall|the grate}. I thought he was drunk. I put the lantern up. {mission-body|Go and see him}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "onna",
+      "text": "A week before, Father moved my rounds earlier and told me to keep back from the water there. Ask him why.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "tolley",
+      "text": "I sleep in the dry corner, through that door. Two months of nights, a lamp under the inner doors. Men. A cart. Four nights back, something that was not men, working at a box from the inside. The Watch wrote nothing down. Ask the dogs on {kennel-row|Kennel Row}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kennel-row",
+      "person": "tolley",
+      "text": "His dogs sat down outside my door. Nobody looked at them the way they look at me.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "venn",
+      "text": "I did not know him; haulers don't drink at my prices. The night he died, that corner table drank a grain coaster out of harbour. She sailed at dawn, before {mission-of-the-flame|the Mission} had him washed. What she carried is in {weighhouse-ledger|the Harbormaster's book}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gilded-gull",
+      "person": "venn",
+      "text": "Captains, factors, and men who would pass for either. No steel drawn, no debt cried. For that, there is {the-bilge|the Bilge}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "venn",
+      "text": "Maell feeds the men I won't serve. Your dead man is in his back room. Follow the lantern-turret.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "venn",
+      "text": "Vess is honest. It won't take long.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "venn",
+      "text": "Crell's ledger has every keel, and he cannot refuse you. He will answer the question you ask, never the one you meant.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "vess",
+      "text": "Onna found him, the Mission's disciple. Low tide, two nights back, hard against {the-outfall|the Outfall grate}. I went down and {mission-body|looked}. I have pulled drowned men from this harbour for years. They do not look afraid. {mission-of-the-flame|The Mission} took him. I wrote to the monastery within the hour.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-body",
+      "person": "vess",
+      "text": "Clawed. And bled white, more than those wounds would do. Ask Onna. I looked once.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "vess",
+      "text": "At the waterline. Look for the lantern-turret.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "vess",
+      "text": "Me and two spears at the head of the Rise. Brakk has the guardhouse and the cells, and says his is the true Watch. Quiet is the work. I like the work.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "vess",
+      "text": "Iron grate, rusted solid. I had a man try it. Only that is where he lay.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "brakk",
+      "text": "Vess files parchment. We clear the alleys.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mercian-war",
+      "person": "hemp",
+      "text": "Fewer keels, thinner wages, harder {ground-penny|ground pennies}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-ropewalk",
+      "person": "hemp",
+      "text": "Half the spindles bare, with {mercian-war|the war} on. My men still earn their {ground-penny|penny}, somehow.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-skyrunners",
+      "person": "finch",
+      "text": "No halberds on the roofs. Ask at {the-bilge|the Bilge}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "fenner",
+      "text": "He owes half the Docks for twine. Try {wrackhouse-salvage|Dagny's shed}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "inner-wall-passport",
+      "person": "squall",
+      "text": "Inside the wall they dine on linen. Only {the-flame|the Flame} and the Den Dukes pass both gates.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "ground-penny",
+      "person": "withy",
+      "text": "Miss your penny to a Den Duke and you go bondsworn at {the-ropewalk|the Ropewalk}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}

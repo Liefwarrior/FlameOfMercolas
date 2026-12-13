@@ -1,0 +1,73 @@
+{
+  "id": "deflections_short",
+  "notes": "Added over deflections.json and its _more page, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-13 pass on how much people say.",
+  "deflections": [
+    {
+      "attitude": "friend",
+      "tone": "polite",
+      "text": "You know I'd tell you. My ears are empty on this.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "hostile",
+      "tone": "polite",
+      "text": "Keep your smooth tongue. I have nothing for you.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "kin",
+      "tone": "polite",
+      "text": "By our hearth, if I'd heard a word, it'd be yours.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "normal",
+      "text": "Never heard of it. Wrong person.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "neutral",
+      "tone": "normal",
+      "family": "clergy",
+      "text": "The Mission feeds the ward; it keeps no harbour secrets. Ask Father Maell.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "warm",
+      "tone": "polite",
+      "text": "If I knew, I'd say. Ask someone closer to that trade.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "cold",
+      "tone": "polite",
+      "text": "Still none of my business.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "cold",
+      "tone": "normal",
+      "text": "Nothing worth telling. Try another door.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "friend",
+      "tone": "blunt",
+      "text": "Honestly? I don't know.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "warm",
+      "tone": "normal",
+      "text": "Outside my walk. I hope you find it.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "attitude": "kin",
+      "tone": "blunt",
+      "text": "Still blank. Ask someone on that pier.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}

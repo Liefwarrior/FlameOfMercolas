@@ -490,11 +490,14 @@ TEST_CASE("R3: commoners never say Bloodletter, in any raw") {
         ++files;
         const nlohmann::json doc = nlohmann::json::parse(text, nullptr, false);
         REQUIRE_MESSAGE(!doc.is_discarded(), path.string());
-        // A <name>_more.json is the same file's later pages, so it answers to the same rules.
+        // A <name>_more.json or <name>_short.json is the same file's later pages, so it answers to
+        // the same rules.
         std::string file = path.filename().string();
-        if (const std::size_t more = file.rfind("_more.json");
-            more != std::string::npos && more + 10 == file.size()) {
-            file = file.substr(0, more) + ".json";
+        for (const std::string page : {"_more.json", "_short.json"}) {
+            if (const std::size_t at = file.rfind(page);
+                at != std::string::npos && at + page.size() == file.size()) {
+                file = file.substr(0, at) + ".json";
+            }
         }
         // (node, the key it hangs off, the nearest enclosing "key" field)
         const std::function<void(const nlohmann::json&, const std::string&, const std::string&,

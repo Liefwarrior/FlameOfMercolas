@@ -1,0 +1,192 @@
+{
+  "id": "answers_job_short",
+  "notes": "Added over answers_job.json and its _more page, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-13 pass on how much people say.",
+  "answers": [
+    {
+      "topic": "drowned-name-wall",
+      "job": "clergy",
+      "text": "The serfs' wall, not ours. Father counts the names against {mission-of-the-flame|the house} roll.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "job": "clergy",
+      "text": "Soup, a bunk, and one of us always awake. {the-flame|The Flame} asks no more.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "source-crafting",
+      "job": "clergy",
+      "text": "The lawful public books. No further.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "clergy",
+      "text": "Onna found him and Father took him in. We {mission-body|washed him} and kept watch till light. Ask Father about {black-ichor|the floor}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kennel-row",
+      "job": "husbandry",
+      "text": "When the pens bark toward {drowned-hold|the Hold}, bar your shutters.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gilded-gull",
+      "job": "maritime",
+      "text": "Dear wine, true charts. You can read the one without buying the other.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "maritime",
+      "text": "I never saw him. I saw the men who carried him up from {the-outfall|the grate}, and they were not right after. A coaster cleared that dawn. {weighhouse-ledger|The Weighhouse} writes down every keel.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "job": "maritime",
+      "text": "Wrecks past {the-outfall|the seawall} end on Dagny's bench.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "ground-penny",
+      "job": "serf",
+      "text": "Pay the Den Duke or go bondsworn.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "serf",
+      "text": "Found at {the-outfall|the grate}. {mission-of-the-flame|The Mission} has him. I've a load waiting, Wielder.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "job": "serf",
+      "text": "Hot tallow and old drains. Nobody fishes past it now.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "source-crafting",
+      "job": "trade",
+      "text": "Crafters pay coin. Magic balances no ledger.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "trade",
+      "text": "Bad for the stalls. Nobody walks the Tarwalk after lamps. White as tallow, they say, when they lifted him off {the-outfall|the grate}. Ask at {mission-of-the-flame|the Mission}; I've only heard.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "job": "wastrel",
+      "text": "Empty buildings don't burn {gray-ledger|lamp oil} at midnight.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gilded-gull",
+      "job": "wastrel",
+      "text": "Put my head in the once, for the warm. The girl had me out again, civil. {the-bilge|Redda}'s is for the likes of me.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "inner-wall-passport",
+      "job": "wastrel",
+      "text": "No paper, no gate past {saltgate-watch|the Watch}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "tarry-jek",
+      "job": "wastrel",
+      "text": "Jek won't sleep indoors now. Something spooked him.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "job": "watch",
+      "text": "Condemned, and off our beat.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "watch",
+      "text": "{saltgate-watch|The sergeant} gave it to you. The dead man is at {mission-of-the-flame|the Mission}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mercian-war",
+      "job": "maritime",
+      "text": "Only smugglers run past {the-outfall|the seawall} now.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "job": "maritime",
+      "text": "Warm water. Crews shun {mission-of-the-flame|the Mission} berths.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "job": "maritime",
+      "text": "Scratched line? Ask at {harls-yard|Harl's Yard}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bilge",
+      "job": "serf",
+      "text": "Thin ale, two copper. Mind {the-skyrunners|the roof folk}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kings-bond",
+      "job": "trade",
+      "text": "Safer than the crates rolling to {drowned-hold|the east end}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-ropewalk",
+      "job": "trade",
+      "text": "{mercian-war|The war} dried it up.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "harls-yard",
+      "job": "wastrel",
+      "text": "Harl takes hush-silver. Watch the carts toward {drowned-hold|the east end}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kings-bond",
+      "job": "watch",
+      "text": "Grieve's key. Even {saltgate-watch|our sergeants} wait outside.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "job": "watch",
+      "text": "Nothing logged. Ask {weighhouse-ledger|the Weighhouse}, or his landlady.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "job": "husbandry",
+      "text": "No beast settles near that wall after dark. Ask {kennel-row|Kennel Row}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "ground-penny",
+      "job": "trade",
+      "text": "Pay the lease; {mission-of-the-flame|the Mission} keeps your covenant.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "job": "serf",
+      "text": "Dagny buys strand pickings. {tarry-jek|Jek} finds them.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}

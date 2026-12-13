@@ -26,8 +26,9 @@ tells you their life story the moment you meet them.
    player, unasked backstory, feelings explained, "ask and I'll tell you", a second and third
    fact. Backstory comes out only on the topic it belongs to, or on a later visit.
 6. **Put it in the right file.** `content/` is add-only: a new line goes in a new file, a rewrite
-   of an existing row goes in the `_more` file beside it with the same key (the sim's
-   `TopicCatalog::load` and Godot's `game/talk.gd` lay `_more` over the original). Never edit an
+   of an existing row goes in the page beside it with the same key, `_more` or `_short` (the
+   sim's `TopicCatalog::load` and Godot's `game/talk.gd` lay `_more`, then `_short`, over the
+   original). Keep every `{topic|...}` marker id the original had; the surface can change. Never edit an
    existing file under `content/`. Every row keeps `canon` and `provenance`.
 7. **Check it.**
    - `python scripts/dialogue-lengths.py --strict` must exit 0. It reports flat sets and people
@@ -41,10 +42,11 @@ tells you their life story the moment you meet them.
 
 ## Don't
 
-- Don't shorten or rewrite existing game lines unless Eli asked for that pass. Guidance changes
-  don't license content changes.
+- Don't rewrite a line in someone else's voice or facts while shortening it. Eli asked for the
+  existing lines to follow the rules (2026-12-13), and that pass is done; a fresh pass on old
+  lines is still his call.
 - Don't raise a cap or add to `scripts/dialogue-lengths.baseline.json` to make a new line pass.
-  The baseline only holds lines written before 2026-12-13.
+  The baseline only holds five old barks.
 - Don't put "bloodletter" in anybody's mouth but a priest's or a well-studied person's
   (DECISIONS, 2026-09-02 diction rule).
 - Don't make a person refuse to talk to stay brief. The Wielder gets answers

@@ -209,8 +209,9 @@ many words each reply has, and nobody tells you their life story the moment you 
 greeting is a name or a job and one beat. An answer says one thing and hands the rest to its
 amber words. Some replies are one word; one long answer a person is plenty. The caps, what to cut
 and before/after examples are in `docs/design/DIALOGUE-VOICE.md`, and
-`python scripts/dialogue-lengths.py --strict` counts them. Lines already in the game stay as they
-are until a rewrite pass is asked for.
+`python scripts/dialogue-lengths.py --strict` counts them. The lines already in the game were cut
+to fit on 2026-12-13; the shortened rows are in `content/raws/dialogue/*_short.json`, laid over
+the originals after the `_more` pages.
 
 Play conversations with no hands (same prompt, same panel, same lines), one frame per person
 into a folder:

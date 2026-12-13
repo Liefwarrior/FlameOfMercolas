@@ -1,0 +1,131 @@
+{
+  "id": "greetings_short",
+  "notes": "Added over greetings.json and its _more page, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-13 pass on how much people say.",
+  "greetings": [
+    {
+      "call": "Counter-hand",
+      "text": "Wielder. The master's at the counter. I've cordage to tally.",
+      "again": "The master's at the counter.",
+      "says": {
+        "drowned-hold": "Past the breaker's yard. Nobody's had stores off us for that house. Not by daylight.",
+        "gray-ledger": "Never had it open.",
+        "the-bloodletter": "White as tallow, they say. Ask at {mission-of-the-flame|the Mission}."
+      },
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "call": "Man behind the barricade",
+      "text": "Keep that light off me! Off my arms. -- Look, then. Nothing. I never took it.",
+      "again": "Six. I counted again.",
+      "says": {
+        "drowned-hold": "Two long crates under that floor. Scratching in the second, from the inside. It went up {saltgate-watch|Saltgate Rise}.",
+        "mission-body": "I had the blanket over my head. There wasn't any shouting. There ought to have been.",
+        "the-bloodletter": "He wouldn't take the burn. Every man put his wrist out, and he pulled his sleeve down and said he'd walk to {mission-of-the-flame|the Mission}. I'd not have put mine out either. I didn't say so.",
+        "the-outfall": "Heels first. The tide didn't want him either."
+      },
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "call": "Old oil-runner",
+      "text": "Oil, Wielder. {mercian-war|Mercian}. Count the casks. We don't run men.",
+      "says": {
+        "drowned-hold": "East door, up a rope. Not for me.",
+        "mission-body": "Feet first, two hauling, nobody talking. Men carrying oil talk.",
+        "the-bloodletter": "Burned-wrist crew. Not us."
+      },
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "call": "Young oil-runner",
+      "text": "We never touched {mission-body|him}, Wielder. We're oil. I held the lamp.",
+      "again": "I held the lamp. I've said.",
+      "says": {
+        "mission-body": "I never saw wounds. I saw their wrists, when they reached for him. A burn on every one, like you'd brand a cask. And a thin one with them that carries nothing. I don't look at that one.",
+        "the-bloodletter": "By the heels. Nobody lifted his head.",
+        "the-outfall": "It swings in, the middle five. I do the paste after. And it's not us warming the water."
+      },
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "brann",
+      "text": "Wielder. Both books are out, and {gray-ledger|the gray one} never sees daylight. Read at my pace. I'm Brann.",
+      "again": "As you left them.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "cobb",
+      "text": "Sit if you're sitting. They'll not bite; they're {kennel-row|off their feed}. Cobb.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "crell",
+      "text": "Ottavan Crell. Harbormaster. I refuse the Flame nothing. Ask.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "dagny",
+      "text": "Buying or selling? No. Neither. Dagny. Say what you're after; I've a tide to sort.",
+      "again": "Still neither. Go on.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "grieve",
+      "text": "Wielder. The gate is barred, to the Harbormaster too. I am Grieve. I had hoped {the-flame|the Flame} would never ask.",
+      "again": "Say the word and the bar comes down.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "harl",
+      "text": "Mind the shores. Harl. I'd a notion the Flame would send somebody.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "jek",
+      "text": "I've not took nothing. Jek. {tarry-jek|Tarry Jek}, on account of the feet. Ask it quick.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "job": "clergy",
+      "text": "Father Maell is in the hall. There is soup.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "job": "maritime",
+      "text": "White cloth. {saltgate-watch|The sergeant}'s up the Rise; the dead man's at {mission-of-the-flame|the Mission}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "job": "trade",
+      "text": "Last of the pot, a copper the bowl -- ah. Wielder. Nothing to pay.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "maell",
+      "text": "Three letters to Minister John, and now a Wielder. I am Maell. {mission-body|Your dead man} is in the back.",
+      "again": "The lamp is lit.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "onna",
+      "text": "You are the one for him. Good. I am Onna.",
+      "again": "I am awake. I am always awake.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "tolley",
+      "text": "Go on, then. Have your look; everyone does. Tolley. You want {drowned-hold|the Hold}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "venn",
+      "text": "Wielder. I had a penny against your coming. {gilded-gull|The Gull} is mine.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "person": "vess",
+      "text": "You are the one they sent. Good. Sergeant Vess. The dead man is yours.",
+      "again": "If it is not the dead man, I mostly know goats.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}

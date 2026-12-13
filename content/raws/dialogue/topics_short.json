@@ -1,0 +1,76 @@
+{
+  "id": "topics_short",
+  "notes": "Added over topics.json and its _more page, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-13 pass on how much people say.",
+  "topics": [
+    {
+      "id": "the-bloodletter",
+      "general": "A stevedore at {the-outfall|the Outfall grate}, two nights gone. {mission-of-the-flame|The Mission} has him. Those who {mission-body|saw him} won't say.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "drowned-hold",
+      "general": "Condemned warehouse on the east quay. Someone still carries {gray-ledger|lamp oil} in.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "mission-of-the-flame",
+      "general": "Father Maell's house at the waterline. Soup, bunks, an open door. Find it by the lantern-turret.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "saltgate-watch",
+      "general": "The Watch post atop Saltgate Rise. Vess has the post; Brakk the cells.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-outfall",
+      "general": "The sewer mouth in the seawall. Its water has run warm all week.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-skyrunners",
+      "general": "Roof thieves, above {saltgate-watch|the Watch}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "tarry-jek",
+      "general": "Mudlark. Sleeps out on the shingle now, clear of {drowned-hold|the east warehouse}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "vanished-clerk",
+      "general": "Crell's clerk. Struck a line from the {weighhouse-ledger|ledger}, then stopped coming in.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "gilded-gull",
+      "general": "The captains' house. Venn keeps it.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-flame",
+      "general": "An office and a vigil kept at {mission-of-the-flame|the Mission}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-bilge",
+      "general": "Redda's taproom below the quay. Cheaper than {gilded-gull|the Gull}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-ropewalk",
+      "general": "Foreman Hemp's cordage shed, half idle since {mercian-war|the war}.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "wrackhouse-salvage",
+      "general": "Dagny's salvage shed. {tarry-jek|Tarry Jek} sells there.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "ground-penny",
+      "general": "Ground rent to a Den Duke. Miss a quarter and you go bondsworn.",
+      "provenance": "Shortened 2026-12-13 (Eli: say less, and let the length swing). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}

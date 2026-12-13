@@ -81,8 +81,10 @@ the topic that is theirs all open them up. A first meeting never does.
 
 ## Before and after
 
-These rewrites only show the rules at work. The lines in the game are unchanged until Eli
-asks for them to be.
+These three are in the game now. On 2026-12-13 Eli asked for the rules to apply to the lines
+already written too ("yeah it should apply to existing lines"), so every greeting and answer
+over its cap, and enough of the rest to give each person some short lines, was rewritten. The
+rewrites sit in `content/raws/dialogue/*_short.json`, laid over the originals.
 
 **A greeting** (Venn, `greetings.json`, 93 words):
 
@@ -119,8 +121,13 @@ waited two months for someone to believe him, so this is his one long one, and i
 ## Writing and checking a line
 
 New lines go in new files, never edits to an existing one (`content/` is add-only). A rewrite
-of an existing row goes in the `_more` file beside it with the same key; the sim's
-`TopicCatalog::load` and the Godot `talk.gd` both lay it over the original. Every row keeps its
+of an existing row goes in a page beside it with the same key: `<name>_more.json`, then
+`<name>_short.json` (the 2026-12-13 shortening). The sim's `TopicCatalog::load` and the Godot
+`talk.gd` lay the pages over the original in that order, field by field, so a later page wins and
+the fields it leaves out (`canon` among them) stay as they were. Greetings match on `person`,
+`call` or `job` and merge `says` topic by topic; deflections match on attitude, tone and family.
+Barks have no pages: their loader keeps the first file that names a table on purpose, so a
+bark is shortened only by a new table key. Every row keeps its
 `canon` and `provenance`. The diction rule still holds: "bloodletter" belongs to priests and the
 well-studied, and nobody else says it.
 
@@ -130,8 +137,8 @@ Then count and lint:
     python scripts/dialogue-lengths.py --strict   # exits 1 if a line breaks a cap
     granadad-lint-dialogue <repo>/content         # markers, provenance, cross-refs
 
-`--strict` holds the lines already written to the length they had on 2026-12-13
-(`scripts/dialogue-lengths.baseline.json`). They can get shorter, never longer; everything new
-has to fit the table. After shortening old lines, `--write-baseline` tightens the hold.
+After the 2026-12-13 shortening, `--strict` holds only five old bark lines over their caps
+(`scripts/dialogue-lengths.baseline.json`). They can get shorter, never longer; everything else
+has to fit the table. After shortening a held line, `--write-baseline` tightens the hold.
 
 The skill for this is `.claude/skills/write-dialogue/SKILL.md`.

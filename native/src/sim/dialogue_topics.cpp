@@ -30,58 +30,74 @@ namespace {
     return ss.str();
 }
 
-// content/ only ever gets new files, so what's been rewritten since a raw shipped sits in a
-// <name>_more.json beside it: a row here whose key fields match a row there is laid over it field
-// by field, anything else is added on the end. No _more file, the raw as it is. A _more file that
-// won't parse leaves the raw alone -- test_dialogue_topics checks they all parse and all land.
-[[nodiscard]] std::string withMore(const std::filesystem::path& dir, const char* file, const char* more,
-                                   const char* listKey, std::initializer_list<const char*> keyFields) {
+// content/ only ever gets new files, so what's been rewritten since a raw shipped sits in pages
+// beside it: <name>_more.json, then <name>_short.json (the 2026-12-13 pass on how much people
+// say). Each page is laid over what came before it in that order: a row whose key fields match a
+// row already there is laid over it field by field, anything else is added on the end. A key field
+// that neither row has counts as matching, so a deflection with no family meets its own kind. No
+// page, the raw as it is. A page that won't parse is skipped -- test_dialogue_topics checks they
+// all parse and all land.
+[[nodiscard]] std::string withPages(const std::filesystem::path& dir, const char* file,
+                                    std::initializer_list<const char*> pages, const char* listKey,
+                                    std::initializer_list<const char*> keyFields) {
     std::string base = readTextFile(dir / file);
-    const std::string extra = readTextFile(dir / more);
-    if (extra.empty()) {
-        return base;
-    }
     nlohmann::ordered_json doc = nlohmann::ordered_json::parse(base, nullptr, false);
-    const nlohmann::ordered_json add = nlohmann::ordered_json::parse(extra, nullptr, false);
-    if (doc.is_discarded() || !doc.is_object() || add.is_discarded() || !add.is_object()) {
+    if (doc.is_discarded() || !doc.is_object()) {
         return base;
     }
     const auto docList = doc.find(listKey);
-    const auto addList = add.find(listKey);
-    if (docList == doc.end() || !docList->is_array() || addList == add.end() || !addList->is_array()) {
+    if (docList == doc.end() || !docList->is_array()) {
         return base;
     }
-    for (const nlohmann::ordered_json& row : *addList) {
-        if (!row.is_object()) {
+    bool changed = false;
+    for (const char* page : pages) {
+        const std::string extra = readTextFile(dir / page);
+        if (extra.empty()) {
             continue;
         }
-        bool laid = false;
-        for (nlohmann::ordered_json& old : *docList) {
-            if (!old.is_object()) {
+        const nlohmann::ordered_json add = nlohmann::ordered_json::parse(extra, nullptr, false);
+        if (add.is_discarded() || !add.is_object()) {
+            continue;
+        }
+        const auto addList = add.find(listKey);
+        if (addList == add.end() || !addList->is_array()) {
+            continue;
+        }
+        for (const nlohmann::ordered_json& row : *addList) {
+            if (!row.is_object()) {
                 continue;
             }
-            bool same = true;
-            for (const char* k : keyFields) {
-                const auto a = old.find(k);
-                const auto b = row.find(k);
-                if (a == old.end() || b == row.end() || *a != *b) {
-                    same = false;
+            bool laid = false;
+            for (nlohmann::ordered_json& old : *docList) {
+                if (!old.is_object()) {
+                    continue;
+                }
+                bool same = true;
+                for (const char* k : keyFields) {
+                    const auto a = old.find(k);
+                    const auto b = row.find(k);
+                    const bool hasA = a != old.end();
+                    const bool hasB = b != row.end();
+                    if (hasA != hasB || (hasA && *a != *b)) {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same) {
+                    for (auto it = row.begin(); it != row.end(); ++it) {
+                        old[it.key()] = it.value();
+                    }
+                    laid = true;
                     break;
                 }
             }
-            if (same) {
-                for (auto it = row.begin(); it != row.end(); ++it) {
-                    old[it.key()] = it.value();
-                }
-                laid = true;
-                break;
+            if (!laid) {
+                docList->push_back(row);
             }
-        }
-        if (!laid) {
-            docList->push_back(row);
+            changed = true;
         }
     }
-    return doc.dump();
+    return changed ? doc.dump() : base;
 }
 
 [[nodiscard]] std::string stringField(const nlohmann::json& obj, const char* key) {
@@ -317,13 +333,16 @@ std::filesystem::path dialogueTopicsRawsDir(const std::filesystem::path& content
 
 TopicCatalog TopicCatalog::load(const std::filesystem::path& contentDir) {
     const std::filesystem::path dir = dialogueTopicsRawsDir(contentDir);
-    return loadFromStrings(withMore(dir, "topics.json", "topics_more.json", "topics", {"id"}),
-                           withMore(dir, "answers_person.json", "answers_person_more.json", "answers",
-                                    {"topic", "person"}),
-                           withMore(dir, "answers_job.json", "answers_job_more.json", "answers",
-                                    {"topic", "job"}),
-                           readTextFile(dir / "answers_faction.json"),
-                           readTextFile(dir / "deflections.json"));
+    return loadFromStrings(
+        withPages(dir, "topics.json", {"topics_more.json", "topics_short.json"}, "topics", {"id"}),
+        withPages(dir, "answers_person.json", {"answers_person_more.json", "answers_person_short.json"},
+                  "answers", {"topic", "person"}),
+        withPages(dir, "answers_job.json", {"answers_job_more.json", "answers_job_short.json"}, "answers",
+                  {"topic", "job"}),
+        withPages(dir, "answers_faction.json", {"answers_faction_more.json", "answers_faction_short.json"},
+                  "answers", {"topic", "faction", "minAttitude"}),
+        withPages(dir, "deflections.json", {"deflections_more.json", "deflections_short.json"}, "deflections",
+                  {"attitude", "tone", "family"}));
 }
 
 TopicCatalog TopicCatalog::loadFromStrings(std::string_view topicsJson,
