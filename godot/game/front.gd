@@ -558,18 +558,27 @@ func _adds(add: Dictionary) -> String:
 
 ## A line the raws shout, in this build's case: sentences, and the names that keep their capital.
 func _cased(text: String) -> String:
+	return cased(text)
+
+
+## The same, for anything that puts a shouted line on the glass. A quote or a bracket before a
+## sentence's first word doesn't take its capital off it.
+static func cased(text: String) -> String:
 	if text != text.to_upper():
 		return text
 	var out := ""
 	var start := true
 	for ch in text.to_lower():
 		out += ch.to_upper() if start and ch != " " else ch
-		if ch != " ":
+		if ch != " " and not "\"'(".contains(ch):
 			start = ch == "." or ch == "?" or ch == "!"
 	var words := out.split(" ")
 	for i in words.size():
 		var bare := words[i].rstrip(".,;:!?")
 		var own := bare.trim_suffix("'s")
+		if own.lstrip("\"'(") == "i" or own.lstrip("\"'(").begins_with("i'"):   # and you, saying it of yourself
+			var at := words[i].find("i")
+			words[i] = words[i].substr(0, at) + "I" + words[i].substr(at + 1)
 		for n: String in NAMED:
 			if own.to_lower() == n.to_lower():
 				words[i] = n + words[i].substr(own.length())

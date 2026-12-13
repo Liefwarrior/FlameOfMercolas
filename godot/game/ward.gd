@@ -154,6 +154,27 @@ func street_lines() -> Array:
 	return out
 
 
+## The same for the map's side, laid out to read: where to eat, drink and sleep, each place with its
+## price and how much it's got left in words, then how the night's going. [{head, rows: [[name, what]]}]
+func street_list() -> Array:
+	var parts: Array = [{"head": "To eat", "rows": []}, {"head": "To drink", "rows": []},
+			{"head": "To sleep", "rows": []}]
+	var each: Array = ["a meal", "a cup", "a bed"]
+	for h: Dictionary in house_rows():
+		var k := int(h["kind"])
+		var price := "free" if int(h["price"]) == 0 else "%dc %s" % [int(h["price"]), each[k]]
+		var left := int(h["left"])
+		var stock := "none left" if left <= 0 else ("%d left" % left if left * 4 <= int(h["of"]) else "plenty left")
+		var name := String(h["name"])
+		parts[k]["rows"].append([name.left(1).to_upper() + name.substr(1), "%s, %s" % [price, stock]])
+	var l := ledger()
+	if not l.is_empty():
+		var many := func(n: int) -> String: return "Nobody" if n <= 0 else str(n)
+		parts.append({"head": "Tonight so far", "rows": [["%s sleeping rough" % many.call(int(l["rough"])), ""],
+				["%s gone hungry" % many.call(int(l["hungry"])), ""]]})
+	return parts
+
+
 ## The street moves on to `now` (whole hours since day 0's midnight): every hour between, in order.
 ## The first time, it just starts the count -- nobody's owed a past they weren't on the street for.
 func run_to(now: int) -> void:

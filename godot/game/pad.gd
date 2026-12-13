@@ -52,6 +52,13 @@ const PAGE := {
 	JOY_BUTTON_LEFT_SHOULDER: KEY_LEFT,
 	JOY_BUTTON_RIGHT_SHOULDER: KEY_RIGHT,
 }
+## What the buttons are called on the glass.
+const NAMES := {
+	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+	JOY_BUTTON_LEFT_SHOULDER: "Left bumper", JOY_BUTTON_RIGHT_SHOULDER: "Right bumper",
+	JOY_BUTTON_RIGHT_STICK: "Right stick, pressed", JOY_BUTTON_DPAD_UP: "D-pad up",
+	JOY_BUTTON_DPAD_DOWN: "D-pad down", JOY_BUTTON_BACK: "Back", JOY_BUTTON_START: "Start",
+}
 ## The quick bar steps like the mouse wheel.
 const WHEEL := {JOY_BUTTON_DPAD_LEFT: MOUSE_BUTTON_WHEEL_UP, JOY_BUTTON_DPAD_RIGHT: MOUSE_BUTTON_WHEEL_DOWN}
 const ARROWS := [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
@@ -77,6 +84,14 @@ var _arrow_t := 0.0
 
 static func plugged() -> bool:
 	return not Input.get_connected_joypads().is_empty()
+
+
+## The button that stands in for a key in the world, by its name on the glass: "" if none does.
+static func button_for(k: Key) -> String:
+	for b: JoyButton in WORLD:
+		if WORLD[b] == k:
+			return String(NAMES.get(b, ""))
+	return ""
 
 
 ## A page is up when the mouse is loose: every page lets it go and the world holds it.

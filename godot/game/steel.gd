@@ -134,6 +134,14 @@ var lines: Dictionary = {}   # the Outfall's own words, out of content/raws/ques
 var tell := false            # print every blow
 var dial := 0                # the difficulty dial, -100 to +100 (difficulty.hpp). 0 is the game as tuned
 var said := ""               # the last line that went up on the glass
+## A page that's read where the line goes is up (somebody talked to, something looked at): the
+## line goes over it, up above where its words start, so nothing said is said under it.
+var over_page := false:
+	set(on):
+		if on != over_page:
+			over_page = on
+			_place_line()
+var keys_told := false       # the keys have been named the once, on the way ashore (game/hud.gd's plate)
 
 var make: Callable           # the cell's way of making a held thing again from how it was made, or none
 var crouched := false        # down on your haunches: under the ward a crouched step isn't heard (R15)
@@ -154,6 +162,9 @@ var _wind_bar: ColorRect
 var _link_bar: ColorRect     # the link meter: what's left to open craftings with
 var _flash: ColorRect
 var _line: Label
+var _line_plate: Plate       # what the line sits on
+var _line_layer: CanvasLayer # ...and what that's drawn on: over the read pages while one's up
+var _bars: Control           # the corner: the bars and the lines over and under them
 var _line_t := 0.0
 var _bar_w := 240.0
 var _cast_was := false
@@ -167,7 +178,7 @@ var lesson := 0              # the duel's lesson: 0 not yet, 1 asking for the gu
 var _lesson_hold := 0        # steps the fight's still held for the lesson
 var _lesson_show := 0        # steps the last word's still up
 var _swing_asked := false    # the answer's been asked for with the fight held, the once
-var _plate: VBoxContainer
+var _plate: Plate
 var _plate_head: Label
 var _plate_body: Label
 var _opened := false         # whether the long way of saying he's open has been said
@@ -218,6 +229,7 @@ func _ready() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash)
 	var bars := Control.new()
+	_bars = bars
 	bars.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	bars.position = Vector2(44, -94)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -244,48 +256,48 @@ func _ready() -> void:
 	_ember_line.text = EMBER_HELD
 	_ember_line.visible = false
 	bars.add_child(_ember_line)
-	_line = Label.new()
-	_line.add_theme_font_override("font", serif)
-	_line.add_theme_font_size_override("font_size", 26)
-	_line.add_theme_color_override("font_color", PAPER)
-	_line.add_theme_color_override("font_outline_color", INK)
-	_line.add_theme_constant_override("outline_size", 10)
-	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long one runs on down, clear of the bars
-	_line.anchor_left = 0.0
-	_line.anchor_right = 1.0
-	_line.offset_left = 330
-	_line.offset_right = -330
-	_line.anchor_top = 1.0
-	_line.anchor_bottom = 1.0
-	_line.offset_top = -150
-	_line.offset_bottom = -110
-	_line.visible = false
-	add_child(_line)
-	_plate = VBoxContainer.new()
-	_plate.anchor_left = 0.0
-	_plate.anchor_right = 1.0
-	_plate.anchor_top = 0.2
-	_plate.anchor_bottom = 0.2
-	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_plate.add_theme_constant_override("separation", 8)
+	# what the fight and the street say, on a plate at the foot of the glass, clear of the bars; its
+	# own layer, so it can go over a page that's read when it has to (over_page)
+	_line_layer = CanvasLayer.new()
+	_line_layer.layer = layer
+	add_child(_line_layer)
+	_line_plate = Plate.new()
+	_line_plate.visible = false
+	_line_layer.add_child(_line_plate)
+	_line = _line_plate.line(26, PAPER, false, true)
+	_place_line()
+	# the lesson, high up the middle of the glass
+	_plate = Plate.new()
+	_plate.most = 1100.0
 	_plate.visible = false
 	add_child(_plate)
-	_plate_head = _plate_label(serif, 44)
-	_plate_body = _plate_label(serif, 22)
+	_plate.box.add_theme_constant_override("separation", 6)
+	_plate_head = _plate.line(40, TalkPanel.AMBER, false, true)
+	_plate_body = _plate.line(24, PAPER, false, true)
+	_plate.pin(0.5, 0.2, Vector2.ZERO, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 	_show()
 
 
-func _plate_label(font: Font, size: int) -> Label:
-	var l := Label.new()
-	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", PAPER)
-	l.add_theme_color_override("font_outline_color", INK)
-	l.add_theme_constant_override("outline_size", 10)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_plate.add_child(l)
-	return l
+## The corner -- the bars, and the lines over and under them -- shown or put away. A read page's
+## dark doesn't cover it, so it goes while one's up rather than show through.
+func show_corner(on: bool) -> void:
+	if _bars != null:
+		_bars.visible = on
+
+
+## Where the line goes: at the foot of the glass, the top of its words where they've always started
+## (between the prompt and the quick bar), or, with a read page up, over it -- its foot just above
+## where the page's words begin, so it's read first and never under it.
+func _place_line() -> void:
+	if _line_plate == null:
+		return
+	var glass := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1920, 1080)
+	_line_plate.most = maxf(400.0, glass.x - 660.0)
+	_line_layer.layer = 12 if over_page else layer
+	if over_page:
+		_line_plate.pin(0.5, TalkPanel.WORDS_AT, Vector2(0, -18), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
+	else:
+		_line_plate.pin(0.5, 1.0, Vector2(0, -150 - Plate.PAD.y), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_END)
 
 
 func _bar(on: Control, y: float, colour: Color) -> ColorRect:
@@ -361,7 +373,7 @@ func carried() -> Dictionary:
 	if _hand != null and _hand.get_parent() != null:
 		_hand.get_parent().remove_child(_hand)   # or it goes when the cell does
 	return {"hp": hp, "item": item, "hand": _hand, "craft": craft, "fallen": fallen, "ember": ember, "done": done,
-			"spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0}
+			"spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0, "keys": keys_told}
 
 
 ## What a save holds of the fight. The same as carried(), but nothing leaves your hand: the thing
@@ -370,7 +382,7 @@ func keep() -> Dictionary:
 	_note_fallen()
 	var made: Dictionary = _hand.get_meta("made", {}) if _hand != null else {}
 	return {"hp": hp, "item": item, "held": made, "craft": craft.keep(), "fallen": fallen, "ember": ember,
-			"done": done, "spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0}
+			"done": done, "spoken": spoken, "trinkets": trinkets, "lesson": 3 if lesson >= 3 else 0, "keys": keys_told}
 
 
 ## Who's down in this cell and what's lying by them, kept for when you come back through.
@@ -463,6 +475,7 @@ func _lay_fallen() -> void:
 func carry_in(c: Dictionary) -> void:
 	hp = int(c.get("hp", hp))
 	lesson = 3 if int(c.get("lesson", 0)) >= 3 else 0   # learned is learned, a lesson half through starts over
+	keys_told = bool(c.get("keys", keys_told))
 	ember = int(c.get("ember", ember))
 	if c.get("done") is Dictionary:
 		done = c["done"]
@@ -583,8 +596,9 @@ func _teach() -> void:
 
 func _teach_says(head: String, body: String) -> void:
 	if _plate_head != null:
-		_plate_head.text = head
-		_plate_body.text = body
+		_plate_head.text = Front.cased(head)
+		_plate_body.text = Front.cased(body)
+		_plate.fit()
 	_tell("the lesson: %s -- %s" % [head, body])
 
 
@@ -744,6 +758,31 @@ func _land_under(f: Dictionary, after: int, hard: bool, was_awake: bool) -> void
 		_pose(f, "hit_left" if swings % 2 == 0 else "hit_right", 0.0, not f["telling"], 12)
 	if not line.is_empty():
 		say(line)
+
+
+## The last one up went down: what the fight was telling you goes with it. The lesson's last word
+## and a line about how he's standing (he's open, his guard holds) were about a man who's on the
+## floor now. Anything else that's up or waiting -- what he says going down, a find -- stays.
+func _fight_done(down: Dictionary) -> void:
+	if String(down.get("kind", "")) == "thin" or lesson >= 3:   # the lesson was him
+		_lesson_show = 0
+		if _plate != null:
+			_plate.visible = false
+	for f: Dictionary in foes:
+		if f["awake"] and not f["dead"]:
+			return
+	_lesson_show = 0   # nobody left to answer: whatever the plate was teaching is done with
+	if _plate != null:
+		_plate.visible = false
+	if _line_t > 0.0 and said in _fight_lines():
+		_line_t = 0.001   # its time's up: the next frame takes it down, or puts up what's waiting
+
+
+func _fight_lines() -> Array:
+	var out := ["HE'S OPEN.", THIN_FLOORED, THIN_WORN, THIN_BROKEN, THIN_ANSWERED, THIN_HELD, "TOO WINDED TO SWING HARD."]
+	for w: String in OPEN_WITH:
+		out.append(OPEN_LINE % w)
+	return out
 
 
 ## Worn: the ember will take him. And the point a guard breaks at. Both the sim's fractions.
@@ -1457,6 +1496,7 @@ func _close(f: Dictionary, goal: Vector3, stop: float) -> void:
 
 func _drop(f: Dictionary) -> void:
 	f["dead"] = true
+	_fight_done(f)
 	if String(f.get("kind", "")) != "rat":
 		Sound.play_at("ThudHeavy", (f["node"] as Node3D).global_position, 0.8)
 	f["windup"] = 0
@@ -1846,8 +1886,9 @@ func _toward(goal: Vector3, to: Vector3) -> Vector3:
 # ---------------------------------------------------------------- on the glass
 func say(text: String, hold: float = 2.6) -> void:
 	said = text
-	_line.text = text
-	_line.visible = true
+	_line.text = Front.cased(text)
+	_place_line()
+	_line_plate.visible = true
 	_line_t = hold
 	_tell(text)
 
@@ -1923,7 +1964,7 @@ func _process(delta: float) -> void:
 		_line_t -= delta
 		if _line_t <= 0.0:
 			if _queue.is_empty():
-				_line.visible = false
+				_line_plate.visible = false
 			else:
 				var next: Array = _queue.pop_front()
 				say(next[0], next[1])

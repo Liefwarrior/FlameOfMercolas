@@ -566,6 +566,10 @@ func _ready() -> void:
 					_page.say(_title.to_upper(), _rooms[room]["name"], under)
 				else:
 					_page.say(String(data.get("where", "")).to_upper(), _title, under)
+			# a new game's first breath: the keys nobody would guess, named the once, as the dark lifts
+			if ashore and _steel != null and not _steel.keys_told:
+				_steel.keys_told = true
+				tw.tween_callback(_hud.teach_keys)
 		if not arrived:   # and then what you came about goes in the book
 			_book.begin()
 			_refresh_marks()
@@ -1578,6 +1582,8 @@ func _spawn_player() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _hud != null and event is InputEventKey and event.pressed and not event.echo:
+		_hud.used(event.physical_keycode)   # the keys' plate, if it's up: that one's been found
 	if _player == null or _with >= 0 or _reading >= 0 or _leaving:
 		return
 	if _ending != null and _ending.open and not (event is InputEventKey and event.physical_keycode == KEY_ESCAPE):
@@ -2903,6 +2909,12 @@ func _read_hud() -> void:
 	var busy := _with >= 0 or _reading >= 0 or _page.open or _pack.open or _looting.open or _picking.open \
 			or _paper.open or _shop.open or (_map != null and _map.open) or _leaving or _args.has("shots") or (_ending != null and _ending.open)
 	_hud.visible = not busy and _player != null
+	var reading := _with >= 0 or _reading >= 0
+	if _steel != null:
+		_steel.over_page = reading   # a line said now goes over what's being read, not under it
+		_steel.show_corner(not reading)
+	if _street != null:
+		_street.hushed = busy and not _args.has("shots")
 	if not _hud.visible:
 		return
 	_hud.heading = Hud.facing(_yaw)
@@ -3562,7 +3574,8 @@ func _map_now() -> Dictionary:
 				"at": who.global_position, "foe": not f.is_empty(), "down": not f.is_empty() and f["dead"],
 				"wanted": _book.wants(String(tags.get("who", "")))})
 	return {"you": _player.global_position if _player != null else null, "heading": Hud.facing(_yaw),
-			"hour": _hour, "people": people, "street": _ward.street_lines() if _ward != null else []}
+			"hour": _hour, "people": people, "street": _ward.street_lines() if _ward != null else [],
+			"list": _ward.street_list() if _ward != null else []}
 
 
 ## K: the sheet, with the world stopped under it. False if this isn't a moment for it.

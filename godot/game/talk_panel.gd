@@ -10,7 +10,10 @@ const PAPER := Color("eadfc4")
 const DIM := Color("9c8f74")
 const AMBER := Color("e3a23c")
 const FACES := ["Palatino Linotype", "Book Antiqua", "Constantia", "Georgia"]   # stand-ins until the game has its own face
-const SIZES := [17, 18, 20, 22, 23, 24, 25, 26, 27, 28, 30, 38, 44, 58, 88]   # every size anything is set in
+const SIZES := [17, 18, 20, 22, 23, 24, 25, 26, 27, 28, 30, 38, 40, 44, 58, 88]   # every size anything is set in
+## How far down the glass the words start: who it is on the left, what to ask on the right. Half
+## way, so an answer has room for more than a line or two with the text large.
+const WORDS_AT := 0.5
 
 var talk: Talk
 var tags: Dictionary = {}
@@ -90,7 +93,7 @@ func _ready() -> void:
 	shade.stretch_mode = TextureRect.STRETCH_SCALE
 	shade.anchor_left = 0.0
 	shade.anchor_right = 1.0
-	shade.anchor_top = 0.42
+	shade.anchor_top = WORDS_AT - 0.14
 	shade.anchor_bottom = 1.0
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(shade)
@@ -98,7 +101,7 @@ func _ready() -> void:
 	var said := VBoxContainer.new()
 	said.anchor_left = 0.10
 	said.anchor_right = 0.60
-	said.anchor_top = 0.575
+	said.anchor_top = WORDS_AT
 	said.anchor_bottom = 1.0
 	said.offset_bottom = -Steel.CORNER.y   # clear of the bars, under the dark at the foot of it
 	said.add_theme_constant_override("separation", 6)
@@ -138,7 +141,7 @@ func _ready() -> void:
 	var asks := VBoxContainer.new()
 	asks.anchor_left = 0.66
 	asks.anchor_right = 0.90
-	asks.anchor_top = 0.575
+	asks.anchor_top = WORDS_AT
 	asks.anchor_bottom = 0.955
 	asks.add_theme_constant_override("separation", 2)
 	_root.add_child(asks)
@@ -286,6 +289,7 @@ func _refresh() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_override("font", _serif)
 		b.add_theme_font_size_override("font_size", 27)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long one goes onto a second line, not off the edge
 		var fresh := not id.is_empty() and talk.is_new(tags, id)
 		b.text = _bye() if id.is_empty() else talk.title_of(id)
 		b.add_theme_color_override("font_color", DIM if id.is_empty() else (PAPER if fresh else DIM.lerp(PAPER, 0.4)))

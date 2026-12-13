@@ -72,6 +72,13 @@ var big := false:
 	set(on):
 		big = on
 		_size_lines()
+## A page is up: what's said isn't written up over it, it goes on being said and the log hears it.
+var hushed := false:
+	set(on):
+		hushed = on
+		if _said_box != null:
+			_said_box.visible = not on and not get_tree().paused
+			_corner.visible = not on
 var now := 0.0
 var said := ""               # the last thing anybody said, for the drive to read
 
@@ -104,24 +111,17 @@ var _hp_seen: Dictionary = {}   # a foe's id -> [health, down] at the last look
 var _seen: Array = []           # what was last done in front of people: [when, deed, who to, their i]
 var _he: RegEx
 var _as: Label
-var _said_box: VBoxContainer
+var _said_box: Plate
+var _corner: Control         # the face you're wearing, over the bars
 
 
 func _ready() -> void:
 	layer = 6
+	process_mode = Node.PROCESS_MODE_ALWAYS   # so what's said comes down under a page that stops the world
 	var serif := TalkPanel.face()
-	# who said it over what they said, sat on one line above the prompt: a line that breaks in
-	# two pushes the name up, not the words down onto the prompt
-	_said_box = VBoxContainer.new()
-	_said_box.anchor_left = 0.0
-	_said_box.anchor_right = 1.0
-	_said_box.anchor_top = 1.0
-	_said_box.anchor_bottom = 1.0
-	_said_box.offset_left = 330
-	_said_box.offset_right = -330
-	_said_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_said_box.add_theme_constant_override("separation", 2)
-	_said_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# who said it over what they said, on a plate sat above the prompt: a line that breaks in two
+	# pushes the name up, not the words down onto the prompt
+	_said_box = Plate.new()
 	add_child(_said_box)
 	_name = _label(serif, 18, AMBER)
 	_words = _label(serif, 25, PAPER)
@@ -133,6 +133,7 @@ func _ready() -> void:
 	_as.add_theme_constant_override("outline_size", 6)
 	_as.visible = false
 	var corner := Control.new()   # over the two bars, and over the ember's line when that's there
+	_corner = corner
 	corner.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	corner.position = Vector2(41, -108)
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -149,21 +150,19 @@ func _size_lines() -> void:
 	_name.add_theme_font_size_override("font_size", 22 if big else 18)
 	_words.add_theme_font_size_override("font_size", 32 if big else 25)
 	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long one breaks rather than run off the glass
-	_said_box.offset_top = -224
-	_said_box.offset_bottom = -224
+	_place_said()
 
 
-func _label(font: Font, size: int, colour: Color) -> Label:
-	var l := Label.new()
-	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", colour)
-	l.add_theme_color_override("font_outline_color", INK)
-	l.add_theme_constant_override("outline_size", 9)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+## The plate up from just over the prompt, no wider than the glass less the corners either side.
+func _place_said() -> void:
+	var glass := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1920, 1080)
+	_said_box.most = maxf(400.0, glass.x - 660.0)
+	_said_box.pin(0.5, 1.0, Vector2(0, -224 + Plate.PAD.y), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
+
+
+func _label(_font: Font, size: int, colour: Color) -> Label:
+	var l := _said_box.line(size, colour, false, true)
 	l.visible = false
-	_said_box.add_child(l)
 	return l
 
 
@@ -221,6 +220,8 @@ func step(delta: float, people: Array, player: CharacterBody3D, yaw: float, open
 
 
 func _process(delta: float) -> void:
+	if _said_box != null:   # a page that stops the world stops this too, and was up first: under it, nothing
+		_said_box.visible = not hushed and not get_tree().paused
 	if _words_t > 0.0:
 		_words_t -= delta
 		if _words_t <= 0.0:

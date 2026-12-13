@@ -202,6 +202,13 @@ func _next(from: int, way: int) -> int:
 	return -1
 
 
+## A thing in the hand on its row, the way the side writes it: "Cudgel 7-9 impact".
+func _hand_line(i: Dictionary) -> String:
+	if not i.has("lo"):
+		return String(i["name"])
+	return "%s %d-%d %s" % [String(i["name"]), i["lo"], i["hi"], "edge" if i["edge"] else "impact"]
+
+
 func _line(r: Dictionary) -> String:
 	if r.has("head"):
 		return r["head"]
@@ -215,7 +222,7 @@ func _line(r: Dictionary) -> String:
 		var i := trade.info(it)
 		var dr: String = "  DR %d" % i["dr"] if int(i["dr"]) > 0 else ""
 		var on := _bar_slot(it)
-		return "%-9s %s%s%s" % [word, trade.sheet_line(it).capitalize() if int(r["slot"]) == Trade.Slot.HAND else String(i["name"]), dr,
+		return "%-9s %s%s%s" % [word, _hand_line(i) if int(r["slot"]) == Trade.Slot.HAND else String(i["name"]), dr,
 				"     [%s]" % Quick.digit(on) if on >= 0 else ""]
 	var info := trade.info(r["id"])
 	var on := _bar_slot(String(r["id"]))

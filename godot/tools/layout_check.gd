@@ -8,8 +8,9 @@ extends SceneTree
 ## The window's stretched the way the game stretches it (project.godot, Saves.apply_window), so
 ## what's measured is what you'd get. On every page, and on every row of the pages where what's
 ## under the cursor says more, no two lines of words may sit over each other and none may run
-## off the glass. A line scrolled out of a list doesn't count, it's not on show. The health bars
-## count as words here: a page that writes over them is as bad as one that writes over itself.
+## off the glass. A line scrolled out of a list doesn't count, it's not on show, but one cut at the
+## side of its list does: that's a word with its end off ("wounc"). The health bars count as words
+## here: a page that writes over them is as bad as one that writes over itself.
 ##
 ## What it can't see headless: how the type actually draws (it's the font's own sizes, not the
 ## pixels), the world behind the pages, and anything only the cell's drive puts up. Says
@@ -106,15 +107,49 @@ func _gather(n: Node, out: Array, clip: Rect2, alpha: float) -> void:
 		var r := (n as Control).get_global_rect()
 		if n is Label:
 			r = _inked(n as Label, r)
+		var cut := false
 		if clip.size != Vector2.ZERO:
 			if not clip.intersects(r):
 				return
+			cut = r.position.x < clip.position.x - 2.0 or r.end.x > clip.end.x + 2.0
 			r = clip.intersection(r)
 		var text: String = (n as Label).text if n is Label else ((n as Button).text if n is Button \
 				else (n as RichTextLabel).get_parsed_text())
-		out.append({"rect": r, "text": text.strip_edges().replace("\n", " ").left(40)})
+		cut = cut or _cut(n as Control)
+		out.append({"rect": r, "text": text.strip_edges().replace("\n", " ").left(40), "cut": cut})
 	for k in n.get_children():
 		_gather(k, out, clip, alpha)
+
+
+## A line that's wider than its box and gets cut to it: a clipped label or button that isn't wrapped.
+func _cut(c: Control) -> bool:
+	var text := ""
+	var font: Font
+	var px := 0
+	var room := c.size.x
+	if c is Label:
+		var l := c as Label
+		if l.autowrap_mode != TextServer.AUTOWRAP_OFF or not (l.clip_text or l.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING):
+			return false
+		text = l.text
+		font = l.get_theme_font("font")
+		px = l.get_theme_font_size("font_size")
+	elif c is Button:
+		var b := c as Button
+		if b.autowrap_mode != TextServer.AUTOWRAP_OFF or not (b.clip_text or b.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING):
+			return false
+		text = b.text
+		font = b.get_theme_font("font")
+		px = b.get_theme_font_size("font_size")
+		var box := b.get_theme_stylebox("normal")
+		if box != null:
+			room -= box.get_margin(SIDE_LEFT) + box.get_margin(SIDE_RIGHT)
+	else:
+		return false
+	for line in text.split("\n"):
+		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room + 2.0:
+			return true
+	return false
 
 
 ## A label that isn't wrapped takes up only as much of its row as its words do, wherever the row
@@ -152,6 +187,8 @@ func _look(where: String, nodes: Array, extra: Array = []) -> void:
 		var ra: Rect2 = a["rect"]
 		if not glass.encloses(ra):
 			_wrong("%s: '%s' runs off the glass (%s)" % [where, a["text"], _r(ra)])
+		if a.get("cut", false):
+			_wrong("%s: '%s' is cut at the side" % [where, a["text"]])
 		for k in range(i + 1, all.size()):
 			var b: Dictionary = all[k]
 			var over: Rect2 = ra.intersection(b["rect"])
@@ -398,7 +435,21 @@ func _panels(t: Dictionary) -> void:
 		street._name.visible = false
 		street._words.visible = false
 		walking = [hud, street, _steel]
+	# the keys, the once they're taught: on the glass with the place's name and the compass
 	var case: CasebookPanel = t["case"]
+	hud.teach_keys()
+	await process_frame
+	hud._keys.modulate.a = 1.0
+	case.say("THE DOCKS OF GRANADAD", "The Tarwalk", "Somebody there knows the drowned man.")
+	await process_frame
+	case._note.modulate.a = 1.0
+	await _look("walking, the keys", walking + [case])
+	hud.used(KEY_E)
+	await process_frame
+	await _look("walking, the keys less one", walking + [case])
+	hud._keys_t = 0.0
+	hud._keys.visible = false
+	case._note.modulate.a = 0.0
 	case.say("NEW IN THE CASEBOOK", "The Mission of the Flame, and the long way round to it", "Somebody there knows the drowned man.")
 	await process_frame
 	case._note.modulate.a = 1.0
@@ -423,8 +474,16 @@ func _panels(t: Dictionary) -> void:
 	var street: Array = []
 	for i in 14:
 		street.append("%d at work on the quay, and two of them drinking at the Gull's door already." % (i + 3))
+	var list: Array = []   # the side's list as the ward gives it, long names and all
+	for head: String in ["To eat", "To drink", "To sleep"]:
+		var rows: Array = []
+		for i in 4:
+			rows.append(["The Mission of the Flame's long table %d" % i, "12c a meal, plenty left"])
+		list.append({"head": head, "rows": rows})
+	list.append({"head": "Tonight so far", "rows": [["Nobody sleeping rough", ""], ["3 gone hungry", ""]]})
 	map.read = func() -> Dictionary:
-		return {"you": Vector3(10, 0, 4), "heading": 90.0, "hour": 16.5, "people": people, "street": street}
+		return {"you": Vector3(10, 0, 4), "heading": 90.0, "hour": 16.5, "people": people, "street": street,
+				"list": list}
 	map.begin({"title": "The Tarwalk", "where": "The Docks of Granadad", "floors": floors, "areas": areas,
 			"doors": doors, "bounds": Rect2()})
 	map._root.modulate.a = 1.0
@@ -448,8 +507,41 @@ func _panels(t: Dictionary) -> void:
 	talk.begin({"who": "brann", "call": "Chandler", "job": "shopkeeper"})
 	talk._root.modulate.a = 1.0
 	await _down("talk", [talk], 8, bars)
+	# somebody says something while you're talking, and the steel has news: the street's line
+	# keeps off the page (the scene hushes it) and the steel's goes on the page, clear of the words
+	if t.has("street"):
+		var talker: Street = t["street"]
+		talker._name.text = "A one-scar knife"
+		talker._words.text = "You've the look of somebody who'd know where a man goes when the tide's out."
+		talker._name.visible = true
+		talker._words.visible = true
+		talker.hushed = true
+		_steel.over_page = true
+		_steel.show_corner(false)
+		_steel.say("Gabri's at the bars. He puts a shuttered lantern in your hand, lit off the Flame. It burns low and steady.", 60.0)
+		for big: bool in [false, true]:
+			talker.big = big
+			await process_frame
+			await _look("talk, %s line said over it" % ("a large" if big else "a"), [talk, talker, _steel])
+		_steel.over_page = false
+		_steel.show_corner(true)
+		talker.hushed = false
+		talker._name.visible = false
+		talker._words.visible = false
+		talker.big = false
 	await _key(KEY_E)
 	var shop: TradePanel = t["shop"]
+	if shop.open:
+		shop.end()
+	talk.end()
+	for who: String in ["onna", "maell"]:   # the two with the longest things to ask about
+		talk.begin({"who": who, "call": who.capitalize(), "job": ""})
+		talk._root.modulate.a = 1.0
+		await _look("talk with %s" % who, [talk], bars)
+		talk.end()
+	talk.begin({"who": "brann", "call": "Chandler", "job": "shopkeeper"})
+	talk._root.modulate.a = 1.0
+	await _key(KEY_E)
 	if shop.open:
 		shop._root.modulate.a = 1.0
 		await _down("trade", [shop], 12, bars)

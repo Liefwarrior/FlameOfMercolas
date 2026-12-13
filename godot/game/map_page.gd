@@ -26,6 +26,25 @@ const PAD := 4.0           # metres of margin round what's drawn
 const NEAR := 16.0         # how close the pointer has to be to a thing, in pixels
 const ZOOM_MIN := 1.0
 const ZOOM_MAX := 5.0
+const GROUND := Color("1c150e")   # round the floors: dark, warm, like the casebook's backing
+const EDGE := 8.0                 # pixels the names keep off the sheet's edge
+## The plan's pixels are a square each, so drawn big they're a blur. This puts them on the sheet as
+## paper: hard-ish edges where the floor stops, an ink line along them, the low ground darker.
+const LOOK := """
+shader_type canvas_item;
+uniform vec4 low : source_color;
+uniform vec4 high : source_color;
+uniform vec4 line : source_color;
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	vec3 c = t.a > 0.001 ? t.rgb / t.a : vec3(0.0);
+	float lift = clamp((dot(c, vec3(0.3, 0.59, 0.11)) - 0.33) / 0.28, 0.0, 1.0);
+	float fill = smoothstep(0.42, 0.62, t.a);
+	float edge = smoothstep(0.12, 0.42, t.a);
+	vec3 paper = mix(low.rgb, high.rgb, lift);
+	COLOR = vec4(mix(line.rgb, paper, fill), max(fill, edge * 0.9));
+}
+"""
 
 var open := false
 var live := false          # the street's running under the page
@@ -45,7 +64,9 @@ var pan := Vector2.ZERO    # metres the middle of the page is off the middle of 
 var _serif: SystemFont
 var _italic: SystemFont
 var _root: Control
-var _sheet: Control        # what the plan is drawn on
+var _sheet: Control        # what the plan is drawn on: the ground, then the plan, then the marks
+var _ground: Control       # the plan, through LOOK
+var _marks: Control        # the names, the doors, the people, you
 var _plan: ImageTexture
 var _head: Label
 var _sub: Label
@@ -79,8 +100,42 @@ func _ready() -> void:
 	_sheet.anchor_bottom = 0.94
 	_sheet.clip_contents = true
 	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sheet.draw.connect(_draw_sheet)
+	_sheet.draw.connect(func() -> void: _sheet.draw_rect(Rect2(Vector2.ZERO, _sheet.size), GROUND))
 	_root.add_child(_sheet)
+	_ground = Control.new()
+	_ground.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var look := ShaderMaterial.new()
+	look.shader = Shader.new()
+	look.shader.code = LOOK
+	look.set_shader_parameter("low", Color("8c7a58"))
+	look.set_shader_parameter("high", Color("dccca6"))
+	look.set_shader_parameter("line", Color("3a2c1c"))
+	_ground.material = look
+	_ground.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_ground.draw.connect(_draw_ground)
+	_sheet.add_child(_ground)
+	_marks = Control.new()
+	_marks.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marks.draw.connect(_draw_sheet)
+	_sheet.add_child(_marks)
+	var frame := Panel.new()   # a thin amber rule round the sheet, like the panels' top edge
+	frame.anchor_left = _sheet.anchor_left
+	frame.anchor_right = _sheet.anchor_right
+	frame.anchor_top = _sheet.anchor_top
+	frame.anchor_bottom = _sheet.anchor_bottom
+	frame.offset_left = -6
+	frame.offset_top = -6
+	frame.offset_right = 6
+	frame.offset_bottom = 6
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rim := StyleBoxFlat.new()
+	rim.draw_center = false
+	rim.border_color = Color(AMBER, 0.45)
+	rim.set_border_width_all(2)
+	frame.add_theme_stylebox_override("panel", rim)
+	_root.add_child(frame)
 	var side := VBoxContainer.new()
 	side.anchor_left = 0.73
 	side.anchor_right = 0.96
@@ -102,7 +157,10 @@ func _ready() -> void:
 	_what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side.add_child(_what)
 	_line = RichTextLabel.new()   # takes what room the side has and no more: a long street scrolls
+	_line.bbcode_enabled = true
 	_line.add_theme_font_override("normal_font", _italic)
+	_line.add_theme_font_override("bold_font", _serif)
+	_line.add_theme_font_size_override("bold_font_size", 18)
 	_line.add_theme_font_size_override("normal_font_size", 22)
 	_line.add_theme_color_override("default_color", DIM)
 	_line.scroll_active = false
@@ -266,6 +324,9 @@ func pick(p: Vector2, size: Vector2) -> Dictionary:
 func about(h: Dictionary) -> PackedStringArray:
 	if h.is_empty():
 		# nothing under the pointer: how the street's doing, this hour
+		if _now.has("list"):
+			var list := listed(_now["list"])
+			return PackedStringArray(["The street", list]) if not list.is_empty() else PackedStringArray(["", ""])
 		var street: Array = _now.get("street", [])
 		return PackedStringArray(["The street", "\n".join(street)]) if not street.is_empty() else PackedStringArray(["", ""])
 	match String(h["kind"]):
@@ -291,6 +352,28 @@ func about(h: Dictionary) -> PackedStringArray:
 	return PackedStringArray(["", ""])
 
 
+## The street's list (Ward.street_list) as the side shows it: a small amber head over each lot, the
+## place in paper and what it's at in the dim.
+static func listed(list: Array) -> String:
+	var out: PackedStringArray = []
+	for part: Dictionary in list:
+		var rows: Array = part.get("rows", [])
+		if rows.is_empty():
+			continue
+		if not out.is_empty():
+			out.append("")
+		out.append("[b][color=#%s]%s[/color][/b]" % [AMBER.to_html(false), String(part["head"]).to_upper()])
+		for r: Array in rows:
+			var what := String(r[1])
+			out.append("[color=#%s]%s[/color]%s" % [PAPER.to_html(false), _bare(String(r[0])),
+					"  " + _bare(what) if not what.is_empty() else ""])
+	return "\n".join(out)
+
+
+static func _bare(s: String) -> String:
+	return s.replace("[", "[lb]")
+
+
 # ---------------------------------------------------------------- every frame
 func _process(_delta: float) -> void:
 	if not open:
@@ -299,7 +382,8 @@ func _process(_delta: float) -> void:
 	var size := _sheet.size
 	_hover = pick(_sheet.get_local_mouse_position(), size) if size.x > 0.0 else {}
 	_say()
-	_sheet.queue_redraw()
+	_ground.queue_redraw()
+	_marks.queue_redraw()
 
 
 func _read() -> void:
@@ -314,22 +398,24 @@ func _say() -> void:
 	var hour := float(_now.get("hour", -1.0))
 	var clock := "%02d:%02d  " % [int(hour), int(fposmod(hour, 1.0) * 60.0)] if hour >= 0.0 else ""
 	_sub.text = "%s\n%s%s" % [where, clock, "the street's going about its business" if live else "the street stood still"]
-	_keys.text = "SPACE  %s     WHEEL  in and out     DRAG  move it     M  ESC  shut" % ["stop it" if live else "let it run"]
+	_keys.text = "SPACE  %s     WHEEL  in and out\nDRAG  move it     M or ESC  shut" % ["stop it" if live else "let it run"]
+
+
+func _draw_ground() -> void:
+	if _plan == null:
+		return
+	var size := _sheet.size
+	_ground.draw_texture_rect(_plan, Rect2(to_sheet(world.position, size), world.size * scale_for(size)), false)
 
 
 func _draw_sheet() -> void:
 	var size := _sheet.size
-	var k := scale_for(size)
-	_sheet.draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 1.0))
-	if _plan != null:
-		var tl := to_sheet(world.position, size)
-		_sheet.draw_texture_rect(_plan, Rect2(tl, world.size * k), false)
 	# the parts of the street, by name, faint and big under everything
 	for i in areas.size():
 		var b: Array = areas[i]["box"]
 		var mid := to_sheet(Vector2((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5), size)
 		var on: bool = _hover.get("kind", "") == "area" and int(_hover.get("i", -1)) == i
-		_text(String(areas[i]["name"]), mid, 22, Color(AMBER, 0.95) if on else Color(AMBER, 0.55), _italic)
+		_text(String(areas[i]["name"]), mid, 22, Color(AMBER, 1.0) if on else Color(AMBER, 0.8), _italic)
 	# the doors, and what's behind them
 	for i in doors.size():
 		var d: Dictionary = doors[i]
@@ -337,7 +423,8 @@ func _draw_sheet() -> void:
 		var p := to_sheet(Vector2(at.x, at.z), size)
 		var on: bool = _hover.get("kind", "") == "door" and int(_hover.get("i", -1)) == i
 		var c := AMBER if on or d.get("wanted", false) else (DIM if d.get("shut", false) else PAPER)
-		_sheet.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), c)
+		_marks.draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), INK)   # an ink edge, so it holds on the paper
+		_marks.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), c)
 		_text(String(d["name"]), p + Vector2(0, -14), 15, c, _serif)
 	# everybody, where they are
 	var people: Array = _now.get("people", [])
@@ -351,9 +438,10 @@ func _draw_sheet() -> void:
 			c = DIM if who.get("down", false) else FOE
 		elif who.get("wanted", false):
 			c = AMBER
-		_sheet.draw_circle(p, 5.0 if on else 3.5, c)
+		_marks.draw_circle(p, 7.0 if on else 5.5, INK)
+		_marks.draw_circle(p, 5.0 if on else 3.5, c)
 		if on:
-			_sheet.draw_arc(p, 9.0, 0.0, TAU, 20, AMBER, 1.5)
+			_marks.draw_arc(p, 9.0, 0.0, TAU, 20, AMBER, 1.5)
 	# you: an arrow the way you're facing
 	var you: Variant = _now.get("you")
 	if you is Vector3:
@@ -361,14 +449,29 @@ func _draw_sheet() -> void:
 		var h := deg_to_rad(float(_now.get("heading", 0.0)))
 		var fwd := Vector2(sin(h), -cos(h))
 		var across := Vector2(-fwd.y, fwd.x)
-		_sheet.draw_colored_polygon(PackedVector2Array([p + fwd * 11.0, p - fwd * 6.0 + across * 6.0,
-				p - fwd * 3.0, p - fwd * 6.0 - across * 6.0]), AMBER)
+		var arrow := PackedVector2Array([p + fwd * 11.0, p - fwd * 6.0 + across * 6.0,
+				p - fwd * 3.0, p - fwd * 6.0 - across * 6.0])
+		_marks.draw_colored_polygon(arrow, AMBER)
+		arrow.append(arrow[0])
+		_marks.draw_polyline(arrow, INK, 2.0, true)
 
 
 func _text(s: String, at: Vector2, size: int, c: Color, font: Font) -> void:
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	_sheet.draw_string_outline(font, at - Vector2(w * 0.5, -size * 0.35), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, INK)
-	_sheet.draw_string(font, at - Vector2(w * 0.5, -size * 0.35), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
+	var o := name_at(at, Vector2(w, size), _sheet.size) - Vector2(w * 0.5, -size * 0.35)
+	_marks.draw_string_outline(font, o, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, INK)
+	_marks.draw_string(font, o, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
+
+
+## Where a name `room` big goes for a thing at `at`: on it, but slid in off the sheet's edge so the
+## frame doesn't cut it. A thing that's off the sheet altogether keeps its name off it too.
+static func name_at(at: Vector2, room: Vector2, sheet: Vector2) -> Vector2:
+	if at.x < 0.0 or at.y < 0.0 or at.x > sheet.x or at.y > sheet.y:
+		return at
+	var half := room.x * 0.5 + EDGE
+	var x := at.x if sheet.x < half * 2.0 else clampf(at.x, half, sheet.x - half)
+	var y := clampf(at.y, room.y * 0.65 + EDGE, maxf(room.y * 0.65 + EDGE, sheet.y - room.y * 0.35 - EDGE))
+	return Vector2(x, y)
 
 
 # ---------------------------------------------------------------- keys

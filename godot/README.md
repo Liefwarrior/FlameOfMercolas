@@ -1601,6 +1601,20 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 
 1. The Ring of Illusion and act-as.
 
+- A pass on the words on the glass. Everything the street, the steel and the casebook put up sits
+  on the same plate now (`game/plate.gd`): a dark plate with an amber top edge, the panels' font,
+  ordinary casing ("He's open." not "HE'S OPEN."). The words never changed, only how they're set.
+  The street's line keeps off a talk or read page, and the steel's story line (Gabri's ember)
+  goes on top of a read page, just above its words, so it's read first. The bars go while a page
+  is up. Talk starts its words half way down so an answer gets more than two lines, and a long
+  thing to ask about breaks onto a second line instead of losing its end. The fight's plates come
+  down when the fight does. The casebook note sits under the compass, not on it, and the book's
+  dim text is brighter. Stepping ashore the first time puts up a plate of the keys (E, J, I, K, M,
+  T, or the pad's buttons with a pad in) that goes after a bit or a row at a time as you use them,
+  saved like the duel lesson. The map's on paper now -- soft walls, low ground darker, a frame --
+  names don't get cut at its edge, and the side's a list under heads (to eat, to drink, to sleep,
+  tonight so far). The pack says "Cudgel 7-9 impact". `tools/layout_check.gd` also looks at the
+  street's line and the steel's over a talk page, the keys plate, and words cut at the side.
 - Who can see you is the sim's now (see Creeping): the street, a wire in a lock, a hand in a coat
   and a knife waking under the ward all ask the sim for the line, over the cell's own map, and not
   a ray through the collision. The fight's sim is handed the map at the start of every cell, so a

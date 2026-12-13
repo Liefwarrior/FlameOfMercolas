@@ -14,6 +14,12 @@ extends CanvasLayer
 ## first two times it comes up it says the wheel steps it, the old build's tutor line, and then it
 ## doesn't.
 ##
+## Stepping ashore, the once a game, a plate in the top right corner names the keys nobody would
+## guess -- talk, the casebook, the pack, yourself, the map, the wait -- by whatever's plugged in,
+## keys or a pad. A row goes the first time its key's pressed, and the plate goes when they all
+## have or when it's been up a while, whichever's first. Whether it's been told rides on the steel
+## with the duel's lesson, so a save keeps it told.
+##
 ## The compass is the old ribbon: half the circle at a time scrolling under a fixed notch, the eight
 ## points on it, and a tick in amber over each thing the casebook wants you at -- the same things
 ## that carry a lozenge in the world. 0 looks north, the same as the player and the cells.
@@ -28,6 +34,9 @@ const WIDE := 560.0              # how wide it's drawn, in pixels
 const NEWS := 2.5                # seconds a row stays up for its news
 const CELL := 92.0               # one slot of the strip, in pixels
 const TOLD := 2                  # how many risings the wheel line rides on
+## the keys the plate names, in its order, and what each one's for
+const KEYS := [[KEY_E, "Talk"], [KEY_J, "Casebook"], [KEY_I, "Pack"], [KEY_K, "You"], [KEY_M, "Map"], [KEY_T, "Wait"]]
+const KEYS_UP := 14.0            # seconds walking about that the plate's up for, at most
 
 var heading := 0.0               # degrees clockwise from north, the way you're looking
 var ticks: Array = []            # bearings (degrees) of what the casebook wants you at
@@ -51,6 +60,10 @@ var _cells: Array = []           # {back, num, name} per slot
 var _hint: Label
 var _bar_t := 0.0
 var _risen := 0                  # how many times the strip has come up
+var _keys: Plate                 # the keys, named the once
+var _key_rows: Dictionary = {}   # a key -> its row on the plate
+var _keys_t := 0.0
+var _keys_pad := false           # what the rows name: a pad's buttons, or the keys
 
 
 func _ready() -> void:
@@ -92,6 +105,10 @@ func _ready() -> void:
 	_purse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_purse)
 	_build_bar(serif)
+	_keys = Plate.new()
+	_keys.visible = false
+	_keys.pin(1.0, 0.0, Vector2(-60, 110), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
+	add_child(_keys)
 	_dot = ColorRect.new()
 	_dot.set_anchors_preset(Control.PRESET_CENTER)
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -151,6 +168,67 @@ func show_bar(names: Array, sel: int, dim: Array = []) -> void:
 		l.text = what if not what.is_empty() else "-"
 		l.add_theme_color_override("font_color", INK if on else (DIM if what.is_empty() or gone else PAPER))
 		l.add_theme_constant_override("outline_size", 0 if on else 6)
+
+
+## The keys' plate up, every row on it, for KEYS_UP seconds of walking about.
+func teach_keys() -> void:
+	_keys_pad = Pad.plugged()
+	for c in _keys.box.get_children():
+		_keys.box.remove_child(c)
+		c.queue_free()
+	_key_rows.clear()
+	var head := _keys.line(17, DIM.lerp(PAPER, 0.55))
+	head.text = "THE PAD" if _keys_pad else "KEYS"
+	var wide := 0.0
+	for k: Array in KEYS:
+		wide = maxf(wide, TalkPanel.face().get_string_size(key_name(k[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x)
+	for k: Array in KEYS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 16)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var cap := Label.new()
+		cap.add_theme_font_override("font", TalkPanel.face())
+		cap.add_theme_font_size_override("font_size", 22)
+		cap.add_theme_color_override("font_color", AMBER)
+		cap.custom_minimum_size.x = ceilf(wide) + 2.0
+		cap.text = key_name(k[0])
+		row.add_child(cap)
+		var what := Label.new()
+		what.add_theme_font_override("font", TalkPanel.face())
+		what.add_theme_font_size_override("font_size", 22)
+		what.add_theme_color_override("font_color", PAPER)
+		what.text = k[1]
+		row.add_child(what)
+		_keys.box.add_child(row)
+		_key_rows[k[0]] = row
+	_keys.fit()
+	_keys.modulate.a = 0.0
+	_keys.visible = true
+	_keys_t = KEYS_UP
+
+
+## A key that's been pressed out in the world: its row's done its job.
+func used(key: int) -> void:
+	if not _key_rows.has(key) or _keys_t <= 0.0:
+		return
+	(_key_rows[key] as Control).visible = false
+	_key_rows.erase(key)
+	_keys.call_deferred("fit")
+	if _key_rows.is_empty():
+		_keys_t = 0.0
+
+
+func keys_up() -> bool:
+	return _keys != null and _keys.visible and _keys_t > 0.0
+
+
+## What a key's called on the glass: the pad's button for it when there's a pad in, else the key.
+static func key_name(key: Key) -> String:
+	if Pad.plugged():
+		var b := Pad.button_for(key)
+		if not b.is_empty():
+			return b
+	return OS.get_keycode_string(key)
 
 
 ## Whether the strip is wanted up right now (its fade is its own business).
@@ -238,6 +316,21 @@ func _process(delta: float) -> void:
 	_purse_t = maxf(0.0, _purse_t - delta)
 	_purse.visible = _purse_t > 0.0
 	_bar_t = maxf(0.0, _bar_t - delta)
+	if _keys.visible:
+		if Pad.plugged() != _keys_pad and _keys_t > 0.0:   # a pad in or out: the plate names what's there now
+			var left := _key_rows.keys()
+			var t := _keys_t
+			teach_keys()
+			for k: int in _key_rows.keys():
+				if not left.has(k):
+					used(k)
+			_keys_t = t
+			_keys.modulate.a = 1.0
+		if visible:   # the time it's up is time stood in the world, not under a page
+			_keys_t = maxf(0.0, _keys_t - delta)
+		_keys.modulate.a = move_toward(_keys.modulate.a, 1.0 if _keys_t > 0.0 else 0.0, delta * 2.0)
+		if _keys_t <= 0.0 and _keys.modulate.a <= 0.0:
+			_keys.visible = false
 	_bar.modulate.a = move_toward(_bar.modulate.a, 1.0 if _bar_t > 0.0 else 0.0, delta * 6.0)
 	_paint_dot()
 
