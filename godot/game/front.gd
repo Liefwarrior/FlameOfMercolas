@@ -36,7 +36,7 @@ const KEYS := [
 	["E", "Speak, open, read, take"], ["Left button", "Swing. Hold it for the hard one"],
 	["Right button", "Guard"], ["C", "Cast the crafting in hand"], ["X", "Turn to the next crafting"],
 	["R", "Turn the ring, once it's on your hand"], ["T", "Wait"], ["I", "What you carry"], ["K", "Yourself: the sheet"],
-	["J", "The casebook"], ["Esc", "This page"], ["F11", "Full screen"],
+	["J", "The casebook"], ["M", "The map"], ["Esc", "This page"], ["F11", "Full screen"],
 ]
 const SURE := {
 	"quit": "Again to quit. Anything not saved goes with it.",

@@ -82,29 +82,29 @@ func _ready() -> void:
 	_ribbon = Control.new()
 	_ribbon.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_ribbon.position = Vector2(-WIDE * 0.5, 18)
-	_ribbon.size = Vector2(WIDE, 30)
+	_ribbon.size = Vector2(WIDE, 34)
 	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ribbon)
 	var back := ColorRect.new()
 	back.color = Color(INK, 0.42)
 	back.position = Vector2(0, 4)
-	back.size = Vector2(WIDE, 22)
+	back.size = Vector2(WIDE, 26)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ribbon.add_child(back)
 	for p: String in POINTS:
-		var l := _label(serif, 17 if p.length() == 1 else 13, PAPER if p.length() == 1 else DIM)
+		var l := _label(serif, 20 if p.length() == 1 else 17, PAPER if p.length() == 1 else DIM)
 		l.text = p
 		_ribbon.add_child(l)
 		_letters.append(l)
 	var notch := ColorRect.new()
 	notch.color = AMBER
 	notch.position = Vector2(WIDE * 0.5 - 1, 0)
-	notch.size = Vector2(2, 30)
+	notch.size = Vector2(2, 34)
 	notch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ribbon.add_child(notch)
 	_clock = _label(serif, 18, PAPER)
 	_clock.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_clock.position = Vector2(-60, 52)
+	_clock.position = Vector2(-60, 56)
 	_clock.size = Vector2(120, 24)
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_clock)
@@ -295,9 +295,12 @@ func _process(delta: float) -> void:
 	for i in POINTS.size():
 		var x := across(i * 45.0, heading)
 		var l: Label = _letters[i]
-		l.visible = x >= 0.0
+		# a point going off either end fades out before its letters reach the end: never half a word
+		var room := minf(x - l.size.x * 0.5, WIDE - x - l.size.x * 0.5) if x >= 0.0 else -1.0
+		l.visible = room > 0.0
 		if l.visible:
-			l.position = Vector2(x - l.size.x * 0.5, 4)
+			l.position = Vector2(x - l.size.x * 0.5, 3)
+			l.modulate.a = clampf(room / 28.0, 0.0, 1.0)
 	while _marks.size() < ticks.size():
 		var m := ColorRect.new()
 		m.color = AMBER
@@ -310,7 +313,7 @@ func _process(delta: float) -> void:
 		var x := across(float(ticks[i]), heading) if i < ticks.size() else -1.0
 		m.visible = x >= 0.0
 		if m.visible:
-			m.position = Vector2(x - 2.0, 26)
+			m.position = Vector2(x - 2.0, 30)
 	if hour >= 0.0 and int(hour) != _last_hour:
 		if _last_hour >= 0:
 			_clock_t = NEWS
