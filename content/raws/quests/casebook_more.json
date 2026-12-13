@@ -1,0 +1,135 @@
+{
+  "id": "casebook_more",
+  "notes": [
+    "Added to casebook.json, never edited into it: content/ only gets new files.",
+    "`case` and each lead (by id) carry only the fields they add, laid over casebook.json's. Today that's `book`: how the Godot casebook page writes the case and each lead, in sentence case. The sim doesn't read `book`; the Godot front end's casebook.gd does."
+  ],
+  "case": {
+    "book": {
+      "title": "The Bloodletter",
+      "hook": "A body came up against the Outfall grate at low tide. The Mission took it in for rites.",
+      "close": "Something crossed the sea into Trojian territory."
+    }
+  },
+  "leads": [
+    {
+      "id": "mission-backroom",
+      "book": {
+        "place": "Mission of the Flame",
+        "what": "The dead man, and who found him",
+        "see": "A stevedore, by the hands and the shoulders. The Mission has washed him and laid him out on a board, on one of their sheets. {mission-body|Cuts} across the chest and one across the throat, set like the fingers of a hand, and not one of them deep enough to kill a man quickly. He is white to the lips. There is no settling of blood in the back or the heels, where a dead man's blood goes. Somebody has closed the eyes. The mouth is open and will not be shut.",
+        "found": "Cut across the chest and the throat, four and one, the spread of a hand. None of it deep. There is no blood left in him and the cuts do not account for it. He died with his mouth open.",
+        "detail": "Onna found him on her night round and has not slept since. She says he lay on the drain side of the Outfall bars, up the pipe. Then the sea did not bring him. He came down from under the ward."
+      }
+    },
+    {
+      "id": "mission-flagstones",
+      "book": {
+        "place": "Mission of the Flame",
+        "what": "The flag he lay on the first night",
+        "see": "The flag by the third bunk, where he lay the first night. Somebody has taken lye to it until the stone bleached in a ring. In the middle of the ring it is still {black-ichor|black}. Blood dries brown and flakes. This has not dried. It is tacky under a fingernail, and colder than the floor round it.",
+        "found": "Black on the flag where he lay. Lye has not shifted it. It is not blood. It has not dried, and it is cold to touch.",
+        "detail": "Father Maell wrote three letters about the water at that grate before there was any body, and had no answer to one of them. A man who only bled would not leave this behind him."
+      }
+    },
+    {
+      "id": "the-outfall",
+      "book": {
+        "place": "The Outfall",
+        "what": "The sewer mouth in the seawall",
+        "see": "The sewer mouth, at the foot of the seawall, a stride above the shingle on this tide. A stone arch with an iron grate set in it, the bars as thick as your wrist. You lean on it with both hands and nothing gives. Rust has run down every bar and welded it into the sill. It is orange and scaled on the seaward face, where the spray gets at it. Nobody has opened this in years. {mission-body|He} was found on the other side of it.",
+        "found": "The grate is corroded shut. From outside.",
+        "detail": "Nothing came in this way. Whatever used the Outfall was already under the ward when it did. The sea is the wrong question.",
+        "reopenSee": "The same arch, the same grate. This time you put your thumb to a bar where the rust is thickest. It comes away like paste, and under it the iron is bright, with the tooth marks of a saw across it. Every bar is the same, top and bottom. You lean on the grate and it gives, inward, toward the dark. It was never shut. Whoever comes and goes by it comes up from under the ward.",
+        "reopenFound": "The rust on the bars is paste. It comes off on your thumb.",
+        "reopenDetail": "Somebody sawed through every bar and dressed the cuts to look corroded. The grate swings in, on the sewer side. Whoever uses it comes up from under the ward, and goes back the same way."
+      }
+    },
+    {
+      "id": "weighhouse-ledger",
+      "book": {
+        "place": "The Weighhouse",
+        "what": "The Harbormaster's ledger",
+        "see": "The berth ledger lies open, square to the Harbormaster's side of the desk. It reads well enough upside down. A line to a keel: the hour she tied up, her nights, her tariff, a clerk's tick for the inspection. Four hands keep the page. One keel answers the night of the dead man. A grain coaster, from across the sea. Three nights. Onto the slip at {harls-yard|Harl's Yard} for repairs the book does not describe, and off it again. Tariff paid. Ticked. Cleared on the dawn tide. Under her entry one line of her manifest has been {vanished-clerk|ruled through}, and the stroke runs on across the tick, so the tick was there first. Two initials stand against it. On the facing page another keel has a line struck, and the last column says where the thing was carried: {kings-bond|the King's Bond}. Against this one the column is empty. The hand that made the initials writes nothing further down the page.",
+        "found": "One keel answers the night: a grain coaster from across the sea. Three nights at the quay, on and off the slip at Harl's Yard, cleared on the dawn tide.",
+        "detail": "One line of her manifest was struck after it was inspected, and nothing is written of where the item went. The clerk who initialed the stroke has written nothing in the book since. Crell will give all of it, a question at a time, and nothing he was not asked."
+      }
+    },
+    {
+      "id": "harls-yard",
+      "book": {
+        "place": "Harl's Yard",
+        "what": "The hull that came in that night",
+        "see": "Oak ceiling planks out of a ship's hold, stacked wet side down where nobody walks. You turn the top one over. Four grooves, side by side, a hand's breadth across, cut through the tar and a finger deep into the oak. Then four more. They run the length of the plank and off the end of it. Every one is on the inside face, and none is higher than a man's knee. Something crossed the sea shut in that hold and wanted out of it. Then the hold was {drowned-hold|emptied by night, onto a cart}.",
+        "found": "Scratch-marks inside the repaired hold. He was paid not to mention them.",
+        "detail": "Something rode in that hull. Entry without forced entry: it slides through cracks like a snake. The struck cargo went east by cart, to a warehouse that is officially empty."
+      }
+    },
+    {
+      "id": "kings-bond",
+      "book": {
+        "place": "The King's Bond",
+        "what": "Where struck cargo is supposed to go",
+        "found": "Sealed under royal padlocks. The struck line never came here.",
+        "detail": "Bondsman Grieve opens the whole Bond to the Flame and is troubled by the erased line more than he lets on. Even the Harbormaster knocks at this door. Whatever was struck went somewhere with no padlock on it."
+      }
+    },
+    {
+      "id": "branns-grayledger",
+      "book": {
+        "place": "Brann's Chandlery",
+        "what": "The gray ledger",
+        "see": "Two books lie open on the counter, turned about to face the shop. The one bound in calf is the fair book. Stores sold, the keel they went to, the tariff carried out to the farthing. {gray-ledger|The other} is bound in gray cloth, and it is the same trade with the tariff left out. It is the better kept of the two. Every line in it has a boat against it, or a man. Then, nine weeks back, the first line that has neither. Lamp oil, a whole cask, sold after dark and paid in silver. The last column is left white. There is one such line that week and two the next. Down the facing page they come most nights. No other line in the book is paid in silver at all.",
+        "found": "Nine weeks of lamp oil, sold by the cask after dark and paid in silver. No name against any of it.",
+        "detail": "Brann keeps two books and laid both open. He does not know the buyers and has taken care not to. What he will name is where the handcart goes: east, toward the Drowned Hold. A condemned warehouse does not buy oil."
+      }
+    },
+    {
+      "id": "wrackhouse-salvage",
+      "book": {
+        "place": "Wrackhouse",
+        "what": "What the sea spat up, and who sold it",
+        "found": "She bought something off a corpse, no questions. Her silence has a Wielder-sized exception.",
+        "detail": "The mudlark who sold it was Tarry Jek. He has not been back. He works the strand, and the ward kicks him rather than hires him."
+      }
+    },
+    {
+      "id": "kennel-row",
+      "book": {
+        "place": "Kennel Row",
+        "what": "The dogs, and what they will not do",
+        "found": "The dogs will not pass the Drowned Hold's door. He has been drinking about it.",
+        "detail": "The men the city calls when things gnaw. A dog refusing a door is this district's canary, and every dog on the Row refuses the same one."
+      }
+    },
+    {
+      "id": "drowned-name-wall",
+      "book": {
+        "place": "The Drowned-Name Wall",
+        "what": "Candle stubs, and names scratched",
+        "see": "Names. Every stone of the old wall is scratched with them, cut with nails and knife points, and most are worn soft by the spray. Tallow stubs on the sill, and a skirt of old wax under them. To the right of the niche two are {drowned-name-wall|new}. The stone is still pale in the strokes and the grit has not washed off the landing. One is the stevedore's. Nobody has told you the other man is missing.",
+        "found": "New names appear here before bodies do. There is a second one already.",
+        "detail": "A seawall niche for those the sea kept, tended by nobody and by everyone. The second name was cut this week. Nobody has reported that man missing."
+      }
+    },
+    {
+      "id": "tarry-jek",
+      "book": {
+        "place": "The Beaching Strand",
+        "what": "The mudlark, if you think to hire what everyone else kicks",
+        "found": "Men carried crates in by night. A thin fellow walked in through a gap no man fits.",
+        "detail": "The ward's cheapest and best pair of eyes. He sold what he took off the body to the Wrackhouse and has been sleeping on the shingle since, because he will not sleep under a roof that side of the ward."
+      }
+    },
+    {
+      "id": "drowned-hold",
+      "book": {
+        "place": "The Drowned Hold",
+        "what": "Lamplight under the doors of a condemned warehouse",
+        "see": "A man, hung by one ankle from the hoist, head down over the place where the floor has gone through. He is cut the way {mission-body|the stevedore} was cut, four and one, and no deeper. A beast is hung like this to bleed. There is no blood. None on the boards, none down the chain, none on what you can see of the undercellar below him. He is whiter than the stevedore was, and the mouth is open. The men who slept at the far end of this floor left their boots and did not cut him down. Cold comes up out of the hole, and the sound of water going somewhere.",
+        "found": "A second body, hung by the feet. The floor has gone through into the undercellar.",
+        "detail": "Smuggler occupation, recent, abandoned in a hurry. The crate is scratched from the inside. Mad Tolley saw the lamplight and stopped telling people because of how they looked at him. A hacksaw under the bedrolls, teeth red with rust. The Outfall grate was never shut. It was cut."
+      }
+    }
+  ]
+}

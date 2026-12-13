@@ -6,10 +6,16 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/session.hpp"
@@ -697,4 +703,51 @@ TEST_CASE("Conditional LT12 hash fold leaves zero-talk baselines unmoved and is 
     CHECK(h1 == h2);
     CHECK(enc1 == enc2);
     CHECK_FALSE(enc1.empty());
+}
+
+TEST_CASE("the _more pages land: every row in them is what the catalog serves") {
+    // The Godot pages' rewrites sit in *_more.json beside the raws they rewrite, and both front ends
+    // lay them over the originals. If one stopped parsing or stopped matching, the old words would
+    // come back with nothing saying so -- this is the something.
+    const std::filesystem::path dir = content::contentDir() / "raws" / "dialogue";
+    const TopicCatalog cat = TopicCatalog::load(content::contentDir());
+    const auto doc = [&](const char* name) {
+        std::ifstream in(dir / name, std::ios::binary);
+        REQUIRE_MESSAGE(in, name);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
+        REQUIRE_MESSAGE(!j.is_discarded(), name);
+        return j;
+    };
+    const nlohmann::json person = doc("answers_person_more.json");
+    const nlohmann::json job = doc("answers_job_more.json");
+    const nlohmann::json topics = doc("topics_more.json");
+    std::int32_t rows = 0;
+    for (const nlohmann::json& r : person["answers"]) {
+        const auto hit = std::find_if(cat.personAnswers().begin(), cat.personAnswers().end(), [&](const auto& a) {
+            return a.topic == r["topic"].get<std::string>() && a.person == r["person"].get<std::string>();
+        });
+        REQUIRE(hit != cat.personAnswers().end());
+        CHECK(hit->text == r["text"].get<std::string>());
+        ++rows;
+    }
+    for (const nlohmann::json& r : job["answers"]) {
+        const auto hit = std::find_if(cat.jobAnswers().begin(), cat.jobAnswers().end(), [&](const auto& a) {
+            return a.topic == r["topic"].get<std::string>() && a.job == r["job"].get<std::string>();
+        });
+        REQUIRE(hit != cat.jobAnswers().end());
+        CHECK(hit->text == r["text"].get<std::string>());
+        ++rows;
+    }
+    for (const nlohmann::json& r : topics["topics"]) {
+        const auto hit = std::find_if(cat.topics().begin(), cat.topics().end(),
+                                      [&](const auto& t) { return t.id == r["id"].get<std::string>(); });
+        REQUIRE(hit != cat.topics().end());
+        if (r.contains("general")) {
+            CHECK(hit->general == r["general"].get<std::string>());
+        }
+        ++rows;
+    }
+    CHECK(rows > 0);
 }

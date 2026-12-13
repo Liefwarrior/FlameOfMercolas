@@ -21,23 +21,23 @@
     {
       "topic": "the-outfall",
       "job": "watch",
-      "text": "I put my shoulder to those bars myself. Rusted shut, and from the outside. Whatever left him there did not swim in off the bay.",
+      "text": "The iron bars are rusted shut from outside. Whatever washed onto {mission-of-the-flame|the Mission} step did not swim in off the bay.",
       "canon": "casebook.json the-outfall ('CORRODED SHUT. FROM OUTSIDE').",
-      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+      "provenance": "Phase 12a watch job response on the Outfall."
     },
     {
       "topic": "the-bloodletter",
       "job": "watch",
-      "text": "It was {saltgate-watch|the sergeant}'s, and now it is yours, and he has told every one of us so. The dead man lies at {mission-of-the-flame|the Mission}.",
-      "canon": "docs/design/DOCKS-GAZETTEER.md 4.4 (Vess dumps the whole matter with both hands and a salute).",
-      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+      "text": "Murder on the Docks draws extra lanterns on the Rise, yet {saltgate-watch|the Watch} found no broken lock by {the-outfall|the grate}.",
+      "canon": "casebook.json mission-backroom & the-outfall.",
+      "provenance": "Phase 12a watch job response on the Bloodletter."
     },
     {
       "topic": "the-bloodletter",
       "job": "clergy",
-      "text": "Onna found him and Father took him in. The rest of us {mission-body|washed him} and kept the watch by him until it was light. Ask Father about {black-ichor|the floor}. We are told to leave it be.",
+      "text": "We washed the {mission-body|body} and knelt till dawn. Only Father Maell knows what the {black-ichor|flagstones} still hold.",
       "canon": "casebook.json mission-backroom & mission-flagstones.",
-      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+      "provenance": "Phase 12a clergy job response on the Bloodletter."
     },
     {
       "topic": "the-bloodletter",
@@ -112,23 +112,23 @@
     {
       "topic": "drowned-name-wall",
       "job": "clergy",
-      "text": "That is the serfs' wall and none of ours. Father walks down and counts the names on it all the same, and sets the count against {mission-of-the-flame|the house} roll.",
+      "text": "It is a commoners' shrine, yet Father Maell counts every fresh scratch and checks it against the {mission-of-the-flame|Mission} roll.",
       "canon": "bloodletter_letters.json maell-letter-2; casebook.json drowned-name-wall.",
-      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+      "provenance": "Phase 12a clergy job response on the Drowned-Name Wall."
     },
     {
       "topic": "gilded-gull",
       "job": "maritime",
-      "text": "Venn's wine is dear and his charts are true, and a pilot may read the one without buying the other. I have seen it done. He lets them. It brings the masters in, and the masters pay for the wine.",
-      "canon": "docs/design/DOCKS-GAZETTEER.md K03 (captains' tavern, charts on the walls, the good wine).",
-      "provenance": "Godot migration, the Gull taproom (2026-12-12)."
+      "text": "Good wine and charts that only deceive green pilots. Better than drowning your pay down in {the-bilge|the Bilge}.",
+      "canon": "topic_barks.json location.gilded_gull.maritime.",
+      "provenance": "Phase 12a maritime job response on the Gilded Gull."
     },
     {
       "topic": "gilded-gull",
       "job": "wastrel",
-      "text": "Not for me. I put my head in the once, for the warm. The girl had me back on the Tarwalk before the door was shut behind me, and civil with it. {the-bilge|Redda} never looked at a man's boots yet.",
-      "canon": "docs/design/DOCKS-GAZETTEER.md K03 (captains' tavern); notables.json redda.",
-      "provenance": "Godot migration, the Gull taproom (2026-12-12)."
+      "text": "Captains' house; they watch your boots at the door. {the-bilge|Redda's place} pours cheaper for folk like us.",
+      "canon": "topic_barks.json location.gilded_gull.wastrel.",
+      "provenance": "Phase 12a wastrel job response on the Gilded Gull."
     },
     {
       "topic": "harls-yard",
@@ -140,9 +140,9 @@
     {
       "topic": "mission-of-the-flame",
       "job": "clergy",
-      "text": "Soup at midday and soup at night, a bunk for whoever asks, and one of us awake at every hour. That is all {the-flame|the Flame} asks of this house.",
+      "text": "Soup, bunks, and an open lantern at every hour. That is the whole duty {the-flame|the Flame} asks of this house.",
       "canon": "topic_barks.json location.mission.clergy.",
-      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+      "provenance": "Phase 12a clergy job response on Mission of the Flame."
     },
     {
       "topic": "mission-of-the-flame",
@@ -168,9 +168,9 @@
     {
       "topic": "source-crafting",
       "job": "clergy",
-      "text": "Six crafts in the world, and the Source is Trojia's: heat, light and force, moved along one bridged link. This house teaches the lawful public books and no further.",
+      "text": "Six crafts in the world, and Trojja's Source moves heat, light, and force along one bridged link. Our {mission-of-the-flame|Mission} teaches only the lawful public books.",
       "canon": "MAGIC-CANON.md sections 2, 5.4, 5.5.",
-      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+      "provenance": "Phase 12a clergy job response on Source crafting."
     },
     {
       "topic": "source-crafting",
@@ -227,27 +227,6 @@
       "text": "Inside the wall they eat salmon on silver while we fight over harbor scraps. No paper, no gate past {saltgate-watch|the Watch}.",
       "canon": "Lore/Lord of Trojia (indexable).txt L2328, L2351, L2410.",
       "provenance": "Phase 12a wastrel job response on the Inner Wall divide."
-    },
-    {
-      "topic": "the-bloodletter",
-      "job": "maritime",
-      "text": "I never saw him. I saw the men who carried him up from {the-outfall|the grate}, and they were not right after. Sailors drown. That is ordinary. This was not that. And a grain coaster cleared on the same dawn tide. I do not say it means a thing. The Weighhouse {weighhouse-ledger|writes down every keel}.",
-      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2, 5.4 site 2.",
-      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
-    },
-    {
-      "topic": "the-bloodletter",
-      "job": "serf",
-      "text": "I never knew him. I know where they found him and so does everyone: at {the-outfall|the grate}. {mission-of-the-flame|The Mission} has him now. There is a load waiting on me, Wielder.",
-      "canon": "docs/design/DOCKS-GAZETTEER.md 5.3 (serfs answer and flee), 5.2.",
-      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
-    },
-    {
-      "topic": "the-bloodletter",
-      "job": "trade",
-      "text": "It is bad for the stalls, I will say that plain. Two nights now and nobody walks the Tarwalk after lamps. They say he was white as tallow when they lifted him off {the-outfall|the grate}. They say his face -- well. They say. Ask at {mission-of-the-flame|the Mission}. They have seen him and I have only heard.",
-      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2; casebook.json dreadBands (the night streets are emptying).",
-      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
     }
   ]
 }

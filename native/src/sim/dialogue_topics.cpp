@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <fstream>
+#include <initializer_list>
 #include <sstream>
 #include <utility>
 
@@ -27,6 +28,60 @@ namespace {
     std::ostringstream ss;
     ss << in.rdbuf();
     return ss.str();
+}
+
+// content/ only ever gets new files, so what's been rewritten since a raw shipped sits in a
+// <name>_more.json beside it: a row here whose key fields match a row there is laid over it field
+// by field, anything else is added on the end. No _more file, the raw as it is. A _more file that
+// won't parse leaves the raw alone -- test_dialogue_topics checks they all parse and all land.
+[[nodiscard]] std::string withMore(const std::filesystem::path& dir, const char* file, const char* more,
+                                   const char* listKey, std::initializer_list<const char*> keyFields) {
+    std::string base = readTextFile(dir / file);
+    const std::string extra = readTextFile(dir / more);
+    if (extra.empty()) {
+        return base;
+    }
+    nlohmann::ordered_json doc = nlohmann::ordered_json::parse(base, nullptr, false);
+    const nlohmann::ordered_json add = nlohmann::ordered_json::parse(extra, nullptr, false);
+    if (doc.is_discarded() || !doc.is_object() || add.is_discarded() || !add.is_object()) {
+        return base;
+    }
+    const auto docList = doc.find(listKey);
+    const auto addList = add.find(listKey);
+    if (docList == doc.end() || !docList->is_array() || addList == add.end() || !addList->is_array()) {
+        return base;
+    }
+    for (const nlohmann::ordered_json& row : *addList) {
+        if (!row.is_object()) {
+            continue;
+        }
+        bool laid = false;
+        for (nlohmann::ordered_json& old : *docList) {
+            if (!old.is_object()) {
+                continue;
+            }
+            bool same = true;
+            for (const char* k : keyFields) {
+                const auto a = old.find(k);
+                const auto b = row.find(k);
+                if (a == old.end() || b == row.end() || *a != *b) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) {
+                for (auto it = row.begin(); it != row.end(); ++it) {
+                    old[it.key()] = it.value();
+                }
+                laid = true;
+                break;
+            }
+        }
+        if (!laid) {
+            docList->push_back(row);
+        }
+    }
+    return doc.dump();
 }
 
 [[nodiscard]] std::string stringField(const nlohmann::json& obj, const char* key) {
@@ -262,9 +317,11 @@ std::filesystem::path dialogueTopicsRawsDir(const std::filesystem::path& content
 
 TopicCatalog TopicCatalog::load(const std::filesystem::path& contentDir) {
     const std::filesystem::path dir = dialogueTopicsRawsDir(contentDir);
-    return loadFromStrings(readTextFile(dir / "topics.json"),
-                           readTextFile(dir / "answers_person.json"),
-                           readTextFile(dir / "answers_job.json"),
+    return loadFromStrings(withMore(dir, "topics.json", "topics_more.json", "topics", {"id"}),
+                           withMore(dir, "answers_person.json", "answers_person_more.json", "answers",
+                                    {"topic", "person"}),
+                           withMore(dir, "answers_job.json", "answers_job_more.json", "answers",
+                                    {"topic", "job"}),
                            readTextFile(dir / "answers_faction.json"),
                            readTextFile(dir / "deflections.json"));
 }

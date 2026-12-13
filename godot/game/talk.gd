@@ -55,10 +55,11 @@ static func home() -> String:
 	return res
 
 
-func _rows(file: String, key: String) -> Array:
+func _rows(file: String, key: String, optional := false) -> Array:
 	var text := FileAccess.get_file_as_string(raws().path_join(file))
 	if text.is_empty():
-		push_warning("talk: nothing at %s" % file)
+		if not optional:
+			push_warning("talk: nothing at %s" % file)
 		return []
 	var data: Variant = JSON.parse_string(text)
 	return data.get(key, []) if data is Dictionary else []
@@ -68,10 +69,20 @@ func load_all() -> void:
 	for t in _rows("dialogue/topics.json", "topics"):
 		topics[t["id"]] = t
 		order.append(t["id"])
-	for a in _rows("dialogue/answers_person.json", "answers"):
-		_person["%s/%s" % [a["topic"], a["person"]]] = a["text"]
-	for a in _rows("dialogue/answers_job.json", "answers"):
-		_job["%s/%s" % [a["topic"], a["job"]]] = a["text"]
+	# content/ only gets new files, so what's been rewritten since is in a _more file beside each:
+	# a topic's changed fields over its row, an answer by topic and who in place of the old one
+	for t: Dictionary in _rows("dialogue/topics_more.json", "topics", true):
+		if topics.has(t["id"]):
+			(topics[t["id"]] as Dictionary).merge(t, true)
+		else:
+			topics[t["id"]] = t
+			order.append(t["id"])
+	for file in ["dialogue/answers_person.json", "dialogue/answers_person_more.json"]:
+		for a in _rows(file, "answers", file.ends_with("_more.json")):
+			_person["%s/%s" % [a["topic"], a["person"]]] = a["text"]
+	for file in ["dialogue/answers_job.json", "dialogue/answers_job_more.json"]:
+		for a in _rows(file, "answers", file.ends_with("_more.json")):
+			_job["%s/%s" % [a["topic"], a["job"]]] = a["text"]
 	for g in _rows("dialogue/greetings.json", "greetings"):
 		if g.has("person"):
 			_greet_person[g["person"]] = g

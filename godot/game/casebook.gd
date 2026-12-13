@@ -50,6 +50,16 @@ func load_all() -> void:
 	head = data.get("case", {})
 	for l in data.get("leads", []):
 		leads[l["id"]] = l
+	# content/ only gets new files: what the pages added since is laid over it from casebook_more.json
+	var more_text := FileAccess.get_file_as_string(Talk.raws().path_join("quests/casebook_more.json"))
+	var more: Variant = JSON.parse_string(more_text) if not more_text.is_empty() else null
+	if more is Dictionary:
+		head.merge(more.get("case", {}), true)
+		for l: Dictionary in more.get("leads", []):
+			if leads.has(l["id"]):
+				(leads[l["id"]] as Dictionary).merge(l, true)
+			else:
+				leads[l["id"]] = l
 
 
 ## The book opens on why you were sent.
