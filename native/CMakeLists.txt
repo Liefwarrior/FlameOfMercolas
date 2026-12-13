@@ -264,6 +264,9 @@ add_library(granadad-sim STATIC
     # map's fog of war.
     src/sim/passage.cpp
     src/sim/map_fog.cpp
+    # PHASE 15+ -- the street's purses: food, coin, ale and beds for the Godot
+    # cells' people, an hour at a time.
+    src/sim/street_economy.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -1281,6 +1284,7 @@ if(GRANADAD_BUILD_TESTS)
         # PHASE 15+ (Lane M) -- paid passage (fares, hours, every refusal, the
         # trip itself), the local map's fog of war, and the cached map screen.
         tests/test_passage.cpp
+        tests/test_street_economy.cpp
         tests/test_map_fog.cpp
         tests/test_map_screen.cpp
         # PHASE 15+ (LANE T) -- TALK AND TRADE. The haggle slider's reach,

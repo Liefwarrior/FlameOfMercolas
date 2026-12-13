@@ -100,6 +100,11 @@ func pocket(cell: String, tags: Dictionary) -> String:
 	return key
 
 
+## What they've got on them the first time anybody looks: the coat's coin off pockets.json.
+func purse(tags: Dictionary) -> int:
+	return int(_pocket_row(tags).get("coin", 0))
+
+
 ## Their STREETWISE: what a hand in their coat is up against.
 func wits(tags: Dictionary) -> int:
 	return int(_pocket_row(tags).get("wits", 0))

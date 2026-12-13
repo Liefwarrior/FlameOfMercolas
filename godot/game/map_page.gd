@@ -30,7 +30,7 @@ const ZOOM_MAX := 5.0
 var open := false
 var live := false          # the street's running under the page
 ## What the scene hands over each frame: {you: Vector3, heading: degrees, hour: float,
-## people: [{name, job, doing, at: Vector3, foe, down, wanted}]}
+## people: [{name, job, doing, state, at: Vector3, foe, down, wanted}], street: [line]}
 var read: Callable
 
 var title := ""
@@ -260,7 +260,9 @@ func pick(p: Vector2, size: Vector2) -> Dictionary:
 ## What the side says about the thing under the pointer: [name, line].
 func about(h: Dictionary) -> PackedStringArray:
 	if h.is_empty():
-		return PackedStringArray(["", ""])
+		# nothing under the pointer: how the street's doing, this hour
+		var street: Array = _now.get("street", [])
+		return PackedStringArray(["The street", "\n".join(street)]) if not street.is_empty() else PackedStringArray(["", ""])
 	match String(h["kind"]):
 		"person":
 			var p: Dictionary = _now.get("people", [])[int(h["i"])]
@@ -268,6 +270,8 @@ func about(h: Dictionary) -> PackedStringArray:
 			var line := String(p.get("doing", ""))
 			if not job.is_empty():
 				line = "%s. %s" % [job.capitalize(), line] if not line.is_empty() else job.capitalize()
+			if not String(p.get("state", "")).is_empty():
+				line += "\n" + String(p["state"])
 			if p.get("wanted", false):
 				line += "\nThe casebook wants a word."
 			return PackedStringArray([String(p.get("name", "Somebody")), line])

@@ -117,6 +117,7 @@ var _trade: Trade                # your purse, your pack and the ward's counters
 var _shop: TradePanel            # a counter on screen, opened out of a conversation
 var _pack: PackPanel             # what's on you, on I (game/pack_panel.gd)
 var _search: Search              # what's on the bodies and in the stashes, and what you've had out of them
+var _ward: Ward                  # the street's purses: who's eating, drinking, working, abed (game/ward.gd)
 var _looting: SearchPanel        # a body or a stash, opened (game/search_panel.gd)
 var _picking: LockPanel          # a locked stash with the wire in it (game/lock_panel.gd)
 var _sheet: Sheet                # your skills, on the cell's sim (game/sheet.gd)
@@ -483,6 +484,19 @@ func _ready() -> void:
 				_picking.gifts = _steel.gifts
 			else:
 				_trade = null
+			# the street's purses ride on the same sim: everybody here joins it, with what's in their coat
+			_ward = Ward.new()
+			if _carry.get("ward") is Dictionary:
+				_ward.take_back(_carry["ward"])
+			if _ward.bind(_steel.sim):
+				var cell := _cell_key()
+				for p: Dictionary in _people:
+					_ward.join(cell, p["tags"], _search.purse(p["tags"]))
+				_ward.run_to(_ward_now())
+				if _trade != null:
+					_trade.ward = _ward
+			else:
+				_ward = null
 			# your skills live on the sim as well, and come through the door with you
 			_sheet = Sheet.new()
 			_sheet.start = _who
@@ -2030,8 +2044,14 @@ func _can_lift(i: int) -> bool:
 
 
 func _lift(i: int) -> void:
-	var key := _search.pocket(_cell_key(), _people[i]["tags"])
+	var tags: Dictionary = _people[i]["tags"]
+	var key := _search.pocket(_cell_key(), tags)
+	var mark := Ward.key_of(_cell_key(), tags)
+	if _ward != null and not _ward.body(mark).is_empty():
+		_search.holds[key]["coin"] = int(_ward.body(mark)["coin"])   # what's in it is what the street says
 	var r := _street.lift(i, _search, key, _trade)
+	if _ward != null and int(r["coin"]) > 0:
+		_ward.take(mark, int(r["coin"]))
 	if not String(r["line"]).is_empty():
 		_steel.say(String(r["line"]), 3.2)
 	if int(r["coin"]) > 0 or not String(r["item"]).is_empty():
@@ -2745,6 +2765,8 @@ func _process(delta: float) -> void:
 			_hour = fposmod(_hour + delta * 24.0 / (_day_min * 60.0), 24.0)
 			if _hour < was and was >= 0.0:
 				_next_day(1)
+			if _ward != null and int(_hour) != int(was):
+				_ward.run_to(_ward_now())
 			if _open_sky and _sun != null and absf(_hour - _lit) >= 0.004:
 				_light(_hour)
 	if _hud != null:
@@ -3352,6 +3374,8 @@ func _mine(c: Dictionary) -> Dictionary:
 		c["trade"] = _trade.keep()
 	if _search != null:
 		c["search"] = _search.keep()
+	if _ward != null:
+		c["ward"] = _ward.keep()
 	if _sheet != null:
 		c["sheet"] = _sheet.keep()
 	if _standing != null:
@@ -3459,11 +3483,18 @@ func _map_now() -> Dictionary:
 			doing = "Sat."
 		elif walking.has(i):
 			doing = "Stood a while." if float(walking[i]["wait"]) > 0.0 else "Walking."
-		people.append({"name": _talk.name_of(tags), "job": String(tags.get("job", "")), "doing": doing,
+		var state := ""
+		if f.is_empty() and _ward != null:
+			var mark := Ward.key_of(_cell_key(), tags)
+			var street := _ward.doing_line(mark)
+			if not street.is_empty():
+				doing = street
+				state = _ward.state_line(mark)
+		people.append({"name": _talk.name_of(tags), "job": String(tags.get("job", "")), "doing": doing, "state": state,
 				"at": who.global_position, "foe": not f.is_empty(), "down": not f.is_empty() and f["dead"],
 				"wanted": _book.wants(String(tags.get("who", "")))})
 	return {"you": _player.global_position if _player != null else null, "heading": Hud.facing(_yaw),
-			"hour": _hour, "people": people}
+			"hour": _hour, "people": people, "street": _ward.street_lines() if _ward != null else []}
 
 
 ## K: the sheet, with the world stopped under it. False if this isn't a moment for it.
@@ -3695,15 +3726,25 @@ func _skip(seconds: int) -> void:
 		_steel.craft.rest(seconds)
 		if _ring != null:
 			_ring.cool(int(_steel.craft.now / float(Rest.STEPS)))
+	if _ward != null:
+		_ward.run_to(_ward_now())
 
 
-## The calendar goes round: the omens and the homelands' gifts are there again.
+## The calendar goes round: the omens and the homelands' gifts are there again, and the shelves
+## fill back up off the day's deliveries.
 func _next_day(days: int) -> void:
 	if days <= 0:
 		return
 	_run["day"] = int(_run.get("day", 0)) + days
 	if _steel != null and _steel.gifts != null:
 		_steel.gifts.day = int(_run["day"])
+	if _trade != null and _steel != null and _steel.sim != null:
+		_steel.sim.call("restock", int(_run["day"]), 1)
+
+
+## The street's clock: whole hours since the run's first midnight.
+func _ward_now() -> int:
+	return int(_run.get("day", 0)) * 24 + int(maxf(_hour, 0.0))
 
 
 ## A pick off the wait page, or the sleep page: checked again on the press, since somebody can come
@@ -4034,6 +4075,8 @@ func _save(slot: String, picture: Image = null) -> bool:
 		d["trade"] = _trade.keep()
 	if _search != null:
 		d["search"] = _search.keep()
+	if _ward != null:
+		d["ward"] = _ward.keep()
 	if _sheet != null:
 		d["sheet"] = _sheet.keep()
 	if _standing != null:
@@ -4067,6 +4110,8 @@ func _load(slot: String) -> bool:
 		_carry["trade"] = d["trade"]
 	if d.get("search") is Dictionary:
 		_carry["search"] = d["search"]
+	if d.get("ward") is Dictionary:
+		_carry["ward"] = d["ward"]
 	if d.get("sheet") is Dictionary:
 		_carry["sheet"] = d["sheet"]
 	if d.get("standing") is Dictionary:

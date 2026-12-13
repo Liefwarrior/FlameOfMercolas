@@ -52,6 +52,7 @@ var _shelves: Array = []   # and of every counter's shelf
 var _name: Dictionary = {}     # item id -> what the raws call it
 var _at: Dictionary = {}       # item id -> its row in the sim
 var _id: Dictionary = {}       # and back
+var ward: Ward                 # the street: what you pay across a counter goes in the keeper's coat
 var _counter: Dictionary = {}  # counter id -> {at, name, keeper}
 var _keeps: Dictionary = {}    # keeper's notable id -> counter id
 var _street: Dictionary = {}   # notable id -> their streetwise, the haggle they bring to a counter
@@ -230,6 +231,8 @@ func buy(counter: String, id: String, price: int) -> Dictionary:
 	match v[0]:
 		Bought.DONE:
 			line = "PAID %dC FOR THE %s." % [price, name_of(id).to_upper()]
+			if ward != null:
+				ward.pay(String(_counter[counter]["keeper"]), price)
 		Bought.OUT:
 			line = "OUT OF STOCK."
 		Bought.BROKE:
@@ -250,6 +253,8 @@ func sell(counter: String, id: String, price: int) -> Dictionary:
 	match v[0]:
 		Sold.DONE:
 			line = "SOLD THE %s FOR %dC." % [name_of(id).to_upper(), price]
+			if ward != null:   # out of their coat, as far as it goes; the shop's float covers the rest
+				ward.take(String(_counter[counter]["keeper"]), price)
 		Sold.WORN:
 			line = "TAKE IT OFF FIRST."
 		Sold.DOESNT_BUY:

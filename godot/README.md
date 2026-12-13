@@ -700,12 +700,48 @@ a thing and whether he'll touch it at all are the tavern's own counter, over the
 You come ashore with 40. You're a stranger to everybody and your haggle's 0 till there's a skill
 sheet, so a keeper with any streetwise doesn't let you push far. Brann's 25 holds you to about 40
 on the slider. Brann and Neddry don't buy. The rest do, and Fenner's the only one who'll take stolen.
-Shelves don't restock yet (no day clock in Godot), and what you buy goes in the pack, not your
-hand. Wearing it is the pack's job (below).
+Shelves fill back up every morning off the tavern's own restock, and what you buy goes in the
+pack, not your hand. Wearing it is the pack's job (below).
 
 `tools/trade_check.gd` drives the counter with real key presses, no cell and no art:
 
     godot --headless --path godot --script res://tools/trade_check.gd
+
+## The street's purses
+
+Everybody a cell puts up has a coat with coin in it, a belly, a thirst and a day to get through.
+That's `native/src/sim/street_economy.cpp` with `content/raws/economy/street_economy.json`, across
+the bridge as `street_*` (abi 17), and `game/ward.gd` keeps it going in Godot.
+
+How it goes round, an hour at a time off the clock:
+
+- Work pays by the hour, by the trade (the raws' `jobs`). A starving body doesn't work. A dead
+  tired one does half.
+- A hungry body buys the cheapest meal it can pay for -- the Hardtack Oven, the Gull's kitchen --
+  or takes a bowl at the Mission, or goes hungry. Meal times are seven, noon and seven.
+- The quay drinks after five, at whichever tap it can pay.
+- At ten everybody beds down. Sailors pay for the Gull's guest floor, then take a Mission cot,
+  then the quay. The wastrels go straight for the cots.
+- Wastrels beg off whoever's got the most on them that isn't behind a counter.
+- At dawn the keepers sweep their tills and buy in what sold. A keeper nobody's met yet just
+  fills up and pays what the till runs to.
+
+You're in it too. What you pay across a counter goes in the keeper's coat (and what you sell
+comes out of it). What you lift comes out of the mark's coat, and a coat only holds what the
+street says it does -- a sailor who drank his wages has nothing left to lift.
+
+The map shows it: hover somebody and it says what they're at ("Drinking, at the Gilded Gull.",
+"Sleeping rough on the quay.") and what's on them. Hover nothing and it's the street's houses,
+how much is left in each, and how many are out on the quay tonight. A wait, a sleep, a passage
+and the week after a death all run the street on with the clock, so you can come back to it.
+
+It's not in the world hash, so the twins don't move. Nobody walks between cells on it yet: a cell
+still puts up its own people where they were authored, and the street says what they'd be at.
+
+`tools/street_check.gd` runs a sailor's day, five wastrels after four cots, a counter paying
+Crumb and a save round trip, no cell and no art:
+
+    godot --headless --path godot --script res://tools/street_check.gd
 
 ## The pack
 
@@ -1492,6 +1528,11 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The street's purses are in (see The street's purses): everybody's working, eating, drinking and
+  bedding down off the clock, the sailors pay for the Gull's beds or sleep rough, and the map shows
+  who's at what. Counters pay the keeper, lifting takes from the mark, shelves restock daily. abi
+  17, so build the dll again.
 
 - Lifting's back (see Lifting): crouch at somebody and E is a hand in their coat, the Gull's own
   rule across the bridge (abi 16, so build the dll again). What's in a coat is
