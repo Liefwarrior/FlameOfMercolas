@@ -153,11 +153,11 @@ func _size_lines() -> void:
 	_place_said()
 
 
-## The plate up from just over the prompt, no wider than the glass less the corners either side.
+## The plate up from just over the prompt's plate, no wider than the glass less the corners either side.
 func _place_said() -> void:
 	var glass := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1920, 1080)
 	_said_box.most = maxf(400.0, glass.x - 660.0)
-	_said_box.pin(0.5, 1.0, Vector2(0, -224 + Plate.PAD.y), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
+	_said_box.pin(0.5, 1.0, Vector2(0, TalkPanel.PROMPT_FOOT - 80.0), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
 
 
 func _label(_font: Font, size: int, colour: Color) -> Label:
