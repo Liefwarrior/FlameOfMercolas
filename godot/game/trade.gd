@@ -45,6 +45,7 @@ var coin := START_COIN
 var sheet: Sheet           # your skills: STREETWISE is your haggle
 var standing: Standing     # the guilds: what a keeper's guild thinks of you moves the price
 var _guild: Dictionary = {}    # counter id -> the keeper's guild, learned when you step up to it
+var _with: Dictionary = {}     # and the keeper themselves (their tags), for what they think of you
 var fresh := true          # nothing carried in: a body just starting out, who gets the picks
 var heat := 0              # what the Watch thinks of you, for a pawnbroker's ears. The street's to set
 var _pack: Array = []      # the sim's image of what you carry, between cells
@@ -136,9 +137,13 @@ func row(id: String) -> PackedInt32Array:
 	return sim.call("item", _at[id]) if _at.has(id) else PackedInt32Array()
 
 
-## What the keeper thinks of you. Everybody's a stranger till the standings come over.
-func attitude(_counter_id: String) -> int:
-	return STRANGER
+## What the keeper thinks of you (game/social.gd): a stranger's NEUTRAL, a friend's a better
+## price and somebody you've robbed won't deal at all.
+func attitude(counter: String) -> int:
+	var s := Social.here
+	if s == null or not is_instance_valid(s) or not _with.has(counter):
+		return STRANGER
+	return s.attitude_of(_with[counter])
 
 
 ## Your haggle: STREETWISE, off the sheet.
@@ -148,6 +153,7 @@ func haggle_skill() -> int:
 
 ## Who's behind the counter: the talk tells us when you step up to it, so their guild's terms apply.
 func mark(counter: String, tags: Dictionary) -> void:
+	_with[counter] = tags
 	if standing != null:
 		_guild[counter] = standing.faction_of(tags)
 
@@ -171,9 +177,11 @@ func _terms(counter: String) -> Array:
 ## price, 1 fair, 2 hard). The guild hears of it, and an argued price works your streetwise. Returns
 ## the line if that was the one that raised it, else "".
 func settled(counter: String, effort: int) -> String:
+	var deed: int = [Standing.Deed.PAID_ASKING, Standing.Deed.HAGGLED_FAIR, Standing.Deed.HAGGLED_HARD][clampi(effort, 0, 2)]
 	if standing != null:
-		standing.deed(guild_of(counter), [Standing.Deed.PAID_ASKING, Standing.Deed.HAGGLED_FAIR,
-				Standing.Deed.HAGGLED_HARD][clampi(effort, 0, 2)])
+		standing.deed(guild_of(counter), deed)
+	if Social.here != null and is_instance_valid(Social.here) and _with.has(counter):
+		Social.here.record(_with[counter], deed)   # and so does the keeper
 	if effort > 0 and sheet != null:
 		return sheet.use("streetwise", effort)
 	return ""

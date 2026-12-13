@@ -1475,6 +1475,7 @@ if(GRANADAD_BUILD_GODOT)
         godot/gdext_skills.cpp
         godot/gdext_standing.cpp
         godot/gdext_street.cpp
+        godot/gdext_talk.cpp
         godot/gdext_trade.cpp
         godot/gdext_vertical.cpp
     )

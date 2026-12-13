@@ -190,6 +190,8 @@ func _judge(v: Dictionary) -> void:
 ## A crime that goes down on the ledger, through whatever face is up: {seen, heat}.
 func _commit(what: int, crime: int, eyes: Array) -> Dictionary:
 	var seen := not eyes.is_empty()
+	if crimes != null:
+		crimes.seers = eyes   # who'll remember it (game/social.gd)
 	if ring == null:
 		if crimes != null:
 			crimes.note(crime, seen)
@@ -701,12 +703,13 @@ func fence(tags: Dictionary) -> Dictionary:
 func lean(tags: Dictionary) -> Dictionary:
 	var nerve := search.wits(tags) if search != null else 0
 	var rank := int(standing.row(ROOFS).get("rank", 0)) if standing != null else 0
-	var menace := rank * 7 + crimes.heat() / 8 + (6 if crimes.warrant() else 0)   # reputation's 0: the ward's word on you isn't kept yet
+	var menace := rank * 7 + maxi(0, -Social.reputation()) / 2 + crimes.heat() / 8 + (6 if crimes.warrant() else 0)
 	if standing != null:
 		var g := standing.faction_of(tags)
 		if not g.is_empty():
 			standing.deed(g, Standing.Deed.ROBBED)
 	var i := _index_of(tags)
+	crimes.victim = i   # they'll remember it (game/social.gd)
 	var eyes := [i] if i >= 0 else []
 	eyes.append_array(_eyes(0, i))
 	var name := String(tags.get("name", tags.get("call", "THEY"))).to_upper()
