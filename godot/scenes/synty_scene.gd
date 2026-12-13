@@ -134,6 +134,7 @@ var _lying: Rest                 # where you can lie down here, and the wait pag
 var _beds: Array = []            # this cell's beds and lie-ups: their raws row and the look-box over them
 var _bed := -1                   # the one the player is looking at
 var _hud: Hud
+var _paged := false              # a page was up over the world last frame
 var _map: MapPage               # M: the cell from above, and everybody in it (game/map_page.gd)                    # the compass, the clock, the purse and the dot (game/hud.gd)
 var _body := -1                  # the body the player is stood over, as the fight counts its foes
 var _lifting := false            # crouched at somebody in reach: E is a hand in their coat, not a word
@@ -385,6 +386,7 @@ func _ready() -> void:
 		_front.tick = _run_script   # a stopped world doesn't run the drive, so the page does
 		_hud = Hud.new()
 		add_child(_hud)
+		get_tree().process_frame.connect(_read_hud)   # every frame, a page that stops the world or not
 		_book.changed.connect(_refresh_marks)
 		for cl: Dictionary in _clues:   # a lead that lies in this cell is read here from now on
 			if cl.has("lead"):
@@ -2132,7 +2134,7 @@ func _lift(i: int) -> void:
 	if _ward != null and int(r["coin"]) > 0:
 		_ward.take(mark, int(r["coin"]))
 	if not String(r["line"]).is_empty():
-		_steel.say(String(r["line"]), 3.2)
+		_steel.say(String(r["line"]), 3.2, String(r.get("name", "")))
 	if int(r["coin"]) > 0 or not String(r["item"]).is_empty():
 		Sound.play("ClothRustle", 0.5)
 	_focus = -1   # the prompt's asked again next look, for what's left in there
@@ -2890,8 +2892,6 @@ func _process(delta: float) -> void:
 				_show_hours()
 			if _open_sky and _sun != null and absf(_hour - _lit) >= 0.004:
 				_light(_hour)
-	if _hud != null:
-		_read_hud()
 	if _snap_skip > 0:
 		_snap_skip -= 1
 	elif not _drive.is_empty() or _fight_timed:
@@ -2958,10 +2958,18 @@ func _read_hud() -> void:
 	var busy := _with >= 0 or _reading >= 0 or _page.open or _pack.open or _looting.open or _picking.open \
 			or _paper.open or _shop.open or (_map != null and _map.open) or _leaving or _args.has("shots") or (_ending != null and _ending.open)
 	_hud.visible = not busy and _player != null
+	var paged := (busy and not _args.has("shots")) or _front.open
+	_hud.paged = paged   # the keys' plate goes under any page, the pause page's too
+	if paged and not _paged:   # what was on the glass before the page came up comes down
+		if _steel != null:
+			_steel.hush()
+		if not _page.open:
+			_page.hush()
+	_paged = paged
 	var reading := _with >= 0 or _reading >= 0
 	if _steel != null:
 		_steel.over_page = reading   # a line said now goes over what's being read, not under it
-		_steel.show_corner(not reading)
+		_steel.show_corner(not paged and not reading)
 	if _street != null:
 		_street.hushed = busy and not _args.has("shots")
 	if not _hud.visible:

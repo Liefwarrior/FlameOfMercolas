@@ -26,13 +26,13 @@
        "seconds": 3600, "done": "AN HOUR ON A STRANGER'S BEDROLL. YOU GET UP WHOLE.", "whole": "YOU'RE WHOLE. THE BEDROLL CAN WAIT."}
     ],
     "gull_rooms": [
-      {"name": "bed_nw", "label": "The bed", "kind": "bed", "pos": [-3.275, 0.0, 0.825], "size": [1.95, 0.55, 0.95], "yaw": 0,
+      {"name": "bed_nw", "label": "The bed", "kind": "bed", "pos": [-3.375, 0.0, 0.825], "size": [1.95, 0.55, 0.95], "yaw": 0,
        "whose": {"room": "nw"}},
-      {"name": "bed_sw", "label": "A master's bed", "kind": "bed", "pos": [-3.275, 0.0, 5.975], "size": [1.95, 0.55, 0.95], "yaw": 0,
+      {"name": "bed_sw", "label": "A master's bed", "kind": "bed", "pos": [-3.375, 0.0, 5.975], "size": [1.95, 0.55, 0.95], "yaw": 0,
        "whose": {"room": "sw"}},
-      {"name": "bed_ne", "label": "A master's bed", "kind": "bed", "pos": [3.275, 0.0, 0.825], "size": [1.95, 0.55, 0.95], "yaw": 0,
+      {"name": "bed_ne", "label": "A master's bed", "kind": "bed", "pos": [4.275, 0.0, 0.825], "size": [1.95, 0.55, 0.95], "yaw": 0,
        "whose": {"room": "ne"}},
-      {"name": "bed_se", "label": "A master's bed", "kind": "bed", "pos": [3.275, 0.0, 5.975], "size": [1.95, 0.55, 0.95], "yaw": 0,
+      {"name": "bed_se", "label": "A master's bed", "kind": "bed", "pos": [4.275, 0.0, 5.975], "size": [1.95, 0.55, 0.95], "yaw": 0,
        "whose": {"room": "se"}}
     ],
     "parlour": [

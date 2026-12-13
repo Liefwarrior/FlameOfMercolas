@@ -81,14 +81,15 @@ const LEARNED_BODY := "THAT'S THE WHOLE OF IT. BLEED HIM AND THE EMBER TAKES HIM
 const OPEN_LINE := "HIS %s TURNED ON YOURS. HE'S OPEN."   # the old build's lesson plate (session_duel.cpp), which only had blades
 const OPEN_WITH := ["HAND", "BLOW", "CUDGEL", "CUDGEL", "BLADE"]   # what turned, by brawl.hpp's Weapon
 const EMBER_HELD := "GABRI'S EMBER, SHUTTERED"
-## The glare off the ember: a warm wash that's heaviest round the edge of the frame, so the man it
-## caught stays in the middle of it and you can see him go.
+## The glare off the ember: a burn round the edge of the frame and nothing over the middle, so the
+## man it caught stays clear in it and you can see him go. Orange, not cream: it's fire in your eye,
+## not a page turning white.
 const GLARE := """shader_type canvas_item;
 uniform float glare = 0.0;
 void fragment() {
 	vec2 d = (SCREEN_UV - vec2(0.5, 0.45)) * vec2(1.5, 1.0);
-	float edge = smoothstep(0.12, 0.75, length(d));
-	COLOR = vec4(1.0, 0.80, 0.50, glare * mix(0.16, 0.78, edge));
+	float edge = smoothstep(0.42, 0.95, length(d));
+	COLOR = vec4(1.0, 0.58, 0.22, glare * 0.72 * edge);
 }
 """
 
@@ -182,6 +183,7 @@ var _cast_was := false
 var _craft_line: Label       # what's in hand to cast, under the bars
 var _wisp: OmniLight3D       # the light you're holding, if you are
 var _wisp_t := 0.0
+var _said_ms := 0            # when the line that's up went up (ticks), so a page can tell it's old
 var _queue: Array = []       # lines waiting their turn on the glass: [text, seconds]
 var _ember_line: Label
 var _glare := 0.0            # the ember, opened
@@ -910,11 +912,11 @@ func _catch_light(who: Node3D) -> void:
 	burn.omni_range = 3.4
 	burn.omni_attenuation = 1.2
 	burn.shadow_enabled = false
-	burn.light_energy = 2.4
+	burn.light_energy = 0.9   # a glow on him, not a lamp in his face: any more and the face goes white
 	_player.get_parent().add_child(burn)
 	var toward := _player.global_position - who.global_position
 	toward.y = 0.0
-	burn.global_position = who.global_position + toward.normalized() * 0.55 + Vector3(0, 1.55, 0)
+	burn.global_position = who.global_position + toward.normalized() * 0.9 + Vector3(0, 1.3, 0)
 	var tw := burn.create_tween()
 	tw.tween_property(burn, "light_energy", 0.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(burn.queue_free)
@@ -1933,13 +1935,29 @@ func _toward(goal: Vector3, to: Vector3) -> Vector3:
 
 
 # ---------------------------------------------------------------- on the glass
-func say(text: String, hold: float = 2.6) -> void:
+## `about` is whoever the line names, so their name comes back the way it's written once the
+## shout is cased ("off Harl", not "off harl").
+func say(text: String, hold: float = 2.6, about := "") -> void:
 	said = text
-	_line.text = Front.cased(text)
+	_said_ms = Time.get_ticks_msec()
+	_line.text = Front.cased_about(text, about) if not about.is_empty() else Front.cased(text)
 	_place_line()
 	_line_plate.visible = true
 	_line_t = hold
 	_tell(text)
+
+
+## A page just came up over the world: a line that was already up before it (said a while back,
+## in the street or through the last door) comes down rather than sit on the new page, and what
+## was waiting behind it goes too. A line said as the page opens stays, and goes over it.
+func hush(older := 0.25) -> void:
+	if _line_plate == null or not _line_plate.visible:
+		return
+	if (Time.get_ticks_msec() - _said_ms) * 0.001 < older:
+		return
+	_line_plate.visible = false
+	_line_t = 0.0
+	_queue.clear()
 
 
 ## The same, but it waits for whatever's up there to come down first.

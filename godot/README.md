@@ -1631,6 +1631,13 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 Not across from the old window build yet: the court and the hearing, the nemesis, burglary, and
 rebinding keys.
 
+- Round two's notes. Pages hide the keys plate, the bars and any old line still up; talk and
+  read boxes show whole lines only and PgUp/PgDn or the right stick reads on; the E prompt sits on
+  the plate. The Gull's guest floor maps whole now (72 floors, walls across the squares, not on the
+  lines between), and walkmap_check walks the chambermaid's round. A hand in a coat at arm's length
+  doesn't need a sight line to get felt, same as the Gull's own rule (Harl, behind his hull, was
+  blind to it). Thin light under doors is a crack, not a bar. Cells to run again:
+  gull_rooms, hanging_hall, drowned_hold, boathouse, east_end, tide_run.
 - The seams. Nothing new to look at, it's so the next things go in without the scene being torn
   open each time. The glue's split one file a part of the sim (see The sim underneath), ABI 19 --
   on Windows, `pwsh godot/tools/build_sim.ps1` again or the game won't load the old dll. The sim's

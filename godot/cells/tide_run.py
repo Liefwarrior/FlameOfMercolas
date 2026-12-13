@@ -316,7 +316,7 @@ c.box(LIFT[0] - 0.3, H - 0.02, LIFT[1] - 0.3, LIFT[2] + 0.3, H + 0.7, LIFT[3] + 
 for i in range(7):                                                             # its boards, with the boathouse's light between them
     z0 = LIFT[1] + i * (LIFT[3] - LIFT[1]) / 7
     c.box(LIFT[0], H - 0.07, z0 + 0.03, LIFT[2], H - 0.035, z0 + (LIFT[3] - LIFT[1]) / 7 - 0.03, tone(BOARD, 0.1))
-c.box(LIFT[0], H - 0.03, LIFT[1], LIFT[2], H - 0.02, LIFT[3], (0.86, 0.70, 0.46), glow=2.4)   # the light, behind the gaps
+c.box(LIFT[0], H - 0.03, LIFT[1], LIFT[2], H - 0.02, LIFT[3], (0.78, 0.63, 0.42), glow=1.1)   # the light, behind the gaps: not so hot it blows out
 for bz in (LIFT[1] + 0.25, LIFT[3] - 0.25):                                    # the two ledgers the boards are nailed to
     c.box(LIFT[0] - 0.1, H - 0.22, bz - 0.06, LIFT[2] + 0.1, H - 0.1, bz + 0.06, tone(TIMBER_D))
 c.spot((LX, H + 0.5, LZ), (LX + 0.25, LAND, LZ + 0.2), color=(1.0, 0.82, 0.58), energy=4.5, reach=5.5, angle=26, fall=0.6)

@@ -431,6 +431,10 @@ func _panels(t: Dictionary) -> void:
 			var talk: TalkPanel = t["talk"]
 			talk.prompt("E  Speak with the chandler at the Weighhouse door")
 			await _look("walking, %s subtitles" % ("large" if big else "small"), [hud, street, _steel, talk])
+			var gap := talk._prompt.get_global_rect().position.y - street._said_box.get_global_rect().end.y
+			if gap < 8.0:
+				_wrong("walking, %s subtitles: the E prompt's plate is %d px under what's said over it" % [
+						"large" if big else "small", int(gap)])
 			talk.prompt("")
 		street._name.visible = false
 		street._words.visible = false
@@ -487,7 +491,16 @@ func _panels(t: Dictionary) -> void:
 	map.begin({"title": "The Tarwalk", "where": "The Docks of Granadad", "floors": floors, "areas": areas,
 			"doors": doors, "bounds": Rect2()})
 	map._root.modulate.a = 1.0
-	await _down("map", [map], 20, bars)
+	await _down("map", [map], 20)   # the bars go under any page (the scene puts the corner away)
+	# the street's list on the side: it fits under the heading, or it says it turns over and does
+	var side := map._line
+	if side.get_content_height() > side.size.y + 1.0:
+		if not map._list_long or not map._keys.text.contains("PG DN"):
+			_wrong("map: the street's list runs past the side and nothing turns it over")
+		else:
+			await _key(KEY_PAGEDOWN)
+			if map._list_top == 0:
+				_wrong("map: Page Down doesn't turn the street's list over")
 	map.end()
 	if not t.has("pack"):
 		await _ending(t["ending"])
@@ -506,7 +519,7 @@ func _panels(t: Dictionary) -> void:
 	var talk: TalkPanel = t["talk"]
 	talk.begin({"who": "brann", "call": "Chandler", "job": "shopkeeper"})
 	talk._root.modulate.a = 1.0
-	await _down("talk", [talk], 8, bars)
+	await _down("talk", [talk], 8)   # the bars go while you talk (the scene puts the corner away)
 	# somebody says something while you're talking, and the steel has news: the street's line
 	# keeps off the page (the scene hushes it) and the steel's goes on the page, clear of the words
 	if t.has("street"):
@@ -537,8 +550,24 @@ func _panels(t: Dictionary) -> void:
 	for who: String in ["onna", "maell"]:   # the two with the longest things to ask about
 		talk.begin({"who": who, "call": who.capitalize(), "job": ""})
 		talk._root.modulate.a = 1.0
-		await _look("talk with %s" % who, [talk], bars)
+		await _look("talk with %s" % who, [talk])
+		await _whole_lines("talk with %s" % who, talk)
 		talk.end()
+	# a long thing read: whole lines in its box, and Page Down turns it a box at a time, still whole
+	var long := ""
+	for n in 9:
+		long += "A stevedore, by the hands and the shoulders, laid out on a board on one of their sheets. "
+	talk.read("The dead man", "Mission of the Flame", long)
+	talk._root.modulate.a = 1.0
+	await _look("a long read", [talk])
+	await _whole_lines("a long read", talk)
+	await _key(KEY_PAGEDOWN)
+	await _whole_lines("a long read, a page down", talk)
+	if is_zero_approx(talk._text.get_v_scroll_bar().value):
+		_wrong("a long read: Page Down didn't turn it over")
+	await _key(KEY_PAGEUP)
+	await _whole_lines("a long read, back up", talk)
+	talk.end()
 	talk.begin({"who": "brann", "call": "Chandler", "job": "shopkeeper"})
 	talk._root.modulate.a = 1.0
 	await _key(KEY_E)
@@ -556,6 +585,25 @@ func _panels(t: Dictionary) -> void:
 	await _look("lock", [lock], bars)
 	lock.end()
 	await _ending(t["ending"])
+
+
+## The answer's box is a whole number of its lines tall, it stops scrolled on the top of a line
+## (nothing cut at its foot, no feet of letters showing under the rule), and a long one names the
+## keys that turn it over.
+func _whole_lines(where: String, talk: TalkPanel) -> void:
+	await process_frame
+	await process_frame
+	var p := talk.pitch()
+	var h := talk._text.size.y
+	if absf(h / p - roundf(h / p)) > 0.02:
+		_wrong("%s: the answer's box is %.2f lines tall, not whole ones" % [where, h / p])
+	if h < p * 2.0:
+		_wrong("%s: the answer's box has room for %d lines" % [where, int(h / p)])
+	var v := talk._text.get_v_scroll_bar().value
+	if absf(v / p - roundf(v / p)) > 0.02:
+		_wrong("%s: the answer stops %.2f lines down, part way down a line" % [where, v / p])
+	if talk._text.get_content_height() > h + 1.0 and not talk._more.visible:
+		_wrong("%s: the answer runs past its box and nothing says how to turn it over" % where)
 
 
 ## The ending, at every size: it doesn't shut, so it's walked through once a size, sped up.

@@ -104,6 +104,24 @@ func _run() -> void:
 	var named := MapPage.name_at(Vector2(3, 300), Vector2(200, 15), Vector2(800, 600))
 	if named.x - 100.0 < 0.0:
 		wrong.append("a name at the sheet's edge starts off it, at %s" % named)
+	# two rooms side by side: their names don't run into each other, and a name wider than its room
+	# goes onto two lines
+	var taken: Array = []
+	var first := MapPage.clear_of(taken, Vector2(300, 200), Vector2(220, 32))
+	taken.append(Rect2(first - Vector2(110, 16), Vector2(220, 32)))
+	var second := MapPage.clear_of(taken, Vector2(420, 200), Vector2(220, 32))
+	if Rect2(second - Vector2(110, 16), Vector2(220, 32)).intersects(taken[0]):
+		wrong.append("two names side by side sit on each other (%s, %s)" % [first, second])
+	var two := MapPage.split_name("The north-west room", TalkPanel.face(true), MapPage.AREA_SIZE, 120.0)
+	if two.size() != 2 or two[0] + " " + two[1] != "The north-west room":
+		wrong.append("a long room's name splits as %s" % [two])
+	if MapPage.AREA_SIZE * 720.0 / 1080.0 < 16.0 or MapPage.DOOR_SIZE * 720.0 / 1080.0 < 13.0:
+		wrong.append("the sheet's names are %d and %d px at 720" % [MapPage.AREA_SIZE * 2 / 3, MapPage.DOOR_SIZE * 2 / 3])
+
+	# a part given as a room and as an area is named once
+	var room := {"name": "The north-west room", "box": [0.0, 0.0, 3.0, 5.0]}
+	if MapPage.once_each([room, {"name": "The passage", "box": [3.0, 0.0, 4.0, 9.0]}, room.duplicate(true)]).size() != 2:
+		wrong.append("a room handed twice is named twice on the map")
 
 	# the wheel: in on Hesk and he stays under the pointer
 	page.zoom_at(at_hesk, 3, size)

@@ -2,6 +2,11 @@ class_name TalkPanel
 extends CanvasLayer
 ## The conversation on screen: who you're speaking to, what they said, and what you can ask.
 ## Also owns the small "E  Master Venn" prompt you get for looking at somebody.
+##
+## The answer's box is always a whole number of its lines tall, at either text size, and it only
+## ever stops scrolled to the top of a line: so no line shows cut in half at its foot, and no line
+## shows the feet of its letters under the rule. A long one turns over with Page Up and Page Down,
+## or the right stick, as well as the wheel; W and S are the topics.
 
 signal closed
 
@@ -14,6 +19,11 @@ const SIZES := [17, 18, 20, 22, 23, 24, 25, 26, 27, 28, 30, 38, 40, 44, 58, 88] 
 ## How far down the glass the words start: who it is on the left, what to ask on the right. Half
 ## way, so an answer has room for more than a line or two with the text large.
 const WORDS_AT := 0.5
+const SIZE := 28                 # the answer's words
+const LEADING := 7               # between its lines
+const FOOT := 48.0               # what's left under the words at the foot of the glass (the asks stop there too)
+const STEP := 0.12               # the right stick held over: a line every this many seconds
+const PROMPT_FOOT := -174.0      # the prompt plate's foot, up from the foot of the glass
 
 var talk: Talk
 var tags: Dictionary = {}
@@ -24,7 +34,8 @@ var _serif: SystemFont
 var _italic: SystemFont
 static var _kept: Array = [null, null]   # the upright and the italic, made the once
 var _root: Control
-var _prompt: Label
+var _prompt: Plate        # "E  Master Venn", on the plate everything else said on the glass sits on
+var _prompt_line: Label
 var _name: Label
 var _sub: Label
 var _text: RichTextLabel
@@ -35,6 +46,9 @@ var _sel := 0
 var _reading := false        # the box is showing a thing looked at, not somebody speaking
 var _asks_head: Label
 var _asks_rule: ColorRect
+var _said: VBoxContainer
+var _more: Label             # the keys that turn a long answer over, when it's longer than its box
+var _stick_t := 0.0
 
 
 ## The game's face, upright or italic: one of each for the whole run. A face made new for every
@@ -59,20 +73,13 @@ func _ready() -> void:
 	_serif = face()
 	_italic = face(true)
 
-	_prompt = Label.new()
-	_prompt.add_theme_font_override("font", _serif)
-	_prompt.add_theme_font_size_override("font_size", 30)
-	_prompt.add_theme_color_override("font_color", PAPER)
-	_prompt.add_theme_color_override("font_outline_color", INK)
-	_prompt.add_theme_constant_override("outline_size", 10)
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.anchor_left = 0.0
-	_prompt.anchor_right = 1.0
-	_prompt.offset_top = -210
-	_prompt.offset_bottom = -160
+	# the prompt: on the words' plate like the rest, so it reads on a bright wall, its foot a little
+	# clear of the steel's line under it (Steel._place_line) and the street's plate over it
+	_prompt = Plate.new()
 	_prompt.visible = false
 	add_child(_prompt)
+	_prompt_line = _prompt.line(28, PAPER, false, true)
+	_prompt.pin(0.5, 1.0, Vector2(0, PROMPT_FOOT), Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
 
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -103,9 +110,10 @@ func _ready() -> void:
 	said.anchor_right = 0.60
 	said.anchor_top = WORDS_AT
 	said.anchor_bottom = 1.0
-	said.offset_bottom = -Steel.CORNER.y   # clear of the bars, under the dark at the foot of it
+	said.offset_bottom = -FOOT   # the bars go while you're talking, so the words have it down to here
 	said.add_theme_constant_override("separation", 6)
 	_root.add_child(said)
+	_said = said
 
 	_name = Label.new()
 	_name.add_theme_font_override("font", _serif)
@@ -127,16 +135,29 @@ func _ready() -> void:
 	_text = RichTextLabel.new()
 	_text.bbcode_enabled = true
 	_text.scroll_following = false   # a new answer is read from its first word, not its last
-	_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_text.size_flags_vertical = Control.SIZE_SHRINK_BEGIN   # whole lines of it (_fit_lines); the rest's left under
 	_text.add_theme_font_override("normal_font", _serif)
 	_text.add_theme_font_override("italics_font", _italic)
-	_text.add_theme_font_size_override("normal_font_size", 28)
+	_text.add_theme_font_size_override("normal_font_size", SIZE)
 	_text.add_theme_font_size_override("italics_font_size", 24)
 	_text.add_theme_color_override("default_color", PAPER)
-	_text.add_theme_constant_override("line_separation", 7)
+	_text.add_theme_constant_override("line_separation", LEADING)
 	_text.meta_underlined = false
 	_text.meta_clicked.connect(func(meta: Variant) -> void: _pick(String(meta)))
 	said.add_child(_text)
+	_text.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _snap.call_deferred())
+	var rest := Control.new()
+	rest.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	said.add_child(rest)
+	_more = Label.new()
+	_more.add_theme_font_override("font", _serif)
+	_more.add_theme_font_size_override("font_size", 18)
+	_more.add_theme_color_override("font_color", DIM)
+	_more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_more.visible = false
+	said.add_child(_more)
+	said.resized.connect(func() -> void: _fit_lines.call_deferred())
 
 	var asks := VBoxContainer.new()
 	asks.anchor_left = 0.66
@@ -168,7 +189,7 @@ func _ready() -> void:
 
 
 func prompt(text: String) -> void:
-	_prompt.text = text
+	_prompt_line.text = text
 	_prompt.visible = not text.is_empty() and not open
 
 
@@ -271,6 +292,7 @@ func _refresh() -> void:
 		if not last:
 			bb += "\n\n"
 	_text.text = bb
+	_fit_lines.call_deferred()
 	_scroll_to.call_deferred(newest)
 
 	for c in _list.get_children():
@@ -306,6 +328,65 @@ func _refresh() -> void:
 func _scroll_to(paragraph: int) -> void:
 	await get_tree().process_frame
 	_text.scroll_to_paragraph(paragraph)
+	_snap()
+
+
+## One of the answer's lines, top to the next one's top: every line's the same, an asked line in
+## the smaller italic too (the line's as tall as the face it's set in).
+func pitch() -> float:
+	return _serif.get_height(SIZE) + LEADING
+
+
+## The box as many whole lines tall as there's room for under the name, and the keys that turn it
+## over named under it when there's more than fits.
+func _fit_lines() -> void:
+	if _said == null or not _root.visible:
+		return
+	var p := pitch()
+	var sep := float(_said.get_theme_constant("separation"))
+	var hint := _more.get_combined_minimum_size().y + sep
+	var room := _said.size.y - _text.position.y - hint
+	var lines := maxi(1, int(floor((room + 0.5) / p)))
+	if not is_equal_approx(_text.custom_minimum_size.y, lines * p):
+		_text.custom_minimum_size.y = lines * p
+	var long := _text.get_content_height() > lines * p + 1.0
+	_more.text = ("RIGHT STICK  read on" if Pad.plugged() else "PG UP  PG DN  read on") if long else ""
+	_more.visible = long
+	_snap()
+
+
+## Whole lines only: wherever the wheel or a key left it, the box stops on the top of a line.
+func _snap() -> void:
+	var bar := _text.get_v_scroll_bar()
+	var p := pitch()
+	var at := minf(roundf(bar.value / p), floorf(maxf(0.0, bar.max_value - bar.page) / p + 0.001)) * p
+	if not is_equal_approx(at, bar.value):
+		bar.value = at
+
+
+## A line or a box's worth on, down (+) or up (-).
+func _turn(lines: int) -> void:
+	var bar := _text.get_v_scroll_bar()
+	bar.value = clampf(bar.value + lines * pitch(), 0.0, maxf(0.0, bar.max_value - bar.page))
+	_snap()
+
+
+## How many whole lines the box shows.
+func lines_shown() -> int:
+	return int(roundf(_text.size.y / pitch()))
+
+
+func _process(delta: float) -> void:
+	if not open or not _root.visible or (shop != null and shop.open):
+		return
+	var y := Pad._stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y).y if Pad.plugged() else 0.0
+	if absf(y) < 0.5:
+		_stick_t = 0.0
+		return
+	_stick_t -= delta
+	if _stick_t <= 0.0:
+		_stick_t = STEP
+		_turn(1 if y > 0.0 else -1)
 
 
 func _mark() -> void:
@@ -334,6 +415,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_mark()
 	elif Actions.pressed(event, &"page_take"):
 		_pick(_choices[_sel])
+	elif key == KEY_PAGEDOWN:
+		_turn(maxi(1, lines_shown() - 1))
+	elif key == KEY_PAGEUP:
+		_turn(-maxi(1, lines_shown() - 1))
 	else:
 		return
 	get_viewport().set_input_as_handled()

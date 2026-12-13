@@ -150,6 +150,10 @@ func _run() -> void:
 	if int(ring.heard(0)[0]) <= heat:
 		wrong.append("caught in the act and nothing on your name (%d)" % int(ring.heard(0)[0]))
 
+	# at arm's length the map's sight line doesn't come into it (Tavern::noticeBy's reach clause):
+	# a shipwright stood face-on two squares off, a post between, under a lamp, still feels the hand
+	await _reach_case(street, search, trade, world, lit)
+
 	# it goes through a door and into a save with the rest of what's been had
 	var kept := search.keep()
 	var back := Search.new()
@@ -157,6 +161,7 @@ func _run() -> void:
 	if back.coin(vkey) != 300 or not back.holds.has(key):
 		wrong.append("the coats didn't come through a save")
 
+	street.map = null
 	if wrong.is_empty():
 		print("lift check: ok")
 		quit(0)
@@ -164,3 +169,57 @@ func _run() -> void:
 		for w in wrong:
 			print("lift check: ", w)
 		quit(1)
+
+
+## A floor and a post out at x 20, baked into a map of the sim's own, and a hand put in a coat
+## across the post: the map says no line, the reach says it doesn't need one.
+func _reach_case(street: Street, search: Search, trade: Trade, world: Node3D, lit: Array) -> void:
+	var ground := StaticBody3D.new()
+	world.add_child(ground)
+	for b: Array in [[Vector3(20.25, -0.25, 1.35), Vector3(4.5, 0.5, 4.5)],   # the floor
+			[Vector3(20.25, 1.5, 1.35), Vector3(0.9, 3.0, 0.9)]]:               # the post, one square
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = b[1]
+		shape.shape = box
+		shape.position = b[0]
+		ground.add_child(shape)
+	await physics_frame
+	await physics_frame
+	var you := Vector3(20.25, 0.0, 0.45)
+	var him := Vector3(20.25, 0.0, 2.25)
+	var m := SimMap.bake(WalkGrid.new(world.get_world_3d().direct_space_state), [["you", you], ["him", him]])
+	if not m.hand_to(street.ring.sim):
+		wrong.append("the little map with the post didn't go to the sim")
+		return
+	street.map = m
+	var wright := Node3D.new()
+	world.add_child(wright)
+	wright.global_position = him
+	wright.rotation.y = 0.0   # facing -z, at you
+	street._people.append({"node": wright, "tags": {"id": "wright_3", "job": "maritime", "name": "Harl"},
+			"beat": [], "yaw": 0.0})
+	var i := street._people.size() - 1
+	street._sight = [i]
+	street._player.global_position = you
+	street.crouched = false
+	street.noise = 0
+	lit[0] = 70
+	street._put(i)
+	var raw: PackedInt32Array = street.ring.sim.call("notice_by", i, 70, 0, 0, 0, 0)
+	if raw.size() < 7 or raw[4] != 0 or raw[6] > 512:
+		wrong.append("the post should be between them two squares apart on the map: %s" % [raw])
+	var key := search.pocket("lift_check", street._people[i]["tags"])
+	var craft := street.sheet.level("cracksmanship")
+	var got := street.lift(i, search, key, trade)
+	if not got["caught"]:
+		wrong.append("face-on at arm's length under a lamp, %d craft against a shipwright's %d wits, the post " \
+				% [craft, search.wits(street._people[i]["tags"])] + "blinded him: %s" % [got])
+	elif String(got["line"]) != "HARL WAS WATCHING YOUR HANDS.":
+		wrong.append("caught across the post it said %s" % got["line"])
+	if Front.cased_about(String(got["line"]), String(got.get("name", ""))) != "Harl was watching your hands.":
+		wrong.append("on the glass it reads %s" % Front.cased_about(String(got["line"]), String(got.get("name", ""))))
+	if Front.cased_about("LIFTED 11C AND PURSE OFF HARL.", "Harl") != "Lifted 11c and purse off Harl.":
+		wrong.append("the lifted line cases to %s" % Front.cased_about("LIFTED 11C AND PURSE OFF HARL.", "Harl"))
+	if Front.cased_about("LIFTED 3C OFF MASTER VENN, AND SEEN.", "Master Venn") != "Lifted 3c off Master Venn, and seen.":
+		wrong.append("Venn's comes out %s" % Front.cased_about("LIFTED 3C OFF MASTER VENN, AND SEEN.", "Master Venn"))

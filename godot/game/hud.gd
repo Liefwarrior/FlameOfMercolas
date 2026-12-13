@@ -18,7 +18,9 @@ extends CanvasLayer
 ## guess -- talk, the casebook, the pack, yourself, the map, the wait -- by whatever's plugged in,
 ## keys or a pad. A row goes the first time its key's pressed, and the plate goes when they all
 ## have or when it's been up a while, whichever's first. Whether it's been told rides on the steel
-## with the duel's lesson, so a save keeps it told.
+## with the duel's lesson, so a save keeps it told. A page up over the world (the map, the sheet,
+## the pack, the casebook, a talk, the pause page...) puts the plate away till it's shut again, and
+## its time doesn't run under one.
 ##
 ## The compass is the old ribbon: half the circle at a time scrolling under a fixed notch, the eight
 ## points on it, and a tick in amber over each thing the casebook wants you at -- the same things
@@ -45,6 +47,12 @@ var aimed := false               # something's on the dot that E acts on
 var hour := -1.0                 # the clock, or -1 for no clock here
 var coin := -1                   # the purse, or -1 for no purse here
 var pinned := false              # the clock's up for as long as this is (the pause page)
+## a page is up over the world: the keys' plate goes under it, not through it
+var paged := false:
+	set(on):
+		paged = on
+		if _keys != null:
+			_keys.visible = _keys_on and not on
 
 var _ribbon: Control
 var _clock: Label
@@ -64,38 +72,40 @@ var _risen := 0                  # how many times the strip has come up
 var _keys: Plate                 # the keys, named the once
 var _key_rows: Dictionary = {}   # a key -> its row on the plate
 var _keys_t := 0.0
+var _keys_on := false            # the plate's been put up and hasn't gone yet (a page may be over it)
 var _keys_pad := false           # what the rows name: a pad's buttons, or the keys
 
 
 func _ready() -> void:
 	layer = 5
+	process_mode = Node.PROCESS_MODE_ALWAYS   # the clock stays up under the pause page, which stops the world
 	var serif := TalkPanel.face()
 	_ribbon = Control.new()
 	_ribbon.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_ribbon.position = Vector2(-WIDE * 0.5, 18)
-	_ribbon.size = Vector2(WIDE, 30)
+	_ribbon.size = Vector2(WIDE, 34)
 	_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ribbon)
 	var back := ColorRect.new()
 	back.color = Color(INK, 0.42)
 	back.position = Vector2(0, 4)
-	back.size = Vector2(WIDE, 22)
+	back.size = Vector2(WIDE, 26)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ribbon.add_child(back)
 	for p: String in POINTS:
-		var l := _label(serif, 17 if p.length() == 1 else 13, PAPER if p.length() == 1 else DIM)
+		var l := _label(serif, 20 if p.length() == 1 else 17, PAPER if p.length() == 1 else DIM)
 		l.text = p
 		_ribbon.add_child(l)
 		_letters.append(l)
 	var notch := ColorRect.new()
 	notch.color = AMBER
 	notch.position = Vector2(WIDE * 0.5 - 1, 0)
-	notch.size = Vector2(2, 30)
+	notch.size = Vector2(2, 34)
 	notch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ribbon.add_child(notch)
 	_clock = _label(serif, 18, PAPER)
 	_clock.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_clock.position = Vector2(-60, 52)
+	_clock.position = Vector2(-60, 56)
 	_clock.size = Vector2(120, 24)
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_clock)
@@ -204,7 +214,8 @@ func teach_keys() -> void:
 		_key_rows[k[0]] = row
 	_keys.fit()
 	_keys.modulate.a = 0.0
-	_keys.visible = true
+	_keys_on = true
+	_keys.visible = not paged
 	_keys_t = KEYS_UP
 
 
@@ -228,7 +239,7 @@ func used(what: Variant) -> void:
 
 
 func keys_up() -> bool:
-	return _keys != null and _keys.visible and _keys_t > 0.0
+	return _keys != null and _keys_on and _keys_t > 0.0
 
 
 ## What an action's key is called on the glass: the pad's button for it when there's a pad in,
@@ -294,9 +305,12 @@ func _process(delta: float) -> void:
 	for i in POINTS.size():
 		var x := across(i * 45.0, heading)
 		var l: Label = _letters[i]
-		l.visible = x >= 0.0
+		# a point going off either end fades out before its letters reach the end: never half a word
+		var room := minf(x - l.size.x * 0.5, WIDE - x - l.size.x * 0.5) if x >= 0.0 else -1.0
+		l.visible = room > 0.0
 		if l.visible:
-			l.position = Vector2(x - l.size.x * 0.5, 4)
+			l.position = Vector2(x - l.size.x * 0.5, 3)
+			l.modulate.a = clampf(room / 28.0, 0.0, 1.0)
 	while _marks.size() < ticks.size():
 		var m := ColorRect.new()
 		m.color = AMBER
@@ -309,7 +323,7 @@ func _process(delta: float) -> void:
 		var x := across(float(ticks[i]), heading) if i < ticks.size() else -1.0
 		m.visible = x >= 0.0
 		if m.visible:
-			m.position = Vector2(x - 2.0, 26)
+			m.position = Vector2(x - 2.0, 30)
 	if hour >= 0.0 and int(hour) != _last_hour:
 		if _last_hour >= 0:
 			_clock_t = NEWS
@@ -326,7 +340,7 @@ func _process(delta: float) -> void:
 	_purse_t = maxf(0.0, _purse_t - delta)
 	_purse.visible = _purse_t > 0.0
 	_bar_t = maxf(0.0, _bar_t - delta)
-	if _keys.visible:
+	if _keys_on:
 		if Pad.plugged() != _keys_pad and _keys_t > 0.0:   # a pad in or out: the plate names what's there now
 			var left := _key_rows.keys()
 			var t := _keys_t
@@ -336,10 +350,11 @@ func _process(delta: float) -> void:
 					used(k)
 			_keys_t = t
 			_keys.modulate.a = 1.0
-		if visible:   # the time it's up is time stood in the world, not under a page
+		if visible and not paged and not get_tree().paused:   # time stood in the world, not under a page
 			_keys_t = maxf(0.0, _keys_t - delta)
-		_keys.modulate.a = move_toward(_keys.modulate.a, 1.0 if _keys_t > 0.0 else 0.0, delta * 2.0)
+			_keys.modulate.a = move_toward(_keys.modulate.a, 1.0 if _keys_t > 0.0 else 0.0, delta * 2.0)
 		if _keys_t <= 0.0 and _keys.modulate.a <= 0.0:
+			_keys_on = false
 			_keys.visible = false
 	_bar.modulate.a = move_toward(_bar.modulate.a, 1.0 if _bar_t > 0.0 else 0.0, delta * 6.0)
 	_paint_dot()
