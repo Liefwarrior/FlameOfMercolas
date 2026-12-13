@@ -33,13 +33,13 @@
        "items": ["dock_salve"], "coin": 2}
     ],
     "gull_rooms": [
-      {"name": "box_nw", "label": "The strongbox", "pos": [-2.0, 0.0, 0.83], "size": [0.5, 0.46, 0.6], "yaw": 0,
+      {"name": "box_nw", "label": "The strongbox", "pos": [-2.1, 0.0, 0.83], "size": [0.5, 0.46, 0.6], "yaw": 0,
        "items": [], "coin": 0, "lock": "warded", "room": "nw"},
-      {"name": "box_sw", "label": "A master's strongbox", "pos": [-2.0, 0.0, 5.98], "size": [0.5, 0.46, 0.6], "yaw": 0,
+      {"name": "box_sw", "label": "A master's strongbox", "pos": [-2.1, 0.0, 5.98], "size": [0.5, 0.46, 0.6], "yaw": 0,
        "items": ["artifact", "letter"], "coin": 14, "lock": "plain", "room": "sw"},
-      {"name": "box_ne", "label": "A master's strongbox", "pos": [2.0, 0.0, 0.83], "size": [0.5, 0.46, 0.6], "yaw": 0,
+      {"name": "box_ne", "label": "A master's strongbox", "pos": [3.0, 0.0, 0.83], "size": [0.5, 0.46, 0.6], "yaw": 0,
        "items": ["artifact", "moonshine"], "coin": 14, "lock": "warded", "room": "ne"},
-      {"name": "box_se", "label": "A master's strongbox", "pos": [2.0, 0.0, 5.98], "size": [0.5, 0.46, 0.6], "yaw": 0,
+      {"name": "box_se", "label": "A master's strongbox", "pos": [3.0, 0.0, 5.98], "size": [0.5, 0.46, 0.6], "yaw": 0,
        "items": ["artifact", "bottle"], "coin": 14, "lock": "plain", "room": "se"}
     ],
     "parlour": [
