@@ -42,6 +42,20 @@ second all the way over) are the old build's. `game/pad.gd` is all of it, and th
 
     godot --headless --path godot --script res://tools/pad_check.gd
 
+## The art
+
+Everything licensed lives in `godot/licensed/`, which this repo ignores: the Synty packs, the
+Malbers clips, the Kenney and LOT sounds, and what gets built out of them (the kit index, the
+cells, the baked clips). It's its own private repo, with Git LFS for everything that isn't text,
+and it's cloned straight into that folder:
+
+    git clone https://github.com/Liefwarrior/FlameOfMercolas-art godot/licensed
+
+The first time, from the PC that has the art, `tools/art_repo.ps1` makes that repo and pushes it.
+On its own it only says how big the push is; `-Go` does it. It stops if the folder's over 9 GiB,
+because GitHub's free LFS is 10 GiB stored and 10 GiB downloaded a month. Every clone counts
+against the 10 downloaded, so clone it where it's wanted and not on every throwaway checkout.
+
 ## Cells
 
 A cell is one Morrowind-style chunk of Granadad. It's a Python file in `cells/` that places kit
@@ -1454,6 +1468,9 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 1. The Ring of Illusion and act-as.
+
+- The art has a home (see The art): `tools/art_repo.ps1` puts `godot/licensed/` in a private
+  repo with LFS, cloned back into the same folder. The game repo stays public and never sees it.
 
 - Two more stashes in the Outfall itself (see Searching): the sacks by the Cut's door and the
   bedroll in the Holdout. Both sit on props the cell already had, so the cell doesn't need
