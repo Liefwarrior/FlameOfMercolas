@@ -90,7 +90,7 @@ func _keys() -> void:
 	# a free key onto a verb: its first key goes, the second stays
 	var got := Controls.bind(&"forward", _key(KEY_Z))
 	if not got["ok"] or _first(&"forward") != KEY_Z or not _has_key(&"forward", KEY_UP) or _has_key(&"forward", KEY_W):
-		wrong.append("O onto forward leaves %s (%s)" % [Controls.shown(&"forward"), got])
+		wrong.append("Z onto forward leaves %s (%s)" % [Controls.shown(&"forward"), got])
 	if Controls.holder(_key(KEY_W)) != &"":
 		wrong.append("W still belongs to %s" % Controls.holder(_key(KEY_W)))
 
@@ -115,7 +115,7 @@ func _keys() -> void:
 	# the same key again
 	got = Controls.bind(&"forward", _key(KEY_Z))
 	if not got["ok"] or not String(got["note"]).ends_with("already."):
-		wrong.append("O onto forward twice says %s" % got)
+		wrong.append("Z onto forward twice says %s" % got)
 
 	# a mouse button's a key; a pad button goes in the pad half, and the key half stays
 	got = Controls.bind(&"interact", _mouse(MOUSE_BUTTON_MIDDLE))
@@ -155,7 +155,7 @@ func _file() -> void:
 	if not Controls.path().begins_with(Saves.dir):
 		wrong.append("the file's at %s, not beside the saves" % Controls.path())
 	var text := FileAccess.get_file_as_string(Controls.path())
-	for line in ["bind forward O\n", "bind vertical Up", "bind interact MOUSE3", "PAD_Y", "set sensitivity 40",
+	for line in ["bind forward Z\n", "bind vertical Up", "bind interact MOUSE3", "PAD_Y", "set sensitivity 40",
 			"set invert_y 1", "set pad_deadzone 25"]:
 		if not text.contains(line):
 			wrong.append("the file hasn't '%s'" % line)

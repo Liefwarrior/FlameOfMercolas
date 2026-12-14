@@ -405,6 +405,7 @@ func _ask_sim(tags: Dictionary, topic: String) -> Dictionary:
 		var r := s.verb(Social.Kind.DRINK if topic == DRINK else Social.Kind.TONE)
 		if topic == DRINK and r["ok"]:
 			_guild_deed(tags, Standing.Deed.BOUGHT_DRINK)
+			Work.count("drinks")   # the Disciple's night pot counts them
 		return {"text": report(String(r["line"])), "learned": [], "coin": r["coin"]}
 	var r := s.pick(int(topic.trim_prefix(TREE)))
 	tree = s.tree() if int(r["menu"]) != 0 else []

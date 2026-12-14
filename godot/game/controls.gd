@@ -45,7 +45,7 @@ const ROWS := [
 	[&"look_down", "Look down", "Tilt your head down -- at the rat by your boots, say -- without a mouse."],
 	[&"sprint", "Run", "Hold it to run. Let go to walk. Crouched is the quiet walk."],
 	[&"crouch", "Crouch", "Down on your haunches: quieter, slower, and what a hand in somebody's coat goes off. Tap it and you stay down, hold it and you're up when you let go."],
-	[&"vertical", "Jump", "Up off the ground."],
+	[&"vertical", "Jump / climb", "Up onto a ledge, over a gap, down off an edge, or a jump."],
 	[&"attack", "Swing", "One press brings the hands up and swings. Hold it for the hard one."],
 	[&"block", "Guard", "Held, never latched. Takes the worst off what lands on you."],
 	[&"cast", "Cast", "Casts the crafting in hand. It says so out loud if it can't."],

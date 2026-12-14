@@ -1633,6 +1633,10 @@ Not across from the old window build yet: the cases shelf and letters, the pries
 making your own crafting, and the 23 notables not placed yet (the shops and trades, the compound
 holders and the ruin, Cull, Herdis and Sedge -- most want a cell of their own).
 
+- The second four landed together (roofs, the deeper talk, work, the weather and maps): ABI 21,
+  so build the dll again. A drink stood counts toward the night pot and a climb or a leap toward
+  the Tenant's line now. The work page moved to O, the journal kept L. Run east_end.py,
+  tarwalk_gull.py and gilded_gull.py again.
 - Weather, the map's fog and the ward map (game/weather.gd, game/world.gd, game/ward_map.gd). The
   weather's the old build's sum off the seed, the day and the hour, same pinned days: fog, overcast
   or wind, two to four spells a day with an hour's ramp either end. Under the open sky it thickens

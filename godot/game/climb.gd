@@ -504,6 +504,8 @@ func _watch_feet(player: CharacterBody3D) -> void:
 func _settle(player: CharacterBody3D, fell: float) -> void:
 	var verb := _verb
 	_verb = ""
+	if verb == "climb" or verb == "leap":
+		Work.count(verb + "s")   # the Tenant's line counts them
 	var p := player.global_position
 	_was = p
 	_top = p.y
