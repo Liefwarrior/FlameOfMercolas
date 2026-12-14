@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "PHASE 15+ (Lane M): PAID PASSAGE, the owner's one fast travel (PHASE-15-HANDOFF.md, Phase 15+ ruling 4: a boat or cart between known places, with a fare and travel hours).",
+    "BOATS are the waterman's hire: DOCKS-GAZETTEER.md K20 'Merle's Boats -- Boathouse and waterman's hire'; barks.json personal.merle 'Every soul this waterman's carried is a fare.' and 'The ferry runs when I say the water's kind.' The stairs a waterman puts in at are the ward's own water edges: the Long Quay ('stone seawall quay, 3 berths') and the Beaching Strand ('shingle beach; hulls are careened').",
+    "CARTS are the carter rounds: DOCKS-GAZETTEER.md section 2.7 'Carter rounds (16 carters, 3 circuits): EAST (Long Store dispatch -> dock-load east -> Bond -> market), WEST (dock-load west -> crane -> Dawnstalls muster -> Salt Row -> cooperage -> Ropewalk)'. The stops are the rounds' own named places. The novel's own wagons (Lord of Trojia L2013, L2045: Chala's wagon, 'four days of insistent riding') are the precedent for paying to ride somebody's cart.",
+    "x, y, band: the stand you board from and are set down on, world tiles (the sign table's own frame). Each one sits on the place's own sign anchor or the authored ground in front of it.",
+    "rules: fare = fareBase + tiles / farePerTiles, hours = hoursBase + tiles / hoursPerTiles (integer, Chebyshev tiles between stands). A ration is 2 C and a room at the Gull 12 C (compound.hpp kRationPrice, tavern.hpp kRoomPrice), so a ride sits between the two."
+  ],
+  "rules": {
+    "boat": { "fareBase": 3, "farePerTiles": 40, "hoursBase": 1, "hoursPerTiles": 90 },
+    "cart": { "fareBase": 2, "farePerTiles": 40, "hoursBase": 1, "hoursPerTiles": 60 }
+  },
+  "stages": [
+    { "id": "merles_stair", "place": "Merle's Boats", "mode": "boat",
+      "x": 118, "y": 58, "band": 19, "hand": "A WATERMAN AT MERLE'S STAIR" },
+    { "id": "long_quay_stair", "place": "The Long Quay", "mode": "boat",
+      "x": 44, "y": 59, "band": 19, "hand": "A WATERMAN AT THE QUAY STEPS" },
+    { "id": "strand_shingle", "place": "The Beaching Strand", "mode": "boat",
+      "x": 166, "y": 52, "band": 18, "hand": "A WATERMAN ON THE SHINGLE" },
+    { "id": "long_store_dispatch", "place": "The Long Store", "mode": "cart",
+      "x": 119, "y": 113, "band": 19, "hand": "A CARTER AT THE DISPATCH" },
+    { "id": "kings_bond_dock", "place": "The King's Bond", "mode": "cart",
+      "x": 121, "y": 65, "band": 19, "hand": "A CARTER AT THE BOND" },
+    { "id": "dawnstalls_muster", "place": "Dawnstalls", "mode": "cart",
+      "x": 78, "y": 69, "band": 19, "hand": "A CARTER AT THE MUSTER" },
+    { "id": "ropewalk_yard", "place": "The Ropewalk", "mode": "cart",
+      "x": 35, "y": 117, "band": 19, "hand": "A CARTER AT THE ROPEWALK" }
+  ]
+}

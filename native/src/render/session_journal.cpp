@@ -41,11 +41,42 @@ constexpr std::size_t kJournalSearchMax = 24;
     return static_cast<sim::Angle>(octant * kEighth);
 }
 
+/// PLAY2: the facing STRAIGHT at a Q8 offset, integers only. The talk key
+/// answers a fifteen-degree cone now, and an octant can be twenty-two off;
+/// so start from the octant and close in on the line by the cross product's
+/// sign (the same forward table the cone itself reads).
+[[nodiscard]] sim::Angle facingToward(std::int32_t dx, std::int32_t dy, sim::Angle fallback) noexcept {
+    if (dx == 0 && dy == 0) {
+        return fallback;
+    }
+    const std::int32_t start = octantToward(dx, dy, fallback);
+    std::int32_t lo = start - sim::kTurnFull / 10;
+    std::int32_t hi = start + sim::kTurnFull / 10;
+    const auto wrap = [](std::int32_t a) {
+        return static_cast<sim::Angle>(((a % sim::kTurnFull) + sim::kTurnFull) % sim::kTurnFull);
+    };
+    while (lo < hi) {
+        const std::int32_t mid = lo + (hi - lo) / 2;
+        const std::int64_t fx = sim::forward_x_q16(wrap(mid));
+        const std::int64_t fy = sim::forward_y_q16(wrap(mid));
+        // Negative: the offset is clockwise of this facing -- turn further.
+        if (static_cast<std::int64_t>(dx) * fy - static_cast<std::int64_t>(dy) * fx < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return wrap(lo);
+}
+
 /// Where a tile is on the ward map: the place it stands in, else the street
 /// it stands on or beside. -1 off the map.
 [[nodiscard]] int journalPlaceAt(std::int32_t x, std::int32_t y) {
-    const int place = mapPlaceUnder(x, y);
-    return place >= 0 ? place : mapWayUnder(x, y, 4);
+    // R3-PLAY (D6): the session's one resolver. A talk's site is written as
+    // the reckon point when it opens (Session::interact), so it is always a
+    // surface tile here -- under the ward that's the quay grate, never the
+    // street corner whose numbers the dungeon happens to share.
+    return Session::placeAtTile(x, y, 4, false);
 }
 
 /// A dated line of the entry's pane, with the keyword spans moved along by
@@ -524,8 +555,13 @@ std::vector<JournalEntryRow> Session::journalEntryRows() const {
         } else {
             const std::string met = lastMetPlace(*entry);
             if (!met.empty()) {
+                // PHASE 15+ FEEL R2: and whether that counter's open now.
+                const std::string trade = tradeWordAt(journalPlaceAt(entry->talkSiteX,
+                                                                     entry->talkSiteY));
                 rows.push_back(JournalEntryRow{JournalRowKind::Map, entry->kind, entry->key,
-                                               name + " WAS AT " + met, false});
+                                               name + " WAS AT " + met +
+                                                   (trade.empty() ? "" : " -- " + trade),
+                                               false});
             }
         }
     }
@@ -660,14 +696,20 @@ bool Session::journalSpeakerInReach(std::int32_t actorId) const {
         if (who == nullptr || who->band != body_->band()) {
             return false;
         }
-        const std::int32_t dx = who->x - body_->tileX();
-        const std::int32_t dy = who->y - body_->tileY();
-        return std::max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy) <= kWardTalkReachTiles;
+        // PLAY2: in reach means E answers them once you turn to them -- the
+        // talk key's own cone, asked along the turn journalTalkBack makes.
+        const sim::Angle turn = facingToward(sim::q8_tile_centre(who->x) - body_->x(),
+                                             sim::q8_tile_centre(who->y) - body_->y(), body_->yaw());
+        return aimedPersonFrom(body_->x(), body_->y(), body_->band(), turn, kTalkAimReachQ8).wardId ==
+               who->id;
     }
-    // THE GULL'S OWN RULE: talkTo() opens on whoever is nearest in reach, so
-    // they are "in reach" exactly when they are that body.
-    const sim::Actor* near = tavern_->nearestTo(body_->x(), body_->y(), sim::kReachQ8);
-    return near != nullptr && near->id() == actorId;
+    const sim::Actor* who = tavern_->actorById(actorId);
+    if (who == nullptr) {
+        return false;
+    }
+    const sim::Angle turn = facingToward(who->x() - body_->x(), who->y() - body_->y(), body_->yaw());
+    return aimedPersonFrom(body_->x(), body_->y(), body_->band(), turn, kTalkAimReachQ8).houseId ==
+           actorId;
 }
 
 bool Session::journalTalkBack(std::int32_t actorId, std::int32_t siteX, std::int32_t siteY,
@@ -685,7 +727,7 @@ bool Session::journalTalkBack(std::int32_t actorId, std::int32_t siteX, std::int
             dx = who->x() - body_->x();
             dy = who->y() - body_->y();
         }
-        body_->setYaw(octantToward(dx, dy, body_->yaw()));
+        body_->setYaw(facingToward(dx, dy, body_->yaw()));
         resetJournalPage();
         // THE REAL PATH: the same press E makes, pages put down and all.
         interact();

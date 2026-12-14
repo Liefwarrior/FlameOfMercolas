@@ -134,8 +134,8 @@ TEST_CASE("a missing or broken bake degrades to darkness, never to a crash") {
     // must not be able to stop the game booting.
     CHECK(loadLamps("/definitely-not-a-directory", "docks_surface").empty());
     CHECK(loadLamps(granadad::content::contentDir(), "no_such_world").empty());
-    CHECK_THROWS(readLampBake("not json at all"));
-    CHECK_THROWS(readLampBake("{\"schemaVersion\":1}"));
+    CHECK_THROWS((void)readLampBake("not json at all"));
+    CHECK_THROWS((void)readLampBake("{\"schemaVersion\":1}"));
 }
 
 TEST_CASE("the shipped Docks bake carries the 28 authored light sources") {

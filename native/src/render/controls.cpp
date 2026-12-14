@@ -56,7 +56,7 @@ struct ActionNames {
 // choice.
 constexpr ActionNames kActions[] = {
     {Action::Forward, "forward", "FORWARD",
-     "WALK. HOLD RUN WITH IT TO SPRINT, AND WALK STRAIGHT INTO A LOW LEDGE TO HAUL YOURSELF OVER IT."},
+     "WALK. HOLD RUN WITH IT TO SPRINT. A WALL STOPS YOU; JUMP HAULS YOU OVER A LOW ONE."},
     {Action::Back, "back", "BACK",
      "WALK BACKWARDS, SLOWER THAN YOU CAME, AND WITH NO IDEA WHAT IS BEHIND YOU."},
     {Action::StrafeLeft, "strafe_left", "STEP LEFT",
@@ -119,6 +119,15 @@ constexpr ActionNames kActions[] = {
      "STEPS THE QUICK BAR BACK."},
     {Action::Screenshot, "screenshot", "SCREENSHOT",
      "WRITES A PNG BESIDE THE GAME. A CAPTURE TOOL, NOT A GAMEPLAY CONTROL."},
+    // PHASE 15+ LANE H (begin)
+    {Action::QuickRadial, "quick_ring", "QUICK RING",
+     "HOLD FOR THE QUICK SLOTS IN A RING. LEAN THE MOUSE OR THE STICK TOWARD ONE; LET GO TO TAKE IT UP."},
+    // PHASE 15+ LANE H (end)
+    // PHASE 15+ FEEL (P7): keyboard pitch.
+    {Action::LookUp, "look_up", "LOOK UP",
+     "TILT YOUR HEAD UP. THE MOUSE DOES THIS BETTER; THE KEY IS HERE FOR PLAYING WITHOUT ONE."},
+    {Action::LookDown, "look_down", "LOOK DOWN",
+     "TILT YOUR HEAD DOWN -- AT THE RAT BY YOUR BOOTS, SAY -- WITHOUT A MOUSE."},
 };
 static_assert(sizeof(kActions) / sizeof(kActions[0]) == kActionCount,
               "every action needs a name and a label, or the keys page lies");
@@ -719,6 +728,12 @@ ControlSettings ControlSettings::defaults() noexcept {
     set(Action::QuickNext, Key::WheelDown, Key::PadRight);
     set(Action::QuickPrev, Key::WheelUp, Key::PadLeft);
     set(Action::Screenshot, Key::F12);
+    // PHASE 15+ LANE H: the wheel on the two keys the world never used --
+    // Q by the movement hand, and the D-pad's down (up is NOTES).
+    set(Action::QuickRadial, Key::Q, Key::PadDown);
+    // PHASE 15+ FEEL (P7): the arrows turn, so the two keys above them tilt.
+    set(Action::LookUp, Key::PageUp);
+    set(Action::LookDown, Key::PageDown);
     return out;
 }
 
@@ -800,6 +815,55 @@ void ControlSettings::sanitise() noexcept {
     if (pad.saturationPercent <= pad.deadzonePercent) {
         pad.saturationPercent = std::min(100, pad.deadzonePercent + 10);
     }
+    // PHASE 15: the volumes into 0..10, and the day onto a preset, so a
+    // hand-edited "day_minutes 100" plays as the 2 HOURS the row will print.
+    volumeMaster = clampInt(volumeMaster, 0, kMaxVolumeStep);
+    volumeEffects = clampInt(volumeEffects, 0, kMaxVolumeStep);
+    volumeMusic = clampInt(volumeMusic, 0, kMaxVolumeStep);
+    dayMinutes = kDayLengths[dayLengthIndex(dayMinutes)].minutes;
+    windowMode = clampInt(windowMode, 0, 1);
+    difficulty = clampInt(difficulty, -100, 100);
+    brightness = clampInt(brightness, 0, kMaxBrightnessStep);
+    subtitles = clampInt(subtitles, 0, 1);
+    subtitleSize = clampInt(subtitleSize, 0, 1);
+    windowSize = clampInt(windowSize, 0, kWindowSizeCount);
+    textSize = clampInt(textSize, 0, 1);
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15 -- the day length presets
+// ---------------------------------------------------------------------------
+
+std::int32_t dayLengthIndex(std::int32_t minutes) noexcept {
+    if (minutes <= 0) {
+        return 0;
+    }
+    std::int32_t best = 0;
+    std::int32_t bestGap = INT32_MAX;
+    // Longest first, and only a STRICTLY closer preset takes over, so a tie
+    // keeps the longer day.
+    for (std::int32_t i = 0; i < kDayLengthCount; ++i) {
+        const std::int32_t gap = std::abs(kDayLengths[i].minutes - minutes);
+        if (gap < bestGap) {
+            best = i;
+            bestGap = gap;
+        }
+    }
+    return best;
+}
+
+std::int32_t dayLengthScale(std::int32_t minutes) noexcept {
+    return kRealTimeDayMinutes / kDayLengths[dayLengthIndex(minutes)].minutes;
+}
+
+std::string_view dayLengthLabel(std::int32_t minutes) noexcept {
+    return kDayLengths[dayLengthIndex(minutes)].label;
+}
+
+std::int32_t stepDayLength(std::int32_t minutes, std::int32_t delta) noexcept {
+    const std::int32_t at = dayLengthIndex(minutes);
+    const std::int32_t next = ((at + delta) % kDayLengthCount + kDayLengthCount) % kDayLengthCount;
+    return kDayLengths[next].minutes;
 }
 
 std::string ControlSettings::toText() const {
@@ -829,7 +893,23 @@ std::string ControlSettings::toText() const {
         << "set pad_deadzone " << pad.deadzonePercent << '\n'
         << "set pad_saturation " << pad.saturationPercent << '\n'
         << "set pad_look " << pad.lookBamPerSecond << '\n'
-        << "set pad_trigger_deadzone " << pad.triggerDeadzonePercent << '\n';
+        << "set pad_trigger_deadzone " << pad.triggerDeadzonePercent << '\n'
+        // PHASE 15: the sound, 0 to 10, and the day in real minutes (1440 is
+        // real time; 720, 360, 120, 60 and 30 are the other choices).
+        << "set volume " << volumeMaster << '\n'
+        << "set effects " << volumeEffects << '\n'
+        << "set music " << volumeMusic << '\n'
+        << "set day_minutes " << dayMinutes << '\n'
+        // PHASE 15+ (Lane F): 0 a window, 1 the whole screen.
+        << "set window " << windowMode << '\n'
+        << "set difficulty " << difficulty << '\n'
+        // LAYOUT PASS (P15+): brightness 0..10 (5 as graded), subtitles and
+        // their size, and the window size (0 as opened, 1..4 the presets).
+        << "set brightness " << brightness << '\n'
+        << "set subtitles " << subtitles << '\n'
+        << "set subtitle_size " << subtitleSize << '\n'
+        << "set window_size " << windowSize << '\n'
+        << "set text_size " << textSize << '\n';
     return out.str();
 }
 
@@ -1012,6 +1092,28 @@ ControlSettings ControlSettings::fromText(std::string_view text) {
                 candidate.pad.lookBamPerSecond = number;
             } else if (what == "pad_trigger_deadzone") {
                 candidate.pad.triggerDeadzonePercent = number;
+            } else if (what == "volume") {
+                candidate.volumeMaster = number;
+            } else if (what == "effects") {
+                candidate.volumeEffects = number;
+            } else if (what == "music") {
+                candidate.volumeMusic = number;
+            } else if (what == "day_minutes") {
+                candidate.dayMinutes = number;
+            } else if (what == "window") {
+                candidate.windowMode = number;
+            } else if (what == "difficulty") {
+                candidate.difficulty = number;
+            } else if (what == "brightness") {
+                candidate.brightness = number;
+            } else if (what == "subtitles") {
+                candidate.subtitles = number;
+            } else if (what == "subtitle_size") {
+                candidate.subtitleSize = number;
+            } else if (what == "window_size") {
+                candidate.windowSize = number;
+            } else if (what == "text_size") {
+                candidate.textSize = number;
             }
         }
     }

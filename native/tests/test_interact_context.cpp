@@ -16,9 +16,14 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <string>
+#include <vector>
 
 #include "granadad/content/content_dir.hpp"
+#include "granadad/render/pull.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/sim/docks.hpp"
 #include "granadad/sim/stealth.hpp"
@@ -468,7 +473,7 @@ TEST_CASE("no row of the aim prompt ever says the same word twice") {
     CHECK(named > 20);
 }
 
-TEST_CASE("with the fists up, a street body's prompt says the swing cannot reach them") {
+TEST_CASE("with the fists up, a street body's prompt never says the swing can't reach them (R3-PLAY D4)") {
     // NINE AND THE STICKS: THE RETICLE DOES NOT LIE ABOUT THE HAND. A street
     // body is in TALK reach and out of the swing's -- Tavern::sightlineTarget
     // walks the Gull's roster only, so SWING on the Tarwalk whiffs with
@@ -497,11 +502,249 @@ TEST_CASE("with the fists up, a street body's prompt says the swing cannot reach
             const Session::InteractTarget up = session.interactTarget();
             CHECK(up.verb == "TALK");
             CHECK(up.subject == aim.subject);
-            CHECK(up.note.find("NO BLOW REACHES THEM") != std::string::npos);
+            // R3-PLAY (D4): the street is hittable now; the note never claims otherwise.
+            CHECK(up.note.find("NO BLOW REACHES THEM") == std::string::npos);
             // And LOWER HANDS puts it away again.
             session.tavern().lowerPlayerHands();
             CHECK(session.interactTarget().note.find("NO BLOW REACHES THEM") == std::string::npos);
         }
     }
     CHECK(found);
+}
+
+// PLAY2: E NEEDED PIXEL-EXACT AIM. The critic's quit moment: E on Petra a
+// couple of steps up the Tarwalk read "NOTHING HERE WORTH WRITING DOWN."
+// E now talks to the nearest person inside a cone round the eye's line --
+// fifteen degrees, widened by a body's own half-width -- with a clear line
+// to them, within three tiles; and the reticle names exactly who answers.
+TEST_CASE("E talks to the person in the cone from all eight sides, and not from just outside it") {
+    Session session(gullAt(10, 153, 63, sim::gull::kGroundBand));
+    session.stepMany(sim::MoveInput{}, 2);
+    const sim::WardPopulation& people = session.people();
+    // A street body standing clear: nobody else within six tiles, and every
+    // one of the eight spots two tiles off it is open ground with a clear
+    // line to it.
+    const std::int32_t offsets[8][2] = {{2, 0}, {2, 2}, {0, 2}, {-2, 2}, {-2, 0}, {-2, -2}, {0, -2}, {2, -2}};
+    const sim::WardActor* who = nullptr;
+    for (const sim::WardActor& actor : people.actors()) {
+        if (!actor.visible() || session.tavern().playerInside()) {
+            continue;
+        }
+        bool alone = true;
+        for (const sim::WardActor& other : people.actors()) {
+            if (&other != &actor && other.visible() && other.band == actor.band &&
+                std::abs(other.x - actor.x) <= 6 && std::abs(other.y - actor.y) <= 6) {
+                alone = false;
+                break;
+            }
+        }
+        if (!alone) {
+            continue;
+        }
+        bool open = true;
+        for (const auto& o : offsets) {
+            const std::int32_t x = actor.x + o[0];
+            const std::int32_t y = actor.y + o[1];
+            open = open && session.tiles().standable(x, y, actor.band) &&
+                   session.tiles().lineOfSight(x, y, actor.x, actor.y, actor.band);
+        }
+        if (open) {
+            who = &actor;
+            break;
+        }
+    }
+    REQUIRE(who != nullptr);
+    const std::int32_t id = who->id;
+    const std::int32_t ax = who->x;
+    const std::int32_t ay = who->y;
+    const std::int32_t band = who->band;
+    for (const auto& o : offsets) {
+        session.placeBodyAt(ax + o[0], ay + o[1], band);
+        REQUIRE_FALSE(session.tavern().playerInside());
+        const std::int32_t px = session.body().x();
+        const std::int32_t py = session.body().y();
+        const std::int32_t tx = ax * 256 + 128;
+        const std::int32_t ty = ay * 256 + 128;
+        const double dx = tx - px;
+        const double dy = ty - py;
+        const double d = std::sqrt(dx * dx + dy * dy);
+        // The edge: across = r + along * tan15, with across = d sin t and
+        // along = d cos t. Found by bisection, in degrees.
+        double lo = 0.0;
+        double hi = 89.0;
+        for (int i = 0; i < 60; ++i) {
+            const double mid = (lo + hi) / 2.0;
+            const double t = mid * 3.14159265358979323846 / 180.0;
+            const double across = d * std::sin(t);
+            const double along = d * std::cos(t);
+            if (across * 1000.0 <= static_cast<double>(Session::kTalkBodyRadiusQ8) * 1000.0 +
+                                       along * static_cast<double>(Session::kTalkConeTanMilli)) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        const std::int32_t bearing = pullTickBam(px, py, tx, ty);
+        for (const int side : {-1, 1}) {
+            INFO("offset ", o[0], ",", o[1], " side ", side, " edge ", lo);
+            const auto bam = [](double degrees) {
+                return static_cast<std::int32_t>(std::lround(degrees * 65536.0 / 360.0));
+            };
+            // INSIDE the edge: the reticle names them, E talks to them.
+            session.body().setYaw((bearing + side * bam(lo - 1.5)) & 65535);
+            const Session::InteractTarget aim = session.interactTarget();
+            CHECK(aim.verb == "TALK");
+            CHECK(aim.speaker == sim::kWardSpeakerIdBase + id);
+            CHECK_FALSE(aim.offAxis);
+            session.interact();
+            CHECK(session.talking());
+            CHECK(session.tavern().dialogue().speaker().name == aim.subject);
+            session.closeConversation();
+            // JUST OUTSIDE: not them -- neither the reticle nor the key.
+            session.body().setYaw((bearing + side * bam(lo + 2.0)) & 65535);
+            const Session::InteractTarget off = session.interactTarget();
+            CHECK(off.speaker != sim::kWardSpeakerIdBase + id);
+            session.interact();
+            CHECK_FALSE(session.talking());
+            session.closeConversation();
+        }
+    }
+}
+
+TEST_CASE("a person in the cone past talk reach puts nothing on the reticle, and E says she won't hear you") {
+    Session session(gullAt(10, 153, 63, sim::gull::kGroundBand));
+    session.stepMany(sim::MoveInput{}, 2);
+    const sim::WardPopulation& people = session.people();
+    bool found = false;
+    for (const sim::WardActor& actor : people.actors()) {
+        if (found || !actor.visible()) {
+            continue;
+        }
+        bool alone = true;
+        for (const sim::WardActor& other : people.actors()) {
+            if (&other != &actor && other.visible() && other.band == actor.band &&
+                std::abs(other.x - actor.x) <= 7 && std::abs(other.y - actor.y) <= 7) {
+                alone = false;
+                break;
+            }
+        }
+        // Four tiles east of them, looking west down a clear line.
+        const std::int32_t x = actor.x + 4;
+        if (!alone || !session.tiles().standable(x, actor.y, actor.band) ||
+            !session.tiles().lineOfSight(x, actor.y, actor.x, actor.y, actor.band)) {
+            continue;
+        }
+        session.placeBodyAt(x, actor.y, actor.band);
+        if (session.tavern().playerInside()) {
+            continue;
+        }
+        session.body().setYaw(sim::kFacingWest);
+        const Session::InteractTarget aim = session.interactTarget();
+        found = true;
+        // Out of earshot is not a talk: not her name, no key, no note. (The
+        // ground behind her may still name itself -- that's the place's.)
+        CHECK(aim.verb != "TALK");
+        CHECK(aim.kind != AimKind::Person);
+        CHECK(aim.subject != people.identity(actor.id).name);
+        CHECK(aim.note != "TOO FAR");
+        session.interact();
+        CHECK_FALSE(session.talking());
+        CHECK(session.lastMessage().find("WON'T HEAR YOU FROM HERE") != std::string::npos);
+        CHECK(session.lastMessage().find("NOTHING HERE") == std::string::npos);
+    }
+    CHECK(found);
+}
+
+TEST_CASE("PLAY2: inside reach the nearest near the line answers -- two steps off at 8-20 degrees beats three dead on") {
+    // Found, not placed: two people on the ward's own ground and a stand
+    // tile where B is dead on the eye's line about three tiles out and A is
+    // about two tiles out, 8 to 20 degrees off it -- both inside the cone
+    // and inside talk reach, nobody else in the cone. A answers.
+    Session session(gullAt(10, 153, 63, sim::gull::kGroundBand));
+    session.stepMany(sim::MoveInput{}, 2);
+    const std::vector<sim::WardActor>& all = session.people().actors();
+    int found = 0;
+    for (const sim::WardActor& a : all) {
+        for (const sim::WardActor& b : all) {
+            if (found >= 3 || &a == &b || !a.visible() || !b.visible() || a.band != b.band ||
+                std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)) > 4) {
+                continue;
+            }
+            for (std::int32_t sy = b.y - 4; sy <= b.y + 4 && found < 3; ++sy) {
+                for (std::int32_t sx = b.x - 4; sx <= b.x + 4 && found < 3; ++sx) {
+                    if (!session.tiles().standable(sx, sy, b.band)) {
+                        continue;
+                    }
+                    const double bdx = b.x - sx;
+                    const double bdy = b.y - sy;
+                    const double adx = a.x - sx;
+                    const double ady = a.y - sy;
+                    const double bd = std::sqrt(bdx * bdx + bdy * bdy);
+                    const double ad = std::sqrt(adx * adx + ady * ady);
+                    if (bd < 2.8 || bd > 2.99 + 0.2 || ad < 1.8 || ad > 2.3) {
+                        continue;
+                    }
+                    const double cosT = (adx * bdx + ady * bdy) / (ad * bd);
+                    const double deg = std::acos(std::clamp(cosT, -1.0, 1.0)) * 180.0 / 3.14159265358979323846;
+                    if (deg < 8.0 || deg > 20.0) {
+                        continue;
+                    }
+                    const std::int32_t px = sx * 256 + 128;
+                    const std::int32_t py = sy * 256 + 128;
+                    const std::int32_t yaw = pullTickBam(px, py, b.x * 256 + 128, b.y * 256 + 128);
+                    // Nobody else anywhere near the two of them.
+                    bool crowd = false;
+                    for (const sim::WardActor& c : all) {
+                        crowd = crowd || (&c != &a && &c != &b && c.visible() && c.band == b.band &&
+                                          std::max(std::abs(c.x - sx), std::abs(c.y - sy)) <= 4);
+                    }
+                    if (crowd || !session.tiles().lineOfSight(sx, sy, a.x, a.y, b.band) ||
+                        !session.tiles().lineOfSight(sx, sy, b.x, b.y, b.band)) {
+                        continue;
+                    }
+                    const Session::AimedPerson on =
+                        session.aimedPersonFrom(px, py, b.band, static_cast<sim::Angle>(yaw),
+                                                Session::kTalkAimReachQ8);
+                    INFO("stand ", sx, ",", sy, " A ", a.x, ",", a.y, " (", ad, " tiles, ", deg,
+                         " deg) B ", b.x, ",", b.y, " (", bd, " tiles, on the line)");
+                    CHECK(on.wardId == a.id);
+                    ++found;
+                }
+            }
+        }
+    }
+    MESSAGE("geometries checked: ", found);
+    CHECK(found >= 1);
+}
+
+TEST_CASE("PLAY2: the standing frames carry no far hail -- the spawn at 08, 19, 22 and the taproom door") {
+    // The opening frame's reticle named a woman fifteen tiles down the
+    // Tarwalk "TOO FAR / E - TALK" while Petra stood two steps off. Out of
+    // reach the reticle says nothing at all about a person.
+    for (const int hour : {8, 19, 22}) {
+        SessionConfig config;
+        config.contentDir = content::contentDir();
+        config.world = sim::docks::kWorldName;
+        config.timeOfDay = hour * 3600;
+        config.timeOfDayGiven = true;
+        config.width = 320;
+        config.height = 180;
+        Session session(config);
+        session.stepMany(sim::MoveInput{}, 2);
+        const Session::InteractTarget aim = session.interactTarget();
+        INFO(hour, ":00 -- ", aim.verb, " / ", aim.subject, " / ", aim.note);
+        CHECK(aim.note != "TOO FAR");
+        if (aim.kind == AimKind::Person) {
+            CHECK(session.aimedPerson(Session::kTalkAimReachQ8).any());
+        }
+    }
+    // The taproom threshold, looking in.
+    Session gull(gullAt(20, 153, 67, sim::gull::kGroundBand));
+    gull.stepMany(sim::MoveInput{}, 2);
+    const Session::InteractTarget in = gull.interactTarget();
+    INFO("taproom -- ", in.verb, " / ", in.subject, " / ", in.note);
+    CHECK(in.note != "TOO FAR");
+    if (in.kind == AimKind::Person) {
+        CHECK(gull.aimedPerson(Session::kTalkAimReachQ8).any());
+    }
 }

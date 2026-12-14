@@ -167,6 +167,8 @@
 #
 #   companions/devin.json   4 KB
 #   companions/gabri.json   4 KB
+#   companions/hesk.json    2 KB  (the HESK quick start: gabri.json's build,
+#                                  renamed per the owner's 2026-12-10 ruling)
 !content/raws/companions/**
 
 # --- re-admitted: the four audio packs the sound manifest draws from ---
@@ -193,6 +195,13 @@
 # Java-side raws (materials, fluids, treatments...) ride along; the C++ exe
 # never opens them and the price is noise-level.
 !content/raws/**
+
+# --- re-admitted: the COMMITTED audio (Phase 15+, the sound map) ---
+# content/audio/little-robot is the Little Robot Sound Factory subset the game
+# maps (CC-BY 3.0, credited in CREDITS.txt beside it), ~0.6 MB. The sound-map
+# test checks every committed file it names exists, so the gate needs it, and
+# the standalone pack carries it. The licensed Kenney/LOT trees stay out.
+!content/audio/**
 
 # --- re-admitted: the Daggerfall flow's chargen content (#92) ---
 # ~40 KB, three files: the nine callings, the ward's ten questions and the

@@ -10,14 +10,19 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "granadad/content/content_dir.hpp"
 #include "granadad/content/world_reader.hpp"
 #include "granadad/render/session.hpp"
+#include "granadad/sim/barks.hpp"
 #include "granadad/sim/casebook.hpp"
 #include "granadad/sim/contract.hpp"
 #include "granadad/sim/dialogue.hpp"
@@ -109,20 +114,25 @@ TEST_CASE("the casebook loads the owner's own trail, and every lead is reachable
             ++deadEnds;
         } else if (lead.opens.empty()) {
             // The only lead allowed to open nothing without being a dead end is
-            // the one that closes the surface trail.
-            CHECK(lead.close);
+            // the one that ends the surface trail. PHASE 15 F1: it ENDS the
+            // trail and turns the outfall round; the case closes in the Parlour.
+            CHECK(lead.endsTrail);
         }
     }
     // At least two, because "clues, witnesses, dead ends" is the brief and one
     // dead end is an accident rather than a design.
     CHECK(deadEnds >= 2);
 
-    // EXACTLY ONE CLOSES IT.
+    // EXACTLY ONE ENDS IT, and none closes it: the case closes under the ward
+    // (PHASE 15 F1), not on a lead.
+    std::int32_t enders = 0;
     std::int32_t closers = 0;
     for (const Lead& lead : file.leads()) {
+        enders += lead.endsTrail ? 1 : 0;
         closers += lead.close ? 1 : 0;
     }
-    CHECK(closers == 1);
+    CHECK(enders == 1);
+    CHECK(closers == 0);
 
     // Every lead has words. A blank clue is a walk across the district for
     // nothing, and it would look exactly like a lead that had not been found.
@@ -137,6 +147,59 @@ TEST_CASE("the casebook loads the owner's own trail, and every lead is reachable
         CHECK(lead.found.size() < 96);
         CHECK(lead.dread > 0);
     }
+}
+
+TEST_CASE("casebook_more.json lands: what it says of a lead is what the sim reads, and a null drops a field") {
+    // content/ only gets new files, so casebook.json is as it shipped and the
+    // Phase 15 rewrites (the Outfall turning around, the Hold ending the trail
+    // instead of closing the case) sit in casebook_more.json, laid over it by
+    // lead id. If that page stopped parsing or stopped landing the old trail
+    // would come back with nothing saying so.
+    const std::filesystem::path page = content::contentDir() / "raws" / "quests" / "casebook_more.json";
+    std::ifstream in(page, std::ios::binary);
+    REQUIRE(in);
+    const nlohmann::json more = nlohmann::json::parse(in, nullptr, false);
+    REQUIRE(more.is_object());
+    const CasebookRaws& file = raws();
+    std::int32_t fields = 0;
+    for (const nlohmann::json& later : more["leads"]) {
+        const std::int32_t at = file.indexOf(later["id"].get<std::string>());
+        REQUIRE(at >= 0);
+        const Lead& lead = file.leads()[static_cast<std::size_t>(at)];
+        INFO("lead: ", lead.id);
+        const auto text = [&later](const char* key) { return foldToAscii(later[key].get<std::string>()); };
+        const auto flag = [&later](const char* key) { return later[key].is_boolean() && later[key].get<bool>(); };
+        for (const auto& [key, value] : later.items()) {
+            INFO("field: ", key);
+            if (key == "detail") {
+                CHECK(lead.detail == text("detail"));
+            } else if (key == "found") {
+                CHECK(lead.found == text("found"));
+            } else if (key == "reopenedBy") {
+                CHECK(lead.reopenedBy == text("reopenedBy"));
+            } else if (key == "reopenFound") {
+                CHECK(lead.reopenFound == text("reopenFound"));
+            } else if (key == "reopenDetail") {
+                CHECK(lead.reopenDetail == text("reopenDetail"));
+            } else if (key == "seam") {
+                CHECK(lead.seam == text("seam"));
+            } else if (key == "endsTrail") {
+                CHECK(lead.endsTrail == flag("endsTrail"));
+            } else if (key == "close") {
+                CHECK(lead.close == flag("close"));  // a null is false: the field's gone
+            } else {
+                continue;  // `book` and the like are the Godot page's, not the sim's
+            }
+            ++fields;
+        }
+    }
+    CHECK(fields > 0);
+    // the Hold, by name: it ends the surface trail and no longer closes the case
+    const std::int32_t hold = file.indexOf("drowned-hold");
+    REQUIRE(hold >= 0);
+    CHECK(file.leads()[static_cast<std::size_t>(hold)].endsTrail);
+    CHECK_FALSE(file.leads()[static_cast<std::size_t>(hold)].close);
+    CHECK(file.leads()[static_cast<std::size_t>(file.indexOf("the-outfall"))].reopenedBy == "drowned-hold");
 }
 
 TEST_CASE("the dread bands rise, and name the ward's nerve at every score") {
@@ -269,30 +332,48 @@ TEST_CASE("the trail is walked end to end, and the dead ends cost a walk and pay
     // Bounded by the lead count, so a trail with a cycle in it fails rather
     // than hanging the suite.
     std::int32_t rounds = 0;
-    while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size())) {
+    // What the walk itself has read so far -- the test's own count, so the line
+    // a look gives is checked against the AUTHORED raws, never the book's own
+    // foundText().
+    std::vector<bool> readSoFar(leads.size(), false);
+    std::int32_t reopenReads = 0;
+    // PHASE 15: a dead end that reopens once `drowned-hold` is read (`the-outfall`)
+    // takes one extra look to turn Followed and open its seam.
+    while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size()) + 2) {
         const std::int32_t at = notes.nextOpen();
         const Lead& lead = leads[static_cast<std::size_t>(at)];
+        const bool wasDeadEnd = notes.deadEndNow(at);
+        const std::int32_t by = lead.reopenedBy.empty() ? -1 : raws().indexOf(lead.reopenedBy);
+        const bool turned = by >= 0 && readSoFar[static_cast<std::size_t>(by)];
+        const std::string& authored =
+            turned && !lead.reopenFound.empty() ? lead.reopenFound : lead.found;
         const LookResult saw = notes.look(lead.site.x, lead.site.y, lead.site.band);
         INFO("looking at " << lead.id);
         CHECK(saw.found);
         CHECK(saw.lead == at);
-        CHECK(saw.line == lead.found);
-        // A DEAD END OPENS NOTHING. The converse is deliberately not asserted,
-        // and that is the trail's shape rather than a weaker claim: the trail
-        // CONVERGES -- four separate leads all end up pointing at the Drowned
-        // Hold, which is what corroboration is -- so the second of those to be
-        // read opens no NEW entry and is still not a dead end.
-        if (lead.deadEnd) {
+        CHECK(!authored.empty());
+        CHECK(saw.line == authored);
+        if (turned) {
+            ++reopenReads;
+        }
+        if (wasDeadEnd) {
             CHECK(saw.opened == 0);
         }
+        readSoFar[static_cast<std::size_t>(at)] = true;
         ++rounds;
     }
+    // The Outfall was read twice: cold, then again in its reopened words.
+    CHECK(reopenReads == 1);
     CHECK(notes.nextOpen() == -1);
 
-    // EVERY LEAD READ, and the case closed.
+    // EVERY LEAD READ, and the surface trail's over -- but the case ISN'T
+    // closed. PHASE 15 F1: that happens in the Parlour, under the ward.
     CHECK(notes.readCount() == static_cast<std::int32_t>(leads.size()));
-    CHECK(notes.closed());
+    CHECK_FALSE(notes.closed());
+    // PHASE 15: `the-outfall` turns Followed once `drowned-hold` reopens it,
+    // leaving the remaining cold dead end(s) plus the closing lead.
     CHECK(notes.coldCount() >= 2);
+    CHECK(notes.seamOpen("dungeon_seam_outfall"));
     // The ward is frightened by the end of it, and the label says so.
     CHECK(notes.dread() >= raws().dreadBands().back().at);
     CHECK(raws().dreadLabel(notes.dread()) == raws().dreadBands().back().label);
@@ -314,18 +395,21 @@ TEST_CASE("a dead end goes in the book struck through, and a followed lead does 
     const std::vector<Lead>& leads = raws().leads();
 
     std::int32_t rounds = 0;
-    while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size())) {
+    while (notes.nextOpen() >= 0 && rounds <= static_cast<std::int32_t>(leads.size()) + 2) {
         const std::int32_t at = notes.nextOpen();
         const Lead& lead = leads[static_cast<std::size_t>(at)];
+        const bool turned = notes.reopened(at);
         (void)notes.look(lead.site.x, lead.site.y, lead.site.band);
         CHECK(notes.state(at) ==
-              (lead.deadEnd ? LeadState::Cold
-                            : (lead.opens.empty() ? LeadState::Cold : LeadState::Followed)));
+              (notes.deadEndNow(at)
+                   ? LeadState::Cold
+                   : ((lead.opens.empty() && !turned) ? LeadState::Cold : LeadState::Followed)));
         ++rounds;
     }
-    // The closing lead opens nothing, so it too reads Cold -- which is correct
-    // and is why `closed()` is a separate fact from a lead's state.
-    CHECK(notes.closed());
+    // The lead that ends the trail opens nothing, so it too reads Cold -- which
+    // is correct and is why `closed()` is a separate fact from a lead's state.
+    // (And closed() waits for the Parlour now, PHASE 15 F1.)
+    CHECK_FALSE(notes.closed());
 }
 
 // ===========================================================================
@@ -473,13 +557,16 @@ TEST_CASE("working the trail is what the Flame's track is made of, and it pays a
     const std::vector<Lead>& leads = raws().leads();
     std::int32_t rounds = 0;
     while (session.casebook().nextOpen() >= 0 &&
-           rounds <= static_cast<std::int32_t>(leads.size())) {
+           rounds <= static_cast<std::int32_t>(leads.size()) + 2) {
         const std::int32_t at = session.casebook().nextOpen();
         const Lead& lead = leads[static_cast<std::size_t>(at)];
         (void)session.casebook().look(lead.site.x, lead.site.y, lead.site.band);
         ++rounds;
     }
-    REQUIRE(session.casebook().closed());
+    // The surface trail's walked to its end (PHASE 15 F1: that's the grate
+    // opening, not the case closing -- the Parlour closes it).
+    REQUIRE(session.casebook().nextOpen() == -1);
+    REQUIRE(session.casebook().seamOpen("dungeon_seam_outfall"));
 
     const Legend after = session.legend();
     CHECK(after.row(LegendTrack::Flame).score > before);
@@ -542,8 +629,9 @@ TEST_CASE("the trail is walked across the real district, on foot, by the router"
     CHECK(played.trailWalked >= 6);
     CHECK(played.ok);
     CHECK(played.summary.find("unreached=0") != std::string::npos);
-    // AND IT GETS TO THE END OF THE SURFACE TRAIL ON FOOT.
-    CHECK(played.summary.find("closed=yes") != std::string::npos);
+    // AND IT GETS TO THE END OF THE SURFACE TRAIL ON FOOT -- which, PHASE 15
+    // F1, leaves the case open: it closes in the Parlour, under the ward.
+    CHECK(played.summary.find("closed=no") != std::string::npos);
     // The ward is frightened by then, and the Flame's track has paid a rung.
     CHECK(played.summary.find("dread=0 ") == std::string::npos);
     CHECK(played.summary.find("called=NOBODY") == std::string::npos);

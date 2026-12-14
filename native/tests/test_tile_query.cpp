@@ -407,3 +407,52 @@ TEST_CASE("line of sight stops at masonry and goes through a doorway") {
     // can be seen even though it is solid.
     CHECK(tiles.lineOfSight(150, inside, 150, 66, band));
 }
+
+// PHASE 15+ (LANE P). traits() is three answers off one form read, for the
+// path finder. It must be those three answers: every cell of the Docks (its
+// deep water and one cell past every edge) and every pairing of forms.
+TEST_CASE("traits() agrees with standable, solid and climbable everywhere") {
+    const auto agrees = [](const TileQuery& tiles, std::int32_t x, std::int32_t y, std::int32_t z) {
+        const TileQuery::Traits t = tiles.traits(x, y, z);
+        return t.standable == tiles.standable(x, y, z) && t.solid == tiles.solid(x, y, z) &&
+               t.climbable == tiles.climbable(x, y, z);
+    };
+    SUBCASE("the shipped Docks, and one cell past every edge") {
+        const TileQuery tiles(docksWorld());
+        std::size_t wrong = 0;
+        for (std::int32_t z = -1; z <= tiles.sizeZ(); ++z) {
+            for (std::int32_t y = -1; y <= tiles.sizeY(); ++y) {
+                for (std::int32_t x = -1; x <= tiles.sizeX(); ++x) {
+                    if (!agrees(tiles, x, y, z)) {
+                        ++wrong;
+                    }
+                }
+            }
+        }
+        CHECK(wrong == 0);
+    }
+    SUBCASE("every form, under every form (the Docks has the deep water)") {
+        content::World world(content::Coords(1, 1, 1), content::LaneLayout::core());
+        const std::span<std::uint8_t> forms = world.byteLane(content::kFormLane);
+        const TileQuery tiles(world);
+        const content::TileForm all[] = {content::TileForm::Void,  content::TileForm::Open,
+                                         content::TileForm::Floor, content::TileForm::Wall,
+                                         content::TileForm::Ramp,  content::TileForm::Stair};
+        // One column per pairing: x picks the form, y the form above it.
+        std::size_t wrong = 0;
+        std::int32_t x = 0;
+        for (const content::TileForm here : all) {
+            std::int32_t y = 0;
+            for (const content::TileForm above : all) {
+                forms[tiles.index(x, y, 2)] = static_cast<std::uint8_t>(here);
+                forms[tiles.index(x, y, 3)] = static_cast<std::uint8_t>(above);
+                if (!agrees(tiles, x, y, 2)) {
+                    ++wrong;
+                }
+                ++y;
+            }
+            ++x;
+        }
+        CHECK(wrong == 0);
+    }
+}

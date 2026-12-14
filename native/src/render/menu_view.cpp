@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "granadad/render/hud.hpp"
 #include "granadad/render/panel.hpp"
 
 namespace granadad::render {
@@ -93,6 +94,9 @@ constexpr Rgb kAlertInk{0.90F, 0.52F, 0.30F};
                     text.pop_back();
                 }
                 text += "...";
+                if (TextProbe* probe = textProbe(); probe != nullptr) {
+                    probe->cuts.push_back(text);  // LAYOUT PASS (P15+): the audit
+                }
             }
             drawCellText(target, pane, metric, 0, row, text, ink.prose, 0.92F * fade);
             ++row;
@@ -402,6 +406,54 @@ void drawTile(Framebuffer& target, const PanelRect& pane, const PanelMetric& met
         // is one digit on every screen. tileListPlan is the one copy of this
         // plan; menuTileHitAtPixel inverts against the same call.
         const OptionListPlan plan = tileListPlan(view.topics, listRect, metric);
+        // PHASE 15 G1: A ROW'S NOTE GOES WHOLE OR NOT AT ALL. Two spaces
+        // part a row's head from its note ("HEAVY ARMS LV 15  42 TO NEXT"),
+        // and in a narrow tile some rows fit and some cut mid-note, so the
+        // sheet read ragged ("42 TO.."). A row that will not fit loses its
+        // note instead, as long as the head then fits; anything else is
+        // clipped as before.
+        for (PanelOption& option : options) {
+            const auto room = static_cast<std::size_t>(std::max(0, plan.labelCells));
+            if (option.label.size() <= room) {
+                continue;
+            }
+            const std::size_t note = option.label.rfind("  ");
+            if (note != std::string::npos && note > 0 && note <= room) {
+                // R3-PLAY (D11): UNLESS THE NOTE IS THE ROW. A worn slot reads
+                // "TRINKET   RING OF ILLUSION" -- the slot word is the head
+                // and the THING is the note, so dropping the note left a
+                // bare TRINKET. The note goes only when the head carries the
+                // row: columns of its own, or at least as long as the note.
+                std::size_t headEnd = note;
+                while (headEnd > 0 && option.label[headEnd - 1] == ' ') {
+                    --headEnd;
+                }
+                std::size_t noteStart = note;
+                while (noteStart < option.label.size() && option.label[noteStart] == ' ') {
+                    ++noteStart;
+                }
+                const bool headHasColumns =
+                    option.label.find("  ") < headEnd;  // a part of its own before the note
+                if (headHasColumns || headEnd >= option.label.size() - noteStart) {
+                    option.label.resize(note);
+                    continue;
+                }
+                // Otherwise the gap closes up -- "TRINKET RING OF ILLUSION" --
+                // and the row keeps its thing if that fits; past that it's
+                // clipped as before.
+                std::string squeezed;
+                squeezed.reserve(option.label.size());
+                for (const char c : option.label) {
+                    if (c == ' ' && !squeezed.empty() && squeezed.back() == ' ') {
+                        continue;
+                    }
+                    squeezed.push_back(c);
+                }
+                if (squeezed.size() <= room) {
+                    option.label = std::move(squeezed);
+                }
+            }
+        }
         if (page.selected >= 0 && !focused) {
             // The dim fill, exactly the 0.20 the pre-conversion drawing used
             // for the same statement.

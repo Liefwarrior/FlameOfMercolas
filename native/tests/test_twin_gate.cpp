@@ -13,6 +13,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -404,7 +406,7 @@ TEST_CASE("a save says nothing about where the content was read from") {
     REQUIRE(here.loaded);
 
     const std::filesystem::path moved =
-        std::filesystem::temp_directory_path() / "granadad relocated content, longer path";
+        granadad::testing::scratchPath("granadad relocated content, longer path");
     std::filesystem::remove_all(moved);
     std::filesystem::create_directories(moved / "maps");
     std::filesystem::copy(home / "maps" / "baked", moved / "maps" / "baked",
@@ -430,7 +432,7 @@ TEST_CASE("a save says nothing about where the content was read from") {
 TEST_CASE("a workload that needs raws fails hard when the content folder is missing them") {
     const std::filesystem::path home = granadad::content::contentDir();
     const std::filesystem::path bare =
-        std::filesystem::temp_directory_path() / "granadad-workload-missing-raws";
+        granadad::testing::scratchPath("granadad-workload-missing-raws");
     std::filesystem::remove_all(bare);
     std::filesystem::create_directories(bare / "maps" / "baked");
     std::filesystem::copy_file(home / "maps" / "baked" / "docks_surface.trojsav",

@@ -57,3 +57,24 @@ granadad-screenshot.png
 
 # Python bytecode from tools/
 __pycache__/
+
+# THE SOUND MAP (Phase 15+): content/audio/ is COMMITTED on purpose -- the
+# Little Robot Sound Factory subset the game maps (CC-BY 3.0, see
+# content/audio/little-robot/CREDITS.txt). Never put licensed Kenney/LOT audio
+# here; those stay under content/art/ and ignored.
+!/content/audio/
+
+# Godot project (phase 15+ migration)
+/godot/.godot/
+/godot/licensed/
+/godot/shots/
+*.import.bak
+
+# Godot: the sim built as an extension lands here; built, not committed
+/godot/bin/*.dll
+/godot/bin/*.so
+/godot/bin/*.dylib
+/godot/bin/*.pdb
+/godot/bin/*.a
+/godot/bin/*.lib
+/native/build-*/

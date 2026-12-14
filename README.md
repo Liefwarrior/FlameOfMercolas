@@ -34,7 +34,7 @@ A body came up against the outfall grate at low tide. Somebody down here knows w
   </tr>
 </table>
 
-<sub>Every shot is straight out of the game's own <code>--screenshot</code>. The busy street is a bare clone
+<sub>Every shot is straight out of the game (the old window build's <code>--screenshot</code>; the Godot one takes them with <code>--shots</code>). The busy street is a bare clone
 with no licensed art on disk, so every body in it is built in code. The title and night shots had the
 art packs installed (see <a href="#art-packs">Art packs</a>).</sub>
 
@@ -42,6 +42,7 @@ art packs installed (see <a href="#art-packs">Art packs</a>).</sub>
 
 You're on the trail of a bloodletter hiding somewhere in the Docks. The book's Devin is the canon lead,
 but you play whoever you want. Elder-Scrolls-style freedom. Nobody marks the culprit on your map.
+Whoever you pick, you're Gabri's apprentice, never Gabri.
 
 Underneath it is a deterministic tile simulation of the whole district. Six hundred and sixty-one people
 live in the ward, plus the Gilded Gull's own seventeen. They sleep in the compounds and the hovels, work
@@ -50,7 +51,7 @@ after seven, thieves come out at ten. They do all of it whether you're watching 
 street at eight in the morning and two at night is not the same street.
 
 **It moves like a game made this decade.** WASD and the mouse, sprint, crouch, jump, a gamepad if one's
-plugged in, every key rebindable. There's no climb key. Walk into a ledge and you climb it. The physics
+plugged in. There's no climb key. Walk into a ledge and you climb it. The physics
 are anchored to a real human body, so one storey is a knock, two is a serious injury and three is more
 than a person has.
 
@@ -61,8 +62,10 @@ you can work, never through levels. Skills get better the more you use them.
 
 - **Investigate.** The casebook (`J`) keeps every lead, who gave it to you and where it points. The
   bloodletter trail runs twelve leads deep, from the Mission's back room to the doors of a warehouse
-  that's been condemned for nine years, and two of those leads are dead ends on purpose. The journal
-  indexes everything you've been told, by person and by topic, and you can search it.
+  that's been condemned for nine years, and two of those leads are dead ends on purpose. It doesn't stop
+  at the warehouse. It goes under the Docks, nine rooms of it, and it ends. The ward's still there after,
+  and you can keep playing in it. The journal (`I`) indexes everything you've been told, by person and by
+  topic, and you can search it.
 - **Talk.** `E` on anybody, in the street or the taproom. Ask them about a place, a person, a thing or
   their work. The answer depends on who they are, how they feel about you and what hour it is. Set your
   tone to polite, normal or blunt, and it moves what people are willing to offer.
@@ -81,7 +84,7 @@ you can work, never through levels. Skills get better the more you use them.
   what it heard.
 - **Answer for it.** Get tagged and the Watch walks you to the Mission for a hearing. Plead, deny, pay
   the fine, serve your days. Kill somebody and the paper asks for the rope at the Saltgate post.
-- **Make somebody.** Play Devin or Gabri off their fixed sheets, or build your own. Take one of nine
+- **Make somebody.** Play Devin or Hesk off their fixed sheets, or build your own. Take one of nine
   callings or answer the ward's ten questions, then a twelve-question past that sets your purse, your
   standing and who already knows your face.
 - **Save it.** Three slots and an autosave. Save from the pause menu, pick it back up from the title
@@ -141,10 +144,11 @@ The novel always wins on canon. The setting bible for the Docks is
 
 ## Play it
 
-There's no download yet. Build it (next section) and run it.
+There's no download yet. The game is the Godot 4 project in [`godot/`](godot/README.md) now. The old
+raylib front end (`granadad.exe`) is gone. Run it with:
 
 ```
-.\dist\granadad.exe
+godot --path godot
 ```
 
 No launcher, no config file. Title screen, then character creation, then you're on the Tarwalk at eight
@@ -159,30 +163,30 @@ next place the trail wants you.
 | `E` | use whatever's in front of you. Talk, open, lift, pick, rob, look |
 | `MOUSE1` / `MOUSE2` | swing (hold it to swing hard) / guard |
 | `C` | cast |
-| `J` | your notes. The sheet, the chart, the letters, the casebook, the grimoire |
+| `J` / `I` | your notes. The sheet, the chart, the letters, the casebook, the grimoire / the journal index |
+| `TAB`, arrows / `ENTER` / `PgUp` `PgDn` | in a conversation: step across the lit-up words / ask about one / scroll back |
 | `M` | the ward map |
 | `T` | wait |
-| `ESC` | pause. Save, load, settings, controls, quit |
+| `ESC` | pause. Save, load, settings, keys, quit |
 
-A pad works too. PAUSE, then CONTROLS, lists every key, and SETTINGS rebinds any of them.
+A pad works too. Pause, then Keys, lists every key. You can't rebind them yet.
 **[`PLAY.md`](PLAY.md)** is the long version, with what to try in your first ten minutes and an honest
 account of what is and isn't fun yet.
 
 ## Build it
 
-You need Docker. The game it builds is a Windows `.exe`.
+You need Docker for the native gate. It builds the sim, its tests, the twin-run gate and the tools.
+There's no game `.exe` any more -- the raylib front end is gone and Godot is the front end (see
+[`godot/README.md`](godot/README.md) for running it and building the sim extension).
 
 ```
 .\scripts\gate.ps1               # build in a pinned container, test, publish to dist\
-.\dist\granadad.exe --selftest   # proves the binary works, no window
-.\dist\granadad.exe              # the game
 .\scripts\verify-windows.ps1     # finish the cross-toolchain check on this machine
-.\dist\granadad-workbench.exe    # the workbench
 ```
 
 `gate.ps1` (`scripts/gate.sh` off Windows) is `docker compose run --rm --build build` with
 `GRANADAD_REVISION` set to the commit you're on, `-dirty` appended if tracked files differ, so
-`dist\GATE-STAMP.txt` and `granadad.exe --version` name the tree that was built. Type the compose command
+`dist\GATE-STAMP.txt` names the tree that was built. Type the compose command
 by hand and it builds exactly the same. The stamp just says `unknown`. `verify-windows.ps1 -Build` runs
 both halves as one command.
 
@@ -191,22 +195,30 @@ along with everything the gate covers and doesn't.
 
 ### Art packs
 
-A fresh clone builds, runs and plays. It won't look like most of the shots up top, and it'll be silent.
+A fresh clone builds, runs and plays. It won't look like most of the shots up top, but it won't be
+silent: a small sound pack is committed (see [Sound](#sound)).
 
-The 3D models and the sound come from asset packs. The bought ones (Synty POLYGON, Malbers Animations,
+The 3D models and most of the sound come from asset packs. The bought ones (Synty POLYGON, Malbers Animations,
 Artsystack and the rest of the Lord of Trojia lane) can't sit in a public repo, so `content/art/lot/`
 and `content/art/lot-3d/` are gitignored. The sound effects come from Kenney's all-in-1 pack, which is
 free but a gigabyte, so `content/art/kenney-all-in-1/` is ignored too. The game loads all of them at
 runtime when they're there. When they aren't, the people are low-poly figures built in code, the
-building kit's lanterns and windows don't draw, and nothing makes a sound. The tests never need any of
+building kit's lanterns and windows don't draw, and you hear only the committed pack. The tests never need any of
 it. [`tools/lot-pipeline/`](tools/lot-pipeline/README.md) is how the packs get staged, and
 [`docs/asset-manifest-lot.md`](docs/asset-manifest-lot.md) lists every staged file.
 
+### Sound
+
+Every sound the game makes is mapped by event in `content/raws/audio/sound_map.json`. Edit it, or drop
+files in a folder it names, and a running game swaps the new sounds in within a second, no rebuild. The
+committed pack under `content/audio/little-robot/` is what a fresh clone hears. The Kenney and LOT trees
+are layered on top where they're mirrored in.
+
 ### Scripted lines
 
-A lot of the game can be played back with no hands on the keyboard, through exactly the calls a
-keypress makes. That's how a feature proves itself with a picture.
-`.\dist\granadad.exe --help` lists every one of them.
+These were the raylib client's flags, and went with it. Kept here as a record. A lot of the game
+could be played back with no hands on the keyboard, through exactly the calls a keypress makes.
+That's how a feature proved itself with a picture.
 
 ```
 .\dist\granadad.exe --smoke=120 --screenshot=frame.png      # one frame
@@ -215,37 +227,40 @@ keypress makes. That's how a feature proves itself with a picture.
 .\dist\granadad.exe --nemesis --screenshot=rival.png        # lose three fights, watch him rise
 .\dist\granadad.exe --ward                                  # the compounds, two years, as text
 .\dist\granadad.exe --smoke=0 --hold --court=rope --screenshot=rope.png   # hang for it
+.\dist\granadad.exe --dungeon=entry --screenshot=hold.png  # first room under the Docks
+.\dist\granadad.exe --playthrough                          # creation to the ending, saved and reloaded midway
 ```
+
+There were more: `--guise=...`, `--epilogue`, `--credits`, `--pause=settings`.
 
 ## Under the hood
 
 The ward is a deterministic simulation, and the build doesn't take that on trust.
 
-- **No floats in the sim.** Integers and fixed-point only, the player's position included (sub-tile
-  fixed-point, 256 steps across a tile, owned by the sim and never by the client). Floats are legal in
-  the renderer and nowhere else. The compile lines carry `-fwrapv`, `-ffp-contract=off` and no
+- **No floats in the sim.** Integers and fixed-point only. In the Godot game the player is a body
+  Godot moves, in floats; what the sim gets is that spot snapped onto a square of the cell's walk map
+  (and the light there), and everything it works out from that is integers. Floats are fine in the
+  front end and never cross into sim state. The compile lines carry `-fwrapv`, `-ffp-contract=off` and no
   fast-math, and the build reads its own compile lines to check.
 - **The twin-run gate.** The same workload runs twice in one process and the world hashes have to
   match. The Gull, the whole ward, the population at different hours, the radiant errands. Then it runs
   them again with the second run saved to disk and loaded back partway, midnight included, and it still
   has to land on the same hash. A separate two-year soak fails the build if the ward's economy can't
   feed itself.
-- **Two toolchains, one world.** The `.exe` comes out of mingw-w64 and the tests run on Linux GCC. Both
+- **Two toolchains, one world.** The `.exe`s come out of mingw-w64 and the tests run on Linux GCC. Both
   sides write a report of what they decoded from the shipped world files (a CRC over every decoded lane,
   histograms over about 2.7 million tiles), plus the world hash and a fixed 240-tick run.
   `verify-windows.ps1` compares the two byte for byte. A difference is a finding, never a flake.
 - **Reproducible to the byte.** The base image is pinned by digest and every dependency by full commit
   SHA. Build paths and the PE timestamp are stripped. Two clean `--no-cache` builds came out
   byte-identical.
-- **The GPU only draws.** Nothing is read back from it outside the screenshot path, and a test greps
-  for it, so rendering can never decide gameplay. Stealth reads the sim's own integer light field,
-  built on the same lamp curve the shaders draw with.
-- **Frames are test artifacts.** Inside the container, with no window and no GPU, Mesa's llvmpipe
-  renders real frames of the Docks and the tests compare them to committed goldens.
+- **The GPU only draws.** There's no GPU code in `native/` at all now, and a test greps for readback
+  calls, so rendering can never decide gameplay. Stealth reads the sim's own integer light field.
 - **No `std::unordered_map`.** Its iteration order would quietly become a property of the standard
   library, which the twin-run gate can't see. The build greps all of `native/` for it and fails.
 
-The renderer is raylib on OpenGL 3.3 with hand-written GLSL. The district is meshed by chunk from the
+(The raylib renderer this paragraph describes is gone. Godot draws the game now.) The renderer was
+raylib on OpenGL 3.3 with hand-written GLSL. The district is meshed by chunk from the
 tile data and lit per pixel by the sim's own lamps, plus a sun and a moon off the clock, with a shadow
 map, sky and water shaders, fog, bloom and a grade. The HUD and every page are a software overlay on
 top, so the interface stays pixel-exact whatever the GPU does.
@@ -257,13 +272,14 @@ The constraints that aren't negotiable, and why, are in [`native/README.md`](nat
 
 | Where | What |
 |---|---|
-| [`native/`](native/) | The game, in C++20. The world-format reader, the simulation, the 3D renderer, SDL3 audio and gamepad, the twin-run gate, the workbench. |
+| [`native/`](native/) | The sim, in C++20. The world-format reader, the simulation, the 3D scene description, audio, the twin-run gate, the workbench library, and the Godot extension. |
+| [`godot/`](godot/README.md) | The front end, in Godot 4. |
 | [`content/`](content/) | The authored canon. Raws, barks, notables, names, rumors, factions, skills, spells, jobs, quests, the Tiled sources and the baked worlds. Read-only. New files can be added, nothing existing gets edited. |
 | [`docs/design/`](docs/design/) | Binding rulings ([`DECISIONS.md`](docs/design/DECISIONS.md)), the plan ([`OBLIVION-PLAN.md`](docs/design/OBLIVION-PLAN.md)), the setting bible, the controls, the combat feel bar. |
 | [`docs/frames/`](docs/frames/) | Proof shots, one folder per feature, each with the command line that took it. |
 | [`docs/WORKBENCH.md`](docs/WORKBENCH.md) | The workbench. One live world shown six ways at once, driven by mouse, command line, script or a shared folder. |
 | `Lore/` | The novel. It always wins. |
-| [`scripts/`](scripts/) | The gate, the Windows check, the shot scripts. |
+| [`scripts/`](scripts/) | The gate and the Windows check. |
 | [`docker/`](docker/) | The pinned build image. |
 | [`sim-core/`](sim-core/), [`tools/`](tools/) | What's left of the Java build. The only `.trojsav` writer, the Tiled importer and the golden vectors the C++ is checked against. Plus the art pack pipeline in `tools/lot-pipeline/`. |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | The original design, with every claim marked BUILT, PARTIAL, NOT BUILT or SUPERSEDED. Trust the markings. |
@@ -271,10 +287,10 @@ The constraints that aren't negotiable, and why, are in [`native/README.md`](nat
 ## Status
 
 Version 0.10.0, early and playable. One district, the bloodletter trail and a couple of smaller cases,
-the ward's own errands, and nearly seven hundred people living their lives around you. Phases 1 to 14 of
+the ward's own errands, and nearly seven hundred people living their lives around you. Phases 1 to 15 of
 [`docs/design/OBLIVION-PLAN.md`](docs/design/OBLIVION-PLAN.md) are merged. That's the real 3D renderer,
-the pack, weapons and armour, shops, spells, Morrowind-style dialogue, the journal index, and save and
-load.
+the pack, weapons and armour, shops, spells, Morrowind-style dialogue, the journal index, save and load,
+and the whole loop: creation, the trail, the dungeon under the Docks, an ending, and the ward after it.
 
 Still rough. Fetch errands are half done, the shop stock is placeholder until it gets ruled on, and most
 of the look depends on art packs that can't live in a public repo.
@@ -287,10 +303,15 @@ What's coming. The next big update is in review.
 The codename is Flame of Mercolas. The engine's marketing name is the Mercolas Engine, which is a name
 only. Nothing in the source tree is called that.
 
-Built on [raylib](https://github.com/raysan5/raylib), [SDL3](https://github.com/libsdl-org/SDL),
+Built on [Godot](https://godotengine.org/), [SDL3](https://github.com/libsdl-org/SDL),
 [miniz](https://github.com/richgel999/miniz), [nlohmann/json](https://github.com/nlohmann/json),
-[doctest](https://github.com/doctest/doctest) and [stb](https://github.com/nothings/stb), every one
-pinned to a commit. Headless frames are drawn by [Mesa](https://www.mesa3d.org/)'s llvmpipe.
+[doctest](https://github.com/doctest/doctest) and [stb](https://github.com/nothings/stb), the native
+ones pinned to a commit. The old front end was built on [raylib](https://github.com/raysan5/raylib).
+
+Sound effects in part by Little Robot Sound Factory ([www.littlerobotsoundfactory.com](https://www.littlerobotsoundfactory.com)),
+from the "Fantasy Sound Effects Library", used under
+[CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/). Details and the list of changes are in
+[`content/audio/little-robot/CREDITS.txt`](content/audio/little-robot/CREDITS.txt).
 
 Art and sound from [Kenney](https://kenney.nl), all CC0. The input prompts, the 1-bit pack and the
 light masks are in the repo, the big all-in-1 pack isn't. More art from Synty, Malbers Animations and

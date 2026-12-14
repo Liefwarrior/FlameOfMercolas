@@ -621,9 +621,14 @@ TEST_CASE("FAST TRAVEL's page fields default empty and gate the foot they add") 
     Session session(config);
     session.stepMany(sim::MoveInput{}, 1);
     session.toggleDistrictMap();
-    REQUIRE(session.selectDistrictMapPlace("The Weighhouse"));
+    // PHASE 15+ LANE M: the verb is PAID PASSAGE now, and it speaks only on a
+    // stage -- so the probe selects one (from the spawn, nowhere near a
+    // waterman, the row says where the boats leave from).
+    REQUIRE(session.selectDistrictMapPlace("The Long Quay"));
     const DistrictMapState live = session.districtMapState();
     REQUIRE_FALSE(live.travelKey.empty());  // a live Session offers the verb
+    const bool rowSays = !live.travelRefusal.empty() || !live.travelCost.empty();
+    REQUIRE(rowSays);
 
     // The historical page: the same state with the travel fields at their
     // empty defaults.

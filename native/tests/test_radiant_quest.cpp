@@ -29,6 +29,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -57,8 +59,7 @@ namespace {
 class TempTree {
 public:
     explicit TempTree(const std::string& name)
-        : root_(std::filesystem::temp_directory_path() /
-                ("granadad-radiant-" + name)) {
+        : root_(granadad::testing::scratchPath("granadad-radiant-" + name)) {
         std::error_code error;
         std::filesystem::remove_all(root_, error);
         std::filesystem::create_directories(root_, error);

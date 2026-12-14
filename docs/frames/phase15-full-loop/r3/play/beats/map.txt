@@ -1,0 +1,1 @@
+w:7000, t:2, w:2500, t:2, w:3000, shot:00-merle-down, t:m, w:900, shot:01-m-key, t:j, w:800, t:rbr, w:500, shot:02-journal-tab, t:rbr, w:500, shot:03-journal-tab2, t:esc, w:500, shot:04-back

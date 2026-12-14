@@ -34,7 +34,18 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 option(GRANADAD_BUILD_TESTS  "Build the doctest suite" ON)
-option(GRANADAD_BUILD_CLIENT "Build the SDL3 observer client (OFF = sim only, no SDL fetch)" ON)
+# The raylib window client is gone (the godot front end replaced it). This
+# now only fetches SDL3 and builds granadad-audio-sdl, which nothing in this
+# tree links any more. OFF = sim only, no SDL fetch.
+option(GRANADAD_BUILD_CLIENT "Fetch SDL3 and build the SDL audio backend (OFF = sim only, no SDL fetch)" ON)
+option(GRANADAD_BUILD_GODOT "Build the sim as a Godot extension" OFF)
+
+# The Godot extension is a shared library, so on Linux everything it pulls in
+# (the sim, content, miniz) has to be built position-independent. Set before
+# any target or dependency so they all get it. MinGW doesn't care.
+if(GRANADAD_BUILD_GODOT AND NOT WIN32)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 
 # Stamped by the docker build so a binary can name the commit it came from.
 set(GRANADAD_REVISION "local" CACHE STRING "Git revision baked into the binary")
@@ -154,12 +165,18 @@ add_library(granadad-sim STATIC
     # judgment, rules only, beside watch.cpp (what the paper asks for) and
     # read by crime.cpp (what the record keeps).
     src/sim/justice.cpp
+    # The law's glue, Tavern-free: the arrest, the plea and the sentence as
+    # the taproom ran them, so a front end with no taproom can reach them.
+    src/sim/justice_desk.cpp
     src/sim/contract.cpp
     # S9 -- being unseen, and the lock. stealth.cpp is the first integer light
     # model on this side of the line; lockpick.cpp is a lock whose pins are a
     # pure function of the seed and never re-rolled. Both listed BEFORE
     # tavern.cpp because the taproom is what owns a stance and four strongboxes.
     src/sim/stealth.cpp
+    # Godot cells: who can see who over the map a cell bakes, which knows
+    # where the ground is and nothing else (see sight.hpp).
+    src/sim/sight.cpp
     src/sim/lockpick.cpp
     src/sim/tavern.cpp
     # S7 -- the compounds. The roll (who holds what), the courtyard farms, and
@@ -196,6 +213,8 @@ add_library(granadad-sim STATIC
     src/sim/path_finder.cpp
     src/sim/ward_actors.cpp
     src/sim/ward_roster.cpp
+    # PHASE 15+ (LANE P): next second's route searches, on a worker thread.
+    src/sim/ward_forecast.cpp
     # #79 -- THE WARD CAN BE SPOKEN TO. Not a second dialogue system: it builds
     # the flat Speaker sim/dialogue.hpp already runs a conversation from, out of
     # the owner's own name pools and the twenty-nine of the Forty the roster was
@@ -222,6 +241,11 @@ add_library(granadad-sim STATIC
     # because it generalizes that file's chargenPreset idea and shares its
     # dependencies.
     src/sim/chargen_raws.cpp
+    # PHASE 15+ LANE C -- homelands, omens, the three registers and the custom
+    # calling (chargen_origin.cpp), and the run's origin record with the
+    # omen's once-a-day gift (omen.cpp). See both headers.
+    src/sim/chargen_origin.cpp
+    src/sim/omen.cpp
     # #81 -- THE RADIANT QUEST GENERATOR CORE. Not a second ContractBoard:
     # contract.cpp's patrons and sources are the Forty, bound to a site field
     # read once out of notables.json at load. This draws its giver and target
@@ -240,6 +264,21 @@ add_library(granadad-sim STATIC
     src/sim/savefile.cpp
     src/sim/save_codecs.cpp
     src/sim/tavern_save.cpp
+    # PHASE 15 (Lane R) -- the Ring of Illusion and core act-as Persona.
+    src/sim/persona.cpp
+    # PHASE 15 (Lane D) -- the nine-room Outfall Dungeon.
+    src/sim/dungeon.cpp
+    src/sim/difficulty.cpp
+    # PHASE 15+ (Lane M) -- paid passage (the one fast travel) and the local
+    # map's fog of war.
+    src/sim/passage.cpp
+    src/sim/map_fog.cpp
+    # PHASE 15+ -- the street's purses: food, coin, ale and beds for the Godot
+    # cells' people, an hour at a time.
+    src/sim/street_economy.cpp
+    # The Gull's brawl rules with the room taken out, so a Godot cell fights on
+    # the same ones the Tavern does.
+    src/sim/brawl_roster.cpp
 )
 target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -263,8 +302,10 @@ target_include_directories(granadad-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/incl
 # PUBLIC, not PRIVATE: granadad/sim/world_hash.hpp includes
 # granadad/content/world.hpp in its interface, so anything linking sim needs
 # content's headers too.
+find_package(Threads REQUIRED)  # PHASE 15+ (LANE P)
 target_link_libraries(granadad-sim
-    PUBLIC granadad-content nlohmann_json::nlohmann_json miniz::miniz)
+    PUBLIC granadad-content nlohmann_json::nlohmann_json miniz::miniz
+    Threads::Threads)  # PHASE 15+ (LANE P): the ward's forecast thread
 target_compile_definitions(granadad-sim PRIVATE
     GRANADAD_VERSION="${PROJECT_VERSION}"
     GRANADAD_REVISION="${GRANADAD_REVISION}")
@@ -325,8 +366,12 @@ add_library(granadad-render STATIC
     src/render/signage_renderer.cpp
     src/render/controls.cpp
     src/render/hud.cpp
+    src/render/duel_feel.cpp
+    src/render/hud_feel.cpp
+    src/render/radial_view.cpp
     src/render/dialogue_view.cpp
     src/render/trade_view.cpp
+    src/render/container_view.cpp
     # PANES PASS -- the terminal-panel drawing vocabulary every later UI phase
     # composes its screens out of: the +~-~- rules and alternating |/! edges,
     # the breadcrumb header, the tab row, the numbered option list with
@@ -340,10 +385,18 @@ add_library(granadad-render STATIC
     # Morrowind round -- the tiled Menu (Character/Map/Letters top, Journal
     # full-width bottom, all four drawn at once). See the file's own header.
     src/render/menu_view.cpp
+    # PHASE 15+ (LANE J) -- THE NOTES: five full-screen tabs on Tab (SHEET,
+    # PACK, GRIMOIRE, MAP, CASEBOOK), retiring the tiles. The pure view and
+    # the session's half of it. See journal_view.hpp's own header.
+    src/render/journal_view.cpp
+    src/render/session_notes.cpp
     # Core action #13 -- THE WARD MAP: the full-screen top-down district plan
     # the M key opens, with the authored sign names decluttered onto it. See
     # the file's own header on why it is navigation, not the Chart tile.
     src/render/map_view.cpp
+    # PHASE 15+ (Lane M) -- the map screen: ward + local map + the passage
+    # confirm through one call, cached so a still map costs one copy a frame.
+    src/render/map_screen.cpp
     src/render/capture.cpp
     # THE DEMO PASS -- the curated, self-running route through the ward: a
     # table of beats and the playhead that walks it, driving the session
@@ -357,15 +410,26 @@ add_library(granadad-render STATIC
     src/render/session_casebook.cpp
     src/render/session_cases.cpp
     src/render/session_combat.cpp
+    src/render/session_duel.cpp
+    src/render/session_trade.cpp
+    src/render/session_outfall_stage.cpp
+    src/render/session_r3_play.cpp
     src/render/session_court.cpp
     src/render/session_dialogue.cpp
+    src/render/session_container.cpp
     src/render/session_hud.cpp
     src/render/session_interact.cpp
     src/render/session_journal.cpp
     src/render/session_save.cpp
     src/render/save_slots.cpp
+    # PHASE 15+ (Lane F): the front door -- the save browser's facts, the
+    # title, the options page.
+    src/render/save_facts.cpp
+    src/render/session_front.cpp
+    src/render/options_page.cpp
     src/render/front_page.cpp
     src/render/session_map.cpp
+    src/render/session_passage.cpp
     src/render/session_menus.cpp
     src/render/session_movement.cpp
     src/render/session_panels.cpp
@@ -390,11 +454,14 @@ add_library(granadad-render STATIC
     src/render/scripted/dialogue_page.cpp
     src/render/scripted/journal.cpp
     src/render/scripted/smoke.cpp
+    src/render/scripted/playthrough.cpp
     src/render/scripted/street.cpp
     src/render/scripted/threshold_petition.cpp
     src/render/scripted/trail.cpp
     src/render/scripted/voice.cpp
     src/render/step_pump.cpp
+    # PHASE 15+ (LANE P): the frame clock behind --perf-log. Off by default.
+    src/render/perf_log.cpp
     src/render/stb_impl.cpp
     # Task #83 -- the steps-based ease every panel's open/close and the HUD's
     # own alert row now animate through, instead of popping. See the header.
@@ -415,6 +482,11 @@ add_library(granadad-render STATIC
     # them -- see the file's own header on why.
     src/render/creation.cpp
     src/render/creation_page.cpp
+    src/render/creation_portrait.cpp
+    # PHASE 15+ LANE C -- the guided steps (name, homeland, omen, calling,
+    # review) and the one seam that hands the build spec to the sim.
+    src/render/creation_guided.cpp
+    src/render/character_build.cpp
     # THE CASEBOOK PASS -- the investigation's own book, converted off the tiled
     # Menu's bottom strip into the master/detail frame the spec names it for.
     # This is the surface the owner's playthrough stalled on: three leads opened
@@ -447,7 +519,7 @@ target_include_directories(granadad-render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/i
 # GRANADAD_CONTENT_DIR_DEFAULT arrives through granadad-content.
 # PRIVATE granadad-audio: the wiring pass (audio_engine.hpp's own plan) put
 # the event hooks in session.cpp, so render calls the CORE audio engine --
-# never granadad-audio-sdl, which stays the client's alone. PRIVATE because
+# never granadad-audio-sdl, which nothing links now. PRIVATE because
 # session.hpp only forward-declares AudioEngine; no audio header is in
 # render's interface. The determinism argument is unchanged: granadad-sim
 # and the gate targets still link no audio, and nothing under src/sim can
@@ -472,21 +544,21 @@ granadad_static_runtime(granadad-bake-lamps)
 # src/sim/ or the gate targets links it back — that structure IS the
 # determinism argument: the twin-run gate and the world hash cannot be
 # affected by code they cannot reach. The one file that touches SDL
-# (backend_sdl.cpp) compiles into its own wrapper library below, client
-# builds only, so the sim-only docker host check builds and tests the whole
-# engine headless on the null backend. stb::stb is here for stb_vorbis: the
+# (backend_sdl.cpp) compiles into its own wrapper library below, only when
+# GRANADAD_BUILD_CLIENT is on, so the sim-only docker host check builds and
+# tests the whole engine headless on the null backend. stb::stb is here for stb_vorbis: the
 # vendored Kenney audio is OGG end to end and SDL3 has no Vorbis decoder.
 # granadad-content provides contentDir() so the sound bank resolves the same
 # way every other asset does.
 #
-# The client links granadad-audio-sdl (below) as of the wiring pass —
-# createSdlAudioEngine() in main.cpp, event hooks in session.cpp; see
-# audio_engine.hpp's wiring plan, now made.
+# The old raylib client linked granadad-audio-sdl (below) -- that client is
+# gone, the event hooks in session.cpp stay. See audio_engine.hpp.
 # ---------------------------------------------------------------------------
 add_library(granadad-audio STATIC
     src/audio/mixer.cpp
     src/audio/decode_vorbis.cpp
     src/audio/sound_bank.cpp
+    src/audio/sound_map.cpp
     src/audio/music_director.cpp
     src/audio/audio_engine.cpp
     src/audio/backend_null.cpp
@@ -497,6 +569,8 @@ target_include_directories(granadad-audio PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/in
 # (std::async); the mixer's mutex already wanted pthread on older glibc.
 find_package(Threads REQUIRED)
 target_link_libraries(granadad-audio PUBLIC granadad-content stb::stb Threads::Threads)
+# THE SOUND MAP (content/raws/audio/sound_map.json) is parsed in sound_map.cpp.
+target_link_libraries(granadad-audio PRIVATE nlohmann_json::nlohmann_json)
 granadad_apply_determinism(granadad-audio)
 
 # The audio smoke probe — bake_lamps' pattern: a dev tool, run by hand.
@@ -508,7 +582,7 @@ target_link_libraries(granadad-audio-probe PRIVATE granadad-audio)
 granadad_apply_determinism(granadad-audio-probe)
 granadad_static_runtime(granadad-audio-probe)
 
-# The content packer — the build-time half of granadad-standalone.exe. Same
+# The content packer -- the build-time half of a -standalone exe. Same
 # standing as the probe: a dev tool, run by the docker build. It links
 # granadad-audio so the audio subset it packs IS the compiled soundPaths()
 # manifest — the 2 MB the game opens, never the 1.2 GB kenney dump — and it
@@ -526,8 +600,8 @@ granadad_apply_determinism(granadad-lint-dialogue)
 granadad_static_runtime(granadad-lint-dialogue)
 
 if(GRANADAD_BUILD_CLIENT)
-    # The ONLY audio target that sees SDL. The client links THIS at wiring
-    # time, never granadad-audio directly.
+    # The ONLY audio target that sees SDL. The old raylib client linked this;
+    # nothing does now, but it's kept building so the SDL backend doesn't rot.
     add_library(granadad-audio-sdl STATIC src/audio/backend_sdl.cpp)
     target_link_libraries(granadad-audio-sdl
         PUBLIC granadad-audio PRIVATE ${GRANADAD_SDL_TARGET})
@@ -543,10 +617,11 @@ endif()
 # tint), a camera and a clear colour. This library BUILDS that struct as a
 # pure function of Session state -- the chunk mesher, the actor instancer,
 # the viewmodel state machine, the starter scene -- and hashes it (FNV-1a
-# over its canonical byte image), and it never sees raylib.h. That is the
-# renderer's determinism claim: a GPU frame is never hashed, the description
-# is, and two sessions driven by the same script must produce identical scene
-# bytes. Built and tested in the sim-only host check like everything else.
+# over its canonical byte image). That is the renderer's determinism claim: a
+# GPU frame is never hashed, the description is, and two sessions driven by
+# the same script must produce identical scene bytes. Built and tested in the
+# sim-only host check like everything else. (The raylib adapter that drew it
+# is gone -- the godot front end draws the game now.)
 #
 # Links granadad-render (PUBLIC: render::Camera, the day curve, bandSurface)
 # and through it the sim -- read-only. Nothing here writes to a sim struct.
@@ -572,8 +647,10 @@ add_library(granadad-render3d-core STATIC
     # recoloured on the minute, instanced near the eye, the sky dome, the
     # camera from the body.
     src/render3d/world_scene.cpp
-    # The Session -> SceneDescription assembly the client and the workbench share.
+    src/render3d/room_portals.cpp  # PHASE 15+ (LANE P): the room the eye stands in
+    # The Session -> SceneDescription assembly.
     src/render3d/scene_rig.cpp
+    src/render3d/outfall_stage.cpp
     # PHASE 5: lighting and atmosphere as pure functions (the lamp falloff the
     # sim and the shader share, the sun, the moon, the sky, the fog).
     src/render3d/light_model.cpp
@@ -588,6 +665,7 @@ add_library(granadad-render3d-core STATIC
     # per frame, never written back.
     src/render3d/ground_items.cpp
     src/render3d/actor_instances.cpp
+    src/render3d/actor_dress.cpp
     src/render3d/viewmodel.cpp
     src/render3d/gear_meshes.cpp
     # PHASE 6: the procedural people and the solids they and the hands are
@@ -608,72 +686,15 @@ target_link_libraries(granadad-gen-world-materials PRIVATE granadad-render3d-cor
 granadad_apply_determinism(granadad-render3d-core)
 
 # ---------------------------------------------------------------------------
-# granadad-render3d-rl — the raylib adapter. EXACTLY ONE translation unit in
-# the whole project includes raylib.h, and it is this library's one source.
-#
-# raylib is PRIVATE: its headers, its global-namespace names (Rectangle,
-# Camera, CloseWindow...) and its PUBLIC platform defines stop here. The
-# client and the tests see include/granadad/render3d/backend.hpp and nothing
-# of raylib's. Built in BOTH configures -- on the Memory platform with the
-# software rasterizer for the host check, on Desktop/GL 3.3 for the .exe --
-# so the frame tests can draw a real 3D frame headless on every build. The
-# HUD keeps drawing into its render::Framebuffer; this composites it over the
-# 3D frame as a point-filtered, integer-scaled overlay texture, which is what
-# keeps the eighteen pixel-exact HUD/page test files byte-identical.
-# ---------------------------------------------------------------------------
-add_library(granadad-render3d-rl STATIC
-    src/render3d/rl/context.cpp
-    src/render3d/rl/resources.cpp
-    src/render3d/rl/shaders.cpp
-    src/render3d/rl/models.cpp
-    src/render3d/rl/pieces.cpp
-    src/render3d/rl/passes.cpp
-    src/render3d/rl/viewmodel_pass.cpp
-    src/render3d/rl/capture.cpp
-    src/render3d/rl/offscreen.cpp
-    # PHASE 5: the shadow map the sun or the moon draws first.
-    src/render3d/rl/lighting.cpp
-    src/render3d/rl/input.cpp)
-target_link_libraries(granadad-render3d-rl
-    PUBLIC granadad-render3d-core
-    PRIVATE raylib)
-granadad_apply_determinism(granadad-render3d-rl)
-
-# ---------------------------------------------------------------------------
-# client — the window. 3D BUILD: raylib owns the window, the GL context, the
-# 3D pass and the composite (granadad-render3d-rl); SDL stays for the audio
-# device and the gamepad, and is never initialised with VIDEO any more.
-# ---------------------------------------------------------------------------
-if(GRANADAD_BUILD_CLIENT)
-    add_executable(granadad src/client/main.cpp)
-    # granadad-audio-sdl per audio_engine.hpp's wiring plan: the client is the
-    # ONE target that reaches a real sound device. granadad-render3d-rl for
-    # video; ${GRANADAD_SDL_TARGET} for the gamepad and the event queue the
-    # input routing still reads (see VideoBridge in main.cpp).
-    target_link_libraries(granadad
-        PRIVATE granadad-render granadad-render3d-rl granadad-audio-sdl ${GRANADAD_SDL_TARGET})
-    granadad_apply_determinism(granadad)
-    # Console subsystem stays on — the sim prints, and we want stdout to work
-    # when the game is launched from a terminal on Windows.
-    granadad_static_runtime(granadad)
-endif()
-
-# ---------------------------------------------------------------------------
 # the workbench (2026-10-09) -- a Unity-shaped editor over the live ward: six
-# panes over one render::Session, driven through the game's own public verbs,
-# in a window or headless (--script, --serve) for agent workflows. The library
-# has no window in it, so the suite links it on every build; the executable
-# opens its window through the same raylib backend as the game, and on the
-# Memory build answers only --script and --serve. See workbench.hpp.
+# panes over one render::Session, driven through the game's own public verbs.
+# The library has no window in it, so the suite links it on every build. The
+# window app that went with it ran on the raylib backend and went with it.
+# See workbench.hpp.
 # ---------------------------------------------------------------------------
 add_library(granadad-workbench STATIC src/workbench/workbench.cpp)
 target_link_libraries(granadad-workbench PUBLIC granadad-render)
 granadad_apply_determinism(granadad-workbench)
-add_executable(granadad-workbench-app src/workbench/main.cpp)
-set_target_properties(granadad-workbench-app PROPERTIES OUTPUT_NAME granadad-workbench)
-target_link_libraries(granadad-workbench-app PRIVATE granadad-workbench granadad-render3d-rl)
-granadad_apply_determinism(granadad-workbench-app)
-granadad_static_runtime(granadad-workbench-app)
 
 # ---------------------------------------------------------------------------
 # tests
@@ -688,6 +709,7 @@ if(GRANADAD_BUILD_TESTS)
     # generated from this variable, so the two cannot drift.
     set(GRANADAD_TEST_SOURCES
         tests/test_fixed.cpp
+        tests/test_front_door.cpp  # PHASE 15+ (Lane F)
         tests/test_wrap.cpp
         tests/test_rng.cpp
         tests/test_world_hash.cpp
@@ -695,6 +717,7 @@ if(GRANADAD_BUILD_TESTS)
         tests/test_twin_gate.cpp
         tests/test_angle.cpp
         tests/test_tile_query.cpp
+        tests/test_sight.cpp
         tests/test_player.cpp
         tests/test_fatigue.cpp
         tests/test_tavern.cpp
@@ -730,6 +753,9 @@ if(GRANADAD_BUILD_TESTS)
         # fast path, the plea as a stepped input, a scripted arrest-and-plea
         # twin-run, and the two player-end paths asserted apart both ways.
         tests/test_court.cpp
+        # The justice desk: the taproom's arrest, plea and sentence glue on a
+        # bare ledger, no room around it.
+        tests/test_justice_desk.cpp
         # JUSTICE BUILD (HEARING PAGE LANE): the hearing page pixel-exact and
         # word-exact, the register grammar on keyboard and pad, the rope's
         # plate and the end rows, A NEW MAN reaching the creation screen.
@@ -928,6 +954,7 @@ if(GRANADAD_BUILD_TESTS)
         # session actually settles into, and the Q-hold tutor toast's
         # two-showings-then-retired life. The diet cannot regress silently.
         tests/test_hud_diet.cpp
+        tests/test_hud_lane_h.cpp
         # THE PULL PACK -- the followed lead is provably outside every hash
         # (tavern and world byte-identical with and without one), the ribbon
         # line reads the page's own bearing, the toast fires on a real level
@@ -982,6 +1009,8 @@ if(GRANADAD_BUILD_TESTS)
         # another world is refused without touching anything, and the proof:
         # save, load, run on == run on straight, at 01:00 and at eight.
         tests/test_population_save.cpp
+        # PHASE 15+ (LANE P): the ward's forecast thread changes no result.
+        tests/test_ward_forecast.cpp
         tests/test_ward_save.cpp
         # STREET PANIC BUILD (feel/build, 9a) -- AND WHETHER THE STREET RUNS
         # FROM A KNIFE. The alarm against the three-clause witness rule,
@@ -1019,6 +1048,10 @@ if(GRANADAD_BUILD_TESTS)
         # -- see creation.hpp's own header on why this reuses
         # render::drawDialogue instead of a new widget.
         tests/test_creation.cpp
+        # PHASE 15+ LANE C -- the guided creation steps, the homelands and
+        # omens raws, the three gifts in the sim, the BORN save section.
+        tests/test_creation_guided.cpp
+        tests/test_omen.cpp
         # #80 -- THE FIXED SHEETS. content/raws/companions/devin.json and
         # gabri.json proved against the real SkillTrack and, independently,
         # against a from-the-doc reimplementation of PROGRESSION-SPEC.md
@@ -1054,6 +1087,10 @@ if(GRANADAD_BUILD_TESTS)
         # states surviving the reframe. Pure layout + framebuffer cases; the
         # Menu's Session behaviour stays in test_vertical_menu.cpp above.
         tests/test_menu_view.cpp
+        # PHASE 15+ (LANE J) -- the notes: the strip, the layout, the mouse's
+        # inverse of the draw, the sort and the filters, the pause, and the
+        # Esc grammar, driven through the session's real calls.
+        tests/test_notes.cpp
         # The Docks signage pass: the generated 83-sign table matches the
         # survey's own count, docks::kPlaces wins the priority order over a
         # sign's own tmx name where both exist, and a label actually draws
@@ -1068,6 +1105,12 @@ if(GRANADAD_BUILD_TESTS)
         # the vendored Kenney tree wherever it exists, and graceful silence
         # where it does not.
         tests/test_audio_engine.cpp
+        # THE SOUND MAP (Phase 15+): content/raws/audio/sound_map.json parses,
+        # names every SoundId, every committed Little Robot file it names is
+        # on disk (and every committed file is named), the tier fallback,
+        # the per-event tuning, "with", the outfall's wet step and cave bed,
+        # and the hot swap proved headless.
+        tests/test_sound_map.cpp
         # 3D BUILD -- THE SCENE DESCRIPTION AS THE THING THAT GETS HASHED.
         # Identical state hashes identically, any byte moved is a different
         # hash, the frame convention every lane builds against (north -Z,
@@ -1075,24 +1118,15 @@ if(GRANADAD_BUILD_TESTS)
         # the viewmodel machine's integer clock. No raylib, no window, no
         # licensed asset: the starter scene is procedural.
         tests/test_scene3d.cpp
-        # 3D BUILD -- THE 3D FRAME, ASSERTED ON ITS PIXELS, HEADLESS. A real
-        # frame of a lit plane and a cube drawn through raylib's software
-        # rasterizer inside the test suite -- no window, no GPU, no display
-        # server -- with the pixels checked: non-trivial, the sky where the
-        # sky is, the ground where the ground is, the lit face brighter than
-        # the shaded one, and the same description drawn twice byte-identical.
-        # Under a GPU build (the .exe's own test binary) the frame cases skip
-        # rather than open a window; the overlay-alpha cases run everywhere.
+        # 3D BUILD -- the HUD overlay's straight-alpha blend, the halo fan and
+        # the lantern pool. (The headless frame cases went with the raylib
+        # front end.)
         tests/test_render3d.cpp
         tests/test_world_surfaces.cpp
         tests/test_world_geometry.cpp
-        # PHASE 3 -- THE SAME FRAME AGAINST COMMITTED GOLDEN IMAGES, by a stated
-        # tolerance (tests/support/golden.hpp): the starter scene, the Docks at
-        # noon and at night, and TRUE pitch looking up and down.
-        tests/test_golden.cpp
         # PHASE 5 -- LIGHTING AND ATMOSPHERE: the lamp curve the shader and the
         # simulation share, the sun and the moon from the clock, the sky, the fog,
-        # the lit description, and the lit frames against goldens.
+        # and the lit description.
         tests/test_light_model.cpp
         # 3D BUILD -- THE WORLD LANE. The chunk mesher over the real Docks:
         # the mesh is a deterministic function of the tile map (built twice,
@@ -1105,38 +1139,106 @@ if(GRANADAD_BUILD_TESTS)
         # 3D BUILD -- THE VIEWMODEL + HUD LANE. The player's own hands follow
         # the combat sim's state through Session (charge, hard hold, the
         # swing at the resolved tier, the guard, the cast, the flinch), the
-        # posed parts are described and hashed, the terminal HUD composites
-        # over the 3D frame BYTE-IDENTICALLY where it is opaque (llvmpipe), the
-        # raised fists draw over the Docks and in front of a wall the body
-        # stands against, and the washes are overlay pixels. Placeholder
-        # arms: no licensed glb required.
+        # posed parts are described and hashed. Placeholder arms: no licensed
+        # glb required.
         tests/test_viewmodel.cpp
         # PHASE 6 -- THE PEOPLE: the look, the figure, the clips, and that the
         # animation is a pure function of sim integers.
         tests/test_figure.cpp
         # PHASE 9 -- the look off the Kit's worn rows, and its hash.
         tests/test_gear_look.cpp
+        # R3-BODIES -- the dress over the licensed rigs: the crowd's by id,
+        # the cast's by hand, the dyes, the garment layers, the hash.
+        tests/test_actor_dress.cpp
         # WEATHER, RENDER-ONLY (roadmap D15). The four skies as a pure
         # function of (seed, day, clock): the shipped seed's first days pinned
         # period by period and swept for four hundred, the clear sky proved
         # the old sky byte for byte at every minute, a session pinned to fog,
         # overcast or wind stepping to the clear run's tavern and population
         # digests while its frame moves, two sessions under one fog drawing
-        # one frame, the veil in the description and in the headless frame twice
-        # over, the summary's weather= field, and the wind bed's one-way wire.
+        # one frame, the veil in the description, the summary's weather=
+        # field, and the wind bed's one-way wire.
         tests/test_weather.cpp
         # PHASE 14 -- THE SESSION, SAVED AND LOADED. A live session written to
         # a .granasav, a fresh one built from the bytes, the hashes equal on
         # the spot and still equal after both run on; the refusals; the slot
         # folder; the title and the SAVE / LOAD lists and their questions.
         tests/test_save_session.cpp
+        # PHASE 15 -- THE SETTINGS ROWS AND THE DOOR. VOLUME, EFFECTS, MUSIC
+        # and DAY through the controls file and back, the clamps, the row
+        # indices with the bindings after the new sliders, the step-to-bus
+        # table, the day length as a clock scale (only a non-default one moves
+        # the hash), and the Gull's door heard on a headless engine.
+        tests/test_settings.cpp
+        # LAYOUT PASS (P15+) -- TEXT SIZE: one whole step, never past the
+        # 320x180 page, and every page whole at LARGE (the TextProbe audit).
+        tests/test_text_size.cpp
+        tests/test_plate_rail.cpp
+        tests/test_sign_space.cpp
+        tests/test_layout_audit.cpp
+        tests/test_sign_anchor.cpp
+        tests/test_talk_view.cpp
+        tests/test_eye_clear.cpp
+        # PHASE 15 (Lane A) -- THE ENDING AND THE REOPENED OUTFALL. Epilogue
+        # variants, credits, continue / new game, SESS v2/v1 saves, and the
+        # Drowned Hold reopening the Outfall grate.
+        tests/test_epilogue.cpp
+        # PHASE 15 (Lane R) -- THE RING OF ILLUSION AND CORE ACT-AS. GuiseTable,
+        # judgeAct truth table, Persona hash/save isolation, Watch frisk/warrant/
+        # watchKin, Flame pierce & out-of-character breaks, street parting/reverence.
+        tests/test_persona.cpp
+        # PHASE 15 (Lane D) -- THE OUTFALL DUNGEON. Baked nine-room world, BFS
+        # reachability across both dry lit levels, Thin Fellow + Tam Sedge's skin +
+        # sleeve_knife, Merle + ring_of_illusion + ending close, save/load, canon.
+        tests/test_dungeon.cpp
+        # PHASE 15 (Lane C) -- SCRIPTED PLAYTHROUGH AND BAND-18 Z-AWARE WALK.
+        tests/test_playthrough.cpp
+        # PHASE 15 (F2) -- THE FIGHT UNDER THE WARD AND THE RING ON THE STREET.
+        # Facing decides the blow, the bosses and the Old Stone hit back, steel
+        # can't finish the Thin Fellow and the Flame can, the fight rides the
+        # save, and a watchman lifting a purse in front of the street breaks
+        # the ring (a priest still sees through it).
+        tests/test_dungeon_fight.cpp
+        # PHASE 15 (F1) -- REACHABLE, ORDERED, PERSISTENT. The real body walks
+        # the grate to the Parlour to Merle and out with no placement anywhere,
+        # level 1's roof, the lift lock, the close in the Parlour, the ward kept
+        # across the round trip, SESS v1 + optional sections, a real P14 save.
+        tests/test_outfall_walk.cpp
+        # PHASE 15 (G3) -- THE FIGHT, PLAYED FAIR. A fresh MC's own hit points,
+        # no top-ups, from the stair's foot through the Old Stone, the Parlour
+        # and Merle; the ember only on a worn or broken Thin Fellow; the death
+        # ceremony under the ward; the fight holding still under a page; the
+        # rest spots; the save at the moment after the ember.
+        tests/test_outfall_fight.cpp
+        tests/test_duel_feel.cpp
+        # PHASE 15+ (Lane M) -- paid passage (fares, hours, every refusal, the
+        # trip itself), the local map's fog of war, and the cached map screen.
+        tests/test_passage.cpp
+        tests/test_street_economy.cpp
+        tests/test_map_fog.cpp
+        tests/test_map_screen.cpp
+        # PHASE 15+ (LANE T) -- TALK AND TRADE. The haggle slider's reach,
+        # ground and deeds with the coin-loop guard; the conversation's
+        # service row; the barter and container pages' hit-tests.
+        tests/test_talk_trade.cpp
+        # PHASE 15+ (LANE P) -- the frame clock's arithmetic: min, 1% low,
+        # average, and a Scope that costs nothing with no log active.
+        tests/test_perf_log.cpp
+        tests/test_r3_play.cpp
+        # PHASE 15+ (AUDIT 1) -- the dial in a real fight under the ward (the
+        # dungeon's tell, the Thin Fellow's duel), and the container and
+        # barter pages driven through the Session.
+        tests/test_dial_fight.cpp
+        tests/test_container_barter.cpp
     )
 
     add_executable(granadad-tests tests/test_main.cpp ${GRANADAD_TEST_SOURCES})
+    # The golden images went with the raylib frame tests, but the define stays:
+    # test_outfall_walk.cpp finds tests/fixtures off its parent directory.
     target_compile_definitions(granadad-tests PRIVATE
         GRANADAD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
     target_link_libraries(granadad-tests
-        PRIVATE granadad-gate granadad-render granadad-render3d-rl granadad-audio
+        PRIVATE granadad-gate granadad-render granadad-render3d-core granadad-audio
                 granadad-workbench doctest::doctest)
 
     # GRANADAD_CONTENT_DIR_DEFAULT and _CRT_SECURE_NO_WARNINGS arrive through
@@ -1213,9 +1315,10 @@ if(GRANADAD_BUILD_TESTS)
         add_test(NAME granadad-tests COMMAND granadad-tests)
     endif()
 
-    # THE GPU ONLY DRAWS: no readback outside render3d/rl/capture.cpp, by
-    # grep (cmake/CheckNoGpuReadback.cmake). Runs on every build, cross
-    # included -- it reads source files, not a binary.
+    # THE GPU ONLY DRAWS: no GPU readback anywhere in native/, by grep
+    # (cmake/CheckNoGpuReadback.cmake). There's no GPU code here at all since
+    # the raylib adapter went; this keeps it that way. Runs on every build,
+    # cross included -- it reads source files, not a binary.
     add_test(NAME granadad-no-gpu-readback
              COMMAND ${CMAKE_COMMAND}
                      "-DGRANADAD_NATIVE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
@@ -1291,6 +1394,11 @@ if(GRANADAD_BUILD_TESTS)
         # walks home in between.
         add_test(NAME granadad-twin-run-gate-population
             COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200)
+        # PHASE 15+ (A5): the same population run with the forecast worker on.
+        # Same hash as the plain one (the baseline doesn't move), and it fails
+        # if the forecast's memo answered no search at all.
+        add_test(NAME granadad-twin-run-gate-population-forecast
+            COMMAND granadad-twin-gate --population --population-hour 16 --ticks 7200 --forecast)
         # RADIANT BUILD: the taproom AND the district's people on one engine,
         # wired together the way the client wires them (Tavern::attachPeople),
         # which is the ONLY live twin run in the build whose radiant board is
@@ -1333,15 +1441,59 @@ if(GRANADAD_BUILD_TESTS)
 endif()
 
 # ---------------------------------------------------------------------------
-# install — this is what the docker build harvests into dist/
+# granadad-godot -- the sim as a Godot extension (godot/bin/granadad_sim).
+#
+# OFF by default and outside every other target: the docker gate never sees it.
+# godot/tools/build_sim.ps1 turns it on. It needs one header that is Godot's,
+# not ours, so it isn't in the tree: `godot --headless
+# --dump-gdextension-interface` writes it, and GRANADAD_GODOT_HEADER_DIR says
+# where it landed. Links granadad-sim and nothing that draws.
 # ---------------------------------------------------------------------------
-if(GRANADAD_BUILD_CLIENT)
-    install(TARGETS granadad RUNTIME DESTINATION .)
-    # If SDL ended up shared (it should not — we ask for static) carry the DLL.
-    if(TARGET SDL3::SDL3-shared)
-        install(FILES $<TARGET_FILE:SDL3::SDL3-shared> DESTINATION .)
+if(GRANADAD_BUILD_GODOT)
+    set(GRANADAD_GODOT_HEADER_DIR "" CACHE PATH
+        "The directory `godot --dump-gdextension-interface` wrote gdextension_interface.h into")
+    if(NOT EXISTS "${GRANADAD_GODOT_HEADER_DIR}/gdextension_interface.h")
+        message(FATAL_ERROR
+            "GRANADAD_BUILD_GODOT needs GRANADAD_GODOT_HEADER_DIR to hold gdextension_interface.h "
+            "(run godot --headless --dump-gdextension-interface in it)")
+    endif()
+    # One file a thing the sim gets asked about, each handing its own methods
+    # over as the library loads (godot/gdext_common.hpp). A new one is a new
+    # line here and nothing else.
+    add_library(granadad-godot SHARED
+        godot/granadad_gdext.cpp
+        godot/gdext_cast.cpp
+        godot/gdext_crime.cpp
+        godot/gdext_fight.cpp
+        godot/gdext_goods.cpp
+        godot/gdext_justice.cpp
+        godot/gdext_lock.cpp
+        godot/gdext_map.cpp
+        godot/gdext_nemesis.cpp
+        godot/gdext_ring.cpp
+        godot/gdext_sight.cpp
+        godot/gdext_skills.cpp
+        godot/gdext_standing.cpp
+        godot/gdext_street.cpp
+        godot/gdext_talk.cpp
+        godot/gdext_trade.cpp
+        godot/gdext_vertical.cpp
+        godot/gdext_work.cpp
+        godot/gdext_world.cpp
+    )
+    target_include_directories(granadad-godot PRIVATE "${GRANADAD_GODOT_HEADER_DIR}")
+    target_link_libraries(granadad-godot PRIVATE granadad-sim)
+    set_target_properties(granadad-godot PROPERTIES OUTPUT_NAME granadad_sim PREFIX "")
+    if(MINGW)
+        # One file to drop beside the project: no libc++ or libunwind DLL to
+        # carry along with it.
+        target_link_options(granadad-godot PRIVATE -static)
     endif()
 endif()
+
+# ---------------------------------------------------------------------------
+# install -- this is what the docker build harvests into dist/
+# ---------------------------------------------------------------------------
 if(GRANADAD_BUILD_TESTS)
     install(TARGETS granadad-tests RUNTIME DESTINATION .)
     # Shipped so the format reader can be tested on the toolchain that actually
@@ -1354,8 +1506,6 @@ endif()
 # is the determinism proof, and its --fingerprint report is the sim-side half of
 # the cross-toolchain comparison scripts/verify-windows.ps1 completes.
 install(TARGETS granadad-twin-gate RUNTIME DESTINATION .)
-# The workbench beside the game in dist/, so the owner's Windows build carries it.
-install(TARGETS granadad-workbench-app RUNTIME DESTINATION .)
 
 # The lamp baker ships for one reason: content/maps/src is not in the build
 # context, so the only place the bake can actually be RE-DERIVED from the
@@ -1370,13 +1520,10 @@ install(TARGETS granadad-bake-lamps RUNTIME DESTINATION .)
 # sound bank to an inspectable WAV is the one with the repo.
 install(TARGETS granadad-audio-probe RUNTIME DESTINATION .)
 
-# The content packer ships so that PACKAGING NEVER NEEDS A BUILD. The owner
-# directive behind it: producing granadad-standalone.exe must not depend on
-# compiling the game or running its test cycle. With this tool in dist/ (and
-# granadad-base-stripped.exe beside it, published by docker/build.Dockerfile),
-# scripts/package-standalone.ps1 re-packs a content tweak on the host in
-# seconds: run the packer over content/, concatenate onto the stripped base,
-# done. The docker build still packs its own standalone every green run --
-# that is the CI proof of the mechanism -- but it is no longer the only path.
+# The content packer ships so a pack can be re-made on the host without a
+# build. It used to feed granadad-standalone.exe (the raylib client plus a
+# pack); that's gone with the client. The docker build still packs
+# granadad-twin-gate-standalone.exe every green run -- that is the CI proof
+# of the pack mechanism.
 install(TARGETS granadad-pack-content RUNTIME DESTINATION .)
 install(TARGETS granadad-lint-dialogue RUNTIME DESTINATION .)

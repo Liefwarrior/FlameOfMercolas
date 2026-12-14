@@ -383,8 +383,8 @@ void drawKeysPage(Framebuffer& target, const KeysPageState& state) {
         const PanelRect ruleBand{comp.body.master.x,
                                  comp.interior.y + metric.heightOf(comp.ruleRows[1]),
                                  comp.body.master.w, metric.cellH()};
-        drawCellTextRight(target, ruleBand, metric, 0, 0, "+" + std::to_string(below), ink.dim,
-                          alpha);
+        drawRuleLabelRight(target, ruleBand, metric, 1, std::to_string(below) + " MORE", ink.dim,
+                           alpha);
     }
 
     // --- the detail pane ---------------------------------------------------

@@ -1,0 +1,4 @@
+{
+  "note": "Lines over their cap in docs/design/DIALOGUE-VOICE.md, held at this length. They may get shorter, never longer. Rewrite with python scripts/dialogue-lengths.py --write-baseline.",
+  "held": {}
+}

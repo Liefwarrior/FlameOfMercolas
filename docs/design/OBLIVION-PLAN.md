@@ -5,7 +5,7 @@ until the owner approves it on Uncbox issue #19.** This PR adds this file and
 changes nothing else: no code, no `content/`, no edit to `DECISIONS.md` (the
 amendment is drafted in section 2 and lands in phase 3).
 
-Author: the planning agent for Liefwarrior/Uncbox#19, from the owner's brief of
+Author: the planning pass for Liefwarrior/Uncbox#19, from the owner's brief of
 2026-11-12 and its same-day update ("where they differ, the update wins").
 Repo state audited: `main` at `364006b3` (2026-10-14). Nothing was built or run for
 this plan; where something was executed, section 12 says exactly what.
@@ -809,6 +809,10 @@ packs.
    limited, prose is not", the dialogue budget in 8.6 changes from "short replies" to
    "as long as the entry needs" and nothing else moves. Until confirmed, new dialogue
    text is written short and the existing HUD pins stay untouched.
+   **Settled for dialogue 2026-12-13 (Eli): short.** Replies get less verbose, swing more in
+   length, and a stranger never opens with their life story. The caps and the check are in
+   `docs/design/DIALOGUE-VOICE.md` (`scripts/dialogue-lengths.py`); the HUD pins are not
+   touched by it.
 6. **Every screen works on keyboard and pad**, with the existing action vocabulary
    (`render/controls.cpp`), and is photographed by a scripted `--flag` through the real
    verbs, like the existing ones.

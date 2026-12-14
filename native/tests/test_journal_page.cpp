@@ -97,8 +97,9 @@ TEST_CASE("phase 13: link back -- in reach opens their page, out of reach shows 
     SessionConfig talkCfg = gullConfig();
     talkCfg.spawnX = target->tileX();
     talkCfg.spawnY = target->tileY() + 1;
-    talkCfg.spawnBand = 0;
+    talkCfg.spawnBand = target->band();  // on their floor: E answers the band you stand on
     Session session(talkCfg);
+    session.body().setYaw(kFacingNorth);  // a tile north: look at them
     session.stepMany(MoveInput{}, 2);
     REQUIRE_FALSE(session.tavern().dialogue().learnFromLead("mission-backroom", 1).empty());
 
@@ -607,8 +608,9 @@ TEST_CASE("phase 13: the journal's clock is the casebook's -- 20:00 reads 20:00"
     SessionConfig talkCfg = gullConfig();
     talkCfg.spawnX = target->tileX();
     talkCfg.spawnY = target->tileY() + 1;
-    talkCfg.spawnBand = 0;
+    talkCfg.spawnBand = target->band();  // on their floor: E answers the band you stand on
     Session session(talkCfg);
+    session.body().setYaw(kFacingNorth);  // a tile north: look at them
     session.stepMany(MoveInput{}, 2);
     CHECK(session.talkTurn() >= 20 * 3600);
     REQUIRE_FALSE(

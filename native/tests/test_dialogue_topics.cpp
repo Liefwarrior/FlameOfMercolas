@@ -6,10 +6,18 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/render/session.hpp"
@@ -105,6 +113,37 @@ TEST_CASE("Shipped Phase 12a dialogue catalog loads and passes linter with zero 
         CHECK(false);
     }
     CHECK(issues.empty());
+}
+
+TEST_CASE("the prose check refuses asmodeus, and keeps the bare 'seventh' to dialogue") {
+    // AUDIT ROUND 5 (A20): asmodeus joined the list (61830831) with no test.
+    const auto dir = content::contentDir();
+    const NotableRegistry notables = NotableRegistry::load(dir);
+    const FactionRegistry factions = FactionRegistry::load(dir);
+    const CasebookRaws casebook = CasebookRaws::load(dir);
+    const LetterRaws letters = LetterRaws::load(dir);
+    const std::string topics = R"({
+        "topics": [
+            {"id":"alpha","title":"ALPHA","publicRumor":true,"general":"They say Asmodeus walks the Tarwalk.","canon":"c","provenance":"p"}
+        ]
+    })";
+    const TopicCatalog cat =
+        TopicCatalog::loadFromStrings(topics, R"({"answers":[]})", R"({"answers":[]})",
+                                      R"({"answers":[]})", makeBaseDeflectionsJson());
+    const auto issues = lintDialogueCatalog(cat, notables, factions, casebook, letters);
+    CHECK(hasIssueContaining(issues, "forbidden canon term 'asmodeus'"));
+
+    // The term itself, both scopes, any case.
+    CHECK(forbiddenCanonTerm("ASMODEUS KNOWS", false) == "asmodeus");
+    CHECK(forbiddenCanonTerm("asmodeus knows", true) == "asmodeus");
+    CHECK(forbiddenCanonTerm("THE Y'MARR'S ECLIPSE", false) == "y'marr");
+    CHECK(forbiddenCanonTerm("ONE OF THE SEVEN POWERS", false) == "seven powers");
+    // "seventh" as a plain ordinal is fine outside a conversation, and still
+    // forbidden in one -- the rule's old scope, kept.
+    CHECK(forbiddenCanonTerm("THE SEVENTH SLOT", false).empty());
+    CHECK(forbiddenCanonTerm("ON THE SEVENTH NIGHT", false).empty());
+    CHECK(forbiddenCanonTerm("THE SEVENTH SLOT", true) == "seventh");
+    CHECK(forbiddenCanonTerm("A BOWL KEPT BACK FOR YOU", true).empty());
 }
 
 TEST_CASE("Negative dialogue linter cases catch malformed markers, missing answers, broken refs, bad glyphs, and canon breaks") {
@@ -666,4 +705,91 @@ TEST_CASE("Conditional LT12 hash fold leaves zero-talk baselines unmoved and is 
     CHECK(h1 == h2);
     CHECK(enc1 == enc2);
     CHECK_FALSE(enc1.empty());
+}
+
+TEST_CASE("the _more and _short pages land: every row in them is what the catalog serves") {
+    // The Godot pages' rewrites sit in *_more.json beside the raws they rewrite, the 2026-12-13
+    // shortening in *_short.json after those, and both front ends lay them over the originals in
+    // that order. If one stopped parsing or stopped matching, the old words would come back with
+    // nothing saying so -- this is the something. A row on a later page beats the same row on an
+    // earlier one, so each key is checked against the last page that has it.
+    const std::filesystem::path dir = content::contentDir() / "raws" / "dialogue";
+    const TopicCatalog cat = TopicCatalog::load(content::contentDir());
+    const auto doc = [&](const std::string& name) {
+        std::ifstream in(dir / name, std::ios::binary);
+        REQUIRE_MESSAGE(in, name);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        const nlohmann::json j = nlohmann::json::parse(ss.str(), nullptr, false);
+        REQUIRE_MESSAGE(!j.is_discarded(), name);
+        return j;
+    };
+    const auto lastText = [&](const char* base, const char* list, const char* field,
+                              const std::function<std::string(const nlohmann::json&)>& key) {
+        std::map<std::string, std::string> want;
+        for (const char* page : {"_more.json", "_short.json"}) {
+            const std::string name = std::string(base) + page;
+            if (!std::filesystem::exists(dir / name)) {
+                continue;
+            }
+            const nlohmann::json pageDoc = doc(name);
+            for (const nlohmann::json& r : pageDoc.at(list)) {
+                if (r.contains(field)) {
+                    want[key(r)] = r[field].get<std::string>();
+                }
+            }
+        }
+        return want;
+    };
+    const auto str = [](const nlohmann::json& r, const char* k) {
+        return r.contains(k) ? r[k].get<std::string>() : std::string{};
+    };
+    std::int32_t rows = 0;
+    for (const auto& [k, text] : lastText("answers_person", "answers", "text", [&](const nlohmann::json& r) {
+             return str(r, "topic") + "|" + str(r, "person");
+         })) {
+        const auto hit = std::find_if(cat.personAnswers().begin(), cat.personAnswers().end(),
+                                      [&](const auto& a) { return a.topic + "|" + a.person == k; });
+        REQUIRE_MESSAGE(hit != cat.personAnswers().end(), k);
+        CHECK_MESSAGE(hit->text == text, k);
+        ++rows;
+    }
+    for (const auto& [k, text] : lastText("answers_job", "answers", "text", [&](const nlohmann::json& r) {
+             return str(r, "topic") + "|" + str(r, "job");
+         })) {
+        const auto hit = std::find_if(cat.jobAnswers().begin(), cat.jobAnswers().end(),
+                                      [&](const auto& a) { return a.topic + "|" + a.job == k; });
+        REQUIRE_MESSAGE(hit != cat.jobAnswers().end(), k);
+        CHECK_MESSAGE(hit->text == text, k);
+        ++rows;
+    }
+    for (const auto& [k, text] : lastText("topics", "topics", "general",
+                                          [&](const nlohmann::json& r) { return str(r, "id"); })) {
+        const auto hit = std::find_if(cat.topics().begin(), cat.topics().end(),
+                                      [&](const auto& t) { return t.id == k; });
+        REQUIRE_MESSAGE(hit != cat.topics().end(), k);
+        CHECK_MESSAGE(hit->general == text, k);
+        ++rows;
+    }
+    for (const auto& [k, text] : lastText("answers_faction", "answers", "text", [&](const nlohmann::json& r) {
+             return str(r, "topic") + "|" + str(r, "faction") + "|" + str(r, "minAttitude");
+         })) {
+        const auto hit = std::find_if(cat.factionAnswers().begin(), cat.factionAnswers().end(), [&](const auto& a) {
+            return a.topic + "|" + a.faction + "|" + a.minAttitudeRaw == k;
+        });
+        REQUIRE_MESSAGE(hit != cat.factionAnswers().end(), k);
+        CHECK_MESSAGE(hit->text == text, k);
+        ++rows;
+    }
+    for (const auto& [k, text] : lastText("deflections", "deflections", "text", [&](const nlohmann::json& r) {
+             return str(r, "attitude") + "|" + str(r, "tone") + "|" + str(r, "family");
+         })) {
+        const auto hit = std::find_if(cat.deflections().begin(), cat.deflections().end(), [&](const auto& d) {
+            return d.attitudeRaw + "|" + d.toneRaw + "|" + d.family == k;
+        });
+        REQUIRE_MESSAGE(hit != cat.deflections().end(), k);
+        CHECK_MESSAGE(hit->text == text, k);
+        ++rows;
+    }
+    CHECK(rows > 0);
 }

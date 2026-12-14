@@ -2,6 +2,8 @@
 
 #include "granadad/render/save_slots.hpp"
 
+#include <algorithm>
+#include <ctime>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -73,7 +75,54 @@ SaveSlotInfo readSaveSlot(const std::filesystem::path& dir, int slot) {
     }
     info.readable = true;
     info.header = decoded.header;
+    info.facts = saveFactsOf(decoded);
+    info.thumb = saveThumbOf(decoded);
     return info;
+}
+
+std::vector<int> slotsNewestFirst(const std::vector<SaveSlotInfo>& slots) {
+    std::vector<const SaveSlotInfo*> present;
+    for (const SaveSlotInfo& info : slots) {
+        if (info.present) {
+            present.push_back(&info);
+        }
+    }
+    std::stable_sort(present.begin(), present.end(),
+                     [](const SaveSlotInfo* a, const SaveSlotInfo* b) {
+                         if (a->readable != b->readable) {
+                             return a->readable;
+                         }
+                         if (a->readable &&
+                             a->header.realTimeSeconds != b->header.realTimeSeconds) {
+                             return a->header.realTimeSeconds > b->header.realTimeSeconds;
+                         }
+                         return a->slot < b->slot;
+                     });
+    std::vector<int> out;
+    out.reserve(present.size());
+    for (const SaveSlotInfo* info : present) {
+        out.push_back(info->slot);
+    }
+    return out;
+}
+
+bool deleteSaveSlot(const std::filesystem::path& dir, int slot, std::string* error) {
+    if (slot < 0 || slot >= kSaveSlotCount) {
+        if (error != nullptr) {
+            *error = "no such slot";
+        }
+        return false;
+    }
+    std::error_code ec;
+    const std::filesystem::path file = saveSlotPath(dir, slot);
+    std::filesystem::remove(file, ec);
+    if (ec) {
+        if (error != nullptr) {
+            *error = ec.message();
+        }
+        return false;
+    }
+    return true;
 }
 
 std::vector<SaveSlotInfo> listSaveSlots(const std::filesystem::path& dir) {
@@ -309,6 +358,39 @@ struct CivilTime {
 }
 
 }  // namespace
+
+std::uint64_t localClockSeconds(std::uint64_t secondsSince1970) {
+    // LAYOUT PASS (P15+, the round-4 player): the browser shows the time on
+    // the wall, not UTC. Presentation only -- the save keeps UTC, and nothing
+    // here is ever read by the sim. The offset is the zone's at that instant,
+    // so a save from before a clock change reads in its own season's time.
+    if (secondsSince1970 == 0) {
+        return 0;
+    }
+    const std::time_t at = static_cast<std::time_t>(secondsSince1970);
+    std::tm local{};
+    std::tm utc{};
+#if defined(_WIN32)
+    if (localtime_s(&local, &at) != 0 || gmtime_s(&utc, &at) != 0) {
+        return secondsSince1970;
+    }
+#else
+    if (localtime_r(&at, &local) == nullptr || gmtime_r(&at, &utc) == nullptr) {
+        return secondsSince1970;
+    }
+#endif
+    // mktime reads both as local; their difference is the zone's offset.
+    local.tm_isdst = 0;
+    utc.tm_isdst = 0;
+    const std::time_t asLocal = std::mktime(&local);
+    const std::time_t asUtc = std::mktime(&utc);
+    if (asLocal == static_cast<std::time_t>(-1) || asUtc == static_cast<std::time_t>(-1)) {
+        return secondsSince1970;
+    }
+    const std::int64_t offset = static_cast<std::int64_t>(asLocal - asUtc);
+    const std::int64_t shifted = static_cast<std::int64_t>(secondsSince1970) + offset;
+    return shifted > 0 ? static_cast<std::uint64_t>(shifted) : secondsSince1970;
+}
 
 std::string realDateWords(std::uint64_t secondsSince1970) {
     if (secondsSince1970 == 0) {

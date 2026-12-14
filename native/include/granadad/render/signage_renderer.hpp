@@ -30,6 +30,7 @@
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/hud.hpp"
 #include "granadad/render/scene_types.hpp"
+#include "granadad/sim/docks_signs_generated.hpp"
 
 namespace granadad::render {
 
@@ -41,10 +42,17 @@ struct SignageSettings {
     /// is not drawn at all. Well inside the fog's reach: fog closes
     /// the WORLD in by then, but a name tag needs to stop being legible well
     /// before the wall it is nailed to disappears into it.
-    float maxDistance = 16.0F;
+    float maxDistance = 14.0F;
     /// Alpha eases from 1 to 0 across this last stretch before maxDistance,
     /// so a sign disappears as you back away rather than popping off.
-    float fadeSpan = 5.0F;
+    /// LAYOUT PASS (P15+): a tile and a half, not five -- a plate at half
+    /// strength for five tiles of street read as a ghost (round 4's TARWALK).
+    float fadeSpan = 1.5F;
+    /// LAYOUT PASS (P15+): THE WHOLE WARD'S STRENGTH, 0..1. The quick ring
+    /// takes the middle of the screen, and a street name through its spokes
+    /// read as one of its choices (round 4's c13): the signs fade out as the
+    /// ring fades in. 1 draws as before.
+    float fade = 1.0F;
     /// A SCREEN RECTANGLE THE INTERFACE HAS ALREADY CLAIMED, which a label
     /// must not land on. Empty by default, so nothing changes for a caller
     /// that does not pass one.
@@ -63,6 +71,10 @@ struct SignageSettings {
     /// right half of the centre band; excluding all of it would drop signs that
     /// were never in the prompt's way.
     CentreRect exclusion{0, 0, 0, 0};
+    /// PHASE 15+ LANE H (round 3): THE COMPASS BLOCK -- the tape and the
+    /// bearing label under it. A second box already on the screen, so a sign
+    /// never lays its name over the bearing's. Empty draws as before.
+    CentreRect topExclusion{0, 0, 0, 0};
     /// THE BUILDING THE CROSSHAIR IS ALREADY NAMING, so the ward does not name
     /// it twice in the same breath.
     ///
@@ -92,7 +104,61 @@ struct SignageSettings {
     std::function<bool(float anchorX, float anchorY, int eyeBand)> sightClear;
     /// The band the eye stands in, passed to sightClear.
     int eyeBand = 0;
+    /// P15+ STAGE: WHAT A NAME IS NAILED TO. Whether the tile (x, y) on
+    /// `band` is solid -- a wall. A door's name is drawn flat on the wall
+    /// beside its anchor (see signMount) and never in the open air; a sign
+    /// with no wall next to its anchor draws nothing. Empty (a test with no
+    /// world) hangs the name at its anchor as before.
+    std::function<bool(int x, int y, int band)> solidAt;
+    /// AUDIT ROUND 5: THE EYE IS UNDER THE WARD. Every sign in the table is
+    /// the street's, and the dungeon's tiles share their numbers -- in the
+    /// Parlour "THE LONG QUAY" floated over the bar, a quay post whose
+    /// numbers happened to sit in front of the camera, through thirty feet of
+    /// rock. Under the ward nothing up top is named. (Nothing down there is a
+    /// sign either: a room's name is the place plate's, so the street never
+    /// shows one.)
+    bool underground = false;
 };
+
+/// WHERE A SIGN'S NAME IS DRAWN, and whether it has anything to be drawn ON.
+///
+/// P15+ STAGE: round 5's director still had a boxed TARWALK hanging at head
+/// height in the middle of the street, and THE LONG PIERS floating over the
+/// harbour. A way marker is a point on a street with nothing built there --
+/// no post, no board -- so its name is the compass readout's, never a plate
+/// in the air: a way sign never mounts. A door's name goes flat on the wall
+/// next to its anchor, the face toward the street, at lintel height; with no
+/// wall beside the anchor it doesn't go anywhere.
+struct SignMount {
+    bool mounted = false;
+    /// The point the name is drawn at, world tiles (z absolute).
+    float x = 0.0F;
+    float y = 0.0F;
+    float z = 0.0F;
+    /// The cell behind the face it's on (a wall, or the door opening it's
+    /// over), the solid that carries it (that wall, or the door's jamb), and
+    /// the unit normal of the face (pointing out into the street).
+    int cellX = 0;
+    int cellY = 0;
+    int wallX = 0;
+    int wallY = 0;
+    float normalX = 0.0F;
+    float normalY = 0.0F;
+};
+
+/// See SignMount. An empty solidAt mounts a door at its own anchor (no wall
+/// to ask), with no facing; a way sign never mounts either way.
+[[nodiscard]] SignMount signMount(const sim::docks::Sign& sign,
+                                  const std::function<bool(int x, int y, int band)>& solidAt);
+
+/// How far in from every edge of the frame a wall name's whole plate has to
+/// sit to be drawn: 1/32 of the width, never less than the plate's own
+/// margin. A name whose wall projects nearer the edge than this is skipped,
+/// never clamped in.
+[[nodiscard]] constexpr int signEdgeGutter(int width, int scale) noexcept {
+    const int margin = 3 * scale + 1;
+    return width / 32 > margin ? width / 32 : margin;
+}
 
 /// Draws every Docks sign that is in range, facing the right way to be seen,
 /// and not occluded, as a floating nameplate near its door or street post.

@@ -1,0 +1,189 @@
+{
+  "id": "dialogue_greetings",
+  "notes": [
+    "What somebody says when you first speak to them, and what they say when you come back (again).",
+    "Keyed by person (notables.json), or by what the scene calls them (call), or failing both by job family. Markers teach topics the same as any answer.",
+    "A call row may carry says: answers by topic for people the scene names by their place in it (a counter-hand, a factor), ahead of their job family's.",
+    "The Godot front end reads this today; the sim's topic catalog does not load it yet."
+  ],
+  "greetings": [
+    {
+      "person": "venn",
+      "text": "Wielder. You find the house as it is at this hour: two masters arguing over a chart, a factor who has been about to leave since last night, and myself. I am Venn. {gilded-gull|The Gull} is mine, and most of what is said in it comes round to me by closing. The carters swore the dead man would fetch somebody, and I put a penny against it. So that is a penny gone. Stand where you like and ask what you came to ask; I keep nothing under this counter but the cloth.",
+      "again": "Wielder. The counter has not moved, and nor have I.",
+      "canon": "notables.json venn; docs/design/DOCKS-GAZETTEER.md K03 (captains' tavern, charts on the walls, factors doing deals) and 5.2.",
+      "provenance": "Godot migration, the Gull taproom (2026-12-12)."
+    },
+    {
+      "person": "crell",
+      "text": "Ottavan Crell. Harbormaster. I keep this quay's books for the Emperor. You are the Flame's. I am to refuse the Flame nothing, and I shall refuse you nothing. Ask.",
+      "again": "Ask.",
+      "canon": "notables.json crell; docs/design/DOCKS-GAZETTEER.md 4.4, 5.3.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "person": "vess",
+      "text": "You are the one they sent. Good. Sergeant Vess, Saltgate Watch. The dead man is yours, Wielder, and I will say so in front of anyone you like. I have a gate, two spears and a notice board, and not one of them is any use against what did that.",
+      "again": "Wielder. If it is not about the dead man, I should warn you I mostly know goats.",
+      "canon": "notables.json vess (relieved, not resentful; talks goats with Herdis); docs/design/DOCKS-GAZETTEER.md 5.2.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "job": "maritime",
+      "text": "White cloth. So they did send for one of you. {saltgate-watch|The sergeant} keeps the post at the top of the Rise, and the dead man is at {mission-of-the-flame|the Mission}. That is all of it I am holding.",
+      "again": "Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 5.2.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "job": "serf",
+      "text": "Wielder. I have done nothing.",
+      "again": "Yes, Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 4.1, 5.3 (serfs answer and flee).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "job": "trade",
+      "text": "Last of the pot, a copper the bowl -- ah. Wielder. Nothing to pay. Sit, if you will sit.",
+      "again": "Wielder. Still nothing to pay.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 3 (K24 the Eel-Pots, night stalls on the Tarwalk).",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "job": "watch",
+      "text": "Wielder. The sergeant is at the post.",
+      "again": "Wielder.",
+      "canon": "notables.json vess.",
+      "provenance": "Godot migration, the Tarwalk opening rewrite (2026-12-11)."
+    },
+    {
+      "person": "maell",
+      "text": "Three letters to Minister John and not a line back, and now a Wielder at my door. I will take that for the answer. I am Maell. I keep this house and its lamp. {mission-body|Your dead man} is in the back room. We washed him and left the rest for you. Onna found him. She has not slept since, so ask her what you must and ask it once.",
+      "again": "Wielder. The lamp is lit and the back room is open to you.",
+      "canon": "notables.json maell; bloodletter_letters.json maell-letter-1..3.",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "person": "onna",
+      "text": "You are the one for him. Good. I am Onna. I keep the night pot and the night door. You must forgive me, I am slow; I have not been sleeping. Ask, and I will tell it the way it went.",
+      "again": "Wielder. No, I am awake. I am always awake.",
+      "canon": "notables.json onna.",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "job": "clergy",
+      "text": "Wielder. Father Maell is in the hall. There is soup, if you have not eaten.",
+      "again": "Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 3 (K17 the Mission: soup, bunks, a disciple always awake).",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "job": "wastrel",
+      "text": "I am doing no harm, Wielder. They said a man could sit.",
+      "again": "Wielder.",
+      "canon": "docs/design/DOCKS-GAZETTEER.md 3 (K17 the Mission almshouse).",
+      "provenance": "Godot migration, the Mission rewrite (2026-12-11)."
+    },
+    {
+      "person": "grieve",
+      "text": "Wielder. The gate is barred. It is barred to the Harbormaster too, so do not take it for a judgment on you. I am Grieve. These are the Emperor's seals and I answer for each of them. There is a law that says I must show them to {the-flame|the Flame} when the Flame asks. I have never yet been asked. I find I had hoped to serve out my time without it.",
+      "again": "Wielder. Say the word and the bar comes down. I shall want a moment to note the hour.",
+      "canon": "notables.json grieve ('even the Harbormaster knocks'); owner ruling 2026-12-11 (crown officers and the Flame).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "harl",
+      "text": "Mind the shores. Kick one out and she comes down on the pair of us. Harl. It's my yard. I'd a notion the Flame would send somebody down that slip before the month was out. Well. You've come. I'll not make you drag it out of me.",
+      "again": "Wielder. Mind the shores.",
+      "canon": "notables.json harl.",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "dagny",
+      "text": "Buying or selling? No. Look at you. Neither. Dagny. It's my roof and my hooks, and what's on the board is priced as it lies. If it's a thing you're after and not a price, say which thing. I've a tide of this to sort before dark.",
+      "again": "Still neither buying nor selling. Go on, then.",
+      "canon": "notables.json dagny; DOCKS-GAZETTEER.md K14 (diving hooks and a bell on the wall).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "cobb",
+      "text": "Sit if you're sitting. They'll not bite. They're {kennel-row|off their feed}, the three of them. Cobb. Rats, mostly. Rats, and what's worse than rats, when the city remembers where I live. And you've the look of somebody come to ask me about a door.",
+      "again": "You again. Sit. The jug's that side.",
+      "canon": "notables.json cobb (three rat-dogs; 'the city calls him when things gnaw'; he has been drinking about it).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "jek",
+      "text": "I've not took nothing. That's the first thing. Second thing is you're the Wielder, so it don't matter what I took, does it, I've to tell you anyway. Jek. {tarry-jek|Tarry Jek}, they say, on account of the feet. Ask it quick. Tide's on the turn and that's my day's bread walking off.",
+      "again": "You, is it. Tide's still turning.",
+      "canon": "notables.json jek (works the tide-line at low water).",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "tolley",
+      "text": "Go on, then. Have your look. Everyone does; it costs nothing. I am Tolley. They put a word in front of it down the hill, and you will have had the word before you had the name. You want {drowned-hold|the Hold}. I will tell you what there is. I will tell it once, and I will be watching your face while I do.",
+      "again": "You came back. They do not, as a rule.",
+      "canon": "notables.json tolley ('stopped telling people, because of the way they looked at him').",
+      "provenance": "Godot migration, the east end rewrite (2026-12-11)."
+    },
+    {
+      "person": "brann",
+      "text": "Wielder. Both books are out, and turned about so you needn't crane. The calf one any clerk off the Weighhouse may read, and now and then one does. {gray-ledger|The gray one} has not lain on this counter by daylight since the day I ruled its first page, and there it lies with the street door on the latch. So read at the pace I would. I'm Brann. Oil, biscuit, cordage, and whatever else a hull finds she's short of an hour before the tide. Take a biscuit. That's what the plate is for.",
+      "again": "Wielder. They're as you left them. I've not turned a page.",
+      "canon": "notables.json brann (two sets of books); DOCKS-GAZETTEER.md 4 (Shopkeeper deference: open books, free samples; the gray ledger comes out only for him).",
+      "provenance": "Godot migration, Brann's chandlery (2026-12-12)."
+    },
+    {
+      "call": "Counter-hand",
+      "text": "Wielder. It's the master you want. He's at the counter, with the -- he's at the counter. I've cordage to tally. I've had it to tally since he opened the drawer.",
+      "again": "The master's at the counter, Wielder. I've not looked at it. Nor has the other lad.",
+      "says": {
+        "gray-ledger": "The gray one? I've never had it open. It lives in the second drawer, and I dust round the second drawer. The calf book I can tell you all about. I wrote half of it.",
+        "drowned-hold": "That's the far end, past the breaker's yard. Nobody's had stores off us for that house in my time. Not by daylight. That's as much as I know, Wielder, and I'd as soon it stayed as much as I know.",
+        "the-bloodletter": "I only know what the quay knows, Wielder. White as tallow, they say, and I've handled enough tallow to not want to see it. Ask at {mission-of-the-flame|the Mission}. They've got him."
+      },
+      "canon": "notables.json brann ('His two counter-hands know better than to touch the second drawer').",
+      "provenance": "Godot migration, Brann's chandlery (2026-12-12)."
+    },
+    {
+      "call": "Old oil-runner",
+      "text": "Oil, Wielder. {mercian-war|Mercian}. Count the casks. Put your nose to any bung you like. Oil. We don't run men.",
+      "again": "Still oil. Still not men.",
+      "says": {
+        "the-bloodletter": "That's the burned-wrist crew. Not us. They took the east cut and they keep to it. They pay nothing, ask nothing. Suits me. Leave us out of it.",
+        "mission-body": "Didn't look for wounds. He went by feet first. Two hauling, nobody talking. Men carrying oil talk. I looked at my casks.",
+        "the-outfall": "Sawn before my time. We keep the paste fresh, that's all. Rust and tallow. The tide does the rest.",
+        "drowned-hold": "East door, then up a rope. I don't climb ropes. Their end, our end. Nobody shook on it.",
+        "mercian-war": "War's good for oil and bad for the rest. When it's over I'll say the same thing backwards."
+      },
+      "canon": "dungeon_outfall.json smugglersLine ('WE RUN MERCIAN OIL, NOT MEN. THE BURNED-WRIST CREW TOOK THE EAST CUT -- LEAVE US OUT OF IT.'); clue_d1 (drag marks to the grate).",
+      "provenance": "Godot migration, the Outfall (2026-12-12)."
+    },
+    {
+      "call": "Young oil-runner",
+      "text": "We never touched him, Wielder, I'll say it before he tells me to shut my mouth, we never did, we're oil, we've only ever been oil, and when they came through with {mission-body|him} I held the lamp, because somebody said hold the lamp, and that's the whole of what I did.",
+      "again": "I held the lamp. I've said. I'd say it at the Mission if they asked me, I would.",
+      "says": {
+        "the-bloodletter": "By the heels. That's how. A heel each, and his head going along the bricks, and I thought, somebody lift his head, and nobody did, and I didn't. Down the channel to the bars. They said the ebb would see to him. I held the lamp.",
+        "mission-body": "I never saw wounds, I saw his head on the bricks and then I looked at the lamp. I saw their wrists, though. When they reached for him. They've all got it, here, a burn, like you'd brand a cask so you'd know whose it was. And there's a thin one goes about with them that doesn't carry anything. I don't look at that one. The old man says don't, and it's the only thing he's ever told me I didn't need telling.",
+        "the-outfall": "It swings in. The middle five. You'd never know. I do the paste after, that's my job, the paste. And it's not us warming the water, before you ask. Oil doesn't warm anything till it's lit.",
+        "drowned-hold": "That's over our heads, and east. I've never been up. I've never been asked and I've never been sorry."
+      },
+      "canon": "dungeon_outfall.json smugglersLine, clue_d1; topics.json the-outfall ('run warm all week'); casebook.json tarry-jek ('A thin fellow').",
+      "provenance": "Godot migration, the Outfall (2026-12-12)."
+    },
+    {
+      "call": "Man behind the barricade",
+      "text": "Keep that light off me! Off my arms. -- No. No. Look, then. Go on. There's nothing on either one. I never took it, Wielder. Six beds, and I'm what's left in them, and I never took it.",
+      "again": "Six. I counted again. It's six every time. Ask. I'll tell it. I've been telling it to the wall.",
+      "says": {
+        "the-bloodletter": "He wouldn't take the burn. That's all he did wrong. They had the iron hot and every man put out his wrist, and he pulled his sleeve down over his and said he'd walk to {mission-of-the-flame|the Mission}. Said it standing up. I was at the back. I'd not put mine out either, only I hadn't said so. I'm very good at not saying. Listen.",
+        "mission-body": "I didn't see it done. I had the blanket over my head. There wasn't any shouting. That's the part I can't put down. There ought to have been shouting.",
+        "the-outfall": "That's how he left. Heels first, down the channel. They said the tide would have him by morning. The tide didn't want him either.",
+        "drowned-hold": "Two crates under that floor. Long ones. Nailed. There was scratching in the second. From the inside. I'm not mad, I checked, I put my ear on it. And that one went up {saltgate-watch|Saltgate Rise}. The second crate went up Saltgate Rise. I keep saying it so one of us has said it."
+      },
+      "canon": "dungeon_outfall.json holdoutLine ('KEEP THAT LIGHT OFF ME! HE WOULDN'T TAKE THE BURN AND SAID HE'D WALK TO THE MISSION. THE SECOND CRATE WENT UP SALTGATE RISE.'), clue_d5; DOCKS-GAZETTEER.md 5 (the holdout surrenders and tells everything; the crate scratched from the inside); casebook.json drowned-hold.",
+      "provenance": "Godot migration, the Outfall (2026-12-12)."
+    }
+  ]
+}

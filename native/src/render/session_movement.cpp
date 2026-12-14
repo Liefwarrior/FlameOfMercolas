@@ -26,7 +26,33 @@ void Session::settleLanding(const sim::RoofResult& move) {
     }
 }
 
+// PHASE 15 F1. UNDER THE WARD THE STAIR IS THE ONLY WAY UP OR DOWN. The two
+// dungeon levels sit on top of each other with one floor slab between, so a
+// haul onto a crypt wall would put you through the floor of the room above,
+// and level 1's walls used to tip you out onto the roof. So down here the
+// climb and drop verbs only ever take the flight you're standing on, and a
+// flight of steps isn't a fall: nothing's charged for it.
+sim::RoofResult Session::dungeonStairMove(bool up) {
+    if (!tiles_->climbable(body_->tileX(), body_->tileY(), body_->band())) {
+        return sim::RoofResult{up ? sim::RoofMove::NoLedge : sim::RoofMove::NoGap, 0, 0};
+    }
+    const sim::RoofResult move = up ? body_->mantle() : body_->dropOff();
+    if (!move.ok()) {
+        return move;
+    }
+    (void)body_->takeFallBands();
+    roofMove_ = up ? "UP THE STAIR." : "DOWN THE STAIR.";
+    say(roofMove_);
+    messageHeld_ = false;
+    syncTavernToBody();
+    (void)dungeon_.visit(body_->tileX(), body_->tileY(), body_->band());
+    return move;
+}
+
 sim::RoofResult Session::tryClimb() {
+    if (inOutfallDungeon()) {
+        return dungeonStairMove(true);
+    }
     // FATIGUE BUILD: an empty pool gates the climb verbs before the body is
     // ever asked -- the body knows geometry, not stamina, which is why
     // RoofMove::Winded is the one refusal PlayerBody itself never returns
@@ -112,6 +138,9 @@ void Session::climb() {
 }
 
 sim::RoofResult Session::tryDropDown() {
+    if (inOutfallDungeon()) {
+        return dungeonStairMove(false);
+    }
     const sim::RoofResult move = body_->dropOff();
     if (!move.ok()) {
         return move;

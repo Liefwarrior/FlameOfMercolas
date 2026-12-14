@@ -433,6 +433,9 @@ TEST_CASE("an actor is drawn where the simulation says the actor is") {
         // production: see personalSpaceNudge's own comment.
         personalSpaceNudge(actor.id, actor.x, actor.y, actor.band, session.people().actors(),
                            px, py);
+        // And the waiting pose, shared the same way (P15+ DRESS).
+        float yaw = static_cast<float>(actor.facing) * (2.0F * kTestPi / 65536.0F);
+        waitingPose(actor, session.tiles(), session.people().actors(), false, px, py, yaw);
         const float dx = px - eye.x;
         const float dy = py - eye.y;
         if (std::sqrt(dx * dx + dy * dy) > 64.0F) {
@@ -449,8 +452,7 @@ TEST_CASE("an actor is drawn where the simulation says the actor is") {
                 found = true;
                 CHECK(body.rig == actorRigFor(actor.type, actor.id,
                                               session.people().identity(actor.id).name));
-                CHECK(body.instance.yaw ==
-                      doctest::Approx(static_cast<float>(actor.facing) * (2.0F * kTestPi / 65536.0F)));
+                CHECK(body.instance.yaw == doctest::Approx(yaw));
                 CHECK(body.clip == wardClip(actor.x != actor.prevX || actor.y != actor.prevY));
                 CHECK(body.clipFrame == actorClipFrame(session.body().stepCount(), actor.id));
                 CHECK(body.instance.tint.a == 255);

@@ -791,6 +791,20 @@ public:
     /// earned by a struck item haggle once the caller confirms whether the
     /// coin/stock/load settlement actually succeeded.
     void confirmItemHaggle(bool settled);
+    /// PHASE 15+ (LANE T): the barter screen's slider. The terms a shop item
+    /// haggle opens on -- this speaker's attitude, both Streetwise levels, the
+    /// guild -- built the one way openItemHaggle builds them, so the slider's
+    /// reach and price on screen are the numbers the deal is struck at.
+    [[nodiscard]] HaggleTerms itemHaggleTerms(bool buying, std::int32_t basePrice,
+                                              std::int32_t maxSellPrice = 0) const noexcept;
+    /// Strikes a slider deal (barter.hpp slideVerdict). Within the keeper's
+    /// reach: a BuyItem/SellItem reply at the slid price, with the deed and
+    /// Streetwise held for confirmItemHaggle exactly as a struck argument's
+    /// are. Past it: a Trade reply saying how far they'll go, nothing moved.
+    /// Never touches the argument's Haggle (the Gull's), so the hash is
+    /// unmoved by the slider alone.
+    Reply strikeSlid(bool buying, std::string_view itemId, std::string_view itemName,
+                     std::int32_t basePrice, std::int32_t maxSellPrice, std::int32_t slider);
     [[nodiscard]] const std::string& haggleItemName() const noexcept { return haggleItemName_; }
     /// The player names a number.
     Reply offerPrice(std::int32_t coins);

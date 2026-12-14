@@ -167,9 +167,10 @@ TEST_CASE("the Wielder's own dispatch is tied to the trail's own closing lead") 
     const std::int32_t lead = casebook.indexOf(letter.lead);
     REQUIRE(lead >= 0);
     // DOCKS-GAZETTEER.md section 6's own beat is "letter to Minister John"
-    // AFTER the surface trail closes -- and the trail's own `close` flag is
+    // AFTER the surface trail closes -- and the trail's own `endsTrail` flag
+    // (PHASE 15 F1; it was `close` before the case moved under the ward) is
     // exactly the fact that names which lead that is.
-    CHECK(casebook.leads()[static_cast<std::size_t>(lead)].close);
+    CHECK(casebook.leads()[static_cast<std::size_t>(lead)].endsTrail);
 }
 
 // ===========================================================================

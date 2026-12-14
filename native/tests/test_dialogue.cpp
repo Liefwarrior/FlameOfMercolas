@@ -14,12 +14,17 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <filesystem>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "granadad/content/content_dir.hpp"
 #include "granadad/content/world_reader.hpp"
@@ -95,6 +100,42 @@ TEST_CASE("a second bark file adds to the ward's voice and can never overwrite i
     CHECK(barks().has("street.sheathe"));
     CHECK(barks().has("street.offence"));
     CHECK(barks().has("street.routed"));
+    CHECK(barks().has("street.defer"));
+    CHECK(barks().has("street.defer.watchman"));
+    CHECK(barks().has("street.defer.priest"));
+}
+
+TEST_CASE("a bark page rewrites lines that loaded and adds nothing") {
+    // 2026-12-13 (Eli: say less, and let the length swing): content/ is
+    // add-only and the first file still wins a duplicate key, so the way an
+    // old bark line gets shorter is a *_short.json page. It is not a table
+    // file -- barkRawsFiles() leaves it out -- and BarkTables::load lays it on
+    // last: every table in it replaces the rows of the loaded table with the
+    // same key, and a key nobody loaded is ignored.
+    const std::vector<std::filesystem::path> files = barkRawsFiles(content::contentDir());
+    const std::vector<std::filesystem::path> pages = barkPageFiles(content::contentDir());
+    REQUIRE(!pages.empty());
+    for (const std::filesystem::path& page : pages) {
+        CHECK(std::find(files.begin(), files.end(), page) == files.end());
+        std::ifstream in(page, std::ios::binary);
+        REQUIRE(in);
+        const nlohmann::json pageDoc = nlohmann::json::parse(in);
+        for (const nlohmann::json& table : pageDoc.at("tables")) {
+            const std::string key = table.at("key").get<std::string>();
+            INFO(page.filename().string() << " " << key);
+            const std::vector<std::string>* served = barks().rows(key);
+            REQUIRE(served != nullptr);
+            std::vector<std::string> want;
+            for (const nlohmann::json& row : table.at("rows")) {
+                want.push_back(foldToAscii(row.get<std::string>()));
+            }
+            CHECK(*served == want);
+        }
+    }
+    // The pages leave the ones they were not asked to change alone: the
+    // Watch's paper line that session.hpp quotes is still word for word.
+    CHECK(barks().line("watch.held", 0) ==
+          "There is paper out on you and I am the man holding it. Walk.");
 }
 
 TEST_CASE("the owner's bark tables load, all of them") {
@@ -110,9 +151,11 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // tone_barks.json and the 26 in topic_barks.json (both #82), and the 16 in
     // contract_tone_barks.json (#81 -- the register reaching a radiant offer)
     // and the 3 in combat_barks.json (feel/build, the Barks lane: watch.halt,
-    // brawl.join, crowd.flee) beside it, and the 4 in street_barks.json
+    // brawl.join, crowd.flee) beside it, and the 7 in street_barks.json
     // (lane/street: street.halt, street.sheathe, street.offence,
-    // street.routed -- the street Watch's mouth and a routed docker's), the
+    // street.routed -- the street Watch's mouth and a routed docker's; PHASE
+    // 15 F3: street.defer, .watchman and .priest, the street making way; R3:
+    // street.unmasked, a witness to a guise slipping -- 8 now), the
     // 21 in legend_barks.json (lane/rung: legend.<track>.<rung>, one row per
     // rung per track for the rung plate, plus legend.top), and the VOICE
     // LANE's 142 (lane/voice, the one voice channel): 112 in
@@ -126,7 +169,9 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // sprint adds a SECOND file rather than editing 59KB of canon, and
     // BarkTables::load reads the whole directory. Pinned: content added
     // should be a visible change here, and content LOST should be red.
-    CHECK(barks().tableCount() == 560);
+    // PHASE 15+ FEEL R2: +6, the Tarwalk three's own pass and farewell cells.
+    // Godot's lifting: +3, lift_barks.json (lift.caught, lift.seen, lift.felt).
+    CHECK(barks().tableCount() == 573);
     CHECK(barks().rowCount() > 500);
     // Sorted by key, which is what makes lookup a binary search rather than a
     // hash whose iteration order is the standard library's business.
@@ -1223,8 +1268,7 @@ namespace {
 class TempTree {
 public:
     explicit TempTree(const std::string& name)
-        : root_(std::filesystem::temp_directory_path() /
-                ("granadad-dialogue-" + name)) {
+        : root_(granadad::testing::scratchPath("granadad-dialogue-" + name)) {
         std::error_code error;
         std::filesystem::remove_all(root_, error);
         std::filesystem::create_directories(root_, error);
@@ -1996,4 +2040,60 @@ TEST_CASE("the TONE row is the dial's door: it turns normal, polite, blunt and b
         CHECK(turned.coinDelta == 0);
         CHECK(director.isOpen());
     }
+}
+
+TEST_CASE("a bark file's _more page is read with it: a key it has takes the table's place, a new one goes on") {
+    const TempTree tree("more-page");
+    tree.write("raws/barks/barks.json",
+               R"({"tables": [{"key": "a", "rows": ["the owner's a"]}, {"key": "c", "rows": ["the owner's c"]}]})");
+    tree.write("raws/barks/street_barks.json",
+               R"({"tables": [{"key": "b", "rows": ["one", "two", "three"]}, {"key": "c", "rows": ["street c"]}]})");
+    tree.write("raws/barks/street_barks_more.json",
+               R"({"tables": [{"key": "b", "rows": ["one", "three"]}, {"key": "c", "rows": ["street c again"]},
+                              {"key": "d", "rows": ["new d"]}]})");
+    tree.write("raws/barks/lone_more.json", R"({"tables": [{"key": "e", "rows": ["on its own"]}]})");
+    const BarkTables tables = BarkTables::load(tree.root());
+    REQUIRE(tables.rows("b") != nullptr);
+    CHECK(*tables.rows("b") == std::vector<std::string>{"one", "three"});  // a row dropped is the table again
+    CHECK(tables.rows("d") != nullptr);
+    // the owner's file still wins a key it has, _more page or no
+    REQUIRE(tables.rows("c") != nullptr);
+    CHECK(*tables.rows("c") == std::vector<std::string>{"the owner's c"});
+    // a _more page with no file of its own name is just another bark file
+    CHECK(tables.rows("e") != nullptr);
+    CHECK(tables.tableCount() == 5);
+}
+
+TEST_CASE("the shipped _more bark pages land: every table in them is what the tables serve") {
+    // content/ only gets new files, so street_barks.json and voice_barks.json
+    // are as they shipped and what's been rewritten since sits in a _more page
+    // beside each. If one stopped parsing or stopped landing, the old rows would
+    // come back with nothing saying so -- this is the something.
+    std::int32_t pages = 0;
+    for (const std::filesystem::path& file : barkRawsFiles(content::contentDir())) {
+        const std::string stem = file.stem().string();
+        if (stem.size() <= 5 || stem.compare(stem.size() - 5, 5, "_more") != 0 ||
+            !std::filesystem::exists(file.parent_path() / (stem.substr(0, stem.size() - 5) + ".json"))) {
+            continue;  // only a _more page with its own file beside it
+        }
+        ++pages;
+        std::ifstream in(file, std::ios::binary);
+        REQUIRE(in);
+        std::ostringstream text;
+        text << in.rdbuf();
+        const nlohmann::json doc = nlohmann::json::parse(text.str(), nullptr, false);
+        REQUIRE_MESSAGE((doc.is_object() && doc.contains("tables")), file.string());
+        for (const nlohmann::json& table : doc["tables"]) {
+            const std::string key = table["key"].get<std::string>();
+            INFO(file.filename().string(), ": ", key);
+            const std::vector<std::string>* served = barks().rows(key);
+            REQUIRE(served != nullptr);
+            std::vector<std::string> want;
+            for (const nlohmann::json& row : table["rows"]) {
+                want.push_back(foldToAscii(row.get<std::string>()));
+            }
+            CHECK(*served == want);
+        }
+    }
+    CHECK(pages >= 2);
 }

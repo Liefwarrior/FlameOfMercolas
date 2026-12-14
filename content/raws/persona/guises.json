@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "PHASE 15 (Lane R, REMAN-ARTIFACTS.md section 9): the Ring of Illusion and the four generic faces it gives the wearer.",
+    "Driven by DECISIONS.md 2026-07-12 (Identity): actors carry a true identity and a presented identity; social systems read the presented one; the Flame pierces presented to true.",
+    "Provenance: Reman Chromatis engineering housing a Steward's working (R1, Lord of Trojia L2468, L2784). Carrier is Merle, the Docks' smuggler boatman (DUNGEON-DRAFT.md section 9). No dark cost beyond rarity.",
+    "Each guise lists which acts fit it. A killing fits no face (enforced in persona.cpp). A priest or the Wielder sees through any face when witnessing an act."
+  ],
+  "ring": "ring_of_illusion",
+  "menuLine": "THE RING TURNS WARM. WHO WALKS OUT OF THIS ALLEY?",
+  "breakLine": "THE FACE SLIPS. EVERYBODY WHO SAW IT KNOWS YOU NOW.",
+  "pierceLine": "A PRIEST'S EYES CUT STRAIGHT THROUGH THE RING.",
+  "benchLine": "THE BENCH SEES THE MAN UNDER THE RING. THE FACE DROPS.",
+  "guises": [
+    {
+      "id": "dockhand",
+      "name": "DOCKHAND",
+      "line": "CALLUSED HANDS, TARRED CUFFS. NOBODY LOOKS TWICE.",
+      "fits": ["brawl", "smuggle", "roofrun"],
+      "frisked": true,
+      "watchKin": false,
+      "posture": "none"
+    },
+    {
+      "id": "watchman",
+      "name": "WATCHMAN",
+      "line": "IRON STRIDE, HALBERD-SHOULDER. THE STREET STEPS BACK.",
+      "fits": ["brawl", "steel", "extort"],
+      "frisked": false,
+      "watchKin": true,
+      "posture": "part"
+    },
+    {
+      "id": "priest",
+      "name": "PRIEST OF THE FLAME",
+      "line": "ASH-GREY HEM, QUIET HANDS. HEADS BOW AS YOU PASS.",
+      "fits": [],
+      "frisked": false,
+      "watchKin": false,
+      "posture": "revere"
+    },
+    {
+      "id": "shopkeeper",
+      "name": "SHOPKEEPER",
+      "line": "INK ON THE THUMB, LEDGER WEIGHT. JUST ANOTHER COUNTER.",
+      "fits": ["fence", "smuggle"],
+      "frisked": true,
+      "watchKin": false,
+      "posture": "none"
+    }
+  ]
+}

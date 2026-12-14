@@ -226,14 +226,9 @@ PetitionLineResult runPetitionLine(Session& session, bool grantCoin) {
     // 3. THE ONE PLACEMENT -- runStreetLine's own move, same reasons.
     session.placeBodyAt(standX, standY, target->band);
     {
-        const std::int32_t toX = target->x - standX;
-        const std::int32_t toY = target->y - standY;
-        sim::Angle look = sim::kFacingNorth;
-        if (std::abs(toX) >= std::abs(toY)) {
-            look = toX > 0 ? sim::kFacingEast : sim::kFacingWest;
-        } else {
-            look = toY > 0 ? sim::kFacingSouth : sim::kFacingNorth;
-        }
+        // PLAY2: the same bearing the scan confirmed the talk key from --
+        // a priest a knight's move off is not due north.
+        const sim::Angle look = cardinalToward(target->x - standX, target->y - standY);
         session.body().setYaw(look);
     }
     session.stepMany(sim::MoveInput{}, 1);

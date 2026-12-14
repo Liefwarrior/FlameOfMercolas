@@ -26,6 +26,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <map>  // R3-PLAY (D12): Session::barkOwners_
 #include <span>
 #include <string>
 #include <string_view>
@@ -41,26 +42,37 @@
 #include "granadad/render/creation_page.hpp"
 #include "granadad/render/dialogue_view.hpp"
 #include "granadad/render/trade_view.hpp"
+#include "granadad/render/container_view.hpp"
 #include "granadad/render/framebuffer.hpp"
 #include "granadad/render/hearing_page.hpp"
 #include "granadad/render/hud.hpp"
+// PHASE 15+ LANE H (begin)
+#include "granadad/render/hud_feel.hpp"
+#include "granadad/render/radial_view.hpp"
+// PHASE 15+ LANE H (end)
 #include "granadad/render/keys_page.hpp"
 #include "granadad/render/lamps.hpp"
 #include "granadad/render/lighting.hpp"
 #include "granadad/render/map_view.hpp"
+#include "granadad/render/map_screen.hpp"  // PHASE 15+ LANE M
 #include "granadad/render/menu_view.hpp"
+#include "granadad/render/journal_view.hpp"  // PHASE 15+ (LANE J)
 #include "granadad/render/street_voice.hpp"
 #include "granadad/render/pull.hpp"
 #include "granadad/render/rung_plate.hpp"
 #include "granadad/render/front_page.hpp"
+#include "granadad/render/options_page.hpp"
 #include "granadad/render/save_slots.hpp"
 #include "granadad/render/scene_types.hpp"
 #include "granadad/render/vertical.hpp"
 #include "granadad/render/viewmodel_machine.hpp"
 #include "granadad/sim/casebook.hpp"
 #include "granadad/sim/compound.hpp"
+#include "granadad/sim/dungeon.hpp"
 #include "granadad/sim/engine.hpp"
 #include "granadad/sim/legend.hpp"
+#include "granadad/sim/map_fog.hpp"  // PHASE 15+ LANE M
+#include "granadad/sim/passage.hpp"  // PHASE 15+ LANE M
 #include "granadad/sim/letters.hpp"
 #include "granadad/sim/notables.hpp"
 #include "granadad/sim/player.hpp"
@@ -135,6 +147,12 @@ struct SessionConfig {
     /// and drives the same code, which is the pattern SmokeRunConfig already
     /// uses for --talk and --burgle.
     bool openingPage = false;
+    /// PHASE 15+ FEEL (P4): THE DUEL FOR A HUMAN -- the lesson that holds the
+    /// fight still the first time the Thin Fellow winds up, the turn toward
+    /// him when the duel starts, and the gentle hand on the head near a foe.
+    /// main.cpp sets it for a plain run; the bots and the cases fight without
+    /// it, as they always have.
+    bool duelFeel = false;
     /// COURIER CASE. RUN THE COURIER BEAT: a few seconds after the player's
     /// first world verb, Onna presses the mission sheet into their hand --
     /// the sheet lands in the Letters, the errand lands in the book, and the
@@ -160,6 +178,11 @@ struct SessionConfig {
     /// is interface -- no estimating, no counting glyphs by hand, and the
     /// answer is checkable by anybody who runs the two commands.
     bool hud = true;
+    // PHASE 15+ LANE H (begin). THE VITALS SLEEP when the ward is calm and
+    // both pools are full, and wake on any change -- on by default. False
+    // pins the two bars up (--hud-fade=off; an OPTIONS row is Lane F's).
+    bool hudAutoFade = true;
+    // PHASE 15+ LANE H (end)
     /// PHASE 9. The crosshair names nothing and offers no verb: the
     /// `--sheet=gear` verification view puts the player's own figure in front
     /// of the eye, and a TALK prompt for whoever stands behind it is a verb
@@ -293,6 +316,38 @@ struct JournalEntryRow {
 /// A loaded, standing, drawable session.
 class Session {
 public:
+    /// D6: WHERE THE SURFACE IS RECKONED FROM. On the street, the body's own
+    /// tile; under the ward, the quay grate you went down by -- the dungeon's
+    /// tiles share numbers with the street's, and a bearing, a place under
+    /// your feet or a building on the crosshair read off them names the
+    /// street above some other corner of the map. Every surface lookup keyed
+    /// on where the body stands goes through here (session_r3_play.cpp).
+    struct Reckon {
+        std::int32_t x = 0;
+        std::int32_t y = 0;
+        std::int32_t band = 0;
+        bool underground = false;
+    };
+    [[nodiscard]] Reckon reckonPoint() const noexcept;
+    /// The ward map's place under a tile the BODY stands on or looks at:
+    /// mapPlaceUnder on the street, -1 under the ward (no street place is
+    /// down there).
+    [[nodiscard]] int bodyPlaceUnder(std::int32_t x, std::int32_t y) const;
+    /// R3-PLAY (D6): THE ONE PLACE RESOLVER. The ward map's place at a tile
+    /// -- the footprint, else (wayReach >= 0) the street within that slack --
+    /// or -1 when the tile is `underground`, whose numbers are the dungeon's
+    /// and name nothing up top. Every surface-name lookup in the session
+    /// (the body's own, the map's cursor, the journal's "last met") comes
+    /// through here; the recorded sites (a talk's) are written as the reckon
+    /// point at the source, so they always arrive as surface tiles.
+    [[nodiscard]] static int placeAtTile(std::int32_t x, std::int32_t y, std::int32_t wayReach,
+                                         bool underground);
+    /// D12: one row of `key` (falling to `fallback`), from the salted start,
+    /// that no OTHER speaker has said this session -- empty when every row is
+    /// somebody else's (silence beats a borrowed line). Claims the row.
+    [[nodiscard]] std::string ownedBarkLine(const std::string& key, const std::string& fallback,
+                                            const std::string& speaker, std::int32_t salt);
+    // --- R3-PLAY (end) ---------------------------------------------------------
     /// Loads everything. Throws content::FormatError or std::runtime_error if
     /// the world cannot be read — a missing world is fatal, a missing art pack
     /// or lamp bake is not.
@@ -699,6 +754,40 @@ public:
         std::string note;
         /// Which accent the reticle and the subject take. See AimKind.
         AimKind kind = AimKind::Nothing;
+        /// THE ONE AIMED TARGET (wave 3 merge, lane H x R3-PLAY): the person
+        /// a Person target names, as the dialogue ledger keys him (the Gull's
+        /// id, or kWardSpeakerIdBase + a ward id) -- the reticle's attitude
+        /// glyph reads this rather than finding somebody again. -1 for none.
+        std::int32_t speaker = -1;
+        /// The named person stands outside the reticle's cone (kAimConeBam):
+        /// the reticle stays silent over him. Decided here, beside who he
+        /// is, so the reticle never measures a different body. (The street
+        /// key still reaches him, as it always has -- an owner question.)
+        bool offAxis = false;
+        /// ROUND 5 (the player): the verb row is a warning, not a press --
+        /// drawn without the key ("WEAR HIM DOWN FIRST", not "E - OPEN THE
+        /// EMBER" over a press that costs half your blood).
+        bool keyless = false;
+        /// R3-PLAY: WHAT THE KEY DOES, decided where the prompt is. Under the
+        /// ward interact() dispatches on this -- the prompt and the press read
+        /// the one answer, so E acts on exactly what the reticle names (and
+        /// does nothing when it names nothing). Legacy = the street walk's
+        /// own mirrored order below.
+        enum class Act : std::uint8_t {
+            Legacy = 0,
+            None = 1,
+            Ember = 2,
+            Stair = 3,
+            Rest = 4,
+            GrateUp = 5,
+            DungeonUse = 6,
+            DungeonLook = 7,
+            // CLIMAX (V10): Gabri at the bars -- the key takes his next beat
+            // (the lantern into your hand, then his words) without waiting
+            // out the row.
+            GabriBeat = 8,
+        };
+        Act act = Act::Legacy;
     };
     [[nodiscard]] InteractTarget interactTarget() const;
     /// The raw walk, before interactTarget() tidies what it answered. Split
@@ -708,6 +797,12 @@ public:
     /// for the ninth exit to forget it. Nothing outside interactTarget() has
     /// any business calling this.
     [[nodiscard]] InteractTarget resolveInteract() const;
+    /// CLIMAX (V10): true while Gabri at the bars has a beat still to give
+    /// and the eye's on him -- the reticle names him, not the bars.
+    [[nodiscard]] bool aimsAtGabri() const;
+    /// CLIMAX (V10): Gabri's next beat onto the row now. False when the row
+    /// holds none of his.
+    bool takeGabriBeat();
     /// STANCE & ROOM BUILD. THE LOWER HANDS SLOT'S ONE PREDICATE, shared by
     /// the act walk (interact()) and the prompt walk (resolveInteract()) so
     /// the reticle cannot say LOWER HANDS on a press that would LOOK, or the
@@ -1125,7 +1220,7 @@ public:
     /// reticle's ray, refreshed every step by syncPanelAnim. Public so a
     /// drive's summary can say what the frame's prompt names (`aim=`).
     [[nodiscard]] std::string_view aimSubjectNow() const noexcept {
-        return std::string_view{interactSubjectCache_};
+        return std::string_view{aimRecord_};
     }
     /// The announce slot's drawn fades exactly as drawFrame composes them:
     /// ZERO the instant the rung plate is wanted (the slot waits behind the
@@ -1368,8 +1463,122 @@ public:
     void bindAwaited(Key key);
     [[nodiscard]] int optionCursor() const noexcept { return optionCursor_; }
 
+    // ---- PHASE 15: THE SETTINGS ROWS AND THE DOOR -------------------------
+    //
+    // The options page grew four rows under the original four sliders:
+    // VOLUME, EFFECTS, MUSIC and DAY. All four live in controls_ (and so in
+    // the controls file, per machine, never in a save). The bindings start
+    // after them, so every "row minus kSliderRows" sum moved by four together
+    // and nothing else had to know.
+    static constexpr int kControlSliderRows = 4;  ///< sensitivity, invert, fov, deadzone
+    static constexpr int kVolumeRow = 4;
+    static constexpr int kEffectsRow = 5;
+    static constexpr int kMusicRow = 6;
+    static constexpr int kDayLengthRow = 7;
     /// How many rows of the options page are sliders rather than bindings.
-    static constexpr int kSliderRows = 4;
+    static constexpr int kSliderRows = 8;
+
+    // ==== PHASE 15+ LANE F: THE FRONT DOOR (session_front.cpp) =============
+    // The options page as four tabs, three more rows after the bindings, the
+    // difficulty dial, who you are for the save browser, and the picture a
+    // save carries. Every row index above is unchanged: the tabs are a
+    // grouping of the one flat list, and the cursor walks it tab by tab.
+    /// After the bindings: the window, the dial, and RESET KEYS.
+    static constexpr int kWindowRow = kSliderRows + static_cast<int>(kActionCount);
+    static constexpr int kDifficultyRow = kWindowRow + 1;
+    static constexpr int kResetKeysRow = kWindowRow + 2;
+    /// LAYOUT PASS (P15+, the round-4 player): four more on the VIDEO tab,
+    /// appended after RESET KEYS so no row above moves.
+    static constexpr int kBrightnessRow = kWindowRow + 3;
+    static constexpr int kSubtitlesRow = kWindowRow + 4;
+    static constexpr int kSubtitleSizeRow = kWindowRow + 5;
+    static constexpr int kWindowSizeRow = kWindowRow + 6;
+    /// TEXT SIZE, the VIDEO tab's last: the pages' letters, one step up.
+    static constexpr int kTextSizeRow = kWindowRow + 7;
+    static constexpr int kOptionRowCount = kWindowRow + 8;
+    enum class OptionTab : std::uint8_t { Controls = 0, Video = 1, Sound = 2, Game = 3 };
+    static constexpr int kOptionTabCount = 4;
+    /// The flat rows of one tab, in the order the page lists them.
+    [[nodiscard]] static std::span<const int> optionTabRows(OptionTab tab) noexcept;
+    [[nodiscard]] static std::string_view optionTabName(OptionTab tab) noexcept;
+    /// The tab the cursor's row is on.
+    [[nodiscard]] OptionTab optionTab() const noexcept;
+    /// TAB / the bumpers: the next tab's first row.
+    void stepOptionTab(int delta);
+    /// Straight onto a tab (a click on it).
+    void openOptionTab(OptionTab tab);
+    /// The pointer's door: the cursor onto flat row `row`.
+    void pointOptionRow(int row);
+    /// The page as options_page.hpp draws it.
+    [[nodiscard]] OptionsPageState optionsPageView() const;
+    /// THE 60 FPS RULE: the two front-door pages as drawn this frame, built
+    /// again only when something they show has changed -- a held page
+    /// allocates nothing. The animation fields are refreshed every call.
+    [[nodiscard]] const OptionsPageState& optionsPageCached() const;
+    [[nodiscard]] const FrontPageState& frontPageCached() const;
+
+    /// THE DIFFICULTY DIAL (sim/difficulty.hpp), -100..+100, on the Tavern.
+    /// The identity at 0; hashed only when it isn't. Rides the save (FRNT).
+    void setDifficulty(std::int32_t dial);
+    [[nodiscard]] std::int32_t difficulty() const noexcept;
+
+    /// Who the save browser says you are: the name the creation screen took
+    /// and the calling ("DOCKHAND", "GABRI'S APPRENTICE"). Never hashed;
+    /// rides the save (FRNT).
+    void setCharacterIdentity(std::string name, std::string calling);
+    [[nodiscard]] const std::string& characterName() const noexcept { return characterName_; }
+    [[nodiscard]] const std::string& characterCalling() const noexcept {
+        return characterCalling_;
+    }
+    /// Real seconds played, this run and every run the saves carried it
+    /// through: steps / 60. Never hashed.
+    [[nodiscard]] std::uint64_t playSeconds() const noexcept { return playSteps_ / 60U; }
+    /// What the next save writes into FRNT.
+    [[nodiscard]] SaveFacts saveFactsNow() const;
+    /// The picture the next save carries (save_facts.hpp's THMB). The client
+    /// hands one in, read off the 3D frame, whenever a page opens over play.
+    void stageSaveThumbnail(SaveThumb thumb);
+    [[nodiscard]] const SaveThumb& stagedSaveThumbnail() const noexcept { return saveThumb_; }
+    /// True while a page is up over PLAY (the pause menu, the wait card, the
+    /// options, the keys) -- never the title. The client reads a fresh
+    /// picture off the frame the moment this goes true.
+    [[nodiscard]] bool wantsSaveThumbnail() const noexcept;
+    /// True once a picture is staged for the next save. The client keeps
+    /// offering one while a page is over play and this is false, so a save
+    /// made off the real menu never goes to disk without its picture.
+    [[nodiscard]] bool hasSaveThumbnail() const noexcept { return !saveThumb_.empty(); }
+    /// The browser's DELETE: arms on the first press, removes the file on
+    /// the second. LOAD and SAVE lists only.
+    void deleteSelectedSave();
+    [[nodiscard]] bool deleteArmed() const noexcept { return deleteArmed_ >= 0; }
+    // ==== end PHASE 15+ LANE F =============================================
+
+    /// The live clock scale (SessionConfig::clockScale): engine ticks per
+    /// simulated second. The DAY row writes it; the client seeds it from the
+    /// controls file at boot. Anything but 1 moves the hashed world, the way
+    /// --clock= always has. Clamped to 1..3600, --clock='s own range.
+    void setClockScale(int scale) noexcept;
+    [[nodiscard]] int clockScale() const noexcept { return config_.clockScale; }
+
+    /// How many steps the Gull's door stands open after a crossing before it
+    /// swings shut behind you -- three quarters of a second at 60 steps.
+    static constexpr int kDoorSwingSteps = 45;
+
+private:
+    /// Pushes the three volume rows onto the engine's buses (volume.hpp),
+    /// and parks the music director while MUSIC reads 0. No engine, no-op.
+    void applySoundSettings();
+    /// True only while MUSIC at 0 is what turned the director off, so
+    /// raising it again never wakes music --music-off put down.
+    bool musicParkedBySlider_ = false;
+    /// The door, audio-side only: which side of the Gull's threshold the
+    /// last step stood on, and the countdown to the close. Never hashed,
+    /// never saved, re-read at setAudio so attaching ears isn't a crossing.
+    bool doorWasInside_ = false;
+    int doorCloseSteps_ = 0;
+
+public:
+    // ---- end PHASE 15 -----------------------------------------------------
 
     [[nodiscard]] int fovDegrees() const noexcept { return controls_.fovDegrees; }
 
@@ -1492,6 +1701,11 @@ public:
         Title = 1,
         SaveList = 2,
         LoadList = 3,
+        // PHASE 15 (Lane A): ending pages riding the front-page surface.
+        Epilogue = 4,
+        Credits = 5,
+        // PHASE 15 (Lane R): Ring of Illusion guise picker.
+        Guise = 6,
     };
     [[nodiscard]] PauseMode pauseMode() const noexcept { return pauseMode_; }
     /// The title page up over the world. What a plain interactive start
@@ -1533,6 +1747,114 @@ public:
     /// A load that refused, said where the player asked for it: on the
     /// title's note row when the title is up, on the alert row otherwise.
     void noteLoadRefused(std::string problem);
+
+    // --- PHASE 15 (Lane A): ending (epilogue, credits, continue / new game) ---
+    /// Opens the epilogue cards derived from the current casebook and legend.
+    void openEpilogue();
+    /// Opens the credits card (CONTINUE IN THE DISTRICT or NEW GAME).
+    void openCredits();
+    /// Seam for Lane D (dungeon close): marks the outfall case closed and
+    /// opens the epilogue once when it hasn't been seen yet.
+    void finishOutfallCase();
+    [[nodiscard]] bool epilogueOpen() const noexcept {
+        return pauseOpen_ && pauseMode_ == PauseMode::Epilogue;
+    }
+    [[nodiscard]] bool creditsOpen() const noexcept {
+        return pauseOpen_ && pauseMode_ == PauseMode::Credits;
+    }
+    [[nodiscard]] bool epilogueSeen() const noexcept { return epilogueSeen_; }
+    [[nodiscard]] int epilogueCard() const noexcept { return epilogueCard_; }
+    /// PHASE 15 (F3): the credits are cards too, turned on the page keys
+    /// (`[` `]`, LB RB) and wrapping; the rows stay CONTINUE and NEW GAME.
+    void pageCredits(int delta);
+    [[nodiscard]] int creditsPage() const noexcept { return creditsPage_; }
+    /// PHASE 15+ (A8): CREDITS on the title opens the same cards, and BACK
+    /// (or its one row) comes home to the title -- the ending's own state
+    /// (epilogueSeen) untouched.
+    [[nodiscard]] bool creditsFromTitle() const noexcept { return creditsFromTitle_; }
+
+    // --- PHASE 15 (Lane R): Ring of Illusion guise picker ---
+    void openGuiseMenu();
+    [[nodiscard]] bool guiseMenuOpen() const noexcept {
+        return pauseOpen_ && pauseMode_ == PauseMode::Guise;
+    }
+
+    // --- PHASE 15 (Lane D): the nine-room Outfall Dungeon ---
+    struct PendingWorldTransition {
+        std::string world;
+        std::int32_t spawnX = -1;
+        std::int32_t spawnY = -1;
+        std::int32_t spawnBand = -1;
+        sim::Angle spawnYaw = 0;
+        bool openEpilogueOnArrive = false;
+    };
+    [[nodiscard]] bool inOutfallDungeon() const noexcept {
+        return config_.world == "outfall_dungeon";
+    }
+    [[nodiscard]] sim::OutfallDungeon& dungeon() noexcept { return dungeon_; }
+    [[nodiscard]] const sim::OutfallDungeon& dungeon() const noexcept { return dungeon_; }
+    [[nodiscard]] bool canEnterOutfall() const noexcept {
+        // F1: once you've come out through Merle's floor the grate's done with.
+        return casebook_.seamOpen("dungeon_seam_outfall") && !dungeon_.exitedThroughMerle();
+    }
+    /// F1: the surface as it was the moment you went down the grate, as save
+    /// bytes. Empty on the surface, and on a dungeon session nobody walked into.
+    [[nodiscard]] bool hasSurfaceStash() const noexcept { return !surfaceStash_.empty(); }
+    [[nodiscard]] bool hasWorldTransition() const noexcept {
+        return pendingWorldTransition_.has_value();
+    }
+    [[nodiscard]] std::optional<PendingWorldTransition> takeWorldTransition();
+    /// Executes a pending world transition (docks_surface <-> outfall_dungeon),
+    /// carrying the player's kit, worn loadout, purse, skills, attributes,
+    /// grimoire, casebooks, guise, and epilogue state into the new Session.
+    [[nodiscard]] std::unique_ptr<Session> executeWorldTransition(
+        const SessionConfig& baseConfig);
+    // --- PHASE 15 G1: lines that wait their turn, the ending's own eye -------
+    /// Lines said one after another on the alert row, each once the last has
+    /// had its hold and faded: the grate's ruled line alone, then Gabri at the
+    /// bars; the Thin Fellow's escape a beat at a time. Render state, never
+    /// hashed or saved.
+    [[nodiscard]] const std::vector<std::string>& queuedLines() const noexcept {
+        return sayQueue_;
+    }
+    /// A line cut into what the alert row reads at full size: whole when it
+    /// fits the row at its working size (68 columns at 1280 wide), else a
+    /// sentence or two at a time, each piece carrying the speaker's
+    /// "NAME: ". Pure.
+    [[nodiscard]] static std::vector<std::string> rowBeats(std::string_view line);
+    /// Gabri at the bars, cut the same way: the hand-over's own beats.
+    [[nodiscard]] static std::vector<std::string> gabriBeats();
+    // --- PHASE 15 R3-STAGE: the Outfall's staged moments (render only) ------
+    // Clocks the stage (render3d/outfall_stage.cpp) reads to draw Gabri at
+    // the bars, the hand-over and the ember catching the Thin Fellow. Never
+    // hashed, never saved: a reload is past every one of these moments.
+    /// Gabri's lantern is in the MC's own hand: held and unspent, and his
+    /// "IN YOUR HAND" beat has come up (it isn't while it's still queued).
+    [[nodiscard]] bool emberInHand() const;
+    /// Gabri is still at the sawn bars: his beats to say or on the row, then
+    /// until he's been seen and a moment after, or you've walked on.
+    [[nodiscard]] bool gabriAtBars() const;
+    /// Steps since Gabri turned back up the culvert, or -1 while he's still
+    /// at the bars (or never was this session).
+    [[nodiscard]] std::int64_t gabriLeavingSteps() const;
+    /// Steps since Gabri's ember caught the Thin Fellow this session, or -1.
+    [[nodiscard]] std::int64_t emberFlareSteps() const;
+    /// Where the Flame caught him, in tiles (the foe's tile when it landed).
+    [[nodiscard]] std::int32_t emberCaughtX() const noexcept { return emberCaughtX_; }
+    [[nodiscard]] std::int32_t emberCaughtY() const noexcept { return emberCaughtY_; }
+    /// The sleeve-knife still lies on the boards (you haven't stood over it).
+    [[nodiscard]] bool sleeveKnifeOnBoards() const;
+    // --- end R3-STAGE -------------------------------------------------------
+    /// The epilogue and the credits are up on the surface: the eye is the
+    /// composed quay at dusk (kEndingVistaCamera, facing 295), whatever the
+    /// body's doing in Merle's boathouse. camera() and the render clock read it.
+    [[nodiscard]] bool endingVistaUp() const noexcept;
+    /// The clock the world is lit by: the session's own, or dusk under the
+    /// ending's eye. The sim never reads it.
+    [[nodiscard]] std::int32_t renderTimeOfDay() const noexcept;
+    /// Legend plates wait while you're under the ward, in a fight, or on the
+    /// ending's pages -- they're the street talking, and it can't see you.
+    [[nodiscard]] bool rungPlatesHeld() const noexcept;
 
     // --- the character sheet ---------------------------------------------------
     //
@@ -1901,6 +2223,81 @@ public:
     /// because it is the same shape keysPageState() already has.
     [[nodiscard]] DistrictMapState districtMapState() const;
 
+    // ===== PHASE 15+ LANE M: the map screen, the local map, paid passage =====
+    // (session_passage.cpp; one block here, one in the private members.)
+
+    /// Which map the page shows. Under the ward it's always Local.
+    [[nodiscard]] MapScreenView mapView() const noexcept {
+        return inOutfallDungeon() ? MapScreenView::Local : mapView_;
+    }
+    /// L / Y on the map: the ward map <-> the local map. Under the ward
+    /// there is no ward map to swap to, and the page says so.
+    void toggleMapView();
+    void setMapView(MapScreenView view);
+    /// Pans the local map a quarter of the plan per press; zoom steps its
+    /// ladder; centre puts the view back on you.
+    void panLocalMap(int dx, int dy);
+    void adjustLocalMapZoom(int delta);
+    void centreLocalMap();
+    [[nodiscard]] int localMapZoom() const noexcept { return localMapZoom_; }
+    [[nodiscard]] std::int32_t localMapPanX() const noexcept { return localPanX_; }
+    [[nodiscard]] std::int32_t localMapPanY() const noexcept { return localPanY_; }
+    [[nodiscard]] LocalMapState localMapState() const;
+    /// The whole map screen, ready for drawMapScreen -- ward or local, and
+    /// the passage confirm when it's up.
+    [[nodiscard]] MapScreenState mapScreenState() const;
+    /// Draws it, through the session's own layer cache.
+    void drawMapScreenInto(Framebuffer& target) const;
+    [[nodiscard]] const MapScreenCache& mapScreenCache() const noexcept { return mapScreenCache_; }
+    /// The map screen owns the whole frame: open, faded all the way in, the
+    /// furniture up. Nothing of the world can be seen under it, so the
+    /// presenter may skip drawing the world (the 60 fps bar).
+    [[nodiscard]] bool mapCoversFrame() const noexcept {
+        return config_.hud && !hudStandDown_ && districtMapOpen_ &&
+               districtMapAnim_.value() >= 1.0F;
+    }
+
+    /// What you know of every ward place (map_view's kMapPlace*): stood in,
+    /// heard of (a lead, or a stop a hand has called), or neither.
+    [[nodiscard]] std::vector<std::uint8_t> mapKnowledge() const;
+
+    /// The ground you've seen. Not simulation state: it hashes nothing.
+    [[nodiscard]] const sim::MapFog& mapFog() const noexcept { return mapFog_; }
+    /// The fog's layer for where the body is now, made if new.
+    [[nodiscard]] const sim::MapFogLayer* mapFogHere() const;
+    /// Called every step (session_step.cpp): looks round from a new tile.
+    void stepMapFog();
+
+    /// PAID PASSAGE -- the only fast travel (owner ruling). Boat or cart, between
+    /// stages you know, for a fare in coin and hours on the clock.
+    [[nodiscard]] const sim::PassageRaws& passageRaws() const;
+    struct PassagePlan {
+        /// The ward map's selection is a stage.
+        bool offered = false;
+        int from = -1;
+        int to = -1;
+        sim::PassageQuote quote;
+        sim::PassageRefusal refusal = sim::PassageRefusal::NotAStage;
+        /// The one line, for the pane's verb row and the press alike.
+        std::string line;
+    };
+    [[nodiscard]] PassagePlan passagePlan() const;
+    /// T / X on the ward map: opens the confirm, or says why not.
+    void askPassage();
+    [[nodiscard]] bool passageConfirmOpen() const noexcept { return passageConfirmOpen_; }
+    /// ENTER on the confirm: pays, the hours pass, you're put ashore.
+    void confirmPassage();
+    /// ESC on the confirm.
+    void cancelPassage();
+    /// Drives: the ward map opened, the stage selected and asked for. Returns
+    /// whether the confirm is up.
+    bool askPassageTo(std::string_view placeName);
+    /// Whether a stage's whole round has been called to you (index by stage).
+    [[nodiscard]] const std::vector<std::uint8_t>& passageStagesHeard() const noexcept {
+        return stagesHeard_;
+    }
+    // ===== END PHASE 15+ LANE M (public) =====
+
     /// A STANDING JUMP. Half a metre, and it gets you onto nothing -- see
     /// sim::PlayerBody::jump. Bound to space, which is where a jump goes.
     ///
@@ -1970,6 +2367,31 @@ public:
     /// hand, -1 for none -- the strip's inverted cell, read off the one place
     /// so a case can pin it without a screenshot.
     [[nodiscard]] int equippedQuickSlot() const noexcept;
+
+    // --- PHASE 15+ LANE H (begin): the quick wheel and the HUD's memory -----
+    /// Hold to open: the ten quick slots in a ring over a dimmed world.
+    /// Refused while a page owns the screen (conversingNow).
+    /// PHASE 15+ LANE H: light the edge of the frame a blow came from. The
+    /// fight code calls it with the side relative to the eye; the HUD eases
+    /// it out over kHitFlashSteps. A second blow restarts it on its own side.
+    void flashHit(HitSide side) noexcept {
+        hudFeel_.hitSide = static_cast<int>(side);
+        hudFeel_.hitSteps = kHitFlashSteps;
+    }
+    void openRadial();
+    /// Let go: `commit` takes up the leaned-toward slot through
+    /// selectQuickSlot (the number row's own path); false just closes.
+    void closeRadial(bool commit);
+    [[nodiscard]] bool radialOpen() const noexcept { return radial_.open; }
+    [[nodiscard]] int radialHovered() const noexcept { return radial_.hovered; }
+    /// A mouse movement while the wheel is open leans the pick (and does not
+    /// turn the head -- main.cpp routes it here instead of to the look).
+    void radialPoint(float dx, float dy) noexcept { radialLean(radial_, dx, dy); }
+    /// The right stick while the wheel is open, -1..1 each axis.
+    void radialStickAt(float x, float y) noexcept { radialStick(radial_, x, y); }
+    /// The vitals' memory, for a case to pin the trail and the fade on.
+    [[nodiscard]] const HudFeel& hudFeel() const noexcept { return hudFeel_; }
+    // --- PHASE 15+ LANE H (end) --------------------------------------------
 
     // --- the Law of Earned Text (UI-EA-SPEC sec. 2, LANE HUD) ----------------
     //
@@ -2178,6 +2600,12 @@ public:
     /// a weapon word off his hand, and the place it happened. Called by
     /// settleDefeat only on an escalated (lethal) defeat.
     void armDeathCeremony();
+    /// PHASE 15 G3: the veil is up, and the two epitaph lines it holds.
+    [[nodiscard]] bool deathCeremonyUp() const noexcept { return deathCeremonySteps_ > 0; }
+    [[nodiscard]] const std::string& deathEpitaphTop() const noexcept { return deathEpitaphTop_; }
+    [[nodiscard]] const std::string& deathEpitaphBottom() const noexcept {
+        return deathEpitaphBottom_;
+    }
 
     /// What the last roof move did, in words. Exposed so a test can assert on
     /// the REPORT and not only on where the body ended up.
@@ -2340,6 +2768,62 @@ public:
     bool tradeCommit();
     bool tradeOpenHaggle();
 
+    // --- PHASE 15+ (LANE T): talk and trade ---------------------------------
+    //
+    // THE CONVERSATION'S SERVICE ROW. The sim's topic list stays one list in
+    // its own order (the hash, the drivers and every test see it unchanged);
+    // the overlay reads it as TALK rows (the numbered list) and SERVICE rows
+    // (a button row under it: the wares, pawning, teaching, the bench, a bed,
+    // and SAY NO MORE). topicCursor_ stays an index into the sim's list; the
+    // arrows walk talk rows then the buttons, the digits pick talk rows only.
+    /// Whether the sim topic at `index` is drawn as a service button.
+    [[nodiscard]] bool topicIsService(std::size_t index) const;
+    /// Picks the `i`-th service button as drawn (dialogueView().services).
+    void chooseDialogueService(int i);
+    /// The barter screen's haggle slider, 0..100.
+    void tradeSlide(int delta);
+    void tradeSetSlider(int value);
+    [[nodiscard]] int tradeSlider() const noexcept { return tradeSlider_; }
+    /// BUY (0) or SELL (1), the toggle the mode row draws.
+    void tradeSetColumn(int column);
+    /// The pack filter: ALL then the five ItemCategory words.
+    void tradeCycleFilter(int delta);
+    void tradeSetFilter(int filter);
+    /// Puts the cursor on row `index` of `column` (a click).
+    void tradePickRow(int column, int index);
+    /// The oversell confirm: up when a sale asks more than the keeper has.
+    [[nodiscard]] bool tradeConfirmOpen() const noexcept { return tradeConfirmOpen_; }
+    /// YES sells for what they have; NO puts the box away.
+    void tradeConfirmAnswer(bool yes);
+
+    // THE CONTAINER PAGE: a body's kit or a lodger's box, split view.
+    [[nodiscard]] bool containerOpen() const noexcept {
+        return searchOpen() || containerBoxRoom_ >= 0;
+    }
+    [[nodiscard]] ContainerViewState containerView() const;
+    /// Opens the box in the room you stand in, its lock already open. False
+    /// when there is no such box (cracked, yours, still locked, not here).
+    bool openStrongboxContainer();
+    void closeContainer();
+    void containerMoveCursor(int delta);
+    void containerSwapColumn();
+    void containerSetColumn(int column);
+    void containerPickRow(int column, int index);
+    void containerCycleFilter(int delta);
+    void containerSetFilter(int filter);
+    /// TAKE: one thing, or the quantity prompt for a stack. On the pack
+    /// side it's PUT IN (a body only): one thing, or "PUT IN HOW MANY?".
+    void containerTake();
+    void containerTakeAll();
+    [[nodiscard]] bool containerQuantityOpen() const noexcept { return containerQtyOpen_; }
+    void containerQuantityStep(int delta);
+    void containerQuantityAnswer(bool yes);
+    /// PHASE 15+ (A3): PUT IN the pack row under the cursor (a body only):
+    /// one thing, or "PUT IN HOW MANY?" for a stack. containerTake on the
+    /// pack side comes here.
+    void containerPutIn();
+    // --- end PHASE 15+ (LANE T) ---------------------------------------------
+
     /// UI-EA-SPEC 1.7 (LANE PAGES, strip->card): true while one of the four
     /// pause-stack strips (pause, wait, options, grimoire) is up -- the family
     /// that now draws as ONE composed card (drawCreationPage's own generic
@@ -2480,6 +2964,47 @@ private:
     /// talkToWard and the crosshair's TALK prompt both ask this, so the
     /// prompt never names somebody other than who answers.
     [[nodiscard]] const sim::WardActor* wardAddressee() const;
+public:
+    /// PLAY2: THE PERSON E IS POINTED AT. One answer for the key and the
+    /// reticle both: the nearest body -- the Gull's roster or the street's --
+    /// standing in the talk cone (kTalkConeTan around the eye's line, widened
+    /// by a body's own half-width, kTalkBodyRadiusQ8), with a clear line to
+    /// it, within `reachQ8` (straight-line, Q8). Somebody underfoot (inside
+    /// half a tile) answers only when nobody stands in the cone.
+    /// houseId is a Gull roster id, wardId a WardPopulation id; at most one
+    /// is set. distQ8 is how far off it stands.
+    struct AimedPerson {
+        std::int32_t houseId = -1;
+        std::int32_t wardId = -1;
+        std::int32_t distQ8 = 0;
+        [[nodiscard]] bool any() const noexcept { return houseId >= 0 || wardId >= 0; }
+    };
+    [[nodiscard]] AimedPerson aimedPerson(std::int32_t reachQ8) const;
+    /// The same rule asked from anywhere: an eye at (xQ8, yQ8) on `band`
+    /// looking along `yaw`. The capture drivers ask it of a stand tile
+    /// before they put the body there.
+    [[nodiscard]] AimedPerson aimedPersonFrom(std::int32_t xQ8, std::int32_t yQ8,
+                                              std::int32_t band, sim::Angle yaw,
+                                              std::int32_t reachQ8) const;
+    /// The name of the person in the cone past talk reach but inside
+    /// kTalkHailReachQ8, when nobody nearer is -- E says they're too far
+    /// off; empty otherwise.
+    [[nodiscard]] std::string tooFarToHail() const;
+    /// How far E reaches to talk: three tiles, straight line. Two (the old
+    /// Chebyshev reach) left a woman you could see the stitching on out of
+    /// earshot.
+    /// PLAY2: "near the line" for the cone's tie-break -- tan(22 deg), x1000.
+    static constexpr std::int32_t kTalkLineTanMilli = 404;
+    static constexpr std::int32_t kTalkAimReachQ8 = 3 * 256;
+    /// How far off a body in the cone is still NAMED, so E says "too far"
+    /// rather than reading the cobbles: six tiles.
+    static constexpr std::int32_t kTalkHailReachQ8 = 6 * 256;
+    /// The cone's half-angle as a tangent, x1000: tan(15 deg) = 0.268.
+    static constexpr std::int64_t kTalkConeTanMilli = 268;
+    /// A body's half-width, Q8 (0.35 of a tile): the line may pass this
+    /// close to the middle of somebody and still be on them.
+    static constexpr std::int64_t kTalkBodyRadiusQ8 = 90;
+private:
     /// SHOPS (2026-10-09). How far from their post a keeper still counts as
     /// behind the counter: the room it stands in, give or take.
     static constexpr std::int32_t kCounterReachTiles = 4;
@@ -2861,6 +3386,24 @@ private:
     std::string messageMouth_;
     /// Movement steps the message has left to live.
     std::int32_t messageSteps_ = 0;
+    // ---- LAYOUT PASS (P15+, the director's V9): THE BAND IS SCOPED --------
+    /// Where a line was said: the street, a building, or a room under the
+    /// ward. A line belongs to the room it was spoken in -- the band clears
+    /// on a threshold or a room change, and a street bark never plays in the
+    /// taproom. Presentation only, like message_: unhashed.
+    struct RoomScope {
+        bool any = true;  // a line for anywhere (the opening hint)
+        std::int32_t kind = 0;  // 0 street, 1 indoors, 2 under the ward
+        std::int32_t band = 0;
+        std::string_view room;  // the dungeon room's own name (raws-owned)
+        [[nodiscard]] bool sameAs(const RoomScope& o) const noexcept {
+            return any || o.any || (kind == o.kind && band == o.band && room == o.room);
+        }
+    };
+    [[nodiscard]] RoomScope roomScopeNow() const noexcept;
+    RoomScope messageScope_{};
+    RoomScope lastScope_{};
+    // ---- end LAYOUT PASS ----------------------------------------------------
     /// The line the top band was last asked to speak, and how many movement
     /// steps it has had to arrive. Drives the typewriter reveal in
     /// DialogueViewState::speechRevealChars -- NOT simulation state,
@@ -2886,11 +3429,19 @@ private:
     /// sim::DialogueDirector.
     std::vector<DialogueHistoryEntry> replyHistory_;
     int replyScroll_ = 0;
+    /// The newest reply is shown from its head (DialogueViewState::replyHeadPin).
+    bool replyHeadPin_ = false;
     int keywordCursor_ = -1;
     void recordDialogueReply(const std::string& text,
                              const std::vector<sim::KeywordSpan>& keywords);
     void clearDialoguePageState() noexcept;
     [[nodiscard]] int maxReplyScrollRows() const;
+    /// ROUND 5 (the director): the scroll that puts the NEWEST reply's first
+    /// line on the band's first speech row when the reply is taller than the
+    /// band (0 when it fits). A reply lands there, not at its tail: at TEXT
+    /// SIZE LARGE the 720 band is one row and it read "WAS ENOUGH." alone.
+    /// Scrolling down (toward 0) pages through the rest of it.
+    [[nodiscard]] int replyHeadScroll() const;
     int haggleOffer_ = 0;
     /// PHASE 13: the journal index page. Render state only; see
     /// journalIndexOpen().
@@ -2941,6 +3492,33 @@ private:
     std::int32_t tradeEarnedCoin_ = 0;
     std::string tradeStatusLine_;
     bool tradeStatusError_ = false;
+    // PHASE 15+ (LANE T): UI state only, never hashed.
+    int tradeSlider_ = 0;
+    int tradeFilter_ = 0;
+    bool tradeConfirmOpen_ = false;
+    std::string tradeConfirmItem_;
+    std::int32_t tradeConfirmPrice_ = 0;
+    /// Topics already asked, per speaker: (actorId, label). Dims the row.
+    std::vector<std::pair<std::int32_t, std::string>> askedTopics_;
+    /// The lodger's box the container page shows, or -1 (a body, or shut).
+    std::int32_t containerBoxRoom_ = -1;
+    int containerColumn_ = 0;
+    int containerTheirCursor_ = 0;
+    int containerPackCursor_ = 0;
+    int containerFilter_ = 0;
+    bool containerQtyOpen_ = false;
+    /// PHASE 15+ (A3): which side the quantity prompt is for (0 take, 1 put).
+    int containerQtyColumn_ = 0;
+    /// PHASE 15+ (A3): the PUT IN HOW MANY? answer, carried out.
+    void containerPutAnswer();
+    int containerQty_ = 1;
+    std::string containerStatus_;
+    bool containerStatusError_ = false;
+    /// The pack the trade and container pages list, filtered, in registry order.
+    [[nodiscard]] std::vector<std::int32_t> packItemsFiltered(int filter) const;
+    void noteAsked(std::size_t index);
+    [[nodiscard]] std::vector<std::size_t> serviceOrder() const;
+    [[nodiscard]] std::vector<std::size_t> talkOrder() const;
     /// What the last roof move did, for the HUD and for the tests.
     std::string roofMove_;
     /// The leap that is in the air, and whether one is. Settled by step() on
@@ -2951,6 +3529,181 @@ private:
     /// The raws are held because Casebook borrows them for its whole life.
     sim::CasebookRaws caseRaws_;
     sim::Casebook casebook_;
+    /// PHASE 15 (Lane D): nine-room Outfall Dungeon raws and state.
+    sim::OutfallDungeonRaws dungeonRaws_;
+    sim::OutfallDungeon dungeon_;
+    std::optional<PendingWorldTransition> pendingWorldTransition_;
+    // --- PHASE 15 F2: the fight under the ward --------------------------------
+    /// A blow or a link landed on a dungeon foe: the drop, the case, the line.
+    void settleDungeonHit(const sim::DungeonActionResult& hit);
+    /// Gabri's ember can be opened right now: held, the Thin Fellow in the
+    /// fight and on the look-ray at arm's reach. resolveInteract names it.
+    [[nodiscard]] bool emberTargetReady() const;
+public:
+    /// PLAY2: SAFE TO OPEN. The ember is in reach (emberTargetReady) AND it
+    /// would catch him -- worn to a third, or reeling from a broken guard
+    /// (OutfallDungeon::emberWouldCatch, the very predicate openEmberOn asks).
+    /// True exactly on the frames E takes him; false on every frame E would
+    /// throw the shutter in a fresh man's face. The prompt reads this.
+    [[nodiscard]] bool emberSafeToOpen() const;
+private:
+    /// The use key's ember: opens it on him (the Flame catching him). False,
+    /// and nothing moved, when emberTargetReady() isn't.
+    bool openEmber();
+    /// PLAY2: the first too-soon open says why, once a session.
+    bool emberWhySaid_ = false;
+    /// One step of everybody awake down there; their swings land on the MC
+    /// through the room's own player-side rules (Tavern::takeStreetBlow).
+    void stepDungeonFoes();
+    // --- PHASE 15 G3: the fight's fairness under the ward ---------------------
+    /// Roster index of the last foe whose blow landed on the MC, for the
+    /// epitaph if it was the last one. Presentation only: never hashed.
+    std::int32_t dungeonLastHitBy_ = -1;
+    // --- PHASE 15+ FEEL (begin): the duel for a human, the first rats -------
+    // render/duel_feel.hpp; session_duel.cpp. Render-only, never hashed.
+    DuelFeel duelFeel_;
+    /// One step of the duel's feel, after the foes: the lesson's stages, the
+    /// rat's squeak and edge, the turn toward him and the gentle assist.
+    void stepDuelFeel(const sim::MoveInput& input);
+    /// A foe's swing met the raised guard (or missed it): open him for the
+    /// answer, clash. `landed` is what takeStreetBlow said.
+    void noteGuardCatch(std::size_t foe, bool guardWasUp, std::int32_t blockedBefore,
+                        bool landed);
+    /// The frame's ring, plate and edge.
+    void composeDuelCue(HudState& hud) const;
+    /// FEEL R2 (first hour): the counters' hours, read off the ward and
+    /// never written. A place's counter: its keeper's roster id and the
+    /// place index the keeper's post stands in. Built once, lazily.
+    struct TradeSite {
+        int place = -1;
+        std::int32_t keeperId = -1;
+        std::string name;
+    };
+    mutable std::vector<TradeSite> tradeSites_;
+    mutable bool tradeSitesBuilt_ = false;
+    bool tradeHintSaid_ = false;
+    const std::vector<TradeSite>& tradeSites() const;
+    /// A named body's own goodbye (farewell.who.<name>) in place of the
+    /// family's, on the voice row only -- the director's farewell is the
+    /// sim's and stays as it is. `line` back when nobody wrote them one.
+    [[nodiscard]] std::string ownFarewell(const std::string& name, std::string line,
+                                          std::int32_t actorId) const;
+    /// Once, the first quiet moment in the street: the nearest counter open
+    /// now and the way to it.
+    void stepTradeHint();
+    /// P9: under the ward, the way on down there (the ribbon's own room) --
+    /// false on the street or with nothing to say.
+    [[nodiscard]] bool dungeonNextRoom(sim::LeadSite& site, std::string& name) const;
+    /// P7: where the needle points for a lead on the street -- the spot
+    /// itself once you're inside its place, the place's DOOR (its sign) from
+    /// outside, so FOLLOW never aims through a row of houses at a floor.
+    [[nodiscard]] sim::LeadSite pullAimSite(const sim::Lead& lead) const;
+    /// PLAY2: THE WAY ON FOOT. Where the followed tick points: the furthest
+    /// tile you can see along the walking route to pullAimSite -- round the
+    /// corner, through the open door, never into a wall with the place on
+    /// the other side of it. `paces` is the route's own length. Falls back
+    /// to the aim site itself (and the crow's paces) when there's no route.
+    /// Cached on the body's tile and the aim, so it is one search a tile.
+    [[nodiscard]] sim::LeadSite pullStepSite(const sim::Lead& lead, std::int32_t* paces) const;
+    struct PullRouteCache {
+        bool valid = false;
+        std::int32_t px = 0, py = 0, pband = 0;
+        sim::LeadSite aim;
+        sim::LeadSite step;
+        std::int32_t paces = 0;
+    };
+    mutable PullRouteCache pullRoute_;
+
+public:
+    /// The lesson's stage (0 not yet, 1 guard asked, 2 answer asked, 3
+    /// taught) -- for the cases.
+    /// The open/shut word for the counter at this place ("OPEN TILL SIX
+    /// BELL", "SHUT TILL SEVEN BELL", "KEEPER'S OFF THE COUNTER"), or empty
+    /// when no counter stands there.
+    [[nodiscard]] std::string tradeWordAt(int place) const;
+    /// The same word for a ward body who keeps a counter, or empty.
+    [[nodiscard]] std::string tradeWordFor(std::int32_t wardActorId) const;
+    [[nodiscard]] int duelTeachStage() const noexcept { return duelFeel_.teachStage; }
+    /// True while the lesson holds the fight still.
+    [[nodiscard]] bool duelTeachHolding() const noexcept { return duelFeel_.teachHold > 0; }
+    /// The duel's own HUD fields on an otherwise default HudState, exactly as
+    /// drawFrame composes them (pullHud()'s shape).
+    [[nodiscard]] HudState duelHud() const {
+        HudState hud;
+        composeDuelCue(hud);
+        return hud;
+    }
+
+private:
+    // --- PHASE 15+ FEEL (end) ---------------------------------------------------
+    // --- R3-PLAY (begin): D1's hit-direction cue ------------------------------
+    /// A blow landed on the MC from (xQ8, yQ8): which side of the eye it came
+    /// from, handed to flashHit. Render-only, never hashed.
+    void noteBlowFrom(std::int32_t fromXQ8, std::int32_t fromYQ8);
+    /// D4: once a step, the face's out-of-character acts in front of
+    /// witnesses (a bare blade held past the grace), and the street's answer
+    /// to a face that just slipped (the Watch closes, a witness says so).
+    /// Called after the ward's guise mirror and before the slip line is said.
+    void stepGuiseActs();
+    /// D4: a guise just broke (takeGuiseBreakLine said it): the street sees
+    /// the true man now. Unhashed presentation plus the ward's own alarm.
+    void answerGuiseSlip();
+    std::int32_t guiseSteelSteps_ = 0;
+    /// R3-PLAY (D4): steps the slip line keeps the row; street barks queue.
+    static constexpr std::int32_t kSlipHoldSteps = 150;
+    std::int32_t slipHoldSteps_ = 0;
+    std::map<std::string, std::string, std::less<>> barkOwners_;
+    // --- R3-PLAY (end) ---------------------------------------------------------
+    /// Put down under the ward: the occasion the surface gets (the veil, the
+    /// epitaph naming the room, the foe and his weapon), then waking somewhere
+    /// fair -- the crew's bedroll if it happened below the stair, the sawn
+    /// bars if above it -- and a line that says where you are.
+    void settleDungeonDefeat();
+    /// The crew's bedroll or the Thin Fellow's basin, at hand, nobody awake
+    /// near: lie up, mend, the clock moves on. True when the use key was
+    /// spent on it (lain up, or refused out loud).
+    bool restBelow();
+    /// A page owns the keys (notes, journal, map, keys, options, pause, the
+    /// wait list, a talk): the fight under the ward holds still under it.
+    [[nodiscard]] bool pageHoldsTheFight() const noexcept;
+    // --- end PHASE 15 G3 ------------------------------------------------------
+    // --- PHASE 15 F1: the round trip under the ward ---------------------------
+    /// The surface's own save, taken at the grate and handed back at Merle's
+    /// floor, so the ward, the Gull, the rented room and the dead stay as they
+    /// were. Saved in the dungeon as the optional "SURF" section.
+    std::vector<std::uint8_t> surfaceStash_;
+    /// Underground the only way between the levels is the stair; no climbing,
+    /// no leaping. Takes the flight you're standing on, down or up.
+    sim::RoofResult dungeonStairMove(bool up);
+    /// The run's own flags, the clock and the dungeon, onto the next world's session.
+    void carryRunTo(Session& next) const;
+    /// encodeSave without the refusal check (the grate's stash has to be taken).
+    [[nodiscard]] std::vector<std::uint8_t> encodeSaveBytes(std::uint64_t realTimeSeconds) const;
+    // --- PHASE 15 G1 ----------------------------------------------------------
+    /// See queuedLines(). say() the first when the row's free, then the rest.
+    std::vector<std::string> sayQueue_;
+    // --- PHASE 15 R3-STAGE (render only, never hashed or saved) -------------
+    std::int64_t emberOpenedStep_ = -1;
+    std::int32_t emberCaughtX_ = 0;
+    std::int32_t emberCaughtY_ = 0;
+    std::int64_t knifeLiftedStep_ = -1;
+    std::int64_t gabriLastBeatStep_ = -1;
+    std::int64_t gabriSeenStep_ = -1;
+    std::int64_t gabriLeaveStep_ = -1;
+    [[nodiscard]] bool gabriBeatPending(bool handOnly) const;
+    void stepOutfallStage();
+    /// The eye's look passes within `slack` tiles of (x, y) at height `z`
+    /// (tiles over the band's floor), no further off than `reach`: what puts
+    /// a prompt ON the thing it names.
+    [[nodiscard]] bool aimsAtPoint(float x, float y, float z, float reach, float slack,
+                                   float pitchSlack = 0.45F) const;
+    /// The Outfall's clue `id` is aimed at, at its authored prop.
+    [[nodiscard]] bool aimsAtOutfallClue(std::string_view id) const;
+    // --- end R3-STAGE -------------------------------------------------------
+    void sayInTurn(std::vector<std::string> lines);
+    /// Says a line now, cut by rowBeats, the rest queued behind it (any old
+    /// queue is dropped: this is the newest thing that happened).
+    void sayBeats(std::string_view line);
     /// MORROWIND ROUND. THE ONE FLAG THAT OPENS AND CLOSES THE TILED MENU.
     /// casebookOpen()/characterOpen()/mapOpen()/lettersOpen() all read this
     /// SAME bool now -- the four tiles are drawn simultaneously (see "ONE
@@ -3156,6 +3909,14 @@ private:
     /// The one draw hook: the ribbon line, the ticks and the toast onto the
     /// HudState drawFrame is assembling.
     void composePullHud(HudState& hud) const;
+    // PHASE 15+ LANE H (begin). Once a step: the trail, the fade, the plate's
+    // words, the effect rings, the compass ticks, the reticle's extras.
+    void stepHudFeel();
+    /// Every frame: HudFeel into the HudState (no allocation).
+    void composeHudFeel(HudState& hud) const;
+    HudFeel hudFeel_;
+    RadialFeel radial_;
+    // PHASE 15+ LANE H (end)
     /// The book whose leads the page lists, by id -- activeCasebook() reads
     /// through this.
     [[nodiscard]] const sim::Casebook& bookOf(CaseBookId id) const noexcept;
@@ -3334,6 +4095,66 @@ private:
     /// "AUTOSAVED" / "SAVED -- SLOT 2", waiting for the toast row to be free
     /// and the front pages to be down (stepPull).
     std::string saveToast_;
+    // ==== PHASE 15+ LANE F members (session_front.cpp) ======================
+    std::string characterName_;
+    std::string characterCalling_;
+    /// Steps taken, this run plus what the loaded save carried. Never hashed.
+    std::uint64_t playSteps_ = 0;
+    SaveThumb saveThumb_;
+    /// The slot a second DELETE removes, -1 none.
+    int deleteArmed_ = -1;
+    /// RESET KEYS is one press from happening.
+    bool resetKeysArmed_ = false;
+    /// The options page's last say-so (a key taken off another verb).
+    std::string optionNote_;
+    /// PHASE 15+ LANE F internals: the optional save sections (FRNT, THMB).
+    void encodeFrontSections(std::vector<sim::SaveSection>& sections) const;
+    [[nodiscard]] bool decodeFrontSections(const sim::SaveDecodeResult& file);
+    /// The slot's info as last read, or null.
+    [[nodiscard]] const SaveSlotInfo* slotInfo(int slot) const noexcept;
+    /// The browser's right-hand column, parallel to slotListRows().
+    [[nodiscard]] std::vector<std::string> slotListRight() const;
+    /// The key that deletes a save, in the live hand's words.
+    [[nodiscard]] static std::string_view promptDeleteKey(InputDevice device) noexcept;
+    /// The page caches (optionsPageCached / frontPageCached): what each was
+    /// built from, compared field for field every frame.
+    struct OptionsViewKey {
+        ControlSettings controls{};
+        int cursor = -1;
+        bool awaiting = false;
+        bool resetArmed = false;
+        InputDevice device = InputDevice::KeyboardMouse;
+        bool fromTitle = false;
+        std::int32_t difficulty = 0;
+        bool operator==(const OptionsViewKey&) const = default;
+    };
+    struct FrontViewKey {
+        PauseMode mode = PauseMode::Menu;
+        int cursor = 0;
+        std::uint32_t slotsGen = 0;
+        int slotArmed = -1;
+        bool quitArmed = false;
+        int deleteArmed = -1;
+        PauseMode listOpener = PauseMode::Menu;
+        InputDevice device = InputDevice::KeyboardMouse;
+        bool unsaved = false;
+        bool saveOn = false;
+        bool said = false;
+        std::int32_t textSize = 0;  // LAYOUT PASS (P15+): TEXT SIZE re-lays the page
+        bool operator==(const FrontViewKey&) const = default;
+    };
+    mutable OptionsViewKey optionsViewKey_{};
+    mutable std::string optionsViewNote_;
+    mutable bool optionsViewValid_ = false;
+    mutable OptionsPageState optionsViewCache_;
+    mutable FrontViewKey frontViewKey_{};
+    mutable std::string frontViewMessage_;
+    mutable std::string frontViewTitleNote_;
+    mutable bool frontViewValid_ = false;
+    mutable FrontPageState frontViewCache_;
+    /// Bumped whenever saveSlots_ is read off the disk again.
+    std::uint32_t saveSlotsGen_ = 0;
+    // ==== end PHASE 15+ LANE F members =====================================
     /// The run id a .granasav was written by, or 0.
     [[nodiscard]] static std::uint64_t saveBranchOf(std::span<const std::uint8_t> bytes);
     /// PHASE 14 internals (session_save.cpp).
@@ -3346,6 +4167,21 @@ private:
     void chooseSlotRow();
     void moveSavePageCursor(int delta);
     void backOutOfSavePage();
+    // --- PHASE 15 (Lane A): ending internals (session_save.cpp) ---
+    bool epilogueSeen_ = false;
+    int epilogueCard_ = 0;
+    int creditsPage_ = 0;
+    /// PHASE 15+ (A8): the credits were opened off the title. UI only.
+    bool creditsFromTitle_ = false;
+    void creditsBackToTitle();
+    std::vector<std::string> epilogueLines_;
+    [[nodiscard]] std::vector<std::string> epilogueRows() const;
+    [[nodiscard]] std::vector<std::string> creditsRows() const;
+    void chooseEpilogue();
+    void chooseCredits();
+    // --- PHASE 15 (Lane R): guise picker internals (session_save.cpp) ---
+    [[nodiscard]] std::vector<std::string> guiseRows() const;
+    void chooseGuiseRow();
     /// The constructor's frame-one snaps, shared with a load: every eased
     /// row put straight onto its target, every last-seen edge re-read off
     /// the state that is there now, so nothing that was already true when
@@ -3387,6 +4223,36 @@ private:
     int districtMapDetailFirst_ = 0;
     /// The named place nearest the body, for a stand that is on none of them.
     [[nodiscard]] int nearestDistrictMapPlace() const;
+
+    // ===== PHASE 15+ LANE M (private) =====
+    // UI state and the map's memory. None of it is hashed; the fog and the
+    // stages heard ride the save in their own optional section (FOGM).
+    MapScreenView mapView_ = MapScreenView::Ward;
+    int localMapZoom_ = 3;
+    std::int32_t localPanX_ = 0;
+    std::int32_t localPanY_ = 0;
+    sim::MapFog mapFog_;
+    std::int32_t fogTileX_ = INT32_MIN;
+    std::int32_t fogTileY_ = INT32_MIN;
+    std::int32_t fogBand_ = INT32_MIN;
+    std::vector<std::uint8_t> stagesHeard_;
+    bool passageConfirmOpen_ = false;
+    int passageConfirmTo_ = -1;
+    mutable std::unique_ptr<sim::PassageRaws> passageRaws_;
+    mutable MapScreenCache mapScreenCache_;
+    /// The SEEN percentage, recounted only when the fog or the band moves --
+    /// a scan of the level, never a per-frame one.
+    mutable std::uint32_t exploredRevision_ = UINT32_MAX;
+    mutable std::int32_t exploredBand_ = INT32_MIN;
+    mutable std::int32_t exploredPercent_ = -1;
+    [[nodiscard]] std::string fogWorld() const;
+    [[nodiscard]] std::int32_t fogKey() const noexcept;
+    [[nodiscard]] MapBounds fogBounds() const;
+    void encodeMapMemory(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeMapMemory(std::span<const std::uint8_t> in);
+    void hearStagesAround();
+    [[nodiscard]] PassageConfirmState passageConfirmState() const;
+    // ===== END PHASE 15+ LANE M (private) =====
 
     /// Task #83. The panel widget's own open/close ease -- see
     /// conversingNow()/syncPanelAnim() -- and the HUD alert row's fade in and
@@ -3594,8 +4460,16 @@ private:
     /// without the renderer parsing what Session wrote, which is exactly the
     /// kind of second description of a layout the panel pass banned.
     std::string interactSubjectCache_;
+    /// LAYOUT PASS (P15+): what aimSubjectNow reports -- the prompt's subject,
+    /// or a plain wall's, whose row is never drawn.
+    std::string aimRecord_;
     std::string interactNoteCache_;
     AimKind interactKindCache_ = AimKind::Nothing;
+    /// The aimed target's speaker and cone, cached with the three strings
+    /// above so the reticle's extras read the target the verb came from.
+    std::int32_t interactSpeakerCache_ = -1;
+    bool interactOffAxisCache_ = false;
+    bool interactKeylessCache_ = false;
     std::string lockCache_;
     std::string caseCache_;
     std::string roomCache_;
@@ -3724,6 +4598,10 @@ private:
     /// same comparison-not-flag shape as the two latches above. Unhashed.
     std::string lastDemandSpoken_;
     std::string lastJoinSpoken_;
+    /// PHASE 15 (F3): the step a common body next said its deference to the
+    /// ring's face (street.defer.*) -- one line a quarter minute at most, so a
+    /// crowd parting doesn't chatter. Transient, not saved.
+    std::int64_t deferBarkAt_ = 0;
     std::string lastFleeSpoken_;
     /// VOICE LANE. THE ONE VOICE CHANNEL -- see street_voice.hpp. Stepped
     /// once per movement step after the room and the ward have moved, from
@@ -3762,6 +4640,24 @@ private:
     /// its peak angle is capped in camera() well under the spec's <=2deg. Not
     /// hashed -- a camera impulse is a courtesy to the eye, like the washes.
     ImpactPulse hardSwingDipPulse_;
+    /// P15+ STAGE: THE TALK VIEW. When a talk opens the eye eases onto the
+    /// speaker -- head and shoulders in the upper middle of the frame, clear
+    /// of the two text bands -- and eases back when it closes. A RENDER-SIDE
+    /// offset composed in camera(), never written to the body's yaw or pitch
+    /// (both are hashed sim state). The target is refreshed each step while
+    /// a speaker is known and kept after the talk closes, so the ease back
+    /// has somewhere to come back from. Not hashed: a courtesy to the eye.
+    EasedToggle talkViewAnim_{20, 14};
+    float talkViewYaw_ = 0.0F;    // absolute, radians
+    float talkViewPitch_ = 0.0F;  // absolute, radians
+    float talkViewFovScale_ = 1.0F;
+    bool talkViewAimed_ = false;
+    /// Steps the talk view's target and ease (session_dialogue.cpp).
+    void stepTalkView() noexcept;
+    /// P15+ STAGE: on waking from a fall, turn the body to the longest open
+    /// run of floor from its tile, never into the corner it was dropped in
+    /// (round 5's basin respawn). session_combat.cpp.
+    void faceTheOpen() noexcept;
     /// 3D BUILD, V LANE. THE HANDS. The machine is stepped in step() beside
     /// the pulses above, fed the room's charge/guard getters plus the two
     /// edges below, which attackUp() and castEquipped() latch for the very
@@ -3938,6 +4834,135 @@ private:
 
     /// The count behind lastClosedBooks_.
     [[nodiscard]] std::int32_t closedBookCount() const noexcept;
+
+    // ---- PHASE 15+ (LANE J): THE NOTES -- five full-screen tabs on Tab -----
+    //
+    // Owner ruling R6: SHEET, PACK, GRIMOIRE, MAP, CASEBOOK, on Tab (and J,
+    // and M straight onto the map), Q/E or the shoulders to flip, the world
+    // holding still while they're up. The tiles retire: the notes drive the
+    // SAME page flags the tiles did (casebookOpen_ with the Character or
+    // Journal focus, characterPack_, grimoireOpen_, districtMapOpen_), so
+    // menuOpen(), every stand-down, the casebook's follow and the journal
+    // index's door all keep working -- only the drawing and the keys are new.
+    // Implemented in session_notes.cpp; the pure view is journal_view.hpp.
+public:
+    /// What the notes' router did with a key.
+    enum class NotesKey : std::uint8_t {
+        Taken = 0,     ///< the notes used it
+        Declined = 1,  ///< nobody here wants it: the page's usual fall-through
+        Pass = 2,      ///< not the notes' to answer (the map's own keys, the index)
+    };
+    /// True while one of the five tabs is what the screen shows.
+    [[nodiscard]] bool notesUp() const noexcept;
+    /// Which tab is up (the last one used while none is).
+    [[nodiscard]] NotesTab notesTab() const noexcept;
+    /// True while the notes hold the world still. Not over the opening page
+    /// (firstRun_: walking is what puts that one down).
+    [[nodiscard]] bool notesPausesWorld() const noexcept;
+    /// True while a notes page owns the whole frame (every tab is drawn on
+    /// an opaque ground): the client skips the 3D world under it, since not
+    /// a pixel of it shows.
+    [[nodiscard]] bool notesCoverWorld() const noexcept;
+    void openNotes(NotesTab tab);
+    void closeNotes();
+    /// The key that opened them closes them; on another tab it goes there.
+    void toggleNotes(NotesTab tab);
+    /// Opens onto the tab last used (Tab, J).
+    void toggleNotesRemembered();
+    void setNotesTab(NotesTab tab);
+    void stepNotesTab(int delta);
+    [[nodiscard]] int notesFilter() const noexcept;
+    void setNotesFilter(int filter);
+    void stepNotesFilter(int delta);
+    [[nodiscard]] int notesCursor() const noexcept;
+    void moveNotesCursor(int delta);
+    void setNotesCursor(int index);
+    /// PACK: the sorted column, walked (Z, pad Y), or picked (a click on a
+    /// column head; again flips the direction).
+    void cycleNotesSort();
+    void sortNotesBy(int column);
+    [[nodiscard]] int notesSortColumn() const noexcept { return notesSortColumn_; }
+    [[nodiscard]] bool notesSortDescending() const noexcept { return notesSortDesc_; }
+    /// ENTER / A: wear, use, ready, open a case's log, follow a log entry.
+    void notesConfirm();
+    /// X: drop the item under the cursor (PACK).
+    void notesDrop();
+    /// The pad's d-pad left/right: walk the row's quick slot (PACK, GRIMOIRE).
+    void notesSlot(int delta);
+    /// 1..9, 0: put the row in that quick slot, or take it out if it's there.
+    void notesBindSlot(int slot);
+    /// F / pad X: follow (CASEBOOK).
+    void notesFollow();
+    /// ESC / B: back one level. False when that closed the notes.
+    bool notesBack();
+    [[nodiscard]] bool notesLogFocus() const noexcept { return notesLogFocus_; }
+    [[nodiscard]] NotesKey routeNotesKey(Key key);
+    [[nodiscard]] NotesKey notesPointer(int frameWidth, int frameHeight, int px, int py,
+                                        bool click);
+    /// The client's frame while the notes hold the world: the page's own
+    /// eases advance, the world does not.
+    void stepNotesPaused();
+    /// The model the page is drawn from, built for this window and kept
+    /// until something it reads changes. What the tests and the mouse read.
+    [[nodiscard]] const NotesView& notesView(int width, int height) const;
+    /// THE ONE DRAW HOOK (session_hud.cpp): draws the notes and answers true
+    /// when they took the frame.
+    [[nodiscard]] bool drawNotesPass(Framebuffer& target, HudState& hud, bool furniture,
+                                     bool warned) const;
+
+private:
+    void applyNotesTab(NotesTab tab, bool quiet);
+    void notesSay(std::string line, NotesInk ink = NotesInk::Accent);
+    void notesTouched() noexcept { ++notesRevision_; }
+    [[nodiscard]] std::uint64_t notesKeyFor(int width, int height) const noexcept;
+    void buildNotesView(NotesView& view, int width, int height) const;
+    void buildNotesSheet(NotesView& view, const NotesLayout& layout) const;
+    void buildNotesPack(NotesView& view, const NotesLayout& layout) const;
+    void buildNotesGrimoire(NotesView& view, const NotesLayout& layout) const;
+    void buildNotesCasebook(NotesView& view, const NotesLayout& layout) const;
+    /// The rows a list tab shows, in the order it shows them -- the one
+    /// answer the draw, the keys and the mouse all read.
+    [[nodiscard]] std::vector<KitRow> notesPackRows() const;
+    [[nodiscard]] std::vector<std::int32_t> notesSpellRows() const;
+    [[nodiscard]] std::vector<CasebookShelfRow> notesCaseRows() const;
+    [[nodiscard]] int notesRowCount() const;
+    /// inspectPaneView's item half, for any carried or worn item.
+    [[nodiscard]] InspectPane packItemPane(const PackRow& at) const;
+    /// The kit verbs, by item rather than by the tile's cursor.
+    void wearKitItem(const KitRow& row);
+    void dropKitItem(std::int32_t item);
+    void slotKitItem(std::int32_t item, int delta, int direct);
+    void notesSlotWith(int delta, int direct);
+    NotesTab notesRemembered_ = NotesTab::Sheet;
+    std::array<int, kNotesTabCount> notesFilter_{};
+    /// LAYOUT PASS (P15+): the last notes page built had its sheet paged
+    /// (journal_view's kSheetWideCells) -- the sheet's sub-tabs live while so.
+    mutable bool notesSheetPaged_ = false;
+    [[nodiscard]] int notesFilterCountNow(NotesTab tab) const noexcept;
+    std::array<int, kNotesTabCount> notesCursor_{};
+    int notesSortColumn_ = 0;
+    bool notesSortDesc_ = false;
+    bool notesLogFocus_ = false;
+    int notesLogCursor_ = 0;
+    std::string notesNote_;
+    NotesInk notesNoteInk_ = NotesInk::Accent;
+    int notesNoteFrames_ = 0;
+    std::uint64_t notesRevision_ = 1;
+    mutable NotesView notesCache_;
+    mutable std::uint64_t notesCacheKey_ = 0;
+    // THE PAGE AS A PICTURE: composed once per change of the model and
+    // copied whole every frame after (a full page of glyphs costs a frame's
+    // budget to draw; a copy costs a millisecond). The serial moves with
+    // every rebuild of the model; the frame count throttles that rebuild to a
+    // few a second while the world runs under the page.
+    mutable Framebuffer notesPage_{1, 1};
+    mutable std::uint64_t notesPageKey_ = 0;
+    mutable std::uint64_t notesBuildSerial_ = 0;
+    mutable std::uint64_t notesDrawFrames_ = 0;
+    mutable std::uint64_t notesBuiltAtFrame_ = 0;
+
+public:
+    // ---- end PHASE 15+ (LANE J) -------------------------------------------
 };
 
 // ---------------------------------------------------------------------------
@@ -4001,12 +5026,23 @@ struct SmokeRunConfig {
     /// returns whether the PNG was written. Null keeps the software capture,
     /// which is what every test and the docker host check use.
     std::function<bool(const Session&, const Framebuffer&)> shutter;
+    /// PHASE 15+ (LANE P). THE PERF HOLD. When set, runSmoke hands the
+    /// finished session to this after the shutter: the client keeps it
+    /// running live through the backend (the world stepping at 60 Hz, the
+    /// HUD and the 3D drawn every frame) and times every frame for
+    /// `--perf-log`. Returns whether the log was written. Null everywhere
+    /// else.
+    std::function<bool(Session&)> perfHold;
     /// UI-EA (LANE HUD): RETIRED, ACCEPTED AS A NO-OP. This used to burn
     /// "GRANADAD <version>" into the corner of every capture; the word diet
     /// deleted the stamp outright (it rides the pause/keys title rule only),
     /// and the census transcribes captures, so it had to leave this path too.
     /// The field stays so every existing caller and capture script parses.
     bool stamp = true;
+    /// LAYOUT PASS (P15+), VERIFICATION ONLY: snap the pages' open eases
+    /// (settleOverlaysForInspection) before the shutter, so the text audit
+    /// reads the page where it comes to rest, not partway down its slide.
+    bool settleOverlays = false;
     /// Walk the scripted route forward. Off holds position, which is what a
     /// capture of a room wants.
     bool walk = true;
@@ -4087,6 +5123,31 @@ struct SmokeRunConfig {
     /// fixed one so the frame is the same every run -- never the real
     /// `saves/` and never the machine's clock.
     std::string savePage;
+    /// PHASE 15+ (LANE S): `--credits=N` -- the credits card N (0-based)
+    /// the shutter lands on; 0 is the first, as plain `--credits`.
+    int creditsPage = 0;
+    // ==== PHASE 15+ LANE F: `--front=<page>` -- the front door's frames,
+    // driven through the game's own calls (see smoke.cpp's front drive):
+    //   title, title-empty, load, load-empty, save, delete,
+    //   options-controls, options-video, options-sound, options-game,
+    //   rebind, rebind-conflict
+    // The saves it seeds are made by real sessions standing in real places,
+    // each with its picture read off the 3D frame by `thumbShutter` (the
+    // client's backend; without one the saves carry no picture).
+    std::string front;
+    std::function<bool(const Session&, SaveThumb&)> thumbShutter;
+    // ==== end PHASE 15+ LANE F ====
+    // PHASE 15 (Lane R): `--guise=<menu|dockhand|watchman|priest|shopkeeper>`.
+    std::string guiseCapture;
+    // PHASE 15 (Lane D): `--dungeon=<entry|parlour|merle>`.
+    std::string dungeonCapture;
+    // --- R3-BODIES: `--hands-up` ------------------------------------------
+    /// VERIFICATION ONLY: the hands raised (the room's own raise rule, the
+    /// lull refilled) after the scripted lines, so the guard-up idle can be
+    /// photographed anywhere -- with the ember, a blade or a guise -- without
+    /// picking a fight. Off by default.
+    bool raiseHands = false;
+    // --- end R3-BODIES ---------------------------------------------------------
     /// `--save-roundtrip`: the line's session saved after every scripted
     /// beat, loaded into a FRESH session, and the LOADED one settled and
     /// shot. The summary says whether the two hashed the same.
@@ -4287,6 +5348,11 @@ struct SmokeRunConfig {
     /// CAST row can be photographed agreeing with each other. Pair with
     /// --flame for the same reason as --grimoire.
     bool quickbar = false;
+    // PHASE 15+ LANE H (begin). VERIFICATION ONLY: hold the quick wheel open
+    // at the shutter -- 0 off, -1 open with no lean, 1..10 leaned toward that
+    // slot (the number row's own numbering, 10 for the 0 key).
+    int radialSlot = 0;
+    // PHASE 15+ LANE H (end)
     /// S5. Climb onto the Gilded Gull's roof and look down at the ward: in at
     /// the door, up the stair, out over the north wall, and turn round. WHERE
     /// is "roof" (standing on the lead), "leap" (across the alley onto the next
@@ -4588,6 +5654,25 @@ struct SmokeRunConfig {
     /// to the byte, which is the twin-run check for a session-scripted
     /// feature (test_case_line's own discipline).
     std::string travelTo;
+
+    // ===== PHASE 15+ LANE M: the map screen and paid passage, VERIFICATION ONLY =====
+    /// `--map-walk=X,Y,B;X,Y,B...`: the body walks these tiles in order on its
+    /// own legs (walkBodyTo -- nothing is placed) before any page opens, so a
+    /// local map is photographed with the fog the walk honestly lifted.
+    std::string mapWalk;
+    /// `--map-view=local|ward`: the view the map opens on, through the same
+    /// setMapView the L key's toggle lands. Implies the map.
+    std::string mapView;
+    /// `--map-local-zoom=N` rungs from the widest; `--map-pan=DX,DY` presses.
+    int mapLocalZoom = -1;
+    int mapPanX = 0;
+    int mapPanY = 0;
+    /// `--passage=NAME`: the ward map opened, the stage selected and PASSAGE
+    /// asked for (askPassageTo) -- the confirm left up for the shutter.
+    /// `--passage-go` then presses ENTER on it (confirmPassage).
+    std::string passageTo;
+    bool passageGo = false;
+    // ===== END PHASE 15+ LANE M =====
 
     /// THE CROSSHAIR PASS, VERIFICATION ONLY: TURN THE BODY TOWARD AN AUTHORED
     /// PLACE and leave it standing there, with no page open.
@@ -4972,6 +6057,29 @@ struct StreetLineResult {
 struct SmokeRunResult {
     bool ok = false;
     std::string summary;
+    /// LAYOUT PASS (P15+): the shutter frame's words, audited (TextProbe):
+    /// lines cut with the mark, rows off a pane's foot, runs off the frame,
+    /// runs on runs, and the first of each for a failing case to name.
+    int textRuns = 0;
+    int textCuts = 0;
+    int textDropped = 0;
+    int textOffFrame = 0;
+    int textOverlaps = 0;
+    /// Runs whose ink or shadow touches their own plate's rail
+    /// (TextProbe::borderHits), and the first of them.
+    int textBorderHits = 0;
+    std::string textFirstBorderHit;
+    /// The ink height most of the frame's runs share (the page's body
+    /// type), so a test can see whether TEXT SIZE moved it at all.
+    int textCommonHeight = 0;
+    /// ROUND 5 (the director): the whole border and gutter audit --
+    /// TextProbe::layoutHits, every kind summed -- and the first one named.
+    int textLayoutHits = 0;
+    std::string textFirstLayoutHit;
+    std::vector<std::string> textLayoutLog;
+    std::string textFirstCut;
+    std::string textFirstOverlap;
+    std::string textFirstOffFrame;
     std::size_t lampCount = 0;
     std::int32_t endTileX = 0;
     std::int32_t endTileY = 0;

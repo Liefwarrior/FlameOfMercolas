@@ -1,0 +1,1 @@
+w:7000, t:2, w:2500, t:2, w:7000, face:160, shot:00-face-on, k:w:350, lmb:400, w:250, shot:01-swing, w:400, shot:02-slip, w:1500, shot:03-street, w:2500, shot:04-watch, w:2500, shot:05-watch2

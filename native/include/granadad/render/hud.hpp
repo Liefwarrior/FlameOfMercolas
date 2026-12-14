@@ -105,6 +105,7 @@
 #include <string_view>
 #include <vector>
 
+#include "granadad/render/duel_feel.hpp"  // PHASE 15+ FEEL
 #include "granadad/render/anim.hpp"
 #include "granadad/render/framebuffer.hpp"
 
@@ -221,6 +222,11 @@ struct HudState {
     /// What the ward as a whole thinks of the player, top-right under the
     /// purse. Reputation READABLE rather than hidden. Empty draws nothing.
     std::string_view standingLabel;
+    /// PHASE 15 (F3): the standing row's ink. Ash for the ward's opinion;
+    /// under the ring, the face's own colour -- Watch blue, priest's white,
+    /// dock tar, a shopkeeper's ledger green -- so "AS WATCHMAN" reads as a
+    /// uniform at a glance (Session::guiseInk).
+    Rgb standingInk{0.62F, 0.66F, 0.72F};
     /// S5: what the Watch has heard, what is in your coat, and whether you are
     /// carrying somebody else's bale. Top-right under the standing, still
     /// hugging the edge. Empty draws nothing, which is the usual case.
@@ -624,7 +630,8 @@ struct HudState {
     /// draws nothing and so does a zero fade: every hand-built HudState that
     /// predates these three fields is pixel-identical.
     ///
-    /// `voiceName` is drawn with a colon after it; `voiceLine` is the row.
+    /// `voiceName` is drawn with a colon after it; `voiceLine` is the row. A
+    /// row in parentheses is a stage direction and takes no colon (FEEL P8).
     /// The pair is clipped as one line against the frame's own width, the
     /// row before the name, so the speaker is never the part that is cut.
     std::string_view voiceName;
@@ -641,6 +648,10 @@ struct HudState {
     /// row's line was capped under it and finishes small (never swelling
     /// back to the minor scale once the plate has left).
     bool voiceStepsDown = false;
+    /// LAYOUT PASS (P15+): the options page's SUBTITLE SIZE at LARGE -- the
+    /// street's line in the HUD's full register instead of the minor one. The
+    /// band still seats it or drops it whole; it never lands on another row.
+    bool voiceLarge = false;
 
     // --- THE PULL PACK (render/pull.hpp) --------------------------------------
     //
@@ -672,6 +683,95 @@ struct HudState {
     float skillToastFade = 0.0F;
     /// Signed drift, the plates' own contract: -1 rising in, +1 drifting out.
     float skillToastDrift = 0.0F;
+
+    // --- PHASE 15+ LANE H: THE OBLIVION-FEEL HUD --------------------------------
+    //
+    // Quiet, legible, cornered. Every field below defaults to "draw what the
+    // HUD drew before this lane", so a hand-built HudState that never heard of
+    // them is pixel-identical -- the contract every field above keeps.
+
+    /// THE CATCH-UP TRAIL. Where the health bar's pale segment ends, in hit
+    /// points: a blow drops the bar at once and leaves the lost span standing
+    /// in a pale wash for a beat, then the wash drains down to the bar. -1 (or
+    /// anything at or under `health`) draws no trail.
+    int healthTrail = -1;
+    /// THE HEAL FILL. How much of the bar is drawn SOLID, in hit points; the
+    /// span from here up to `health` is drawn as a bright fill still arriving.
+    /// -1 (or anything at or over `health`) means all of it is solid.
+    int healthFill = -1;
+    /// THE VITALS' OWN FADE: both bars together, 0 (asleep) .. 1. Session eases
+    /// it down out of a fight with both pools full (the auto-fade option, on
+    /// by default) and back up on any change. 1 for every older caller.
+    float vitalsFade = 1.0F;
+
+    /// THE WEAPON PLATE, bottom right: what the hand holds and what it does.
+    /// Empty name draws no plate at all.
+    std::string_view weaponName;
+    /// The qualifier beside it -- the damage span, "7-9".
+    std::string_view weaponNote;
+    /// THE WEAR, 0 (spent) .. 100 (sound), drawn as a slim bar under the name
+    /// the health bar's own way. -1 = the thing has no wear to show, and the
+    /// bar is not drawn (an honest absence, never a full bar faked).
+    int weaponWear = -1;
+    /// The readied link, on the plate's upper row: its name, and how much of
+    /// its cooling is still to run (1 = just cast, 0 = ready). Empty draws no
+    /// row.
+    std::string_view linkName;
+    float linkCooling = 0.0F;
+    /// The plate's own ease. 0 by default: an older caller draws no plate.
+    float plateFade = 0.0F;
+    /// The hands are up: the name draws in the verb's gold and the note
+    /// reads UP (the FISTS UP row, moved into the plate).
+    bool weaponRaised = false;
+
+    /// THE TIMED EFFECTS, top right, as icons: a monogram in a ring whose lit
+    /// arc drains clockwise as the effect runs out. At most four, the holds'
+    /// own cap. `remaining` 0..1, `fade` the slot's own ease.
+    struct EffectIcon {
+        std::string_view name;
+        std::string_view monogram;
+        float remaining = 1.0F;
+        float fade = 0.0F;
+    };
+    std::array<EffectIcon, 4> effectIcons{};
+    /// While a menu owns the frame (the pause card), each icon names itself
+    /// beside the ring -- the tooltip, without a pointer to hover with.
+    bool effectNamesShown = false;
+
+    /// THE 360 COMPASS (D8). Place ticks with their state, carried in a fixed
+    /// array so composing a frame allocates nothing. HOLLOW = heard of, not
+    /// stood in; FILLED = stood in. `nearness` 1 (close) .. 0 (across the
+    /// ward) fades the tick by distance. When compassTickCount is zero the
+    /// ribbon falls back to placeTickBams, drawn filled, as before.
+    struct CompassTick {
+        std::int32_t bam = 0;
+        bool visited = false;
+        float nearness = 1.0F;
+    };
+    static constexpr std::size_t kCompassTickMax = 48;
+    std::array<CompassTick, kCompassTickMax> compassTicks{};
+    int compassTickCount = 0;
+    /// True draws the turning tape: the whole circle wraps past as the head
+    /// turns, 240 degrees of it on the strip at once (ahead bright, the
+    /// flanks dimmer, astern off the tape, the followed bearing pegged to
+    /// an end when it is behind); false keeps the 180-degree ribbon every
+    /// older caller drew.
+    bool compass360 = false;
+
+    /// THE CONTEXT RETICLE. The act is a crime (taking THEIRS, a lift, a
+    /// stranger's lock): the ticks and the verb go red before the press.
+    bool aimCrime = false;
+    /// PHASE 15+ LANE H: THE HIT-DIRECTION FLASH. Which edge took the blow
+    /// (HitSide as an int: 0 ahead, 1 right, 2 behind, 3 left; -1 none) and
+    /// its ease, 0..1. The edge glows the blood red the trail drains from.
+    int hitSide = -1;
+    float hitFlash = 0.0F;
+    /// PHASE 15+ FEEL: the duel's ring, the lesson's plate, the rat's edge
+    /// (render/duel_feel.hpp). Default draws nothing.
+    DuelCue duel;
+    /// The person's attitude (sim::Attitude, 0 hostile .. 5 kin) as a small
+    /// glyph beside their name; -1 draws none.
+    int aimAttitude = -1;
 };
 
 /// The size the HUD's own register is drawn at: the compass, the hour, the
@@ -705,6 +805,12 @@ struct HudState {
 /// can wrap clear of it instead of guessing. A spoken line running under the
 /// hour is unreadable and looks like a bug.
 [[nodiscard]] int hudTopRightReserve(int width, int height) noexcept;
+
+/// The lowest pixel row the case / place plate under the compass can ever
+/// paint (its whole rise included, at its largest letters), exclusive. A
+/// plate that wants the top of the frame under the compass without ever
+/// meeting that one starts here (the duel's lesson plate).
+[[nodiscard]] int hudAnnounceFloor(int width, int height) noexcept;
 
 /// The fraction of the screen, on each axis, that the HUD may occupy from an
 /// edge. Anything between these on both axes is play space and must stay clear.
@@ -771,6 +877,10 @@ enum class AimKind : int {
 /// would collide, which is the rule it already applies between one sign and
 /// another.
 [[nodiscard]] CentreRect hudAimPromptRect(const HudState& state, int width, int height);
+/// PHASE 15+ LANE H: the compass block's box -- the tape, its rail and the
+/// bearing label under it, the whole width the label may run. For callers that
+/// must keep their own text off it (the signage).
+[[nodiscard]] CentreRect hudCompassRect(int width, int height, bool full360);
 
 /// The band the VERB row of the aim prompt occupies, and it is the whole
 /// reason the prompt is composed from the bottom up.
@@ -851,5 +961,141 @@ void drawTextPlate(Framebuffer& target, int x0, int y0, int x1, int y1, int bord
 /// a second caller that did not know about the guess is exactly how the bug
 /// got in. The frame knows its own width; this takes it.
 [[nodiscard]] std::string clipToWidth(std::string_view text, int pixels, int scale);
+
+/// LAYOUT PASS (P15+): AN EYE ON EVERY LINE A FRAME DRAWS, for the TEXT SIZE
+/// bar ("nothing overlaps or clips"). Armed by a test or a capture around one
+/// drawFrame; off (null) it costs one branch a line. A run of text is one box
+/// (its ink, no shadow); a cut is a line clipToWidth shortened with its mark;
+/// a dropped row is a cell row asked for under its pane's last.
+struct TextProbe {
+    struct Run {
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        std::string text;
+        /// The drop shadow's reach past the ink box, down and right (the
+        /// font's one unit at the run's scale; 0 for a run drawn without).
+        int shadow = 0;
+        /// Drawn by the world's own pass (see TextProbe::world).
+        bool world = false;
+    };
+    /// A plate (drawTextPlate): its outer edge, its rail's thickness, and the
+    /// first run drawn after it -- the runs that can be ON it.
+    struct Plate {
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        int border = 1;
+        std::size_t firstRun = 0;
+        /// Laid by the world's own pass (the street's sign plates), not by
+        /// the interface: see TextProbe::world.
+        bool world = false;
+    };
+    /// A rectangle the page or the HUD laid down: a highlight (an accent
+    /// fill a tab or a selection wears), a page rule (a frame line), a
+    /// ground (a strip of the page's ground laid over a rule on purpose, so
+    /// the words on it have the rule stop short), or a page frame.
+    struct Box {
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        std::string tag;
+        /// The runs drawn before it (a rule judges only the words laid
+        /// after its own frame: a dialog's rule over a page's line is a
+        /// layer, not a collision).
+        std::size_t after = 0;
+    };
+    std::vector<Run> runs;
+    std::vector<Plate> plates;
+    std::vector<Box> highlights;
+    /// A dialog's box laid over a page: the page's rules recorded before it
+    /// (`after` = how many) are hidden under it, its own are not.
+    std::vector<Box> veils;
+    std::vector<Box> rules;
+    std::vector<Box> grounds;
+    std::vector<Box> frames;
+    /// True while the world's own overlay draws (the street's floating sign
+    /// plates, session_hud.cpp). Their plates are marked `world` and kept out
+    /// of the interface's rail and gutter audit: they're placed by the
+    /// signage pass's own rules (signage_renderer.cpp, test_signage.cpp),
+    /// and worldHits() counts their rail defects on their own.
+    bool world = false;
+    /// The frame the probe watched (0 = unknown: no edge check).
+    int width = 0;
+    int height = 0;
+    /// A band of several lines that showed the reader NOT its first line on
+    /// its own (the round-5 talk band at LARGE showed "WAS ENOUGH." alone).
+    int bandHeadDrops = 0;
+    std::string firstBandHeadDrop;
+    /// A picked row of a scrolling list that wasn't drawn whole: its drawn
+    /// lines aren't its wrapped text, and it isn't taller than the pane with
+    /// its head showing and the more mark under it (the casebook's log).
+    int selectionCuts = 0;
+    std::string firstSelectionCut;
+    std::vector<std::string> cuts;
+    /// Every hit the gutter / edge / highlight / rule checks found, named
+    /// (layoutHits clears it first; capped).
+    mutable std::vector<std::string> hitLog;
+    int droppedRows = 0;
+    int offFrame = 0;
+    std::string firstOffFrame;
+    /// Pairs of runs whose boxes share a pixel, the same words in the same
+    /// place (a pulse drawn twice) excepted.
+    [[nodiscard]] int overlaps(std::string* first = nullptr) const;
+    /// AUDIT ROUND 5 (A15): runs on a plate whose ink OR drop shadow touches
+    /// or crosses the plate's own rail -- no pixel of air between the words
+    /// and the box they sit in. The 720p street line filled its box edge to
+    /// edge and every letter's shadow broke the bottom rail, and overlaps()
+    /// said 0, because a rail is not a run.
+    [[nodiscard]] int borderHits(std::string* first = nullptr) const;
+    /// An opaque ground laid over this rectangle: the runs it hides go.
+    void cover(int x0, int y0, int x1, int y1);
+
+    // ROUND 5 (the director): THE BORDER AND GUTTER AUDIT. borderHits holds
+    // words off their own rail; these hold everything off everything else.
+
+    /// The least air between two things that aren't one inside the other:
+    /// 8 px at 1080, scaled with the frame (5 at 720, 10 at 1440).
+    [[nodiscard]] static int gutterFor(int frameHeight) noexcept;
+    /// The least air between anything drawn and the frame's own edge.
+    [[nodiscard]] static int edgeFor(int frameHeight) noexcept;
+    /// Two plates or page frames, neither inside the other, that overlap or
+    /// stand closer than gutterFor(height).
+    [[nodiscard]] int gutterHits(std::string* first = nullptr) const;
+    /// Words (ink and shadow), a plate or a highlight closer than
+    /// edgeFor(height) to the frame's edge. Needs width and height.
+    [[nodiscard]] int edgeHits(std::string* first = nullptr) const;
+    /// Two highlights that overlap or touch: two lit rows read as one block.
+    [[nodiscard]] int highlightHits(std::string* first = nullptr) const;
+    /// Words (ink and shadow) touching a page's frame rule where no ground
+    /// was laid to stop the rule short of them.
+    [[nodiscard]] int ruleHits(std::string* first = nullptr) const;
+    /// ROUND 5 (the player): a line cut with its ".." mark while its own row
+    /// has room for three more glyphs before the next word, rule, plate edge
+    /// or page edge -- clipped with room to spare.
+    [[nodiscard]] int elisionHits(std::string* first = nullptr) const;
+    /// All five of the above and borderHits and overlaps, summed, the first
+    /// one named. The one number a page audit holds to zero.
+    /// ROUND 5: a highlight is a plate for the words on it -- a font unit of
+    /// fill above, below and left of them -- and covers no row drawn before
+    /// it ("half a line": the casebook's picked entry ate UNDERCELLAR.).
+    [[nodiscard]] int fillHits(std::string* first = nullptr) const;
+    [[nodiscard]] int layoutHits(std::string* first = nullptr) const;
+    /// borderHits for the world's plates alone (see `world`).
+    [[nodiscard]] int worldHits(std::string* first = nullptr) const;
+};
+void setTextProbe(TextProbe* probe) noexcept;
+[[nodiscard]] TextProbe* textProbe() noexcept;
+/// The recorders the pages call (nothing when no probe is armed), each taking
+/// the rectangle's corners, x1/y1 exclusive.
+void probeHighlight(int x0, int y0, int x1, int y1, std::string_view tag);
+void probeGround(int x0, int y0, int x1, int y1);
+/// A box over what was drawn: rules already recorded are hidden inside it.
+void probeVeil(int x0, int y0, int x1, int y1);
+void probeRule(int x0, int y0, int x1, int y1, std::string_view tag);
+void probeFrame(int x0, int y0, int x1, int y1, std::string_view tag);
 
 }  // namespace granadad::render

@@ -18,6 +18,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -540,9 +542,21 @@ TEST_CASE("the quick bar strip is never the row the band drops, and its four cel
         // dropped rather than drawn under its own rail (BottomBand::take's
         // clearance; the player critic read "FAIHER HAELL" off the clamped
         // rail this replaced).
+        //
+        // AUDIT ROUND 5 (A15): and at 2560x1440, where the shout drawn at
+        // scale 7 spends two slots, the strip and the line both hold their
+        // letters AND their shadows inside their rails now, with the band's
+        // air between the plates -- the three no longer fit, and the line,
+        // last in priority, is the row that goes whole. Every other size
+        // seats all three.
+        //
+        // ROUND 5 (the director's gutter audit): and at 1920x1080 too, now
+        // the band keeps the gutter between plates (8 px at 1080) and the
+        // shout's plate its whole overhang -- a bouncer's warning and the
+        // strip at once is a moment the street's bark can sit out.
         HudState noVoice = lit;
         noVoice.voiceFade = 0.0F;
-        if (h > 180) {
+        if (h > 180 && h < 1080) {
             CHECK(frameDiff(all, drawn(w, h, noVoice), w, h).pixels > 0);
         } else {
             CHECK(frameDiff(all, drawn(w, h, noVoice), w, h).pixels == 0);
@@ -665,8 +679,8 @@ TEST_CASE("PHASE 11 (N3/S6): Grimoire rows and quick-bar stay compact with all f
         REQUIRE(tavern.bindSpellToSlot(i, coreIds[i]));
     }
 
-    // Grimoire rows must carry real per-spell wind cost + WIT-scaled cooldown
-    // and fit comfortably inside stripCard width without anchor-suffix bloat.
+    // Grimoire rows must carry real per-spell wind cost (ROUND 5: the cooldown
+    // went -- it was ticks printed as seconds) and fit comfortably inside stripCard width without anchor-suffix bloat.
     session.toggleGrimoire();
     session.stepMany(sim::MoveInput{}, 2);
     const std::vector<std::string> rows = session.grimoireRows();
@@ -676,7 +690,8 @@ TEST_CASE("PHASE 11 (N3/S6): Grimoire rows and quick-bar stay compact with all f
         CAPTURE(row);
         CHECK(row.size() <= 46U);
         CHECK(row.find("NEEDS") == std::string::npos);
-        if (row.find("W14") != std::string::npos || row.find("W12") != std::string::npos) {
+        // ROUND 5: "14 WIND", not "W14" (the director: plain words).
+        if (row.find("14 WIND") != std::string::npos || row.find("12 WIND") != std::string::npos) {
             sawHigherWind = true;
         }
     }
@@ -882,7 +897,7 @@ TEST_CASE("phase 14: the front pages -- menu, title, SAVE, LOAD and their questi
     // question drawn as well. And no row pokes out of the frame or into the
     // band's edge line.
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-hud-diet-p14";
+        granadad::testing::scratchPath("granadad-hud-diet-p14");
     std::filesystem::remove_all(dir);
     SessionConfig cfg;
     cfg.contentDir = granadad::content::contentDir();
@@ -934,6 +949,29 @@ TEST_CASE("phase 14: the front pages -- menu, title, SAVE, LOAD and their questi
         session.closeConversation();
         REQUIRE(session.titleOpen());
     }
+    // PHASE 15 (Lane A): epilogue and credits front pages keep the centre clear too.
+    for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
+        session.noteInputDevice(dev);
+        session.openEpilogue();
+        REQUIRE(session.epilogueOpen());
+        views.emplace_back("epilogue", session.frontPageView());
+        session.openCredits();
+        REQUIRE(session.creditsOpen());
+        views.emplace_back("credits", session.frontPageView());
+    }
+    // PHASE 15 (Lane R): Ring of Illusion guise picker keeps the centre clear.
+    if (const std::int32_t ringIdx =
+            session.tavern().items().indexOf(session.tavern().guises().ringId());
+        ringIdx >= 0) {
+        (void)session.tavern().grantItem(session.tavern().guises().ringId(), 1);
+        (void)session.tavern().wearItem(ringIdx);
+        for (const InputDevice dev : {InputDevice::KeyboardMouse, InputDevice::Pad}) {
+            session.noteInputDevice(dev);
+            session.openGuiseMenu();
+            REQUIRE(session.guiseMenuOpen());
+            views.emplace_back("guise-menu", session.frontPageView());
+        }
+    }
     std::filesystem::remove_all(dir);
 
     for (const auto& [w, h] : {std::pair{640, 360}, std::pair{1280, 720}, std::pair{1920, 1080}}) {
@@ -978,6 +1016,47 @@ TEST_CASE("phase 14: the front pages -- menu, title, SAVE, LOAD and their questi
                 CHECK(line.y >= 0);
                 CHECK(line.y + 6 * line.scale <= layout.topHeight);
             }
+        }
+    }
+}
+
+TEST_CASE("the SUBTITLE SIZE row at LARGE seats the street's line clear of the alert or drops it "
+          "whole, at every capture size") {
+    // LAYOUT PASS (P15+, the round-4 player): the options page grew a text
+    // size for the subtitles, and a text size must not break the band at any
+    // step. The band's allocator is what promises it; this holds it to that
+    // with the large register lit beside a two-line shout.
+    HudState lit;
+    lit.alert = "KLED TARBECK: THAT IS YOUR ONE. OUT OF THIS HOUSE, OR I PUT YOU OUT.";
+    lit.voiceName = "FATHER MAELL";
+    lit.voiceLine = "GO WELL. THERE'S A BOWL KEPT BACK FOR YOU TONIGHT.";
+    lit.voiceFade = 1.0F;
+    const auto drawn = [](int w, int h, const HudState& state) {
+        Framebuffer frame(w, h);
+        frame.clear(Rgb{0.20F, 0.18F, 0.16F});
+        drawHud(frame, state);
+        return frame;
+    };
+    for (const bool large : {false, true}) {
+        for (const auto& [w, h] :
+             {std::pair{320, 180}, std::pair{640, 360}, std::pair{960, 540}, std::pair{1280, 720},
+              std::pair{1600, 900}, std::pair{1920, 1080}, std::pair{2560, 1440}}) {
+            INFO("at ", w, "x", h, large ? " LARGE" : " SMALL");
+            HudState state = lit;
+            state.voiceLarge = large;
+            const Framebuffer all = drawn(w, h, state);
+            HudState noVoice = state;
+            noVoice.voiceFade = 0.0F;
+            HudState none = noVoice;
+            none.alert = {};
+            const FrameDiff voice = frameDiff(all, drawn(w, h, noVoice), w, h);
+            const FrameDiff alert = frameDiff(drawn(w, h, noVoice), drawn(w, h, none), w, h);
+            REQUIRE(alert.pixels > 0);
+            if (voice.pixels == 0) {
+                continue;  // dropped whole: allowed, never squeezed
+            }
+            CHECK(voice.minY >= hudCentreRect(w, h).y1);
+            CHECK((voice.maxY < alert.minY || voice.minY > alert.maxY));
         }
     }
 }

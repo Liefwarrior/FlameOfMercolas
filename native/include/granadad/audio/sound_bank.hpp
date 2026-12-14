@@ -28,6 +28,7 @@
 
 #include "granadad/audio/sample.hpp"
 #include "granadad/audio/sound_ids.hpp"
+#include "granadad/audio/sound_map.hpp"
 
 namespace granadad::audio {
 
@@ -83,6 +84,19 @@ public:
     /// throws.
     [[nodiscard]] static SoundBank load(const std::filesystem::path& contentDir);
 
+    /// THE SOUND MAP: what the client actually boots. Reads
+    /// contentDir/kSoundMapRel and builds the bank from it (loadFromMap);
+    /// when the map is absent or malformed, ONE stderr line and the compiled
+    /// manifest above (load). Never throws. Slow (decodes everything): call it
+    /// at boot or off the frame thread, never per frame.
+    [[nodiscard]] static SoundBank loadMapped(const std::filesystem::path& contentDir);
+
+    /// The bank a parsed map describes. Per id: the FIRST tier with any file
+    /// that loads wins; an id the map names with no loadable tier is silent;
+    /// an id the map does not name at all falls back to its compiled rows.
+    [[nodiscard]] static SoundBank loadFromMap(const SoundMap& map,
+                                               const std::filesystem::path& contentDir);
+
     /// A bank with nothing in it. Everything played through it is silence.
     [[nodiscard]] static SoundBank empty();
 
@@ -111,8 +125,34 @@ public:
     [[nodiscard]] std::size_t lotFiles() const noexcept { return lotLoaded_; }
     [[nodiscard]] std::size_t lotMissingFiles() const noexcept { return lotMissing_; }
 
+    /// THE SOUND MAP: the play tuning for `id` (identity for a bank not
+    /// built from a map, or an id the map does not name).
+    [[nodiscard]] const EventTuning& tuning(SoundId id) const noexcept;
+
+    /// Whether this bank was built from a sound map.
+    [[nodiscard]] bool fromMap() const noexcept { return fromMap_; }
+
+    /// The map tier that speaks `id`: its index in the event's tier list, or
+    /// -1 (silent, not from a map, or a compiled fallback row).
+    [[nodiscard]] int tierUsed(SoundId id) const noexcept;
+
+    /// The root key of the tier that speaks `id` ("lr", "kenney"...), or
+    /// empty. Observable so a test can prove the fallback order.
+    [[nodiscard]] std::string_view tierRoot(SoundId id) const noexcept;
+
+    /// Map files that loaded / that did not (a missing licensed tree is the
+    /// normal state of a fresh checkout, not a finding).
+    [[nodiscard]] std::size_t mapFiles() const noexcept { return mapLoaded_; }
+    [[nodiscard]] std::size_t mapMissingFiles() const noexcept { return mapMissing_; }
+
 private:
     std::array<std::vector<std::shared_ptr<const Sample>>, kSoundIdCount> variants_;
+    std::array<EventTuning, kSoundIdCount> tuning_{};
+    std::array<int, kSoundIdCount> tierUsed_{};
+    std::array<std::string, kSoundIdCount> tierRoot_{};
+    bool fromMap_ = false;
+    std::size_t mapLoaded_ = 0;
+    std::size_t mapMissing_ = 0;
     std::size_t missing_ = 0;
     std::size_t lotLoaded_ = 0;
     std::size_t lotMissing_ = 0;

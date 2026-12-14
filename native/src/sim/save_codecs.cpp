@@ -558,6 +558,10 @@ bool Casebook::decodeSave(std::span<const std::uint8_t> in) {
     heardAt_ = std::move(heardAt);
     dread_ = dread;
     closed_ = closed;
+    // PHASE 15: a save from before the Outfall turned around may hold it
+    // Cold with the Drowned Hold read; it comes back Open, as a look would
+    // have left it. A no-op on any image this build wrote.
+    (void)settleReopens();
     return true;
 }
 

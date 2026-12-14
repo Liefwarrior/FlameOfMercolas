@@ -14,6 +14,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -22,6 +24,8 @@
 #include <vector>
 
 #include "granadad/content/content_dir.hpp"
+#include "granadad/render/epilogue.hpp"
+#include "granadad/render/hud.hpp"
 #include "granadad/render/save_slots.hpp"
 #include "granadad/render/session.hpp"
 #include "granadad/sim/dialogue.hpp"
@@ -64,7 +68,7 @@ void walk(render::Session& session, int from, int steps) {
 
 /// A fresh folder under the temp dir, emptied.
 [[nodiscard]] std::filesystem::path scratch(const char* name) {
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+    const std::filesystem::path dir = granadad::testing::scratchPath(name);
     std::filesystem::remove_all(dir);
     return dir;
 }
@@ -303,38 +307,46 @@ TEST_CASE("the pause menu's SAVE and LOAD: the lists, the two questions, the way
     session.chooseVisibleTopic(0);
     CHECK(session.pauseMode() == render::Session::PauseMode::Menu);
 
-    // LOAD -> both autosaves and slots 1-3, the empty ones dim and dead.
+    // LOAD -> PHASE 15+ (Lane F): the saves on the disk and nothing else,
+    // newest first -- one here, on the top row.
     walk(session, 60, 120);
     REQUIRE(session.unsavedPlay());
     session.chooseVisibleTopic(5);
     REQUIRE(session.saveListOpen());
     REQUIRE(session.pauseMode() == render::Session::PauseMode::LoadList);
-    REQUIRE(session.pauseRows().size() == 5U);
-    CHECK(session.pauseRows()[0] == "AUTOSAVE  EMPTY");
-    CHECK(session.pauseRows()[1] == "OLDER AUTOSAVE  EMPTY");
+    REQUIRE(session.pauseRows().size() == 1U);
     const render::FrontPageState view = session.frontPageView();
-    CHECK(view.dimRows == std::vector<int>{0, 1, 3, 4});
-    CHECK(view.cursor == 2);  // on the newest save
-    // The row carries slot, game time and place; the header band says when in
-    // the real world it was written, in words that can't pass for a game date.
+    CHECK(view.dimRows.empty());
+    CHECK(view.cursor == 0);
+    // The row carries the slot, the game time and the place (a save with no
+    // name to give); the right-hand column the time played and when it was
+    // written, short; the band the rest, in words that can't pass for a
+    // game date.
     const std::string place1 = render::readSaveSlot(dir, 1).header.place;
-    CHECK(session.pauseRows()[2].rfind("SLOT 1  DAY ", 0) == 0);
+    CHECK(session.pauseRows()[0].rfind("SLOT 1  DAY ", 0) == 0);
     if (!place1.empty()) {
-        CHECK(session.pauseRows()[2].find(place1) != std::string::npos);
+        CHECK(session.pauseRows()[0].find(place1) != std::string::npos);
     }
-    REQUIRE_FALSE(view.detail.empty());
-    CHECK(view.detail[0] == "SAVED 1 JAN 2026, 12:00.");
-    CHECK(std::find(view.detail.begin(), view.detail.end(), place1 + ".") == view.detail.end());
+    REQUIRE(view.rowsRight.size() == 1U);
+    // LAYOUT PASS (P15+): the browser reads the player's wall clock, so the
+    // row and the detail are the same instant moved onto the local zone.
+    const std::uint64_t local = render::localClockSeconds(1767268800);
+    CHECK(view.rowsRight[0].find(render::realDateShort(local)) != std::string::npos);
+    CHECK(view.pictureBox);
+    CHECK(std::find(view.detail.begin(), view.detail.end(),
+                    "SAVED " + render::realDateWords(local) + ".") != view.detail.end());
+    CHECK(render::localClockSeconds(0) == 0U);
+    // Never more than a day's worth of zone either way.
+    CHECK(local + 86400U > 1767268800U);
+    CHECK(local < 1767268800U + 86400U);
     CHECK(render::realDateWords(1767268800) == "1 JAN 2026, 12:00");
     CHECK(render::realDateWords(0) == "--");
-    // A digit on an empty slot does nothing at all.
-    session.chooseVisibleTopic(3);
-    CHECK_FALSE(session.takeLoadRequest().has_value());
+    CHECK(render::realDateShort(1767268800) == "1 JAN 12:00");
     // Play that isn't saved asks first.
-    session.chooseVisibleTopic(2);
+    session.chooseVisibleTopic(0);
     CHECK_FALSE(session.takeLoadRequest().has_value());
-    CHECK(session.pauseRows()[2].find("LOSE WHAT'S UNSAVED?") != std::string::npos);
-    session.chooseVisibleTopic(2);
+    CHECK(session.pauseRows()[0].find("LOSE WHAT'S UNSAVED?") != std::string::npos);
+    session.chooseVisibleTopic(0);
     const auto request = session.takeLoadRequest();
     REQUIRE(request.has_value());
     CHECK(*request == dir / "slot1.granasav");
@@ -349,7 +361,7 @@ TEST_CASE("the pause menu's SAVE and LOAD: the lists, the two questions, the way
     std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS, QUIT") {
+TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS, CREDITS, QUIT") {
     const std::filesystem::path dir = scratch("granadad-title-test");
     render::Session session(base(20));
     session.setSaveContext(dir, [] { return std::uint64_t{50}; });
@@ -359,14 +371,17 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     REQUIRE_FALSE(session.stripCardOpen());  // a front page, not the card
     REQUIRE(session.frontPageOpen());
     const std::vector<std::string> rows = session.pauseRows();
-    REQUIRE(rows.size() == 5U);
-    CHECK(rows[0] == "NEW GAME");
-    CHECK(rows[1] == "CONTINUE");
+    REQUIRE(rows.size() == 6U);
+    // PHASE 15+ (Lane F): CONTINUE leads, dimmed while there's nothing to
+    // continue, and the cursor starts on NEW GAME.
+    CHECK(rows[0] == "CONTINUE");
+    CHECK(rows[1] == "NEW GAME");
     CHECK(rows[2] == "LOAD");
-    CHECK(rows[3] == "SETTINGS");
-    CHECK(rows[4] == "QUIT GRANADAD");
-    CHECK(session.frontPageView().dimRows == std::vector<int>{1});
-    CHECK(session.frontPageView().cursor == 0);
+    CHECK(rows[3] == "OPTIONS");
+    CHECK(rows[4] == "CREDITS");
+    CHECK(rows[5] == "QUIT GRANADAD");
+    CHECK(session.frontPageView().dimRows == std::vector<int>{0});
+    CHECK(session.frontPageView().cursor == 1);
     // The cursor walks past the dead row.
     session.movePauseCursor(1);
     CHECK(session.frontPageView().cursor == 2);
@@ -375,14 +390,14 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     CHECK(session.titleOpen());
     session.togglePause();
     CHECK(session.titleOpen());
-    // SETTINGS and back lands on SETTINGS, title still up.
+    // OPTIONS and back lands on OPTIONS, title still up.
     session.chooseVisibleTopic(3);
     CHECK(session.optionsOpen());
     session.closeConversation();
     CHECK(session.titleOpen());
     CHECK(session.frontPageView().cursor == 3);
     // NEW is a request the client acts on.
-    session.chooseVisibleTopic(0);
+    session.chooseVisibleTopic(1);
     CHECK(session.takeNewGameRequest());
     CHECK_FALSE(session.takeNewGameRequest());
     // Nothing to save from the title.
@@ -398,16 +413,16 @@ TEST_CASE("the title: NEW, CONTINUE greyed until there's a save, LOAD, SETTINGS,
     }
     session.openTitle();
     CHECK(session.frontPageView().dimRows.empty());
-    CHECK(session.frontPageView().cursor == 1);
+    CHECK(session.frontPageView().cursor == 0);
     session.choosePause();
     const auto request = session.takeLoadRequest();
     REQUIRE(request.has_value());
     CHECK(*request == dir / "slot3.granasav");
     // QUIT asks twice here too.
-    session.chooseVisibleTopic(4);
+    session.chooseVisibleTopic(5);
     CHECK(session.quitArmed());
     CHECK_FALSE(session.quitRequested());
-    session.chooseVisibleTopic(4);
+    session.chooseVisibleTopic(5);
     CHECK(session.quitRequested());
     std::filesystem::remove_all(dir);
 }
@@ -824,3 +839,65 @@ TEST_CASE("the save says it saved, a damaged autosave says so on the title, QUIT
     std::filesystem::remove_all(dir);
 }
 
+
+TEST_CASE("A8: CREDITS off the title -- the cards, the CC-BY 3.0 licence and its address, and home again") {
+    const std::filesystem::path dir = scratch("granadad-title-credits-test");
+    render::Session session(base(20));
+    session.setSaveContext(dir, [] { return std::uint64_t{50}; });
+    session.openTitle();
+    REQUIRE(session.titleOpen());
+    session.movePauseCursor(3);  // NEW -> LOAD -> OPTIONS -> CREDITS
+    CHECK(session.frontPageView().cursor == 4);
+    CHECK(session.frontPageView().detail ==
+          std::vector<std::string>{"WHO MADE IT, AND WHOSE ART AND SOUND IT CARRIES."});
+    session.choosePause();
+    REQUIRE(session.creditsOpen());
+    CHECK(session.creditsFromTitle());
+    CHECK(session.pauseRows() == std::vector<std::string>{"BACK TO THE TITLE"});
+
+    // Every card turned once; the sound card names the licence, the next
+    // one names it in full and where to read it.
+    const auto pages = render::creditPages();
+    bool named = false;
+    bool url = false;
+    for (std::size_t i = 0; i < pages.size(); ++i) {
+        CHECK(session.frontPageView().detail == pages[static_cast<std::size_t>(session.creditsPage())]);
+        for (const std::string& line : session.frontPageView().detail) {
+            named = named || line.find("CC-BY 3.0") != std::string::npos;
+            named = named || line.find("CREATIVE COMMONS ATTRIBUTION 3.0") != std::string::npos;
+            url = url || line.find("creativecommons.org/licenses/by/3.0") != std::string::npos;
+        }
+        session.pageCredits(1);
+    }
+    CHECK(named);
+    CHECK(url);
+    // Every line on them is drawable by the page's font.
+    for (const auto& page : pages) {
+        for (const std::string& line : page) {
+            for (const char c : line) {
+                CAPTURE(line);
+                CHECK((c == ' ' || render::isDrawableGlyph(c)));
+            }
+        }
+    }
+
+    // ENTER on its one row, and ESC, both go home to the title on CREDITS,
+    // the ending left untouched.
+    session.choosePause();
+    REQUIRE(session.titleOpen());
+    CHECK(session.frontPageView().cursor == 4);
+    CHECK_FALSE(session.epilogueSeen());
+    session.choosePause();
+    REQUIRE(session.creditsOpen());
+    session.closeConversation();
+    REQUIRE(session.titleOpen());
+    CHECK(session.frontPageView().cursor == 4);
+    CHECK_FALSE(session.epilogueSeen());
+    CHECK_FALSE(session.takeNewGameRequest());
+
+    // From the ending they're the old two rows still.
+    session.openCredits();
+    CHECK_FALSE(session.creditsFromTitle());
+    CHECK(session.pauseRows().size() == 2U);
+    std::filesystem::remove_all(dir);
+}

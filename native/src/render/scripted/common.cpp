@@ -1,4 +1,6 @@
 // The scripted drivers' shared walking, talking, aiming and sight helpers (declared in scripted.hpp).
+#include <cmath>
+
 #include "scripted.hpp"
 
 namespace granadad::render {
@@ -447,6 +449,15 @@ void facePlayerAndSync(Session& session, std::int32_t xQ8, std::int32_t yQ8) {
     }
     walkToTile(session, who->tileX(), who->tileY());
     session.closeConversation();
+    // PLAY2: and LOOK at them, the way a player turns before E -- the key
+    // answers who's in front now, not whoever's nearest.
+    if (const sim::Actor* still = actorNamed(session, name); still != nullptr) {
+        const std::int32_t dx = still->x() - session.body().x();
+        const std::int32_t dy = still->y() - session.body().y();
+        if (dx != 0 || dy != 0) {
+            session.body().setYaw(cardinalToward(dx, dy));
+        }
+    }
     session.interact();
     return session.talking() && session.tavern().dialogue().speaker().name == name;
 }
@@ -753,30 +764,36 @@ int workTheWire(Session& session, std::int32_t stopAtPins,
 }
 
 /// ERRANDS A HUMAN CAN FINISH (2026-10-09). The facing every placement in
-/// this file has always turned the body to: the dominant axis toward the
-/// body it means to address.
+/// this file turns the body to: straight at the body it means to address.
+/// On an axis it's the cardinal it always was; off one (PLAY2) it's the
+/// true bearing, because the talk key answers a fifteen-degree cone now and
+/// a dominant-axis guess at a diagonal neighbour looks past him.
 [[nodiscard]] sim::Angle cardinalToward(std::int32_t toX, std::int32_t toY) noexcept {
-    if (std::abs(toX) >= std::abs(toY)) {
-        return toX > 0 ? sim::kFacingEast : sim::kFacingWest;
+    if (toY == 0 || toX == 0) {
+        if (std::abs(toX) >= std::abs(toY)) {
+            return toX > 0 ? sim::kFacingEast : sim::kFacingWest;
+        }
+        return toY > 0 ? sim::kFacingSouth : sim::kFacingNorth;
     }
-    return toY > 0 ? sim::kFacingSouth : sim::kFacingNorth;
+    // North is -Y, east +X: the bearing is atan2(x, -y).
+    const double turn = std::atan2(static_cast<double>(toX), static_cast<double>(-toY));
+    const auto bam = static_cast<std::int32_t>(
+        std::lround(turn / (2.0 * 3.14159265358979323846) * static_cast<double>(sim::kTurnFull)));
+    return static_cast<sim::Angle>(((bam % sim::kTurnFull) + sim::kTurnFull) % sim::kTurnFull);
 }
 
 /// Who the talk key would address from the centre of (sx, sy) looking along
-/// `yaw` -- Session::wardAddressee's own rule (in front first, nearest only
-/// when nobody is in front), asked of a stand tile BEFORE the body is put on
+/// `yaw` -- the key's own rule (Session::aimedPersonFrom, the one the press
+/// and the reticle both ask), asked of a stand tile BEFORE the body is put on
 /// it, so a scan cannot pick a tile the press would answer from somebody
-/// else.
+/// else. Null when nobody, or somebody of the Gull's roster, would answer.
 [[nodiscard]] const sim::WardActor* addresseeFrom(Session& session, std::int32_t sx,
                                                   std::int32_t sy, std::int32_t band,
                                                   sim::Angle yaw) {
-    if (const sim::WardActor* ahead =
-            session.people().inFrontOf(sim::q8_tile_centre(sx), sim::q8_tile_centre(sy), band,
-                                       yaw, kStreetReachTiles);
-        ahead != nullptr) {
-        return ahead;
-    }
-    return session.people().nearestTo(sx, sy, band, kStreetReachTiles);
+    const Session::AimedPerson aimed =
+        session.aimedPersonFrom(sim::q8_tile_centre(sx), sim::q8_tile_centre(sy), band, yaw,
+                                Session::kTalkAimReachQ8);
+    return aimed.wardId >= 0 ? session.people().byId(aimed.wardId) : nullptr;
 }
 
 /// True when some OTHER visible ward body is DRAWN within `radius` tiles of

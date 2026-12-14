@@ -69,6 +69,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -210,6 +211,11 @@ inline constexpr std::size_t kVoiceSpeakerMemory = 64;
 /// NO DRAW, and nothing hashed goes in: the twin gate cannot see it and does
 /// not need to. `skip` walks on from the picked row, for a caller avoiding
 /// rows said lately.
+/// PHASE 15+ FEEL R2: a named body's own cell -- "<prefix>.who.<whole name,
+/// lower-case, spaces as underscores>" -- or empty for a nameless one. A cell nobody authored is
+/// simply skipped by the chain.
+[[nodiscard]] std::string personalVoiceKey(std::string_view prefix, std::string_view name);
+
 [[nodiscard]] std::int32_t voiceRowIndex(std::int32_t actorId, std::int32_t step,
                                          std::int32_t talks, std::int32_t skip = 0) noexcept;
 
@@ -320,6 +326,9 @@ struct VoiceScene {
     /// and runs under the plate: a rope coming through is nobody's news
     /// seven seconds after it has gone.
     bool holdClock = false;
+    /// LAYOUT PASS (P15+, V9): the player is inside a building. The street's
+    /// passers-by are not heard through the walls -- no cart bark in the Gull.
+    bool playerIndoors = false;
     /// Who the alert row is quoting right now ("Watchman Cull" while his
     /// halt stands), or empty. The readback waits for the halt to leave the
     /// row rather than stacking a second line under the same name.
@@ -389,6 +398,8 @@ public:
     }
     /// True when this row text was said inside kRowMemorySteps of `step`.
     [[nodiscard]] bool saidLately(std::string_view text, std::int32_t step) const noexcept;
+    /// R3-PLAY (D12): the actor who owns this row (said it first), or -1.
+    [[nodiscard]] std::int32_t ownerOf(std::string_view text) const noexcept;
 
 private:
     struct Spoken {
@@ -446,6 +457,13 @@ private:
     std::int32_t lastEventStep_ = -1000000;
     std::vector<Spoken> speakers_;
     std::vector<Said> said_;
+    // R3-PLAY (D12): ONE ROW, ONE MOUTH. The first speaker to say a row owns
+    // it for the session; pickFresh skips a row another mouth owns, so a
+    // line the street has heard from INKA is never heard again from CREEL --
+    // it falls down the chain, and a spent chain is silence, the rule the
+    // row memory already keeps. Claims are presentation, never saved: a
+    // reload is a fresh street. Bounded by the authored row count.
+    std::map<std::string, std::int32_t, std::less<>> owners_;
     std::vector<MemoryRead> memories_;
     bool primed_ = false;
     std::vector<Witness> queue_;

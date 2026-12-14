@@ -102,7 +102,7 @@ TEST_CASE("a stocked page lists name, difficulty and READY, and binds a slot") {
     // is rolled against, never a discount.
     const Spell* scald = session.tavern().spellbook().find("scald");
     REQUIRE(scald != nullptr);
-    CHECK(rows[0].find("D" + std::to_string(spellDifficulty(*scald))) != std::string::npos);
+    CHECK(rows[0].find("HARD " + std::to_string(spellDifficulty(*scald))) != std::string::npos);
 
     // RIGHT walks the cursor row's binding onto slot 1 and the row says so;
     // LEFT walks it back off to NONE.

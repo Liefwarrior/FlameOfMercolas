@@ -35,14 +35,17 @@
 // pack digest -- and with it the per-user cache directory name -- moves
 // only when the content itself does.
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "granadad/audio/sound_bank.hpp"
 #include "granadad/audio/sound_ids.hpp"
+#include "granadad/audio/sound_map.hpp"
 #include "granadad/content/pack_extract.hpp"
 #include "granadad/content/pack_write.hpp"
 
@@ -133,6 +136,33 @@ int main(int argc, char** argv) {
         for (const std::string_view rel : granadad::audio::soundPaths(id)) {
             manifest.push_back(audioRoot + "/" + std::string(rel));
             ++audioFiles;
+        }
+    }
+
+    // THE SOUND MAP: the committed audio tree whole (the Little Robot subset
+    // the map names -- a fresh checkout's whole voice), and every Kenney row
+    // the map names that is on disk and not already in. A map Kenney row
+    // absent here is fine: the map falls through to its next tier.
+    if (!collectTree(contentRoot, "audio", &manifest)) {
+        return 1;
+    }
+    if (const auto map = granadad::audio::readSoundMap(contentRoot); map.has_value()) {
+        const std::optional<std::string> kenneyDir = map->rootDir("kenney");
+        for (const granadad::audio::SoundMapEvent& ev : map->events) {
+            for (const granadad::audio::SoundMapTier& tier : ev.tiers) {
+                if (tier.root != "kenney" || !kenneyDir.has_value()) {
+                    continue;
+                }
+                for (const granadad::audio::SoundMapFile& file : tier.files) {
+                    const std::string rel = *kenneyDir + "/" + file.rel;
+                    std::error_code ec;
+                    if (std::find(manifest.begin(), manifest.end(), rel) == manifest.end() &&
+                        fs::is_regular_file(contentRoot / fs::path(rel), ec)) {
+                        manifest.push_back(rel);
+                        ++audioFiles;
+                    }
+                }
+            }
         }
     }
 

@@ -3,13 +3,14 @@
 # docs/design/OBLIVION-PLAN.md section 6.3, ruling 2 of section 1. Line of
 # sight, detection, stealth and everything else the simulation depends on is
 # computed in the simulation from integers and is NEVER read back from a frame,
-# a depth buffer or a query. The one place a frame is allowed to leave the GPU
-# is the capture path (render3d/rl/capture.cpp), which feeds --screenshot and
-# the frame tests and nothing else.
+# a depth buffer or a query. The raylib adapter (render3d/rl/) used to be the
+# one place allowed to read a frame back, for --screenshot and the frame tests.
+# It's gone -- godot draws the game now -- so there's no GPU code in native/ at
+# all, and this keeps it that way.
 #
 # This is enforced the way the ban on std::unordered_map is: by grep, because a
-# review cannot be trusted to notice one call. Any GL or raylib readback call in
-# native/ outside capture.cpp fails the build. A comment may name the call (this
+# review cannot be trusted to notice one call. Any GL or raylib-style readback
+# call anywhere in native/ fails the build. A comment may name the call (this
 # file's own reason for existing does), a line of code may not.
 #
 # Run by ctest as `granadad-no-gpu-readback`; the docker gate asserts by name
@@ -37,10 +38,7 @@ set(hits "")
 set(scanned 0)
 foreach(file IN LISTS sources)
     # The cmake scripts are not scanned (they are not in the globbed
-    # extensions), and neither is the one allowed file.
-    if(file MATCHES "/render3d/rl/capture\\.cpp$")
-        continue()
-    endif()
+    # extensions).
     if(file MATCHES "/build[^/]*/")
         continue()
     endif()
@@ -71,9 +69,8 @@ endif()
 if(hits)
     string(REPLACE ";" "\n" shown "${hits}")
     message(FATAL_ERROR
-        "A GPU readback call is outside render3d/rl/capture.cpp:\n${shown}\n"
+        "A GPU readback call reached native/:\n${shown}\n"
         "The GPU only draws. Nothing in sim/, render/ or render3d-core may read a "
-        "pixel, a depth value or a query result; a frame leaves the GPU only through "
-        "Backend::endFrame's capture.")
+        "pixel, a depth value or a query result.")
 endif()
-message(STATUS "granadad-no-gpu-readback: ${scanned} files scanned, no readback outside capture.cpp")
+message(STATUS "granadad-no-gpu-readback: ${scanned} files scanned, no readback")

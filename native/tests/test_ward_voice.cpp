@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <map>
 #include <set>
 #include <string>
 
@@ -47,6 +48,7 @@
 #include "granadad/sim/engine.hpp"
 #include "granadad/sim/ward_actors.hpp"
 #include "granadad/sim/ward_voice.hpp"
+#include "support/ward_fixture.hpp"
 
 using namespace granadad;
 
@@ -792,4 +794,71 @@ TEST_CASE("a hand in a ward purse takes the coin off a real body") {
     }
     CHECK(ledgerAfter.coinMinted - ledgerAfter.coinSunk == purses);
     CHECK(ledgerAfter.coinSunk - ledgerBefore.coinSunk == lost);
+}
+
+// ===========================================================================
+// PLAY2: TWO OF A NAME, KEPT OUT OF EARSHOT AS FAR AS THE BAKE CAN
+// ===========================================================================
+//
+// Two ASHes and two CADGEs walked the Tarwalk at once. The wastrel pool is
+// thirty-six deep and the ward's poor run to well over a hundred, so a name
+// gets shared -- the raws say so, and nothing here invents a second one. What
+// the bake owes is WHICH bodies share it: ones whose beds and posts lie far
+// apart. It can't promise more than that -- the poor wander, and a wastrel's
+// day crosses the market whatever his bed -- so this walks the shared ward's
+// hours and pins the RESIDUAL: same-named pairs inside the street voice's
+// earshot (kOverheardEarshotTiles, six) at one reading. Measured 9 across seven
+// readings of ~400 pairs each when the deal went in; the ceiling is there to
+// catch the deal going back to chance, not to bless the nine.
+
+namespace {
+
+constexpr std::int32_t kTwinEarshotTiles = 6;
+constexpr std::int32_t kTwinResidualCeiling = 12;
+
+[[nodiscard]] std::string upperName(std::string n) {
+    for (char& c : n) {
+        c = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+    }
+    return n;
+}
+
+}  // namespace
+
+TEST_CASE("PLAY2: two bodies of one name are dealt apart, and the ones that still meet are counted") {
+    struct Reading {
+        std::int32_t hour;
+        std::int64_t ticks;
+    };
+    // The fixture's own hours, its own ascending tick counts: no extra bakes.
+    const Reading readings[] = {{2, 600}, {6, 600}, {7, 900}, {8, 600}, {12, 1200}, {14, 600}, {20, 600}};
+    std::int32_t near = 0;
+    std::int32_t pairs = 0;
+    for (const Reading& r : readings) {
+        const sim::WardPopulation& ward = testfix::wardAt(r.hour, r.ticks);
+        std::map<std::string, std::vector<const sim::WardActor*>> byName;
+        for (const sim::WardActor& actor : ward.actors()) {
+            if (actor.dead || !sim::isPerson(actor.type) ||
+                !ward.identity(actor.id).notableId.empty()) {
+                continue;
+            }
+            byName[upperName(ward.identity(actor.id).name)].push_back(&actor);
+        }
+        for (const auto& [name, bodies] : byName) {
+            for (std::size_t a = 0; a < bodies.size(); ++a) {
+                for (std::size_t b = a + 1; b < bodies.size(); ++b) {
+                    ++pairs;
+                    const std::int32_t d = std::max(std::abs(bodies[a]->x - bodies[b]->x),
+                                                    std::abs(bodies[a]->y - bodies[b]->y));
+                    if (bodies[a]->band == bodies[b]->band && d <= kTwinEarshotTiles) {
+                        ++near;
+                        MESSAGE(r.hour, ":00 two called ", name, ", ", d, " tiles apart");
+                    }
+                }
+            }
+        }
+    }
+    MESSAGE("same-named pairs read ", pairs, "; inside earshot ", near);
+    CHECK(pairs > 0);
+    CHECK(near <= kTwinResidualCeiling);
 }

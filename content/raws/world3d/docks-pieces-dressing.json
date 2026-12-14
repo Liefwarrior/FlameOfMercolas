@@ -1,0 +1,2239 @@
+{
+  "notes": [
+    "P15+ DRESS -- the world's set dressing: statics stood at authored points because a PLACE is there, not because a tile rule put them there. Read by render3d/static_pieces.cpp after docks-pieces-gear.json (its rows ride the catalogue's Item table under dress:<name>, so no item's variant moves).",
+    "dressingPieces: name -> {pack, file, lift, scale, pitchDegrees, yawOffsetDegrees, tint, maxDistance, extent, height, thickness} -- the same shape as an items row; extent/height/thickness are only read by the passes that fit a piece to a wall face or a floor block (outfall_ashlar, outfall_flags).",
+    "dressing: {piece, x, y, band, yawDegrees, world, lift, scale ([x,y,z] or one number), pitchDegrees, rollDegrees, tint}. world 'outfall' stands only in the dungeon under the grate; no world is the Docks. lift is metres over the band's floor, on top of the piece's own lift. Render-only: the sim never reads a row, and every row stands on cells the sim already calls open or against a wall it already has."
+  ],
+  "dressingPieces": {
+    "quay_creel": {"pack": "PolygonDungeonRealms", "file": "SM_Prop_Camp_Basket_01.gltf", "tint": [150, 120, 84], "scale": 0.55, "maxDistance": 36},
+    "quay_coil": {"pack": "PolygonGeneric", "file": "SM_Gen_Prop_Rope_Knot_01.gltf", "tint": [176, 156, 118], "castsShadow": false, "maxDistance": 30},
+    "quay_net": {"pack": "PolygonGeneric", "file": "SM_Gen_Prop_Rope_Knot_01.gltf", "tint": [86, 96, 84], "castsShadow": false, "maxDistance": 30},
+    "quay_anchor": {"pack": "PolygonGeneric", "file": "SM_Gen_Prop_Chain_Anchor_01.gltf", "tint": [92, 86, 80], "maxDistance": 40},
+    "quay_cask_spilt": {"pack": "PolygonDungeonRealms", "file": "SM_Prop_Barrel_Broken_02.gltf", "tint": [150, 120, 90], "lift": 0.02, "maxDistance": 40},
+    "quay_crate_b": {"pack": "PolygonGeneric", "file": "SM_Gen_Prop_Crate_02.gltf", "tint": [150, 118, 82], "maxDistance": 44},
+    "quay_crate_c": {"pack": "PolygonGeneric", "file": "SM_Gen_Prop_Crate_03.gltf", "tint": [120, 96, 70], "maxDistance": 44},
+    "quay_sacks": {"pack": "PolygonGeneric", "file": "SM_Gen_Prop_Sack_Stack_01.gltf", "tint": [168, 150, 120], "maxDistance": 40},
+    "quay_board": {"pack": "PolygonGeneric", "file": "SM_Bld_Base_Floor_01.gltf", "tint": [62, 52, 42], "castsShadow": false, "maxDistance": 24},
+    "quay_mark": {"pack": "PolygonGeneric", "file": "SM_Bld_Base_Floor_01.gltf", "tint": [206, 202, 190], "castsShadow": false, "maxDistance": 14},
+    "shed_door": {"pack": "PolygonGeneric", "file": "SM_Bld_Base_Door_01.gltf", "tint": [112, 86, 62], "lift": 0.01, "maxDistance": 40},
+    "shed_post": {"pack": "PolygonKnights", "file": "SM_Prop_Beam_01.gltf", "tint": [96, 76, 58], "scale": 1.3, "maxDistance": 48},
+    "outfall_ashlar": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Bld_Ruin_Wall_01.gltf",
+      "extent": [
+        -2.5196,
+        -0.3052,
+        2.5234,
+        0.3078
+      ],
+      "height": 4.9992,
+      "thickness": 0.613,
+      "tint": [
+        150,
+        146,
+        140
+      ],
+      "castsShadow": false,
+      "maxDistance": 48
+    },
+    "outfall_flags": {
+      "pack": "PolygonKnights",
+      "file": "SM_Env_Path_Tile_01.gltf",
+      "extent": [
+        -0.1861,
+        -2.9754,
+        3.1078,
+        -0.0096
+      ],
+      "tint": [
+        150,
+        154,
+        150
+      ],
+      "lift": 0.004,
+      "castsShadow": false,
+      "maxDistance": 40
+    },
+    "outfall_rib": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Bld_Ruin_Arch_01.gltf",
+      "tint": [
+        150,
+        136,
+        128
+      ],
+      "castsShadow": false,
+      "maxDistance": 48
+    },
+    "outfall_water": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Generic_Water_Plane_01.gltf",
+      "tint": [
+        44,
+        54,
+        54
+      ],
+      "castsShadow": false,
+      "maxDistance": 40
+    },
+    "outfall_silt": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Env_Ground_Dirt_01.gltf",
+      "tint": [
+        74,
+        66,
+        54
+      ],
+      "castsShadow": false,
+      "maxDistance": 36
+    },
+    "outfall_rocks_a": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Env_Rubble_Rocks_01.gltf",
+      "tint": [
+        150,
+        140,
+        128
+      ],
+      "castsShadow": false,
+      "maxDistance": 32,
+      "lift": 0.06
+    },
+    "outfall_rocks_b": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Env_Rubble_Rocks_02.gltf",
+      "tint": [
+        140,
+        132,
+        122
+      ],
+      "castsShadow": false,
+      "maxDistance": 32,
+      "lift": 0.06
+    },
+    "outfall_rocks_c": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Env_Rubble_Rocks_03.gltf",
+      "tint": [
+        146,
+        128,
+        116
+      ],
+      "castsShadow": false,
+      "maxDistance": 32,
+      "lift": 0.06
+    },
+    "outfall_slab": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Env_Rubble_Slab_05.gltf",
+      "tint": [
+        150,
+        112,
+        96
+      ],
+      "castsShadow": false,
+      "maxDistance": 32,
+      "lift": 0.05
+    },
+    "outfall_sack": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Sack_01.gltf",
+      "tint": [
+        170,
+        156,
+        132
+      ],
+      "maxDistance": 36
+    },
+    "outfall_sacks": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Sack_Stack_01.gltf",
+      "tint": [
+        160,
+        148,
+        128
+      ],
+      "maxDistance": 40
+    },
+    "outfall_crate": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Crate_01.gltf",
+      "tint": [
+        160,
+        146,
+        128
+      ],
+      "maxDistance": 40
+    },
+    "outfall_crate_broken": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Crate_Broken_01.gltf",
+      "tint": [
+        150,
+        136,
+        118
+      ],
+      "maxDistance": 40,
+      "scale": 0.8
+    },
+    "outfall_barrel_broken": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Barrel_Broken_01.gltf",
+      "tint": [
+        160,
+        146,
+        128
+      ],
+      "maxDistance": 40,
+      "lift": 0.02
+    },
+    "outfall_plank_a": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Plank_01.gltf",
+      "tint": [
+        140,
+        120,
+        98
+      ],
+      "castsShadow": false,
+      "maxDistance": 32,
+      "lift": 0.06
+    },
+    "outfall_plank_b": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Plank_02.gltf",
+      "tint": [
+        120,
+        104,
+        88
+      ],
+      "castsShadow": false,
+      "maxDistance": 32,
+      "lift": 0.055
+    },
+    "outfall_rope": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Rope_01.gltf",
+      "tint": [
+        196,
+        178,
+        140
+      ],
+      "castsShadow": false,
+      "maxDistance": 36
+    },
+    "outfall_hatch": {
+      "pack": "PolygonKnights",
+      "file": "SM_Prop_Trapdoor_01.gltf",
+      "tint": [
+        150,
+        126,
+        100
+      ],
+      "castsShadow": false,
+      "maxDistance": 40
+    },
+    "outfall_roll": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Roll_01.gltf",
+      "tint": [
+        150,
+        140,
+        120
+      ],
+      "maxDistance": 36,
+      "lift": 0.19
+    },
+    "outfall_kerb": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Env_Rubble_Slab_04.gltf",
+      "tint": [
+        120,
+        112,
+        104
+      ],
+      "castsShadow": false,
+      "maxDistance": 36
+    },
+    "gull_panel": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Bld_Base_Floor_01.gltf",
+      "tint": [
+        150,
+        112,
+        80
+      ],
+      "castsShadow": false,
+      "maxDistance": 40
+    },
+    "gull_slate": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Bld_Base_Floor_01.gltf",
+      "tint": [
+        44,
+        46,
+        50
+      ],
+      "castsShadow": false,
+      "maxDistance": 24
+    },
+    "gull_chalk": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Bld_Base_Floor_01.gltf",
+      "tint": [
+        214,
+        210,
+        200
+      ],
+      "castsShadow": false,
+      "maxDistance": 16
+    },
+    "gull_casks": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Barrel_Shelf_Large_01.gltf",
+      "tint": [
+        200,
+        180,
+        160
+      ],
+      "maxDistance": 48
+    },
+    "gull_shelf": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Shelf_01.gltf",
+      "tint": [
+        190,
+        160,
+        128
+      ],
+      "scale": 0.6,
+      "castsShadow": false,
+      "maxDistance": 32
+    },
+    "gull_pot_a": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Pot_03.gltf",
+      "scale": 0.45,
+      "castsShadow": false,
+      "maxDistance": 24
+    },
+    "gull_pot_b": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Pot_06.gltf",
+      "scale": 0.3,
+      "castsShadow": false,
+      "maxDistance": 24
+    },
+    "gull_pot_c": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Camp_Pot_07.gltf",
+      "scale": 0.3,
+      "lift": -0.075,
+      "castsShadow": false,
+      "maxDistance": 24
+    },
+    "gull_jug": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Pot_01.gltf",
+      "scale": 0.42,
+      "castsShadow": false,
+      "maxDistance": 24
+    },
+    "gull_bottle": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Bottle_01.gltf",
+      "scale": 0.6,
+      "castsShadow": false,
+      "maxDistance": 24
+    },
+    "gull_hook": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Hook_01.gltf",
+      "castsShadow": false,
+      "maxDistance": 16
+    },
+    "gull_mug": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Prop_Mug_01.gltf",
+      "castsShadow": false,
+      "maxDistance": 20
+    },
+    "gull_barrel": {
+      "pack": "PolygonDungeonRealms",
+      "file": "SM_Prop_Barrel_02.gltf",
+      "tint": [
+        200,
+        180,
+        160
+      ],
+      "maxDistance": 40
+    },
+    "shed_boards": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Bld_Base_Floor_01.gltf",
+      "tint": [
+        112,
+        100,
+        90
+      ],
+      "castsShadow": false,
+      "maxDistance": 60
+    },
+    "shed_joist": {
+      "pack": "PolygonGeneric",
+      "file": "SM_Gen_Bld_Beam_01.gltf",
+      "scale": 0.75,
+      "tint": [
+        120,
+        104,
+        88
+      ],
+      "castsShadow": false,
+      "maxDistance": 40
+    }
+  },
+  "dressing": [
+    {
+      "piece": "outfall_water",
+      "x": 47.18,
+      "y": 35.02,
+      "band": 9,
+      "yawDegrees": 0.0,
+      "world": "outfall",
+      "lift": 0.012,
+      "scale": [
+        0.128,
+        0.12,
+        3.2
+      ]
+    },
+    {
+      "piece": "outfall_water",
+      "x": 47.18,
+      "y": 51.02,
+      "band": 9,
+      "yawDegrees": 0.0,
+      "world": "outfall",
+      "lift": 0.012,
+      "scale": [
+        0.128,
+        0.12,
+        1.56
+      ]
+    },
+    {
+      "piece": "outfall_water",
+      "x": 47.82,
+      "y": 58.18,
+      "band": 9,
+      "yawDegrees": 0.0,
+      "world": "outfall",
+      "lift": 0.012,
+      "scale": [
+        0.3,
+        0.12,
+        0.128
+      ]
+    },
+    {
+      "piece": "outfall_water",
+      "x": 48.68,
+      "y": 58.82,
+      "band": 9,
+      "yawDegrees": 0.0,
+      "world": "outfall",
+      "lift": 0.012,
+      "scale": [
+        0.128,
+        0.12,
+        1.232
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 40.74,
+      "band": 9,
+      "yawDegrees": 181.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 41.82,
+      "band": 9,
+      "yawDegrees": 180.0,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 42.9,
+      "band": 9,
+      "yawDegrees": 181.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 43.98,
+      "band": 9,
+      "yawDegrees": 180.0,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 45.06,
+      "band": 9,
+      "yawDegrees": 181.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 46.14,
+      "band": 9,
+      "yawDegrees": 180.0,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 47.22,
+      "band": 9,
+      "yawDegrees": 181.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 48.3,
+      "band": 9,
+      "yawDegrees": 180.0,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 49.38,
+      "band": 9,
+      "yawDegrees": 181.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 50.46,
+      "band": 9,
+      "yawDegrees": 180.0,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 40.74,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 41.82,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 42.9,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 43.98,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 45.06,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 46.14,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 47.22,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 48.3,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 49.38,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 50.46,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.097
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 52.494,
+      "band": 9,
+      "yawDegrees": 180.0,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.001
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 53.483,
+      "band": 9,
+      "yawDegrees": 181.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.001
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 54.471,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.001
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 55.46,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.001
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 56.449,
+      "band": 9,
+      "yawDegrees": 0.8,
+      "world": "outfall",
+      "lift": -0.238,
+      "scale": [
+        0.236,
+        1.276,
+        1.001
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 57.437,
+      "band": 9,
+      "yawDegrees": 2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.001
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.08,
+      "y": 58.426,
+      "band": 9,
+      "yawDegrees": 178.4,
+      "world": "outfall",
+      "lift": -0.238,
+      "scale": [
+        0.236,
+        1.276,
+        1.001
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 52.507,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.027
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 53.52,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.027
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 54.533,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.027
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 55.547,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.027
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 56.56,
+      "band": 9,
+      "yawDegrees": 0.8,
+      "world": "outfall",
+      "lift": -0.238,
+      "scale": [
+        0.236,
+        1.276,
+        1.027
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.92,
+      "y": 57.573,
+      "band": 9,
+      "yawDegrees": 2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.027
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 48.25,
+      "y": 58.08,
+      "band": 9,
+      "yawDegrees": 271.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        0.658
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 47.83,
+      "y": 58.92,
+      "band": 9,
+      "yawDegrees": 268.4,
+      "world": "outfall",
+      "lift": -0.238,
+      "scale": [
+        0.236,
+        1.276,
+        1.535
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 48.58,
+      "y": 59.422,
+      "band": 9,
+      "yawDegrees": 0.8,
+      "world": "outfall",
+      "lift": -0.238,
+      "scale": [
+        0.236,
+        1.276,
+        1.018
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 48.58,
+      "y": 60.428,
+      "band": 9,
+      "yawDegrees": 2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.018
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 48.58,
+      "y": 61.433,
+      "band": 9,
+      "yawDegrees": 178.4,
+      "world": "outfall",
+      "lift": -0.238,
+      "scale": [
+        0.236,
+        1.276,
+        1.018
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 48.58,
+      "y": 62.438,
+      "band": 9,
+      "yawDegrees": 180.0,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.018
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 48.58,
+      "y": 63.443,
+      "band": 9,
+      "yawDegrees": 181.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        1.018
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 48.58,
+      "y": 64.448,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        1.018
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 49.42,
+      "y": 58.571,
+      "band": 9,
+      "yawDegrees": -2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        0.994
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 49.42,
+      "y": 59.552,
+      "band": 9,
+      "yawDegrees": -0.8,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        0.994
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 49.42,
+      "y": 60.534,
+      "band": 9,
+      "yawDegrees": 0.8,
+      "world": "outfall",
+      "lift": -0.238,
+      "scale": [
+        0.236,
+        1.276,
+        0.994
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 49.42,
+      "y": 61.515,
+      "band": 9,
+      "yawDegrees": 2.4,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        0.994
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 49.42,
+      "y": 62.496,
+      "band": 9,
+      "yawDegrees": 178.4,
+      "world": "outfall",
+      "lift": -0.238,
+      "scale": [
+        0.236,
+        1.276,
+        0.994
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 49.42,
+      "y": 63.478,
+      "band": 9,
+      "yawDegrees": 180.0,
+      "world": "outfall",
+      "lift": -0.25,
+      "scale": [
+        0.236,
+        1.276,
+        0.994
+      ]
+    },
+    {
+      "piece": "outfall_kerb",
+      "x": 49.42,
+      "y": 64.459,
+      "band": 9,
+      "yawDegrees": 181.6,
+      "world": "outfall",
+      "lift": -0.226,
+      "scale": [
+        0.236,
+        1.276,
+        0.994
+      ]
+    },
+    {
+      "piece": "outfall_rocks_b",
+      "x": 42.5,
+      "y": 46.5,
+      "band": 9,
+      "yawDegrees": 80,
+      "world": "outfall",
+      "scale": 0.5
+    },
+    {
+      "piece": "outfall_rocks_c",
+      "x": 52.4,
+      "y": 43.2,
+      "band": 9,
+      "yawDegrees": 260,
+      "world": "outfall",
+      "scale": 0.45
+    },
+    {
+      "piece": "outfall_rocks_a",
+      "x": 45.2,
+      "y": 50.4,
+      "band": 9,
+      "yawDegrees": 10,
+      "world": "outfall",
+      "scale": 0.4
+    },
+    {
+      "piece": "outfall_rocks_c",
+      "x": 42.6,
+      "y": 57.4,
+      "band": 9,
+      "yawDegrees": 95,
+      "world": "outfall",
+      "scale": 0.5
+    },
+    {
+      "piece": "outfall_rocks_b",
+      "x": 56.4,
+      "y": 61.0,
+      "band": 9,
+      "yawDegrees": 275,
+      "world": "outfall",
+      "scale": 0.5
+    },
+    {
+      "piece": "outfall_rocks_a",
+      "x": 51.6,
+      "y": 64.5,
+      "band": 9,
+      "yawDegrees": 180,
+      "world": "outfall",
+      "scale": 0.45
+    },
+    {
+      "piece": "outfall_rocks_b",
+      "x": 45.5,
+      "y": 35.6,
+      "band": 9,
+      "yawDegrees": 0,
+      "world": "outfall",
+      "scale": 0.35
+    },
+    {
+      "piece": "outfall_rocks_c",
+      "x": 49.4,
+      "y": 37.6,
+      "band": 9,
+      "yawDegrees": 190,
+      "world": "outfall",
+      "scale": 0.35
+    },
+    {
+      "piece": "outfall_rocks_a",
+      "x": 51.2,
+      "y": 40.8,
+      "band": 9,
+      "yawDegrees": 30,
+      "world": "outfall",
+      "scale": 0.6
+    },
+    {
+      "piece": "outfall_slab",
+      "x": 42.6,
+      "y": 44.0,
+      "band": 9,
+      "yawDegrees": 70,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_rocks_c",
+      "x": 43.0,
+      "y": 41.0,
+      "band": 9,
+      "yawDegrees": 200,
+      "world": "outfall",
+      "scale": 0.55
+    },
+    {
+      "piece": "outfall_plank_b",
+      "x": 51.3,
+      "y": 45.2,
+      "band": 9,
+      "yawDegrees": 80,
+      "world": "outfall",
+      "rollDegrees": 6
+    },
+    {
+      "piece": "outfall_crate_broken",
+      "x": 51.4,
+      "y": 49.4,
+      "band": 9,
+      "yawDegrees": 25,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_sack",
+      "x": 42.8,
+      "y": 63.9,
+      "band": 9,
+      "yawDegrees": 40,
+      "world": "outfall",
+      "lift": 0.17,
+      "rollDegrees": 80
+    },
+    {
+      "piece": "outfall_sack",
+      "x": 43.4,
+      "y": 64.3,
+      "band": 9,
+      "yawDegrees": 120,
+      "world": "outfall",
+      "lift": 0.17,
+      "rollDegrees": 85
+    },
+    {
+      "piece": "outfall_rocks_b",
+      "x": 43.3,
+      "y": 63.2,
+      "band": 9,
+      "yawDegrees": 10,
+      "world": "outfall",
+      "scale": 0.55
+    },
+    {
+      "piece": "outfall_rocks_a",
+      "x": 55.4,
+      "y": 53.2,
+      "band": 9,
+      "yawDegrees": 160,
+      "world": "outfall",
+      "scale": 0.5
+    },
+    {
+      "piece": "outfall_plank_a",
+      "x": 54.9,
+      "y": 64.2,
+      "band": 9,
+      "yawDegrees": 12,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_slab",
+      "x": 44.0,
+      "y": 53.0,
+      "band": 9,
+      "yawDegrees": 230,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_sacks",
+      "x": 79.3,
+      "y": 53.0,
+      "band": 9,
+      "yawDegrees": 20,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_crate",
+      "x": 58.6,
+      "y": 63.6,
+      "band": 9,
+      "yawDegrees": 10,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_crate",
+      "x": 58.7,
+      "y": 62.7,
+      "band": 9,
+      "yawDegrees": 35,
+      "world": "outfall",
+      "lift": 0.0,
+      "scale": 0.8
+    },
+    {
+      "piece": "outfall_barrel_broken",
+      "x": 66.4,
+      "y": 63.6,
+      "band": 9,
+      "yawDegrees": 140,
+      "world": "outfall",
+      "lift": 0.35,
+      "rollDegrees": 90
+    },
+    {
+      "piece": "outfall_plank_a",
+      "x": 72.0,
+      "y": 53.0,
+      "band": 9,
+      "yawDegrees": 4,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_plank_b",
+      "x": 72.1,
+      "y": 53.3,
+      "band": 9,
+      "yawDegrees": 172,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_sack",
+      "x": 68.2,
+      "y": 52.6,
+      "band": 9,
+      "yawDegrees": 60,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_rocks_c",
+      "x": 76.8,
+      "y": 64.2,
+      "band": 9,
+      "yawDegrees": 95,
+      "world": "outfall",
+      "scale": 0.5
+    },
+    {
+      "piece": "outfall_plank_a",
+      "x": 68.4,
+      "y": 44.6,
+      "band": 9,
+      "yawDegrees": 18,
+      "world": "outfall",
+      "rollDegrees": 0
+    },
+    {
+      "piece": "outfall_plank_b",
+      "x": 70.6,
+      "y": 44.9,
+      "band": 9,
+      "yawDegrees": 104,
+      "world": "outfall",
+      "rollDegrees": 4
+    },
+    {
+      "piece": "outfall_plank_a",
+      "x": 69.4,
+      "y": 45.6,
+      "band": 9,
+      "yawDegrees": 62,
+      "world": "outfall",
+      "rollDegrees": -3
+    },
+    {
+      "piece": "outfall_plank_b",
+      "x": 71.3,
+      "y": 42.3,
+      "band": 9,
+      "yawDegrees": 150,
+      "world": "outfall",
+      "rollDegrees": 0
+    },
+    {
+      "piece": "outfall_rocks_b",
+      "x": 68.6,
+      "y": 42.4,
+      "band": 9,
+      "yawDegrees": 40,
+      "world": "outfall",
+      "scale": 0.6
+    },
+    {
+      "piece": "outfall_crate_broken",
+      "x": 62.7,
+      "y": 49.3,
+      "band": 9,
+      "yawDegrees": 15,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_sacks",
+      "x": 107.3,
+      "y": 52.9,
+      "band": 9,
+      "yawDegrees": 70,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_crate",
+      "x": 106.9,
+      "y": 65.2,
+      "band": 9,
+      "yawDegrees": 5,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_crate",
+      "x": 107.5,
+      "y": 64.4,
+      "band": 9,
+      "yawDegrees": 30,
+      "world": "outfall",
+      "scale": 0.85
+    },
+    {
+      "piece": "outfall_crate",
+      "x": 107.2,
+      "y": 64.8,
+      "band": 9,
+      "yawDegrees": 12,
+      "world": "outfall",
+      "lift": 0.8,
+      "scale": 0.7
+    },
+    {
+      "piece": "outfall_roll",
+      "x": 101.4,
+      "y": 53.0,
+      "band": 9,
+      "yawDegrees": 0,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_sack",
+      "x": 90.2,
+      "y": 65.4,
+      "band": 9,
+      "yawDegrees": 10,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_rocks_a",
+      "x": 89.6,
+      "y": 57.4,
+      "band": 9,
+      "yawDegrees": 120,
+      "world": "outfall",
+      "scale": 0.45
+    },
+    {
+      "piece": "outfall_barrel_broken",
+      "x": 83.0,
+      "y": 53.0,
+      "band": 9,
+      "yawDegrees": 30,
+      "world": "outfall"
+    },
+    {
+      "piece": "outfall_hatch",
+      "x": 46.0,
+      "y": 44.25,
+      "band": 8,
+      "yawDegrees": 0,
+      "world": "outfall",
+      "lift": 2.776,
+      "scale": [
+        2.1,
+        0.32,
+        1.55
+      ],
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "outfall_rope",
+      "x": 45.0,
+      "y": 43.55,
+      "band": 8,
+      "yawDegrees": 0,
+      "world": "outfall",
+      "lift": 0.0,
+      "scale": [
+        0.9,
+        0.927,
+        0.9
+      ],
+      "tint": [
+        170,
+        150,
+        120
+      ]
+    },
+    {
+      "piece": "outfall_rope",
+      "x": 47.0,
+      "y": 43.55,
+      "band": 8,
+      "yawDegrees": 0,
+      "world": "outfall",
+      "lift": 0.0,
+      "scale": [
+        0.9,
+        0.927,
+        0.9
+      ],
+      "tint": [
+        170,
+        150,
+        120
+      ]
+    },
+    {
+      "piece": "outfall_rope",
+      "x": 45.0,
+      "y": 44.95,
+      "band": 8,
+      "yawDegrees": 0,
+      "world": "outfall",
+      "lift": 0.0,
+      "scale": [
+        0.9,
+        0.927,
+        0.9
+      ],
+      "tint": [
+        170,
+        150,
+        120
+      ]
+    },
+    {
+      "piece": "outfall_rope",
+      "x": 47.0,
+      "y": 44.95,
+      "band": 8,
+      "yawDegrees": 0,
+      "world": "outfall",
+      "lift": 0.0,
+      "scale": [
+        0.9,
+        0.927,
+        0.9
+      ],
+      "tint": [
+        170,
+        150,
+        120
+      ]
+    },
+    {
+      "piece": "gull_panel",
+      "x": 149.0,
+      "y": 70.745,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 0.0,
+      "scale": [
+        0.933,
+        1.0,
+        0.42
+      ],
+      "pitchDegrees": -90,
+      "tint": [
+        100,
+        108,
+        112
+      ]
+    },
+    {
+      "piece": "gull_panel",
+      "x": 151.333,
+      "y": 70.745,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 0.0,
+      "scale": [
+        0.933,
+        1.0,
+        0.42
+      ],
+      "pitchDegrees": -90,
+      "tint": [
+        96,
+        104,
+        108
+      ]
+    },
+    {
+      "piece": "gull_panel",
+      "x": 153.667,
+      "y": 70.745,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 0.0,
+      "scale": [
+        0.933,
+        1.0,
+        0.42
+      ],
+      "pitchDegrees": -90,
+      "tint": [
+        98,
+        106,
+        110
+      ]
+    },
+    {
+      "piece": "gull_casks",
+      "x": 155.5,
+      "y": 70.525,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "scale": 0.5
+    },
+    {
+      "piece": "gull_barrel",
+      "x": 153.5,
+      "y": 70.385,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 0.0
+    },
+    {
+      "piece": "gull_slate",
+      "x": 151.78,
+      "y": 70.715,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 1.98,
+      "scale": [
+        0.368,
+        1.0,
+        0.24
+      ],
+      "pitchDegrees": -90
+    },
+    {
+      "piece": "gull_chalk",
+      "x": 151.9,
+      "y": 70.7,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.44,
+      "scale": [
+        0.248,
+        1.0,
+        0.01
+      ],
+      "pitchDegrees": -90
+    },
+    {
+      "piece": "gull_chalk",
+      "x": 151.9,
+      "y": 70.7,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.34,
+      "scale": [
+        0.192,
+        1.0,
+        0.01
+      ],
+      "pitchDegrees": -90
+    },
+    {
+      "piece": "gull_chalk",
+      "x": 151.9,
+      "y": 70.7,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.24,
+      "scale": [
+        0.28,
+        1.0,
+        0.01
+      ],
+      "pitchDegrees": -90
+    },
+    {
+      "piece": "gull_chalk",
+      "x": 151.9,
+      "y": 70.7,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.14,
+      "scale": [
+        0.16,
+        1.0,
+        0.01
+      ],
+      "pitchDegrees": -90
+    },
+    {
+      "piece": "gull_mug",
+      "x": 153.38,
+      "y": 70.305,
+      "band": 19,
+      "yawDegrees": 200.0,
+      "lift": 0.884
+    },
+    {
+      "piece": "gull_mug",
+      "x": 153.66,
+      "y": 70.485,
+      "band": 19,
+      "yawDegrees": 75.0,
+      "lift": 0.884
+    },
+    {
+      "piece": "gull_shelf",
+      "x": 153.55,
+      "y": 70.725,
+      "band": 19,
+      "yawDegrees": 180.0,
+      "lift": 2.2
+    },
+    {
+      "piece": "gull_pot_a",
+      "x": 153.12,
+      "y": 70.585,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.2
+    },
+    {
+      "piece": "gull_bottle",
+      "x": 153.34,
+      "y": 70.585,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.2,
+      "tint": [
+        96,
+        130,
+        86
+      ]
+    },
+    {
+      "piece": "gull_jug",
+      "x": 153.6,
+      "y": 70.585,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.2
+    },
+    {
+      "piece": "gull_bottle",
+      "x": 153.8,
+      "y": 70.585,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.2,
+      "tint": [
+        120,
+        76,
+        44
+      ]
+    },
+    {
+      "piece": "gull_pot_c",
+      "x": 154.0,
+      "y": 70.585,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.2
+    },
+    {
+      "piece": "shed_boards",
+      "x": 115.0,
+      "y": 49.5,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 115.0,
+      "y": 52.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 115.0,
+      "y": 54.5,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 115.0,
+      "y": 57.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 117.5,
+      "y": 49.5,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 117.5,
+      "y": 52.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 117.5,
+      "y": 54.5,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 117.5,
+      "y": 57.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 120.0,
+      "y": 49.5,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 120.0,
+      "y": 52.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 120.0,
+      "y": 54.5,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 120.0,
+      "y": 57.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 122.5,
+      "y": 49.5,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 122.5,
+      "y": 52.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 122.5,
+      "y": 54.5,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_boards",
+      "x": 122.5,
+      "y": 57.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.94,
+      "pitchDegrees": 180
+    },
+    {
+      "piece": "shed_joist",
+      "x": 116.25,
+      "y": 47.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.66,
+      "scale": [
+        1.0,
+        1.0,
+        2.667
+      ]
+    },
+    {
+      "piece": "shed_joist",
+      "x": 118.75,
+      "y": 47.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.66,
+      "scale": [
+        1.0,
+        1.0,
+        2.667
+      ]
+    },
+    {
+      "piece": "shed_joist",
+      "x": 121.25,
+      "y": 47.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.66,
+      "scale": [
+        1.0,
+        1.0,
+        2.667
+      ]
+    },
+    {
+      "piece": "shed_joist",
+      "x": 123.75,
+      "y": 47.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 2.66,
+      "scale": [
+        1.0,
+        1.0,
+        2.667
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 114.0,
+      "y": 46.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 114.0,
+      "y": 49.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 114.0,
+      "y": 52.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 114.0,
+      "y": 55.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 117.0,
+      "y": 46.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 117.0,
+      "y": 49.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 117.0,
+      "y": 52.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 117.0,
+      "y": 55.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 120.0,
+      "y": 46.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 120.0,
+      "y": 49.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 120.0,
+      "y": 52.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 120.0,
+      "y": 55.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 123.0,
+      "y": 46.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 123.0,
+      "y": 49.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 123.0,
+      "y": 52.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "piece": "shed_boards",
+      "x": 123.0,
+      "y": 55.0,
+      "band": 19,
+      "yawDegrees": 0.0,
+      "lift": 3.02,
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {"piece": "quay_creel", "x": 154.32, "y": 54.5, "band": 19, "yawDegrees": 10.0},
+    {"piece": "quay_creel", "x": 154.36, "y": 54.48, "band": 19, "yawDegrees": 35.0, "lift": 0.2, "scale": 0.9},
+    {"piece": "quay_creel", "x": 154.3, "y": 53.7, "band": 19, "yawDegrees": 80.0, "scale": 0.95},
+    {"piece": "quay_coil", "x": 156.62, "y": 52.3, "band": 19, "yawDegrees": 20.0},
+    {"piece": "quay_net", "x": 154.4, "y": 49.4, "band": 19, "yawDegrees": 15.0, "scale": [1.6, 0.45, 1.7]},
+    {"piece": "quay_net", "x": 154.45, "y": 48.6, "band": 19, "yawDegrees": 70.0, "scale": [1.3, 0.4, 1.4], "tint": [74, 84, 76]},
+    {"piece": "quay_cask_spilt", "x": 156.55, "y": 47.2, "band": 19, "yawDegrees": 120.0},
+    {"piece": "quay_mark", "x": 156.2, "y": 47.0, "band": 19, "yawDegrees": 0.0, "lift": 0.004, "scale": [0.32, 1.0, 0.22], "tint": [70, 48, 34]},
+    {"piece": "quay_crate_b", "x": 156.55, "y": 40.4, "band": 19, "yawDegrees": 6.0},
+    {"piece": "quay_crate_c", "x": 156.5, "y": 39.5, "band": 19, "yawDegrees": 28.0, "scale": 0.9},
+    {"piece": "quay_crate_b", "x": 156.52, "y": 40.0, "band": 19, "yawDegrees": 50.0, "lift": 0.62, "scale": 0.8},
+    {"piece": "quay_anchor", "x": 154.35, "y": 41.2, "band": 19, "yawDegrees": 100.0},
+    {"piece": "quay_coil", "x": 154.3, "y": 38.0, "band": 19, "yawDegrees": 60.0, "scale": 0.85},
+    {"piece": "quay_creel", "x": 154.3, "y": 37.2, "band": 19, "yawDegrees": 5.0},
+    {"piece": "quay_board", "x": 156.97, "y": 45.0, "band": 19, "yawDegrees": 90.0, "lift": 1.15, "scale": [0.3, 1.0, 0.22], "pitchDegrees": -90},
+    {"piece": "quay_mark", "x": 156.95, "y": 44.88, "band": 19, "yawDegrees": 90.0, "lift": 1.32, "scale": [0.006, 1.0, 0.05], "pitchDegrees": -90},
+    {"piece": "quay_mark", "x": 156.95, "y": 44.93, "band": 19, "yawDegrees": 90.0, "lift": 1.32, "scale": [0.006, 1.0, 0.05], "pitchDegrees": -90},
+    {"piece": "quay_mark", "x": 156.95, "y": 44.98, "band": 19, "yawDegrees": 90.0, "lift": 1.32, "scale": [0.006, 1.0, 0.05], "pitchDegrees": -90},
+    {"piece": "quay_mark", "x": 156.95, "y": 45.03, "band": 19, "yawDegrees": 90.0, "lift": 1.32, "scale": [0.006, 1.0, 0.05], "pitchDegrees": -90},
+    {"piece": "quay_mark", "x": 156.95, "y": 45.08, "band": 19, "yawDegrees": 90.0, "lift": 1.3900000000000001, "scale": [0.05, 1.0, 0.005], "pitchDegrees": -90},
+    {"piece": "quay_mark", "x": 155.1, "y": 55.3, "band": 19, "yawDegrees": 10, "lift": 0.004, "scale": [0.05, 1.0, 0.034999999999999996]},
+    {"piece": "quay_mark", "x": 155.7, "y": 51.9, "band": 19, "yawDegrees": 40, "lift": 0.004, "scale": [0.04, 1.0, 0.027999999999999997]},
+    {"piece": "quay_mark", "x": 154.9, "y": 46.2, "band": 19, "yawDegrees": 75, "lift": 0.004, "scale": [0.06, 1.0, 0.041999999999999996]},
+    {"piece": "quay_mark", "x": 155.6, "y": 43.0, "band": 19, "yawDegrees": 5, "lift": 0.004, "scale": [0.035, 1.0, 0.0245]},
+    {"piece": "quay_mark", "x": 155.2, "y": 39.4, "band": 19, "yawDegrees": 60, "lift": 0.004, "scale": [0.05, 1.0, 0.034999999999999996]},
+    {"piece": "quay_mark", "x": 156.1, "y": 36.8, "band": 19, "yawDegrees": 20, "lift": 0.004, "scale": [0.04, 1.0, 0.027999999999999997]},
+    {"piece": "quay_board", "x": 157.0, "y": 51.012, "band": 19, "yawDegrees": 0.0, "lift": 0.65, "scale": [2.0, 1.0, 0.26], "pitchDegrees": 90, "tint": [46, 40, 34]},
+    {"piece": "quay_board", "x": 157.0, "y": 51.008, "band": 19, "yawDegrees": 0.0, "lift": 2.9, "scale": [2.0, 1.0, 0.1], "pitchDegrees": 90, "tint": [40, 34, 28]},
+    {"piece": "shed_door", "x": 157.55, "y": 51.15, "band": 19, "yawDegrees": 0.0, "scale": [1.05, 1.0, 1.0]},
+    {"piece": "quay_board", "x": 159.85, "y": 51.02, "band": 19, "yawDegrees": 0.0, "lift": 2.3, "scale": [0.48, 1.0, 0.42], "pitchDegrees": 90, "tint": [64, 50, 38]},
+    {"piece": "quay_board", "x": 159.75, "y": 51.016, "band": 19, "yawDegrees": 0.0, "lift": 2.38, "scale": [0.56, 1.0, 0.5], "pitchDegrees": 90, "tint": [36, 30, 24]},
+    {"piece": "shed_post", "x": 157.13, "y": 51.13, "band": 19, "yawDegrees": 0.0},
+    {"piece": "shed_post", "x": 159.5, "y": 51.13, "band": 19, "yawDegrees": 0.0},
+    {"piece": "shed_post", "x": 161.86, "y": 51.13, "band": 19, "yawDegrees": 0.0},
+    {"piece": "quay_crate_b", "x": 104.45, "y": 143.6, "band": 20, "yawDegrees": 4.0},
+    {"piece": "quay_crate_c", "x": 104.5, "y": 144.5, "band": 20, "yawDegrees": 22.0},
+    {"piece": "quay_crate_b", "x": 104.48, "y": 144.0, "band": 20, "yawDegrees": 40.0, "lift": 0.62, "scale": 0.8},
+    {"piece": "quay_sacks", "x": 115.4, "y": 140.6, "band": 20, "yawDegrees": 90.0},
+    {"piece": "quay_cask_spilt", "x": 115.5, "y": 145.2, "band": 20, "yawDegrees": 200.0},
+    {"piece": "quay_mark", "x": 115.1, "y": 145.0, "band": 20, "yawDegrees": 0.0, "lift": 0.004, "scale": [0.28, 1.0, 0.2], "tint": [64, 44, 30]},
+    {"piece": "quay_coil", "x": 104.5, "y": 131.0, "band": 20, "yawDegrees": 45.0},
+    {"piece": "quay_creel", "x": 115.45, "y": 134.6, "band": 20, "yawDegrees": 15.0},
+    {"piece": "quay_creel", "x": 115.45, "y": 134.62, "band": 20, "yawDegrees": 60.0, "lift": 0.2, "scale": 0.9}
+  ]
+}

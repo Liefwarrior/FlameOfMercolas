@@ -7,8 +7,7 @@
 # GRANADAD_REVISION set to `git rev-parse --short HEAD`, plus -dirty when a
 # tracked file differs from HEAD -- the rule `git describe --dirty` uses. The
 # container cannot work that out for itself: .git is not in the build context
-# (see .dockerignore), so without this dist/GATE-STAMP.txt and
-# `granadad.exe --version` say `unknown`. scripts/gate.ps1 is the same thing
+# (see .dockerignore), so without this dist/GATE-STAMP.txt says `unknown`. scripts/gate.ps1 is the same thing
 # on Windows. Anything else -- BUILD_TYPE, say -- passes through the
 # environment as before. The exit code is the compose command's.
 set -eu

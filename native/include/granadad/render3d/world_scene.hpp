@@ -49,6 +49,7 @@
 #include "granadad/render/lamps.hpp"
 #include "granadad/render/lighting.hpp"
 #include "granadad/render3d/chunk_mesher.hpp"
+#include "granadad/render3d/room_portals.hpp"  // PHASE 15+ (LANE P)
 #include "granadad/render3d/scene.hpp"
 #include "granadad/render3d/static_pieces.hpp"
 
@@ -304,6 +305,8 @@ private:
     std::vector<ScenePointLight> windowLights_;
     std::uint32_t windowBucket_ = 0;
     void buildWindowLights(const ChunkLighting& lighting);
+    /// PHASE 15+ (LANE P): the room the eye stands in (scene.room).
+    RoomFinder room_;
 
 public:
     [[nodiscard]] const std::map<std::uint64_t, render::Rgb>& spill() const noexcept {

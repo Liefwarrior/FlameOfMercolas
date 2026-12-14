@@ -16,6 +16,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -92,7 +94,9 @@ TEST_CASE("the shipped bindings are the ones a player already knows") {
     // press wakes the tutor bands (contract (c)); nothing else happens.
     CHECK(keys.actionFor(Key::PadWest) == Action::Count);
     CHECK(keys.actionFor(Key::PadRightStick) == Action::Count);
-    CHECK(keys.actionFor(Key::PadDown) == Action::Count);
+    // PHASE 15+ LANE H: D-pad down holds the quick ring open now (the owner's
+    // radial ruling: a hold-to-open view of the ten slots).
+    CHECK(keys.actionFor(Key::PadDown) == Action::QuickRadial);
     // And the bumpers/brackets are page grammar, not world bindings on the
     // left: LB is free in the world, `[` `]` are unbound.
     CHECK(keys.actionFor(Key::PadLeftBumper) == Action::Count);
@@ -124,11 +128,12 @@ TEST_CASE("the shipped bindings are the ones a player already knows") {
     CHECK(keys.bound(Action::Block, Key::MouseRight));
     CHECK(keys.bound(Action::Attack, Key::MouseLeft));
     CHECK(keys.bound(Action::Interact, Key::E));
-    // The F-keys and Q are free: nothing hard-coded, nothing bound.
+    // The F-keys are free: nothing hard-coded, nothing bound. Q holds the
+    // quick ring (PHASE 15+ LANE H).
     CHECK(keys.actionFor(Key::F1) == Action::Count);
     CHECK(keys.actionFor(Key::F2) == Action::Count);
     CHECK(keys.actionFor(Key::F3) == Action::Count);
-    CHECK(keys.actionFor(Key::Q) == Action::Count);
+    CHECK(keys.actionFor(Key::Q) == Action::QuickRadial);
 }
 
 TEST_CASE("nine and the sticks: the core count is nine, plus the keyboard's map") {
@@ -149,8 +154,11 @@ TEST_CASE("nine and the sticks: the core count is nine, plus the keyboard's map"
     CHECK(static_cast<int>(sizeof(core) / sizeof(core[0])) == 9);
     // And the whole table, so a stray survivor of the old thirteen (the
     // wheel, the page pair, the F-key pages) cannot creep back in unnoticed:
-    // six axes, nine verbs, the map, WAIT, ten slots, two steps, the shutter.
-    CHECK(kActionCount == 6 + 9 + 1 + 1 + 10 + 2 + 1);
+    // six axes, nine verbs, the map, WAIT, ten slots, two steps, the shutter
+    // -- and the quick ring (PHASE 15+ LANE H), under its own new name: the
+    // old "quick_wheel" stays retired below.
+    // -- and the keyboard pitch pair (PHASE 15+ FEEL).
+    CHECK(kActionCount == 6 + 9 + 1 + 1 + 10 + 2 + 1 + 1 + 2);
     CHECK(actionFromKey("quick_wheel") == Action::Count);
     CHECK(actionFromKey("page_prev") == Action::Count);
     CHECK(actionFromKey("page_next") == Action::Count);
@@ -432,7 +440,7 @@ TEST_CASE("a rebinding survives the process, and a broken file does not break th
 
 TEST_CASE("controls round trip through a real file, and a missing one is the defaults") {
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-controls-case";
+        granadad::testing::scratchPath("granadad-controls-case");
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
     const std::filesystem::path file = dir / std::string(kControlsFileName);
@@ -484,7 +492,7 @@ TEST_CASE("a rebinding and a sensitivity survive the process -- loaded, and LIVE
     // rather than the struct loadControls happened to hand back. It is the
     // same two lines run_client() runs, run without the window around them.
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-controls-live-case";
+        granadad::testing::scratchPath("granadad-controls-live-case");
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
     const std::filesystem::path file = dir / std::string(kControlsFileName);
@@ -829,7 +837,7 @@ TEST_CASE("nine and the sticks migration: the S13-era file lands every old defau
     CHECK(loaded.bound(Action::Wait, Key::T));
     CHECK(loaded.bound(Action::Wait, Key::PadBack));
     CHECK(loaded.actionFor(Key::PadBack) == Action::Wait);
-    CHECK(loaded.actionFor(Key::Q) == Action::Count);
+    CHECK(loaded.actionFor(Key::Q) == Action::QuickRadial);  // PHASE 15+ LANE H
     CHECK(loaded.actionFor(Key::PadRightStick) == Action::Count);
     CHECK(loaded.actionFor(Key::PadLeftBumper) == Action::Count);
 
@@ -1608,14 +1616,15 @@ TEST_CASE("nine and the sticks: the F-keys, the wheel and the page pair are gone
     CHECK(keys.actionFor(Key::F1) == Action::Count);
     CHECK(keys.actionFor(Key::F2) == Action::Count);
     CHECK(keys.actionFor(Key::F3) == Action::Count);
-    CHECK(keys.actionFor(Key::Q) == Action::Count);
+    CHECK(keys.actionFor(Key::Q) == Action::QuickRadial);  // PHASE 15+ LANE H
     CHECK(keys.actionFor(Key::PadRightStick) == Action::Count);
     // A file from the old build that binds any of them is dropped line by
     // line and nothing else in it is disturbed.
     const ControlSettings loaded = ControlSettings::fromText(
         "bind keys_page F5\nbind quick_wheel Q PAD_RS\nbind page_next K\nbind vertical H\n");
     CHECK(loaded.actionFor(Key::F5) == Action::Count);
-    CHECK(loaded.actionFor(Key::Q) == Action::Count);
+    // The old wheel's line is dropped; Q keeps its new default, the ring.
+    CHECK(loaded.actionFor(Key::Q) == Action::QuickRadial);
     CHECK(loaded.actionFor(Key::K) == Action::Count);
     CHECK(loaded.bound(Action::Vertical, Key::H));
 }

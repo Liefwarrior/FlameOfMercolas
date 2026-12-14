@@ -232,7 +232,7 @@ TEST_CASE("the table pin: the voice lane's four files are on the sheet and the c
             ++tables;
         }
     }
-    CHECK(tables == 142);
+    CHECK(tables == 148);  // PHASE 15+ FEEL R2: +6 pass.who / farewell.who cells
 }
 
 // ===========================================================================

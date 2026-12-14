@@ -1,0 +1,30 @@
+{
+  "id": "contract_barks_short",
+  "notes": "Shortened 2026-12-13 (Eli: say less, and let the length swing; then: still lots of slang, but more natural and gritty). See docs/design/DIALOGUE-VOICE.md. A page, not a table file: each table here replaces the rows of the table with the same key that already loaded, row for row, and a key nobody loaded is ignored. Keep the row count the same as the table it replaces.",
+  "tables": [
+    {
+      "key": "watch.demand",
+      "rows": [
+        "Stand where you are. Hands where I can see what is in them.",
+        "You. Yes, you. I have been looking at you for a while now.",
+        "I run the impound. I know what a full sack looks like on a thin man."
+      ]
+    },
+    {
+      "key": "watch.held",
+      "rows": [
+        "There is paper out on you and I am the man holding it. Walk.",
+        "A cell. The ward says how many nights. Nobody's laying a hand on you.",
+        "Then out on the Tarwalk, pockets lighter, name in the book."
+      ]
+    },
+    {
+      "key": "watch.maimed",
+      "rows": [
+        "A Skyrunner. I thought so. You know what the ward does with the hand.",
+        "First time, so it's the hand, not the rope. Don't make me learn your face twice.",
+        "They told you the roofs were a road. Nobody told you where it goes."
+      ]
+    }
+  ]
+}

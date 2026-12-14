@@ -21,13 +21,13 @@ Now it is nine world verbs, plus M on the keyboard.
 | 5 | SNEAK | LCTRL | B | tap latches, hold holds. B is BACK on every page | held |
 | 6 | JUMP | SPACE | Y | jump, mantle or drop, by what is ahead or below | none |
 | 7 | RUN | LSHIFT | stick magnitude (L3 optional) | none | sprint. The walk toggle is cut |
-| 8 | NOTES | J | D-pad up | your papers. Six pages, see section 3 | none |
+| 8 | NOTES | TAB or J | D-pad up | your papers. Five tabs, see section 3 | none |
 | 9 | PAUSE | ESC | START | resume, wait, controls, settings, quit. ESC and B back out of anything | none |
 | 10 | MAP | M | (a page of NOTES) | the full-screen ward map | none |
 
 Movement is WASD plus mouse look, or the two sticks. The arrows turn, as an accessibility fallback, and they are not counted.
 
-Bonus shortcuts, not counted, each with a door a new player finds without the key. WAIT is T or SELECT (the pause menu's WAIT row is the same page). The digits 1 to 0 ready a quick slot. The mouse wheel and D-pad left/right step the quick bar. F12 writes a screenshot.
+Bonus shortcuts, not counted, each with a door a new player finds without the key. WAIT is T or SELECT (the pause menu's WAIT row is the same page). The digits 1 to 0 ready a quick slot. The mouse wheel and D-pad left/right step the quick bar. HOLD Q (D-pad down) for the quick wheel: the ten slots in a ring, lean toward one, let go to take it up. PgUp and PgDn tilt the head up and down for a keyboard without a mouse (the arrows turn). I opens the journal index from the casebook. F12 writes a screenshot.
 
 Pad buttons left free on purpose. X, R3, LB in the world, D-pad down. An unrecognised press wakes the tutor bands and does nothing else.
 
@@ -46,11 +46,9 @@ The HUD row reads FISTS UP, CUDGEL UP, THE EVICTOR UP, STEEL UP while the hands 
 
 ## 3. Pages and the ring
 
-NOTES is one screen with four tiles. The sheet, the chart, the letters, the casebook. Two more pages sit past the casebook. The ward map and the grimoire. The six form a ring.
+NOTES is one full-screen page with five tabs: SHEET, PACK, GRIMOIRE, MAP, CASEBOOK. The four tiles are gone. TAB or J opens it (D-pad up on a pad) and the key that opened it closes it; M opens it straight onto the map. The world holds still while it is up.
 
-Character, Chart, Letters, Journal, Ward map, Grimoire, and round again.
-
-The page keys walk the ring. `[` and `]` on a keyboard, LB and RB on a pad. NOTES opens on the journal, so one RB is the ward map and two is the grimoire. This is how a pad reaches both, since neither has a button of its own any more. Oblivion's own tabbed menu, where the map is a tab.
+Q and E flip the tabs and wrap (LB and RB on a pad; `[` and `]` still work too). Left and right step the sub-tabs inside one (LT and RT on a pad). Up and down pick a row, PgUp and PgDn jump, ENTER does the row's verb, and ESC backs out one layer: out of a case's log to the list, out of the list to the street. In the casebook, F follows the picked lead and I opens the journal index. Inside a conversation the same keys mean other things: TAB or LEFT/RIGHT moves the keyword cursor, ENTER asks the focused word, 1-9 pick topic rows, PgUp and PgDn scroll the reply history.
 
 The page grammar, said once in `controls.hpp` and read raw by the router ahead of any binding.
 
@@ -59,8 +57,8 @@ The page grammar, said once in `controls.hpp` and read raw by the router ahead o
 | move the cursor | arrows | D-pad, left stick | every list |
 | confirm | ENTER | A | every list |
 | back | ESC | B | every page |
-| page (the ring) | `[` `]` | LB RB | the tiles, the ward map, the grimoire |
-| sub-tab | TAB (forward) | LT RT | the ward map's four views, the casebook page's LEADS / THE CASE, KEYS / OPTIONS |
+| tab | Q E (or `[` `]`) | LB RB | the five NOTES tabs |
+| sub-tab | LEFT RIGHT | LT RT | a tab's filters: the pack's ALL / ARMS / WEAR, the casebook's OPEN / CLOSED / LETTERS, the map's views, the options page's CONTROLS / VIDEO / SOUND / GAME |
 | second commit | T | X | the ward map's TRAVEL, the haggle's TAKE THEIR PRICE |
 | pick a row | digits | none | every list |
 | more | 0 | none | every paged list |
@@ -83,7 +81,7 @@ The ward map on a pad. D-pad walks places, LT/RT cycle the views, the right stic
 
 | Was | Now |
 |---|---|
-| QuickWheel (Q hold, R3 hold). Tap opened the grimoire | cut. The bar steps on the wheel and on D-pad left/right, the digits stay, the grimoire is a page of NOTES. The tutor toast teaches the step instead of a hold |
+| QuickWheel (Q hold, R3 hold). Tap opened the grimoire | cut here, and back in Phase 15+ as a view of the same ten slots: hold Q (D-pad down), lean, let go. The grimoire is a tab of NOTES. The bar still steps on the wheel and on D-pad left/right, the digits stay, the grimoire is a page of NOTES. The tutor toast teaches the step instead of a hold |
 | PagePrev / PageNext as bindable actions (`[` `]`, LB RB) | cut as actions. They are raw page grammar now, which is what lets RB cast in the world |
 | KeysPage / OptionsPage (F1, F2) | cut. PAUSE, then CONTROLS or SETTINGS, on both devices |
 | F3 free mouse | cut. Every page brings the pointer out on its own, and alt-tab still works |
@@ -110,7 +108,7 @@ Every surviving verb keeps its name in the file, so a saved `bind attack ...` li
 | attack | pad | PAD_X | PAD_RT |
 | cast | pad | PAD_RT | PAD_RB |
 | map | pad | PAD_BACK | none |
-| menu | keyboard | TAB | J |
+| menu | keyboard | TAB | J (TAB still opens NOTES, hard-wired in the client) |
 | menu | pad | PAD_BACK | PAD_UP |
 | quick_next | pad | none | PAD_RIGHT |
 | quick_prev | pad | none | PAD_LEFT |
@@ -121,7 +119,7 @@ The two real files on this machine (the S13-era shape with menu on TAB and PAD_B
 
 ## 6. Must hold
 
-- The sim is untouched. This is input and presentation. Both twin baselines stand (`0x2646C1AAA2BA38DF` population, `0x837E94019BC49C25` tavern).
+- The sim is untouched. This is input and presentation. Both twin baselines stand. (They were the numbers of that day; the current ones are in BASELINE-WORLD-HASH.md.)
 - Every scripted drive calls Session verbs, not keys, so `--punch`, `--charge`, `--block`, `--cast`, `--court`, `--watch-halt`, `--nemesis`, `--street`, `--skyrun`, `--roofs`, `--demo`, `--creation` keep working through the new scheme.
 - Every prompt names the key for the device that last spoke. The reticle, the opening band, the ward map's foot, the haggle's foot, the controls page's own key column and its lock rows, the casebook foot.
 - A controller-only player can do everything a keyboard player can. `--padscript` beats cover the buttons, both sticks (`rsup`/`rsdown` were added for the zoom) and the triggers, which rest at the raw minimum (a raw 0 is a half pull to SDL).
@@ -130,3 +128,5 @@ The two real files on this machine (the S13-era shape with menu on TAB and PAD_B
 ## 7. The count, as a critic counts it
 
 Keyboard inputs with a meaning, before this build, 42. After it, 38. Gone are Q, F1, F2 and F3. Everything else survives because each remaining key is one of three things. A page-grammar key with one meaning everywhere (TAB, ENTER, ESC, the arrows, the digits, 0). The no-mouse fallback (the arrows, `=` `-` for the map's zoom). A bonus direct shortcut the pad reaches another way (T, the wheel, the digits, `[` `]`, M). The reduction is in what a new player has to LEARN, which is nine verbs and the page grammar, and in what a button means, which is now one thing per surface. Folding further would cost a verb somewhere. `[` `]` onto TAB would leave the ward map with no way to step both its views and its neighbours. `=` `-` onto the wheel alone would leave a keyboard without a mouse no zoom. ENTER onto E is already true (E confirms on every list) and ENTER stays because every player expects it. The count is the floor for this scheme.
+
+*Phase 15+ note.* The count above is the Phase 14 count. Since then the keyboard gained TAB as a second NOTES key, Q (hold) for the wheel, E and Q as tab flips inside NOTES, PgUp and PgDn for pitch, and I for the index. The nine verbs did not change. The keys page (`native/src/render/controls.cpp`) is the live table; if this file and it disagree, it wins.

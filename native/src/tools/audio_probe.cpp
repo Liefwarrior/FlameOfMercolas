@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
 
     SoundBank bank = forceSynthetic
                          ? SoundBank::synthetic()
-                         : SoundBank::load(granadad::content::contentDir());
+                         : SoundBank::loadMapped(granadad::content::contentDir());
     const bool real = bank.anyLoaded() && !forceSynthetic;
     if (!bank.anyLoaded()) {
         std::fprintf(stderr,

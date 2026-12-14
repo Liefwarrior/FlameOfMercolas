@@ -184,8 +184,12 @@ TEST_CASE("every sound id has manifest paths under one root or the other, and ev
         const SoundId id = static_cast<SoundId>(i);
         CAPTURE(i);
         // THE LOT PASS: a Kenney row, a LOT row, or both -- never neither.
+        // THE SOUND MAP: or an id only the data map voices (the cave loop,
+        // whose one file is the committed Little Robot pack) -- test_sound_map
+        // holds the map to naming every id and every committed file existing.
         CHECK((!granadad::audio::soundPaths(id).empty() ||
-               !granadad::audio::lotSoundPaths(id).empty()));
+               !granadad::audio::lotSoundPaths(id).empty() ||
+               id == SoundId::AmbienceCave));
     }
     if (vendoredAudioPresent()) {
         const std::filesystem::path root = audioRoot();

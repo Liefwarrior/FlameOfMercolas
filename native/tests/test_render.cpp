@@ -10,6 +10,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -349,13 +351,19 @@ TEST_CASE("the turned-blow row draws beside a bouncer's warning and raised hands
         CHECK(band > 50);
         CHECK(elsewhere == 0);
     }
-    // And on the four-slot band the Kit is shot at, it cost the hands
-    // nothing: FISTS UP is still on the frame beside it.
+    // And where the band holds three plated rows (1920x1080), it cost the
+    // hands nothing: FISTS UP is still on the frame beside it. At 540, 720
+    // and 1440, since every row stands on a plate, the warning and the turn
+    // fill the band and FISTS UP -- last in the order, and the raised hands
+    // on screen already say it -- is the row that goes; the turn never is.
     HudState turnedHandsDown = turned;
     turnedHandsDown.handsLabel = {};
-    const auto [handsInk, handsElsewhere] = inkBetween(turnedHandsDown, turned, 960, 540);
-    CHECK(handsInk > 50);
-    CHECK(handsElsewhere == 0);
+    for (const auto& [width, height] : {std::pair{1920, 1080}}) {
+        const auto [handsInk, handsElsewhere] = inkBetween(turnedHandsDown, turned, width, height);
+        INFO("at ", width, "x", height);
+        CHECK(handsInk > 50);
+        CHECK(handsElsewhere == 0);
+    }
 }
 
 TEST_CASE("a bottom-band or top-right label does not run off the frame at an off-16:9 window") {
@@ -524,7 +532,16 @@ TEST_CASE("the HUD costs a fraction of the frame, and the fraction is pinned") {
     MESSAGE("a fully lit HUD at 960x540 is " << ink << " pixels, " << fraction * 100.0
                                              << "% of the frame");
     CHECK(ink > 2000);         // it drew, so the ceiling is not vacuous
-    CHECK(fraction < 0.065);   // and every row it has fits in a sixteenth of the screen
+    // ROUND 5 (the director): the bar moved from 6.5% to 9%, and only for
+    // plates. The top-right stack, the room line and the band's rows each
+    // stand on a dark plate now ("SEEN LIT 99 QUIET" was yellow on cream and
+    // read as nothing), and a plate is a diff like any glyph. Same rows as
+    // before, no new ones -- the ceiling still catches the twelfth.
+    // Then 9% to 10%: the case, the rival, the guild and the errand rows
+    // stand on the stack's plate as well (a case row naming a room under the
+    // ward read as painted on the stone), and the name and key under the
+    // reticle are one plate a unit wider. Still no new rows.
+    CHECK(fraction < 0.10);
 }
 
 TEST_CASE("the HUD's health bar tracks the number it is given") {
@@ -654,7 +671,7 @@ TEST_CASE("the capture path produces a PNG with no window anywhere in sight") {
     config.steps = 45;
     config.captureScale = 1;
     config.screenshot =
-        std::filesystem::temp_directory_path() / "granadad-test-capture.png";
+        granadad::testing::scratchPath("granadad-test-capture.png");
     std::filesystem::remove(config.screenshot);
 
     const SmokeRunResult result = runSmoke(config);
@@ -1178,4 +1195,56 @@ TEST_CASE("an empty verb draws no reticle and no prompt at all") {
         INFO("at ", width, "x", height);
         CHECK(hudInk(quiet, width, height).empty());
     }
+}
+
+TEST_CASE("compositeOver in blocks is the per-pixel over, byte for byte; copyLayer is it over nothing") {
+    // LAYOUT PASS (P15+): the composite reads a block before it writes it
+    // (all the layer's, all empty, or mixed). A frame of every kind of block,
+    // checked against the plain per-pixel rule.
+    Framebuffer layer(203, 61);  // not a multiple of the block, so the tail runs
+    Framebuffer under(203, 61);
+    std::uint32_t seed = 12345U;
+    const auto next = [&seed] {
+        seed = seed * 1664525U + 1013904223U;
+        return seed;
+    };
+    const std::uint32_t alphas[] = {0x00U, 0xFFU, 0x80U, 0xFEU, 0x10U};
+    for (std::size_t i = 0; i < layer.pixels().size(); ++i) {
+        const std::size_t band = (i / 300) % 5;  // runs of one kind, then mixed
+        const std::uint32_t la = band < 3 ? alphas[band] : alphas[next() % 5];
+        const std::uint32_t ua = band == 2 ? 0x00U : alphas[next() % 5];
+        layer.pixels()[i] = (la << 24) | (next() & 0xFFFFFFU);
+        under.pixels()[i] = (ua << 24) | (next() & 0xFFFFFFU);
+    }
+    Framebuffer blocked = under;
+    compositeOver(blocked, layer);
+    for (std::size_t i = 0; i < layer.pixels().size(); ++i) {
+        const std::uint32_t src = layer.pixels()[i];
+        const std::uint32_t was = under.pixels()[i];
+        std::uint32_t want = was;
+        if ((src >> 24) != 0U) {
+            if ((src >> 24) == 0xFFU || (was >> 24) == 0U) {
+                want = src;
+            } else {
+                const float a = static_cast<float>(src >> 24) / 255.0F;
+                const float ua = unpackAlpha(was);
+                const float oa = a + ua * (1.0F - a);
+                const Rgb s = unpackRgb(src);
+                const Rgb u = unpackRgb(was);
+                const float sw = a / oa;
+                const float uw = ua * (1.0F - a) / oa;
+                want = packRgba(Rgb{s.r * sw + u.r * uw, s.g * sw + u.g * uw, s.b * sw + u.b * uw},
+                                oa);
+            }
+        }
+        if (blocked.pixels()[i] != want) {
+            FAIL("pixel " << i << " differs");
+        }
+    }
+    Framebuffer cleared(203, 61);
+    cleared.clearTransparent();
+    Framebuffer copied = cleared;
+    compositeOver(cleared, layer);
+    copyLayer(copied, layer);
+    CHECK(cleared.pixels() == copied.pixels());
 }

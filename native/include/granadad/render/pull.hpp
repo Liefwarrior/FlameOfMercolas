@@ -98,7 +98,7 @@ struct BookSet {
 };
 
 /// THE ONE LEAD THE PLAYER CHOSE TO FOLLOW. lead < 0 means nothing chosen:
-/// the pull falls back to the authored next lead (resolvePull). Render state,
+/// the pull is off (resolvePull, PLAY2). Render state,
 /// never hashed, never encoded -- see the file header.
 struct FollowedLead {
     CaseBookId book = CaseBookId::Bloodletter;
@@ -133,16 +133,11 @@ struct PullTarget {
 
 /// Resolves the followed lead against the live books.
 ///
-///   * The chosen lead, while it is still Open in a LIVE book. A lead that
-///     has been stood over (Followed or Cold) is no longer a place to go, and
-///     neither is any lead of a case that has closed, so the choice lapses
-///     and the default takes over -- the player never has to let go of a lead
-///     they just walked to.
-///   * Otherwise the fronted book's newest-heard Open lead (newestOpenLead),
-///     while that book lives.
-///   * Otherwise the newest-heard Open lead of any live book, in auto
-///     precedence.
-///   * Otherwise nothing: the ribbon line is empty and the street is quiet.
+///   * The chosen lead, while it is still Open in a LIVE book.
+///   * PLAY2: otherwise nothing -- FOLLOW is opt-in, and a pick that has
+///     been read or whose case closed lapses (stepPull clears it and says
+///     so) rather than handing the needle to whatever was heard last.
+///     `fronted` is kept for the signature's callers and unused.
 [[nodiscard]] PullTarget resolvePull(const FollowedLead& followed, const BookSet& books,
                                      CaseBookId fronted) noexcept;
 

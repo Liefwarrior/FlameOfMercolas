@@ -87,7 +87,7 @@ TEST_CASE("ESC opens a menu now, not the window's close button") {
     CHECK(view.topics[0] == "RESUME");
     CHECK(view.topics[1] == "WAIT");
     CHECK(view.topics[2] == "CONTROLS");
-    CHECK(view.topics[3] == "SETTINGS");
+    CHECK(view.topics[3] == "OPTIONS");
     CHECK(view.topics[4] == "SAVE");
     CHECK(view.topics[5] == "LOAD");
     CHECK(view.topics[6] == "QUIT GRANADAD");
@@ -148,7 +148,7 @@ TEST_CASE("SETTINGS reaches the controls round's rebinding screen from the menu 
 
     session.togglePause();
     REQUIRE(session.pauseOpen());
-    REQUIRE(session.pauseRows()[3] == "SETTINGS");
+    REQUIRE(session.pauseRows()[3] == "OPTIONS");
 
     session.movePauseCursor(3);  // RESUME -> WAIT -> CONTROLS -> SETTINGS
     session.choosePause();
@@ -336,13 +336,25 @@ TEST_CASE("the pause stack draws as the composed card and genuinely covers the m
     session.drawFrame(withSettings);
 
     const render::CentreRect centre = render::hudCentreRect(config.width, config.height);
+    // The pause menu is two bands, top and bottom, with the street left
+    // showing between them; the options page is the one that takes the
+    // middle. So the pause is asked of the bands and the options of the
+    // centre. (This used to ask both of the centre, and passed only because
+    // a door's name plate happened to be drawn there and the pause hides it.)
     bool pauseDiffers = false;
     bool settingsDiffer = false;
-    for (int y = centre.y0; y < centre.y1; ++y) {
-        for (int x = centre.x0; x < centre.x1; ++x) {
+    for (int y = 0; y < config.height; ++y) {
+        if (y >= centre.y0 && y < centre.y1) {
+            continue;
+        }
+        for (int x = 0; x < config.width; ++x) {
             if (withPause.pixels()[withPause.index(x, y)] != plain.pixels()[plain.index(x, y)]) {
                 pauseDiffers = true;
             }
+        }
+    }
+    for (int y = centre.y0; y < centre.y1; ++y) {
+        for (int x = centre.x0; x < centre.x1; ++x) {
             if (withSettings.pixels()[withSettings.index(x, y)] !=
                 plain.pixels()[plain.index(x, y)]) {
                 settingsDiffer = true;
@@ -589,7 +601,7 @@ TEST_CASE("violation #4: ESC from a page the pause menu opened returns to the pa
     REQUIRE(session.optionsOpen());
     session.closeConversation();
     CHECK(session.pauseOpen());
-    CHECK(session.pauseRows()[3] == "SETTINGS");
+    CHECK(session.pauseRows()[3] == "OPTIONS");
     session.closeConversation();
     CHECK_FALSE(session.pauseOpen());
 

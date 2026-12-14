@@ -31,7 +31,7 @@ public:
 std::unique_ptr<AudioEngine> AudioEngine::createNull(std::uint64_t rngSeed) {
     const std::filesystem::path dir = content::contentDir();
     std::unique_ptr<AudioEngine> engine =
-        create(SoundBank::load(dir), std::make_unique<NullBackend>(), rngSeed);
+        create(SoundBank::loadMapped(dir), std::make_unique<NullBackend>(), rngSeed);
     // The real bank gets the real track loader too (the LOT root); a
     // checkout without the music simply never starts a music voice.
     engine->music().setTrackLoader(

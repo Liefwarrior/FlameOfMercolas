@@ -398,7 +398,7 @@ TEST_CASE("a bad META version is rejected") {
     std::vector<std::uint8_t> meta(save.section(sections::kMeta).begin(),
                                    save.section(sections::kMeta).end());
     meta[0] = 2;
-    CHECK_THROWS_AS(readMetaSection(meta), FormatError);
+    CHECK_THROWS_AS((void)readMetaSection(meta), FormatError);
 }
 
 TEST_CASE("a lane-set mismatch is rejected") {
@@ -411,15 +411,15 @@ TEST_CASE("a lane-set mismatch is rejected") {
         // + 1 nameLen + 8 name = offset 23.
         REQUIRE(meta[23] == 2);
         meta[23] = 1;
-        CHECK_THROWS_AS(readMetaSection(meta), FormatError);
+        CHECK_THROWS_AS((void)readMetaSection(meta), FormatError);
     }
     SUBCASE("wrong core lane name") {
         meta[15] = 'X';  // first char of "material"
-        CHECK_THROWS_AS(readMetaSection(meta), FormatError);
+        CHECK_THROWS_AS((void)readMetaSection(meta), FormatError);
     }
     SUBCASE("too few lanes") {
         meta[13] = 6;
-        CHECK_THROWS_AS(readMetaSection(meta), FormatError);
+        CHECK_THROWS_AS((void)readMetaSection(meta), FormatError);
     }
 }
 
@@ -428,7 +428,7 @@ TEST_CASE("a non-zero site count is rejected") {
     std::vector<std::uint8_t> meta(save.section(sections::kMeta).begin(),
                                    save.section(sections::kMeta).end());
     meta[meta.size() - 4] = 1;  // siteCount
-    CHECK_THROWS_AS(readMetaSection(meta), FormatError);
+    CHECK_THROWS_AS((void)readMetaSection(meta), FormatError);
 }
 
 TEST_CASE("META dimensions outside the WorldConfig limits are rejected") {
@@ -439,7 +439,7 @@ TEST_CASE("META dimensions outside the WorldConfig limits are rejected") {
     meta[2] = 0;
     meta[3] = 0;
     meta[4] = 0;
-    CHECK_THROWS_AS(readMetaSection(meta), FormatError);
+    CHECK_THROWS_AS((void)readMetaSection(meta), FormatError);
 }
 
 TEST_CASE("a WRLD chunk count that disagrees with META is rejected") {
@@ -449,7 +449,7 @@ TEST_CASE("a WRLD chunk count that disagrees with META is rejected") {
                                    save.section(sections::kWrld).end());
     REQUIRE(wrld[0] == 36);
     wrld[0] = 35;
-    CHECK_THROWS_AS(readWorldSection(meta, wrld), FormatError);
+    CHECK_THROWS_AS((void)readWorldSection(meta, wrld), FormatError);
 }
 
 TEST_CASE("a truncated WRLD section is rejected") {
@@ -457,7 +457,7 @@ TEST_CASE("a truncated WRLD section is rejected") {
     const WorldMeta meta = readMetaSection(save.section(sections::kMeta));
     const std::span<const std::uint8_t> full = save.section(sections::kWrld);
     std::vector<std::uint8_t> wrld(full.begin(), full.end() - 40);
-    CHECK_THROWS_AS(readWorldSection(meta, wrld), FormatError);
+    CHECK_THROWS_AS((void)readWorldSection(meta, wrld), FormatError);
 }
 
 TEST_CASE("trailing bytes after the last WRLD chunk are rejected") {
@@ -466,5 +466,5 @@ TEST_CASE("trailing bytes after the last WRLD chunk are rejected") {
     const std::span<const std::uint8_t> full = save.section(sections::kWrld);
     std::vector<std::uint8_t> wrld(full.begin(), full.end());
     wrld.push_back(0x00);
-    CHECK_THROWS_AS(readWorldSection(meta, wrld), FormatError);
+    CHECK_THROWS_AS((void)readWorldSection(meta, wrld), FormatError);
 }

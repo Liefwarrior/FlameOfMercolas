@@ -5,6 +5,8 @@
 
 #include <doctest/doctest.h>
 
+#include "scratch_dir.hpp"
+
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -75,7 +77,7 @@ namespace {
 /// tests' seam into loadFromFile.
 [[nodiscard]] std::filesystem::path scratchFile(const char* name, const std::string& text) {
     const std::filesystem::path dir =
-        std::filesystem::temp_directory_path() / "granadad-chargen-raws-case";
+        granadad::testing::scratchPath("granadad-chargen-raws-case");
     std::filesystem::create_directories(dir);
     const std::filesystem::path file = dir / name;
     std::ofstream out(file, std::ios::binary | std::ios::trunc);

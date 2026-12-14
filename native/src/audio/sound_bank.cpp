@@ -298,6 +298,29 @@ constexpr sv kLegendRungKenney[] = {
     "Impact Sounds/Audio/impactBell_heavy_001.ogg",
 };
 
+// THE SOUND MAP (Phase 15+, lane S): compiled Kenney rows for the ids it
+// appended. These are only the FALLBACK manifest -- what the bank speaks when
+// content/raws/audio/sound_map.json is absent or malformed, and what the
+// standalone pack carries. The map is the live source of truth.
+constexpr sv kItemTakeKenney[] = {
+    "RPG Audio/Audio/handleSmallLeather.ogg",
+    "RPG Audio/Audio/handleSmallLeather2.ogg",
+};
+constexpr sv kLockMissKenney[] = {
+    "Impact Sounds/Audio/impactMetal_light_000.ogg",
+    "Impact Sounds/Audio/impactMetal_light_001.ogg",
+};
+constexpr sv kLockBrokeKenney[] = {
+    "Impact Sounds/Audio/impactMetal_light_002.ogg",
+    "Impact Sounds/Audio/impactMetal_light_003.ogg",
+    "Impact Sounds/Audio/impactMetal_light_004.ogg",
+};
+constexpr sv kLockForcedKenney[] = {
+    "Impact Sounds/Audio/impactWood_heavy_000.ogg",
+    "Impact Sounds/Audio/impactWood_heavy_001.ogg",
+    "Impact Sounds/Audio/impactWood_heavy_002.ogg",
+};
+
 // ---------------------------------------------------------------------------
 // THE LOT PASS: the second root (kLotAudioRootRel = content/art/lot/audio).
 // Every row here was staged by tools/lot-pipeline/lot-audio-import.ps1 and is
@@ -594,11 +617,27 @@ std::span<const std::string_view> soundPaths(SoundId id) noexcept {
         case SoundId::CaseNews: return asSpan(kCaseNewsKenney);
         case SoundId::SkillUp: return asSpan(kSkillUpKenney);
         case SoundId::LegendRung: return asSpan(kLegendRungKenney);
+        // THE SOUND MAP: fallback rows for the appended ids (see above).
+        case SoundId::CoinGain: return asSpan(kCoinHandle);
+        case SoundId::ItemTake: return asSpan(kItemTakeKenney);
+        case SoundId::PackOpen: return asSpan(kItemTakeKenney);
+        case SoundId::SearchOpen: return asSpan(kClothRustle);
+        case SoundId::FootstepWet: return asSpan(kWadeSplash);
+        case SoundId::LockPinSet: return asSpan(kMetalClick);
+        case SoundId::LockMiss: return asSpan(kLockMissKenney);
+        case SoundId::LockPickBroke: return asSpan(kLockBrokeKenney);
+        case SoundId::LockOpened: return asSpan(kMetalLatch);
+        case SoundId::LockForced: return asSpan(kLockForcedKenney);
+        case SoundId::CastFizzle: return asSpan(kClothRustle);
+        case SoundId::EmberOpen: return asSpan(kMetalLatch);
+        case SoundId::BoltMorale: return asSpan(kWhoosh);
+        case SoundId::RatSqueak: return asSpan(kCreak);  // P15+ FEEL: pitched up by the map
         case SoundId::PlayerHurt:
         case SoundId::PlayerDown:
         case SoundId::AmbienceCoastal:
         case SoundId::AmbienceStone:
         case SoundId::AmbienceOrganic:
+        case SoundId::AmbienceCave:
             return {};
     }
     return {};
@@ -675,6 +714,7 @@ Bus busFor(SoundId id) noexcept {
         case SoundId::FootstepMetal:
         case SoundId::FootstepGravel:
         case SoundId::FootstepMud:
+        case SoundId::FootstepWet:
         case SoundId::WadeSplash:
             return Bus::Footsteps;
         case SoundId::WaterDrip:
@@ -682,6 +722,7 @@ Bus busFor(SoundId id) noexcept {
         case SoundId::AmbienceCoastal:
         case SoundId::AmbienceStone:
         case SoundId::AmbienceOrganic:
+        case SoundId::AmbienceCave:
             return Bus::Ambient;
         case SoundId::UiClick:
         case SoundId::UiBack:
@@ -709,6 +750,15 @@ Bus busFor(SoundId id) noexcept {
         case SoundId::CaseNews:
         case SoundId::SkillUp:
         case SoundId::LegendRung:
+        case SoundId::CoinGain:
+        case SoundId::ItemTake:
+        case SoundId::PackOpen:
+        case SoundId::SearchOpen:
+        case SoundId::LockPinSet:
+        case SoundId::LockMiss:
+        case SoundId::LockPickBroke:
+        case SoundId::LockOpened:
+        case SoundId::LockForced:
             return Bus::World;
         case SoundId::KnifeDraw:
         case SoundId::KnifeSlice:
@@ -728,6 +778,10 @@ Bus busFor(SoundId id) noexcept {
         case SoundId::Sheathe:
         case SoundId::PlayerHurt:
         case SoundId::PlayerDown:
+        case SoundId::CastFizzle:
+        case SoundId::EmberOpen:
+        case SoundId::BoltMorale:
+        case SoundId::RatSqueak:
             return Bus::Combat;
     }
     return Bus::Master;
@@ -791,6 +845,104 @@ SoundBank SoundBank::load(const std::filesystem::path& contentDir) {
                      bank.lotMissing_, lotAttempted, lotRoot.string().c_str());
     }
     return bank;
+}
+
+SoundBank SoundBank::loadFromMap(const SoundMap& map,
+                                  const std::filesystem::path& contentDir) {
+    SoundBank bank;
+    bank.fromMap_ = true;
+    bank.tierUsed_.fill(-1);
+    const std::filesystem::path kenneyRoot = contentDir / kAudioRootRel;
+    const std::filesystem::path lotRoot = contentDir / kLotAudioRootRel;
+    std::size_t attempted = 0;
+    for (std::size_t i = 0; i < kSoundIdCount; ++i) {
+        const SoundId id = static_cast<SoundId>(i);
+        const SoundMapEvent& ev = map.events[i];
+        if (!ev.present) {
+            // Not named by the map: the compiled rows, LOT first, exactly as
+            // load() would. The test suite holds the shipped map to naming
+            // every id, so this is a hand-edited map's safety net.
+            for (const LotSoundFile& file : lotSoundPaths(id)) {
+                std::optional<Sample> sample = loadOne(
+                    lotRoot / std::filesystem::path(file.rel), file.gainDb, false);
+                if (sample) {
+                    bank.variants_[i].push_back(
+                        std::make_shared<const Sample>(std::move(*sample)));
+                }
+            }
+            if (bank.variants_[i].empty()) {
+                for (const std::string_view rel : soundPaths(id)) {
+                    std::optional<Sample> sample =
+                        loadOne(kenneyRoot / std::filesystem::path(rel), 0.0F, false);
+                    if (sample) {
+                        bank.variants_[i].push_back(
+                            std::make_shared<const Sample>(std::move(*sample)));
+                    }
+                }
+            }
+            continue;
+        }
+        bank.tuning_[i] = ev.tuning;
+        for (std::size_t t = 0; t < ev.tiers.size(); ++t) {
+            const SoundMapTier& tier = ev.tiers[t];
+            const std::optional<std::string> dir = map.rootDir(tier.root);
+            if (!dir.has_value()) {
+                continue;  // parseSoundMap refuses this; belt and braces
+            }
+            const std::filesystem::path root = contentDir / std::filesystem::path(*dir);
+            for (const SoundMapFile& file : tier.files) {
+                ++attempted;
+                std::optional<Sample> sample =
+                    loadOne(root / std::filesystem::path(file.rel), file.gainDb, false);
+                if (!sample) {
+                    ++bank.mapMissing_;
+                    continue;
+                }
+                bank.variants_[i].push_back(std::make_shared<const Sample>(std::move(*sample)));
+                ++bank.mapLoaded_;
+            }
+            if (!bank.variants_[i].empty()) {
+                bank.tierUsed_[i] = static_cast<int>(t);
+                bank.tierRoot_[i] = tier.root;
+                break;  // the first tier that speaks is the tier
+            }
+        }
+    }
+    if (bank.mapMissing_ != 0) {
+        std::fprintf(stderr,
+                     "granadad-audio: sound map: %zu of %zu files tried were not on disk "
+                     "(a licensed tree this checkout lacks); later tiers stand in\n",
+                     bank.mapMissing_, attempted);
+    }
+    return bank;
+}
+
+SoundBank SoundBank::loadMapped(const std::filesystem::path& contentDir) {
+    std::string why;
+    const std::optional<SoundMap> map = readSoundMap(contentDir, &why);
+    if (!map.has_value()) {
+        std::fprintf(stderr,
+                     "granadad-audio: %s -- falling back to the compiled manifest\n",
+                     why.c_str());
+        return load(contentDir);
+    }
+    return loadFromMap(*map, contentDir);
+}
+
+const EventTuning& SoundBank::tuning(SoundId id) const noexcept {
+    static const EventTuning kIdentity{};
+    const std::size_t i = soundIndex(id);
+    return i < kSoundIdCount ? tuning_[i] : kIdentity;
+}
+
+int SoundBank::tierUsed(SoundId id) const noexcept {
+    const std::size_t i = soundIndex(id);
+    return (fromMap_ && i < kSoundIdCount) ? tierUsed_[i] : -1;
+}
+
+std::string_view SoundBank::tierRoot(SoundId id) const noexcept {
+    const std::size_t i = soundIndex(id);
+    return i < kSoundIdCount ? std::string_view(tierRoot_[i]) : std::string_view{};
 }
 
 SoundBank SoundBank::empty() {

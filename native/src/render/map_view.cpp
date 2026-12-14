@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <string_view>
 
@@ -355,7 +356,9 @@ int mapWayUnder(std::int32_t x, std::int32_t y, std::int32_t reachTiles) {
     return mapPlaceIndex(best->place);
 }
 
-int mapPlaceToward(int from, MapStep step) {
+int mapPlaceToward(int from, MapStep step) { return mapPlaceTowardKnown(from, step, {}); }
+
+int mapPlaceTowardKnown(int from, MapStep step, const std::vector<std::uint8_t>& knowledge) {
     const std::vector<MapPlace>& places = mapPlaces();
     if (places.empty()) {
         return from;
@@ -368,6 +371,12 @@ int mapPlaceToward(int from, MapStep step) {
     float bestScore = 0.0F;
     for (std::size_t i = 0; i < places.size(); ++i) {
         if (static_cast<int>(i) == at) {
+            continue;
+        }
+        // LANE M: a place you've never heard of isn't on the plan, so the
+        // cursor can't land on it either -- it would be a box round nothing.
+        if (!knowledge.empty() &&
+            (i >= knowledge.size() || knowledge[i] == kMapPlaceUnknown)) {
             continue;
         }
         const float dx = centreXOf(places[i]) - fx;
@@ -411,11 +420,38 @@ int mapPlaceToward(int from, MapStep step) {
     return best;
 }
 
+std::uint8_t mapPlaceKnowledge(const DistrictMapState& state, int index) noexcept {
+    if (state.knowledge.empty()) {
+        return kMapPlaceFound;
+    }
+    if (index < 0 || static_cast<std::size_t>(index) >= state.knowledge.size()) {
+        return kMapPlaceUnknown;
+    }
+    return state.knowledge[static_cast<std::size_t>(index)];
+}
+
+std::vector<int> mapIndexRows(const DistrictMapState& state) {
+    const std::vector<MapPlace>& places = mapPlaces();
+    std::vector<int> rows;
+    rows.reserve(places.size());
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        if (mapPlaceKnowledge(state, static_cast<int>(i)) != kMapPlaceUnknown) {
+            rows.push_back(static_cast<int>(i));
+        }
+    }
+    return rows;
+}
+
 // ---------------------------------------------------------------------------
 // THE ONE LABEL RULE
 // ---------------------------------------------------------------------------
 
-int mapLabelScale(int frameHeight) noexcept { return std::max(1, frameHeight / 540); }
+int mapLabelScale(int frameHeight) noexcept {
+    // LAYOUT PASS (P15+): TEXT SIZE sets the map's names a step up too. A name
+    // that no longer fits its footprint is left off the face (the detail pane
+    // names the place under the cursor), never cut.
+    return std::max(1, frameHeight / 540) + panelTextStep();
+}
 
 std::vector<std::string> fitFootprintLabel(std::string_view name, int widthPx, int heightPx,
                                            int labelScale) {
@@ -636,6 +672,11 @@ constexpr int kMinDetailCells = 22;
     if (!state.navPageKeys.empty()) {
         out.push_back(PanelOption{state.navPageKeys, "NOTES", "", kCursorTone, InkRole::Dim, false});
     }
+    // LANE M: the swap to the local map. Empty (every hand-built state) adds
+    // no slot, so the old band keeps its bytes.
+    if (!state.navViewKey.empty()) {
+        out.push_back(PanelOption{state.navViewKey, "LOCAL", "", kCursorTone, InkRole::Dim, false});
+    }
     out.push_back(PanelOption{state.navCloseKey, "CLOSE", "", kCursorTone, InkRole::Dim, false});
     return out;
 }
@@ -643,7 +684,7 @@ constexpr int kMinDetailCells = 22;
 [[nodiscard]] OptionListStyle navListStyle() {
     OptionListStyle style;
     style.showKeys = true;
-    style.maxColumns = 5;
+    style.maxColumns = 6;
     style.gutterCells = 2;
     // NO minRows: the BAND decides the height, and navRowsFor decides the band.
     style.minRows = 0;
@@ -678,9 +719,14 @@ constexpr int kMinDetailCells = 22;
 
 MapPageLayout mapPageLayout(int frameWidth, int frameHeight, const DistrictMapState& state) {
     MapPageLayout out;
-    out.metric = panelMetric(frameWidth, frameHeight);
-    const int cells = out.metric.cellsIn(frameWidth);
-    const int rows = out.metric.rowsIn(frameHeight);
+    // LAYOUT PASS (P15+): the map is a page of the notes and keeps their grid
+    // exactly -- tight where the sheet needs it (journal_view.cpp's
+    // notesLayout), so the strip never jumps between tabs.
+    out.metric = panelMetricFitting(frameWidth, frameHeight, kNotesPageRows);
+    // The notes' own inset (notesLayout): the strip never jumps between tabs.
+    const int inset = panelEdgeInset(frameHeight, out.metric);
+    const int cells = out.metric.cellsIn(frameWidth - 2 * inset);
+    const int rows = out.metric.rowsIn(frameHeight - 2 * inset);
     if (cells < 12 || rows < 12) {
         return out;
     }
@@ -812,10 +858,23 @@ constexpr int kIndexPageRows = 14;
         case MapTab::People:
             return static_cast<int>(state.people.size());
         case MapTab::Index:
-            return static_cast<int>(mapPlaces().size());
+            return static_cast<int>(mapIndexRows(state).size());
         default:
             return 0;
     }
+}
+
+/// Where the selection sits in the Index's own rows -- its position in the
+/// known list, not its mapPlaces() index (the same number while the state
+/// carries no knowledge). 0 when it isn't listed.
+[[nodiscard]] int indexRowOf(const DistrictMapState& state) {
+    const std::vector<int> rows = mapIndexRows(state);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i] == state.selected) {
+            return static_cast<int>(i);
+        }
+    }
+    return 0;
 }
 
 }  // namespace
@@ -835,7 +894,7 @@ MapDetailScroll mapDetailScroll(const DistrictMapState& state, int frameWidth, i
     out.screens = std::max(1, (count + out.perScreen - 1) / out.perScreen);
     // The Index follows the CURSOR (it is the same selection the map shows);
     // People follows its own row, which is what detailFirst carries.
-    const int anchor = state.tab == MapTab::Index ? state.selected : state.detailFirst;
+    const int anchor = state.tab == MapTab::Index ? indexRowOf(state) : state.detailFirst;
     out.screen = std::clamp(std::max(0, anchor) / out.perScreen, 0, out.screens - 1);
     out.firstRow = out.screen * out.perScreen;
     return out;
@@ -973,9 +1032,16 @@ int mapTabAtPixel(const DistrictMapState& state, int frameWidth, int frameHeight
 }
 
 void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
+    drawDistrictMapLayer(target, state, MapLayer::Base);
+    drawDistrictMapLayer(target, state, MapLayer::Live);
+}
+
+void drawDistrictMapLayer(Framebuffer& target, const DistrictMapState& state, MapLayer layer) {
     if (state.tiles == nullptr || state.palette == nullptr || state.openAmount <= 0.0F) {
         return;
     }
+    const bool base = layer == MapLayer::Base;
+    const bool live = layer == MapLayer::Live;
     const float alpha = std::min(1.0F, state.openAmount);
     const MapPageLayout layout = mapPageLayout(target.width(), target.height(), state);
     if (!layout.usable) {
@@ -1008,7 +1074,9 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
     if (layout.split) {
         frame.addDivider(layout.dividerCell, layout.bodyRow, layout.bodyRows);
     }
-    frame.draw();
+    if (base) {
+        frame.draw();
+    }
 
     // --- THE ONE HEADER LINE ------------------------------------------------
     // The tab row IS the breadcrumb (UI-EA-SPEC sec. 5): views over the
@@ -1018,7 +1086,9 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
     // is gone; the selection is named once, on the detail pane's title row.
     // A bouncer's warning outranks a map read and takes this row while it
     // lasts, the same routing every other page in this build uses.
-    if (!state.alert.empty()) {
+    if (!live) {
+        // the header is the LIVE layer's: its readout is the clock
+    } else if (!state.alert.empty()) {
         drawCellText(target, layout.headerBand, metric, 0, 0,
                      clipToWidth(state.alert, layout.headerBand.w, metric.scale),
                      Rgb{0.95F, 0.62F, 0.35F}, alpha);
@@ -1034,7 +1104,7 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
     const PanelRect plan = view.pane;
     const sim::TileQuery& tiles = *state.tiles;
     const MapPalette& palette = *state.palette;
-    {
+    if (base) {
         // Only the columns actually inside the pane -- at the far zoom steps
         // the ward is many times the pane and walking all 24,384 of them would
         // be most of them thrown away.
@@ -1113,23 +1183,34 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
         }
         return places[static_cast<std::size_t>(a)].id < places[static_cast<std::size_t>(b)].id;
     });
-    for (const int index : blocks) {
+    for (const int index : base ? blocks : std::vector<int>{}) {
         const MapPlace& place = places[static_cast<std::size_t>(index)];
         const PanelRect rect = clipToPane(footprintRect(view, place), plan);
         if (rect.empty()) {
             continue;
         }
+        // LANE M: what you know of it. Never heard of -- no block, the ground
+        // shows through. HEARD -- its outline only, hollow, the compass's own
+        // mark for a place somebody told you about. FOUND -- the solid block.
+        const std::uint8_t known = mapPlaceKnowledge(state, index);
+        if (known == kMapPlaceUnknown) {
+            continue;
+        }
         const std::uint16_t material =
             tiles.material(static_cast<std::int32_t>(place.anchorX),
                            static_cast<std::int32_t>(place.anchorY), place.band);
-        const Rgb base = palette.wallTone(material);
-        const Rgb fill{std::min(1.0F, base.r * 1.45F + 0.045F),
-                       std::min(1.0F, base.g * 1.45F + 0.042F),
-                       std::min(1.0F, base.b * 1.45F + 0.050F)};
+        const Rgb masonry = palette.wallTone(material);
+        const Rgb fill{std::min(1.0F, masonry.r * 1.45F + 0.045F),
+                       std::min(1.0F, masonry.g * 1.45F + 0.042F),
+                       std::min(1.0F, masonry.b * 1.45F + 0.050F)};
+        const Rgb edge{std::min(1.0F, fill.r * 1.7F), std::min(1.0F, fill.g * 1.7F),
+                       std::min(1.0F, fill.b * 1.7F)};
+        if (known == kMapPlaceHeard) {
+            strokeRect(target, rect, edge, 0.85F * alpha, std::max(1, view.scale / 3));
+            continue;
+        }
         target.fillRect(rect.x, rect.y, rect.w, rect.h, fill, 0.88F * alpha);
-        strokeRect(target, rect, Rgb{std::min(1.0F, fill.r * 1.7F), std::min(1.0F, fill.g * 1.7F),
-                                     std::min(1.0F, fill.b * 1.7F)},
-                   0.85F * alpha, 1);
+        strokeRect(target, rect, edge, 0.85F * alpha, 1);
     }
 
     // --- THE NAMES, INSIDE THE SHAPES --------------------------------------
@@ -1141,7 +1222,7 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
     // the shape that owns the name. Nothing floats and nothing is displaced
     // onto a neighbour.
     const int labelScale = mapLabelScale(target.height());
-    {
+    if (base) {
         // ZOOM-GATED LABELS (UI-EA-SPEC 1.4 #20) -- a render filter only, zero
         // map edits. At the default whole-ward zoom the plan says at most
         // FOURTEEN WORDS of names, spent on the largest footprints first (the
@@ -1174,6 +1255,9 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
             for (const int index : byArea) {
                 if (budget <= 0) {
                     break;
+                }
+                if (mapPlaceKnowledge(state, index) == kMapPlaceUnknown) {
+                    continue;  // LANE M: no name for a place you've not heard of
                 }
                 const MapPlace& gate = places[static_cast<std::size_t>(index)];
                 const PanelRect shape = footprintRect(view, gate);
@@ -1211,6 +1295,10 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
         const int rowPx = 7 * labelScale;
         for (const int index : order) {
             if (!labelAllowed[static_cast<std::size_t>(index)]) {
+                continue;
+            }
+            const std::uint8_t known = mapPlaceKnowledge(state, index);
+            if (known == kMapPlaceUnknown) {
                 continue;
             }
             const MapPlace& place = places[static_cast<std::size_t>(index)];
@@ -1259,7 +1347,11 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
                 for (std::size_t l = 0; l < lines.size(); ++l) {
                     const int lw = textWidth(lines[l], labelScale);
                     drawText(target, x + (widest - lw) / 2, y + static_cast<int>(l) * rowPx,
-                             lines[l], place.way ? kWayInk : kDoorInk, alpha, labelScale);
+                             lines[l],
+                             known == kMapPlaceHeard ? ink.dim
+                             : place.way             ? kWayInk
+                                                     : kDoorInk,
+                             alpha, labelScale);
                 }
                 break;
             }
@@ -1269,8 +1361,9 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
     // --- door dots ---------------------------------------------------------
     // Every authored door keeps its tick whether or not its shape could hold
     // its name, so an unnamed building is still a marked entrance.
-    for (const MapPlace& place : places) {
-        if (place.way) {
+    for (std::size_t i = 0; base && i < places.size(); ++i) {
+        const MapPlace& place = places[i];
+        if (place.way || mapPlaceKnowledge(state, static_cast<int>(i)) == kMapPlaceUnknown) {
             continue;
         }
         const int dot = std::max(2, view.scale);
@@ -1282,11 +1375,40 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
         }
     }
 
+    // --- LANE M: the passage stages you know -------------------------------
+    // A boat's stair is a diamond, a carter's stop a square, both in the
+    // number ink so they read as a fare and not as a door.
+    for (std::size_t i = 0; base && i < state.stages.size(); ++i) {
+        const DistrictMapState::StageMark& mark = state.stages[i];
+        const int cx = view.pxOfX(static_cast<float>(mark.x) + 0.5F);
+        const int cy = view.pxOfY(static_cast<float>(mark.y) + 0.5F);
+        const int r = std::max(3, view.scale + 1);
+        const Rgb tone = ink.number;
+        for (int dy = -r - 1; dy <= r + 1; ++dy) {
+            for (int dx = -r - 1; dx <= r + 1; ++dx) {
+                const int x = cx + dx;
+                const int y = cy + dy;
+                if (x < plan.x || y < plan.y || x >= plan.right() || y >= plan.bottom()) {
+                    continue;
+                }
+                const int ax = std::abs(dx);
+                const int ay = std::abs(dy);
+                const bool inner = mark.boat ? ax + ay <= r : std::max(ax, ay) <= r - 1;
+                const bool outer = mark.boat ? ax + ay <= r + 1 : std::max(ax, ay) <= r;
+                if (inner) {
+                    target.blend(x, y, tone, alpha);
+                } else if (outer) {
+                    target.blend(x, y, Rgb{0.05F, 0.04F, 0.05F}, 0.85F * alpha);
+                }
+            }
+        }
+    }
+
     // --- THE CURSOR --------------------------------------------------------
     // The reference's own idiom: a box outline in the accent around the current
     // selection. Two pixels, and a second darker ring outside it so it reads
     // over a pale quay as well as over the harbour.
-    if (selected >= 0) {
+    if (live && selected >= 0 && mapPlaceKnowledge(state, selected) != kMapPlaceUnknown) {
         // EVERY SEGMENT OF THE SELECTION, not only the one carrying the name.
         // A door has one; picking a street lights the whole street, round its
         // bends, which is what "the Tarwalk" means and what a box on one block
@@ -1320,10 +1442,18 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
         // The static map face is untouched, nothing is printed for a place you
         // have not selected, and no unselected footprint gains a plate.
         const PanelRect shape = footprintRect(view, place);
-        if (fitFootprintLabel(place.name, shape.w, shape.h, labelScale).empty()) {
-            const int rowPx = 7 * labelScale;
+        // ROUND 5 (the director, the player): AND AT A SIZE THAT READS. The
+        // face's own names are a unit tall at 720 -- four pixels -- which is
+        // a texture, not a word. The place under the cursor is named at two
+        // units at least (a pixel row per 360 of frame), whether or not its
+        // footprint holds its name at the face's size.
+        const int tagScale = std::max(labelScale, std::max(2, target.height() / 360));
+        const bool faceReads = labelScale >= tagScale &&
+                               !fitFootprintLabel(place.name, shape.w, shape.h, labelScale).empty();
+        if (!faceReads) {
+            const int rowPx = 7 * tagScale;
             const std::string tag = shout(place.name);
-            const int tw = textWidth(tag, labelScale);
+            const int tw = textWidth(tag, tagScale);
             // Centred on the shape, then pushed back inside the plan rather
             // than clipped -- a half-printed name is the thing the rule exists
             // to prevent and that does not stop being true here.
@@ -1342,13 +1472,13 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
                 // two typographies.
                 target.fillRect(tx - 1, ty - 1, tw + 2, rowPx, Rgb{0.04F, 0.035F, 0.05F},
                                 0.72F * alpha);
-                drawText(target, tx, ty, tag, kCursorTone, alpha, labelScale);
+                drawText(target, tx, ty, tag, kCursorTone, alpha, tagScale);
             }
         }
     }
 
     // --- the player, as a facing wedge -------------------------------------
-    {
+    if (live) {
         const float rad = static_cast<float>(state.yawBam) *
                           (6.28318530718F / static_cast<float>(sim::kTurnFull));
         const float fx = std::sin(rad);
@@ -1378,7 +1508,7 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
     // reference's "named in prose underneath" with the TARWALK-times-four
     // duplication dead. The old SELECTED line under the plan is gone; its rows
     // went to the plan.
-    if (layout.split && selected >= 0) {
+    if (live && layout.split && selected >= 0) {
         const MapPlace& place = places[static_cast<std::size_t>(selected)];
         const PanelRect pane = layout.detailPane;
         const Rgb accent = place.way ? kWayInk : kCursorTone;
@@ -1465,6 +1595,12 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
                                                    : std::to_string(state.people.size()),
                               state.people.empty() ? InkRole::Dim : InkRole::Number},
                 };
+                if (!state.trade.empty()) {
+                    // PHASE 15+ FEEL R2: a counter says whether it's open now.
+                    facts.push_back(PanelFact{"TRADE", state.trade,
+                                              state.trade.rfind("OPEN", 0) == 0 ? InkRole::Prose
+                                                                                : InkRole::Dim});
+                }
                 drawFacts(target, bodyPane, metric, facts, -1, alpha);
                 const int used = static_cast<int>(facts.size());
                 const PanelRect proseRect{bodyPane.x, bodyPane.y + metric.heightOf(used + 1),
@@ -1543,9 +1679,13 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
                 // plan pans to it, and the shape lights up. This is the half of
                 // the answer footprint labels cannot give, because sixteen
                 // shapes are too small to hold their own name.
+                // LANE M: the places you know, not the ward's whole roll --
+                // identical to it while the state carries no knowledge.
+                const std::vector<int> indexRows = mapIndexRows(state);
                 std::vector<PanelOption> options;
-                options.reserve(places.size());
-                for (const MapPlace& entry : places) {
+                options.reserve(indexRows.size());
+                for (const int row : indexRows) {
+                    const MapPlace& entry = places[static_cast<std::size_t>(row)];
                     PanelOption option;
                     option.label = shout(entry.name);
                     option.accent = entry.way ? kWayInk : kCursorTone;
@@ -1568,8 +1708,8 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
                                           first + scroll.perScreen);
                 const std::vector<PanelOption> page(options.begin() + first,
                                                     options.begin() + last);
-                drawOptionListPlanned(target, bodyPane, metric, page, selected - first, plan2,
-                                      alpha);
+                drawOptionListPlanned(target, bodyPane, metric, page, indexRowOf(state) - first,
+                                      plan2, alpha);
                 break;
             }
             case MapTab::Legend:
@@ -1633,8 +1773,15 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
             const PanelRect ruleBand{pane.x,
                                      layout.interior.y + metric.heightOf(layout.ruleRows[1]),
                                      std::max(0, pane.w - metric.cellW()), metric.cellH()};
-            drawCellTextRight(target, ruleBand, metric, 0, 0, "+" + std::to_string(below),
-                              ink.dim, alpha);
+            // ROUND 5 (the director's gutter audit): the rule stops for it --
+            // a cell of the page's ground knocked out of the rule each side of
+            // the number, so the digits never sit ON the brass line.
+            const std::string more = "+" + std::to_string(below);
+            const int moreW = metric.widthOf(static_cast<int>(more.size()) + 2);
+            const int moreX = ruleBand.x + ruleBand.w - moreW + metric.cellW();
+            target.fillRect(moreX, ruleBand.y, moreW, ruleBand.h, panelInk().ground, alpha);
+            probeVeil(moreX, ruleBand.y, moreX + moreW, ruleBand.y + ruleBand.h);
+            drawCellTextRight(target, ruleBand, metric, 0, 0, more, ink.dim, alpha);
         }
 
         // STATE CHANGES THE VERB, and the state label is one word: `HERE`
@@ -1659,7 +1806,10 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
                 } else if (!state.travelCost.empty()) {
                     const int wide =
                         drawCellText(target, pane, metric, 0, paneRows - 2,
-                                     state.travelKey + " - TRAVEL", ink.key, alpha);
+                                     state.travelKey + " - " +
+                                         (state.travelVerb.empty() ? std::string("TRAVEL")
+                                                                   : state.travelVerb),
+                                     ink.key, alpha);
                     drawCellText(target, pane, metric, wide + 1, paneRows - 2,
                                  "(" + state.travelCost + ")", ink.number, alpha);
                 }
@@ -1680,18 +1830,87 @@ void drawDistrictMap(Framebuffer& target, const DistrictMapState& state) {
     // tutor tier. Raised on page open, device change, a press the page did
     // not recognise, or idle -- the wake signals are the routing's; this page
     // renders whatever strength arrives.
+    if (!live) {
+        return;
+    }
     const std::vector<PanelOption> nav = navOptions(state);
     const OptionListPlan navPlan =
         planOptionList(nav, layout.navBand, metric, navListStyle());
-    std::vector<PanelOption> caps = nav;
-    for (PanelOption& option : caps) {
-        option.label.clear();
+    // LAYOUT PASS (P15+, the director's V12): EVERY KEY SAYS WHAT IT DOES.
+    // Bare caps -- "+ -", "< >", "L", "M" -- were a cipher; the words are
+    // always there now, and the band was already planned to hold them.
+    drawOptionListPlanned(target, layout.navBand, metric, nav, -1, navPlan, alpha);
+}
+
+// ---------------------------------------------------------------------------
+// LANE M: the base layer's signature
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct Fnv {
+    std::uint64_t h = 1469598103934665603ULL;
+    void byte(std::uint8_t b) noexcept {
+        h ^= b;
+        h *= 1099511628211ULL;
     }
-    drawOptionListPlanned(target, layout.navBand, metric, caps, -1, navPlan, alpha);
-    if (state.tutor > 0.0F) {
-        drawOptionListPlanned(target, layout.navBand, metric, nav, -1, navPlan,
-                              alpha * std::min(1.0F, state.tutor));
+    void i64(std::int64_t v) noexcept {
+        const auto u = static_cast<std::uint64_t>(v);
+        for (int i = 0; i < 8; ++i) {
+            byte(static_cast<std::uint8_t>((u >> (8 * i)) & 0xFFU));
+        }
     }
+    void rect(const PanelRect& r) noexcept {
+        i64(r.x);
+        i64(r.y);
+        i64(r.w);
+        i64(r.h);
+    }
+};
+
+}  // namespace
+
+std::uint64_t districtMapBaseSignature(const DistrictMapState& state, int frameWidth,
+                                       int frameHeight) {
+    Fnv f;
+    f.i64(frameWidth);
+    f.i64(frameHeight);
+    const MapPageLayout layout = mapPageLayout(frameWidth, frameHeight, state);
+    f.byte(layout.usable ? 1U : 0U);
+    f.byte(layout.split ? 1U : 0U);
+    f.rect(layout.bounds);
+    f.rect(layout.viewport.pane);
+    f.i64(layout.viewport.scale);
+    f.i64(layout.viewport.originX);
+    f.i64(layout.viewport.originY);
+    f.i64(layout.dividerCell);
+    f.i64(layout.bodyRow);
+    f.i64(layout.bodyRows);
+    for (const int r : layout.ruleRows) {
+        f.i64(r);
+    }
+    f.i64(state.bounds.minX);
+    f.i64(state.bounds.minY);
+    f.i64(state.bounds.maxX);
+    f.i64(state.bounds.maxY);
+    f.i64(state.band);
+    f.i64(state.zoom);
+    f.byte(static_cast<std::uint8_t>(state.tab == MapTab::Legend ? 1U : 0U));
+    // the page's fade is drawn into the base, so it is part of it
+    f.i64(static_cast<std::int64_t>(std::lround(std::min(1.0F, state.openAmount) * 4096.0F)));
+    f.i64(static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(state.tiles)));
+    f.i64(static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(state.palette)));
+    f.i64(static_cast<std::int64_t>(state.knowledge.size()));
+    for (const std::uint8_t k : state.knowledge) {
+        f.byte(k);
+    }
+    f.i64(static_cast<std::int64_t>(state.stages.size()));
+    for (const DistrictMapState::StageMark& m : state.stages) {
+        f.i64(m.x);
+        f.i64(m.y);
+        f.byte(m.boat ? 1U : 0U);
+    }
+    return f.h;
 }
 
 }  // namespace granadad::render

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "notes": "Things stood about in a cell that a hand can take: items.json's stands (the old ward's tiles) put where the Godot cells have a counter, a table, a peg or the cobbles for them. pos is the cell's own metres, the bottom of the thing; hang is off a peg. owned is somebody's: taking it is a lift, and it's THEIRS in the pack.",
+  "cells": {
+    "gilded_gull": [
+      {"item": "bottle", "pos": [2.35, 1.04, 9.72], "yaw": 0, "owned": true},
+      {"item": "lantern", "pos": [3.05, 1.04, 9.7], "yaw": 15, "owned": true},
+      {"item": "cudgel", "pos": [-0.55, 1.04, 9.78], "yaw": 80, "owned": true},
+      {"item": "knife", "pos": [2.5, 0.76, 4.05], "yaw": 30, "owned": true},
+      {"item": "coat", "pos": [-1.2, 1.66, 0.14], "yaw": 0, "owned": true, "hang": true},
+      {"item": "hood", "pos": [-1.6, 1.66, 0.13], "yaw": 0, "owned": true, "hang": true}
+    ],
+    "tarwalk_gull": [
+      {"item": "rope", "pos": [-4.4, 0.0, 7.6], "yaw": 20, "owned": false},
+      {"item": "boots", "pos": [-8.4, 0.0, 6.8], "yaw": -35, "owned": false}
+    ]
+  }
+}

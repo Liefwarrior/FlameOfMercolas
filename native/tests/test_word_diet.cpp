@@ -140,25 +140,30 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
         render::CreationFlow flow = freshFlow();
         const int words = pageWords(flow.page());
         INFO("door: ", words);
-        CHECK(words <= 48);
-        CHECK(words <= 89 / 2 + 4);
+        // PHASE 15+ LANE C: the director's round 3 asked for a band that is
+        // never empty and feet that are always worded -- 12 + 4 words the old
+        // ceiling did not budget. Still well under the census's 89.
+        CHECK(words <= 64);
     }
     // TAKE A CALLING (census 106). The roster's 28 list words are kept by
     // spec; the trade's own tide line and its skill names are world words.
     {
         render::CreationFlow flow = freshFlow();
-        flow.chooseOrigin();
+        flow.chooseOrigin();  // MAKE YOUR OWN, then its CALLING stage
+        flow.jumpToStage(render::GuidedStage::Calling);
         REQUIRE(flow.step() == render::CreationStep::Calling);
         const int words = pageWords(flow.page());
         INFO("calling: ", words);
-        CHECK(words <= 80);
+        CHECK(words <= 96);  // + ANSWER FOR YOURSELF, MAKE YOUR OWN, the worded feet
     }
     // THE QUIZ (census 148): stubs in the list, the whole answer behind the
     // highlight, bars and one signed delta for the consequence.
     {
         render::CreationFlow flow = freshFlow();
-        flow.moveOriginCursor(1);
         flow.chooseOrigin();
+        flow.jumpToStage(render::GuidedStage::Calling);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()));
+        flow.chooseChoice();  // ANSWER FOR YOURSELF
         REQUIRE(flow.step() == render::CreationStep::Quiz);
         int worst = 0;
         for (int q = 0; q < 3; ++q) {
@@ -170,14 +175,22 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
             flow.chooseChoice();
         }
         INFO("quiz, worst of nine states: ", worst);
-        CHECK(worst <= 82);
-        CHECK(worst <= 148 / 2 + 10);
+        // LAYOUT PASS (P15+, the round-4 player): the stubs are gone -- the
+        // three answers are whole in the list, and the pane no longer prints
+        // the picked one twice. Still under the census, no longer half of it:
+        // the words added are the player's own answers, not chrome, and the
+        // ceiling sits on the count so any new chrome trips it.
+        CHECK(worst <= 135);
+        CHECK(worst < 148);
     }
     // YOUR OWN PAST (census 123): same stubs law, costs as signed numbers.
     {
         render::CreationFlow flow = freshFlow();
         flow.chooseOrigin();
-        flow.chooseChoice();  // take the first calling -> the biography
+        flow.jumpToStage(render::GuidedStage::Calling);
+        flow.chooseChoice();  // take the first calling -> REVIEW
+        flow.setGuidedCursor(4);
+        flow.chooseGuided();  // YOUR PAST
         REQUIRE(flow.step() == render::CreationStep::Background);
         int worst = 0;
         const int answers = static_cast<int>(
@@ -187,13 +200,14 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
             worst = std::max(worst, pageWords(flow.page()));
         }
         INFO("past, worst answer state: ", worst);
-        CHECK(worst <= 80);
+        CHECK(worst <= 98);  // whole answers in the list (LAYOUT PASS, P15+), snug
+        CHECK(worst < 123);
     }
     // THE SHEET, cursor on BEGIN (census 112): the 47-word sheet is the
     // point; the BEGIN pane is the eight-word name pane.
     {
         render::CreationFlow flow = freshFlow();
-        flow.moveOriginCursor(2);  // CUSTOM
+        flow.setOriginCursor(1);  // HESK, the quick-start sheet
         flow.chooseOrigin();
         REQUIRE(flow.step() == render::CreationStep::Customize);
         const int last = static_cast<int>(flow.view().topics.size()) - 1;
@@ -207,7 +221,7 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
     // ceiling.
     {
         render::CreationFlow flow = freshFlow();
-        flow.moveOriginCursor(2);
+        flow.setOriginCursor(1);
         flow.chooseOrigin();
         const int last = 0;  // the NAME row
         flow.setCustomizeCursor(last);
@@ -219,6 +233,35 @@ TEST_CASE("creation's steps hold their word ceilings at rest") {
         const int words = pageWords(page);
         INFO("osk: ", words);
         CHECK(words <= 58);
+    }
+    // PHASE 15+ LANE C: MAKE YOUR OWN's own steps hold the same ceilings as
+    // the pages they sit beside -- worst state of every row.
+    {
+        render::CreationFlow flow = freshFlow();
+        flow.chooseOrigin();
+        for (const render::GuidedStage stage :
+             {render::GuidedStage::Name, render::GuidedStage::Homeland, render::GuidedStage::Omen,
+              render::GuidedStage::Review}) {
+            flow.jumpToStage(stage);
+            int worst = 0;
+            for (int row = 0; row < flow.guidedRowCount(); ++row) {
+                flow.setGuidedCursor(row);
+                worst = std::max(worst, pageWords(flow.page()));
+            }
+            INFO("guided stage ", static_cast<int>(stage), ": ", worst);
+            CHECK(worst <= 90);
+        }
+        flow.jumpToStage(render::GuidedStage::Calling);
+        flow.setChoiceCursor(static_cast<int>(flow.callings().callings().size()) + 1);
+        flow.chooseChoice();
+        REQUIRE(flow.step() == render::CreationStep::Custom);
+        int worst = 0;
+        for (int row = 0; row < flow.guidedRowCount(); ++row) {
+            flow.setGuidedCursor(row);
+            worst = std::max(worst, pageWords(flow.page()));
+        }
+        INFO("custom calling: ", worst);
+        CHECK(worst <= 90);
     }
 }
 

@@ -1,31 +1,18 @@
-// THE VIEWMODEL + HUD LANE, ASSERTED.
+// THE VIEWMODEL LANE, ASSERTED.
 //
-// Three claims, each a case the docker gate names:
-//
-//   1. THE HANDS FOLLOW THE FIGHT. Session::viewmodel() -- the machine
-//      stepped beside the sim -- reads Idle at rest, Charging with the real
-//      charge count while the Attack key is held, ChargedHard at the hold
-//      threshold, the swing at the tier the ROOM resolved (hard off a held
-//      release, light off a tap) for exactly kSwingSteps, the guard while
-//      the room says the guard is up, the cast when the room let the hand
-//      try (and NOT on a refusal), and the flinch on an unguarded blow.
-//   2. THE HUD COMPOSITES BYTE FOR BYTE. The terminal register drawn into
-//      its Framebuffer, uploaded and drawn over a real 3D frame of the
-//      Docks on llvmpipe: every pixel the overlay covers opaquely is the
-//      overlay's own bytes, every clear pixel is the world's own bytes, and
-//      a wash in between is the lerp within rlsw's truncation. The eighteen
-//      pixel-exact HUD/page files never see the 3D pass at all -- they keep
-//      drawing into the Framebuffer -- so this is the one place the
-//      COMPOSITE is held to the same standard.
-//   3. THE FISTS DRAW OVER THE WORLD. Headless on llvmpipe: the raised
-//      placeholder fists put pixels in the lower corners of the Docks frame,
-//      and in front of a wall thirty hundredths of a tile from the eye --
-//      the depth squeeze the adapter does in the projection, proved on the
-//      pixels rather than trusted.
+// THE HANDS FOLLOW THE FIGHT. Session::viewmodel() -- the machine stepped
+// beside the sim -- reads Idle at rest, Charging with the real charge count
+// while the Attack key is held, ChargedHard at the hold threshold, the swing
+// at the tier the ROOM resolved (hard off a held release, light off a tap) for
+// exactly kSwingSteps, the guard while the room says the guard is up, the cast
+// when the room let the hand try (and NOT on a refusal), and the flinch on an
+// unguarded blow.
 //
 // Plus the description side (kinds off the held weapon, mesh ids in their
-// range, the hash moving with the hands) and the washes riding the overlay.
-// Placeholder arms throughout: no licensed glb exists in this container.
+// range, the hash moving with the hands). The cases that drew the HUD and the
+// fists over a real frame through the raylib adapter went with the raylib
+// front end. Placeholder arms throughout: no licensed glb exists in this
+// container.
 
 #include <doctest/doctest.h>
 
@@ -42,7 +29,6 @@
 #include "granadad/render/session.hpp"
 #include "granadad/render/viewmodel_machine.hpp"
 #include "granadad/render3d/actor_instances.hpp"
-#include "granadad/render3d/backend.hpp"
 #include "granadad/render3d/scene.hpp"
 #include "granadad/render3d/viewmodel.hpp"
 #include "granadad/render3d/world_scene.hpp"
@@ -67,124 +53,6 @@ render::SessionConfig sessionConfig(int hour) {
     config.timeOfDay = hour * 3600;
     config.timeOfDayGiven = true;
     return config;
-}
-
-BackendConfig headlessConfig() {
-    BackendConfig config;
-    config.width = kWidth;
-    config.height = kHeight;
-    config.windowScale = 1;
-    config.headless = true;
-    config.vsync = false;
-    return config;
-}
-
-render::Framebuffer drawOnce(Backend& video, const SceneDescription& scene,
-                             const render::Framebuffer* overlay, SceneStats* stats) {
-    video.beginFrame(scene.clearColour);
-    const SceneStats drawn = video.drawScene(scene);
-    if (stats != nullptr) {
-        *stats = drawn;
-    }
-    if (overlay != nullptr) {
-        video.drawOverlay(*overlay);
-    }
-    render::Framebuffer shot(1, 1);
-    video.endFrame(&shot);
-    return shot;
-}
-
-std::uint32_t pixelAt(const render::Framebuffer& frame, int x, int y) {
-    return frame.pixels()[frame.index(x, y)];
-}
-
-int channel(std::uint32_t pixel, int shift) { return static_cast<int>((pixel >> shift) & 0xFFU); }
-
-int channelDistance(std::uint32_t a, std::uint32_t b) {
-    int worst = 0;
-    for (int shift = 0; shift < 24; shift += 8) {
-        const int d = std::abs(channel(a, shift) - channel(b, shift));
-        worst = d > worst ? d : worst;
-    }
-    return worst;
-}
-
-/// The whole 3D stack for a session, as the client composes it: the Docks
-/// by chunk, the sky, the people, the hands, the camera off the body.
-struct Stack {
-    std::unique_ptr<WorldScene> docks;
-    SceneDescription scene;
-
-    explicit Stack(const render::Session& session) {
-        docks = std::make_unique<WorldScene>(session.tiles(), session.atlas(),
-                                             &session.glow());
-        refresh(session);
-    }
-
-    void refresh(const render::Session& session) {
-        WorldSceneParams params;
-        params.timeOfDaySeconds = session.timeOfDay();
-        params.dynamicLamps = session.tavernLights();
-        docks->refresh(scene, session.camera(), static_cast<float>(kWidth) / static_cast<float>(kHeight),
-                       params);
-        putActorRigs(scene);
-        scene.actors = actorInstances(session, session.camera());
-        putActorFigures(scene, scene.actors);
-        putViewmodelMeshes(scene);
-        scene.viewmodel = viewmodelInstance(session);
-    }
-};
-
-/// The overlay the client draws: the terminal register on a transparent
-/// ground.
-render::Framebuffer overlayOf(const render::Session& session) {
-    render::Framebuffer overlay(kWidth, kHeight);
-    session.drawFrame(overlay);
-    return overlay;
-}
-
-/// Classifies every pixel of a composite against the overlay and the bare
-/// world: opaque overlay pixels must be the overlay's bytes EXACTLY, clear
-/// pixels the world's EXACTLY, and partial ones the straight-alpha lerp
-/// within rlsw's byte truncation. Returns the worst miss in each class.
-struct CompositeReport {
-    std::size_t opaque = 0;
-    std::size_t clear = 0;
-    std::size_t partial = 0;
-    int worstOpaque = 0;
-    int worstClear = 0;
-    int worstPartial = 0;
-};
-
-CompositeReport classify(const render::Framebuffer& composite, const render::Framebuffer& world,
-                         const render::Framebuffer& overlay) {
-    CompositeReport report;
-    for (int y = 0; y < kHeight; ++y) {
-        for (int x = 0; x < kWidth; ++x) {
-            const std::uint32_t ov = pixelAt(overlay, x, y);
-            const std::uint32_t got = pixelAt(composite, x, y) & 0x00FFFFFFU;
-            const std::uint32_t under = pixelAt(world, x, y) & 0x00FFFFFFU;
-            const int alpha = channel(ov, 24);
-            if (alpha == 255) {
-                ++report.opaque;
-                report.worstOpaque =
-                    std::max(report.worstOpaque, channelDistance(got, ov & 0x00FFFFFFU));
-            } else if (alpha == 0) {
-                ++report.clear;
-                report.worstClear = std::max(report.worstClear, channelDistance(got, under));
-            } else {
-                ++report.partial;
-                int worst = 0;
-                for (int shift = 0; shift < 24; shift += 8) {
-                    const int expected =
-                        (channel(ov, shift) * alpha + channel(under, shift) * (255 - alpha)) / 255;
-                    worst = std::max(worst, std::abs(channel(got, shift) - expected));
-                }
-                report.worstPartial = std::max(report.worstPartial, worst);
-            }
-        }
-    }
-    return report;
 }
 
 const ViewmodelPart* partOf(const ViewmodelInstance& hands, ViewmodelPartId part) {
@@ -284,30 +152,6 @@ const ViewmodelPart* shieldOf(const ViewmodelInstance& hands) {
         }
     }
     return nullptr;
-}
-
-/// A big grey wall quad `distance` tiles north of the origin, facing the
-/// eye, in the starter/debug id range.
-MeshData wallMesh(float distance) {
-    MeshData wall;
-    wall.id = 950;
-    wall.version = 1;
-    const float z = -distance;
-    const Vec3 corners[4] = {{-3.0F, -3.0F, z}, {3.0F, -3.0F, z}, {3.0F, 3.0F, z}, {-3.0F, 3.0F, z}};
-    for (const Vec3& c : corners) {
-        wall.positions.push_back(c.x);
-        wall.positions.push_back(c.y);
-        wall.positions.push_back(c.z);
-        wall.texcoords.push_back(0.0F);
-        wall.texcoords.push_back(0.0F);
-        wall.colours.push_back(120);
-        wall.colours.push_back(120);
-        wall.colours.push_back(124);
-        wall.colours.push_back(255);
-    }
-    // CCW seen from the eye at the origin looking down -Z.
-    wall.indices = {0, 1, 2, 0, 2, 3};
-    return wall;
 }
 
 }  // namespace
@@ -434,11 +278,12 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     CHECK(viewmodelKindOf(sim::Weapon::Blunt) == ViewmodelKind::Club);
     CHECK(viewmodelKindOf(sim::Weapon::Evictor) == ViewmodelKind::Club);
     CHECK(viewmodelKindOf(sim::Weapon::Edged) == ViewmodelKind::Sword);
-    // ROUND 3, ONE ARM STYLE: bare fists are the one kind the licensed arms
-    // draw; anything in the hand is the placeholder arms in every build, so
-    // no kind has an arms file of its own or a weapon file to hang.
-    CHECK(viewmodelRigFile(ViewmodelKind::Fists) == "viewmodel_fists.glb");
-    for (std::size_t k = 1; k < kViewmodelKindCount; ++k) {
+    // ROUND 3, ONE ARM STYLE: anything in the hand is the placeholder arms
+    // in every build, so no kind has an arms file of its own or a weapon
+    // file to hang. R3-BODIES: and bare fists too -- the licensed arms drew
+    // a flat brown paddle across the dungeon's view; the placeholder arms
+    // wear the guise's sleeve and carry the ember low in the left.
+    for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
         CHECK(viewmodelRigFile(static_cast<ViewmodelKind>(k)).empty());
     }
     for (std::size_t k = 0; k < kViewmodelKindCount; ++k) {
@@ -459,7 +304,7 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     putViewmodelMeshes(scene);
     const std::size_t meshCount = scene.meshes.size();
     // Four arm parts and two glove cuffs per kind, a weapon for all but
-    // fists -- and, phase 9, the two shields.
+    // fists -- and, phase 9, the two shields (phase 15: and Gabri's ember).
     CHECK(meshCount == kViewmodelKindCount * 6U + (kViewmodelKindCount - 1U) + kViewmodelShieldCount);
     std::set<std::uint32_t> ids;
     for (const MeshData& mesh : scene.meshes) {
@@ -638,293 +483,6 @@ TEST_CASE("the viewmodel is described from the sim's own hand and hashes") {
     const ViewmodelDress plain;
     CHECK(partOf(calm, ViewmodelPartId::RightFist)->tint.r == (100 * plain.hands.r + 127) / 255);
     CHECK(partOf(calm, ViewmodelPartId::RightArm)->tint.b == (100 * plain.sleeve.b + 127) / 255);
-}
-
-TEST_CASE("the HUD overlay composites byte-identically over a 3D frame") {
-    if (!Backend::headlessCapable()) {
-        MESSAGE("skipped: this build is not on raylib's SDL platform, so it has no headless context");
-        return;
-    }
-    // A real session, walked one step (the opening page closes) and left
-    // to settle, so the overlay is the HUD proper: the reticle, the
-    // compass, the clock, the bottom band -- opaque glyphs and plates over
-    // a mostly clear ground.
-    render::Session session(sessionConfig(20));
-    sim::MoveInput forward;
-    forward.forward = 1;
-    session.step(forward);
-    session.stepMany(sim::MoveInput{}, 20);
-    const render::Framebuffer overlay = overlayOf(session);
-    Stack stack(session);
-
-    std::unique_ptr<Backend> video = Backend::open(headlessConfig());
-    REQUIRE(video != nullptr);
-    const render::Framebuffer world = drawOnce(*video, stack.scene, nullptr, nullptr);
-    SceneStats stats;
-    const render::Framebuffer composite = drawOnce(*video, stack.scene, &overlay, &stats);
-    REQUIRE(composite.width() == kWidth);
-    REQUIRE(composite.height() == kHeight);
-    CHECK(stats.viewmodelPartsDrawn == stack.scene.viewmodel.parts.size());
-
-    const CompositeReport report = classify(composite, world, overlay);
-    MESSAGE("HUD overlay: " << report.opaque << " opaque, " << report.clear << " clear, "
-                            << report.partial << " partial; worst miss opaque "
-                            << report.worstOpaque << ", clear " << report.worstClear
-                            << ", partial " << report.worstPartial);
-    // A HUD is on it, and most of the world shows through.
-    CHECK(report.opaque + report.partial > 200U);
-    CHECK(report.clear > static_cast<std::size_t>(kWidth * kHeight) / 2);
-    // BYTE FOR BYTE where the overlay is opaque and where it is clear:
-    // 255 * (1/255) is exactly 1.0f, so rlsw's src*a + dst*(1-a) is src
-    // there and dst here, and its byte store truncates back to the byte it
-    // started from -- checked for every value, not assumed.
-    CHECK(report.worstOpaque == 0);
-    CHECK(report.worstClear == 0);
-    CHECK(report.worstPartial <= 2);
-    // The overlay's own placement at a window the frame's own size is 1:1.
-    const OverlayPlacement placement = video->overlayPlacement(kWidth, kHeight);
-    CHECK(placement.scale == 1);
-    CHECK(placement.offsetX == 0);
-    CHECK(placement.offsetY == 0);
-    // And the same composite draws the same bytes again.
-    const render::Framebuffer again = drawOnce(*video, stack.scene, &overlay, nullptr);
-    CHECK(again.pixels() == composite.pixels());
-
-    // THE SAME CLAIM WHERE IT CANNOT PASS BY ACCIDENT: a page's plate and
-    // its glyphs, drawn at full alpha through the Framebuffer's own
-    // primitives (the ones every HUD/page drawer uses), over the same
-    // Docks frame -- thousands of opaque pixels, every one the overlay's
-    // own bytes, whatever the world under them was.
-    render::Framebuffer page(kWidth, kHeight);
-    page.clearTransparent();
-    page.fillRect(40, 30, 240, 120, render::Rgb{0.05F, 0.05F, 0.06F}, 1.0F);
-    page.fillRect(40, 30, 240, 2, render::Rgb{0.86F, 0.82F, 0.72F}, 1.0F);
-    page.fillRect(40, 148, 240, 2, render::Rgb{0.86F, 0.82F, 0.72F}, 1.0F);
-    const render::Rgb bone{0.86F, 0.82F, 0.72F};
-    const render::Rgb warm{0.95F, 0.55F, 0.20F};
-    (void)render::drawText(page, 52, 44, "PUT DOWN IN THE GILDED GULL.", bone, 1.0F, 1);
-    (void)render::drawText(page, 52, 56, "BY CANNIC. BY STEEL.", warm, 1.0F, 1);
-    // A half wash beside it, the way a punch wash draws.
-    page.fillRect(0, 160, kWidth, 20, render::Rgb{0.58F, 0.10F, 0.08F}, 0.5F);
-    const render::Framebuffer paged = drawOnce(*video, stack.scene, &page, nullptr);
-    const CompositeReport plate = classify(paged, world, page);
-    MESSAGE("plate overlay: " << plate.opaque << " opaque, " << plate.partial
-                              << " partial; worst miss opaque " << plate.worstOpaque
-                              << ", clear " << plate.worstClear << ", partial "
-                              << plate.worstPartial);
-    CHECK(plate.opaque > 20000U);
-    CHECK(plate.partial > 5000U);
-    CHECK(plate.worstOpaque == 0);
-    CHECK(plate.worstClear == 0);
-    CHECK(plate.worstPartial <= 2);
-}
-
-TEST_CASE("the raised fists render over the Docks and in front of the nearest wall") {
-    if (!Backend::headlessCapable()) {
-        MESSAGE("skipped: this build is not on raylib's SDL platform, so it has no headless context");
-        return;
-    }
-    std::unique_ptr<Backend> video = Backend::open(headlessConfig());
-    REQUIRE(video != nullptr);
-
-    // THE WALL. A grey plane thirty hundredths of a tile from the eye,
-    // filling the view: without the hands the frame is nothing but wall;
-    // with them the fists show in the lower corners -- at 0.66 tiles they
-    // are BEHIND the wall by distance, and in front of it on the picture,
-    // which is the depth squeeze doing its one job.
-    SceneDescription near;
-    near.clearColour = Rgba8{10, 10, 10, 255};
-    render::Camera eye;
-    eye.x = 0.0F;
-    eye.y = 0.0F;
-    eye.z = 0.0F;
-    eye.yaw = 0.0F;
-    eye.pitch = 0.0F;
-    eye.hfovTan = 1.0F;
-    near.camera = cameraFrom(eye, static_cast<float>(kWidth) / static_cast<float>(kHeight));
-    near.putMesh(wallMesh(0.30F));
-    Instance wall;
-    wall.meshId = 950;
-    near.instances.push_back(wall);
-    const render::Framebuffer wallOnly = drawOnce(*video, near, nullptr, nullptr);
-    const std::uint32_t wallColour = pixelAt(wallOnly, kWidth / 2, kHeight / 2);
-    CHECK(channelDistance(wallColour, 0xFF7C7878U) <= 1);
-    for (int y = 0; y < kHeight; y += 9) {
-        for (int x = 0; x < kWidth; x += 16) {
-            CHECK(channelDistance(pixelAt(wallOnly, x, y), wallColour) <= 1);
-        }
-    }
-
-    putViewmodelMeshes(near);
-    ViewmodelPose rest;
-    poseViewmodel(near.viewmodel, ViewmodelKind::Fists, rest, Rgba8{});
-    near.viewmodel.visible = true;
-    SceneStats stats;
-    const render::Framebuffer withHands = drawOnce(*video, near, nullptr, &stats);
-    CHECK(stats.viewmodelPartsDrawn == 4U);
-    CHECK_FALSE(stats.viewmodelSkinned);
-    std::size_t handPixels = 0;
-    std::size_t upperPixels = 0;
-    for (int y = 0; y < kHeight; ++y) {
-        for (int x = 0; x < kWidth; ++x) {
-            if (pixelAt(withHands, x, y) != pixelAt(wallOnly, x, y)) {
-                ++handPixels;
-                if (y < kHeight / 3) {
-                    ++upperPixels;
-                }
-            }
-        }
-    }
-    MESSAGE("hand pixels over the wall: " << handPixels << " (" << upperPixels << " in the top third)");
-    CHECK(handPixels > 1500U);
-    CHECK(handPixels < static_cast<std::size_t>(kWidth * kHeight) / 3);
-    CHECK(upperPixels == 0U);
-    // The fists themselves, where the pose puts them: a 55-degree vertical
-    // field at 16:9, the right fist at view (0.36, -0.27, -0.66) projects
-    // to about (254, 161) and the left to about (66, 163). Skin, not wall.
-    for (const auto& at : {std::pair<int, int>{254, 161}, std::pair<int, int>{66, 163}}) {
-        const std::uint32_t p = pixelAt(withHands, at.first, at.second);
-        CHECK(channelDistance(p, wallColour) > 20);
-        CHECK(channel(p, 0) > channel(p, 8));   // r > g
-        CHECK(channel(p, 8) > channel(p, 16));  // g > b
-    }
-    // Byte for byte again.
-    const render::Framebuffer again = drawOnce(*video, near, nullptr, nullptr);
-    CHECK(again.pixels() == withHands.pixels());
-
-    // THE DOCKS. The real district at eight in the morning from the spawn,
-    // with the people, with the hands: the fists put pixels in the bottom
-    // half that the world and the crowd alone did not.
-    render::Session session(sessionConfig(8));
-    session.stepMany(sim::MoveInput{}, 2);
-    // STANCE: the hands come UP by the room's own rule (a guard raises
-    // them) and settle at the raised rest before the picture is taken --
-    // this case is about the RAISED fists; the lowered ones are measured
-    // after it.
-    session.setBlocking(true);
-    session.step(sim::MoveInput{});
-    session.setBlocking(false);
-    session.stepMany(sim::MoveInput{}, ViewmodelMachine::kStanceSteps + 4);
-    REQUIRE(session.tavern().playerHandsUp());
-    REQUIRE(session.viewmodel().state == ViewmodelState::Idle);
-    REQUIRE(session.viewmodel().handsUp);
-    Stack stack(session);
-    REQUIRE(stack.scene.viewmodel.visible);
-    SceneStats docksStats;
-    const render::Framebuffer docks = drawOnce(*video, stack.scene, nullptr, &docksStats);
-    CHECK(docksStats.viewmodelPartsDrawn == 4U);
-    SceneDescription bare = stack.scene;
-    bare.viewmodel.visible = false;
-    SceneStats bareStats;
-    const render::Framebuffer noHands = drawOnce(*video, bare, nullptr, &bareStats);
-    CHECK(bareStats.viewmodelPartsDrawn == 0U);
-    CHECK(bareStats.instancesDrawn + 4U == docksStats.instancesDrawn);
-    std::size_t lower = 0;
-    std::size_t upper = 0;
-    for (int y = 0; y < kHeight; ++y) {
-        for (int x = 0; x < kWidth; ++x) {
-            if (pixelAt(docks, x, y) != pixelAt(noHands, x, y)) {
-                if (y >= kHeight / 2) {
-                    ++lower;
-                } else {
-                    ++upper;
-                }
-            }
-        }
-    }
-    MESSAGE("hand pixels over the Docks: " << lower << " in the lower half, " << upper << " above");
-    CHECK(lower > 1500U);
-    CHECK(upper < 200U);
-
-    // THE HANDS DOWN. LOWER HANDS, the stance ease played out, the same
-    // picture: the fists hang below the frame with only the knuckles
-    // showing at the bottom edge -- fewer pixels than raised, every one of
-    // them in the bottom quarter, none above it.
-    session.tavern().lowerPlayerHands();
-    session.stepMany(sim::MoveInput{}, ViewmodelMachine::kStanceSteps + 4);
-    REQUIRE_FALSE(session.viewmodel().handsUp);
-    stack.refresh(session);
-    REQUIRE(stack.scene.viewmodel.visible);
-    const render::Framebuffer docksDown = drawOnce(*video, stack.scene, nullptr, nullptr);
-    SceneDescription bareDown = stack.scene;
-    bareDown.viewmodel.visible = false;
-    const render::Framebuffer noHandsDown = drawOnce(*video, bareDown, nullptr, nullptr);
-    std::size_t down = 0;
-    std::size_t downHigh = 0;
-    for (int y = 0; y < kHeight; ++y) {
-        for (int x = 0; x < kWidth; ++x) {
-            if (pixelAt(docksDown, x, y) != pixelAt(noHandsDown, x, y)) {
-                ++down;
-                if (y < kHeight * 3 / 4) {
-                    ++downHigh;
-                }
-            }
-        }
-    }
-    MESSAGE("hand pixels over the Docks, hands down: " << down << " (" << downHigh
-                                                        << " above the bottom quarter)");
-    CHECK(down > 0U);
-    CHECK(down < lower);
-    CHECK(downHigh == 0U);
-}
-
-TEST_CASE("the washes are overlay pixels over the 3D frame") {
-    if (!Backend::headlessCapable()) {
-        MESSAGE("skipped: this build is not on raylib's SDL platform, so it has no headless context");
-        return;
-    }
-    // A blow landing on the player fires the blooded wash -- a low-alpha
-    // fill of the whole frame drawn into the Framebuffer before the HUD --
-    // which is now an overlay pixel with partial alpha over the world, and
-    // the composite honours it. The death ceremony's veil and epitaph draw
-    // into the same target (Session::composeDeathCeremony, last in
-    // drawFrame), so they ride the same pass.
-    render::Session session(sessionConfig(20));
-    sim::MoveInput forward;
-    forward.forward = 1;
-    session.step(forward);
-    session.stepMany(sim::MoveInput{}, 20);
-    const render::Framebuffer calm = overlayOf(session);
-    session.tavern().injurePlayer(4);
-    session.step(sim::MoveInput{});
-    CHECK(session.viewmodel().state == ViewmodelState::Hit);
-    const render::Framebuffer washed = overlayOf(session);
-    // An open patch of the frame: the first pixel in the middle rows that
-    // the calm overlay left clear, which the wash must now cover partway.
-    int px = -1;
-    int py = -1;
-    for (int y = kHeight / 3; y < kHeight * 2 / 3 && px < 0; ++y) {
-        for (int x = 8; x < kWidth / 3; ++x) {
-            if (channel(pixelAt(calm, x, y), 24) == 0) {
-                px = x;
-                py = y;
-                break;
-            }
-        }
-    }
-    REQUIRE(px >= 0);
-    const std::uint32_t wash = pixelAt(washed, px, py);
-    const int washAlpha = channel(wash, 24);
-    CHECK(washAlpha > 0);
-    CHECK(washAlpha < 255);
-    // ...and it is the blooded wash's own colour (0.58, 0.10, 0.08).
-    CHECK(std::abs(channel(wash, 0) - 148) <= 2);
-    CHECK(std::abs(channel(wash, 8) - 26) <= 2);
-    CHECK(std::abs(channel(wash, 16) - 20) <= 2);
-
-    Stack stack(session);
-    std::unique_ptr<Backend> video = Backend::open(headlessConfig());
-    REQUIRE(video != nullptr);
-    const render::Framebuffer world = drawOnce(*video, stack.scene, nullptr, nullptr);
-    const render::Framebuffer composite = drawOnce(*video, stack.scene, &washed, nullptr);
-    const CompositeReport report = classify(composite, world, washed);
-    MESSAGE("washed overlay: " << report.partial << " partial pixels, worst partial miss "
-                               << report.worstPartial);
-    CHECK(report.partial > static_cast<std::size_t>(kWidth * kHeight) / 2);
-    CHECK(report.worstOpaque == 0);
-    CHECK(report.worstPartial <= 2);
-    // And the composite moved under the wash at the open patch.
-    CHECK(pixelAt(composite, px, py) != pixelAt(world, px, py));
 }
 
 TEST_CASE("the framing and the clip policy are pure per kind and state") {
@@ -1481,4 +1039,32 @@ TEST_CASE("first-person arms rig trims clavicle, shoulder, and elbow-attachment 
     CHECK_FALSE(viewmodelBoneClippedNearEye("Finger_01"));
     CHECK_FALSE(viewmodelBoneClippedNearEye("Thumb_01"));
     CHECK_FALSE(viewmodelBoneClippedNearEye("IndexFinger_01"));
+}
+
+TEST_CASE("Gabri's ember rides the left hand: a lantern under the fist, raised on a block") {
+    // PHASE 15 (F3). The ember is the off hand's seat, not a new hand: one
+    // mesh in the shield range, the left fist closed on its bail, and a block
+    // brings it up toward the face -- shown to him.
+    const MeshData lantern = buildViewmodelShield(ViewmodelShield::Lantern);
+    CHECK(lantern.id == kViewmodelShieldMeshIdBase + 3U);
+    CHECK(isViewmodelShieldMeshId(lantern.id));
+    CHECK_FALSE(lantern.positions.empty());
+
+    ViewmodelPose carry;
+    ViewmodelInstance held;
+    poseViewmodel(held, ViewmodelKind::Fists, carry, Rgba8{40, 40, 40, 255}, ViewmodelShield::Lantern);
+    const ViewmodelPart* lamp = shieldOf(held);
+    REQUIRE(lamp != nullptr);
+    CHECK(lamp->meshId == lantern.id);
+    CHECK(lamp->position.x < 0.0F);
+    // It lights itself: not the dark standing tint the arms wear.
+    CHECK(lamp->tint.r > 200U);
+
+    ViewmodelPose block;
+    block.state = ViewmodelState::Block;
+    block.stateSteps = 30;
+    ViewmodelInstance raised;
+    poseViewmodel(raised, ViewmodelKind::Fists, block, Rgba8{40, 40, 40, 255}, ViewmodelShield::Lantern);
+    REQUIRE(shieldOf(raised) != nullptr);
+    CHECK(shieldOf(raised)->position.y > lamp->position.y);
 }

@@ -92,7 +92,105 @@ std::int32_t reservePrice(const HaggleTerms& terms) noexcept {
     const std::int32_t concession = std::clamp(20 + terms.playerSkill / 5, 20, 45);
     const std::int32_t pushed = (asking * (100 - concession)) / 100;
     const std::int32_t floor = std::max(1, (base * kReserveFloorPercent) / 100);
-    return std::clamp(std::max(1, pushed), floor, asking);
+    const std::int32_t boundedFloor = std::min(floor, asking);
+    return std::clamp(std::max(1, pushed), boundedFloor, asking);
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 15+ (LANE T): the haggle slider -- see barter.hpp's own section
+// ---------------------------------------------------------------------------
+
+std::int32_t attitudeReachPercent(Attitude attitude) noexcept {
+    switch (attitude) {
+        // A keeper who wants you gone does not come down for you; the price
+        // already says so (attitudePercent opens them forty-five over).
+        case Attitude::Hostile:
+            return 0;
+        case Attitude::Cold:
+            return 30;
+        case Attitude::Neutral:
+            return 55;
+        case Attitude::Warm:
+            return 70;
+        case Attitude::Friend:
+            return 85;
+        // Kin give you all the ground there is -- the reserve, no argument.
+        case Attitude::Kin:
+            return 100;
+    }
+    return 0;
+}
+
+std::int32_t skillReachPercent(std::int32_t playerSkill, std::int32_t merchantSkill) noexcept {
+    // The GAP again, never the level, and halved: a fifteen-point edge on the
+    // keeper is seven points of slider. A novice does not grind Master Venn.
+    return std::clamp((playerSkill - merchantSkill) / 2, -30, 20);
+}
+
+std::int32_t haggleReach(const HaggleTerms& terms) noexcept {
+    if (terms.attitude == Attitude::Hostile) {
+        return 0;
+    }
+    return std::clamp(attitudeReachPercent(terms.attitude) +
+                          skillReachPercent(terms.playerSkill, terms.merchantSkill),
+                      0, kHaggleSlideMax);
+}
+
+SlideGround slideGround(const HaggleTerms& terms) noexcept {
+    SlideGround ground;
+    if (terms.goods == Goods::SellItem) {
+        // Haggle::open()'s sell ground, number for number.
+        std::int32_t opening = std::max(1, terms.basePrice);
+        if (terms.maxSellReserve > 0 && opening > terms.maxSellReserve) {
+            opening = terms.maxSellReserve;
+        }
+        const std::int32_t room = std::clamp(20 + terms.playerSkill / 5, 20, 40);
+        std::int32_t cap = std::max(opening, (opening * (100 + room) + 50) / 100);
+        if (terms.maxSellReserve > 0) {
+            cap = std::min(cap, std::max(opening, terms.maxSellReserve));
+        }
+        ground.atZero = opening;
+        ground.atFull = cap;
+        return ground;
+    }
+    ground.atZero = askingPrice(terms);
+    ground.atFull = std::min(ground.atZero, reservePrice(terms));
+    return ground;
+}
+
+std::int32_t slidPrice(const HaggleTerms& terms, std::int32_t slider) noexcept {
+    const std::int32_t at = std::clamp(slider, 0, kHaggleSlideMax);
+    const SlideGround ground = slideGround(terms);
+    // Rounded to NEAREST, askingPrice's own rule: on a two-coin ground a
+    // truncating slider would never move a ten-coin lantern at all, and the
+    // keeper's end is already guarded by the ground (never past the reserve,
+    // never past the coin-loop cap).
+    if (terms.goods == Goods::SellItem) {
+        return ground.atZero + ((ground.atFull - ground.atZero) * at + 50) / kHaggleSlideMax;
+    }
+    return ground.atZero - ((ground.atZero - ground.atFull) * at + 50) / kHaggleSlideMax;
+}
+
+SlideVerdict slideVerdict(const HaggleTerms& terms, std::int32_t slider) noexcept {
+    SlideVerdict out;
+    out.slider = std::clamp(slider, 0, kHaggleSlideMax);
+    out.reach = haggleReach(terms);
+    if (out.slider > out.reach) {
+        return out;
+    }
+    out.struck = true;
+    out.price = slidPrice(terms, out.slider);
+    if (out.slider == 0) {
+        out.deed = Deed::PaidAsking;
+        out.effort = 0;
+    } else if (out.slider * 2 <= out.reach) {
+        out.deed = Deed::HaggledFair;
+        out.effort = 1;
+    } else {
+        out.deed = Deed::HaggledHard;
+        out.effort = 2;
+    }
+    return out;
 }
 
 void Haggle::reset() noexcept {

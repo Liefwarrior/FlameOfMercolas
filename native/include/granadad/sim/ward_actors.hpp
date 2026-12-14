@@ -48,6 +48,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -55,9 +56,11 @@
 #include "granadad/sim/actor.hpp"
 #include "granadad/sim/angle.hpp"
 #include "granadad/sim/engine.hpp"
+#include "granadad/sim/persona.hpp"
 #include "granadad/sim/path_finder.hpp"
 #include "granadad/sim/tile_query.hpp"
 #include "granadad/sim/watch.hpp"
+#include "granadad/sim/ward_forecast.hpp"  // PHASE 15+ (LANE P)
 #include "granadad/sim/world_hash.hpp"
 
 namespace granadad::sim {
@@ -1150,6 +1153,32 @@ public:
     void tick(const TickContext& context) override;
     void hash_into(HashSink& sink) const override;
 
+    // ---- PHASE 15+ (LANE P): THE FORECAST (ward_forecast.hpp) -------------
+    // Next second's route searches, worked out on a worker thread. Off by
+    // default; on or off, every tick comes out the same (test_ward_forecast).
+    void setForecast(bool on);
+    [[nodiscard]] bool forecasting() const noexcept { return forecast_.forecast != nullptr; }
+    /// Starts the forecast for tick `next` right now -- the session does this
+    /// as the world loads, so the first tick after a load (the whole ward
+    /// routing at once) is worked out behind the fade-in. A no-op when off.
+    void forecastAhead(std::int64_t next);
+    /// The tick the forecast is working on (or finished), or -1.
+    [[nodiscard]] std::int64_t forecastTick() const noexcept {
+        return forecast_.forecast != nullptr ? forecast_.forecast->tick() : -1;
+    }
+    /// Waits for the forecast's worker to finish (tests; the game only waits
+    /// inside a tick the worker is already working out).
+    void forecastWait() noexcept {
+        if (forecast_.forecast != nullptr) {
+            forecast_.forecast->join();
+        }
+    }
+    /// Searches answered from the forecast / not in it. Never hashed or saved.
+    [[nodiscard]] std::int64_t forecastHits() const noexcept;
+    [[nodiscard]] std::int64_t forecastMisses() const noexcept;
+    [[nodiscard]] const TileQuery& tiles() const noexcept { return *tiles_; }
+    // ---- end PHASE 15+ (LANE P) -------------------------------------------
+
     // --- the save (phase 14) -----------------------------------------------
     //
     // THE WARD'S PEOPLE, AS BYTES. "WP", a version byte, then everything the
@@ -1166,6 +1195,12 @@ public:
     // failure leaves this population exactly as it was and returns false.
     void encodeSave(std::vector<std::uint8_t>& out) const;
     [[nodiscard]] bool decodeSave(std::span<const std::uint8_t> in);
+    /// PHASE 15: the presented guise the street reads (setPlayerGuise's three
+    /// fields), as its own optional save section. Written only while a guise
+    /// is up; decode is atomic and goes after decodeSave.
+    void encodeGuiseSave(std::vector<std::uint8_t>& out) const;
+    [[nodiscard]] bool decodeGuiseSave(std::span<const std::uint8_t> in);
+    [[nodiscard]] bool guiseUp() const noexcept { return playerGuise_ != Guise::None; }
 
     [[nodiscard]] const std::vector<WardActor>& actors() const noexcept { return actors_; }
     /// Parallel to actors(), in the same index order, which IS id order. Baked
@@ -1363,6 +1398,15 @@ public:
     /// flag beside it.
     void setPlayerIndoors(bool indoors) noexcept;
     [[nodiscard]] bool playerIndoors() const noexcept { return playerIndoors_; }
+    /// PHASE 15 (Lane R): the active Ring of Illusion face pushed beside
+    /// setPlayer(). Conditionally hashed/saved only when disguised, so the
+    /// population baseline never moves.
+    void setPlayerGuise(Guise guise, bool watchKin, StreetPosture posture) noexcept;
+    [[nodiscard]] Guise playerGuise() const noexcept { return playerGuise_; }
+    /// Sharpest eyes witnessing tile (x,y,band) on the street (Priest vs Stranger).
+    [[nodiscard]] Seer seerInSight(std::int32_t x, std::int32_t y, std::int32_t band,
+                                   std::int32_t radiusTiles,
+                                   std::int32_t exceptId = -1) const noexcept;
     /// What the Watch did this tick -- halts, demands, offences and arrests at
     /// reach -- read-and-clear, the blows' own mailbox rule (unhashed; the
     /// client says the lines and lands the arrest through the Gull's seam; the
@@ -1656,6 +1700,11 @@ private:
     /// A house's own brawl is not street business -- see setPlayerIndoors.
     /// HASHED, the deference flag's own reason.
     bool playerIndoors_ = false;
+    /// PHASE 15 (Lane R): active guise on the street; conditionally hashed/saved
+    /// only when playerGuise_ != Guise::None.
+    Guise playerGuise_ = Guise::None;
+    bool playerWatchKin_ = false;
+    StreetPosture playerPosture_ = StreetPosture::None;
 
     WardTypeTable types_;
     std::vector<WardActor> actors_;
@@ -1729,6 +1778,33 @@ private:
     std::vector<WardMoraleHold> moraleHolds_;
     /// Phase 11 (B3): live player Light luminance (0 when unlit; conditionally hashed).
     std::int32_t playerLightLum_ = 0;
+
+    // ---- PHASE 15+ (LANE P): THE FORECAST ---------------------------------
+    // The forecast's own copy of the ward: everything above, as of one moment
+    // (ward_forecast.cpp). Private -- nobody else copies a ward.
+    friend class WardForecast;
+    WardPopulation(const WardPopulation&) = default;
+    WardPopulation& operator=(const WardPopulation&) = default;
+    /// Makes `slot` this ward, as of now. Assigned over the last copy rather
+    /// than built fresh, so its vectors and its finder's scratch stay warm --
+    /// a fresh copy a second faulted in megabytes and stalled the frame.
+    void forecastCopyInto(std::unique_ptr<WardPopulation>& slot, RouteMemo* record) const;
+    /// finder_.find, answered from the forecast's memo when it holds the very
+    /// same question, and written into record_ when this IS the forecast.
+    bool findRoute(const PathStep& from, const PathStep& to, std::uint32_t salt,
+                   std::vector<PathStep>& out, Gait gait) const;
+    /// Holds the forecast; a copied ward forecasts nothing.
+    struct ForecastSlot {
+        std::unique_ptr<WardForecast> forecast;
+        ForecastSlot() noexcept = default;
+        ~ForecastSlot();
+        ForecastSlot(const ForecastSlot&) noexcept {}
+        ForecastSlot& operator=(const ForecastSlot&) noexcept { return *this; }
+    };
+    ForecastSlot forecast_;
+    const RouteMemo* memo_ = nullptr;  ///< the real tick's answers, during tick() only
+    RouteMemo* record_ = nullptr;      ///< the forecast copy's notebook
+    // ---- end PHASE 15+ (LANE P) -------------------------------------------
 };
 
 /// The two labels walkComponent_ carries. A cell is on the ward's own walking

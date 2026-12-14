@@ -272,6 +272,20 @@ std::int32_t spellWindCost(const Spell& spell) noexcept {
     return std::clamp(kCastFatiguePoints + extra, kCastFatiguePoints, 30);
 }
 
+std::int32_t linkMaxPoints(std::int32_t wit, std::int32_t linkcraft) noexcept {
+    return std::max(kLinkFloorPoints,
+                    kLinkPointsPerWit * wit + kLinkPointsPerLevel * std::max(0, linkcraft));
+}
+
+std::int32_t linkCost(const Spell& spell) noexcept {
+    return std::max(kLinkCostFloor, spellDifficulty(spell));
+}
+
+std::int32_t linkBackFinePerSecond(std::int32_t wit) noexcept {
+    // WIT/2 points a minute: WIT * 256 / 2 / 60 fine a second
+    return std::max(1, (std::max(0, wit) * kFatiguePointFine) / 120);
+}
+
 // ---------------------------------------------------------------------------
 // refusals
 // ---------------------------------------------------------------------------

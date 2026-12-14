@@ -75,13 +75,13 @@ std::vector<std::string> Session::grimoireRows() const {
     std::vector<std::string> rows;
     const sim::Grimoire& book = tavern_->dialogue().grimoire();
     const sim::Spell* held = tavern_->equippedSpell();
-    const std::int32_t wit = tavern_->effectiveAttributes().value(sim::AttributeId::Wit);
     rows.reserve(book.spells().size());
     for (const sim::Spell& spell : book.spells()) {
         std::string row = upperAscii(spell.displayName);
-        row += "  D" + std::to_string(sim::spellDifficulty(spell));
-        row += "  W" + std::to_string(sim::spellWindCost(spell));
-        row += "  " + std::to_string(sim::witScaledCooldown(spell.cooldownTicks, wit)) + "S";
+        // ROUND 5 (the director): words, not "D3 W5 400S" (and the 400 was
+        // ticks, never seconds).
+        row += "  HARD " + std::to_string(sim::spellDifficulty(spell));
+        row += "  " + std::to_string(sim::spellWindCost(spell)) + " WIND";
         if (spell.id.rfind("forged.", 0) == 0) {
             row += "  FORGED";
         }
@@ -415,7 +415,10 @@ DialogueViewState Session::mapPanelView() const {
     view.speaker = "THE CHART";
     // WHERE YOU ARE, right where a map's own "you are here" would go.
     view.epithet = placeLabel();
-    view.line = "KNOWN GROUND, OPEN LEADS AND WHO WILL TALK, RECKONED FROM WHERE YOU STAND.";
+    view.line = inOutfallDungeon()
+                    // R3-PLAY (D6): and says so when that isn't where you stand.
+                    ? "KNOWN GROUND, OPEN LEADS AND WHO WILL TALK, RECKONED FROM THE QUAY GRATE."
+                    : "KNOWN GROUND, OPEN LEADS AND WHO WILL TALK, RECKONED FROM WHERE YOU STAND.";
     // AND WHAT THE BLANK HALF OF THE PANEL IS WAITING FOR. All three sections
     // above are built out of casebook_.known() and nothing else -- see
     // mapRows' own header -- so the honest sentence is that the chart is a
@@ -634,7 +637,8 @@ DialogueViewState Session::journalPanelView() const {
         const sim::Lead& lead = raws.leads()[static_cast<std::size_t>(leadIndex)];
         const sim::LeadState what = book.state(leadIndex);
         view.line = what == sim::LeadState::Open ? lead.place + ". " + lead.what + "."
-                                                  : lead.found + " " + lead.detail;
+                                                  : book.foundText(leadIndex) + " " +
+                                                        book.detailText(leadIndex);
         // TASK #82. THE DATELINE, AND THE CROSS-REFERENCE -- what a
         // detective's log keeps that a bare topic list does not: when
         // this went in the book, what told you to come here, and (once
@@ -797,6 +801,9 @@ CreationPage Session::stripCard() const {
         if (awaitingKey_) {
             out.instruction = dev == InputDevice::Pad ? "PRESS A KEY. B CANCELS."
                                                       : "PRESS A KEY. ESC CANCELS.";
+        } else if (optionCursor_ < kSliderRows) {
+            out.instruction = dev == InputDevice::Pad ? "D-PAD LEFT/RIGHT ADJUSTS."
+                                                      : "LEFT/RIGHT ADJUSTS.";
         } else {
             out.instruction = "REBIND STEALS THE KEY.";
         }
@@ -837,9 +844,26 @@ CreationPage Session::stripCard() const {
     // direct-select arithmetic really answers to.
     constexpr int kCardRows = 12;
     const int total = static_cast<int>(rows.size());
-    const int screen = total > kCardRows ? std::clamp(cursor, 0, total - 1) / kCardRows : 0;
-    const int first = screen * kCardRows;
-    const int last = std::min(total, first + kCardRows);
+    int first = 0;
+    int last = 0;
+    if (optionsOpen_ && total > kSliderRows) {
+        // PHASE 15 (F3): THE SETTINGS ARE A SCREEN OF THEIR OWN. The eight
+        // setting rows used to run straight on into FORWARD, BACK, STEP LEFT
+        // -- a volume slider and a key binding in one column. The settings
+        // fill the first screen alone; the bindings page on from the second,
+        // twelve at a time.
+        const int at = std::clamp(cursor, 0, total - 1);
+        if (at < kSliderRows) {
+            last = kSliderRows;
+        } else {
+            first = kSliderRows + ((at - kSliderRows) / kCardRows) * kCardRows;
+            last = std::min(total, first + kCardRows);
+        }
+    } else {
+        const int screen = total > kCardRows ? std::clamp(cursor, 0, total - 1) / kCardRows : 0;
+        first = screen * kCardRows;
+        last = std::min(total, first + kCardRows);
+    }
     out.rows.reserve(static_cast<std::size_t>(last - first) + 1);
     const int windowFirst = window * kTopicPageSize;
     // The wait rows number THEMSELVES (`7 - DAWN 06:00`), so a printed key
@@ -851,12 +875,45 @@ CreationPage Session::stripCard() const {
     // ahead, information, not a key.
     const bool selfNumbered = waitOpen_;
     const bool digits = dev != InputDevice::Pad;
+    const auto splitOptionRow = [](const std::string& raw, std::string& label, std::string& value) {
+        const std::size_t dbl = raw.find("  ");
+        if (dbl != std::string::npos) {
+            label = raw.substr(0, dbl);
+            std::size_t valAt = dbl + 2;
+            while (valAt < raw.size() && raw[valAt] == ' ') {
+                ++valAt;
+            }
+            value = raw.substr(valAt);
+            return;
+        }
+        const std::size_t lastSp = raw.rfind(' ');
+        if (lastSp != std::string::npos) {
+            label = raw.substr(0, lastSp);
+            value = raw.substr(lastSp + 1);
+            return;
+        }
+        label = raw;
+        value.clear();
+    };
     // Measure master width across ALL pages of the list so turning pages
     // never shifts width.
     const int keyCells = (digits && !selfNumbered) ? 2 : 0;
     int maxMaster = 0;
+    int maxOptLabel = 0;
+    int maxOptValue = 0;
     for (const std::string& r : rows) {
-        maxMaster = std::max(maxMaster, keyCells + static_cast<int>(r.size()));
+        if (optionsOpen_) {
+            std::string l;
+            std::string v;
+            splitOptionRow(r, l, v);
+            maxOptLabel = std::max(maxOptLabel, static_cast<int>(l.size()));
+            maxOptValue = std::max(maxOptValue, static_cast<int>(v.size()));
+        } else {
+            maxMaster = std::max(maxMaster, keyCells + static_cast<int>(r.size()));
+        }
+    }
+    if (optionsOpen_) {
+        maxMaster = keyCells + maxOptLabel + 2 + maxOptValue;
     }
     out.measureMasterCells = maxMaster;
     for (int i = first; i < last; ++i) {
@@ -865,13 +922,19 @@ CreationPage Session::stripCard() const {
         if (digits && !selfNumbered && slot >= 0 && slot < kTopicPageSize) {
             row.key = std::to_string(slot + 1);
         }
-        row.label = rows[static_cast<std::size_t>(i)];
+        if (optionsOpen_) {
+            splitOptionRow(rows[static_cast<std::size_t>(i)], row.label, row.value);
+            row.measureValueCells = maxOptValue;
+        } else {
+            row.label = rows[static_cast<std::size_t>(i)];
+        }
         row.accent = panelInk().accent;
         out.rows.push_back(std::move(row));
     }
     if (last < total) {
         CreationPageRow more;
-        more.label = "+" + std::to_string(total - last);
+        // The settings screen says what's past it: the keys to rebind.
+        more.label = "+" + std::to_string(total - last) + (optionsOpen_ && last == kSliderRows ? " KEYS" : "");
         more.accent = panelInk().dim;
         more.selectable = false;
         out.rows.push_back(std::move(more));
@@ -898,7 +961,15 @@ CreationPage Session::stripCard() const {
         footKey(std::string(promptTabKeys(dev)), "KEYS");
         footKey(dev == InputDevice::Pad ? std::string("\x06\x04\x05") : std::string("\x04\x05"),
                 "CHANGE");
-        footKey(std::string(promptConfirmKey(dev)), "REBIND");
+        // PHASE 15 (F3): REBIND only where there's a key to rebind -- on the
+        // settings screen ENTER is just another nudge, and the arrows say so.
+        if (optionCursor_ >= kSliderRows) {
+            footKey(std::string(promptConfirmKey(dev)), "REBIND");
+        }
+        // PHASE 15 (F3): worded at rest. A settings page is read once by
+        // somebody who doesn't know its keys yet; bare TAB, arrows and a
+        // return glyph told them nothing.
+        out.tutorLocked = true;
     }
     footKey(back, "BACK");
     return out;
@@ -1487,6 +1558,14 @@ void Session::wearHighlightedKitRow() {
         return;
     }
     const bool wasWorn = tavern_->kit().isWorn(row->item);
+    // PHASE 15 (Lane R): using the worn Ring of Illusion opens the guise picker;
+    // putting it on for the first time wears it and opens the picker right away.
+    const bool isRing = !tavern_->guises().ringId().empty() &&
+                        tavern_->items().indexOf(tavern_->guises().ringId()) == row->item;
+    if (isRing && wasWorn) {
+        openGuiseMenu();
+        return;
+    }
     const sim::Tavern::StealResult done = tavern_->wearItem(row->item);
     if (audio_ != nullptr) {
         if (done.result != sim::ServiceResult::Served) {
@@ -1503,8 +1582,10 @@ void Session::wearHighlightedKitRow() {
             audio_->playOneShot(audio::SoundId::ClothRustle);
         }
     }
-    (void)wasWorn;
     say(done.line);
+    if (isRing && done.result == sim::ServiceResult::Served && tavern_->wearingIllusionRing()) {
+        openGuiseMenu();
+    }
 }
 
 void Session::dropHighlightedKitRow() {
@@ -1816,7 +1897,8 @@ void Session::toggleCharacterPack() {
     characterPage_ = 0;
     settlePackCursor(1);
     if (audio_ != nullptr) {
-        audio_->playOneShot(audio::SoundId::BookFlip);
+        // THE SOUND MAP: opening the pack is the bag, not a page.
+        audio_->playOneShot(characterPack_ ? audio::SoundId::PackOpen : audio::SoundId::BookFlip);
     }
 }
 
@@ -1984,8 +2066,10 @@ std::vector<std::string> Session::mapRows() const {
         return rows;
     }
     const std::vector<std::int32_t> heard = book.known();
-    const std::int32_t px = body_->tileX();
-    const std::int32_t py = body_->tileY();
+    // R3-PLAY (D6): reckoned from the grate under the ward (reckonPoint).
+    const Reckon at = reckonPoint();
+    const std::int32_t px = at.x;
+    const std::int32_t py = at.y;
 
     // -- known ground: the named places a heard lead has put in the book,
     // once each, in the order they were first heard of. The casebook's own
@@ -2045,6 +2129,87 @@ std::vector<std::string> Session::mapRows() const {
         rows.push_back("! " + notable->name + "  " + upperAscii(faction->id));
     }
     return rows;
+}
+
+// PHASE 15+ (LANE J): the notes' PACK pane -- inspectPaneView's item half, for any
+// carried or worn item, by row rather than by the tile's cursor.
+// ---------------------------------------------------------------------------
+
+InspectPane Session::packItemPane(const PackRow& at) const {
+    InspectPane pane;
+    const sim::ItemRegistry& items = tavern_->items();
+    const sim::Kit& kit = tavern_->kit();
+    const sim::ItemDef* thing = items.at(at.item);
+    if (thing == nullptr) {
+        return pane;
+    }
+    pane.open = true;
+    const auto digits = [](std::int32_t value) { return std::to_string(value); };
+    const std::int32_t carriedUnits =
+        at.kind == PackRow::Kind::Slot ? kit.count(at.item) : at.count;
+    const bool worn = at.kind == PackRow::Kind::Slot;
+    const std::int32_t lifted = at.inKit ? kit.stolen(at.item) : 0;
+    const sim::ItemInspect record = sim::inspectItem(*thing, carriedUnits, worn, lifted);
+    pane.title = record.name;
+    pane.kind = std::string(sim::itemCategoryName(record.category));
+    if (worn) {
+        pane.kind += std::string("  ") + std::string(sim::itemSlotSheetLabel(thing->slot));
+    }
+    if (record.stolen > 0) {
+        pane.alert = "THEIRS - LIFTED OFF SOMEBODY";
+        if (record.count > 1) {
+            pane.alert += ", " + digits(record.stolen) + " OF " + digits(record.count);
+        }
+    }
+    pane.prose = record.desc;
+    if (record.count > 1) {
+        pane.facts.push_back({"CARRIED", "X" + digits(record.count)});
+    }
+    std::int32_t unitDrams = record.unitDrams;
+    if (at.item == items.indexOf("bale")) {
+        unitDrams = tavern_->dialogue().crimes().baleUnits() *
+                    sim::contrabandWeight(tavern_->dialogue().crimes().baleGood());
+    }
+    pane.facts.push_back({"WEIGHT", digits(unitDrams) + " DRAMS" +
+                                        (record.count > 1 ? " EACH" : "")});
+    if (record.unitRoyals > 0) {
+        pane.facts.push_back(
+            {"WORTH", digits(record.unitRoyals) + " C" + (record.count > 1 ? " EACH" : "")});
+    }
+    if (record.damageHi > 0) {
+        pane.facts.push_back({"DAMAGE", digits(record.damageLo) + "-" + digits(record.damageHi) +
+                                            " " + record.damageWord});
+    }
+    if (thing->slot == sim::ItemSlot::Hand && record.grip == sim::WeaponGrip::TwoHanded) {
+        pane.facts.push_back({"GRIP", "TWO-HANDED"});
+    }
+    if (record.dr > 0) {
+        pane.facts.push_back({"ARMOUR", "TURNS " + digits(record.dr) + " A BLOW"});
+    }
+    if (const std::int32_t block = sim::shieldBlockPoints(*thing); block > 0) {
+        const std::int32_t level = tavern_->dialogue().skills().level(sim::kBlockSkill);
+        pane.facts.push_back(
+            {"BLOCK", "GUARD KEEPS " + digits(sim::blockKeptPercent(level, block)) + "%"});
+    }
+    if (!record.useLine.empty()) {
+        pane.facts.push_back({"EFFECT", record.useLine});
+    }
+    if (record.heat > 0) {
+        pane.facts.push_back({"HEAT", "+" + digits(record.heat) + " WITH THE WATCH"});
+    }
+    if (at.inKit) {
+        for (std::int32_t slot = 0; slot < sim::Tavern::kQuickSlotCount; ++slot) {
+            if (tavern_->slotItemIndex(slot) == at.item) {
+                pane.facts.push_back({"QUICK SLOT", digits(slot + 1 == 10 ? 0 : slot + 1)});
+                break;
+            }
+        }
+    }
+    if (at.kind == PackRow::Kind::Item && at.inKit && thing->slot != sim::ItemSlot::None &&
+        !thing->fixed) {
+        gearCompareLines(tavern_->compareGear(at.item), *thing, *tavern_, pane);
+    }
+    return pane;
 }
 
 }  // namespace granadad::render

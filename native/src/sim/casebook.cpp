@@ -36,6 +36,62 @@ namespace {
     return found != node.end() && found->is_boolean() && found->get<bool>();
 }
 
+// One record's fields laid over another's: what `later` says wins, a null
+// takes the field away (a key the old file spells one way and the new pages
+// don't want any more), and anything `later` doesn't name stays as it was.
+void layOver(nlohmann::json& old, const nlohmann::json& later) {
+    for (auto it = later.begin(); it != later.end(); ++it) {
+        if (it->is_null()) {
+            old.erase(it.key());
+        } else {
+            old[it.key()] = *it;
+        }
+    }
+}
+
+// content/ only ever gets new files, so what's been rewritten in a case file
+// since it shipped sits in <name>_more.json beside it: `case` laid over the
+// file's own `case`, and each lead laid over the lead with its id (one with an
+// id the file hasn't got goes on the end). No _more page, or one that won't
+// parse, and it's the file as it is. test_casebook checks the shipped ones land.
+void withMorePage(nlohmann::json& root, const std::filesystem::path& path) {
+    std::ifstream file(path.parent_path() / (path.stem().string() + "_more.json"));
+    if (!file) {
+        return;
+    }
+    const nlohmann::json more = nlohmann::json::parse(file, nullptr, false);
+    if (more.is_discarded() || !more.is_object()) {
+        return;
+    }
+    if (const auto later = more.find("case"); later != more.end() && later->is_object()) {
+        if (!root.contains("case") || !root["case"].is_object()) {
+            root["case"] = nlohmann::json::object();
+        }
+        layOver(root["case"], *later);
+    }
+    const auto laterLeads = more.find("leads");
+    if (laterLeads == more.end() || !laterLeads->is_array()) {
+        return;
+    }
+    if (!root.contains("leads") || !root["leads"].is_array()) {
+        root["leads"] = nlohmann::json::array();
+    }
+    nlohmann::json& leads = root["leads"];
+    for (const nlohmann::json& later : *laterLeads) {
+        if (!later.is_object() || !later.contains("id") || !later["id"].is_string()) {
+            continue;
+        }
+        const auto same = std::find_if(leads.begin(), leads.end(), [&later](const nlohmann::json& one) {
+            return one.is_object() && one.contains("id") && one["id"] == later["id"];
+        });
+        if (same != leads.end()) {
+            layOver(*same, later);
+        } else {
+            leads.push_back(later);
+        }
+    }
+}
+
 void put_string(HashSink& sink, std::string_view text) {
     sink.put_int(static_cast<std::uint32_t>(text.size()));
     for (const char c : text) {
@@ -75,6 +131,10 @@ CasebookRaws CasebookRaws::load(const std::filesystem::path& contentDir) {
     return loadFile(casebookRawsPath(contentDir));
 }
 
+// A <name>_more.json beside the file is laid over it before anything is read
+// out of it (withMorePage, above): content/ only gets new files, so that's where
+// a case file's later rewrites live. casebook.json has one; the courier's and
+// the eviction's don't, and read as they are.
 CasebookRaws CasebookRaws::loadFile(const std::filesystem::path& path) {
     CasebookRaws out;
     std::ifstream file(path);
@@ -89,6 +149,7 @@ CasebookRaws CasebookRaws::loadFile(const std::filesystem::path& path) {
     if (root.is_discarded() || !root.is_object()) {
         return out;
     }
+    withMorePage(root, path);
 
     const auto caseNode = root.find("case");
     if (caseNode != root.end() && caseNode->is_object()) {
@@ -138,6 +199,11 @@ CasebookRaws CasebookRaws::loadFile(const std::filesystem::path& path) {
         lead.start = boolField(node, "start");
         lead.deadEnd = boolField(node, "deadEnd");
         lead.close = boolField(node, "close");
+        lead.endsTrail = boolField(node, "endsTrail");
+        lead.reopenedBy = stringField(node, "reopenedBy");
+        lead.reopenFound = stringField(node, "reopenFound");
+        lead.reopenDetail = stringField(node, "reopenDetail");
+        lead.seam = stringField(node, "seam");
         const auto site = node.find("site");
         if (site != node.end() && site->is_object()) {
             lead.site.x = intField(*site, "x");
@@ -332,13 +398,17 @@ LookResult Casebook::look(std::int32_t tileX, std::int32_t tileY, std::int32_t b
         return out;
     }
     if (was != LeadState::Open) {
-        out.line = lead.found;
+        out.line = foundText(best);
         return out;
     }
 
     // A LOOK THAT LANDS.
     out.found = true;
-    out.line = lead.found;
+    out.line = foundText(best);
+    // PHASE 15: a dead end that has turned around points somewhere now --
+    // at its seam -- even though it puts nothing new in the book.
+    const bool turned = reopened(best);
+    out.seam = turned && !lead.seam.empty();
     dread_ = std::min<std::int32_t>(100, dread_ + std::max<std::int32_t>(0, lead.dread));
     for (const std::string& id : lead.opens) {
         if (hear(raws_->indexOf(id), nowSeconds)) {
@@ -352,12 +422,106 @@ LookResult Casebook::look(std::int32_t tileX, std::int32_t tileY, std::int32_t b
     // of those open no NEW entry and are still very much followed. What makes a
     // lead cold is that it points nowhere at all, checked against the author's
     // own deadEnd flag by a case rather than trusted to agree with it.
-    state_[static_cast<std::size_t>(best)] =
-        static_cast<std::uint8_t>(lead.opens.empty() ? LeadState::Cold : LeadState::Followed);
+    // PHASE 15: AND A DEAD END THAT TURNED AROUND isn't one any more. The
+    // Outfall, read again once the Drowned Hold says the grate was cut,
+    // points down through it -- Followed, not struck through twice.
+    state_[static_cast<std::size_t>(best)] = static_cast<std::uint8_t>(
+        lead.opens.empty() && !turned ? LeadState::Cold : LeadState::Followed);
     if (lead.close) {
         closed_ = true;
     }
+    // PHASE 15: reading THIS lead may turn an earlier dead end around --
+    // back in the book, Open, so it counts like a lead this look opened.
+    out.opened += settleReopens();
     return out;
+}
+
+std::int32_t Casebook::settleReopens() {
+    if (raws_ == nullptr) {
+        return 0;
+    }
+    std::int32_t moved = 0;
+    for (std::size_t i = 0; i < state_.size() && i < raws_->leads().size(); ++i) {
+        if (static_cast<LeadState>(state_[i]) == LeadState::Cold &&
+            reopened(static_cast<std::int32_t>(i))) {
+            state_[i] = static_cast<std::uint8_t>(LeadState::Open);
+            ++moved;
+        }
+    }
+    return moved;
+}
+
+bool Casebook::reopenOldTrailClose(bool settledBelow) noexcept {
+    if (!closed_ || settledBelow || raws_ == nullptr) {
+        return false;
+    }
+    bool trailEnded = false;
+    for (std::size_t i = 0; i < state_.size() && i < raws_->leads().size(); ++i) {
+        const LeadState s = static_cast<LeadState>(state_[i]);
+        if (s != LeadState::Cold && s != LeadState::Followed) {
+            continue;
+        }
+        if (raws_->leads()[i].close) {
+            return false;  // a lead that still closes it was read: it stays shut
+        }
+        trailEnded = trailEnded || raws_->leads()[i].endsTrail;
+    }
+    if (!trailEnded) {
+        return false;
+    }
+    closed_ = false;
+    return true;
+}
+
+bool Casebook::reopened(std::int32_t lead) const noexcept {
+    if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
+        return false;
+    }
+    const std::string& by = raws_->leads()[static_cast<std::size_t>(lead)].reopenedBy;
+    if (by.empty()) {
+        return false;
+    }
+    const LeadState that = state(raws_->indexOf(by));
+    return that == LeadState::Cold || that == LeadState::Followed;
+}
+
+bool Casebook::deadEndNow(std::int32_t lead) const noexcept {
+    if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
+        return false;
+    }
+    return raws_->leads()[static_cast<std::size_t>(lead)].deadEnd && !reopened(lead);
+}
+
+const std::string& Casebook::foundText(std::int32_t lead) const noexcept {
+    static const std::string kNone;
+    if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
+        return kNone;
+    }
+    const Lead& one = raws_->leads()[static_cast<std::size_t>(lead)];
+    return reopened(lead) && !one.reopenFound.empty() ? one.reopenFound : one.found;
+}
+
+const std::string& Casebook::detailText(std::int32_t lead) const noexcept {
+    static const std::string kNone;
+    if (raws_ == nullptr || lead < 0 || static_cast<std::size_t>(lead) >= raws_->leads().size()) {
+        return kNone;
+    }
+    const Lead& one = raws_->leads()[static_cast<std::size_t>(lead)];
+    return reopened(lead) && !one.reopenDetail.empty() ? one.reopenDetail : one.detail;
+}
+
+bool Casebook::seamOpen(std::string_view seam) const noexcept {
+    if (raws_ == nullptr || seam.empty()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < raws_->leads().size(); ++i) {
+        const auto index = static_cast<std::int32_t>(i);
+        if (raws_->leads()[i].seam == seam && reopened(index) &&
+            state(index) == LeadState::Followed) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Casebook::hashInto(HashSink& sink) const {

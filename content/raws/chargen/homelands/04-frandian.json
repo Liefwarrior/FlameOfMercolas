@@ -1,0 +1,16 @@
+{
+  "id": "frandian",
+  "land": "FRANDIA",
+  "people": "FRANDIAN",
+  "oneLine": "From the Frandian coast, the fishing villages and the huts. The empire calls your people barbarians.",
+  "canon": "'Frandia, where the war hungry Frelians lived in their huts' (novel L144); 'the barbarians of Frandia' (L729); a small fishing village on the coast of Frandia (L1422); 'a Frandian' (L1479).",
+  "notes": "Leanings: MGT and VIG; heavy_arms for a fighting people (L729), fishing for the coastal fishing villages (L1422).",
+  "attributes": { "MGT": 2, "VIG": 1 },
+  "skills": { "heavy_arms": 3, "fishing": 3 },
+  "trait": {
+    "name": "WAR-HUNGRY",
+    "text": "Frelian blood. You take a beating longer than a Trojian thinks you should.",
+    "canon": "'the war hungry Frelians' (L144); 'the barbarians of Frandia' (L729).",
+    "effects": [ { "kind": "hpMax", "amount": 4 } ]
+  }
+}

@@ -121,7 +121,7 @@ legend.cpp prints, the row is what the ward says.
 | `legend.roofs.4` | THE ROOFS  --  THE WARD'S OWN SHADOW | Nobody looks up. You are what they'd see if they did. |
 | `legend.flame.1` | THE FLAME  --  DISCIPLE | In the Mission's book already. Not your face, your work. |
 | `legend.flame.2` | THE FLAME  --  THE FLAME'S MAN | The priests nod your way now. The dockers saw it. |
-| `legend.flame.3` | THE FLAME  --  WIELDER OF THE FLAME | Doors open before you knock. Some folk cross the street. |
+| `legend.flame.3` | THE FLAME  --  GABRI'S RIGHT HAND | Doors open before you knock. Some folk cross the street. |
 | `legend.flame.4` | THE FLAME  --  THE ONE WHO WENT DOWN THERE | Down there and back. The quay stopped asking why. |
 | `legend.trade.1` | THE TRADE  --  STALLKEEP | A job done and coin taken for it. The counter remembers. |
 | `legend.trade.2` | THE TRADE  --  TRADER | Your word buys on credit. Not much. But some. |

@@ -217,49 +217,29 @@ foreach ($hour in 1, 8, 16, 22) {
     if ($LASTEXITCODE -ne 0) { Fail "the save-load gate failed on Windows at hour $hour (exit $LASTEXITCODE) -- a save the engine wrote did not load back into the same world." }
 }
 
-# --- 1d. the SHIPPED game, with nothing set --------------------------------
-#
-# S1 published a dist\granadad.exe that could not start here. It resolved its
-# content directory to the build container's /src/content, and nothing in this
-# script or in the docker build ever ran it -- both set GRANADAD_CONTENT_DIR
-# first, for the TEST binaries, so the gate was structurally blind to the one
-# path a player takes. README.md documents this exact command as "the game".
-#
-# So: environment cleared, real .exe, real frame written to disk.
-
-$gameExe = Join-Path $DistDir 'granadad.exe'
-if (Test-Path -LiteralPath $gameExe) {
-    Write-Host ''
-    Write-Host '--- 1d. the shipped game boots with GRANADAD_CONTENT_DIR cleared'
-    $shot = Join-Path $DistDir 'verify-smoke.png'
-    if (Test-Path -LiteralPath $shot) { Remove-Item -LiteralPath $shot -Force }
-
-    $saved = $env:GRANADAD_CONTENT_DIR
-    Remove-Item Env:\GRANADAD_CONTENT_DIR -ErrorAction SilentlyContinue
-    try {
-        & $gameExe "--smoke=40" "--screenshot=$shot"
-        $gameExit = $LASTEXITCODE
-    } finally {
-        $env:GRANADAD_CONTENT_DIR = $saved
+Write-Host ''
+Write-Host '--- 1c3. the population twin, plain and with the forecast worker on'
+# PHASE 15+ (A5). The forecast works out next second's routes on a worker
+# thread; the tick must come out the same either way. Both runs are held to
+# the population baseline, and the forecast run prints its memo's hits and
+# misses and fails if it answered nothing -- so a pass here proves the worker
+# actually did the work, not just that it was switched on.
+$popBaseline = '0x499B2D62A49840B5'
+foreach ($extra in @(@(), @('--forecast'))) {
+    $popArgs = @('--population', '--population-hour', '16', '--ticks', '7200') + $extra
+    $popLog = & $gateExe @popArgs
+    $popExit = $LASTEXITCODE
+    $popLog | Select-String -Pattern 'run A|hits|IDENTICAL|PASS|FAIL' | ForEach-Object { Write-Host "    $_" }
+    if ($popExit -ne 0) { Fail "the population twin ($($popArgs -join ' ')) failed on Windows (exit $popExit)." }
+    if (-not ($popLog -match [regex]::Escape($popBaseline))) {
+        Fail "the population twin ($($popArgs -join ' ')) did not reach the baseline $popBaseline."
     }
-    Write-Host "    exit code: $gameExit"
-    if ($gameExit -ne 0) {
-        Fail @"
-the shipped game could not start with no environment set (exit $gameExit).
-
-        This is what a player gets. granadad.exe has to find content\maps\baked
-        by walking up from its own directory -- dist\granadad.exe is one level
-        below <repo>\content. See granadad::content::searchForContentDir.
-"@
-    }
-    Require $shot 'granadad.exe reported success but wrote no frame.'
-    $shotBytes = (Get-Item -LiteralPath $shot).Length
-    Write-Host "    wrote $shot ($shotBytes bytes)"
-    if ($shotBytes -lt 1000) { Fail 'the captured frame is too small to be a real PNG.' }
-} else {
-    Write-Host ''
-    Write-Host '--- 1d. SKIPPED: dist\granadad.exe is not present (client build off?)'
 }
+
+# --- 1d used to boot dist\granadad.exe with GRANADAD_CONTENT_DIR cleared and
+# write a frame. That was the raylib client, which is gone (Godot is the front
+# end now). The docker build still checks that granadad-twin-gate finds its
+# own content tree from dist\ with nothing set.
 
 # --- 2. the comparators -----------------------------------------------------
 

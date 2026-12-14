@@ -1,0 +1,51 @@
+{
+  "id": "topics_more",
+  "notes": [
+    "Added to topics.json, never edited into it: content/ only gets new files.",
+    "A row here names a topic by id and carries only the fields it changes; they're laid over that topic's row in topics.json. The sim's TopicCatalog::load and the Godot front end's talk.gd both read it this way.",
+    "What changed is the Godot pages' wording: how you put the question (ask) and what the street says about it (general)."
+  ],
+  "topics": [
+    {
+      "id": "the-bloodletter",
+      "ask": "The body at the grate",
+      "general": "A stevedore came up against {the-outfall|the Outfall grate} at low tide, two nights gone. {mission-of-the-flame|The Mission} took him in for rites. Those who {mission-body|saw him} do not like to say what they saw."
+    },
+    {
+      "id": "mission-body",
+      "ask": "The dead man's wounds"
+    },
+    {
+      "id": "black-ichor",
+      "ask": "The black on the flagstones"
+    },
+    {
+      "id": "the-outfall",
+      "general": "The sewer mouth in the seawall. The water off it has run warm all week, and the fishing boats keep clear."
+    },
+    {
+      "id": "weighhouse-ledger",
+      "ask": "The berth ledger"
+    },
+    {
+      "id": "vanished-clerk",
+      "ask": "The struck line"
+    },
+    {
+      "id": "gilded-gull",
+      "general": "The captains' house on the Tarwalk. Master Venn keeps it."
+    },
+    {
+      "id": "saltgate-watch",
+      "general": "The Watch keeps a post at the head of Saltgate Rise. Sergeant Vess has it; Sergeant Brakk has the guardhouse and the cells."
+    },
+    {
+      "id": "mission-of-the-flame",
+      "general": "Father Maell's house at the waterline: soup, bunks, and a door that is not shut at night. You can see its lantern-turret over the roofs."
+    },
+    {
+      "id": "mercian-war",
+      "ask": "The war"
+    }
+  ]
+}

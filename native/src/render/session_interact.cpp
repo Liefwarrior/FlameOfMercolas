@@ -1,15 +1,34 @@
 // Session interaction: examine, interact and its target resolution, take, search, lift, steal, lock picking.
 #include "session_internal.hpp"
 
+#include "granadad/render/pull.hpp"
 #include "granadad/render/stand_surfaces.hpp"
 
 // THE AUDIO WIRING PASS, as in session.cpp: this file speaks to the audio engine in ids only; see
 // setAudio() in session.hpp and the determinism note in audio_engine.hpp.
 #include "granadad/audio/audio_engine.hpp"
+#include "granadad/sim/ward_voice.hpp"
 
 namespace granadad::render {
 
 namespace {
+
+/// THE ONE AIMED TARGET'S CONE (lane H's ROUND 3 rule, decided where the
+/// target is): is the body at (tx, ty) Q8 more than kAimConeBam off the eye's
+/// line? The reticle reads it off the target, never measuring on its own.
+[[nodiscard]] bool offAimCone(std::int32_t px, std::int32_t py, std::int32_t yaw,
+                              std::int32_t tx, std::int32_t ty) {
+    const std::int32_t bearing = pullTickBam(px, py, tx, ty);
+    std::int32_t off = (bearing - (yaw & 65535)) & 65535;
+    if (off > 32768) {
+        off = 65536 - off;
+    }
+    return off > kAimConeBam;
+}
+
+/// F1: how close to the sawn bars (the dungeon's entry tile, Manhattan) the use
+/// key takes you back up them.
+constexpr std::int32_t kGrateReachTiles = 2;
 
 /// PHASE 9 ROUND 3: WHETHER A BODY IS TRADING BLOWS WITH YOU -- in the fight
 /// the room is resolving (Tavern::currentFight: the player plus the
@@ -123,6 +142,13 @@ void Session::examine() {
     const std::int32_t tileX = body_->tileX();
     const std::int32_t tileY = body_->tileY();
     const std::int32_t band = body_->band();
+    if (inOutfallDungeon()) {
+        const sim::DungeonActionResult seen = dungeon_.examineAt(tileX, tileY, band);
+        if (seen.handled) {
+            sayBeats(seen.line);  // G1: a clue read whole, a sentence at a time
+            return;
+        }
+    }
     const std::int64_t now = caseNowSeconds();
     const auto lookIn = [&](sim::Casebook& book) {
         sim::LookResult got = book.look(tileX, tileY, band, now);
@@ -176,7 +202,9 @@ void Session::examine() {
     // -- walking across the district to learn that the sea is the wrong
     // question is work, and a game that let that read the same as a blank tile
     // would be a game telling you not to look.
-    const bool cold = saw.found && saw.opened == 0;
+    // PHASE 15: a dead end that turned around (saw.seam) points somewhere
+    // now, so it doesn't say COLD on the second read.
+    const bool cold = saw.found && saw.opened == 0 && !saw.seam;
     say(cold ? saw.line + "  (COLD)" : saw.line);
     // THE CASEBOOK PASS: THE MOMENT LEADS OPEN, ANNOUNCED.
     //
@@ -215,11 +243,27 @@ void Session::movePick(int delta) { tavern_->movePick(delta); }
 void Session::probeLock() {
     const sim::Tavern::PickResult felt = tavern_->probeLock();
     say(felt.line);
+    // THE SOUND MAP: the wire was silent. Read off the result, one-way.
+    if (audio_ != nullptr) {
+        if (felt.opened) {
+            audio_->playOneShot(audio::SoundId::LockOpened);
+        } else if (felt.feel == sim::Feel::Set) {
+            audio_->playOneShot(audio::SoundId::LockPinSet);
+        } else if (felt.feel == sim::Feel::Broke || felt.feel == sim::Feel::Jammed) {
+            audio_->playOneShot(audio::SoundId::LockPickBroke);
+        } else if (felt.feel != sim::Feel::Idle) {
+            audio_->playOneShot(audio::SoundId::LockMiss);
+        }
+    }
 }
 
 void Session::forceLock() {
     syncTavernToBody();
-    say(tavern_->forceLock().line);
+    const sim::Tavern::PickResult forced = tavern_->forceLock();
+    say(forced.line);
+    if (audio_ != nullptr && forced.opened) {
+        audio_->playOneShot(audio::SoundId::LockForced);  // THE SOUND MAP
+    }
 }
 
 void Session::stopPicking() {
@@ -254,6 +298,103 @@ void Session::interact() {
         return;
     }
     syncTavernToBody();
+    if (inOutfallDungeon()) {
+        // R3-PLAY: ONE SOURCE OF TRUTH. The key does what the reticle names --
+        // resolveInteract() decides, here and on the HUD, and this only
+        // carries it out. It used to walk its own copy of the order at the
+        // sim's reach while the prompt walked another at its own, and a press
+        // under "LOOK" confronted the Thin Fellow from five tiles off.
+        const InteractTarget aimed = resolveInteract();
+        switch (aimed.act) {
+            case InteractTarget::Act::None:
+                return;
+            case InteractTarget::Act::Ember:
+                // F2: Gabri's ember, opened in the Thin Fellow's face.
+                (void)openEmber();
+                return;
+            case InteractTarget::Act::Stair:
+                // F1: standing on the flight, the use key takes it.
+                if (!tryDropDown().ok()) {
+                    (void)tryClimb();
+                }
+                return;
+            case InteractTarget::Act::Rest:
+                // G3: the crew's bedroll, the Parlour's basin -- lie up and mend.
+                (void)restBelow();
+                return;
+            case InteractTarget::Act::GabriBeat:
+                (void)takeGabriBeat();  // CLIMAX (V10)
+                return;
+            case InteractTarget::Act::GrateUp:
+                // F1: the sawn bars go both ways. Back up onto the quay, the
+                // dungeon as you left it -- so a player who came down without
+                // the means to finish the Parlour isn't shut in under the ward.
+                say(dungeonRaws_.grateUpLine());
+                pendingWorldTransition_ = PendingWorldTransition{
+                    "docks_surface",
+                    sim::outfall::kSurfaceOutfallX,
+                    sim::outfall::kSurfaceOutfallY,
+                    sim::docks::kBandQuayside,
+                    sim::kFacingWest,
+                    false,
+                };
+                return;
+            case InteractTarget::Act::DungeonUse: {
+                // PHASE 15+ (A4): a duel starts on the room's own dial.
+                dungeon_.setDifficulty(tavern_->difficulty());
+                const sim::DungeonActionResult act =
+                    dungeon_.interactAt(body_->tileX(), body_->tileY(), body_->band());
+                if (!act.line.empty()) {
+                    sayBeats(act.line);  // G1: every line down here read whole
+                }
+                if (act.exitedDungeon) {
+                    // F1: up through Merle's floor into his boathouse (K20),
+                    // facing out of it. The case already closed in the
+                    // Parlour; the epilogue opens on arrival.
+                    pendingWorldTransition_ = PendingWorldTransition{
+                        "docks_surface",
+                        sim::outfall::kMerleFloorX,
+                        sim::outfall::kMerleFloorY,
+                        sim::outfall::kMerleFloorBand,
+                        sim::outfall::kMerleFloorYaw,
+                        true,
+                    };
+                }
+                return;
+            }
+            case InteractTarget::Act::DungeonLook:
+                examine();
+                return;
+            case InteractTarget::Act::Legacy:
+                break;
+        }
+    } else if (dungeon_.exitedThroughMerle() &&
+               casebook_.seamOpen("dungeon_seam_outfall")) {
+        // F1: the grate after the ending. It's been wired shut; say so rather
+        // than let the use key fall through to nothing.
+        const std::int32_t dx = body_->tileX() - sim::outfall::kSurfaceOutfallX;
+        const std::int32_t dy = body_->tileY() - sim::outfall::kSurfaceOutfallY;
+        if ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) <= sim::outfall::kReachTiles) {
+            say(dungeonRaws_.grateSealedLine());
+            return;
+        }
+    } else if (canEnterOutfall()) {
+        const std::int32_t dx = body_->tileX() - sim::outfall::kSurfaceOutfallX;
+        const std::int32_t dy = body_->tileY() - sim::outfall::kSurfaceOutfallY;
+        const std::int32_t dist = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+        if (dist <= sim::outfall::kReachTiles) {
+            pendingWorldTransition_ = PendingWorldTransition{
+                "outfall_dungeon",
+                sim::outfall::kEntryTileX,
+                sim::outfall::kEntryTileY,
+                sim::outfall::kLevel1Band,
+                sim::outfall::kEntryYaw,
+                false,
+            };
+            say("YOU SLIDE THE SAWN BARS ASIDE AND DROP INTO THE OUTFALL.");
+            return;
+        }
+    }
     const bool sneaking = stance() == sim::Stance::Crouched;
 
     // #85. THE WHOLE RESOLUTION RULE. See this method's own header in
@@ -352,7 +493,11 @@ void Session::interact() {
             talkOpenTileY_ = body_->tileY();
             // PHASE 13: and the same tile goes on every answer this talk
             // logs, so the journal can say where you met them.
-            tavern_->dialogue().setSpeakerSite(body_->tileX(), body_->tileY(), body_->band());
+            // R3-PLAY (D6): the site as the surface reckons it -- under the
+            // ward, the quay grate -- so the journal's "last met" can't name
+            // a street the dungeon's tile numbers happen to share.
+            const Reckon site = reckonPoint();
+            tavern_->dialogue().setSpeakerSite(site.x, site.y, site.band);
             const sim::DialogueDirector& talk = tavern_->dialogue();
             recordDialogueReply(talk.greeting(), {});
             sayAs(talk.speaker().name, talk.greeting(), false);
@@ -363,7 +508,14 @@ void Session::interact() {
             return;
         }
         tavern_->setTalkClock(caseNowSeconds());
-        if (tavern_->talkTo()) {
+        // PLAY2: THE PERSON THE EYE IS ON, house or street (aimedPerson) --
+        // ahead of the thing on the ground: a face beats a prop.
+        const AimedPerson aimed = aimedPerson(kTalkAimReachQ8);
+        if (aimed.houseId >= 0 && tavern_->talkToActor(aimed.houseId)) {
+            opened();
+            return;
+        }
+        if (aimed.wardId >= 0 && talkToWard()) {
             opened();
             return;
         }
@@ -375,10 +527,6 @@ void Session::interact() {
         // and a rope on the Tarwalk must beat it. Upright only: crouched,
         // the press is a lift or the box chain's TAKE QUIETLY below.
         if (!leadNamedInReach() && takeNearestItem()) {
-            return;
-        }
-        if (talkToWard()) {
-            opened();
             return;
         }
     } else {
@@ -394,6 +542,12 @@ void Session::interact() {
     // changes what the NOTICE rule does with this (stealth.hpp), never which
     // function answers, so "facing a lock picks it, sneaking or not" is
     // already true with no branch here.
+    // PHASE 15+ (LANE T): a lodger's box with its lock already open opens
+    // the container page first -- you see what's in it, and that it's a
+    // crime, before a hand goes in. steal() (G) still empties it in one go.
+    if (openStrongboxContainer()) {
+        return;
+    }
     if (stealNearestThing()) {
         return;
     }
@@ -416,11 +570,151 @@ void Session::interact() {
         return;
     }
 
+    // 4b. PLAY2: SOMEBODY IN THE CONE, OUT OF EARSHOT. Say so, rather than
+    // read the cobbles at a woman the reticle is sitting on.
+    if (!sneaking && !leadNamedInReach()) {
+        if (const std::string far = tooFarToHail(); !far.empty()) {
+            say(far + " WON'T HEAR YOU FROM HERE.");
+            return;
+        }
+    }
+
     // 5. NOTHING RESOLVED: the investigation look, which never refuses.
     // examine() re-checks talking()/picking()/casebookOpen_ on its own, all
     // of which dismissOverlays() above already settled, so this is safe to
     // call unconditionally.
     examine();
+}
+
+Session::AimedPerson Session::aimedPerson(std::int32_t reachQ8) const {
+    return aimedPersonFrom(body_->x(), body_->y(), body_->band(), body_->yaw(), reachQ8);
+}
+
+Session::AimedPerson Session::aimedPersonFrom(std::int32_t px, std::int32_t py,
+                                              std::int32_t band, sim::Angle yaw,
+                                              std::int32_t reachQ8) const {
+    // PLAY2: E NEEDED PIXEL-EXACT AIM. The Gull's roster answered by distance
+    // alone and the street by a sixty-degree fan with a nearest-anyone
+    // fallback, both at two tiles -- so a woman three steps up the Tarwalk,
+    // dead centre, was out of earshot and E read the cobbles instead. Now one
+    // cone for both rosters: the eye's line passes within the body's own
+    // half-width plus tan(15 deg) of the distance, a clear line between, and
+    // the NEAREST such body wins. Integer throughout, because who answers is
+    // a sim fact (the conversation it opens is hashed).
+    AimedPerson out;
+    AimedPerson under;
+    const std::int64_t fx = sim::forward_x_q16(yaw);
+    const std::int64_t fy = sim::forward_y_q16(yaw);
+    const std::int32_t eyeTileX = sim::q8_tile(px);
+    const std::int32_t eyeTileY = sim::q8_tile(py);
+    std::int64_t bestLen2 = 0;
+    bool bestOff = false;
+    std::int64_t underLen2 = 0;
+    // Whether the last body considered stands near the eye's line (its centre
+    // inside about 22 degrees) or is only clipped by the cone's body-width
+    // margin. The NEAREST near-the-line body wins; a body the cone merely
+    // clips -- a customer at your elbow, wide of the reticle -- answers only
+    // when nobody stands near the line. So Brann across his counter beats
+    // the man at your shoulder, and a woman two steps off at ten degrees
+    // still beats a man three steps out dead centre.
+    bool off = false;
+    // -2: underfoot. -1: not on them.
+    const std::int64_t reach2 = static_cast<std::int64_t>(reachQ8) * reachQ8;
+    const auto consider = [&](std::int32_t tx, std::int32_t ty, std::int32_t tileX,
+                              std::int32_t tileY) -> std::int64_t {
+        const std::int64_t dx = tx - px;
+        const std::int64_t dy = ty - py;
+        const std::int64_t len2 = dx * dx + dy * dy;
+        if (len2 > reach2) {
+            return -1;
+        }
+        // Underfoot (inside half a tile) has no angle to be off by; it's
+        // the fallback, so a customer at your elbow can't take the press
+        // meant for the keeper you're looking at.
+        if (len2 <= 128 * 128) {
+            return -2 - len2;
+        }
+        {
+            // along and across the eye's line, Q8 (f is Q16).
+            const std::int64_t along = (dx * fx + dy * fy) / sim::kTrigOne;
+            std::int64_t across = (dx * fy - dy * fx) / sim::kTrigOne;
+            across = across < 0 ? -across : across;
+            off = across * 1000 > along * kTalkLineTanMilli;
+            if (along <= 0 ||
+                across * 1000 > kTalkBodyRadiusQ8 * 1000 + along * kTalkConeTanMilli) {
+                return -1;
+            }
+            // Arm's reach needs no sight line -- the Gull's bar is authored
+            // as solid masonry, and a counter is waist high (the witness
+            // rule's own two tiles of grace, Tavern::kWitnessReachTiles).
+            if (len2 > 2LL * 256 * 2 * 256 &&
+                !tiles_->lineOfSight(eyeTileX, eyeTileY, tileX, tileY, band)) {
+                return -1;
+            }
+        }
+        return len2;
+    };
+    for (const sim::Actor& actor : tavern_->actors()) {
+        if (!actor.present() || actor.band() != band || actor.role() == sim::ActorRole::Vermin ||
+            sim::isFloored(actor.activity())) {
+            continue;
+        }
+        const std::int64_t len2 = consider(actor.x(), actor.y(), actor.tileX(), actor.tileY());
+        // Nearest to the line, then strictly nearer: ties keep the roster's
+        // order, then the street's.
+        if (len2 >= 0 && (!out.any() || (!off && bestOff) || (off == bestOff && len2 < bestLen2))) {
+            out = AimedPerson{};
+            out.houseId = actor.id();
+            bestLen2 = len2;
+            bestOff = off;
+        } else if (len2 <= -2 && (!under.any() || -2 - len2 < underLen2)) {
+            under = AimedPerson{};
+            under.houseId = actor.id();
+            underLen2 = -2 - len2;
+        }
+    }
+    for (const sim::WardActor& actor : people_->actors()) {
+        if (!actor.visible() || actor.band != band) {
+            continue;
+        }
+        const std::int64_t len2 = consider(sim::q8_tile_centre(actor.x), sim::q8_tile_centre(actor.y),
+                                           actor.x, actor.y);
+        if (len2 >= 0 && (!out.any() || (!off && bestOff) || (off == bestOff && len2 < bestLen2))) {
+            out = AimedPerson{};
+            out.wardId = actor.id;
+            bestLen2 = len2;
+            bestOff = off;
+        } else if (len2 <= -2 && (!under.any() || -2 - len2 < underLen2)) {
+            under = AimedPerson{};
+            under.wardId = actor.id;
+            underLen2 = -2 - len2;
+        }
+    }
+    if (!out.any() && under.any()) {
+        out = under;
+        bestLen2 = underLen2;
+    }
+    if (out.any()) {
+        // IEEE sqrt is exact-rounded: the same answer on every machine.
+        out.distQ8 = static_cast<std::int32_t>(std::sqrt(static_cast<double>(bestLen2)));
+    }
+    return out;
+}
+
+std::string Session::tooFarToHail() const {
+    if (aimedPerson(kTalkAimReachQ8).any()) {
+        return {};
+    }
+    const AimedPerson far = aimedPerson(kTalkHailReachQ8);
+    if (far.houseId >= 0) {
+        const sim::Actor* who = tavern_->actorById(far.houseId);
+        return who == nullptr ? std::string() : who->name();
+    }
+    if (far.wardId >= 0) {
+        const sim::WardIdentity& who = people_->identity(far.wardId);
+        return who.name.empty() ? std::string("SOMEBODY") : who.name;
+    }
+    return {};
 }
 
 bool Session::leadNamedInReach() const {
@@ -608,6 +902,19 @@ Session::InteractTarget Session::interactTarget() const {
     if (saysTheSame(out.subject, out.note)) {
         out.note.clear();
     }
+    // PHASE 15 R3-STAGE: under the ward every prompt names its thing. The
+    // walk's two bare fall-throughs -- LOOK at nothing, LOWER HANDS over the
+    // boards -- say nothing down there (the key still does what it did).
+    // Nor on the quay round the sawn grate, where the only thing to name is
+    // the grate.
+    const bool bare = out.subject.empty() && (out.verb == "LOOK" || out.verb == "LOWER HANDS");
+    const std::int32_t gx = body_->tileX() - sim::outfall::kSurfaceOutfallX;
+    const std::int32_t gy = body_->tileY() - sim::outfall::kSurfaceOutfallY;
+    const bool byTheGrate = !inOutfallDungeon() && body_->band() == sim::docks::kBandQuayside &&
+                            gx * gx + gy * gy <= 8 * 8;
+    if ((inOutfallDungeon() && (out.verb == "LOOK" || out.verb == "LOWER HANDS")) || (byTheGrate && bare)) {
+        out = InteractTarget{};
+    }
     return out;
 }
 
@@ -634,6 +941,227 @@ Session::InteractTarget Session::resolveInteract() const {
         return out;
     }
     const bool sneaking = stance() == sim::Stance::Crouched;
+
+    // PHASE 15 (Lane D): Outfall Dungeon & sawn grate contextual reticles,
+    // mirroring interact() in exact order so the crosshair names bosses, crew,
+    // and lift transitions rather than falling through to a bare LOOK.
+    const auto manhattanTo = [&](std::int32_t tx, std::int32_t ty) {
+        const std::int32_t dx = body_->tileX() - tx;
+        const std::int32_t dy = body_->tileY() - ty;
+        return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+    };
+    if (inOutfallDungeon()) {
+        const std::int32_t b = body_->band();
+        // F2: Gabri's ember, mirrored where interact() opens it.
+        if (emberTargetReady()) {
+            out.subject = "THE THIN FELLOW";
+            // G3: the ember only takes him worn down or with his guard broken.
+            // ROUND 5 (the player): and the key is offered only then. "E -
+            // OPEN THE EMBER" stood by the reticle the whole fight while an
+            // early press cost half your blood ("TOO SOON, APPRENTICE");
+            // before he's open the row says what to do instead, keyless.
+            if (emberSafeToOpen()) {
+                out.verb = "OPEN THE EMBER";
+                out.note = "NOW -- HE'S OPEN";
+            } else {
+                out.verb = "WEAR HIM DOWN FIRST";
+                out.keyless = true;
+            }
+            out.kind = AimKind::Person;
+            out.act = InteractTarget::Act::Ember;
+            return out;
+        }
+        // F1: on the flight between the levels, the use key takes it.
+        if (tiles_->climbable(body_->tileX(), body_->tileY(), b)) {
+            out.verb = tiles_->standable(body_->tileX(), body_->tileY(), b - 1) ? "GO DOWN"
+                                                                                : "GO UP";
+            out.subject = "THE STAIR";
+            out.kind = AimKind::Place;
+            out.act = InteractTarget::Act::Stair;
+            return out;
+        }
+        // G3: the rest spots, mirrored where interact() lies you down.
+        {
+            // R3-PLAY (D17): the Grate Arm's sacking lies up like the bedroll.
+            const bool sacking =
+                sim::OutfallDungeon::atSacking(body_->tileX(), body_->tileY(), b);
+            const bool bedroll =
+                sacking || sim::OutfallDungeon::atBedroll(body_->tileX(), body_->tileY(), b);
+            if (bedroll || sim::OutfallDungeon::atBasin(body_->tileX(), body_->tileY(), b)) {
+                out.verb = bedroll ? "LIE UP" : "WASH AND REST";
+                out.subject = sacking ? "THE SACKING" : (bedroll ? "A CREW BEDROLL" : "THE BASIN");
+                const bool hisFight =
+                    !bedroll && dungeon_.thinFellowState() == sim::DungeonBossState::Fighting;
+                out.note = dungeon_.foeAwakeNear(body_->tileX(), body_->tileY(), b,
+                                                 sim::outfall::kRestClearTiles)
+                               ? "NOT WITH A KNIFE THIS CLOSE"
+                               : (hisFight ? "NOT WITH HIM IN THE ROOM"
+                                           : (bedroll ? "AN HOUR. MENDS YOU"
+                                                      : "A WHILE. MENDS YOU"));
+                out.kind = AimKind::Place;
+                out.act = InteractTarget::Act::Rest;
+                return out;
+            }
+        }
+        // CLIMAX (V10): GABRI, NOT THE BARS. With him behind them holding
+        // the lantern out, the reticle on him names him and what the key
+        // does -- the lantern into your hand, then his next words.
+        if (aimsAtGabri()) {
+            out.verb = emberInHand() ? "HEAR HIM OUT" : "TAKE THE LANTERN";
+            out.subject = "GABRI";
+            out.note = "YOUR MASTER";
+            out.kind = AimKind::Person;
+            out.act = InteractTarget::Act::GabriBeat;
+            return out;
+        }
+        // R3-STAGE: the prompt sits on the bars -- looking at them, not with
+        // your back to them down the arm.
+        if (b == sim::outfall::kLevel1Band &&
+            manhattanTo(sim::outfall::kEntryTileX, sim::outfall::kEntryTileY) <=
+                kGrateReachTiles &&
+            aimsAtPoint(47.5F, 39.6F, 1.1F, 6.0F, 1.5F)) {
+            out.verb = "CLIMB";
+            out.subject = "THE SAWN BARS";
+            out.note = "BACK UP TO THE QUAY";
+            out.kind = AimKind::Place;
+            out.act = InteractTarget::Act::GrateUp;
+            return out;
+        }
+        // R3-PLAY: THE SIM'S OWN ANSWER (OutfallDungeon::interactSpotAt /
+        // examineSpotAt) -- the order and the reach interactAt and examineAt
+        // act on, so the prompt cannot name what the key won't do.
+        const sim::DungeonSpotAt use =
+            dungeon_.interactSpotAt(body_->tileX(), body_->tileY(), b);
+        out.act = InteractTarget::Act::DungeonUse;
+        switch (use.spot) {
+            case sim::DungeonSpot::Smugglers:
+                out.verb = "TALK";
+                out.subject = "SMUGGLER";
+                out.kind = AimKind::Person;
+                return out;
+            case sim::DungeonSpot::Holdout:
+                out.verb = "TALK";
+                out.subject = "HOLDOUT";
+                out.kind = AimKind::Person;
+                return out;
+            case sim::DungeonSpot::ThinFellow:
+                out.verb = "CONFRONT";
+                out.subject = "THE THIN FELLOW";
+                out.note = "THE PARLOUR";
+                out.kind = AimKind::Person;
+                return out;
+            case sim::DungeonSpot::LiftFloor: {
+                // Gated where interactAt gates it: the ember spent, he's gone.
+                const bool met = dungeon_.emberSpent();
+                const bool clear =
+                    met && dungeon_.merleState() == sim::DungeonBossState::Settled;
+                out.verb = clear ? "CLIMB" : "CHECK";
+                out.subject = "MERLE'S LIFT FLOOR";
+                out.note = clear ? "UP INTO HIS BOATHOUSE"
+                                 : (met ? "MERLE HOLDS IT" : "NOT YET");
+                out.kind = AimKind::Place;
+                return out;
+            }
+            case sim::DungeonSpot::Merle:
+                out.verb = "CONFRONT";
+                out.subject = "MERLE";
+                out.note = "THE LIFT FLOOR";
+                out.kind = AimKind::Person;
+                return out;
+            case sim::DungeonSpot::None:
+            case sim::DungeonSpot::TamSkin:
+            case sim::DungeonSpot::Clue:
+                break;
+        }
+        // A boss on his feet in reach of his own post: the fight owns the
+        // key (the ember above, when he's in your swing) -- nothing else is
+        // offered, and interact() does nothing.
+        if (b == sim::outfall::kLevel2Band &&
+            ((dungeon_.thinFellowState() == sim::DungeonBossState::Fighting &&
+              manhattanTo(sim::outfall::kThinFellowX, sim::outfall::kThinFellowY) <=
+                  sim::outfall::kReachTiles) ||
+             (dungeon_.merleState() == sim::DungeonBossState::Fighting &&
+              manhattanTo(sim::outfall::kMerleX, sim::outfall::kMerleY) <=
+                  sim::outfall::kReachTiles))) {
+            out.act = InteractTarget::Act::None;
+            return out;
+        }
+        const sim::DungeonSpotAt seen =
+            dungeon_.examineSpotAt(body_->tileX(), body_->tileY(), b);
+        out.act = InteractTarget::Act::DungeonLook;
+        if (seen.spot == sim::DungeonSpot::TamSkin &&
+            // R3-STAGE: on the skin, where he shed it (the stage draws it there).
+            aimsAtPoint(static_cast<float>(dungeon_.foes()[sim::outfall::kThinFellowFoe].x) + 0.5F,
+                        static_cast<float>(dungeon_.foes()[sim::outfall::kThinFellowFoe].y) + 0.5F, 0.05F,
+                        5.0F, 0.9F)) {
+            // Contextual EXAMINE prompts for Tam Sedge's shed skin.
+            out.verb = "EXAMINE";
+            out.subject = "TAM SEDGE'S SKIN";
+            out.note = "THE PARLOUR";
+            out.kind = AimKind::Clue;
+            // ROUND 5 (the director): the reticle names it only when it's ON
+            // it. The key's reach stays the props' generous one (what E does
+            // is the duel lane's), but with the eye level after the ember the
+            // skin's a heap below the frame and the row named it over an
+            // empty room -- off the look, the row stays silent.
+            out.offAxis = !aimsAtPoint(
+                static_cast<float>(dungeon_.foes()[sim::outfall::kThinFellowFoe].x) + 0.5F,
+                static_cast<float>(dungeon_.foes()[sim::outfall::kThinFellowFoe].y) + 0.5F, 0.05F,
+                5.0F, 0.6F, 0.12F);
+            return out;
+        }
+        // R3-STAGE: only on its prop. The sim's clue or nothing -- never a
+        // neighbour the key wouldn't read.
+        if (seen.spot == sim::DungeonSpot::Clue &&
+            aimsAtOutfallClue(dungeonRaws_.clues()[static_cast<std::size_t>(seen.clue)].id)) {
+            const auto i = static_cast<std::size_t>(seen.clue);
+            const sim::DungeonClueDef& clue = dungeonRaws_.clues()[i];
+            out.verb = "EXAMINE";
+            if (clue.id == "clue_d1") {
+                out.subject = "THE SAWN BARS";
+            } else if (clue.id == "clue_d2") {
+                out.subject = "CHALK TALLIES";
+            } else if (clue.id == "clue_d3") {
+                out.subject = "STAVE'S BARRELS";
+            } else if (clue.id == "clue_d4") {
+                out.subject = "CRATE-BEDS";
+            } else if (clue.id == "clue_d5") {
+                out.subject = "CREW BEDROLLS";
+            } else if (clue.id == "clue_d6") {
+                out.subject = "THE HUNG WATCHMAN";
+            } else {
+                out.subject = "OUTFALL CLUE";
+            }
+            if ((dungeon_.cluesReadMask() & (1U << i)) != 0U) {
+                out.note = "ALREADY READ";
+            }
+            out.kind = AimKind::Clue;
+            return out;
+        }
+        // Nothing of the Outfall's own: the walk below (hands, the look).
+        out.act = InteractTarget::Act::Legacy;
+    } else if (dungeon_.exitedThroughMerle() &&
+               casebook_.seamOpen("dungeon_seam_outfall") &&
+               manhattanTo(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY) <=
+                   sim::outfall::kReachTiles) {
+        out.verb = "CHECK";
+        out.subject = "THE OUTFALL GRATE";
+        out.note = "WIRED SHUT";
+        out.kind = AimKind::Place;
+        return out;
+    } else if (canEnterOutfall() &&
+               manhattanTo(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY) <=
+                   sim::outfall::kReachTiles) {
+        // R3-STAGE: named where it is, on the sawn bars down at the quay's
+        // edge -- and nothing at all while you're looking elsewhere.
+        if (body_->band() == sim::docks::kBandQuayside &&
+            aimsAtPoint(203.9F, 57.6F, -1.6F, 6.0F, 1.6F)) {
+            out.verb = "GO DOWN";
+            out.subject = "THE SAWN GRATE";
+            out.kind = AimKind::Place;
+        }
+        return out;
+    }
 
     // 1. REST. Tile-exact rather than sleep()'s own Q8 Chebyshev distance --
     // close enough for a label, and body_ has no reason to expose Q8 here
@@ -690,13 +1218,19 @@ Session::InteractTarget Session::resolveInteract() const {
     // the body the key would actually speak to -- a prompt that named the
     // wrong one of two people in a doorway would be worse than the bare verb
     // it replaced.
-    if (const sim::Actor* inHouse = tavern_->nearestTo(body_->x(), body_->y(), reach);
-        inHouse != nullptr) {
+    if (const sim::Actor* swinging = tavern_->nearestTo(body_->x(), body_->y(), sim::kReachQ8);
+        !sneaking && swinging != nullptr && fightingPlayer(*tavern_, swinging->id())) {
         // A man in a fight with you offers no verb at all (fightingPlayer):
         // TALK over a fist coming at you is a prompt the key would refuse.
-        if (!sneaking && fightingPlayer(*tavern_, inHouse->id())) {
-            return out;
-        }
+        return out;
+    }
+    // PLAY2: upright, THE PERSON THE EYE IS ON (aimedPerson) -- the one cone
+    // interact() opens the talk through. Crouched, the lift's own nearest.
+    const AimedPerson aimed = sneaking ? AimedPerson{} : aimedPerson(kTalkAimReachQ8);
+    const sim::Actor* inHouse = sneaking ? tavern_->nearestTo(body_->x(), body_->y(), reach)
+                                         : (aimed.houseId >= 0 ? tavern_->actorById(aimed.houseId)
+                                                               : nullptr);
+    if (inHouse != nullptr) {
         // Pickpocketing a WARD actor is not implemented (lift() only ever
         // reached the Tavern's own roster) -- matched here rather than
         // previewing a verb the button cannot actually perform.
@@ -704,6 +1238,14 @@ Session::InteractTarget Session::resolveInteract() const {
         out.subject = inHouse->name();
         out.note = std::string(sim::actorRoleName(inHouse->role()));
         out.kind = AimKind::Person;
+        // ROUND 3 (the director, std-taproom): the house's roster answers by
+        // distance, so a woman a step off to the side was named over the
+        // bottles the eye was on. Off the cone the reticle says nothing.
+        out.speaker = inHouse->id();
+        // Upright the cone already decided he's the one under the eye; the
+        // lift's nearest keeps the reticle's own cone.
+        out.offAxis = sneaking && offAimCone(body_->x(), body_->y(), body_->yaw(), inHouse->x(),
+                                             inHouse->y());
         return out;
     }
     // 2b. A THING ON THE GROUND (KIT BUILD), mirrored where interact()
@@ -716,10 +1258,10 @@ Session::InteractTarget Session::resolveInteract() const {
     // the same read comes after the box (TAKE QUIETLY), where interact()
     // takes it.
     if (!sneaking) {
-        if (InteractTarget thing; groundTargetFor(thing)) {
-            return thing;
-        }
-        if (const sim::WardActor* outside = wardAddressee(); outside != nullptr) {
+        if (const sim::WardActor* outside =
+                aimed.wardId >= 0 ? &people_->actors()[static_cast<std::size_t>(aimed.wardId)]
+                                  : nullptr;
+            outside != nullptr) {
             out.verb = "TALK";
             // #79's own point, on the HUD at last: the ward HAS names. A body
             // the bake never named is "SOMEBODY", which is the ward map's own
@@ -727,18 +1269,26 @@ Session::InteractTarget Session::resolveInteract() const {
             const sim::WardIdentity& who = people_->identity(outside->id);
             out.subject = who.name.empty() ? std::string("SOMEBODY") : who.name;
             out.note = std::string(sim::wardTypeName(outside->type));
-            // NINE AND THE STICKS: THE RETICLE DOES NOT LIE ABOUT THE HAND.
-            // A street body is in TALK reach and OUT of the swing's: the
-            // sightline a blow walks (Tavern::sightlineTarget) is the Gull's
-            // roster only, so SWING here whiffs with NOBODY IN REACH. While
-            // the fists are up the note says so BEFORE the press, in the
-            // same breath TALK is offered -- the street becomes hittable
-            // when the STREET SENSES lane lands, and this note goes with it.
-            if (tavern_->playerHandsUp()) {
-                out.note += " - NO BLOW REACHES THEM";
+            // PHASE 15+ FEEL R2: a keeper says whether his counter's open.
+            if (std::string trade = tradeWordFor(outside->id); !trade.empty()) {
+                out.note = std::move(trade);
             }
+            // R3-PLAY (D4): THE STREET IS HITTABLE. STREET SENSES landed the
+            // street pick (attackUp -> WardPopulation::sightlineTarget ->
+            // playerAttackUpStreet), so the old "NO BLOW REACHES THEM" note
+            // was a lie the reticle told: the blow does reach, and it's a
+            // crime (the witnesses, the Watch, the face if you wear one). The
+            // note is just who they are, hands up or down.
             out.kind = AimKind::Person;
+            // The same cone as the house's: the street's own inFrontOf is
+            // wider than the reticle, and the nearest-anyone fallback is
+            // never on the reticle at all.
+            out.speaker = sim::kWardSpeakerIdBase + outside->id;
+            out.offAxis = false;  // PLAY2: the cone picked him; he's under the eye
             return out;
+        }
+        if (InteractTarget thing; groundTargetFor(thing)) {
+            return thing;
         }
     }
 
@@ -877,6 +1427,10 @@ Session::InteractTarget Session::resolveInteract() const {
         out.kind = AimKind::Nothing;
         return out;
     }
+    // 5b. PLAY2: SOMEBODY IN THE CONE, OUT OF EARSHOT shows NOTHING here --
+    // a name and a live key row for a woman you can't talk to was noise at
+    // the centre of every standing frame. The press still says why
+    // (interact()'s 4b).
     if (out.subject.empty()) {
         // THE DOOR YOU ARE ACTUALLY FACING. The ward map pass built the
         // district's own place index off the authored footprints -- see
@@ -889,7 +1443,8 @@ Session::InteractTarget Session::resolveInteract() const {
         for (std::int32_t step = 0; step <= kAimPlaceReachTiles; ++step) {
             const std::int32_t tx = body_->tileX() + tilesFromQ16(fx, step);
             const std::int32_t ty = body_->tileY() + tilesFromQ16(fy, step);
-            const int place = mapPlaceUnder(tx, ty);
+            // R3-PLAY (D6): no street building on the crosshair under the ward.
+            const int place = bodyPlaceUnder(tx, ty);
             if (place < 0) {
                 continue;
             }
@@ -899,6 +1454,7 @@ Session::InteractTarget Session::resolveInteract() const {
             }
             out.subject = named.name;
             out.kind = AimKind::Place;
+            out.note = tradeWordAt(place);  // PHASE 15+ FEEL R2: the counter's hours
             break;
         }
     }
@@ -920,7 +1476,7 @@ bool Session::takeNearestItem() {
         // A pickup click; a refusal ticks. The sack's own CoinHandle stays
         // the purse's.
         audio_->playOneShot(took.result == sim::ServiceResult::Served
-                                ? audio::SoundId::UiSelect
+                                ? audio::SoundId::ItemTake  // THE SOUND MAP
                                 : audio::SoundId::UiTick);
     }
     say(took.line);
@@ -952,6 +1508,15 @@ bool Session::searchNearestCorpse() {
     searchActorId_ = corpse->id();
     grimoireCursor_ = 0;
     grimoirePage_ = 0;
+    // PHASE 15+ (LANE T): the same list, drawn as the container page.
+    containerBoxRoom_ = -1;
+    containerColumn_ = 0;
+    containerTheirCursor_ = 0;
+    containerPackCursor_ = 0;
+    containerFilter_ = 0;
+    containerQtyOpen_ = false;
+    containerStatus_.clear();
+    containerStatusError_ = false;
     syncPanelAnim();
     return true;
 }

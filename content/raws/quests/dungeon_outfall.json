@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "PHASE 15 (Lane D, docs/design/DUNGEON-DRAFT.md section 9): the nine-room Outfall Dungeon under the Docks.",
+    "Canon rules obeyed: the agent is always the Thin Fellow; the skin in the Parlour is Tam Sedge's; Merle is crew and the exit is a fight; the first line through the grate is exact."
+  ],
+  "entryLine": "THE BARS ARE SAWN THROUGH AND SET BACK IN RUST-PASTE. NOT A GRATE. A DOOR.",
+  "smugglersLine": "SMUGGLER: WE RUN MERCIAN OIL, NOT MEN. THE BURNED-WRIST CREW TOOK THE EAST CUT -- LEAVE US OUT OF IT.",
+  "holdoutLine": "HOLDOUT: KEEP THAT LIGHT OFF ME! HE WOULDN'T TAKE THE BURN AND SAID HE'D WALK TO THE MISSION. THE SECOND CRATE WENT UP SALTGATE RISE.",
+  "thinFellowOpen": "THE THIN FELLOW: GABRI SENDS HIS APPRENTICE. HE MUST BE BUSY.",
+  "thinFellowEscape": "THE FLAME CATCHES HIM ACROSS THE FACE. HE SHEDS THE SKIN AND SLIDES THROUGH THE GAP SOUTH, MARKED. HIS SLEEVE-KNIFE STAYS ON THE BOARDS. IT'S YOURS NOW.",
+  "tamSkinLine": "TAM SEDGE'S SKIN, EMPTY ON THE BOARDS. THE WEIGHHOUSE CLERK WHO STOPPED COMING TO WORK.",
+  "merleOpen": "MERLE: YOU'RE NOT COMING UP THROUGH MY FLOOR. THE BURN'S ON MY WRIST TOO.",
+  "merleDefeated": "MERLE DROPS. A WARM CHROMATIS RING SLIPS OFF HIS KNUCKLE. THE LIFT FLOOR ABOVE IS CLEAR.",
+  "exitLockedLine": "MERLE HOLDS THE LIFT FLOOR. YOU'LL HAVE TO GO THROUGH HIM.",
+  "exitLine": "YOU HEAVE MERLE'S LIFT FLOOR UP AND CLIMB OUT INTO HIS BOATHOUSE.",
+  "exitUnfinishedLine": "NOT YET. WHATEVER THIS CREW ANSWERS TO IS STILL DOWN HERE.",
+  "grateUpLine": "YOU GET A HAND ON THE SAWN BARS AND HAUL YOURSELF BACK UP ONTO THE QUAY.",
+  "grateSealedLine": "THE SAWN BARS ARE WIRED BACK SHUT FROM THE SEWER SIDE. NOBODY'S USING THIS DOOR NOW.",
+  "rooms": [
+    {"id": 1, "name": "THE GRATE ARM", "x0": 42, "y0": 40, "x1": 52, "y1": 50, "band": 9},
+    {"id": 2, "name": "THE JUNCTION", "x0": 42, "y0": 52, "x1": 56, "y1": 64, "band": 9},
+    {"id": 3, "name": "THE CUT", "x0": 58, "y0": 52, "x1": 80, "y1": 64, "band": 9},
+    {"id": 4, "name": "UNDER THE HOLD", "x0": 62, "y0": 40, "x1": 76, "y1": 50, "band": 9},
+    {"id": 5, "name": "THE HOLDOUT", "x0": 82, "y0": 52, "x1": 108, "y1": 66, "band": 9},
+    {"id": 6, "name": "THE OLD STONE", "x0": 94, "y0": 52, "x1": 108, "y1": 66, "band": 8},
+    {"id": 7, "name": "THE HANGING HALL", "x0": 72, "y0": 50, "x1": 92, "y1": 68, "band": 8},
+    {"id": 8, "name": "THE PARLOUR", "x0": 54, "y0": 52, "x1": 70, "y1": 66, "band": 8},
+    {"id": 9, "name": "THE TIDE-RUN", "x0": 40, "y0": 42, "x1": 52, "y1": 66, "band": 8}
+  ],
+  "clues": [
+    {"id": "clue_d1", "x": 47, "y": 46, "band": 9, "line": "DRAG MARKS RUN IN FROM THE SAWN BARS. THEY MEANT THE EBB TO TAKE HIM; THE GRATE KEPT HIM."},
+    {"id": "clue_d2", "x": 49, "y": 59, "band": 9, "line": "CHALK TALLIES ON THE BRICK BY THE BARRED CITY DRAIN -- THE CREW'S COUNT."},
+    {"id": "clue_d3", "x": 66, "y": 56, "band": 9, "line": "STAVE'S HOOP-MARKS STAMPED ON EVERY BARREL IN THE CUT."},
+    {"id": "clue_d4", "x": 69, "y": 44, "band": 9, "line": "TWO CRATE-BEDS IN THE DUST UNDER THE CHOKED BREACH. ONE IS EMPTY. THE STRUCK LINE WAS TWO CRATES."},
+    {"id": "clue_d5", "x": 97, "y": 57, "band": 9, "line": "SIX BEDROLLS BEHIND THE BARRICADE. MOST OF THE CREW TOOK THE BURN."},
+    {"id": "clue_d6", "x": 81, "y": 59, "band": 8, "line": "FOREMAN DRAY'S MISSING NIGHT-WATCHMAN AMONG THE HUNG, TALLY-BOARD STILL ON HIS BELT."}
+  ]
+}

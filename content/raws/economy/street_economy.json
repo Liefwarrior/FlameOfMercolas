@@ -1,0 +1,141 @@
+{
+  "id": "street_economy",
+  "notes": [
+    "The street's purses (native/src/sim/street_economy.cpp): what each trade earns an hour and when it works, and the houses the street eats, drinks and sleeps at.",
+    "A wage is coin an hour on shift. Hours are 0..23 and `to` is the hour they knock off. from == to is no shift at all.",
+    "bed: home, aboard, lodging (ashore with no roof -- they pay for one, then take a free cot, then the quay) or rough (a free cot if there's one, then the quay).",
+    "A house: kind meal / ale / beds, price to the street, daily portions (or beds), and cost -- what the keeper pays a supplier for each portion at dawn out of the till. A keeper who can't pay for the day's portions cooks fewer. The keeper is a notables id.",
+    "First numbers, mine, by feel: a sailor ashore earns about eight a day and a pint, two meals and a Gull bed cost him ten, so he's broke inside a week, sleeps on a Mission cot or the quay till he's built it back, and goes round again. Six beds on the Gull's guest floor and four Mission cots for every sailor ashore is the point -- somebody sleeps on the quay. Food's plenty if you can pay for it; the Mission's pot is what Maell's alms buy."
+  ],
+  "jobs": [
+    {
+      "id": "serf",
+      "wage": 1,
+      "from": 7,
+      "to": 17,
+      "bed": "home"
+    },
+    {
+      "id": "dockhand",
+      "wage": 1,
+      "from": 6,
+      "to": 15,
+      "drinks": true,
+      "bed": "home"
+    },
+    {
+      "id": "maritime",
+      "wage": 1,
+      "from": 6,
+      "to": 14,
+      "drinks": true,
+      "bed": "lodging"
+    },
+    {
+      "id": "husbandry",
+      "wage": 1,
+      "from": 6,
+      "to": 16,
+      "bed": "home"
+    },
+    {
+      "id": "watch",
+      "wage": 1,
+      "from": 8,
+      "to": 20,
+      "bed": "home"
+    },
+    {
+      "id": "clergy",
+      "wage": 1,
+      "from": 7,
+      "to": 19,
+      "bed": "home"
+    },
+    {
+      "id": "trade",
+      "wage": 2,
+      "from": 8,
+      "to": 20,
+      "bed": "home"
+    },
+    {
+      "id": "shopkeeper",
+      "wage": 1,
+      "from": 7,
+      "to": 20,
+      "bed": "home"
+    },
+    {
+      "id": "wastrel",
+      "wage": 0,
+      "from": 9,
+      "to": 9,
+      "begs": true,
+      "bed": "rough"
+    }
+  ],
+  "houses": [
+    {
+      "id": "hardtack_oven",
+      "name": "the Hardtack Oven",
+      "keeper": "crumb",
+      "kind": "meal",
+      "price": 2,
+      "daily": 80,
+      "cost": 1
+    },
+    {
+      "id": "gull_kitchen",
+      "name": "the Gilded Gull",
+      "keeper": "venn",
+      "kind": "meal",
+      "price": 5,
+      "daily": 20,
+      "cost": 2
+    },
+    {
+      "id": "mission_pot",
+      "name": "the Mission's pot",
+      "keeper": "maell",
+      "kind": "meal",
+      "price": 0,
+      "daily": 20,
+      "cost": 1
+    },
+    {
+      "id": "hardtack_tap",
+      "name": "the Hardtack Oven",
+      "keeper": "crumb",
+      "kind": "ale",
+      "price": 2,
+      "daily": 40,
+      "cost": 1
+    },
+    {
+      "id": "gull_tap",
+      "name": "the Gilded Gull",
+      "keeper": "venn",
+      "kind": "ale",
+      "price": 3,
+      "daily": 30,
+      "cost": 1
+    },
+    {
+      "id": "gull_beds",
+      "name": "the Gull's guest floor",
+      "keeper": "venn",
+      "kind": "beds",
+      "price": 4,
+      "daily": 6
+    },
+    {
+      "id": "mission_cots",
+      "name": "the Mission's cots",
+      "keeper": "maell",
+      "kind": "beds",
+      "price": 0,
+      "daily": 4
+    }
+  ]
+}

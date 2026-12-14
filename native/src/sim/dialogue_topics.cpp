@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <fstream>
+#include <initializer_list>
 #include <sstream>
 #include <utility>
 
@@ -27,6 +28,76 @@ namespace {
     std::ostringstream ss;
     ss << in.rdbuf();
     return ss.str();
+}
+
+// content/ only ever gets new files, so what's been rewritten since a raw shipped sits in pages
+// beside it: <name>_more.json, then <name>_short.json (the 2026-12-13 pass on how much people
+// say). Each page is laid over what came before it in that order: a row whose key fields match a
+// row already there is laid over it field by field, anything else is added on the end. A key field
+// that neither row has counts as matching, so a deflection with no family meets its own kind. No
+// page, the raw as it is. A page that won't parse is skipped -- test_dialogue_topics checks they
+// all parse and all land.
+[[nodiscard]] std::string withPages(const std::filesystem::path& dir, const char* file,
+                                    std::initializer_list<const char*> pages, const char* listKey,
+                                    std::initializer_list<const char*> keyFields) {
+    std::string base = readTextFile(dir / file);
+    nlohmann::ordered_json doc = nlohmann::ordered_json::parse(base, nullptr, false);
+    if (doc.is_discarded() || !doc.is_object()) {
+        return base;
+    }
+    const auto docList = doc.find(listKey);
+    if (docList == doc.end() || !docList->is_array()) {
+        return base;
+    }
+    bool changed = false;
+    for (const char* page : pages) {
+        const std::string extra = readTextFile(dir / page);
+        if (extra.empty()) {
+            continue;
+        }
+        const nlohmann::ordered_json add = nlohmann::ordered_json::parse(extra, nullptr, false);
+        if (add.is_discarded() || !add.is_object()) {
+            continue;
+        }
+        const auto addList = add.find(listKey);
+        if (addList == add.end() || !addList->is_array()) {
+            continue;
+        }
+        for (const nlohmann::ordered_json& row : *addList) {
+            if (!row.is_object()) {
+                continue;
+            }
+            bool laid = false;
+            for (nlohmann::ordered_json& old : *docList) {
+                if (!old.is_object()) {
+                    continue;
+                }
+                bool same = true;
+                for (const char* k : keyFields) {
+                    const auto a = old.find(k);
+                    const auto b = row.find(k);
+                    const bool hasA = a != old.end();
+                    const bool hasB = b != row.end();
+                    if (hasA != hasB || (hasA && *a != *b)) {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same) {
+                    for (auto it = row.begin(); it != row.end(); ++it) {
+                        old[it.key()] = it.value();
+                    }
+                    laid = true;
+                    break;
+                }
+            }
+            if (!laid) {
+                docList->push_back(row);
+            }
+            changed = true;
+        }
+    }
+    return changed ? doc.dump() : base;
 }
 
 [[nodiscard]] std::string stringField(const nlohmann::json& obj, const char* key) {
@@ -262,11 +333,16 @@ std::filesystem::path dialogueTopicsRawsDir(const std::filesystem::path& content
 
 TopicCatalog TopicCatalog::load(const std::filesystem::path& contentDir) {
     const std::filesystem::path dir = dialogueTopicsRawsDir(contentDir);
-    return loadFromStrings(readTextFile(dir / "topics.json"),
-                           readTextFile(dir / "answers_person.json"),
-                           readTextFile(dir / "answers_job.json"),
-                           readTextFile(dir / "answers_faction.json"),
-                           readTextFile(dir / "deflections.json"));
+    return loadFromStrings(
+        withPages(dir, "topics.json", {"topics_more.json", "topics_short.json"}, "topics", {"id"}),
+        withPages(dir, "answers_person.json", {"answers_person_more.json", "answers_person_short.json"},
+                  "answers", {"topic", "person"}),
+        withPages(dir, "answers_job.json", {"answers_job_more.json", "answers_job_short.json"}, "answers",
+                  {"topic", "job"}),
+        withPages(dir, "answers_faction.json", {"answers_faction_more.json", "answers_faction_short.json"},
+                  "answers", {"topic", "faction", "minAttitude"}),
+        withPages(dir, "deflections.json", {"deflections_more.json", "deflections_short.json"}, "deflections",
+                  {"attitude", "tone", "family"}));
 }
 
 TopicCatalog TopicCatalog::loadFromStrings(std::string_view topicsJson,
@@ -785,6 +861,21 @@ bool LearnedTopics::decode(const std::uint8_t* data, std::size_t size, LearnedTo
 // Content linter
 // ---------------------------------------------------------------------------
 
+std::string_view forbiddenCanonTerm(std::string_view text, bool dialogue) {
+    // asmodeus: the hidden eighth (Eli, 2026-12-11, docs/lore/MAGIC-CANON.md §5.0). Nobody in
+    // the ward knows the name, so no in-world line may say it.
+    // "seventh" first and dialogue-only: see the header.
+    constexpr std::array<std::string_view, 7> kForbiddenTerms = {
+        "seventh", "seven powers", "seven systems", "y'marr", "zradist", "bledhreft", "asmodeus"};
+    const std::string low = toLowerAscii(text);
+    for (std::size_t i = dialogue ? 0 : 1; i < kForbiddenTerms.size(); ++i) {
+        if (low.find(kForbiddenTerms[i]) != std::string::npos) {
+            return kForbiddenTerms[i];
+        }
+    }
+    return {};
+}
+
 std::vector<DialogueLintIssue> lintDialogueCatalog(const TopicCatalog& catalog,
                                                    const NotableRegistry& notables,
                                                    const FactionRegistry& factions,
@@ -823,9 +914,6 @@ std::vector<DialogueLintIssue> lintDialogueCatalog(const TopicCatalog& catalog,
         return false;
     };
 
-    constexpr std::array<std::string_view, 6> kForbiddenTerms = {
-        "seventh", "seven powers", "seven systems", "y'marr", "zradist", "bledhreft"};
-
     auto checkProse = [&](std::string_view file, std::string_view subject,
                           std::string_view rawText, bool allowMarkers,
                           std::string_view ownTopicId = {}) {
@@ -857,12 +945,9 @@ std::vector<DialogueLintIssue> lintDialogueCatalog(const TopicCatalog& catalog,
                 break;
             }
         }
-        const std::string low = toLowerAscii(plain);
-        for (const std::string_view fb : kForbiddenTerms) {
-            if (low.find(fb) != std::string::npos) {
-                push(std::string(file), std::string(subject),
-                     "forbidden canon term '" + std::string(fb) + "' in text");
-            }
+        if (const std::string_view fb = forbiddenCanonTerm(plain, true); !fb.empty()) {
+            push(std::string(file), std::string(subject),
+                 "forbidden canon term '" + std::string(fb) + "' in text");
         }
     };
 

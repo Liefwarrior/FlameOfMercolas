@@ -67,6 +67,7 @@
 // ---------------------------------------------------------------------------
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 
 #include "granadad/audio/backend.hpp"
@@ -152,6 +153,11 @@ public:
     /// cadence gate may swallow it) — callers may simply ignore it.
     bool footstep(std::uint16_t materialId, bool running, int fluidDepth);
 
+    /// THE SOUND MAP: the same, told the ground underfoot is WET (the
+    /// outfall). A wet step speaks FootstepWet instead of the surface set,
+    /// when that id has anything loaded.
+    bool footstep(std::uint16_t materialId, bool running, int fluidDepth, bool wetGround);
+
     /// Crossfades to `bed` over crossfadeSec. Re-asserting the current bed is
     /// a no-op, so calling this every frame with "whichever bed is right" is
     /// legal wiring.
@@ -171,6 +177,37 @@ public:
     [[nodiscard]] float wind() const noexcept { return wind_; }
 
     void setBusGain(Bus bus, float gain);
+
+    /// THE SOUND MAP, HOT SWAPPED. Starts a background thread that checks
+    /// contentDir/kSoundMapRel once a second and, when it changes (or when
+    /// requestSoundMapReload() asks), decodes a whole new bank OFF the frame
+    /// thread. update() swaps it in with a try-lock and a pointer swap --
+    /// no file I/O, no decode and no big free ever happen on the frame
+    /// thread (the old bank is handed back to the watcher to die). The
+    /// running bed restarts on the new bank. Idempotent.
+    void watchSoundMap(const std::filesystem::path& contentDir);
+
+    /// THE 60 FPS BAR: what the engine costs the FRAME thread -- every
+    /// playOneShot / footstep / update call, timed on the steady clock.
+    /// Read by --fps-hold so "audio never stalls the frame" is a number.
+    struct FrameCost {
+        std::uint64_t calls = 0;
+        double totalUs = 0.0;
+        double worstUs = 0.0;
+    };
+    [[nodiscard]] const FrameCost& frameCost() const noexcept { return cost_; }
+    void resetFrameCost() noexcept { cost_ = FrameCost{}; }
+
+    /// Asks the watcher to rebuild now, changed or not. No-op without one.
+    void requestSoundMapReload();
+
+    /// Banks swapped in since boot -- observable so a test can prove the
+    /// hot swap without ears.
+    [[nodiscard]] std::size_t soundMapReloads() const noexcept { return reloads_; }
+
+    /// Swaps `bank` in now (the game thread's half of the hot swap, and a
+    /// test seam). The bed restarts on it.
+    void replaceBank(SoundBank bank);
 
     /// Once per frame: advances bed crossfades, day/night layer gains, sparse
     /// one-shot timers and the footstep cadence clock. dt is wall-clock
@@ -208,7 +245,12 @@ private:
         std::array<Mixer::VoiceId, kMaxSparse> loopVoice{};
     };
 
+    struct Watch;  ///< the hot-swap thread's state (audio_engine.cpp)
+
     [[nodiscard]] std::uint64_t nextRandom() noexcept;
+    void tune(SoundId id, float& gain, float& pitch);
+    void playWith(SoundId id, float gain, float pan);
+    void adoptPendingBank();
     [[nodiscard]] float rand01() noexcept;
     void playOn(Bus bus, SoundId id, float gain, float pan, float pitch);
     void primeSlot(BedSlot& slot);
@@ -229,6 +271,10 @@ private:
     BedSlot active_;
     BedSlot fading_;
     BedId activeBed_ = BedId::None;
+    std::size_t reloads_ = 0;
+    FrameCost cost_;
+    struct CostScope;  ///< RAII timer feeding cost_ (audio_engine.cpp)
+    std::unique_ptr<Watch> watch_;  ///< last: joined first in ~AudioEngine
 };
 
 }  // namespace granadad::audio

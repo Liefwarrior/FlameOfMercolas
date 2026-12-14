@@ -115,6 +115,9 @@ inline constexpr std::uint32_t kGroundGearMeshIdCount = 64U;
 inline constexpr std::uint32_t kSpellMeshIdBase =
     kGroundGearMeshIdBase + kGroundGearMeshIdCount;
 inline constexpr std::uint32_t kSpellMeshIdCount = 16U;
+/// PHASE 15 G1: Tam Sedge's shed skin on the Parlour's boards -- one
+/// world-space mesh, the id straight after the spells'.
+inline constexpr std::uint32_t kShedSkinMeshId = kSpellMeshIdBase + kSpellMeshIdCount;
 /// PHASE 9: a person's kit (figure.hpp, figureKitMeshId): 21 bits of key,
 /// near then far, wholly under the people's base.
 inline constexpr std::uint32_t kFigureKitMeshIdBase = 0x00400000U;
@@ -206,6 +209,10 @@ struct Instance {
     /// off the description and not off its vertices) or kSurfaceFar (lit by
     /// nothing and fogged by nothing: the skyline ring's own colours).
     std::uint8_t surface = 0;
+    /// PHASE 15 (F3): radians about the instance's own forward axis, applied
+    /// after the scale and before the yaw -- a half turn hangs a body by its
+    /// feet (the Outfall's Hanging Hall). Hashed only when non-zero.
+    float roll = 0.0F;
 };
 
 inline constexpr std::uint8_t kSurfaceLit = 0;
@@ -274,6 +281,13 @@ struct ActorInstance {
     /// with no gear in it hashes exactly as it did. A body with a kit is
     /// always drawn as the procedural figure (the glb rigs carry no props).
     std::uint32_t gearKey = 0;
+    // --- R3-BODIES: the dress ---
+    /// What the licensed body wears over its rig (actor_dress.hpp
+    /// ActorDress::key): dyes, girth, garment layers. Render-side only, a
+    /// pure function of the rig and the id for a crowd body; 0 is the rig
+    /// as exported. Hashed ONLY when non-zero ("DRES").
+    std::uint32_t dressKey = 0;
+    // --- end R3-BODIES ---
     ActorClip clip = ActorClip::Idle;
     /// Clip frame at 60 per second (one per movement step, which is what
     /// the glb keyframes are baked at): body().stepCount() phase-shifted by
@@ -371,6 +385,17 @@ struct ViewmodelInstance {
     /// shield id range; hashed ONLY when non-zero, so bare hands hash as
     /// they did.
     std::uint8_t shield = 0;
+    /// PHASE 15 (F3): the face worn through the ring (sim::Guise as a byte,
+    /// 0 none). Its sleeve is on the arms -- the placeholder arms, which
+    /// wear a sleeve, draw instead of the licensed bare ones. Hashed ONLY
+    /// when non-zero.
+    std::uint8_t guise = 0;
+    /// CLIMAX (V10): Gabri's lantern as the licensed camp lantern -- its
+    /// row in SceneDescription::pieces, -1 for the placeholder box -- and
+    /// the pane it shows (lit warm, or shuttered dark). Hashed ONLY when set.
+    std::int32_t lanternPiece = -1;
+    float lanternScale = 0.0F;
+    Rgba8 lanternPane{0, 0, 0, 0};
     std::vector<ViewmodelPart> parts;
 };
 
@@ -604,6 +629,12 @@ struct SceneShading {
     /// same frame twice; and it is read by the flicker only, never by the sim.
     float lightGain = 1.0F;
     float lightClock = 0.0F;
+    /// P15+ STAGE: how much of the ambient reaches a lit draw that carries
+    /// no sky share of its own (a body, a prop -- a lit chunk carries its
+    /// own in its vertex alpha). 1 under the sky; the Outfall sets the
+    /// shader's own no-sky 0.18, or every body down there took the fill
+    /// at five and a half times and went white.
+    float openSky = 1.0F;
     /// THE SHADOW MAP. Over zero, the sun or moon (`sunDirection`) casts
     /// into a depth map fitted to the `shadowReach` tiles round the eye, and
     /// a lit pixel in shadow keeps this share of the direct light taken off.
@@ -656,6 +687,24 @@ struct SceneShading {
 /// `peak * (1 - (d / radius)^2)^2`, zero at the radius and beyond -- the same
 /// function render::lampFalloff evaluates in C++ and the stealth field
 /// evaluates in integers (a test pins the three together).
+/// PHASE 15+ (LANE P). THE ROOM THE EYE STANDS IN, for the adapter's cull:
+/// indoors, the street behind the walls is described (it is in reach and
+/// in the frustum) but cannot be seen, except through the room's openings.
+/// `lo`/`hi` bound the room with its walls, floor and ceiling; each portal
+/// is one opening of it (a doorway, a window's wall, a stairwell) as four
+/// corners in order round a rectangle. A placed piece is SEEN when its
+/// sphere touches the box or the cone from the eye through any portal; the
+/// rest are not drawn. Inactive out of doors, and whenever the room could
+/// not be closed (room_portals.cpp). The world scene fills it.
+struct ScenePortal {
+    Vec3 corner[4];
+};
+struct SceneRoom {
+    bool active = false;
+    Vec3 lo;
+    Vec3 hi;
+    std::vector<ScenePortal> portals;
+};
 struct ScenePointLight {
     Vec3 position;
     /// Linear colour of the flame (warm for fire, whiter for a lantern).
@@ -708,6 +757,10 @@ struct SceneDescription {
     /// every frame drawn before the weather lane. Hashed like everything
     /// else here.
     std::vector<Instance> veils;
+    /// PHASE 15+ (LANE P): the room the eye stands in (SceneRoom), or
+    /// none. A culling hint, NOT in sceneHash: it changes what the adapter
+    /// draws, never the picture.
+    SceneRoom room;
 
     [[nodiscard]] const MeshData* findMesh(std::uint32_t id) const noexcept;
     [[nodiscard]] MeshData* findMesh(std::uint32_t id) noexcept;

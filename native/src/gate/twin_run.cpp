@@ -152,13 +152,48 @@ TwinRunOutcome twin_run(const WorkloadConfig& config) {
     }
     outcome.log += "\n";
 
-    outcome.passed = outcome.hashes_agree && outcome.reports_agree;
+    // PHASE 15+ (A5): THE FORECAST, PROVED TO HAVE DONE SOMETHING. With
+    // --forecast the hash is held to the plain run's baseline -- but a
+    // forecast that never answered a search would pass that for free. So the
+    // memo's hits and misses are printed, and a forecast run fails when the
+    // memo answered nothing, or when there's no population to forecast for
+    // (the tavern workload has none: --tavern --forecast proves nothing).
+    bool forecastOk = true;
+    if (config.population_forecast) {
+        outcome.log += "[+] forecast memo\n";
+        if (a.forecast_hits < 0) {
+            outcome.log += "  NO POPULATION in this workload -- the forecast has nothing to\n";
+            outcome.log += "  work out, so the run would prove nothing. Add --population.\n";
+            forecastOk = false;
+        } else {
+            outcome.log += "  run A  hits " + dec(static_cast<std::uint64_t>(a.forecast_hits)) +
+                           "  misses " + dec(static_cast<std::uint64_t>(a.forecast_misses)) + "\n";
+            if (b.forecast_hits >= 0) {
+                outcome.log += "  run B  hits " +
+                               dec(static_cast<std::uint64_t>(b.forecast_hits)) + "  misses " +
+                               dec(static_cast<std::uint64_t>(b.forecast_misses)) + "\n";
+            }
+            if (a.forecast_hits == 0 || (b.forecast_hits == 0 && !saveLoad)) {
+                outcome.log += "  ZERO HITS: the forecast answered no search, so the hash\n";
+                outcome.log += "  agreeing says nothing about it.\n";
+                forecastOk = false;
+            } else {
+                outcome.log += "  ANSWERED FROM THE FORECAST\n";
+            }
+        }
+        outcome.log += "\n";
+    }
+
+    outcome.passed = outcome.hashes_agree && outcome.reports_agree && forecastOk;
     if (outcome.passed) {
         outcome.log += "=== PASS ===\n";
         outcome.log += saveLoad ? "  a straight run and a saved-and-loaded one, identical state and "
                                   "identical text.\n"
                                 : "  two runs, one process, one seed, identical state and identical "
                                   "text.\n";
+    } else if (!forecastOk && outcome.hashes_agree && outcome.reports_agree) {
+        outcome.log += "=== FAIL ===\n";
+        outcome.log += "  The two runs agree, but --forecast was asked for and did nothing.\n";
     } else {
         outcome.log += "=== FAIL ===\n";
         outcome.log += "  This is a real finding. The same seed produced two different runs\n";

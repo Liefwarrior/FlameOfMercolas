@@ -81,9 +81,11 @@ namespace scripted {
             }
         }
         ++gTrailWalked;
-        const std::int32_t before = session.casebook().readCount();
+        // PHASE 15: reading `drowned-hold` reopens `the-outfall` (Cold -> Open),
+        // so readCount() can stay level even when this lead was read. Check
+        // whether the lead we stood over left Open.
         session.examine();
-        if (session.casebook().readCount() > before) {
+        if (session.casebook().state(best) != sim::LeadState::Open) {
             ++gTrailRead;
             last = best;
         } else {

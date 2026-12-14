@@ -169,6 +169,16 @@ public:
     /// walkable() and headroom() together — "a body can be here".
     [[nodiscard]] bool standable(std::int32_t x, std::int32_t y, std::int32_t z) const noexcept;
 
+    /// PHASE 15+ (LANE P). standable(), solid() and climbable() of one cell,
+    /// answered from ONE read of its form -- the path finder asks all three of
+    /// every cell it touches. Defined beside the three it must always agree
+    /// with (tile_query.cpp), and test_tile_query.cpp holds it to them.
+    struct Traits {
+        bool standable = false;
+        bool solid = false;
+        bool climbable = false;
+    };
+    [[nodiscard]] Traits traits(std::int32_t x, std::int32_t y, std::int32_t z) const noexcept;
     /// Whether one tile can SEE another on the same band.
     ///
     /// Added in S4 because "everybody within eight tiles remembers it" was not

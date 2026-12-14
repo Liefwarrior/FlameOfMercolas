@@ -1,6 +1,13 @@
 // Scripted capture drivers: smoke.
 #include "scripted.hpp"
 
+#include <map>
+#include <algorithm>  // CLIMAX (V18): std::max
+#include <cctype>  // R3-BODIES: std::toupper
+#include <cstdlib>  // CLIMAX (V18): std::abs
+
+#include "granadad/render/playthrough.hpp"  // PHASE 15+ LANE M: --map-walk
+
 namespace granadad::render {
 
 namespace {
@@ -460,6 +467,297 @@ void applyCaptureStaging(SmokeRunConfig& config, bool sheetGear, bool headless) 
     }
 }
 
+// ==== PHASE 15+ LANE F: THE FRONT DOOR'S DRIVE ===============================
+//
+// The saves a returning player would have, made the way the game makes them:
+// a real session per save, standing in a real place at a real hour, its
+// picture read off the 3D frame by the client's own thumbnail readback
+// (config.thumbShutter), written by saveToSlot / autosave. Then one save from
+// before pictures and names (the same file with FRNT and THMB taken out, as a
+// Phase 15 build wrote it) and one cut short on the disk. Then the page,
+// opened by the calls a keypress makes.
+//
+// The names are the ward's own (content/raws/names/names.json: serf given
+// "Sella", surname "Tarbeck"; Hesk is companions/hesk.json); the callings are
+// callings.json's Dockhand and Hesk's own epithet.
+namespace {
+
+struct FrontSeed {
+    int slot = 0;
+    std::string world;
+    std::int32_t x = -1;
+    std::int32_t y = -1;
+    std::int32_t band = -1;
+    std::int32_t yaw = 0;
+    int hour = 20;
+    std::string name;
+    std::string calling;
+    int steps = 60;
+    std::uint64_t ago = 0;
+    std::int32_t dial = 0;
+};
+
+bool seedFrontSave(const SmokeRunConfig& config, const std::filesystem::path& dir,
+                   std::uint64_t stamp, const FrontSeed& one) {
+    SessionConfig cfg = config.session;
+    cfg.timeOfDay = one.hour * 3600;
+    cfg.timeOfDayGiven = true;
+    if (!one.world.empty()) {
+        cfg.world = one.world;
+    }
+    if (one.x >= 0) {
+        cfg.spawnX = one.x;
+        cfg.spawnY = one.y;
+        cfg.spawnBand = one.band;
+        cfg.spawnYaw = one.yaw;
+        cfg.spawnYawGiven = true;
+    }
+    Session other(cfg);
+    other.stepMany(sim::MoveInput{}, one.steps);
+    other.setCharacterIdentity(one.name, one.calling);
+    other.setDifficulty(one.dial);
+    if (config.thumbShutter) {
+        SaveThumb thumb;
+        if (config.thumbShutter(other, thumb)) {
+            other.stageSaveThumbnail(std::move(thumb));
+        }
+    }
+    const std::uint64_t when = stamp - one.ago;
+    other.setSaveContext(dir, [when] { return when; });
+    return one.slot == kAutosaveSlot ? other.autosave() : other.saveToSlot(one.slot);
+}
+
+/// The file in `slot` as a build before Phase 15+ wrote it: FRNT and THMB
+/// taken out, everything else byte for byte.
+bool ageFrontSave(const std::filesystem::path& dir, int slot) {
+    std::vector<std::uint8_t> bytes;
+    if (!readSaveBytes(saveSlotPath(dir, slot), bytes, nullptr)) {
+        return false;
+    }
+    const sim::SaveDecodeResult file = sim::decodeSaveFile(bytes);
+    if (!file.ok()) {
+        return false;
+    }
+    std::vector<sim::SaveSection> kept;
+    for (const sim::SaveSection& one : file.sections) {
+        if (one.tag != sim::saveTag(kFrontFactsTag) && one.tag != sim::saveTag(kThumbTag)) {
+            kept.push_back(one);
+        }
+    }
+    return writeSaveAtomically(saveSlotPath(dir, slot), sim::encodeSaveFile(file.header, kept),
+                               nullptr);
+}
+
+void seedFrontSaves(const SmokeRunConfig& config, const std::filesystem::path& dir,
+                    std::uint64_t stamp, bool withBroken, bool& ok) {
+    // On the Tarwalk at nine at night, ten minutes ago -- the autosave.
+    FrontSeed street;
+    street.slot = kAutosaveSlot;
+    street.hour = 21;
+    street.name = "SELLA TARBECK";
+    street.calling = "DOCKHAND";
+    street.steps = 3 * 60 * 60;
+    street.ago = 10 * 60;
+    ok = seedFrontSave(config, dir, stamp, street) && ok;
+    // In the Gull, earlier that evening, looking in off the door.
+    FrontSeed gull = street;
+    gull.slot = 1;
+    gull.x = 153;
+    gull.y = 68;
+    gull.band = 19;
+    gull.yaw = sim::angle_from_degrees(180);
+    gull.hour = 19;
+    gull.steps = 2 * 60 * 60;
+    gull.ago = 2 * 60 * 60;
+    ok = seedFrontSave(config, dir, stamp, gull) && ok;
+    // Hesk, under the ward, two nights back, on HARD.
+    FrontSeed hold;
+    hold.slot = 2;
+    hold.world = "outfall_dungeon";
+    hold.hour = 2;
+    hold.name = "HESK";
+    hold.calling = "GABRI'S APPRENTICE";
+    hold.steps = 60 * 60;
+    hold.ago = 2 * 24 * 60 * 60 + 5 * 60 * 60;
+    hold.dial = 40;
+    ok = seedFrontSave(config, dir, stamp, hold) && ok;
+    // A save from before names and pictures, a month old.
+    FrontSeed old = street;
+    old.slot = 3;
+    old.hour = 8;
+    old.steps = 60;
+    old.ago = 31 * 24 * 60 * 60;
+    ok = seedFrontSave(config, dir, stamp, old) && ageFrontSave(dir, 3) && ok;
+    // And, for the browser, one cut short on the disk: the first half of a
+    // good file. (The title says so too, up front -- but its frame is the
+    // one a player sees most, so that frame is shot without it.)
+    std::vector<std::uint8_t> bytes;
+    if (withBroken && readSaveBytes(saveSlotPath(dir, 1), bytes, nullptr)) {
+        bytes.resize(bytes.size() / 2);
+        ok = writeSaveAtomically(saveSlotPath(dir, kOlderAutosaveSlot), bytes, nullptr) && ok;
+    }
+}
+
+void landedFront(Session& session, const SmokeRunConfig& config, const std::filesystem::path& dir,
+                 std::uint64_t stamp, SmokeRunResult& result) {
+    const std::string& page = config.front;
+    bool landed = false;
+    const bool empty = page == "title-empty" || page == "load-empty";
+    const bool withSaves = !empty && (page.rfind("title", 0) == 0 || page.rfind("load", 0) == 0 ||
+                                      page == "save" || page == "delete");
+    bool seeded = true;
+    if (withSaves) {
+        seedFrontSaves(config, dir, stamp, page.rfind("title", 0) != 0, seeded);
+    }
+    const auto pauseTo = [&session](int row) {
+        session.togglePause();
+        session.movePauseCursor(row);
+        session.choosePause();
+    };
+    if (page == "title" || page == "title-empty") {
+        session.openTitle();
+        landed = session.titleOpen();
+    } else if (page.rfind("load", 0) == 0 || page == "delete") {
+        pauseTo(5);
+        landed = session.saveListOpen() &&
+                 session.pauseMode() == Session::PauseMode::LoadList;
+        // load-N: the cursor N rows down the list.
+        if (page.size() > 5 && page[4] == '-' && page != "load-empty") {
+            session.movePauseCursor(std::atoi(page.c_str() + 5));
+        }
+        if (page == "delete") {
+            session.deleteSelectedSave();
+            landed = landed && session.deleteArmed();
+        }
+    } else if (page == "save") {
+        pauseTo(4);
+        landed = session.saveListOpen();
+    } else if (page.rfind("options", 0) == 0 || page.rfind("rebind", 0) == 0) {
+        session.togglePause();
+        session.movePauseCursor(3);
+        session.choosePause();  // OPTIONS, the way the pause menu opens it
+        Session::OptionTab tab = Session::OptionTab::Controls;
+        if (page == "options-video") {
+            tab = Session::OptionTab::Video;
+        } else if (page == "options-sound") {
+            tab = Session::OptionTab::Sound;
+        } else if (page == "options-game") {
+            tab = Session::OptionTab::Game;
+        }
+        session.openOptionTab(tab);
+        if (page == "options-game") {
+            // The dial moved off the middle, so the frame shows what it says.
+            session.moveOptionCursor(0);
+            session.adjustOption(-1);
+            session.adjustOption(-1);
+            session.adjustOption(-1);
+        }
+        if (page.rfind("rebind", 0) == 0) {
+            const int swing = Session::kSliderRows + static_cast<int>(Action::Attack);
+            session.pointOptionRow(swing);
+            session.chooseOption();
+            if (page == "rebind-conflict") {
+                // E is USE's: binding it here takes it off USE, and says so.
+                session.bindAwaited(Key::E);
+                landed = !session.awaitingKey();
+            } else {
+                landed = session.awaitingKey();
+            }
+        } else {
+            landed = session.optionsOpen() && session.optionTab() == tab;
+        }
+    }
+    result.scriptedLanded += (landed && seeded) ? 1 : 0;
+}
+
+}  // namespace
+// ==== end PHASE 15+ LANE F ===================================================
+
+// ---- PHASE 15+ (LANE J): `--refocus=notes:TAB[:FILTER[:ROW[:SORT[:log|stock|follow]]]]`
+// opens THE NOTES the way Tab does and walks them with the same public calls
+// the keys make: TAB is sheet|pack|grimoire|map|casebook, FILTER the sub-tab
+// index, ROW the cursor, SORT how many presses of the sort key, and `log`
+// steps into the picked case's log. The world stands still under the notes
+// in the window, so the eases run through stepNotesPaused, never step().
+// A trailing `stock` part is staging for the long-list frame: one of every
+// thing the registry knows goes into the pack first, lightest first, until
+// the load refuses -- the same giveItem a purchase or a scripted grant uses --
+// on a character at the ceiling of MIGHT (a strong back carries more).
+namespace {
+[[nodiscard]] bool openNotesForCapture(Session& session, std::string_view spec) {
+    std::vector<std::string> part;
+    std::string cell;
+    for (const char c : spec) {
+        if (c == ':') {
+            part.push_back(cell);
+            cell.clear();
+        } else {
+            cell.push_back(c);
+        }
+    }
+    part.push_back(cell);
+    if (part.size() < 2 || part[0] != "notes") {
+        return false;
+    }
+    int tab = -1;
+    for (int t = 0; t < kNotesTabCount; ++t) {
+        std::string name(notesTabName(static_cast<NotesTab>(t)));
+        for (char& c : name) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        if (name == part[1] || (t == static_cast<int>(NotesTab::Sheet) && part[1] == "stats") ||
+            (t == static_cast<int>(NotesTab::Pack) && part[1] == "inventory") ||
+            (t == static_cast<int>(NotesTab::Grimoire) && part[1] == "magic") ||
+            (t == static_cast<int>(NotesTab::Casebook) && part[1] == "quests")) {
+            tab = t;
+        }
+    }
+    if (tab < 0) {
+        return false;
+    }
+    if (std::find(part.begin(), part.end(), "stock") != part.end()) {
+        sim::Tavern& tavern = session.tavern();
+        sim::AttributeBlock strong = tavern.playerAttributes();
+        strong.setValue(sim::AttributeId::Might, sim::kAttributeCeiling);
+        tavern.setPlayerAttributes(strong);
+        std::vector<const sim::ItemDef*> things;
+        for (std::size_t i = 0; i < tavern.items().size(); ++i) {
+            if (const sim::ItemDef* thing = tavern.items().at(static_cast<std::int32_t>(i));
+                thing != nullptr) {
+                things.push_back(thing);
+            }
+        }
+        std::stable_sort(things.begin(), things.end(),
+                         [](const sim::ItemDef* a, const sim::ItemDef* b) {
+                             return a->drams < b->drams;
+                         });
+        for (const sim::ItemDef* thing : things) {
+            (void)tavern.giveItem(thing->id);
+        }
+    }
+    session.openNotes(static_cast<NotesTab>(tab));
+    const auto number = [&part](std::size_t i) {
+        return i < part.size() && !part[i].empty() ? std::atoi(part[i].c_str()) : 0;
+    };
+    session.setNotesFilter(number(2));
+    for (int i = 0; i < number(4); ++i) {
+        session.cycleNotesSort();
+    }
+    session.setNotesCursor(number(3));
+    if (std::find(part.begin(), part.end(), "log") != part.end()) {
+        session.notesConfirm();
+    }
+    if (std::find(part.begin(), part.end(), "follow") != part.end()) {
+        session.notesFollow();
+    }
+    for (int i = 0; i < 40; ++i) {
+        session.stepNotesPaused();
+    }
+    return session.notesUp() && session.notesTab() == static_cast<NotesTab>(tab);
+}
+}  // namespace
+// ---- end PHASE 15+ (LANE J) -------------------------------------------------
+
 SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     SmokeRunResult result;
     SessionConfig started = config.session;
@@ -528,7 +826,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     // do not touch this path.
     constexpr std::uint64_t kCaptureStamp = 1767268800;
     std::filesystem::path captureSaveDir;
-    if (config.pause || !config.savePage.empty() || config.saveRoundtrip) {
+    if (config.pause || !config.savePage.empty() || config.saveRoundtrip ||
+        !config.front.empty()) {  // PHASE 15+ (Lane F): the --front= drive too
         captureSaveDir = config.saveDir;
         if (captureSaveDir.empty()) {
             captureSaveDir = std::filesystem::temp_directory_path() / "granadad-capture-saves";
@@ -903,14 +1202,20 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.shopResult = runShopLine(session, config.shopEnd);
         result.talking = session.talking();
         const ShopLineResult& shop = result.shopResult;
+        // PHASE 15+ (LANE T): talk and slide owe the chandler, the wares
+        // (the button stood on, or the page up) and the beat; oversell owes
+        // the whole sell line with the box up in place of the sale.
         const int wanted = config.shopEnd == "wares"     ? 2
+                           : config.shopEnd == "talk"    ? 3
+                           : config.shopEnd == "slide"   ? 3
                            : config.shopEnd == "haggle"  ? 3
                            : config.shopEnd == "bought"  ? 3
                            : config.shopEnd == "refused" ? 5
                            : config.shopEnd == "pawn"    ? 5
                                                          : 6;
         const int landed = (shop.chandler ? 1 : 0) + (shop.wares ? 1 : 0) +
-                           (config.shopEnd == "haggle"
+                           (config.shopEnd == "haggle" || config.shopEnd == "talk" ||
+                                    config.shopEnd == "slide"
                                 ? (shop.haggled ? 1 : 0)
                                 : ((shop.bought ? 1 : 0) + (shop.pawnbroker ? 1 : 0) +
                                    (config.shopEnd == "refused"
@@ -1467,6 +1772,32 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
     }
 
+    // ===== PHASE 15+ LANE M: a real walk before the map, for the fog =====
+    if (!config.mapWalk.empty()) {
+        std::string rest = config.mapWalk;
+        while (!rest.empty()) {
+            const std::size_t semi = rest.find(';');
+            const std::string leg = rest.substr(0, semi);
+            rest = semi == std::string::npos ? std::string() : rest.substr(semi + 1);
+            std::int32_t wx = 0;
+            std::int32_t wy = 0;
+            std::int32_t wb = session.body().band();
+            const std::size_t c1 = leg.find(',');
+            if (c1 == std::string::npos) {
+                continue;
+            }
+            wx = std::atoi(leg.c_str());
+            wy = std::atoi(leg.c_str() + c1 + 1);
+            const std::size_t c2 = leg.find(',', c1 + 1);
+            if (c2 != std::string::npos) {
+                wb = std::atoi(leg.c_str() + c2 + 1);
+            }
+            result.scriptedWanted += 1;
+            result.scriptedLanded += walkBodyTo(session, wx, wy, wb, 1) ? 1 : 0;
+        }
+    }
+    // ===== END PHASE 15+ LANE M =====
+
     if (config.mapOverlay) {
         // THE WARD MAP -- THE SAME CALL `M` MAKES. See
         // SmokeRunConfig::mapOverlay's own header.
@@ -1506,6 +1837,44 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             result.scriptedLanded += session.districtMapZoom() == config.mapZoom ? 1 : 0;
         }
     }
+
+    // ===== PHASE 15+ LANE M: the map's view, the local map, paid passage =====
+    if (session.districtMapOpen() && !config.mapView.empty()) {
+        result.scriptedWanted += 1;
+        if (config.mapView == "local") {
+            session.setMapView(MapScreenView::Local);
+            result.scriptedLanded += session.mapView() == MapScreenView::Local ? 1 : 0;
+        } else if (config.mapView == "ward") {
+            session.setMapView(MapScreenView::Ward);
+            result.scriptedLanded += session.mapView() == MapScreenView::Ward ? 1 : 0;
+        }
+    }
+    if (session.districtMapOpen() && config.mapLocalZoom >= 0) {
+        session.adjustLocalMapZoom(config.mapLocalZoom - session.localMapZoom());
+    }
+    if (session.districtMapOpen() && (config.mapPanX != 0 || config.mapPanY != 0)) {
+        for (int i = 0; i < std::abs(config.mapPanX); ++i) {
+            session.panLocalMap(config.mapPanX > 0 ? 1 : -1, 0);
+        }
+        for (int i = 0; i < std::abs(config.mapPanY); ++i) {
+            session.panLocalMap(0, config.mapPanY > 0 ? 1 : -1);
+        }
+    }
+    if (!config.passageTo.empty()) {
+        result.scriptedWanted += 1;
+        const bool asked = session.askPassageTo(config.passageTo);
+        if (config.passageGo) {
+            const std::int32_t coinBefore = session.tavern().playerCoin();
+            session.confirmPassage();
+            result.scriptedLanded +=
+                asked && !session.districtMapOpen() && session.tavern().playerCoin() < coinBefore
+                    ? 1
+                    : 0;
+        } else {
+            result.scriptedLanded += asked ? 1 : 0;
+        }
+    }
+    // ===== END PHASE 15+ LANE M =====
 
     // FAST TRAVEL (TRAVEL lane). The probe: cursor onto the named place and
     // the TRAVEL verb pressed, through the same public methods the T key
@@ -1603,6 +1972,8 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         } else if (config.refocus == "journal") {
             session.toggleCasebook();
             refocused = true;
+        } else if (config.refocus.rfind("notes:", 0) == 0) {  // PHASE 15+ (LANE J)
+            refocused = openNotesForCapture(session, config.refocus);
         }
         result.scriptedWanted += 1;
         result.scriptedLanded += refocused ? 1 : 0;
@@ -1641,6 +2012,11 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
     // config.pause) so every pause/save capture uses the same temp folder and
     // pinned 2026-01-01 12:00 UTC date stamp.
     if (!config.savePage.empty()) {
+        const auto standInMerlesBoathouse = [&session]() {
+            session.placeBodyAt(sim::outfall::kMerleFloorX, sim::outfall::kMerleFloorY,
+                                sim::outfall::kMerleFloorBand);
+            session.body().setYaw(sim::outfall::kMerleFloorYaw);
+        };
         result.scriptedWanted += 1;
         // The pause menu, fresh, from the street -- the same press ESC makes.
         const auto pauseFresh = [&session]() {
@@ -1659,6 +2035,19 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
             landed = saved && session.skillToastLabel() == "AUTOSAVED" &&
                      std::filesystem::is_regular_file(
                          saveSlotPath(captureSaveDir, kAutosaveSlot));
+        } else if (config.savePage == "epilogue") {
+            // PHASE 15 G1: standing where play leaves you -- up through
+            // Merle's floor, in his boathouse. The cards cut the eye to the
+            // ending's quay themselves (Session::endingVistaUp), so this is
+            // the frame the playthrough reaches, not a teleport of its own.
+            standInMerlesBoathouse();
+            session.openEpilogue();
+            landed = session.epilogueOpen();
+        } else if (config.savePage == "credits") {
+            standInMerlesBoathouse();
+            session.openCredits();
+            session.pageCredits(config.creditsPage);  // PHASE 15+ (LANE S): --credits=N
+            landed = session.creditsOpen();
         } else if (config.savePage == "refused") {
             // pause -> SAVE, over the hearing: refused, and the card says why.
             pauseFresh();
@@ -1684,6 +2073,372 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         }
         result.scriptedLanded += landed ? 1 : 0;
     }
+    // ==== PHASE 15+ LANE F: THE FRONT DOOR'S FRAMES (--front=) ===========
+    if (!config.front.empty()) {
+        result.scriptedWanted += 1;
+        landedFront(session, config, captureSaveDir, kCaptureStamp, result);
+    }
+    // ==== end PHASE 15+ LANE F ==============================================
+    // PHASE 15 (Lane R): --guise=<menu|dockhand|watchman|priest|shopkeeper>.
+    if (!config.guiseCapture.empty()) {
+        result.scriptedWanted += 1;
+        const std::int32_t ringIdx =
+            session.tavern().items().indexOf(session.tavern().guises().ringId());
+        bool landed = false;
+        if (ringIdx >= 0) {
+            (void)session.tavern().grantItem(session.tavern().guises().ringId(), 1);
+            (void)session.tavern().wearItem(ringIdx);
+            if (config.guiseCapture == "menu") {
+                session.openGuiseMenu();
+                landed = session.guiseMenuOpen();
+            } else {
+                // G1: "<face>-street" -- the face worn up to the nearest
+                // common body on the street, two tiles off and facing him,
+                // and held until he makes way out loud (the deference bark).
+                const std::string_view suffix = "-street";
+                std::string face = config.guiseCapture;
+                const bool street = face.size() > suffix.size() &&
+                                    std::string_view(face).substr(face.size() - suffix.size()) == suffix;
+                if (street) {
+                    face.resize(face.size() - suffix.size());
+                }
+                sim::Guise picked = sim::Guise::None;
+                if (sim::guiseFromSymbol(face, picked) && picked != sim::Guise::None) {
+                    std::string line;
+                    landed = session.tavern().setGuise(picked, &line);
+                    if (landed) {
+                        session.stepMany(sim::MoveInput{}, 120);
+                    }
+                    if (landed && street) {
+                        landed = false;
+                        const std::int32_t band = session.body().band();
+                        int hidden = 0;
+                        int tried = 0;  // CLIMAX (V18): bodies stood beside, at most six
+                        for (const sim::WardActor& actor : session.people().actors()) {
+                            // A common body in the open: a serf, a hand off
+                            // the boats, a wastrel -- not a carter behind his
+                            // cart or a keeper behind his stall, and not an
+                            // urchin (gone before you look).
+                            if (landed || !actor.visible() || actor.band != band ||
+                                (actor.type != sim::WardType::Serf && actor.type != sim::WardType::Sailor &&
+                                 actor.type != sim::WardType::Fisher && actor.type != sim::WardType::Wastrel)) {
+                                continue;
+                            }
+                            struct Stand {
+                                std::int32_t dx;
+                                std::int32_t dy;
+                                sim::Angle facing;
+                            };
+                            static constexpr Stand kStands[] = {{0, 2, sim::kFacingNorth},
+                                                                {0, -2, sim::kFacingSouth},
+                                                                {2, 0, sim::kFacingWest},
+                                                                {-2, 0, sim::kFacingEast}};
+                            for (const Stand& at : kStands) {
+                                if (!session.tiles().standable(actor.x + at.dx, actor.y + at.dy, band)) {
+                                    continue;
+                                }
+                                // CLIMAX (V18): the street makes way out of whichever
+                                // mouth is nearest (session_step's deference bark), not
+                                // always the one stood beside -- so the bark of ANY
+                                // body within the bark's reach lands the beat, and the
+                                // eye goes to the one who spoke. Round 4 waited twenty
+                                // seconds on each of two hundred men for the one man's
+                                // own voice and ran the drive into a black night.
+                                if (++tried > 8) {
+                                    break;
+                                }
+                                std::int32_t speakerId = actor.id;
+                                std::string name;
+                                session.placeBodyAt(actor.x + at.dx, actor.y + at.dy, band);
+                                session.body().setYaw(at.facing);
+                                const std::string stale = session.lastMessage();  // said before we stood here
+                                for (int i = 0; i < 20 * 60 && !landed; ++i) {
+                                    // He walks on; the eye keeps step two tiles off him,
+                                    // so the street's deference has a mouth in reach.
+                                    if (i > 0 && i % 30 == 0) {
+                                        if (const sim::WardActor* now = session.people().byId(actor.id);
+                                            now != nullptr && now->visible() &&
+                                            session.tiles().standable(now->x + at.dx, now->y + at.dy, band)) {
+                                            session.placeBodyAt(now->x + at.dx, now->y + at.dy, band);
+                                            session.body().setYaw(at.facing);
+                                        }
+                                    }
+                                    session.stepMany(sim::MoveInput{}, 1);
+                                    const std::string& said = session.lastMessage();
+                                    const std::size_t colon = said.find(':');
+                                    if (said == stale || colon == std::string::npos || colon == 0) {
+                                        continue;
+                                    }
+                                    const std::string_view speaker(said.data(), colon);
+                                    for (const sim::WardActor& by : session.people().actors()) {
+                                        if (!by.visible() || by.band != band ||
+                                            std::max(std::abs(by.x - session.body().tileX()),
+                                                     std::abs(by.y - session.body().tileY())) > 4) {
+                                            continue;
+                                        }
+                                        // identity() hands back a copy: hold the name, not a view of it.
+                                        const std::string his = session.people().identity(by.id).name;
+                                        if (!his.empty() && his == speaker) {
+                                            speakerId = by.id;
+                                            name = std::string(his);
+                                            landed = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                // R3-BODIES: his name as the reticle prints it.
+                                std::string shouting = name;
+                                for (char& ch : shouting) {
+                                    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                                }
+                                // And the eye on him where he stands now,
+                                // from three tiles off with the line between
+                                // open, so the frame holds the one making way.
+                                if (const sim::WardActor* who = session.people().byId(speakerId);
+                                    landed && who != nullptr) {
+                                    // A prop (his cart, a sign post) can
+                                    // stand in the tile grid's open line.
+                                    static constexpr std::int32_t kBack[][2] = {{0, 3},  {3, 0},  {-3, 0}, {0, -3},
+                                                                                {2, 2},  {-2, 2}, {2, -2}, {-2, -2},
+                                                                                {0, 2},  {2, 0},  {-2, 0}, {0, -2}};
+                                    // Best: the crosshair on him. Next: on
+                                    // nothing in the way. Last: the first
+                                    // open line.
+                                    const auto stand = [&](const std::int32_t* back) {
+                                        session.placeBodyAt(who->x + back[0], who->y + back[1], band);
+                                        const double degrees =
+                                            std::atan2(static_cast<double>(-back[0]), static_cast<double>(back[1])) *
+                                                180.0 / 3.14159265358979 +
+                                            360.0;
+                                        session.body().setYaw(
+                                            sim::angle_from_degrees(static_cast<std::int32_t>(std::lround(degrees)) % 360));
+                                        session.stepMany(sim::MoveInput{}, 2);
+                                    };
+                                    // R3-BODIES: somebody else stood in the line from
+                                    // the eye at (ex, ey) to him (a watchman's back, a
+                                    // bear hood a foot from the lens) -- that's a frame
+                                    // of the wrong man too.
+                                    const auto crowded = [&](std::int32_t ex, std::int32_t ey) {
+                                        const sim::WardActor* him = session.people().byId(speakerId);
+                                        if (him == nullptr) {
+                                            return true;
+                                        }
+                                        const double lx = him->x - ex;
+                                        const double ly = him->y - ey;
+                                        const double len2 = lx * lx + ly * ly;
+                                        for (const sim::WardActor& other : session.people().actors()) {
+                                            if (other.id == speakerId || !other.visible() || other.band != band ||
+                                                len2 <= 0.0) {
+                                                continue;
+                                            }
+                                            const double ox = other.x - ex;
+                                            const double oy = other.y - ey;
+                                            const double t = (ox * lx + oy * ly) / len2;
+                                            const double across = std::fabs(ox * ly - oy * lx) / std::sqrt(len2);
+                                            if (t > 0.1 && t < 0.95 && across < 0.7) {
+                                                return true;
+                                            }
+                                        }
+                                        return false;
+                                    };
+                                    const std::int32_t* clear = nullptr;
+                                    const std::int32_t* open = nullptr;
+                                    const std::int32_t* onHim = nullptr;
+                                    for (const auto& back : kBack) {
+                                        const std::int32_t sx = who->x + back[0];
+                                        const std::int32_t sy = who->y + back[1];
+                                        if (!session.tiles().standable(sx, sy, band) ||
+                                            !session.tiles().lineOfSight(sx, sy, who->x, who->y, band) ||
+                                            crowded(sx, sy)) {
+                                            continue;
+                                        }
+                                        if (open == nullptr) {
+                                            open = back;
+                                        }
+                                        const sim::WardActor* now = session.people().byId(speakerId);
+                                        if (now == nullptr || now->x != who->x || now->y != who->y) {
+                                            break;
+                                        }
+                                        stand(back);
+                                        const Session::InteractTarget aim = session.interactTarget();
+                                        // R3-BODIES: on HIM -- the crosshair on a watchman
+                                        // standing in front of the one who spoke was a
+                                        // frame of the wrong man.
+                                        if (aim.verb == "TALK" && aim.subject == shouting) {
+                                            onHim = back;
+                                            break;
+                                        }
+                                        if (clear == nullptr && aim.verb != "LOOK") {
+                                            clear = back;
+                                        }
+                                    }
+                                    const std::int32_t* pick = onHim != nullptr ? onHim : (clear != nullptr ? clear : open);
+                                    if (pick != nullptr && pick != onHim) {
+                                        stand(pick);
+                                    }
+                                    // He walks on while you stand: the eye
+                                    // follows him to where he is now.
+                                    if (const sim::WardActor* now = session.people().byId(speakerId); now != nullptr) {
+                                        const double dx = now->x - session.body().tileX();
+                                        const double dy = now->y - session.body().tileY();
+                                        if (dx != 0.0 || dy != 0.0) {
+                                            const double degrees = std::atan2(dx, -dy) * 180.0 / 3.14159265358979 + 360.0;
+                                            session.body().setYaw(sim::angle_from_degrees(
+                                                static_cast<std::int32_t>(std::lround(degrees)) % 360));
+                                            session.stepMany(sim::MoveInput{}, 1);
+                                        }
+                                    }
+                                    // A post or a cart still across the
+                                    // eye: the next body on the street.
+                                    // R3-BODIES: or somebody else's face across it.
+                                    const Session::InteractTarget last = session.interactTarget();
+                                    if ((last.verb == "LOOK" || (last.verb == "TALK" && last.subject != shouting) ||
+                                         crowded(session.body().tileX(), session.body().tileY())) &&
+                                        ++hidden < 4) {  // CLIMAX (V18): the fourth bark is the frame
+                                        landed = false;
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        result.scriptedLanded += landed ? 1 : 0;
+    }
+    // PHASE 15 (Lane D): --dungeon=<entry|parlour|escape|merle>.
+    // R3-STAGE: the duels and the ember are shot ON the moment (the drive
+    // steps its own beat; no four-second settle walks him into your face),
+    // and Gabri, the knife and the skin each have a beat of their own.
+    if (!config.dungeonCapture.empty()) {
+        result.scriptedWanted += 1;
+        bool landed = false;
+        // The eye turned onto a tile point, a float bearing (the sim's own
+        // bearingTo is eighths), `pitch` in BAM.
+        const auto lookAt = [&session](float tx, float ty, std::int32_t pitch) {
+            const render::Camera eye = session.camera();
+            const double dx = static_cast<double>(tx - eye.x);
+            const double dy = static_cast<double>(ty - eye.y);
+            const double turn = std::atan2(dx, -dy) / (2.0 * 3.14159265358979323846);
+            const auto bam = static_cast<std::int32_t>(std::lround((turn < 0.0 ? turn + 1.0 : turn) * 65536.0));
+            session.body().setYaw(static_cast<sim::Angle>(bam & 0xFFFF));
+            session.body().setPitch(pitch);
+        };
+        if (session.inOutfallDungeon()) {
+            if (config.dungeonCapture == "entry") {
+                // G1: the first view down is the one play gives you -- off
+                // the bars at the grate, facing down the arm into the outfall
+                // (the session's own arrival), not the bars and the brick.
+                landed = session.dungeon().entered() && !session.lastMessage().empty();
+            } else if (config.dungeonCapture == "entry-gabri" || config.dungeonCapture == "entry-hand") {
+                // G1: and Gabri's own moment after it, the ruled line said.
+                // R3-STAGE: "GABRI'S AT THE BARS." -- and you turn round to
+                // the bars, as anyone would, and there he is, the lantern
+                // lit in his hand. "entry-hand": on to his own words, the
+                // lantern in yours.
+                const std::string_view cue =
+                    config.dungeonCapture == "entry-hand" ? std::string_view("GABRI:") : std::string_view("GABRI'S");
+                for (int i = 0; i < 40 * 60 && session.lastMessage().find(cue) == std::string::npos; ++i) {
+                    session.stepMany(sim::MoveInput{}, 1);
+                }
+                // CLIMAX (V10): the eye on the lantern he's holding out
+                // (on him, at the gap), not on his face -- where the
+                // reticle would be taking it from him.
+                lookAt(47.5F, 39.0F, -2300);
+                landed = (config.dungeonCapture == "entry-hand" || session.aimsAtGabri()) && session.lastMessage().find(cue) != std::string::npos && session.gabriAtBars();
+            } else if (config.dungeonCapture == "parlour") {
+                // R3-STAGE: the duel opens at three tiles, eye level, south
+                // of the table, and is shot on its first second.
+                session.placeBodyAt(63, 59, sim::outfall::kLevel2Band);
+                lookAt(60.5F, 58.5F, -200);
+                session.stepMany(sim::MoveInput{}, 4);
+                session.interact();
+                session.stepMany(sim::MoveInput{}, 20);
+                landed = session.dungeon().thinFellowState() == sim::DungeonBossState::Fighting &&
+                         !session.lastMessage().empty();
+            } else if (config.dungeonCapture == "escape" || config.dungeonCapture == "escape-knife" ||
+                       config.dungeonCapture == "escape-skin") {
+                // PHASE 15 (F3): the escape staged -- the parlour's fight
+                // started, Gabri's ember opened in his face.
+                session.placeBodyAt(62, 58, sim::outfall::kLevel2Band);
+                session.body().setYaw(sim::kFacingWest);
+                session.stepMany(sim::MoveInput{}, 4);
+                session.interact();
+                // G1: worn down first, steel to his last, the way the fight
+                // goes now -- the ember won't take him fresh.
+                for (int i = 0; i < 60 && session.dungeon().thinFellowHp() > 1; ++i) {
+                    session.tavern().setPlayerHealth(400, 400);
+                    const sim::DungeonFoe& at = session.dungeon().foes()[sim::outfall::kThinFellowFoe];
+                    session.placeBodyAt(at.x + 1, at.y, at.band);
+                    session.body().setYaw(sim::bearingTo(at.x + 1, at.y, at.x, at.y));
+                    session.stepMany(sim::MoveInput{}, 2);
+                    session.attackDown();
+                    session.stepMany(sim::MoveInput{}, 2);
+                    session.attackUp();
+                    session.stepMany(sim::MoveInput{}, 35);
+                }
+                session.tavern().setPlayerHealth(400, 400);
+                const sim::DungeonFoe thin = session.dungeon().foes()[sim::outfall::kThinFellowFoe];
+                session.placeBodyAt(thin.x + 1, thin.y, thin.band);
+                session.body().setYaw(sim::bearingTo(thin.x + 1, thin.y, thin.x, thin.y));
+                session.interact();  // the use key, facing him: the shutter opens
+                const float cx = static_cast<float>(thin.x) + 0.5F;
+                const float cy = static_cast<float>(thin.y) + 0.5F;
+                if (config.dungeonCapture == "escape") {
+                    // R3-STAGE: THE MOMENT, in one frame -- a step back and
+                    // up the room from him, the flare still on his face, the
+                    // skin dropping, him going for the gap south.
+                    session.placeBodyAt(thin.x - 1, thin.y - 3, thin.band);
+                    lookAt(cx + 0.6F, cy + 2.4F, -1700);
+                    session.stepMany(sim::MoveInput{}, 15);
+                } else if (config.dungeonCapture == "escape-knife") {
+                    // G1: stands still until the row says the knife's beat
+                    // (the escape read whole, a beat at a time), looking at
+                    // where it fell.
+                    session.placeBodyAt(thin.x - 1, thin.y - 2, thin.band);
+                    lookAt(cx + 0.3F, cy + 0.2F, -4200);
+                    for (int i = 0; i < 30 * 60 && session.lastMessage().find("SLEEVE-KNIFE") == std::string::npos;
+                         ++i) {
+                        session.stepMany(sim::MoveInput{}, 1);
+                    }
+                } else {
+                    // "escape-skin": what he left, from a step off it.
+                    session.placeBodyAt(thin.x, thin.y - 2, thin.band);
+                    lookAt(cx, cy + 0.2F, -5200);
+                }
+                landed = session.dungeon().emberSpent();
+            } else if (config.dungeonCapture == "merle") {
+                // R3-STAGE: three tiles off him down the run, level, lit,
+                // shot on the duel's first second.
+                session.placeBodyAt(47, 50, sim::outfall::kLevel2Band);
+                lookAt(static_cast<float>(sim::outfall::kMerleX) + 0.5F,
+                       static_cast<float>(sim::outfall::kMerleY) + 0.5F, -200);
+                session.stepMany(sim::MoveInput{}, 4);
+                session.interact();
+                session.stepMany(sim::MoveInput{}, 20);
+                landed = session.dungeon().merleState() == sim::DungeonBossState::Fighting &&
+                         !session.lastMessage().empty();
+            }
+        } else if (config.dungeonCapture == "grate") {
+            // R3-STAGE: up top, at the quay's edge over the sawn grate (the
+            // trail walked first, --trail=outfall, so the seam's open).
+            session.placeBodyAt(sim::outfall::kSurfaceOutfallX, sim::outfall::kSurfaceOutfallY + 2,
+                                sim::docks::kBandQuayside);
+            lookAt(204.0F, 57.5F, -4200);
+            session.stepMany(sim::MoveInput{}, 4);
+            landed = session.canEnterOutfall();
+        }
+        result.scriptedLanded += landed ? 1 : 0;
+    }
+    // --- R3-BODIES: `--hands-up`, after every scripted line ---------------
+    if (config.raiseHands) {
+        // The guard down and back up: the raise rule's own door (rule 2),
+        // and a guard lifted again never lowers them.
+        session.tavern().setPlayerBlocking(true);
+        session.tavern().setPlayerBlocking(false);
+    }
+    // --- end R3-BODIES ---------------------------------------------------------
     // --save-roundtrip: saved, written, read back, loaded into a fresh
     // session -- and the fresh one is what gets settled and shot.
     std::unique_ptr<Session> reloaded;
@@ -1746,9 +2501,21 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         // (gGearShutterNow), not four seconds of the fight later.
         const bool onTheBlow = (config.gear && gGearShutterNow) || config.spell ||
                                config.dialoguePage || config.journal ||
-                               config.savePage == "autosave-toast";
+                               config.savePage == "autosave-toast" ||
+                               // R3-STAGE: the duels' first second, the ember's moment.
+                               config.dungeonCapture == "parlour" || config.dungeonCapture == "merle" ||
+                               config.dungeonCapture == "escape";
+        // --- R3-BODIES: a street bark is shot while its speaker is still
+        // there. The ward walks on through four seconds of settle -- the
+        // one who made way was out of frame behind a post by the shutter --
+        // so a "<face>-street" line settles a stance's ease and no more.
+        const bool streetBark = config.guiseCapture.size() > 7 &&
+                                config.guiseCapture.compare(config.guiseCapture.size() - 7, 7, "-street") == 0;
+        constexpr int kStreetBarkSettle = 16;
+        // --- end R3-BODIES ---------------------------------------------------
         const int steps = config.settleSteps >= 0 ? config.settleSteps
                           : onTheBlow             ? 0
+                          : streetBark            ? kStreetBarkSettle
                                                   : (config.settle ? kCaptureRestSteps : 0);
         const sim::MoveInput still{};
         for (int i = 0; i < steps; ++i) {
@@ -1757,8 +2524,34 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
         result.settleStepsRun = steps;
     }
 
+    // PHASE 15+ LANE H (begin): --radial holds the quick wheel open at the
+    // shutter, through the same openRadial()/radialStickAt() the key and the
+    // stick reach, and steps it past its own ease.
+    if (config.radialSlot != 0 && !config.screenshot.empty()) {
+        shot.openRadial();
+        if (config.radialSlot > 0) {
+            const float angle = 6.2831853F * static_cast<float>(config.radialSlot - 1) /
+                                static_cast<float>(kRadialSlots);
+            shot.radialStickAt(std::sin(angle), -std::cos(angle));
+        }
+        const sim::MoveInput still{};
+        for (int i = 0; i < 12; ++i) {
+            shot.step(still);
+        }
+    }
+    // PHASE 15+ LANE H (end)
+    if (config.settleOverlays) {
+        shot.settleOverlaysForInspection();
+    }
     Framebuffer frame(config.session.width, config.session.height);
+    // LAYOUT PASS (P15+): the words on the frame, audited as it is drawn --
+    // cut lines, rows off a pane's foot, runs off the frame, runs on runs.
+    TextProbe textAudit;
+    textAudit.width = config.session.width;
+    textAudit.height = config.session.height;
+    setTextProbe(&textAudit);
     shot.drawFrame(frame);
+    setTextProbe(nullptr);
     // PLANNING SPRINT (item #1). THE NUMBERS BESIDE THE PICTURE -- see
     // SmokeRunResult::characterFocusAtCapture's own header. Read AFTER every
     // step() above has already run, so this is the exact value the frame
@@ -2278,6 +3071,52 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 << result.scriptedWanted << " beats";
     }
     summary << roundtripNote;
+    {
+        std::string firstOverlap;
+        const int overlaps = textAudit.overlaps(&firstOverlap);
+        result.textRuns = static_cast<int>(textAudit.runs.size());
+        result.textCuts = static_cast<int>(textAudit.cuts.size());
+        result.textDropped = textAudit.droppedRows;
+        result.textOffFrame = textAudit.offFrame;
+        result.textOverlaps = overlaps;
+        result.textBorderHits = textAudit.borderHits(&result.textFirstBorderHit);
+        result.textLayoutHits = textAudit.layoutHits(&result.textFirstLayoutHit);
+        result.textLayoutLog = textAudit.hitLog;
+        {
+            std::map<int, int> heights;
+            for (const TextProbe::Run& run : textAudit.runs) {
+                ++heights[run.y1 - run.y0];
+            }
+            int most = 0;
+            for (const auto& [height, count] : heights) {
+                if (count >= most) {
+                    most = count;
+                    result.textCommonHeight = height;
+                }
+            }
+        }
+        result.textFirstCut = textAudit.cuts.empty() ? std::string() : textAudit.cuts.front();
+        result.textFirstOverlap = firstOverlap;
+        result.textFirstOffFrame = textAudit.firstOffFrame;
+        summary << " | text runs=" << textAudit.runs.size() << " cut=" << textAudit.cuts.size() << " dropped=" << textAudit.droppedRows
+                << " off=" << textAudit.offFrame << " overlap=" << overlaps
+                << " rail=" << result.textBorderHits << " layout=" << result.textLayoutHits;
+        for (std::size_t i = 0; i < textAudit.cuts.size() && i < 4; ++i) {
+            summary << " cut\"" << textAudit.cuts[i] << '"';
+        }
+        if (overlaps > 0) {
+            summary << " first " << firstOverlap;
+        }
+        if (textAudit.offFrame > 0) {
+            summary << " off " << textAudit.firstOffFrame;
+        }
+        if (result.textBorderHits > 0) {
+            summary << " rail " << result.textFirstBorderHit;
+        }
+        if (result.textLayoutHits > 0) {
+            summary << " layout " << result.textFirstLayoutHit;
+        }
+    }
     result.summary = summary.str();
 
     // UI-EA (LANE HUD): THE CORNER STAMP IS GONE, from captures too. The
@@ -2306,6 +3145,11 @@ SmokeRunResult runSmoke(const SmokeRunConfig& config) {
                 config.captureScale > 1 ? upscaleNearest(frame, config.captureScale) : frame;
             result.ok = writePng(output, config.screenshot) && result.ok;
         }
+    }
+    // PHASE 15+ (LANE P): the timed live hold behind --perf-log, after the
+    // shutter, on the session the line left standing.
+    if (config.perfHold) {
+        result.ok = config.perfHold(shot) && result.ok;
     }
     return result;
 }
