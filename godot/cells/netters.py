@@ -276,6 +276,12 @@ GOODWIFE, GOODMAN = "SM_Gen_Chr_Peasent_Female_01", "SM_Gen_Chr_Peasent_Male_01"
 c.person(GOODWIFE, 12.4, 0, 12.2, face=(13.2, 13.0), job="serf", call="Net-mender")
 c.person(GOODMAN, WELL_X + 2.5, 0.42, WELL_Z - 0.95, yaw=250, clip="sit", seated=True, job="serf", call="Old netter")
 c.person(GOODWIFE, WX0 + 1.6, DECK, 11.4, face=(WX0 - 4.0, 8.0), job="serf", call="Roof tenant")
+# Annis Netter, who holds the ground: on her own step on the north side, where she can see the gate,
+# the well and the deck in one look. Mornings she's at the Dawnstalls with the catch herself.
+HERO, SKIN = "Chr_FantasyHero_Preset_%d", "PolygonFantasyHero_Texture_%s"
+c.person(HERO % 61, 8.2, 0, 1.75, face=(WELL_X, WELL_Z), clip="stand", skin=SKIN % "04_A", name="Widow Annis Netter",
+         who="netter", job="trade", call="Widow", hours=(10, 22),
+         bare=("ShoulderAttach", "ElbowAttach", "KneeAttach", "HipsAttachment"))
 
 # ================================================================ eyes
 c.camera("in at the gate", [1.6, 1.7, MID + 0.6], [WX0, 2.2, MID], 66)
@@ -285,6 +291,7 @@ c.camera("the stair", [16.0, 1.7, 8.6], [WX0 + 1.0, 2.6, 13.4], 62)
 c.camera("the deck", [WX0 + 0.9, DECK + 1.7, 9.4], [WX0 + 3.2, DECK + 0.7, 2.4], 66)
 c.camera("the marrow door", [LX1 - 0.9, 1.7, MID + 1.6], [WX1, 1.3, MARROW_Z], 60)
 c.camera("the lane", [WX1 + 2.0, 1.7, D - 0.9], [WX1 + 2.2, 1.6, 0.0], 66)
+c.camera("the widow", [10.2, 1.6, 4.6], [8.2, 1.35, 1.75], 50)
 c.camera("overview", [-12.0, 20.0, 34.0], [16.0, 0.0, 7.0], 55)
 c.area("The court", 0, 0, W, D)
 c.area("The back lane", WX1, -1, LX1, D + 1)

@@ -1730,7 +1730,7 @@ creation through save/load, the nine-room Outfall Dungeon, and the epilogue and 
 
 Not across from the old window build yet: the mission sheet (a book of its own beside the
 Bloodletter's, with its paper -- the shelf it'd sit on is there now, the Eviction's on it), and the
-23 notables not placed yet (the shops and trades, the compound holders and the ruin, Cull, Herdis and Sedge -- most want
+22 notables not placed yet (the shops and trades, the other two compound holders and the ruin, Cull, Herdis and Sedge -- most want
 a cell of their own). The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
 the Bloodletter's letters (`tools/letters_check.gd`).
 
@@ -1738,6 +1738,9 @@ the Bloodletter's letters (`tools/letters_check.gd`).
   Netters' Compound off the end of Ropewynd, the Marrow door. A second case in the one book. No
   dll change. Run netters.py, tarwalk_gull.py and east_end.py. The casting's the old build's and
   was always up for a veto: Maell, the Netters', Widow Annis Netter, Bram Marrow. `tools/eviction_check.gd`.
+  Annis Netter's on her own step on the court's north side from ten till ten (mornings she's at
+  the Dawnstalls, the raws say so; the hours are mine). No answers are written for her by name, so
+  she talks like her trade, and she's got nothing to say on the writ yet.
 - Letters (game/letters.gd): the paper the leads keep, in the journal under a Letters tab.
   `tools/letters_check.gd`. No dll change.
 - The priest's bench and the grimoire (game/forge.gd, game/forge_panel.gd, game/grimoire_panel.gd,
