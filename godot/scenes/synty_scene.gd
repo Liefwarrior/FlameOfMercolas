@@ -569,6 +569,7 @@ func _ready() -> void:
 			_steel.settled.connect(_on_settled)
 			Nemesis.open(self, _steel, _people, _cell_key(), _ward, _trade, _standing, _talk)   # anybody can be hit (game/nemesis.gd)
 			Work.attach(self)   # contracts, errands, the guild lines, the roll and the legend (game/work.gd)
+			Forge.attach(self)   # the priest's bench and the grimoire (game/forge.gd)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
 					_left_behind(f, false)

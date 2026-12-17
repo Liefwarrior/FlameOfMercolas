@@ -711,6 +711,39 @@ meter.
 
     --scene=res://licensed/scenes/mission.json --fight-log "--talk=cast;maell:guild.join,lesson,lesson,lesson;cast:lantern_wisp;cast:sting"
 
+## The priest's bench
+
+Past what Maell teaches, you make your own. The bench is the Mission's long table: E at it with
+a priest who teaches in the room, or "Compose a crafting" on his list. It opens on the Temple's
+Acolyte rung (the `forge` unlock in `factions/ranks.json`); short of that he turns you away in
+the Temple's own `blocked` line.
+
+Five questions, the old build's: what's moved (heat, a wound, tuning, light, temper), how (at
+once, a trickle, a hold), how much, how long, and across what (yourself, a touch, open air, a
+bolt). W S walk them, A D change the answer, Enter strikes it, Esc puts the tools down. Under
+them it says what it'd cost against the most your hands hold tonight, which goes by LINKCRAFT.
+The sums and the refusals are all the sim's (`sim/spellforge`, over `native/godot/gdext_forge.cpp`),
+and a refusal is by name with the bench left up, so you fix the one thing and strike again.
+
+Struck, it's yours: named for what it does ("Mend 1, touch"), on the shelf, on the first free
+slot, in hand if nothing was, and LINKCRAFT learns from it. The same composition twice is the
+same crafting. The Disciple's Oath wants one for its last stage, and if that's the stage you're
+on it's put to the priest there and then. What you made is kept on the shelf (`game/craft.gd`'s
+`forged`), so it's in the save and it goes back on every cell's sim as the cell's bound.
+
+G is the grimoire: everything you know, what opening it costs, the slot it's on, IN HAND on the
+one C opens, YOURS on one you composed, and the one under the cursor spelled out in the bench's
+words. Enter takes it in hand, a number puts it on that slot, the same number again takes it off.
+
+Not here yet: the bench is the Mission's only (`Forge.BENCH`), and a crafting you composed that
+this build has no body for (a bolt, a temper, a trickle on somebody else) is struck and shelved
+but says so when you go to open it, same as a taught one would.
+
+`tools/forge_check.gd` runs it: the stranger turned away, the rung, E at the table, a refusal, a
+strike, the same one twice, through a door onto another sim, the grimoire and the key.
+
+    godot --headless --path godot --script res://tools/forge_check.gd
+
 ## Trade
 
 Seven counters come out of the shop raws: Brann's, the Slop-Chest, Fenner's Pawn, the Ropewalk,
@@ -1088,7 +1121,7 @@ was the old build's tutor line once the hold-for-a-wheel went. The bar rides on 
 goes through doors and into saves with it, and a save from before the bar puts what you know on it
 in the order you learned it.
 
-What's not here yet: moving a crafting to another number. There's no grimoire page to do it from.
+Moving a crafting to another number is the grimoire's job (G, under "The priest's bench").
 
 `tools/quick_check.gd` checks the bar's sums, a crafting going on when it's taught, the pack's
 number keys, what each pick does, a save and an old save, and the strip:
@@ -1629,10 +1662,13 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: the cases shelf and letters, the priest's bench for
-making your own crafting, and the 23 notables not placed yet (the shops and trades, the compound
-holders and the ruin, Cull, Herdis and Sedge -- most want a cell of their own).
+Not across from the old window build yet: the cases shelf and letters, and the 23 notables not
+placed yet (the shops and trades, the compound holders and the ruin, Cull, Herdis and Sedge --
+most want a cell of their own). The priest's bench and the grimoire are across (`tools/forge_check.gd`).
 
+- The priest's bench and the grimoire (game/forge.gd, game/forge_panel.gd, game/grimoire_panel.gd,
+  native/godot/gdext_forge.cpp): ABI 22, so build the dll again. The bench is the Mission's long
+  table once you're an Acolyte, G is the grimoire. `tools/forge_check.gd` runs it.
 - The second four landed together (roofs, the deeper talk, work, the weather and maps): ABI 21,
   so build the dll again. A drink stood counts toward the night pot and a climb or a leap toward
   the Tenant's line now. The work page moved to O, the journal kept L. Run east_end.py,
