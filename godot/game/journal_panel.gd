@@ -166,6 +166,13 @@ func show_page(from_book := false) -> void:
 	var panel: Variant = scene.get("_panel") if scene != null else null
 	if panel is TalkPanel:
 		(panel as TalkPanel).prompt("")
+	# the casebook's corner note and the compass come off the glass while it's up. The scene puts
+	# the HUD back itself once the world's moving again
+	if casebook != null:
+		casebook.visible = false
+	var hud: Variant = scene.get("_hud") if scene != null else null
+	if hud is CanvasLayer:
+		(hud as CanvasLayer).visible = false
 	get_tree().paused = true
 	_refresh()
 	_root.modulate.a = 0.0
@@ -181,6 +188,8 @@ func shut() -> void:
 	_root.visible = false
 	Sound.play("BookClose")
 	get_tree().paused = false
+	if casebook != null:
+		casebook.visible = true
 	if _from_book and casebook != null:
 		casebook.show_page()
 	else:

@@ -282,6 +282,11 @@ called `book` opens the casebook and turns to the leads you name:
 
     "--talk=boatman:the-bloodletter;vess?;door:gull;venn:the-bloodletter,weighhouse-ledger;book:weighhouse-ledger,the-outfall"
 
+A leg called `page` puts one of the other pages up, saves how it looks if there's a `--snap`, and
+shuts it: `page:grimoire`, `page:journal,letters` (or any other tab), `page:bench` (which only
+comes up if you hold the rung, and prints what the priest said if you don't).
+`plays/the_pages.txt` is the Mission's flagstones read and then those three.
+
 ### Letters
 
 Some leads keep paper: Maell's three letters to the Cathedral that nobody answered are with the

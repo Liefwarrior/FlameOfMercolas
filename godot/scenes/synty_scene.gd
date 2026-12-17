@@ -2416,6 +2416,52 @@ func _run_script(delta: float) -> void:
 			await _snap("took")
 			_script_busy = false
 		return
+	if want == "page":   # page:grimoire, page:journal[,tab] or page:bench puts that page up, saves how it looks, shuts it
+		var how: Array = []
+		while _script.size() > 1 + how.size() and not String(_script[1 + how.size()]).begins_with("@"):
+			how.append(String(_script[1 + how.size()]))
+		_script = _script.slice(1 + how.size())
+		_script_who = ""
+		var which: String = how[0] if not how.is_empty() else ""
+		var forge: Forge = null
+		var journal: JournalPanel = null
+		for c in get_children():
+			if c is Forge:
+				forge = c
+			elif c is JournalPanel:
+				journal = c
+		var shut := Callable()
+		if which == "grimoire" and forge != null:
+			forge.open_grimoire()
+			shut = forge._book.end
+		elif which == "bench" and forge != null:
+			var priest := {}
+			for p: Dictionary in _people:
+				if (p["tags"] as Dictionary).get("teaches", false):
+					priest = p["tags"]
+			var got := forge.open_bench(priest)
+			print("page: the bench -- %s" % got["text"])
+			if not got["ok"]:
+				return
+			shut = func() -> void:
+				forge.close()
+				forge._bench_page.end()
+		elif which == "journal" and journal != null:
+			journal.show_page()
+			var tab := Journal.FILTERS.map(func(f: String) -> String: return f.to_lower()).find(String(how[1]).to_lower() if how.size() > 1 else "all")
+			journal._set_filter(maxi(tab, 0))
+			shut = journal.shut
+		else:
+			print("page: no page called %s here" % which)
+			return
+		_panel.prompt("")
+		_script_busy = true
+		await get_tree().create_timer(0.6, true).timeout   # the page fades up, and the world's stopped under it
+		if _args.has("snap"):
+			await _snap("page-" + "-".join(how))
+		shut.call()
+		_script_busy = false
+		return
 	if want == "stand":  # stand:place[,yaw,pitch] puts you at that place, looking that way
 		var how: Array = []
 		while _script.size() > 1 + how.size() and not String(_script[1 + how.size()]).begins_with("@"):

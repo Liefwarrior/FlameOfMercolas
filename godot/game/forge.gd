@@ -433,9 +433,12 @@ func _world_free() -> bool:
 
 ## A page up over the world: the world stops and the mouse is loose.
 func _show(_page: CanvasLayer) -> void:
-	var hud_page: Variant = scene.get("_page") if scene != null else null
-	if hud_page is CanvasItem:
-		(hud_page as CanvasItem).visible = false
+	# the casebook's corner note and the compass and bars come off the glass while it's up. The
+	# scene puts the HUD back itself once the world's moving again
+	for k: String in ["_page", "_hud"]:
+		var under: Variant = scene.get(k) if scene != null else null
+		if under is CanvasLayer:
+			(under as CanvasLayer).visible = false
 	if steel != null:
 		steel.hush()
 	get_tree().paused = true
@@ -446,8 +449,8 @@ func _on_page_closed() -> void:
 	if (_bench_page != null and _bench_page.open) or (_book != null and _book.open):
 		return
 	var hud_page: Variant = scene.get("_page") if scene != null else null
-	if hud_page is CanvasItem:
-		(hud_page as CanvasItem).visible = true
+	if hud_page is CanvasLayer:
+		(hud_page as CanvasLayer).visible = true
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not said.is_empty() and said == "TOOLS DOWN." and steel != null:
