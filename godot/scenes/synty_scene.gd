@@ -2277,7 +2277,8 @@ func _run_script(delta: float) -> void:
 		if _page.open:
 			if not _page.turn_to(step):
 				print("talk: %s is not in the casebook" % step)
-		elif _talk.known.has(step) or step == Talk.LESSON or step == Talk.TRADE or step == Standing.JOIN or step == Standing.RISE:
+		elif _talk.known.has(step) or _talk._provided.has(step) or step == Talk.LESSON or step == Talk.TRADE \
+				or step == Standing.JOIN or step == Standing.RISE:
 			_panel.ask(step)
 		else:
 			print("talk: %s is not on the list yet" % step)
@@ -3029,7 +3030,7 @@ func _read_hud() -> void:
 			or _paper.open or _shop.open or (_map != null and _map.open) or _leaving or _args.has("shots") or (_ending != null and _ending.open)
 	# the journal, the grimoire, the bench and the work page stop the world from outside this file, and the
 	# compass and the bars showed through them. The pause page is the one that keeps the clock up
-	if get_tree().paused and not _front.open:
+	if is_inside_tree() and get_tree().paused and not _front.open:
 		busy = true
 	_hud.visible = not busy and _player != null
 	var paged := (busy and not _args.has("shots")) or _front.open
@@ -3357,7 +3358,10 @@ func _look_at(i: int) -> void:
 		print("act: %s -- %s" % [cl["name"], done])
 		return
 	if _book.leads.has(lead):
-		if _book.state_of(lead) == Casebook.UNKNOWN or _book.state_of(lead) == Casebook.OPEN:
+		# a shelved case's leads go in the book once the job's yours. Till then a plaque's a plaque
+		var job := _book.case_of(lead)
+		if (job.is_empty() or _book.taken(job)) \
+				and (_book.state_of(lead) == Casebook.UNKNOWN or _book.state_of(lead) == Casebook.OPEN):
 			_book.look(lead)
 		where = _book.text(lead, "place")
 		if words.is_empty():

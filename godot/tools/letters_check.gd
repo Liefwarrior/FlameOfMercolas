@@ -31,9 +31,12 @@ func _run() -> void:
 		wrong.append("the journal's tabs moved: %s" % [Journal.FILTERS])
 
 	# the shelf
-	var ours := letters.rows.filter(func(l: Dictionary) -> bool: return book.leads.has(String(l["lead"])))
-	if ours.size() != 4 or letters.rows.size() < ours.size():
-		wrong.append("%d letters on this book's shelf of %d read" % [ours.size(), letters.rows.size()])
+	# the Bloodletter's four, and the three that come with the Eviction, which is on the book's shelf now
+	var ours := letters.rows.filter(func(l: Dictionary) -> bool:
+		return book.leads.has(String(l["lead"])) and book.case_of(String(l["lead"])).is_empty())
+	var side := letters.rows.filter(func(l: Dictionary) -> bool: return not book.case_of(String(l["lead"])).is_empty())
+	if ours.size() != 4 or side.size() != 3 or letters.rows.size() < ours.size() + side.size():
+		wrong.append("%d letters on this book's shelf and %d on a side case's, of %d read" % [ours.size(), side.size(), letters.rows.size()])
 	if not letters.find("gabri-dispatch").is_empty():
 		wrong.append("the shelved dispatch is on the shelf")
 	var memo := letters.find("crell-memo")

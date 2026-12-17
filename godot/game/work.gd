@@ -895,7 +895,7 @@ func _build_glass() -> void:
 
 
 func _under_a_page() -> void:
-	if _layer != null:
+	if _layer != null and is_inside_tree():   # a door takes the cell out of the tree a frame before it's gone
 		_layer.visible = not get_tree().paused
 
 

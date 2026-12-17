@@ -102,6 +102,10 @@ func _run() -> void:
 			wrong.append("the refusal should say the bar and your number and take nothing: %s" % no)
 		if not talk.topics_for(MAELL).has(Eviction.TAKE):
 			wrong.append("refused, the topic should stand for when you come back")
+	# a lead of the case come by early isn't the hire: the door's still a door, and he still offers the writ
+	book.hear_of("netters-gate")
+	if book.taken(Eviction.CASE) or e.live() or e.door_live() or not talk.topics_for(MAELL).has(Eviction.TAKE):
+		wrong.append("a lead come by before the hire shouldn't be the hire")
 	sim.call("skills_add", Eviction.SKILL.to_utf8_buffer(), Eviction.BAR - mine)
 	if e.hand() < Eviction.BAR:
 		wrong.append("open hand wouldn't come up to the bar: %d" % e.hand())

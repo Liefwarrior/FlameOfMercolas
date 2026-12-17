@@ -180,7 +180,16 @@ func shelf_text(c: String, key: String) -> String:
 
 ## Is a shelved case in the book and not yet shut?
 func live(c: String) -> bool:
-	return shelf.has(c) and not shut.has(c) and shelved().has(c)
+	return not shut.has(c) and taken(c)
+
+
+## Has a shelved case been taken up? Its first lead is the hire, and that's what says so. The
+## rest of its leads are things in the world, there to look at whether you've the job or not.
+func taken(c: String) -> bool:
+	for id: String in leads:
+		if String(leads[id].get("case", "")) == c:
+			return state_of(id) != UNKNOWN
+	return false
 
 
 ## Shut a shelved case. False if it was shut already, or there's no such case.

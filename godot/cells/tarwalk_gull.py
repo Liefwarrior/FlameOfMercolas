@@ -310,8 +310,29 @@ for side in (-1, 1):
     c.lamp(bx, 3.6, -4.5, energy=2.2, reach=7.0, shadow=False)
     c.place("tarwalk.%s" % ("west" if side < 0 else "east"), bx, 0, -4.5, "gate",
             leads="Herring Lane and the fish market" if side < 0 else "the Gullet")
-    # Ropewynd ends on a house set across it
+    # Ropewynd ends on a house set across it -- at its west end. The east end's is still rolled, so no
+    # other house in the ward moves, and then taken down again: the Netters' gate stands there
+    held = {k: len(v) for k, v in vars(c).items() if isinstance(v, list)}
     stack(Frame(51.6 * side, T1, 26.0, face("w" if side > 0 else "e", "z"), 1.12, TERRA), "jetty", "z", "tall")
+    if side > 0:
+        for k, n in held.items():
+            del getattr(c, k)[n:]
+# the Netters' Compound shuts the east end of Ropewynd: its wall, the arch, and the court you see through it
+NET_X = 49.6
+tn = Town(c, random.Random(1702), quay_z=QUAY_Z, timber=TIMBER, lamp_skin=PLAIN)   # its own dice
+NET_GREY = c.swatch("kn_grey", "PolyKnights_01", ATLAS % "04_Dark")
+tn.gate_wall(NET_X, T1, 17.9, 29.4, 26.0, NET_GREY)
+c.box(46.0, T1 - 0.02, 22.6, NET_X + 14.0, T1 + 0.03, 29.4, EARTH)                   # the wynd's last yards, and under the arch
+tn.pave(NET_X + 1.0, 18.0, NET_X + 13.0, 34.0, T1, COBBLE)                          # the court
+for nz, nside, nrec in ((19.6, "s", ("jetty", "x", "small")), (32.4, "n", ("room", "x", None))):
+    tn.stack(tn.frame(NET_X + 7.5, T1, nz, face(nside), 1.0, TERRA), nrec[0], nrec[1], nrec[2], chimney=False)
+c.box(NET_X + 13.0, T1, 16.0, NET_X + 18.4, T1 + 2.9, 24.3, (0.20, 0.17, 0.14))      # its east wing, either side of the way through
+c.box(NET_X + 13.0, T1, 27.7, NET_X + 18.4, T1 + 2.9, 36.0, (0.20, 0.17, 0.14))
+c.box(NET_X + 12.9, T1 + 2.9, 16.0, NET_X + 18.5, T1 + 3.0, 36.0, (0.36, 0.27, 0.17))  # and the deck over it
+c.box(NET_X + 18.2, T1, 24.3, NET_X + 18.4, T1 + 2.9, 27.7, (0.035, 0.035, 0.04))    # the dark under the wing
+c.door("netters", NET_X, T1, 26.0, -90, to="netters", at="gate", label="The Netters' Compound", leads=["netters-gate"],
+       wide=3.2, tall=3.8, walk=True)
+c.place("netters.gate", NET_X - 3.0, T1, 26.0, "spawn", yaw=90)
 # through the east gate the Tarwalk runs on: the King's Bond, the Strand, the Gullet
 c.door("east.end", 64.2, 0, -4.5, -90, to="east_end", at="gate", label="The Strand and the Gullet",
        leads=["kings-bond", "harls-yard", "wrackhouse-salvage", "kennel-row", "tarry-jek", "the-outfall", "drowned-hold"],
@@ -641,6 +662,7 @@ c.camera("tarwalk east", [-40.0, 1.75, -6.6], [8.0, 3.4, -3.0], 62)
 c.camera("the rise", [7.3, 1.75, -3.0], [7.0, 7.6, 46.0], 62)
 c.camera("down to the water", [8.6, T2 + 2.3, 47.5], [2.0, 0.5, -30.0], 60)
 c.camera("ropewynd", [-30.0, T1 + 1.7, 26.2], [6.0, T1 + 2.6, 26.0], 62)
+c.camera("the netters gate", [36.0, T1 + 1.7, 26.6], [NET_X, T1 + 2.2, 26.0], 60)
 c.camera("branns", [14.2, T1 + 1.7, 27.4], [BRX + 0.4, T1 + 2.0, BRW], 60)
 c.camera("at the gull door", [-1.5, 1.6, 2.2], [-9.0, 1.2, 8.4], 52)
 c.camera("the watch", [9.6, T2 + 1.6, 41.6], [3.0, T2 + 1.1, 48.6], 56)

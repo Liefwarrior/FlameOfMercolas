@@ -540,7 +540,16 @@ stack(fr, "rock", "x", "small", chimney=False)
 board(fr, 2)
 row(66.8, 150, 10.4, "n", T1, UP, GUL)                              # the back lane's far side, and on east
 row(119.5, 150, -11.2, "n", T1, UP, GUL)
-c.put("SM_Bld_Ruin_Wall_Broken_01", 67.5, T1 - 0.1, 7.0, yaw=90, scale=(1.42, 0.8, 1))               # the back lane's west end
+# the back lane's west end: the old wall, and the gap in it the Netters' back lane comes out of
+for wz, ws in ((3.95, 0.5), (9.25, 0.44)):
+    c.put("SM_Bld_Ruin_Wall_Broken_01", 67.5, T1 - 0.1, wz, yaw=90, scale=(ws, 0.8, 1))
+c.box(60.0, T1 - 0.02, 5.2, 67.6, T1 + 0.03, 8.0, (0.20, 0.185, 0.165))                              # the mud through it
+c.box(61.0, T1, 2.6, 67.2, T1 + 2.3, 5.2, (0.27, 0.26, 0.25))                                        # the yard walls it runs between
+c.box(61.0, T1, 8.0, 67.2, T1 + 2.3, 10.4, (0.27, 0.26, 0.25))
+c.box(61.0, T1, 5.2, 61.3, T1 + 2.3, 8.0, (0.16, 0.155, 0.15))                                       # ... and turns behind
+c.door("netters", 66.4, T1, 6.6, 90, to="netters", at="lane", label="The Netters' back lane", leads=["family-door"],
+       wide=2.8, tall=3.2, walk=True)
+c.place("netters.lane", 70.4, T1, 6.6, "spawn", yaw=-90)
 for rz in (3.9, 8.2):                                               # ... and its east, past the Hold
     c.put("SM_Bld_Ruin_Wall_01", 113.4, T1 - 0.1, rz, yaw=90, scale=(0.9, 0.9, 1))
 c.put("SM_Bld_Ruin_Wall_Broken_01", 84.0, T1 - 0.1, 9.2, yaw=4, scale=(0.7, 0.55, 1))                   # what is left of a yard wall
@@ -700,6 +709,7 @@ c.camera("the outfall", [97.6, 0.6, -19.2], [OUT_X + 0.4, 1.3, QUAY_Z], 60)
 c.camera("the gullet's mouth", [57.0, 1.7, -6.6], [RAMP1, T1 + 2.2, GULLET_Z], 60)
 c.camera("the gullet", [RAMP1 + 0.6, T1 + 1.7, GULLET_Z + 0.2], [HX0, T1 + 2.4, GULLET_Z], 62)
 c.camera("the drowned hold", [89.6, T1 + 1.7, 7.4], [HX0 + 9.0, T1 + 4.2, HZ1 - 4.0], 66)
+c.camera("the netters lane", [78.0, T1 + 1.7, 6.9], [66.0, T1 + 1.4, 6.6], 60)
 c.camera("the hold from the strand", [84.0, 0.7, -25.5], [HX0 + 7.0, T1 + 3.5, HZ0 + 3.0], 62)
 c.camera("the tarwalk west", [58.0, 1.75, -7.0], [8.0, 3.0, -3.0], 62)
 c.camera("overview", [20.0, 34.0, -70.0], [62.0, 0.0, 4.0], 55)

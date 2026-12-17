@@ -43,7 +43,7 @@ func entries(filter: int, search: String) -> Array:
 	var needle := Social._plain(search).to_upper()
 	if filter == 0 or leads:
 		for id: String in book.order:
-			var title := book.text(id, "place")
+			var title := lead_title(id)
 			if needle.is_empty() or Social._plain(title).to_upper().contains(needle):
 				out.append({"kind": Kind.LEAD, "key": id, "title": title, "new": book.state_of(id) == Casebook.OPEN,
 						"lead": book.text(id, "what"), "state": book.state_of(id), "said": [], "refused": [],
@@ -55,11 +55,19 @@ func entries(filter: int, search: String) -> Array:
 				var lead := String(l["lead"])
 				out.append({"kind": Kind.LETTER, "key": String(l["id"]), "title": title, "new": false, "letter": l,
 						"said": [], "refused": [], "back": [], "from": "", "talk": "",
-						"links": [{"kind": Kind.LEAD, "key": lead, "title": book.text(lead, "place"), "refused": false}]})
+						"links": [{"kind": Kind.LEAD, "key": lead, "title": lead_title(lead), "refused": false}]})
 	if filter == 0 or leads or paper:
 		out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return sort_key(String(a["title"])) < sort_key(String(b["title"])))
 	return out
+
+
+## What a lead's row is called. The first case's leads are a place each, and go by it. A case off
+## the shelf has several to a place (three in the Netters'), so its leads go by what they are.
+func lead_title(id: String) -> String:
+	if book.case_of(id).is_empty() or book.text(id, "what").is_empty():
+		return book.text(id, "place")
+	return book.text(id, "what")
 
 
 ## The letters a lead keeps that you can read, as links off its page.

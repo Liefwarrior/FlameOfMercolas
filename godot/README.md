@@ -303,8 +303,8 @@ one linked off its lead's entry and back to it.
 The gate's the old one too: a letter's yours once you've stood over its lead -- looked at or gone
 cold, never just heard of -- because the lead's own words are what tell you the paper's there. The
 corner says PAPER WITH IT the first time. One marked `handed` reads the moment its lead's in the
-book (that's the mission sheet and the writ, whose books aren't in this build yet, so nothing
-of theirs comes up).
+book. The writ's one of those, and it's in your hand the moment Maell hires you. The mission
+sheet's the other, and its book isn't in this build yet, so that one doesn't come up.
 
 `game/letters.gd` reads them, with a `_more` page laid over by id.
 `quests/bloodletter_letters_more.json` does two things: Crell's address line stops calling the
@@ -313,6 +313,40 @@ case on the Docks, and that's you, and you're not Gabri. It wants a rewrite; tak
 when it's had one.
 
     godot --headless --path godot --script res://tools/letters_check.gd
+
+### The shelf: the Eviction
+
+A second case, in the same book. `Casebook.SHELF` is the list of cases that sit on the shelf till
+somebody hires you for them, and right now it's the one: `quests/eviction.json`, with
+`quests/eviction_more.json` laid over it for the page's words (the old build's caps lines in
+sentence case, word for word). J shows it under its own title below the Bloodletter's leads, and
+the journal lists its leads by what they are, since three of them are in the one compound.
+
+`game/eviction.gd` is the case. Father Maell has a topic, "The Mission's writ". Open Hand under 15
+and he says no, with his number and yours in it, and the topic stays for when you come back. Over
+it and the writ's in your hand (and under Letters), and the gate at the east end of Ropewynd is
+marked. Then:
+
+- the Netters' Compound (`cells/netters.py`): the plaque inside the arch, the court, the stair up
+  to the deck the roof people rent, and the Marrow door, which isn't off the court at all. It's
+  through under the east wing, on the lane the lamps don't reach. That lane comes out in the
+  Gullet's back lane (east_end).
+- the Marrow door does something (`act="marrow"` on the clue, `Eviction.act()`). First E is a
+  look, like any lead. After that it's Knock, then Serve the writ. They're on the quay by day, so
+  it only answers from six in the evening to midnight, and says so otherwise.
+- back at Maell it's "The writ, served": the book shuts, and the Evictor comes off the charity
+  shelf into your pack. Or any time before that, "Give the writ back": the book shuts the other
+  way, nothing's paid, and it's a deal walked out on as far as your standing with him goes.
+
+Before you're hired the plaque's a plaque and the door's a door. You can read them, they don't go
+in the book, and nobody answers a knock.
+
+The lines are `barks/eviction_barks.json`. The old build closed the served ending the moment you
+walked back into the Mission; here you tell him. Nobody's stood in the Marrow doorway and no light
+shows under it yet.
+
+    godot --headless --path godot --script res://tools/eviction_check.gd
+    godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_writ.txt
 
 ## Doors
 
@@ -1694,12 +1728,16 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: the cases shelf (the mission sheet and the eviction as
-books of their own beside the Bloodletter's, with their paper), and the 23 notables not placed
-yet (the shops and trades, the compound holders and the ruin, Cull, Herdis and Sedge -- most want
+Not across from the old window build yet: the mission sheet (a book of its own beside the
+Bloodletter's, with its paper -- the shelf it'd sit on is there now, the Eviction's on it), and the
+23 notables not placed yet (the shops and trades, the compound holders and the ruin, Cull, Herdis and Sedge -- most want
 a cell of their own). The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
 the Bloodletter's letters (`tools/letters_check.gd`).
 
+- The Eviction (game/eviction.gd, cells/netters.py, plays/the_writ.txt): Maell's writ, the
+  Netters' Compound off the end of Ropewynd, the Marrow door. A second case in the one book. No
+  dll change. Run netters.py, tarwalk_gull.py and east_end.py. The casting's the old build's and
+  was always up for a veto: Maell, the Netters', Widow Annis Netter, Bram Marrow. `tools/eviction_check.gd`.
 - Letters (game/letters.gd): the paper the leads keep, in the journal under a Letters tab.
   `tools/letters_check.gd`. No dll change.
 - The priest's bench and the grimoire (game/forge.gd, game/forge_panel.gd, game/grimoire_panel.gd,
