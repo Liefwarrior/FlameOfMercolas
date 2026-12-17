@@ -1,0 +1,20 @@
+{
+  "id": "answers_faction_said",
+  "notes": "Added over answers_faction.json and its _more and _short pages, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-17 pass on how people say it: no two mouths share a shape.",
+  "answers": [
+    {
+      "topic": "the-ropewalk",
+      "faction": "dockhands",
+      "minAttitude": "cold",
+      "text": "We're paid in brass down here, not talk, so mind your {ground-penny|own penny}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-flame",
+      "faction": "temple",
+      "minAttitude": "neutral",
+      "text": "Only the public {source-crafting|Source craft} is practised here, and I'll ask you to mind the altar.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}

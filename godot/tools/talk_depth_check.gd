@@ -230,7 +230,8 @@ func _witness(talk: Talk, s: Social, crimes: Crimes, people: Array, mate: Dictio
 	var no := talk.ask(bram, "the-skyrunners")
 	print("  bram, asked: %s" % no["text"])
 	var hostile := []
-	for r: Dictionary in _rows("dialogue/deflections.json", "deflections") + _rows("dialogue/deflections_short.json", "deflections"):
+	for r: Dictionary in _rows("dialogue/deflections.json", "deflections") + _rows("dialogue/deflections_short.json", "deflections") \
+			+ _rows("dialogue/deflections_said.json", "deflections"):
 		if r.get("attitude", "") == "hostile" and r.get("tone", "") == "normal":
 			hostile.append(String(r["text"]))
 	if not hostile.any(func(t: String) -> bool: return String(no["text"]).begins_with(t.substr(0, 12))):

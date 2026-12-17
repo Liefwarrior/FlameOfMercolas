@@ -217,7 +217,10 @@ amber words. Some replies are one word; one long answer a person is plenty. The 
 and before/after examples are in `docs/design/DIALOGUE-VOICE.md`, and
 `python scripts/dialogue-lengths.py --strict` counts them. The lines already in the game were cut
 to fit on 2026-12-13; the shortened rows are in `content/raws/dialogue/*_short.json`, laid over
-the originals after the `_more` pages.
+the originals after the `_more` pages. That pass left everybody talking in the same shape, a
+label and then a quip on it, so on 2026-12-17 the lines were said again with a build for each
+mouth (whole sentences mostly, the clipped stuff kept for Onna and the Watch); those rows are in
+`*_said.json`, laid on last.
 
 Play conversations with no hands (same prompt, same panel, same lines), one frame per person
 into a folder:

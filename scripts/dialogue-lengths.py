@@ -2,7 +2,7 @@
 
 Counts the words in every line somebody says out loud -- content/raws/dialogue/*.json and
 content/raws/barks/*.json -- the way the player reads them: a {topic|surface} marker counts as
-its surface, and a row in a _more or _short file (dialogue or bark) stands in for the row it
+its surface, and a row in a _more, _short or _said file (dialogue or bark) stands in for the row it
 rewrites. Then it checks them
 against the caps in DIALOGUE-VOICE.md and says where a person's lines have gone flat.
 
@@ -72,12 +72,13 @@ def gather(content):
 
     def pair(name):
         out = []
-        for n in (name, name.replace(".json", "_more.json"), name.replace(".json", "_short.json")):
+        for n in (name, name.replace(".json", "_more.json"), name.replace(".json", "_short.json"),
+                  name.replace(".json", "_said.json")):
             p = os.path.join(d, n)
             known.add(n)
             if os.path.exists(p):
                 out.append((n, load(p)))
-        return out  # base, then _more, then _short: the later page lands on top
+        return out  # base, then _more, then _short, then _said: the later page lands on top
 
     for n, doc in pair("answers_person.json"):
         for r in rows_of(doc, "answers"):

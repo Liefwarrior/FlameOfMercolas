@@ -21,18 +21,23 @@ tells you their life story the moment you meet them.
    other barks 35. Markers count as their surface text.
 4. **Make the set swing.** List the person's lines with their word counts. Aim for about a third
    at 8 words or fewer, most in the middle, and at most one long one. If three sit within a few
-   words of each other, cut one to a fragment. One-word answers are allowed.
+   words of each other, make one short: a five-word whole sentence, a question back, one word.
+4a. **Make the shapes swing.** Eli, 2026-12-17: "It's like every line has the same pattern. "Say
+   a thing. Wow what a thing."" Don't write a label and then a quip on it. Most lines are whole
+   sentences, they don't all open the same way, and the dry closer is Venn's. Each person has
+   their own build (the table under "How a line is built" in the doc): write to it, and read the
+   set down its left edge before you call it done.
 5. **Strike the life-story tells.** A self-introduction stack, the scene described back to the
    player, unasked backstory, feelings explained, "ask and I'll tell you", a second and third
    fact. Backstory comes out only on the topic it belongs to, or on a later visit.
-5a. **Make it sound said, with the ward's slang.** Contractions, dropped subjects, concrete grit,
+5a. **Make it sound said, with the ward's slang.** Contractions, concrete grit,
    and the words in the glossary under "How the ward talks" in `docs/design/DIALOGUE-VOICE.md`
    (brass, the spears, stiff, kip, sworn over...). Rough mouths may swear mildly, once a set;
    Maell, the Mission, Crell and Grieve stay clean. Read it aloud: if it sounds written, it is.
 6. **Put it in the right file.** `content/` is add-only: a new line goes in a new file, a rewrite
-   of an existing row goes in the page beside it with the same key, `_more` or `_short` (the
-   sim's `TopicCatalog::load` and Godot's `game/talk.gd` lay `_more`, then `_short`, over the
-   original). A bark rewrite goes in `content/raws/barks/<file>_short.json`: same table key, the
+   of an existing row goes in the page beside it with the same key, `_more`, `_short` or `_said`
+   (the sim's `TopicCatalog::load` and Godot's `game/talk.gd` lay `_more`, then `_short`, then
+   `_said`, over the original; a new rewrite goes in the last one). A bark rewrite goes in `content/raws/barks/<file>_short.json`: same table key, the
    whole row list, same row count; `BarkTables::load` lays it on last and it can't add a table.
    Keep every `{topic|...}` marker id the original had; the surface can change. Never edit an
    existing file under `content/`. Every row keeps `canon` and `provenance`.
