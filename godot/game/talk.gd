@@ -40,9 +40,9 @@ const TREE := "tree:"   # + the director's index: one off the tree's list
 const LESSON_ROWS := [[1, 0], [0, 2], [2, 1]]
 ## Each answer raw and the pages laid over it, in order: the later page's row wins.
 const PAGES_PERSON := ["dialogue/answers_person.json", "dialogue/answers_person_more.json",
-	"dialogue/answers_person_short.json"]
+	"dialogue/answers_person_short.json", "dialogue/answers_person_said.json"]
 const PAGES_JOB := ["dialogue/answers_job.json", "dialogue/answers_job_more.json",
-	"dialogue/answers_job_short.json"]
+	"dialogue/answers_job_short.json", "dialogue/answers_job_said.json"]
 
 var topics: Dictionary = {}      # topic id -> its record
 var order: Array = []            # topic ids in file order
@@ -125,9 +125,10 @@ func load_all() -> void:
 		topics[t["id"]] = t
 		order.append(t["id"])
 	# content/ only gets new files, so what's been rewritten since is in pages beside each: _more,
-	# then _short (the 2026-12-13 pass on how much people say), each laid over what came before it.
-	# A topic's changed fields go over its row; an answer by topic and who takes the old one's place.
-	for file in ["dialogue/topics_more.json", "dialogue/topics_short.json"]:
+	# then _short (the 2026-12-13 pass on how much people say), then _said (the 2026-12-17 pass on
+	# how they say it), each laid over what came before it. A topic's changed fields go over its row;
+	# an answer by topic and who takes the old one's place.
+	for file in ["dialogue/topics_more.json", "dialogue/topics_short.json", "dialogue/topics_said.json"]:
 		for t: Dictionary in _rows(file, "topics", true):
 			if topics.has(t["id"]):
 				(topics[t["id"]] as Dictionary).merge(t, true)
@@ -143,8 +144,8 @@ func load_all() -> void:
 	# A greeting's page row goes over the row for the same person, call or job field by field, and
 	# its says over the old says topic by topic.
 	var greets: Dictionary = {}
-	for file in ["dialogue/greetings.json", "dialogue/greetings_short.json"]:
-		for g: Dictionary in _rows(file, "greetings", file.ends_with("_short.json")):
+	for file in ["dialogue/greetings.json", "dialogue/greetings_short.json", "dialogue/greetings_said.json"]:
+		for g: Dictionary in _rows(file, "greetings", file != "dialogue/greetings.json"):
 			var id := _greet_id(g)
 			if not greets.has(id):
 				greets[id] = g.duplicate(true)
@@ -167,8 +168,8 @@ func load_all() -> void:
 			_greet_job[g["job"]] = g
 	# A deflection's page row takes the place of the one with its attitude, tone and family.
 	var shrugs: Dictionary = {}
-	for file in ["dialogue/deflections.json", "dialogue/deflections_short.json"]:
-		for d: Dictionary in _rows(file, "deflections", file.ends_with("_short.json")):
+	for file in ["dialogue/deflections.json", "dialogue/deflections_short.json", "dialogue/deflections_said.json"]:
+		for d: Dictionary in _rows(file, "deflections", file != "dialogue/deflections.json"):
 			var fam: String = d.get("family", d.get("job", ""))
 			shrugs["%s/%s/%s" % [d.get("attitude", "neutral"), d.get("tone", "normal"), fam]] = d
 	for d: Dictionary in shrugs.values():

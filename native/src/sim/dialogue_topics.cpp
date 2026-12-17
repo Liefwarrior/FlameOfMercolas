@@ -32,7 +32,8 @@ namespace {
 
 // content/ only ever gets new files, so what's been rewritten since a raw shipped sits in pages
 // beside it: <name>_more.json, then <name>_short.json (the 2026-12-13 pass on how much people
-// say). Each page is laid over what came before it in that order: a row whose key fields match a
+// say), then <name>_said.json (the 2026-12-17 pass on how they say it, so no two mouths share a
+// shape). Each page is laid over what came before it in that order: a row whose key fields match a
 // row already there is laid over it field by field, anything else is added on the end. A key field
 // that neither row has counts as matching, so a deflection with no family meets its own kind. No
 // page, the raw as it is. A page that won't parse is skipped -- test_dialogue_topics checks they
@@ -334,14 +335,19 @@ std::filesystem::path dialogueTopicsRawsDir(const std::filesystem::path& content
 TopicCatalog TopicCatalog::load(const std::filesystem::path& contentDir) {
     const std::filesystem::path dir = dialogueTopicsRawsDir(contentDir);
     return loadFromStrings(
-        withPages(dir, "topics.json", {"topics_more.json", "topics_short.json"}, "topics", {"id"}),
-        withPages(dir, "answers_person.json", {"answers_person_more.json", "answers_person_short.json"},
+        withPages(dir, "topics.json", {"topics_more.json", "topics_short.json", "topics_said.json"}, "topics",
+                  {"id"}),
+        withPages(dir, "answers_person.json",
+                  {"answers_person_more.json", "answers_person_short.json", "answers_person_said.json"},
                   "answers", {"topic", "person"}),
-        withPages(dir, "answers_job.json", {"answers_job_more.json", "answers_job_short.json"}, "answers",
+        withPages(dir, "answers_job.json",
+                  {"answers_job_more.json", "answers_job_short.json", "answers_job_said.json"}, "answers",
                   {"topic", "job"}),
-        withPages(dir, "answers_faction.json", {"answers_faction_more.json", "answers_faction_short.json"},
+        withPages(dir, "answers_faction.json",
+                  {"answers_faction_more.json", "answers_faction_short.json", "answers_faction_said.json"},
                   "answers", {"topic", "faction", "minAttitude"}),
-        withPages(dir, "deflections.json", {"deflections_more.json", "deflections_short.json"}, "deflections",
+        withPages(dir, "deflections.json",
+                  {"deflections_more.json", "deflections_short.json", "deflections_said.json"}, "deflections",
                   {"attitude", "tone", "family"}));
 }
 

@@ -1,0 +1,144 @@
+{
+  "id": "answers_job_said",
+  "notes": "Added over answers_job.json and its _more and _short pages, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-17 pass on how people say it: no two mouths share a shape.",
+  "answers": [
+    {
+      "topic": "drowned-name-wall",
+      "job": "clergy",
+      "text": "That wall belongs to the serfs and we leave it to them, though Father does check its names against {mission-of-the-flame|the house} roll.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "job": "clergy",
+      "text": "There's soup for whoever comes and a bunk if one's free, and one of us sits up through the night. {the-flame|The Flame} doesn't ask more of us than that.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "source-crafting",
+      "job": "clergy",
+      "text": "We teach from the public books, Wielder, and we stop where they stop.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "clergy",
+      "text": "It was Onna who found him. Father had him brought in, and we {mission-body|washed him} and sat with him until it got light. You'd best ask Father about {black-ichor|the floor}; I'd rather not.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "job": "husbandry",
+      "text": "I can't get a beast to settle anywhere near that wall once it's dark, and I've stopped trying. They'll tell you the same on {kennel-row|Kennel Row}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gilded-gull",
+      "job": "maritime",
+      "text": "The wine's dear but the charts on the walls are true, and nobody stops you reading them with an empty hand.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "maritime",
+      "text": "I never saw him myself, only the lads who carried him up from {the-outfall|the grate}, and they've not been right since. If it's ships you're after, a coaster cleared at dawn that same morning, and {weighhouse-ledger|the Weighhouse} writes down every keel.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "job": "maritime",
+      "text": "The water comes off it warm, and there's not a crew in harbour that'll take a berth down by {mission-of-the-flame|the Mission} while it does.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "job": "maritime",
+      "text": "If there's a line scratched out of it, I'd take that to {harls-yard|Harl's Yard} before I took it anywhere else.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-name-wall",
+      "job": "serf",
+      "text": "It's for our drowned, Wielder. Nobody I know cut the new one.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bilge",
+      "job": "serf",
+      "text": "Two coppers gets you thin ale. I'd keep a hand on my purse, mind, with {the-skyrunners|the roof lot} drinking there.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "serf",
+      "text": "He was found at {the-outfall|the grate} and {mission-of-the-flame|Maell's lot} have him, Wielder, that's all I know. Can I get back to my load?",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "job": "serf",
+      "text": "It stinks of hot tallow and old drains, Wielder, and nobody'll fish past it now.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "job": "serf",
+      "text": "Dagny buys what gets picked off the strand, and it's mostly {tarry-jek|Jek} doing the picking.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "ground-penny",
+      "job": "trade",
+      "text": "Keep your penny paid, is my advice, and remember it's {mission-of-the-flame|the Mission} that keeps your covenant.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kings-bond",
+      "job": "trade",
+      "text": "I'd sooner have my goods under the King's padlocks than in one of those crates you see rolling off to {drowned-hold|the east end}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "source-crafting",
+      "job": "trade",
+      "text": "A crafter's brass is as good as anyone's, and that's as much as I know about it or want to.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "trade",
+      "text": "I only know what's said, which is that he was white as tallow when they peeled him off {the-outfall|the grate}. Nobody walks the Tarwalk after lamps now and the stalls feel it. Ask at {mission-of-the-flame|the Mission}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gilded-gull",
+      "job": "wastrel",
+      "text": "I stuck my head in the once, for the warm, and the girl had me out again, civil enough about it. {the-bilge|Redda's} is for the likes of me.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "harls-yard",
+      "job": "wastrel",
+      "text": "Harl'll take hush-brass same as the next man. You want to see what for, you watch which carts leave his yard headed {drowned-hold|east}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "inner-wall-passport",
+      "job": "wastrel",
+      "text": "You don't get through that gate without the paper. I've watched better men than me try it on with {saltgate-watch|the spears}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "tarry-jek",
+      "job": "wastrel",
+      "text": "Something's put the wind up Jek so bad he won't kip under a roof any more.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "job": "wastrel",
+      "text": "You'll hear it whispered there's a thing gets through cracks the way smoke does. I don't say I believe it, but I'd not walk past {drowned-hold|the Drowned Hold} without a light.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}
