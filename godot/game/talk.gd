@@ -422,6 +422,8 @@ func ask(tags: Dictionary, topic: String) -> Dictionary:
 		return _ask_provided(tags, topic)
 	if topic == LESSON and teaches(tags):
 		return _lesson(tags)
+	if (topic == ROOM or topic == DRINK) and Nemesis.barred():
+		return {"text": report(Nemesis.PUT_OUT), "learned": []}   # no bed and no cup till the door's forgotten you
 	if topic == ROOM and lodging != null and lodging.lets(tags):
 		return _heard(lodging.rent(trade), tags)
 	if (topic == Standing.JOIN or topic == Standing.RISE) and standing != null:

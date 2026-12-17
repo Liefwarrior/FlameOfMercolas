@@ -1858,9 +1858,10 @@ the Bloodletter's letters (`tools/letters_check.gd`).
   that he's got "What they want now". The dead stay where they fell (save part "bodies"). The
   rules are the Tavern's own, lifted into native/src/sim/brawl_roster and bridged with the book in
   gdext_nemesis.cpp; the Tavern still calls them so the twins don't move. tools/brawl_check.gd.
-  Not yet: a barred house still serves you (Nemesis.barred() is there for whoever wires the
-  counter), a rival doesn't show the weapon he's carrying, and a hunting rival doesn't come
-  looking (the old build didn't either).
+  A barred house doesn't serve you: walk back in inside the five minutes and Trade, a room and
+  a drink all get the old counter's line, "You have been put out of this house." Not yet: a
+  rival doesn't show the weapon he's carrying, and a hunting rival doesn't come looking (the
+  old build didn't either).
 - Controls. Settings on the title and the pause page is Controls now: every verb on a row, E and
   the next key, mouse button, pad button or trigger goes on it. A key another verb had comes off
   that one and the page says so, same as the old build, except a verb's last key won't go (the pad

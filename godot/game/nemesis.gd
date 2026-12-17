@@ -514,6 +514,10 @@ func _on_crime(act: int, witnessed: bool, _heat: int) -> void:
 		sim.call("door_offence", Offence.STOLE)
 
 
+## What a counter says to somebody the house has thrown out (the old Tavern's counterRefusal).
+const PUT_OUT := "You have been put out of this house."
+
+
 ## Whether this house won't serve you: barred, for the next while.
 static func barred() -> bool:
 	return here != null and here.house and int((here.sim.call("door") as PackedInt32Array)[0]) == Door.BARRED
