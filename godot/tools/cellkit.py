@@ -309,7 +309,8 @@ class Cell:
             else:
                 self.box(u - 0.022, y0, f0, u + 0.022, y1, f1, shade)
 
-    def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0, back=None, needs=""):
+    def clue(self, name, x, y, z, label, lead=None, see="", size=(1.0, 0.6, 1.0), yaw=0.0, back=None, needs="",
+             act=""):
         """Something you read by standing at it and looking. (x, y, z) is the middle of its foot and
         `size` (wide, tall, deep) the box the look lands on. `label` is what the prompt calls it.
         `lead` is the casebook lead that lies here: looking reads it, and what you see is the lead's
@@ -317,10 +318,13 @@ class Cell:
         `back` is how far off the no-hands drive stands to read it, for when its own rule (further
         back from a tall thing) is wrong: a box you look down into wants you right over it.
         `needs` is somebody under the ward who has to be settled before it's there to read (thin: the
-        skin he leaves, which lies wherever he was stood when he left it)."""
+        skin he leaves, which lies wherever he was stood when he left it).
+        `act` is a thing you do here as well as look (marrow: the door the writ's served at, game/eviction.gd)."""
         rec = {"name": name, "pos": [x, y, z], "label": label, "size": list(size), "yaw": yaw}
         if needs:
             rec["needs"] = needs
+        if act:
+            rec["act"] = act
         if back is not None:
             rec["back"] = back
         if lead:

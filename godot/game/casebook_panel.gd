@@ -288,43 +288,56 @@ func _refresh() -> void:
 		c.queue_free()
 	_ids.clear()
 	_rows.clear()
-	for g in GROUPS:
-		var here: Array = book.order.filter(func(id: String) -> bool: return book.state[id] == g[0])
-		if here.is_empty():
-			continue
-		var gap := Control.new()
-		gap.custom_minimum_size = Vector2(0, 0 if _ids.is_empty() else 22)
-		_list.add_child(gap)
-		var h := _label(_serif, 17, SOFT)
-		h.text = g[1]
-		_list.add_child(h)
-		for id: String in here:
-			var i := _ids.size()
-			var b := Button.new()
-			b.flat = true
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.focus_mode = Control.FOCUS_NONE
-			b.add_theme_font_override("font", _serif)
-			b.add_theme_font_size_override("font_size", 28)
-			b.add_theme_color_override("font_color", PAPER if g[0] == Casebook.OPEN else SOFT.lerp(PAPER, 0.5))
-			b.add_theme_color_override("font_hover_color", AMBER)
-			b.pressed.connect(func() -> void:
-				_sel = i
-				_mark())
-			_list.add_child(b)
-			var what := _label(_italic, 20, SOFT)
-			what.text = "      " + book.text(id, "what")
-			what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_list.add_child(what)
-			if g[0] == Casebook.COLD:   # kept in the book, struck through
-				var strike := ColorRect.new()
-				strike.color = Color(DIM, 0.9)
-				strike.position = Vector2(30, 23)
-				strike.size = Vector2(_serif.get_string_size(book.text(id, "place"), HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 4, 2)
-				strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				b.add_child(strike)
-			_ids.append(id)
-			_rows.append(b)
+	for c: String in [""] + book.shelved():   # the case you were sent on, then whatever else the book's taken in
+		if not c.is_empty():
+			var room := Control.new()
+			room.custom_minimum_size = Vector2(0, 34)
+			_list.add_child(room)
+			var name := _label(_serif, 26, AMBER)
+			name.text = book.shelf_text(c, "title")
+			_list.add_child(name)
+			var why := _label(_italic, 19, SOFT)
+			why.text = book.shelf_text(c, "close" if book.shut.has(c) else "hook")
+			why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_list.add_child(why)
+		for g in GROUPS:
+			var here: Array = book.order.filter(func(id: String) -> bool:
+				return book.state[id] == g[0] and book.case_of(id) == c)
+			if here.is_empty():
+				continue
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(0, 0 if _ids.is_empty() else 22)
+			_list.add_child(gap)
+			var h := _label(_serif, 17, SOFT)
+			h.text = g[1]
+			_list.add_child(h)
+			for id: String in here:
+				var i := _ids.size()
+				var b := Button.new()
+				b.flat = true
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b.focus_mode = Control.FOCUS_NONE
+				b.add_theme_font_override("font", _serif)
+				b.add_theme_font_size_override("font_size", 28)
+				b.add_theme_color_override("font_color", PAPER if g[0] == Casebook.OPEN else SOFT.lerp(PAPER, 0.5))
+				b.add_theme_color_override("font_hover_color", AMBER)
+				b.pressed.connect(func() -> void:
+					_sel = i
+					_mark())
+				_list.add_child(b)
+				var what := _label(_italic, 20, SOFT)
+				what.text = "      " + book.text(id, "what")
+				what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				_list.add_child(what)
+				if g[0] == Casebook.COLD:   # kept in the book, struck through
+					var strike := ColorRect.new()
+					strike.color = Color(DIM, 0.9)
+					strike.position = Vector2(30, 23)
+					strike.size = Vector2(_serif.get_string_size(book.text(id, "place"), HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 4, 2)
+					strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					b.add_child(strike)
+				_ids.append(id)
+				_rows.append(b)
 	_sel = maxi(0, _ids.find(keep))
 	_mark()
 

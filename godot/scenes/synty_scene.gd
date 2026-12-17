@@ -570,6 +570,7 @@ func _ready() -> void:
 			Nemesis.open(self, _steel, _people, _cell_key(), _ward, _trade, _standing, _talk)   # anybody can be hit (game/nemesis.gd)
 			Work.attach(self)   # contracts, errands, the guild lines, the roll and the legend (game/work.gd)
 			Forge.attach(self)   # the priest's bench and the grimoire (game/forge.gd)
+			Eviction.attach(self)   # the Mission's writ and the Marrow door (game/eviction.gd)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
 					_left_behind(f, false)
@@ -2112,7 +2113,8 @@ func _find_focus() -> void:
 		elif found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
 		elif clue >= 0:
-			_panel.prompt("E    %s" % _clues[clue]["label"])
+			var verb := Eviction.here.verb() if String(_clues[clue].get("act", "")) == Eviction.DOOR and Eviction.here != null else ""
+			_panel.prompt("E    %s%s" % [verb + "  --  " if not verb.is_empty() else "", _clues[clue]["label"]])
 		else:
 			_panel.prompt(shut if door < 0 else ("%s" if _doors[door].get("walk", false) else "E    %s") % _doors[door].get("label", "Door"))
 	# a boat's or a cart's stand, when there's nothing else in front of you
@@ -3348,6 +3350,12 @@ func _look_at(i: int) -> void:
 	var lead: String = cl.get("lead", "")
 	var words: String = cl.get("see", "")
 	var where := ""
+	# a thing you do something at, not only look at: the Marrow door, once there's a writ out for it
+	var done := Eviction.here.act() if String(cl.get("act", "")) == Eviction.DOOR and Eviction.here != null else ""
+	if not done.is_empty():
+		_panel.read(cl["label"], _book.text(lead, "place"), _talk.seen(done, String(cl["label"]).to_lower())["text"])
+		print("act: %s -- %s" % [cl["name"], done])
+		return
 	if _book.leads.has(lead):
 		if _book.state_of(lead) == Casebook.UNKNOWN or _book.state_of(lead) == Casebook.OPEN:
 			_book.look(lead)

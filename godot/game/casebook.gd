@@ -40,6 +40,12 @@ var heard_out: Dictionary = {}   # lead id -> true once its person has nothing m
 var back: Dictionary = {}        # lead id -> true once it went cold and then turned around
 var closed := false              # the case is shut: what did it is marked and gone
 
+## The other cases the one book keeps (quests/<name>.json, and <name>_more.json laid over it). Their
+## leads sit in `leads` with the rest, each marked with its `case`; the first case's have none.
+const SHELF := ["eviction"]
+var shelf: Dictionary = {}       # case id -> its head (title, hook, close)
+var shut: Dictionary = {}        # case id -> true once that one's closed
+
 
 func load_all() -> void:
 	var text := FileAccess.get_file_as_string(Talk.raws().path_join("quests/casebook.json"))
@@ -65,6 +71,37 @@ func load_all() -> void:
 			for k in d.keys():
 				if d[k] == null:
 					d.erase(k)
+	for name: String in SHELF:
+		_shelve(name)
+
+
+## Another case onto the shelf: its head, and its leads in with the rest under its name.
+func _shelve(name: String) -> void:
+	var text := FileAccess.get_file_as_string(Talk.raws().path_join("quests/%s.json" % name))
+	var data: Variant = JSON.parse_string(text) if not text.is_empty() else null
+	if not data is Dictionary:
+		return   # no such case in these raws: nothing on the shelf, and nobody offers it
+	var id := String((data as Dictionary).get("id", name))
+	var top: Dictionary = (data as Dictionary).get("case", {})
+	var own: Array = []
+	for l: Dictionary in (data as Dictionary).get("leads", []):
+		if leads.has(l["id"]):
+			continue   # the first case's lead of that name stands
+		l["case"] = id
+		leads[l["id"]] = l
+		own.append(l)
+	var more_text := FileAccess.get_file_as_string(Talk.raws().path_join("quests/%s_more.json" % name))
+	var more: Variant = JSON.parse_string(more_text) if not more_text.is_empty() else null
+	if more is Dictionary:
+		top.merge((more as Dictionary).get("case", {}), true)
+		for l: Dictionary in (more as Dictionary).get("leads", []):
+			if leads.has(l["id"]) and String(leads[l["id"]].get("case", "")) == id:
+				(leads[l["id"]] as Dictionary).merge(l, true)
+		for d: Dictionary in [top] + own:
+			for k in d.keys():
+				if d[k] == null:
+					d.erase(k)
+	shelf[id] = top
 
 
 ## The book opens on why you were sent.
@@ -120,6 +157,41 @@ func closing() -> String:
 	return head.get("book", {}).get("close", "")
 
 
+## Which case a lead is in: "" for the first one, else the shelf's name for it.
+func case_of(id: String) -> String:
+	return String(leads.get(id, {}).get("case", ""))
+
+
+## The shelf's cases you've a lead of in the book, in the order you came by them.
+func shelved() -> Array:
+	var out: Array = []
+	for id: String in order:
+		var c := case_of(id)
+		if not c.is_empty() and not out.has(c):
+			out.append(c)
+	return out
+
+
+## A shelved case's words: title, hook or close.
+func shelf_text(c: String, key: String) -> String:
+	var top: Dictionary = shelf.get(c, {})
+	return top.get("book", {}).get(key, String(top.get(key, "")).capitalize())
+
+
+## Is a shelved case in the book and not yet shut?
+func live(c: String) -> bool:
+	return shelf.has(c) and not shut.has(c) and shelved().has(c)
+
+
+## Shut a shelved case. False if it was shut already, or there's no such case.
+func shut_case(c: String) -> bool:
+	if not shelf.has(c) or shut.has(c):
+		return false
+	shut[c] = true
+	changed.emit()
+	return true
+
+
 ## Shut it. False if it was shut already.
 func close() -> bool:
 	if closed:
@@ -132,6 +204,12 @@ func close() -> bool:
 ## Somebody said a thing that has a lead behind it.
 func hear(topic: Dictionary, from: String) -> void:
 	var id: String = topic.get("linkedLead", "")
+	if leads.has(id) and state_of(id) == UNKNOWN:
+		_open(id, from)
+
+
+## A lead put in the book by something that happened, not by anything said.
+func hear_of(id: String, from := "") -> void:
 	if leads.has(id) and state_of(id) == UNKNOWN:
 		_open(id, from)
 
@@ -210,7 +288,7 @@ func _open(id: String, from: String) -> void:
 ## What a save holds of the book: everything but the words, which are the raws'.
 func keep() -> Dictionary:
 	return {"order": order, "state": state, "told_by": told_by, "sited": sited, "heard_out": heard_out,
-			"back": back, "closed": closed}
+			"back": back, "closed": closed, "shut": shut}
 
 
 func take(d: Dictionary) -> void:
@@ -220,4 +298,5 @@ func take(d: Dictionary) -> void:
 	sited = d.get("sited", {})
 	heard_out = d.get("heard_out", {})
 	back = d.get("back", {})
+	shut = d.get("shut", {})
 	closed = bool(d.get("closed", false))
