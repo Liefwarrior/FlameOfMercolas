@@ -171,7 +171,9 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // should be a visible change here, and content LOST should be red.
     // PHASE 15+ FEEL R2: +6, the Tarwalk three's own pass and farewell cells.
     // Godot's lifting: +3, lift_barks.json (lift.caught, lift.seen, lift.felt).
-    CHECK(barks().tableCount() == 573);
+    // Godot's Eviction: +13, eviction_barks.json (maell.take / short / yield /
+    // served, the Marrow door's six, and the three plates).
+    CHECK(barks().tableCount() == 586);
     CHECK(barks().rowCount() > 500);
     // Sorted by key, which is what makes lookup a binary search rather than a
     // hash whose iteration order is the standard library's business.
