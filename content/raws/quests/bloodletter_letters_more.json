@@ -1,0 +1,15 @@
+{
+  "id": "bloodletter_letters_more",
+  "provenance": "Laid over bloodletter_letters.json for the Godot build's letters shelf (godot/game/letters.gd), 2026-12-17. Same ids, only the fields given. The old window build doesn't read this page.",
+  "notes": "crell-memo: the address line said the Wielder got it 'at his own asking'. Nobody in the ward gets to say what the Wielder is, so it's the Wielder's own asking. gabri-dispatch: 'shelved' keeps it off the shelf for now. It reads as Gabri working this case on the Docks and going down into the cellar, and the one doing that is the player, who isn't Gabri. It wants a rewrite before anybody's handed it; take 'shelved' off when it's had one.",
+  "letters": [
+    {
+      "id": "crell-memo",
+      "to": "Handed to the Wielder, at the Wielder's own asking and not before"
+    },
+    {
+      "id": "gabri-dispatch",
+      "shelved": true
+    }
+  ]
+}

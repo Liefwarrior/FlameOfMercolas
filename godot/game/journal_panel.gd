@@ -145,6 +145,15 @@ func _free() -> bool:
 	return not (steel is Object and is_instance_valid(steel) and (steel as Object).get("down") == true)
 
 
+## A lead's been looked at: if it keeps paper you can read now, the corner says so, once.
+func _on_looked(id: String, _fresh: Array) -> void:
+	if journal == null or journal.letters == null or casebook == null:
+		return
+	var note := journal.letters.news(id, journal.book)
+	if not note.is_empty():
+		casebook.say(note[0], note[1], note[2], true)
+
+
 func show_page(from_book := false) -> void:
 	if journal == null:
 		return
@@ -237,7 +246,7 @@ func _mark() -> void:
 	_foot.text = "ESC  back to the list" if _reading else "A D  tabs    W S  list    E  read    type to look    ESC  close"
 	if _shown.is_empty():
 		_entry.text = "[i][color=#%s]%s[/color][/i]" % [SOFT.to_html(false),
-				"Nothing under that." if not _needle.is_empty() else "Nothing in here yet. Ask people things."]
+				"Nothing under that." if not _needle.is_empty() else Journal.nothing(_filter)]
 		return
 	_show_sel.call_deferred()
 	_entry.text = journal.page(_shown[_sel])

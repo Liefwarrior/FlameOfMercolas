@@ -282,6 +282,28 @@ called `book` opens the casebook and turns to the leads you name:
 
     "--talk=boatman:the-bloodletter;vess?;door:gull;venn:the-bloodletter,weighhouse-ledger;book:weighhouse-ledger,the-outfall"
 
+### Letters
+
+Some leads keep paper: Maell's three letters to the Cathedral that nobody answered are with the
+Mission's flagstones, Crell's memo on the struck line is with the Weighhouse ledger. Other
+people's post, read and not received. It's the old build's letters shelf
+(`quests/bloodletter_letters.json`), and it lives in the journal (L) under a Letters tab, each
+one linked off its lead's entry and back to it.
+
+The gate's the old one too: a letter's yours once you've stood over its lead -- looked at or gone
+cold, never just heard of -- because the lead's own words are what tell you the paper's there. The
+corner says PAPER WITH IT the first time. One marked `handed` reads the moment its lead's in the
+book (that's the mission sheet and the writ, whose books aren't in this build yet, so nothing
+of theirs comes up).
+
+`game/letters.gd` reads them, with a `_more` page laid over by id.
+`quests/bloodletter_letters_more.json` does two things: Crell's address line stops calling the
+Wielder "his", and the closing dispatch is `shelved`. That one's written as Gabri working this
+case on the Docks, and that's you, and you're not Gabri. It wants a rewrite; take `shelved` off
+when it's had one.
+
+    godot --headless --path godot --script res://tools/letters_check.gd
+
 ## Doors
 
 A door is how you get from one cell to the next. Look at it, the prompt names what's behind it,
@@ -1662,10 +1684,14 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: the cases shelf and letters, and the 23 notables not
-placed yet (the shops and trades, the compound holders and the ruin, Cull, Herdis and Sedge --
-most want a cell of their own). The priest's bench and the grimoire are across (`tools/forge_check.gd`).
+Not across from the old window build yet: the cases shelf (the mission sheet and the eviction as
+books of their own beside the Bloodletter's, with their paper), and the 23 notables not placed
+yet (the shops and trades, the compound holders and the ruin, Cull, Herdis and Sedge -- most want
+a cell of their own). The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
+the Bloodletter's letters (`tools/letters_check.gd`).
 
+- Letters (game/letters.gd): the paper the leads keep, in the journal under a Letters tab.
+  `tools/letters_check.gd`. No dll change.
 - The priest's bench and the grimoire (game/forge.gd, game/forge_panel.gd, game/grimoire_panel.gd,
   native/godot/gdext_forge.cpp): ABI 22, so build the dll again. The bench is the Mission's long
   table once you're an Acolyte, G is the grimoire. `tools/forge_check.gd` runs it.
