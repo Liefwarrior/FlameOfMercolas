@@ -1003,8 +1003,8 @@ func open_page() -> void:
 		return
 	refresh()
 	var page: Variant = scene.get("_page") if scene != null else null
-	if page is CanvasItem:
-		(page as CanvasItem).visible = false
+	if page is CanvasLayer:   # the casebook's corner note comes off the glass
+		(page as CanvasLayer).visible = false
 	if steel != null:
 		steel.hush()
 	get_tree().paused = true
@@ -1014,7 +1014,7 @@ func open_page() -> void:
 
 func _on_page_closed() -> void:
 	var page: Variant = scene.get("_page") if scene != null else null
-	if page is CanvasItem:
-		(page as CanvasItem).visible = true
+	if page is CanvasLayer:
+		(page as CanvasLayer).visible = true
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

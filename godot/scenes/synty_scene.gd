@@ -2416,7 +2416,7 @@ func _run_script(delta: float) -> void:
 			await _snap("took")
 			_script_busy = false
 		return
-	if want == "page":   # page:grimoire, page:journal[,tab] or page:bench puts that page up, saves how it looks, shuts it
+	if want == "page":   # page:grimoire, page:journal[,tab], page:bench or page:work puts that page up, saves how it looks, shuts it
 		var how: Array = []
 		while _script.size() > 1 + how.size() and not String(_script[1 + how.size()]).begins_with("@"):
 			how.append(String(_script[1 + how.size()]))
@@ -2425,9 +2425,12 @@ func _run_script(delta: float) -> void:
 		var which: String = how[0] if not how.is_empty() else ""
 		var forge: Forge = null
 		var journal: JournalPanel = null
+		var work: Work = null
 		for c in get_children():
 			if c is Forge:
 				forge = c
+			elif c is Work:
+				work = c
 			elif c is JournalPanel:
 				journal = c
 		var shut := Callable()
@@ -2446,6 +2449,9 @@ func _run_script(delta: float) -> void:
 			shut = func() -> void:
 				forge.close()
 				forge._bench_page.end()
+		elif which == "work" and work != null:
+			work.open_page()
+			shut = work._panel.end
 		elif which == "journal" and journal != null:
 			journal.show_page()
 			var tab := Journal.FILTERS.map(func(f: String) -> String: return f.to_lower()).find(String(how[1]).to_lower() if how.size() > 1 else "all")
