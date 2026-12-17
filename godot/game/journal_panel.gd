@@ -110,6 +110,10 @@ func _ready() -> void:
 	_entry.add_theme_font_size_override("italics_font_size", 24)
 	_entry.add_theme_color_override("default_color", PAPER)
 	_entry.add_theme_constant_override("line_separation", 6)
+	# the title's set bigger than the body, and its top was cut off at the rule without this
+	var room := StyleBoxEmpty.new()
+	room.content_margin_top = 12.0
+	_entry.add_theme_stylebox_override("normal", room)
 	_entry.meta_underlined = false
 	_entry.meta_clicked.connect(func(meta: Variant) -> void: _follow(String(meta)))
 	cols.add_child(_entry)
@@ -166,13 +170,10 @@ func show_page(from_book := false) -> void:
 	var panel: Variant = scene.get("_panel") if scene != null else null
 	if panel is TalkPanel:
 		(panel as TalkPanel).prompt("")
-	# the casebook's corner note and the compass come off the glass while it's up. The scene puts
-	# the HUD back itself once the world's moving again
+	# the casebook's corner note comes off the glass while it's up (the scene takes the compass and
+	# the bars down itself, for any page that stops the world)
 	if casebook != null:
 		casebook.visible = false
-	var hud: Variant = scene.get("_hud") if scene != null else null
-	if hud is CanvasLayer:
-		(hud as CanvasLayer).visible = false
 	get_tree().paused = true
 	_refresh()
 	_root.modulate.a = 0.0

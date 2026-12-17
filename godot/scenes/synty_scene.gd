@@ -3019,6 +3019,10 @@ func _show_bar() -> void:
 func _read_hud() -> void:
 	var busy := _with >= 0 or _reading >= 0 or _page.open or _pack.open or _looting.open or _picking.open \
 			or _paper.open or _shop.open or (_map != null and _map.open) or _leaving or _args.has("shots") or (_ending != null and _ending.open)
+	# the journal, the grimoire, the bench and the work page stop the world from outside this file, and the
+	# compass and the bars showed through them. The pause page is the one that keeps the clock up
+	if get_tree().paused and not _front.open:
+		busy = true
 	_hud.visible = not busy and _player != null
 	var paged := (busy and not _args.has("shots")) or _front.open
 	_hud.paged = paged   # the keys' plate goes under any page, the pause page's too

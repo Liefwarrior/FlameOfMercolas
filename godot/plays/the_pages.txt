@@ -12,7 +12,8 @@ wait:2
 # -- L, and across to Letters
 page:journal,letters
 
-# -- G
+# -- the disciple's oath, a lesson off Maell so there's a crafting in it, then G
+maell:guild.join,lesson
 page:grimoire
 
 # -- and the long table, from a stranger

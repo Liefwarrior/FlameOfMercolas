@@ -889,6 +889,14 @@ func _build_glass() -> void:
 	_plate_body = _plate.line(18, TalkPanel.PAPER, true, true)
 	_plate.visible = false
 	_layer.add_child(_plate)
+	# a page that stops the world stops _process too, and what was on the glass sat there under it,
+	# showing through the page's shade. So this is asked every frame, stopped or not
+	get_tree().process_frame.connect(_under_a_page)
+
+
+func _under_a_page() -> void:
+	if _layer != null:
+		_layer.visible = not get_tree().paused
 
 
 ## Whether nothing's over the world: no page, no talk, no menu.

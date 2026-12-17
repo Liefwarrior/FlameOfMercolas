@@ -433,12 +433,11 @@ func _world_free() -> bool:
 
 ## A page up over the world: the world stops and the mouse is loose.
 func _show(_page: CanvasLayer) -> void:
-	# the casebook's corner note and the compass and bars come off the glass while it's up. The
-	# scene puts the HUD back itself once the world's moving again
-	for k: String in ["_page", "_hud"]:
-		var under: Variant = scene.get(k) if scene != null else null
-		if under is CanvasLayer:
-			(under as CanvasLayer).visible = false
+	# the casebook's corner note comes off the glass while it's up (the scene takes the compass and
+	# the bars down itself, for any page that stops the world)
+	var hud_page: Variant = scene.get("_page") if scene != null else null
+	if hud_page is CanvasLayer:
+		(hud_page as CanvasLayer).visible = false
 	if steel != null:
 		steel.hush()
 	get_tree().paused = true
