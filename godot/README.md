@@ -119,9 +119,11 @@ they are instead between two hours.
 Three more legs a play has: `hours:4` waits that long off the wait page (and won't where the page
 wouldn't), `punch:finch` stands you in front of somebody who's only stood about, throws the first one
 and keeps on for him and nobody else till he's on the boards, and `hook` presses E on whatever a hook's
-put on the prompt. `plays/the_tenant.txt` is the Quiet Tenant with them, and it stops at the punch:
-Finch comes out of it dead every time, not down (the play's own header says why). So the sheet's
-second half is still only `tools/tenant_check.gd`'s, and `hook` hasn't had a prompt to press yet.
+put on the prompt. `plays/the_tenant.txt` is the Quiet Tenant with all three, sheet to hand-in. Finch is the Mission's
+and wanted breathing, so while the sheet's live he doesn't mean you harm when you go for him
+(`Tenant.wanted_alive`, asked by `game/nemesis.gd` on the blow). That keeps it a bar fight however
+bloodied he gets, and a man put down in a bar fight is only down. Before that he swung back meaning
+harm, the sim called it lethal the moment he was bloodied, and the blow that dropped him killed him.
 
 In a play, `stash:chest` stands you at that box with a clear look, opens it off the real prompt, saves the
 page (`stash-chest.png`), takes the lot and shuts it; a locked one says its lock and is left alone
@@ -400,9 +402,10 @@ sheet's the other, and its book isn't in this build yet, so that one doesn't com
 
 `game/letters.gd` reads them, with a `_more` page laid over by id.
 `quests/bloodletter_letters_more.json` does two things: Crell's address line stops calling the
-Wielder "his", and the closing dispatch is `shelved`. That one's written as Gabri working this
-case on the Docks, and that's you, and you're not Gabri. It wants a rewrite; take `shelved` off
-when it's had one.
+Wielder "his", and the closing dispatch is rewritten. As it stood it read as Gabri working this
+case on the Docks, and that's you, and you're not Gabri. Now it's Gabri writing from away, on the
+apprentice's word, and it's on the shelf under the Drowned Hold's lead (`shelved` on a row still
+keeps one off).
 
     godot --headless --path godot --script res://tools/letters_check.gd
 
@@ -469,9 +472,10 @@ Gull's door already does about a brawl.
 
     godot --headless --path godot --script res://tools/tenant_check.gd
     godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_sheet.txt
+    godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_tenant.txt
 
-The play is the courier's half. `plays/the_tenant.txt` throws the punch, and stops there with Finch
-dead on the boards (see Cells, the play legs); the carry is still only the check's.
+The play is the courier's half. `plays/the_tenant.txt` is the rest: ten o'clock, the punch, Finch on
+the boards, up over your shoulder, Kled seeing the pair of you out, and in at the Mission's door.
 
 ## Doors
 

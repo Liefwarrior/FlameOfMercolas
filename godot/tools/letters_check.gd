@@ -31,14 +31,18 @@ func _run() -> void:
 		wrong.append("the journal's tabs moved: %s" % [Journal.FILTERS])
 
 	# the shelf
-	# the Bloodletter's four, and the shelf's: three that come with the Eviction and the Mission's sheet
+	# the Bloodletter's five, and the shelf's: three that come with the Eviction and the Mission's sheet
 	var ours := letters.rows.filter(func(l: Dictionary) -> bool:
 		return book.leads.has(String(l["lead"])) and book.case_of(String(l["lead"])).is_empty())
 	var side := letters.rows.filter(func(l: Dictionary) -> bool: return not book.case_of(String(l["lead"])).is_empty())
-	if ours.size() != 4 or side.size() != 4 or letters.rows.size() < ours.size() + side.size():
+	if ours.size() != 5 or side.size() != 4 or letters.rows.size() < ours.size() + side.size():
 		wrong.append("%d letters on this book's shelf and %d on a side case's, of %d read" % [ours.size(), side.size(), letters.rows.size()])
-	if not letters.find("gabri-dispatch").is_empty():
-		wrong.append("the shelved dispatch is on the shelf")
+	# Gabri's dispatch is on it, written from away on the apprentice's word: the one down the cellar is you
+	var dispatch := letters.find("gabri-dispatch")
+	var said := "\n".join(PackedStringArray(dispatch.get("body", [])))
+	if dispatch.is_empty() or String(dispatch.get("dateline", "")).contains("Drowned Hold") or (dispatch.get("body", []) as Array).size() != 5 \
+			or not said.contains("my apprentice") or said.contains("I am going down") or String(dispatch.get("closing", "")) != "That is the whole of it.":
+		wrong.append("Gabri's dispatch isn't the one written from away: %s" % dispatch.get("dateline", "not on the shelf"))
 	var memo := letters.find("crell-memo")
 	if memo.is_empty() or String(memo.get("to", "")).contains(" his ") or not String(memo.get("to", "")).contains("Wielder"):
 		wrong.append("Crell's memo is addressed: %s" % memo.get("to", ""))

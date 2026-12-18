@@ -1,7 +1,7 @@
 {
   "id": "bloodletter_letters_more",
   "provenance": "Laid over bloodletter_letters.json for the Godot build's letters shelf (godot/game/letters.gd), 2026-12-17. Same ids, only the fields given. The old window build doesn't read this page.",
-  "notes": "crell-memo: the address line said the Wielder got it 'at his own asking'. Nobody in the ward gets to say what the Wielder is, so it's the Wielder's own asking. gabri-dispatch: 'shelved' keeps it off the shelf for now. It reads as Gabri working this case on the Docks and going down into the cellar, and the one doing that is the player, who isn't Gabri. It wants a rewrite before anybody's handed it; take 'shelved' off when it's had one.",
+  "notes": "crell-memo: the address line said the Wielder got it 'at his own asking'. Nobody in the ward gets to say what the Wielder is, so it's the Wielder's own asking. gabri-dispatch: rewritten 2026-12-18 and back on the shelf. As first written it read as Gabri working this case on the Docks and going down into the cellar, and the one doing that is the player, who isn't Gabri. Now it's Gabri writing from away, on the apprentice's word: same facts, same paragraphs, same last line. Owner read and passed the draft.",
   "letters": [
     {
       "id": "crell-memo",
@@ -9,7 +9,14 @@
     },
     {
       "id": "gabri-dispatch",
-      "shelved": true
+      "dateline": "Written away from the Docks, on my apprentice's word",
+      "body": [
+        "None of this is mine. I sent my apprentice down to the Docks in my place, and what follows is what I have been told.",
+        "Two bodies, marked the same way, both bled past what the wound explains. The first came up against the Outfall grate. The second was hung by the feet in a warehouse condemned nine years ago. Somebody has been living in it since and left no name.",
+        "It came in on a grain coaster. Three nights at berth, and gone before anyone thought to look at her. A man named Harl found scratch marks inside a hold he was paid to repair and paid again to forget. So it was carried here, by sea, in a hold. That is not the same as being let in, and it is the letting in I am writing about.",
+        "The warehouse floor has gone through into a cellar nobody has mapped. My apprentice is going down into it. I did not forbid it. You should hear that from me now, not from somebody else after.",
+        "Father Maell wrote you three times about warm water on an ebb tide and had nothing back. He was right. A captain has already told him so to his face, so he does not need it from me. What I need is the question under his three letters answered: how does anything at all cross into Trojian ground. Nobody in that ward can say. Somebody in the Cathedral had better."
+      ]
     }
   ]
 }
