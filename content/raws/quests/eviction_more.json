@@ -1,0 +1,72 @@
+{
+  "id": "eviction_more",
+  "notes": [
+    "Added to eviction.json, never edited into it: content/ only gets new files.",
+    "`case` and each lead (by id) carry only the fields they add, laid over eviction.json's. `book` is how the Godot casebook page writes the case and each lead, in sentence case. The sim doesn't read `book`; the Godot front end's casebook.gd does.",
+    "Every `book` line here is eviction.json's own line set in sentence case, word for word. Nothing is added and nothing is cut."
+  ],
+  "provenance": "eviction.json (the owner's third authored case), re-cased for the Godot casebook page. See that file's provenance for the brief and the castings.",
+  "case": {
+    "book": {
+      "title": "Eviction",
+      "hook": "The Mission is hiring hands, not asking questions. A house in the Netters' must be the Flame's by morning.",
+      "close": "The roll is squared. The ward keeps its order, and you keep what you did for it."
+    }
+  },
+  "leads": [
+    {
+      "id": "writ-in-hand",
+      "book": {
+        "place": "Mission of the Flame",
+        "what": "The priest's petition-day docket, and your part in it",
+        "found": "Maell does not dress it up: a distraint, weighed and sealed, to serve in the Netters'.",
+        "detail": "The widow brought her petition against the Marrow household and the Flame heard it on petition-day. Maell weighed what a priest weighs - the years kept, the heads, the quarters behind, the widow's own pledged paper - and six answers were open to him. He gave the fifth. The house passes to the Duke; the family is roofed. Her offering bought none of it. It never does. He wants hands schooled in the open hand so the evening needs nothing worse, and he pays when the writ comes home signed."
+      }
+    },
+    {
+      "id": "netters-gate",
+      "book": {
+        "place": "The Netters' Compound",
+        "what": "The ground the widow holds, and the paper held on her",
+        "found": "The plaque: the charge is pledged at Fenner's. The widow squeezes because she is squeezed.",
+        "detail": "Forty dockworker families on ground the widow holds at the Flame's pleasure and Fenner's. The quay talk is all one story: no Mercian shipment this quarter nor last - the Dezdant war with Trojia has the lanes - so the wages stopped, so the pennies stopped, so the Mission's petition-days run long. The serfs are on the quay until six and home after. The Marrow door is not off this court: east wing, ground floor, opening on the Gullet lane, where the lamps do not reach."
+      }
+    },
+    {
+      "id": "family-door",
+      "book": {
+        "place": "The Netters' Compound",
+        "what": "The Marrow household, east wing, ground floor",
+        "found": "A serf's door on an unlit lane. Four heads behind it, three quarters behind on the penny.",
+        "detail": "Bram Marrow, the one they call the Steady. Nine years on this ground and never short until the shipments stopped. Four heads, one hundred thirty pennies behind on a ground penny of two hundred sixty the quarter. They are on the quay by day; come in the evening, once they are home. Knock, and decide what your hands are for: serve the Flame's paper, or carry it back to the priest whole and let him find harder hands. Nothing edged, whichever. The writ is the weapon here."
+      }
+    },
+    {
+      "id": "roof-lodgers",
+      "book": {
+        "place": "The Netters' Compound",
+        "what": "The huts over the east wing, and who goes with the house",
+        "found": "Leather tents on a rented deck. The roll does not weigh these; they go with the house.",
+        "detail": "The roof people rent from the house-owner beneath, not from the widow, so they were never parties to the case and nobody weighed them. Children in a leather tent over the Marrow kitchen. When a house is taken for arrears the roof goes with it, and the roofed go where the roofed go: a colder deck, or the Gullet. This page points nowhere. That is what is wrong with it."
+      }
+    },
+    {
+      "id": "served",
+      "book": {
+        "place": "Mission of the Flame",
+        "what": "The writ served, signed, and carried home",
+        "found": "Done is done. Maell pays off the charity shelf: oak, lead-wrapped, called the Evictor.",
+        "detail": "The paper changed hands at a door that opened because your hands said it should. Nobody swung. That is what the good hand was hired for. The Marrows go up or they go to the Gullet, and the lodgers over them go too, who were never asked. Maell signs the roll and does not thank you - the Flame does not thank a man for order, it pays him. An oak cudgel off the Mission's own shelf, old, true, and honestly named. He says it again, once, quietly: order kept is why the city is suffered to stand."
+      }
+    },
+    {
+      "id": "stood-down",
+      "book": {
+        "place": "Mission of the Flame",
+        "what": "The writ carried back unserved",
+        "found": "You gave it back. Maell does not call it mercy, and does not send for the Watch.",
+        "detail": "The writ does not die for want of your hands; it waits for harder ones, and the door will like them less. The priest takes the paper back whole and marks nothing against you on any roll - the Mission simply remembers whose nerve went, and pays nothing, and the shelf keeps its cudgel. If you knocked first, the Marrows had an evening's warning nobody else would have sold them. What that is worth is not written down anywhere."
+      }
+    }
+  ]
+}

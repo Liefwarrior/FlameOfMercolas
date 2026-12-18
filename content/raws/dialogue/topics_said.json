@@ -1,0 +1,121 @@
+{
+  "id": "topics_said",
+  "notes": "Added over topics.json and its _more and _short pages, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-17 pass on how people say it: no two mouths share a shape.",
+  "topics": [
+    {
+      "id": "the-bloodletter",
+      "general": "They pulled a stevedore off {the-outfall|the Outfall grate} two nights back, and {mission-of-the-flame|the Mission} took him in. The ones who {mission-body|saw him} aren't talking, so that's all I've got.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-outfall",
+      "general": "That's the sewer mouth in the seawall, and the water's been coming off it warm all week.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "weighhouse-ledger",
+      "general": "Word is a grain coaster sat three nights at berth with a line scratched out of her manifest, and the {vanished-clerk|clerk} who put his mark to it hasn't been seen.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "vanished-clerk",
+      "general": "One of Crell's clerks, wasn't it? He struck a line out of {weighhouse-ledger|the ledger} and then he stopped turning up for work.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "harls-yard",
+      "general": "Harl mends hulls on the east quay, and they say a grain coaster slid off his slip after dark with fresh planks in her.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "kings-bond",
+      "general": "That's the King's warehouse, the one with the padlocks, where struck cargo's meant to sit under seal. Even {saltgate-watch|the Watch} knocks.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "gray-ledger",
+      "general": "Brann the chandler keeps two books, everybody knows that. The gray one's for the oil that goes east at night, out {drowned-hold|toward the Drowned Hold}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "drowned-name-wall",
+      "general": "It's the niche in the seawall where serfs scratch the names of the drowned. Somebody cut a new one before there was any body to go with it.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "drowned-hold",
+      "general": "It's been condemned for years, that warehouse on the east quay, so you tell me why somebody's still carting {gray-ledger|lamp oil} into it.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "gilded-gull",
+      "general": "Venn's place, where the captains drink.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "saltgate-watch",
+      "general": "Go up Saltgate Rise till you run out of hill and that's Vess's post. The cells are Brakk's, down at the quay end.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-skyrunners",
+      "general": "They're the thieves who work the slates, up over your head while {saltgate-watch|the Watch} slogs about in the mud.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "mission-of-the-flame",
+      "general": "Head for the lantern-turret down at the waterline. Father Maell keeps soup on and a bunk for anybody, and he never shuts the door.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-flame",
+      "general": "An office and a vigil is how the priests put it. They keep it at {mission-of-the-flame|the Mission}, so ask there.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "ground-penny",
+      "general": "It's the ground rent you owe your Den Duke, and if you miss a quarter you're sworn over.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "source-crafting",
+      "general": "The Source? It's one of the six crafts. All the public books teach is small bridged links, and {mission-of-the-flame|the Mission} won't go past what's lawful.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "wrackhouse-salvage",
+      "general": "That's Dagny's shed. She buys whatever the sea coughs up, and it's where {tarry-jek|Tarry Jek} flogs what he finds.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "tarry-jek",
+      "general": "He's the mudlark who works the strand. Lately he kips right out on the shingle and keeps well clear of {drowned-hold|the east warehouse}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "kennel-row",
+      "general": "Old Cobb pens his rat-dogs there, by the wall. Ask him why not one of them will go past {drowned-hold|the Drowned Hold}'s door.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-bilge",
+      "general": "Redda runs it, down under the quay. It's cheaper than {gilded-gull|the Gull} and you can tell the moment you're through the door.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "the-ropewalk",
+      "general": "That long shed is the Ropewalk, Foreman Hemp's. Half of it's stood idle since {mercian-war|the war}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "mercian-war",
+      "general": "Trojia's fighting Mercia somewhere inland, which is a long way off until you count the Mercian hulls that don't berth here now. Half {the-ropewalk|the Ropewalk}'s on short work for it.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "id": "inner-wall-passport",
+      "general": "The Inner City gate opens without a question for {the-flame|a Wielder}'s passport and nobody else's. Ward folk like me stay this side of the wall.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}

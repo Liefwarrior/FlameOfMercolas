@@ -253,9 +253,25 @@ func _run() -> void:
 		var d: PackedInt32Array = (out["steel"] as Steel).sim.call("door")
 		if d[0] != Nemesis.Door.BARRED or d[3] != 1 or d[4] != 1000 + grace + 300:
 			wrong.append("thrown out should bar you five minutes (%s)" % [d])
+		if Nemesis.barred():
+			wrong.append("the street isn't a house: nobody out there is barred from anything")
+		# back in through the door a minute later: no bed, no cup, and the counter says why
+		var shut := _cell("gilded_gull", [], false, Saves.kept(), (1000 + grace + 60) * 60)
+		var asks := Talk.new()
+		if shut.is_empty() or not Nemesis.barred():
+			wrong.append("back inside a minute after being thrown out and the house has forgotten")
+		else:
+			for topic: String in [Talk.ROOM, Talk.DRINK]:
+				if not String(asks.ask({}, topic).get("text", "")).contains(Nemesis.PUT_OUT):
+					wrong.append("barred, and %s still got an answer that wasn't the door's" % topic)
 		var later: PackedInt32Array = (out["steel"] as Steel).sim.call("door_tick", 1000 + grace + 300, 1, 20)
 		if later[0] != Nemesis.Door.WELCOME:
 			wrong.append("five minutes on and you're still barred")
+		var open_again := _cell("gilded_gull", [], false, Saves.kept(), (1000 + grace + 301) * 60)
+		if not open_again.is_empty():
+			(open_again["nemesis"] as Nemesis)._door_step()
+			if Nemesis.barred():
+				wrong.append("the five minutes are up and the counter's still shut")
 
 	# ---------------------------------------------------------------- the dead, through a door
 	var back := _cell("tarwalk_gull", [

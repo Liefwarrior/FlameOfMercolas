@@ -254,6 +254,11 @@ func _pick(topic: String) -> void:
 		end()
 		return
 	if topic == Talk.TRADE:
+		if Nemesis.barred():   # the counter's shut to you, and says so in the talk
+			Sound.play("UiError")
+			_entries.append({"ask": talk.title_of(topic), "text": Talk.report(Nemesis.PUT_OUT)})
+			_refresh()
+			return
 		_to_counter()
 		return
 	Sound.play("UiConfirm")

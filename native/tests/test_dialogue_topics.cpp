@@ -707,10 +707,10 @@ TEST_CASE("Conditional LT12 hash fold leaves zero-talk baselines unmoved and is 
     CHECK_FALSE(enc1.empty());
 }
 
-TEST_CASE("the _more and _short pages land: every row in them is what the catalog serves") {
+TEST_CASE("the _more, _short and _said pages land: every row in them is what the catalog serves") {
     // The Godot pages' rewrites sit in *_more.json beside the raws they rewrite, the 2026-12-13
-    // shortening in *_short.json after those, and both front ends lay them over the originals in
-    // that order. If one stopped parsing or stopped matching, the old words would come back with
+    // shortening in *_short.json after those, the 2026-12-17 pass on how people say it in
+    // *_said.json after that, and both front ends lay them over the originals in that order. If one stopped parsing or stopped matching, the old words would come back with
     // nothing saying so -- this is the something. A row on a later page beats the same row on an
     // earlier one, so each key is checked against the last page that has it.
     const std::filesystem::path dir = content::contentDir() / "raws" / "dialogue";
@@ -727,7 +727,7 @@ TEST_CASE("the _more and _short pages land: every row in them is what the catalo
     const auto lastText = [&](const char* base, const char* list, const char* field,
                               const std::function<std::string(const nlohmann::json&)>& key) {
         std::map<std::string, std::string> want;
-        for (const char* page : {"_more.json", "_short.json"}) {
+        for (const char* page : {"_more.json", "_short.json", "_said.json"}) {
             const std::string name = std::string(base) + page;
             if (!std::filesystem::exists(dir / name)) {
                 continue;

@@ -21,6 +21,9 @@ question in `OBLIVION-PLAN.md` 8.1 item 5: replies are short, and the keywords c
    topic the player asked, who has a reason to have been waiting to say it. One per person.
 5. **People are busy.** They have something in their hands, a tide to make, a reason to want you
    gone. Short is the default and silence is fine.
+6. **Shapes swing too.** No two people build a sentence the same way, and no one person builds
+   every line the same way. A label and then a quip on it ("Dagny's. Writes down every nail, that
+   one.") is one shape, and it was most of the game. See "How a line is built".
 
 None of this is refusal. People still tell the Wielder things (DOCKS-GAZETTEER 5.3, DECISIONS
 "Talking is a list of topics"). Guarded means they answer exactly what was asked and no more,
@@ -43,7 +46,8 @@ Words are counted on what the player reads: a `{topic|surface}` marker counts as
 **The swing.** Across one person's lines, aim for something like a third short (8 words or
 fewer), half middling (9-25), and the odd long one (26 and up). A set where every line sits
 between 15 and 25 words is flat even if nothing breaks a cap. Read the counts after you write
-a set: if three in a row land close together, cut one of them to a fragment.
+a set: if three in a row land close together, make one of them short. Short doesn't have to
+mean a fragment: a five-word whole sentence does the job, and so does a question back.
 
 ## What to cut
 
@@ -64,9 +68,9 @@ These are the tells of a life story. Strike them on sight.
 - **Marker stacking in a greeting.** A greeting teaches at most one topic. The list carries the
   rest.
 
-Keep: fragments, one-word answers ("Ask." "Oil." "No."), people talking past the question, a
-line that stops before it's finished. Rhythm is voice. Length is one dial of it, not the only
-one.
+Keep: one-word answers ("Ask." "Oil." "No."), people talking past the question, a line that
+stops before it's finished, and fragments in the mouths they belong to. Rhythm is voice. Length
+is one dial of it, not the only one.
 
 ## Who says how much
 
@@ -75,6 +79,8 @@ and the closest thing the Docks has to a talker, and he still stops well short o
 Crell answers exactly what you asked, in as few words as it takes. Vess is plain and glad to be
 rid of it. A serf says six words and leaves. The Watch is curt by trade, priests may run a
 sentence longer, and the frightened talk in bursts and then go quiet.
+
+Each of them builds a line differently as well, which is its own section below.
 
 Warming up is how a person says more. Their second visit, their disposition, and asking them
 the topic that is theirs all open them up. A first meeting never does.
@@ -86,8 +92,9 @@ should still contain lots of slang but it should be more natural and gritty"*. S
 enough; it has to sound said, by somebody tired, on a wet quay.
 
 - **Talk, don't write.** Contractions everywhere but the priests' mouths, and even Maell says
-  "isn't". Drop the subject when a dockhand would ("Never saw him." "Ratted it every spring.").
-  Lists of three, tidy clauses and "which" belong in Crell's ledger, not in anybody's mouth.
+  "isn't". A dockhand can drop the subject now and then ("Never saw him."), but it's seasoning:
+  do it on every line and everybody turns into the same telegram. Lists of three and tidy clauses
+  belong in Crell's ledger. Crell, Tolley and Grieve are the ones who don't contract.
 - **Slang carries the place.** Use the ward's words below before plain English, and use them the
   way the speaker would: a mudlark's grammar is wrong ("It come off too easy", "I ain't took
   nothing"), a shipwright says "the grain tub", a sergeant says "the job".
@@ -125,6 +132,68 @@ The ward's words (add to this list rather than inventing a synonym for one alrea
 | put the wind up | frighten |
 | sling your hook | go away |
 | Flame keep you | the ward's blessing, and its curse said through teeth |
+
+## How a line is built
+
+The third ruling (Eli, 2026-12-17, verbatim, looking at the Boatman's panel): *"It's like every
+line has the same pattern. "Say a thing. Wow what a thing.""* He was right, and the first two
+passes did it. Cut to a fragment, drop the subject, end on something dry: do that to every row
+and the whole ward talks in one voice, a label and then a kicker.
+
+    Warm water. Crews won't berth near the Mission.
+    Dagny's. Writes down every nail, that one.
+    Vess is honest. Won't take long.
+
+Three people, one shape. So:
+
+- **Most lines are whole sentences.** A person says "That's the sewer mouth in the seawall, and
+  the water's been coming off it warm all week", not "Sewer mouth. Warm all week."
+- **No kicker by default.** The dry closer is Venn's, and he doesn't get one every line either.
+  If a line ends on a zinger, ask whose it is. Mostly, stop when the fact is out.
+- **Vary how a line opens.** Directions ("Go up Saltgate Rise till you run out of hill"), a
+  question back ("One of Crell's clerks, wasn't it?"), hearsay ("Word is..."), a flat statement.
+  Read a person's set down the left edge: if they all start with a noun and a full stop, redo it.
+- **Give each mouth its own build.** This is the cast as it stands:
+
+| Who | How they build a line |
+|---|---|
+| Venn | long, urbane, ironic; the one mouth that lands a closer; "your dead man", never "stiff" |
+| Crell | exact, formal, no contractions; answers what was asked and notes what wasn't |
+| Vess | plain whole sentences, unhurried, a bit tired |
+| Brakk | one sentence with a sneer in it |
+| Maell | measured, a sentence longer than anyone, clean |
+| Onna | flat and clipped. The staccato is hers. Nobody else gets it |
+| Grieve | formal and dutiful, and the worry shows through it |
+| Harl | gruff trade talk, fragments allowed (the yard is loud) |
+| Dagny | brisk, asks you one back |
+| Cobb | slow, folksy, runs on, everything comes back to the dogs |
+| Jek | "ain't" and "I seen", breathless run-ons, goes to bursts only at the bad part |
+| Tolley | dry and formal, no contractions, a man who used to be something |
+| Brann | careful, hedged, counts things |
+| The Watch | curt by trade: the telegraph is theirs, so nobody else needs it |
+| Sailors | salty, whole sentences, tide and berth for everything |
+| Disciples | gentle, full sentences, "Father" |
+| Traders | chatty, and it always comes back to custom |
+| Wastrels | sidelong; they hint, they saw it from a doorway |
+| Serfs | a few words, "Wielder", and can they go |
+
+- **The caps and the swing still hold.** A whole sentence isn't a long one. Each person still
+  wants a couple of lines at 8 words or fewer; make those short sentences, not labels.
+
+Before and after, from this pass (`content/raws/dialogue/*_said.json`):
+
+> Was (sailor, `the-outfall`): Warm water. Crews won't berth near the Mission.
+>
+> Now: The water comes off it warm, and there's not a crew in harbour that'll take a berth down by
+> the Mission while it does.
+
+> Was (Crell, `gilded-gull`): Don't drink there. Every captain on my ledger does.
+>
+> Now: I do not drink there. The captains do.
+
+> Was (Cobb, `saltgate-watch`): Cull's all right. His dog was my pup.
+>
+> Now: Cull's dog was my pup. You tell him.
 
 ## Before and after
 
@@ -178,7 +247,8 @@ made it sound like her:
 
 New lines go in new files, never edits to an existing one (`content/` is add-only). A rewrite
 of an existing row goes in a page beside it with the same key: `<name>_more.json`, then
-`<name>_short.json` (the 2026-12-13 shortening). The sim's `TopicCatalog::load` and the Godot
+`<name>_short.json` (the 2026-12-13 shortening), then `<name>_said.json` (the 2026-12-17 pass on
+how they say it; dialogue only, the barks have no said page yet). The sim's `TopicCatalog::load` and the Godot
 `talk.gd` lay the pages over the original in that order, field by field, so a later page wins and
 the fields it leaves out (`canon` among them) stay as they were. Greetings match on `person`,
 `call` or `job` and merge `says` topic by topic; deflections match on attitude, tone and family.

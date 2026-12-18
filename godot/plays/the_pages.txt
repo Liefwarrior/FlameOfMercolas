@@ -1,0 +1,23 @@
+# The pages that don't come up in a walk round: the journal's Letters tab with Maell's three in
+# it, the grimoire, the work page, and the bench turning away somebody who isn't an Acolyte yet.
+#
+#   godot --path godot -- --scene=res://licensed/scenes/mission.json --play=plays/the_pages.txt --snap=C:/some/dir
+#
+# Under a minute.
+
+# -- stand over the flag by the third bunk. That's what gives up the letters
+read:flagstones
+wait:2
+
+# -- L, and across to Letters
+page:journal,letters
+
+# -- the disciple's oath, a lesson off Maell so there's a crafting in it, then G
+maell:guild.join,lesson
+page:grimoire
+
+# -- the work page, with the oath on it
+page:work
+
+# -- and the long table, from a stranger
+page:bench

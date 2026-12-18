@@ -1,0 +1,34 @@
+# The Eviction, hire to hand-in, nobody at the keys. A dockhand's Open Hand clears Maell's
+# measure, so he hands the writ over; then it's the gate at the end of Ropewynd, the plaque,
+# the roof people's tents, and the Marrow door in the lane behind the wing. You step ashore
+# in the evening, which is when they're home.
+#
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_writ.txt
+#
+# Give it a --saves of its own or it'll write over a real game. About two minutes.
+
+# -- somebody with the hands for it
+menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
+
+# -- the Mission: the writ off Father Maell
+door:mission
+maell:eviction.take
+page:journal,letters
+door:street
+
+# -- the end of Ropewynd, and in under the arch
+door:netters
+read:plaque
+read:tents
+
+# -- the lane behind the east wing. A look first, then a knock, then the writ
+read:marrow
+read:marrow
+read:marrow
+page:journal
+
+# -- back out the front, and to Maell with it done
+door:gate
+door:mission
+maell:eviction.served
+page:journal

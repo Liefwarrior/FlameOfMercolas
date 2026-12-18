@@ -217,7 +217,10 @@ amber words. Some replies are one word; one long answer a person is plenty. The 
 and before/after examples are in `docs/design/DIALOGUE-VOICE.md`, and
 `python scripts/dialogue-lengths.py --strict` counts them. The lines already in the game were cut
 to fit on 2026-12-13; the shortened rows are in `content/raws/dialogue/*_short.json`, laid over
-the originals after the `_more` pages.
+the originals after the `_more` pages. That pass left everybody talking in the same shape, a
+label and then a quip on it, so on 2026-12-17 the lines were said again with a build for each
+mouth (whole sentences mostly, the clipped stuff kept for Onna and the Watch); those rows are in
+`*_said.json`, laid on last.
 
 Play conversations with no hands (same prompt, same panel, same lines), one frame per person
 into a folder:
@@ -281,6 +284,69 @@ The no-hands drive knows about all of it: `vess?` walks up and looks without spe
 called `book` opens the casebook and turns to the leads you name:
 
     "--talk=boatman:the-bloodletter;vess?;door:gull;venn:the-bloodletter,weighhouse-ledger;book:weighhouse-ledger,the-outfall"
+
+A leg called `page` puts one of the other pages up, saves how it looks if there's a `--snap`, and
+shuts it: `page:grimoire`, `page:journal,letters` (or any other tab), `page:work`, `page:bench`
+(which only comes up if you hold the rung, and prints what the priest said if you don't).
+`plays/the_pages.txt` is the Mission's flagstones read, the oath and a lesson off Maell so the
+grimoire has a crafting in it, and then those four. Anything that stops the world takes the
+compass, the bars and the errand plates off the glass -- only the pause page keeps the clock.
+
+### Letters
+
+Some leads keep paper: Maell's three letters to the Cathedral that nobody answered are with the
+Mission's flagstones, Crell's memo on the struck line is with the Weighhouse ledger. Other
+people's post, read and not received. It's the old build's letters shelf
+(`quests/bloodletter_letters.json`), and it lives in the journal (L) under a Letters tab, each
+one linked off its lead's entry and back to it.
+
+The gate's the old one too: a letter's yours once you've stood over its lead -- looked at or gone
+cold, never just heard of -- because the lead's own words are what tell you the paper's there. The
+corner says PAPER WITH IT the first time. One marked `handed` reads the moment its lead's in the
+book. The writ's one of those, and it's in your hand the moment Maell hires you. The mission
+sheet's the other, and its book isn't in this build yet, so that one doesn't come up.
+
+`game/letters.gd` reads them, with a `_more` page laid over by id.
+`quests/bloodletter_letters_more.json` does two things: Crell's address line stops calling the
+Wielder "his", and the closing dispatch is `shelved`. That one's written as Gabri working this
+case on the Docks, and that's you, and you're not Gabri. It wants a rewrite; take `shelved` off
+when it's had one.
+
+    godot --headless --path godot --script res://tools/letters_check.gd
+
+### The shelf: the Eviction
+
+A second case, in the same book. `Casebook.SHELF` is the list of cases that sit on the shelf till
+somebody hires you for them, and right now it's the one: `quests/eviction.json`, with
+`quests/eviction_more.json` laid over it for the page's words (the old build's caps lines in
+sentence case, word for word). J shows it under its own title below the Bloodletter's leads, and
+the journal lists its leads by what they are, since three of them are in the one compound.
+
+`game/eviction.gd` is the case. Father Maell has a topic, "The Mission's writ". Open Hand under 15
+and he says no, with his number and yours in it, and the topic stays for when you come back. Over
+it and the writ's in your hand (and under Letters), and the gate at the east end of Ropewynd is
+marked. Then:
+
+- the Netters' Compound (`cells/netters.py`): the plaque inside the arch, the court, the stair up
+  to the deck the roof people rent, and the Marrow door, which isn't off the court at all. It's
+  through under the east wing, on the lane the lamps don't reach. That lane comes out in the
+  Gullet's back lane (east_end).
+- the Marrow door does something (`act="marrow"` on the clue, `Eviction.act()`). First E is a
+  look, like any lead. After that it's Knock, then Serve the writ. They're on the quay by day, so
+  it only answers from six in the evening to midnight, and says so otherwise.
+- back at Maell it's "The writ, served": the book shuts, and the Evictor comes off the charity
+  shelf into your pack. Or any time before that, "Give the writ back": the book shuts the other
+  way, nothing's paid, and it's a deal walked out on as far as your standing with him goes.
+
+Before you're hired the plaque's a plaque and the door's a door. You can read them, they don't go
+in the book, and nobody answers a knock.
+
+The lines are `barks/eviction_barks.json`. The old build closed the served ending the moment you
+walked back into the Mission; here you tell him. Nobody's stood in the Marrow doorway and no light
+shows under it yet.
+
+    godot --headless --path godot --script res://tools/eviction_check.gd
+    godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_writ.txt
 
 ## Doors
 
@@ -711,6 +777,39 @@ meter.
 
     --scene=res://licensed/scenes/mission.json --fight-log "--talk=cast;maell:guild.join,lesson,lesson,lesson;cast:lantern_wisp;cast:sting"
 
+## The priest's bench
+
+Past what Maell teaches, you make your own. The bench is the Mission's long table: E at it with
+a priest who teaches in the room, or "Compose a crafting" on his list. It opens on the Temple's
+Acolyte rung (the `forge` unlock in `factions/ranks.json`); short of that he turns you away in
+the Temple's own `blocked` line.
+
+Five questions, the old build's: what's moved (heat, a wound, tuning, light, temper), how (at
+once, a trickle, a hold), how much, how long, and across what (yourself, a touch, open air, a
+bolt). W S walk them, A D change the answer, Enter strikes it, Esc puts the tools down. Under
+them it says what it'd cost against the most your hands hold tonight, which goes by LINKCRAFT.
+The sums and the refusals are all the sim's (`sim/spellforge`, over `native/godot/gdext_forge.cpp`),
+and a refusal is by name with the bench left up, so you fix the one thing and strike again.
+
+Struck, it's yours: named for what it does ("Mend 1, touch"), on the shelf, on the first free
+slot, in hand if nothing was, and LINKCRAFT learns from it. The same composition twice is the
+same crafting. The Disciple's Oath wants one for its last stage, and if that's the stage you're
+on it's put to the priest there and then. What you made is kept on the shelf (`game/craft.gd`'s
+`forged`), so it's in the save and it goes back on every cell's sim as the cell's bound.
+
+G is the grimoire: everything you know, what opening it costs, the slot it's on, IN HAND on the
+one C opens, YOURS on one you composed, and the one under the cursor spelled out in the bench's
+words. Enter takes it in hand, a number puts it on that slot, the same number again takes it off.
+
+Not here yet: the bench is the Mission's only (`Forge.BENCH`), and a crafting you composed that
+this build has no body for (a bolt, a temper, a trickle on somebody else) is struck and shelved
+but says so when you go to open it, same as a taught one would.
+
+`tools/forge_check.gd` runs it: the stranger turned away, the rung, E at the table, a refusal, a
+strike, the same one twice, through a door onto another sim, the grimoire and the key.
+
+    godot --headless --path godot --script res://tools/forge_check.gd
+
 ## Trade
 
 Seven counters come out of the shop raws: Brann's, the Slop-Chest, Fenner's Pawn, the Ropewalk,
@@ -1088,7 +1187,7 @@ was the old build's tutor line once the hold-for-a-wheel went. The bar rides on 
 goes through doors and into saves with it, and a save from before the bar puts what you know on it
 in the order you learned it.
 
-What's not here yet: moving a crafting to another number. There's no grimoire page to do it from.
+Moving a crafting to another number is the grimoire's job (G, under "The priest's bench").
 
 `tools/quick_check.gd` checks the bar's sums, a crafting going on when it's taught, the pack's
 number keys, what each pick does, a save and an old save, and the strip:
@@ -1629,10 +1728,24 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: the cases shelf and letters, the priest's bench for
-making your own crafting, and the 23 notables not placed yet (the shops and trades, the compound
-holders and the ruin, Cull, Herdis and Sedge -- most want a cell of their own).
+Not across from the old window build yet: the mission sheet (a book of its own beside the
+Bloodletter's, with its paper -- the shelf it'd sit on is there now, the Eviction's on it), and the
+22 notables not placed yet (the shops and trades, the other two compound holders and the ruin, Cull, Herdis and Sedge -- most want
+a cell of their own). The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
+the Bloodletter's letters (`tools/letters_check.gd`).
 
+- The Eviction (game/eviction.gd, cells/netters.py, plays/the_writ.txt): Maell's writ, the
+  Netters' Compound off the end of Ropewynd, the Marrow door. A second case in the one book. No
+  dll change. Run netters.py, tarwalk_gull.py and east_end.py. The casting's the old build's and
+  was always up for a veto: Maell, the Netters', Widow Annis Netter, Bram Marrow. `tools/eviction_check.gd`.
+  Annis Netter's on her own step on the court's north side from ten till ten (mornings she's at
+  the Dawnstalls, the raws say so; the hours are mine). No answers are written for her by name, so
+  she talks like her trade, and she's got nothing to say on the writ yet.
+- Letters (game/letters.gd): the paper the leads keep, in the journal under a Letters tab.
+  `tools/letters_check.gd`. No dll change.
+- The priest's bench and the grimoire (game/forge.gd, game/forge_panel.gd, game/grimoire_panel.gd,
+  native/godot/gdext_forge.cpp): ABI 22, so build the dll again. The bench is the Mission's long
+  table once you're an Acolyte, G is the grimoire. `tools/forge_check.gd` runs it.
 - The second four landed together (roofs, the deeper talk, work, the weather and maps): ABI 21,
   so build the dll again. A drink stood counts toward the night pot and a climb or a leap toward
   the Tenant's line now. The work page moved to O, the journal kept L. Run east_end.py,
@@ -1748,9 +1861,10 @@ holders and the ruin, Cull, Herdis and Sedge -- most want a cell of their own).
   that he's got "What they want now". The dead stay where they fell (save part "bodies"). The
   rules are the Tavern's own, lifted into native/src/sim/brawl_roster and bridged with the book in
   gdext_nemesis.cpp; the Tavern still calls them so the twins don't move. tools/brawl_check.gd.
-  Not yet: a barred house still serves you (Nemesis.barred() is there for whoever wires the
-  counter), a rival doesn't show the weapon he's carrying, and a hunting rival doesn't come
-  looking (the old build didn't either).
+  A barred house doesn't serve you: walk back in inside the five minutes and Trade, a room and
+  a drink all get the old counter's line, "You have been put out of this house." Not yet: a
+  rival doesn't show the weapon he's carrying, and a hunting rival doesn't come looking (the
+  old build didn't either).
 - Controls. Settings on the title and the pause page is Controls now: every verb on a row, E and
   the next key, mouse button, pad button or trigger goes on it. A key another verb had comes off
   that one and the page says so, same as the old build, except a verb's last key won't go (the pad

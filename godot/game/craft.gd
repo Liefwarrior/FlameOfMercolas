@@ -56,6 +56,9 @@ var _name: Dictionary = {}   # id -> what the raws call it
 var _at: Dictionary = {}     # id -> its place on the sim's shelf
 var _id: Dictionary = {}     # and back
 var _row: Dictionary = {}    # id -> craft()'s numbers
+## What you composed at the priest's bench (game/forge.gd), the way it was struck, so every cell's
+## shelf can have it put back on: {id, name, axis, mode, size, ticks, target, level}. Oldest first.
+var forged: Array = []
 
 
 ## Put the shelf on this cell's sim and lay whatever you're holding back over the sheet.
@@ -83,6 +86,12 @@ func bind(s: Object) -> PackedInt32Array:
 		_at[id] = i
 		_id[i] = id
 		_row[id] = sim.call("craft", i)
+	if sim.has_method("forge_add"):   # yours, back on this cell's shelf (gdext_forge.cpp)
+		for f: Dictionary in forged:
+			var got: PackedInt32Array = sim.call("forge_add", int(f["axis"]), int(f["mode"]), int(f["size"]),
+					int(f["ticks"]), int(f["target"]), int(f.get("level", 0)), String(f["name"]).to_utf8_buffer())
+			if got.size() > 1 and got[0] >= 0:
+				shelve(String(f["id"]), got[0], String(f["name"]))
 	rule = sim.call("cast_rules")
 	return _retune()
 
@@ -168,6 +177,46 @@ func know(id: String) -> bool:
 	if held.is_empty():
 		held = id
 	return true
+
+
+## A crafting that's on the sim's shelf at `i` (one of yours, struck or put back): known by name
+## and priced like any other.
+func shelve(id: String, i: int, called: String) -> void:
+	if i < 0 or sim == null:
+		return
+	_name[id] = called
+	_at[id] = i
+	_id[i] = id
+	_row[id] = sim.call("craft", i)
+
+
+## One you composed, just struck at the bench: kept the way it was made, known, on the bar, and in
+## hand if nothing is. `r` is {id, name, axis, mode, size, ticks, target, level}. False if you'd
+## made that one already (the same composition is the same crafting).
+func inscribe(r: Dictionary, i: int) -> bool:
+	var id := String(r.get("id", ""))
+	if id.is_empty():
+		return false
+	shelve(id, i, String(r.get("name", id)))
+	if forged.any(func(f: Dictionary) -> bool: return f["id"] == id):
+		return false
+	forged.append(r.duplicate())
+	if not known.has(id):
+		known.append(id)
+	quick.fill(Quick.CRAFT + id)
+	if held.is_empty():
+		held = id
+	return true
+
+
+## Whether it's one you composed rather than one you were taught (forgedSpellId's own prefix).
+static func is_forged(id: String) -> bool:
+	return id.begins_with("forged.")
+
+
+## How many of what you know you made yourself, and how many you were taught.
+func crafted() -> int:
+	return known.filter(func(id: Variant) -> bool: return is_forged(String(id))).size()
 
 
 ## Turn to the next crafting you know. Returns what's in hand now.
@@ -296,7 +345,7 @@ func _retune() -> PackedInt32Array:
 ## What a save holds of the shelf: what you've been taught, which is in hand, and what's running.
 func keep() -> Dictionary:
 	return {"known": known, "held": held, "now": now, "link": link, "casts": casts, "holds": holds,
-			"trickles": trickles, "quick": quick.keep()}
+			"trickles": trickles, "quick": quick.keep(), "forged": forged}
 
 
 func take(d: Dictionary) -> void:
@@ -307,6 +356,8 @@ func take(d: Dictionary) -> void:
 	casts = int(d.get("casts", 0))
 	holds = d.get("holds", [])
 	trickles = d.get("trickles", [])
+	forged = (d.get("forged", []) as Array).filter(func(f: Variant) -> bool: return f is Dictionary) \
+			if d.get("forged") is Array else []
 	quick = Quick.new()
 	if d.get("quick") is Dictionary:
 		quick.take(d["quick"])

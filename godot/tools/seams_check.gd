@@ -312,6 +312,7 @@ func _talk() -> void:
 	Talk.forget_providers()
 	if talk.topics_for(venn).has("the-charge"):
 		wrong.append("a forgotten provider's topic is still on the list")
-	# the short pages still lie over the rest
-	if not Talk.PAGES_PERSON[-1].ends_with("_short.json") or not Talk.PAGES_JOB[-1].ends_with("_short.json"):
-		wrong.append("the short pages aren't the last word any more")
+	# the said pages still lie over the rest, the short ones right under them
+	if not Talk.PAGES_PERSON[-1].ends_with("_said.json") or not Talk.PAGES_JOB[-1].ends_with("_said.json") \
+			or not Talk.PAGES_PERSON[-2].ends_with("_short.json") or not Talk.PAGES_JOB[-2].ends_with("_short.json"):
+		wrong.append("the said pages aren't the last word any more")

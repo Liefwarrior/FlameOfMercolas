@@ -110,6 +110,10 @@ func _ready() -> void:
 	_entry.add_theme_font_size_override("italics_font_size", 24)
 	_entry.add_theme_color_override("default_color", PAPER)
 	_entry.add_theme_constant_override("line_separation", 6)
+	# the title's set bigger than the body, and its top was cut off at the rule without this
+	var room := StyleBoxEmpty.new()
+	room.content_margin_top = 12.0
+	_entry.add_theme_stylebox_override("normal", room)
 	_entry.meta_underlined = false
 	_entry.meta_clicked.connect(func(meta: Variant) -> void: _follow(String(meta)))
 	cols.add_child(_entry)
@@ -145,6 +149,15 @@ func _free() -> bool:
 	return not (steel is Object and is_instance_valid(steel) and (steel as Object).get("down") == true)
 
 
+## A lead's been looked at: if it keeps paper you can read now, the corner says so, once.
+func _on_looked(id: String, _fresh: Array) -> void:
+	if journal == null or journal.letters == null or casebook == null:
+		return
+	var note := journal.letters.news(id, journal.book)
+	if not note.is_empty():
+		casebook.say(note[0], note[1], note[2], true)
+
+
 func show_page(from_book := false) -> void:
 	if journal == null:
 		return
@@ -157,6 +170,10 @@ func show_page(from_book := false) -> void:
 	var panel: Variant = scene.get("_panel") if scene != null else null
 	if panel is TalkPanel:
 		(panel as TalkPanel).prompt("")
+	# the casebook's corner note comes off the glass while it's up (the scene takes the compass and
+	# the bars down itself, for any page that stops the world)
+	if casebook != null:
+		casebook.visible = false
 	get_tree().paused = true
 	_refresh()
 	_root.modulate.a = 0.0
@@ -172,6 +189,8 @@ func shut() -> void:
 	_root.visible = false
 	Sound.play("BookClose")
 	get_tree().paused = false
+	if casebook != null:
+		casebook.visible = true
 	if _from_book and casebook != null:
 		casebook.show_page()
 	else:
@@ -237,7 +256,7 @@ func _mark() -> void:
 	_foot.text = "ESC  back to the list" if _reading else "A D  tabs    W S  list    E  read    type to look    ESC  close"
 	if _shown.is_empty():
 		_entry.text = "[i][color=#%s]%s[/color][/i]" % [SOFT.to_html(false),
-				"Nothing under that." if not _needle.is_empty() else "Nothing in here yet. Ask people things."]
+				"Nothing under that." if not _needle.is_empty() else Journal.nothing(_filter)]
 		return
 	_show_sel.call_deferred()
 	_entry.text = journal.page(_shown[_sel])

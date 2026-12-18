@@ -1465,6 +1465,7 @@ if(GRANADAD_BUILD_GODOT)
         godot/gdext_cast.cpp
         godot/gdext_crime.cpp
         godot/gdext_fight.cpp
+        godot/gdext_forge.cpp
         godot/gdext_goods.cpp
         godot/gdext_justice.cpp
         godot/gdext_lock.cpp

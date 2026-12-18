@@ -57,6 +57,7 @@ const ROWS := [
 	[&"pack", "Pack", "What you carry."],
 	[&"sheet", "Yourself", "The sheet: your body, what you're good at, where you stand."],
 	[&"work", "Work", "The jobs and errands on you, the guilds' lines, and what the quay calls you."],
+	[&"grimoire", "Grimoire", "Every crafting you know: what it does, what it costs, which slot it's on."],
 	[&"map", "Map", "The map of where you're stood."],
 	[&"wait", "Wait", "Pass the hours somewhere safe. The pause page's Wait row is the same door."],
 	[&"pause", "Pause", "Resume, wait, save, load, settings, quit."],

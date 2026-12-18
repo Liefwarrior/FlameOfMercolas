@@ -1,0 +1,63 @@
+{
+  "id": "barks_eviction",
+  "notes": [
+    "The Eviction case's said and staged lines for the Godot build (godot/game/eviction.gd). The case itself is quests/eviction.json.",
+    "maell.* is Father Maell's own voice. door.* and plate.* are not anybody's voice: they go up on the glass.",
+    "maell.short takes two numbers: the bar, then what your open hand reads."
+  ],
+  "provenance": "Every row is a line the old build already said for this case, set in sentence case: maell.take, maell.short and maell.yield from native/src/sim/dialogue.cpp (TakeWrit, YieldWrit); door.knock and door.serve from native/src/render/session_interact.cpp; door.light, door.answered and the three plates from native/src/render/session_cases.cpp. maell.served is two sentences of eviction.json's `served` lead, the two it gives to him. door.day and door.night are eviction.json's family-door line ('They are on the quay by day; come in the evening, once they are home') and session_cases.cpp's own note on the hours (home from six, abed by midnight).",
+  "tables": [
+    {
+      "key": "maell.take",
+      "rows": ["Serve it in the evening, once they are home, and nothing edged. A poor family and an impossible ask. Do it anyway. Order kept is why the city is suffered to stand."]
+    },
+    {
+      "key": "maell.short",
+      "rows": ["The measure is open hand at %d of the hundred. Yours reads %d. The Flame does not hire hope."]
+    },
+    {
+      "key": "maell.yield",
+      "rows": ["Then it finds harder hands, and the door will like them less. The Mission remembers whose nerve went."]
+    },
+    {
+      "key": "maell.served",
+      "rows": ["Done is done. Order kept is why the city is suffered to stand."]
+    },
+    {
+      "key": "door.light",
+      "rows": ["A light under the Marrow door."]
+    },
+    {
+      "key": "door.answered",
+      "rows": ["The Marrows are at the door."]
+    },
+    {
+      "key": "door.knock",
+      "rows": ["You knock. A chair scrapes. The Marrow door opens on a tired man and the smell of thin soup."]
+    },
+    {
+      "key": "door.serve",
+      "rows": ["The writ into his hand. He reads the roll's own words and does not argue with paper. Carry it back signed."]
+    },
+    {
+      "key": "door.day",
+      "rows": ["Nobody comes to the door. They are on the quay by day. Come in the evening, once they are home."]
+    },
+    {
+      "key": "door.night",
+      "rows": ["No light under the door. They are abed. Come in the evening, once they are home."]
+    },
+    {
+      "key": "plate.taken",
+      "rows": ["A writ of distraint"]
+    },
+    {
+      "key": "plate.yielded",
+      "rows": ["The writ is given back"]
+    },
+    {
+      "key": "plate.served",
+      "rows": ["The Evictor is yours"]
+    }
+  ]
+}

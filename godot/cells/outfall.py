@@ -403,6 +403,13 @@ c.box(40.3, RH + 2.86, 2.9, 40.5, RH + 2.9, 4.4, SKY, glow=2.2, yaw=-6)
 c.spot((39.7, RH + 2.7, 3.2), (39.4, 0.0, 3.7), color=SKY, energy=13.0, reach=11.0, angle=21, fall=0.35, dust=1.8)
 c.lamp(39.6, 2.0, 4.4, color=SKY, energy=0.45, reach=8.0, shadow=False, fall=0.7)
 c.lamp(39.5, 0.45, 3.7, color=(0.70, 0.68, 0.70), energy=1.1, reach=7.5, shadow=False, fall=0.55)   # and what the dust gives back
+# the room's fill, cold off the stone like the Old Stone's and the Hall's, so the walls and the
+# beds read. Spots and not lamps on purpose: the sim's light on you only counts the lamps, so this
+# is for your eye and nobody else's -- what sees you down here is the shaft and the dust, same as before
+c.spot((35.2, RH - 0.25, 4.2), (43.6, 0.5, 4.2), color=(0.40, 0.46, 0.60), energy=0.38, reach=13.0, angle=62, fall=0.3,
+       shadow=False, dust=0.0)
+c.spot((43.9, RH - 0.25, 4.2), (35.0, 0.7, 4.4), color=(0.40, 0.46, 0.60), energy=0.24, reach=12.0, angle=58, fall=0.3,
+       shadow=False, dust=0.0)
 # the rope they went up and down by
 c.put("SM_Gen_Prop_Rope_01", 39.35, 0.42, 2.95, ghost=True)
 c.put("SM_Gen_Prop_Rope_01", 39.35, 3.38, 2.95, ghost=True)

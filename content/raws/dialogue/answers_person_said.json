@@ -1,0 +1,330 @@
+{
+  "id": "answers_person_said",
+  "notes": "Added over answers_person.json and its _more and _short pages, never edited into them: content/ only gets new files. Each row is matched by its key fields and laid over the older row field by field, so canon and the rest stay as they were. The 2026-12-17 pass on how people say it: no two mouths share a shape.",
+  "answers": [
+    {
+      "topic": "saltgate-watch",
+      "person": "brakk",
+      "text": "While Vess pushes paper at the top of the Rise, it's my guardhouse that sweeps the alleys.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "brann",
+      "text": "I've sold to that door and never been through it. They wanted enough oil to keep a lamp lit all night, every night, and I'll admit I wondered what needs watching that closely, though I didn't ask.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gray-ledger",
+      "person": "brann",
+      "text": "Nine weeks of lamp oil by the cask, always after I've put the shutters up, with silver on the board before I've drawn the measure and never a name. They used to buy biscuit and cordage as well, like boatmen, and then that stopped, and men who mean to sail keep buying biscuit. The handcart goes east, toward {drowned-hold|the Hold}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "brann",
+      "text": "Dagny writes down every nail she buys.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "cobb",
+      "text": "I ratted that place every spring, so I know it: undercellars under the floor, the drain under them, and the drain runs out to {the-outfall|the Outfall}. Come by me first and I'll scratch you the way of it.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kennel-row",
+      "person": "cobb",
+      "text": "I had the dogs up the Gullet on a rat job, and when we came to {drowned-hold|the Hold}'s cart doors the old bitch sat herself down in the road and wouldn't shift for me. I had to carry her by. And I'll tell you, with her in my arms, I'd no wish to go past it neither.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "cobb",
+      "text": "Cull's dog was my pup. You tell him.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "cobb",
+      "text": "There's not been a live rat on that shingle since the moon turned, only dead ones along the wall with their gobs open, and the gulls won't touch 'em.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gilded-gull",
+      "person": "crell",
+      "text": "I do not drink there. The captains do.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "harls-yard",
+      "person": "crell",
+      "text": "My ledger records that a hull went up on Harl's slip and that she came down again. What Harl found under her planks is not an entry I am required to make.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kings-bond",
+      "person": "crell",
+      "text": "It is the royal warehouse, where struck goods are held under seal. Bondsman Grieve has the keys, and I believe he very nearly sleeps on them.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "crell",
+      "text": "One item was struck from her manifest after inspection, which is not done. The initials are my clerk's, and his stool has been empty since. Struck goods are sent to {kings-bond|the King's Bond}; the clerk lodges with the Widow Sedge.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "crell",
+      "text": "Which night? Your dead man's, then. One arrival fits it: a grain coaster from over the water, berthed three nights, patched at {harls-yard|Harl's Yard} and gone on the dawn tide. There is also a line {vanished-clerk|struck out} beneath her entry, which you did not ask about.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kennel-row",
+      "person": "cull",
+      "text": "My yard dogs have come off Cobb's Row for twenty years. This one won't walk past {drowned-hold|that east warehouse} at night, and I've learned to go where the dog goes.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gray-ledger",
+      "person": "dagny",
+      "text": "You mean Brann's other book? Somebody buys lamp oil off him by night and carts it east past my door, and I couldn't tell you what's east of me that's worth the light.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "dagny",
+      "text": "He's the mudlark. He used to kip under {harls-yard|Harl's slip}, and now it's the open shingle out east, where he can keep an eye on the seawall. You'll have to ask him why, because I didn't.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "dagny",
+      "text": "He lodged a crate and never came back.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "dagny",
+      "text": "I buy and I don't ask names, and for you I'll break that the once. The morning after the grate, {tarry-jek|Jek} sold me a hauler's ring that was still wet. So was he, and shaking like a pup. I gave him three coppers for it, which was two more than I should have.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "fenner",
+      "text": "That one owes half the Docks for twine. If he's selling anything it'll be at {wrackhouse-salvage|Dagny's shed}, not across my counter.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-skyrunners",
+      "person": "finch",
+      "text": "I wouldn't know anything about that. They do say there's no halberds up on the slates, and that {the-bilge|the Bilge} is where you'd ask.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "kings-bond",
+      "person": "grieve",
+      "text": "{vanished-clerk|Struck} goods are brought to me, Wielder, and these never were. No cart came from her berth, and I had no chit and no porter. Please, walk the floor, and I will carry the lamp for you. I would rest easier if you found one thing more than my book shows.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-flame",
+      "person": "grieve",
+      "text": "Nothing is refused you. I note the hour.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "grieve",
+      "text": "The Harbormaster sent that page to {kings-bond|the Bond}, which he has never done before. A line struck after inspection is no slip of the pen. I keep asking myself why a clerk would put his own mark to it.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "grieve",
+      "text": "His book and {kings-bond|the Bond}'s are meant to answer each other line for line, and this quarter they do not. I would ask at {harls-yard|Harl's slip} whose hands it was that landed her cargo.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "harl",
+      "text": "Second night, her master sent my lads home and unloaded with his own, no lantern. Crates, and a long one strapped in iron, on a cart that went up the Gullet. The mudlark who sells at {wrackhouse-salvage|the Wrackhouse} saw it.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "harls-yard",
+      "person": "harl",
+      "text": "That grain tub's master paid for three days and a shut mouth. When I had her ceiling up she was scored low along the bilge, four cuts and four again, through oak thick as my thumb, and I called it a sprung strake like he paid me to. The planks are under the trestles. Then ask {drowned-hold|where her cargo went}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "wrackhouse-salvage",
+      "person": "harl",
+      "text": "Ask Dagny which stone the lad's under.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mercian-war",
+      "person": "hemp",
+      "text": "What the war's done is thin the keels and thin the wages, and not one {ground-penny|ground penny} has got smaller to match.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-ropewalk",
+      "person": "hemp",
+      "text": "Look down the shed and count the bare spindles. That's {mercian-war|the war}. How my lads still scrape their {ground-penny|penny} together each quarter I don't know, and I don't ask them.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "tarry-jek",
+      "person": "jek",
+      "text": "Cart come off the grain boat with no light, and Harl up top paid to fold his arms, and I kept to the seawall after it all the way to {drowned-hold|the Hold}. Crates in, door shut. Then one more. Thin. Not hurrying. He went in through a crack you'd not get a cat's head through, like he poured.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "jek",
+      "text": "I touched him, all right? I ain't going to tell it two ways. You go and ask what I flogged at {wrackhouse-salvage|the Wrackhouse}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "jek",
+      "text": "It's shut, I've had both hands on it. Only some nights there's a knock, just the one, iron on stone, and come morning it's shut again.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "jek",
+      "text": "I seen a Weighhouse lad legging it along the quay wall one night with his papers hugged to his chest, and I never seen him after. There was a cuff button where he'd run. A clerk's one.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "black-ichor",
+      "person": "maell",
+      "text": "It was under him, and lye won't lift it. It never dries, and it stays cold when the room is warm. The one other thing I know of that came early is a name on {drowned-name-wall|the Drowned-Name Wall}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-name-wall",
+      "person": "maell",
+      "text": "That wall has always filled after a grief, never before one. There is a name on it now that nobody is missing, and in all my years here I have not seen that.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-body",
+      "person": "maell",
+      "text": "He has cuts across the chest and one at the throat, and when we washed him there was nothing on the board to wash away. Go and look at him yourself, and afterwards at {black-ichor|the flag by the third bunk}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "source-crafting",
+      "person": "maell",
+      "text": "Small links from the public books, no more.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-flame",
+      "person": "maell",
+      "text": "It is an office and it is a vigil, which here means that one of us is always awake and the lamp is never let go out. If it's the craft you mean, ask me about {source-crafting|the Source}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-skyrunners",
+      "person": "mag",
+      "text": "Nobody goes on the high slates who can't keep their footing and pay their rung, Wielder or no. Ask at {the-bilge|Redda's} if you must, and keep your voice down when you do.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "vanished-clerk",
+      "person": "sedge",
+      "text": "He left a lamp burning and went to {weighhouse-ledger|the Weighhouse}, and he never came back from it. He took no boots and no coat, Wielder. I keep the lamp filled.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "inner-wall-passport",
+      "person": "squall",
+      "text": "They eat off linen inside that wall, or so they tell me in the steam. Nobody gets through both gates but {the-flame|the Flame} and the Den Dukes.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "drowned-hold",
+      "person": "tolley",
+      "text": "I sleep in the dry corner, through that door. For two months of nights there has been a lamp under the inner doors, and men, and a cart. Four nights back there was something that was not men, working at a box from inside. The spears wrote none of this down. You might ask the dogs on {kennel-row|Kennel Row} instead.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "gilded-gull",
+      "person": "venn",
+      "text": "I keep a house for captains and factors, and for men who would like to be taken for either. Nobody wears steel in it or shouts a debt across the room, since {the-bilge|the Bilge} exists for exactly that.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "venn",
+      "text": "Father Maell feeds everyone I decline to serve, which I count a kindness to us both. Your dead man is in his back room; the lantern-turret will take you to the door.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "venn",
+      "text": "Vess is honest, so it won't take long.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "venn",
+      "text": "I never knew him; haulers don't drink at my prices. But on the night he died, that corner table was drinking a grain coaster out of harbour, and she sailed at dawn, before {mission-of-the-flame|the Mission} had so much as washed him. Whatever she carried will be in {weighhouse-ledger|the Harbormaster's book}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "weighhouse-ledger",
+      "person": "venn",
+      "text": "Crell has every keel in that ledger and he cannot refuse you a page of it. Do bear in mind that he answers the question you ask, Wielder, and not the one you meant.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-body",
+      "person": "vess",
+      "text": "He'd been clawed, and he was bled whiter than cuts like that ought to leave a man. I only looked the once. Onna's the one to ask.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "mission-of-the-flame",
+      "person": "vess",
+      "text": "Down at the waterline, under the lantern-turret.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "saltgate-watch",
+      "person": "vess",
+      "text": "It's me and two spears at the head of the Rise. Brakk has the guardhouse and the cells, and he'll tell you his is the real Watch. I let him. Quiet's the job, and I like it.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-bloodletter",
+      "person": "vess",
+      "text": "Onna from the Mission found him at low tide, two nights back, jammed up against {the-outfall|the Outfall grate}. I went down and {mission-body|looked}. I've pulled drowned men out of this harbour for years and they don't look scared, and he did. {mission-of-the-flame|The Mission} took him, and I wrote to the monastery inside the hour.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "vess",
+      "text": "It's an iron grate and it's rusted solid. I had a man put his back into it and it never moved. Which doesn't sit right, because that's where he was lying.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "the-outfall",
+      "person": "wake",
+      "text": "Three ebbs running the Kestrel wouldn't hold a line off that grate, and I've never known her do that. At dawn there was warm water coming out of the stone, down by {mission-of-the-flame|the Mission}.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    },
+    {
+      "topic": "ground-penny",
+      "person": "withy",
+      "text": "I've seen more than one lad miss his penny to the Duke and get sworn over at {the-ropewalk|the Ropewalk} for it.",
+      "provenance": "Reshaped 2026-12-17 (Eli: every line had the same pattern, say a thing and then a quip on it; so each mouth gets a shape of its own). See docs/design/DIALOGUE-VOICE.md."
+    }
+  ]
+}

@@ -81,6 +81,10 @@ static func attach(scene: Node) -> Social:
 	page.journal.social = s
 	page.journal.talk = s.talk
 	page.journal.book = scene.get("_book")
+	page.journal.letters = Letters.new()
+	page.journal.letters.load_all()
+	if page.journal.book != null:
+		page.journal.book.looked.connect(page._on_looked)
 	page.casebook = scene.get("_page")
 	page.scene = scene
 	scene.add_child(page)

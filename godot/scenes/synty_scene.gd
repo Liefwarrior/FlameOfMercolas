@@ -569,6 +569,8 @@ func _ready() -> void:
 			_steel.settled.connect(_on_settled)
 			Nemesis.open(self, _steel, _people, _cell_key(), _ward, _trade, _standing, _talk)   # anybody can be hit (game/nemesis.gd)
 			Work.attach(self)   # contracts, errands, the guild lines, the roll and the legend (game/work.gd)
+			Forge.attach(self)   # the priest's bench and the grimoire (game/forge.gd)
+			Eviction.attach(self)   # the Mission's writ and the Marrow door (game/eviction.gd)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
 					_left_behind(f, false)
@@ -2111,7 +2113,8 @@ func _find_focus() -> void:
 		elif found >= 0:
 			_panel.prompt("E    %s" % _talk.name_of(_people[found]["tags"]))
 		elif clue >= 0:
-			_panel.prompt("E    %s" % _clues[clue]["label"])
+			var verb := Eviction.here.verb() if String(_clues[clue].get("act", "")) == Eviction.DOOR and Eviction.here != null else ""
+			_panel.prompt("E    %s%s" % [verb + "  --  " if not verb.is_empty() else "", _clues[clue]["label"]])
 		else:
 			_panel.prompt(shut if door < 0 else ("%s" if _doors[door].get("walk", false) else "E    %s") % _doors[door].get("label", "Door"))
 	# a boat's or a cart's stand, when there's nothing else in front of you
@@ -2274,7 +2277,8 @@ func _run_script(delta: float) -> void:
 		if _page.open:
 			if not _page.turn_to(step):
 				print("talk: %s is not in the casebook" % step)
-		elif _talk.known.has(step) or step == Talk.LESSON or step == Talk.TRADE or step == Standing.JOIN or step == Standing.RISE:
+		elif _talk.known.has(step) or _talk._provided.has(step) or step == Talk.LESSON or step == Talk.TRADE \
+				or step == Standing.JOIN or step == Standing.RISE:
 			_panel.ask(step)
 		else:
 			print("talk: %s is not on the list yet" % step)
@@ -2414,6 +2418,58 @@ func _run_script(delta: float) -> void:
 			_script_busy = true
 			await _snap("took")
 			_script_busy = false
+		return
+	if want == "page":   # page:grimoire, page:journal[,tab], page:bench or page:work puts that page up, saves how it looks, shuts it
+		var how: Array = []
+		while _script.size() > 1 + how.size() and not String(_script[1 + how.size()]).begins_with("@"):
+			how.append(String(_script[1 + how.size()]))
+		_script = _script.slice(1 + how.size())
+		_script_who = ""
+		var which: String = how[0] if not how.is_empty() else ""
+		var forge: Forge = null
+		var journal: JournalPanel = null
+		var work: Work = null
+		for c in get_children():
+			if c is Forge:
+				forge = c
+			elif c is Work:
+				work = c
+			elif c is JournalPanel:
+				journal = c
+		var shut := Callable()
+		if which == "grimoire" and forge != null:
+			forge.open_grimoire()
+			shut = forge._book.end
+		elif which == "bench" and forge != null:
+			var priest := {}
+			for p: Dictionary in _people:
+				if (p["tags"] as Dictionary).get("teaches", false):
+					priest = p["tags"]
+			var got := forge.open_bench(priest)
+			print("page: the bench -- %s" % got["text"])
+			if not got["ok"]:
+				return
+			shut = func() -> void:
+				forge.close()
+				forge._bench_page.end()
+		elif which == "work" and work != null:
+			work.open_page()
+			shut = work._panel.end
+		elif which == "journal" and journal != null:
+			journal.show_page()
+			var tab := Journal.FILTERS.map(func(f: String) -> String: return f.to_lower()).find(String(how[1]).to_lower() if how.size() > 1 else "all")
+			journal._set_filter(maxi(tab, 0))
+			shut = journal.shut
+		else:
+			print("page: no page called %s here" % which)
+			return
+		_panel.prompt("")
+		_script_busy = true
+		await get_tree().create_timer(0.6, true).timeout   # the page fades up, and the world's stopped under it
+		if _args.has("snap"):
+			await _snap("page-" + "-".join(how))
+		shut.call()
+		_script_busy = false
 		return
 	if want == "stand":  # stand:place[,yaw,pitch] puts you at that place, looking that way
 		var how: Array = []
@@ -2972,6 +3028,10 @@ func _show_bar() -> void:
 func _read_hud() -> void:
 	var busy := _with >= 0 or _reading >= 0 or _page.open or _pack.open or _looting.open or _picking.open \
 			or _paper.open or _shop.open or (_map != null and _map.open) or _leaving or _args.has("shots") or (_ending != null and _ending.open)
+	# the journal, the grimoire, the bench and the work page stop the world from outside this file, and the
+	# compass and the bars showed through them. The pause page is the one that keeps the clock up
+	if is_inside_tree() and get_tree().paused and not _front.open:
+		busy = true
 	_hud.visible = not busy and _player != null
 	var paged := (busy and not _args.has("shots")) or _front.open
 	_hud.paged = paged   # the keys' plate goes under any page, the pause page's too
@@ -3291,8 +3351,17 @@ func _look_at(i: int) -> void:
 	var lead: String = cl.get("lead", "")
 	var words: String = cl.get("see", "")
 	var where := ""
+	# a thing you do something at, not only look at: the Marrow door, once there's a writ out for it
+	var done := Eviction.here.act() if String(cl.get("act", "")) == Eviction.DOOR and Eviction.here != null else ""
+	if not done.is_empty():
+		_panel.read(cl["label"], _book.text(lead, "place"), _talk.seen(done, String(cl["label"]).to_lower())["text"])
+		print("act: %s -- %s" % [cl["name"], done])
+		return
 	if _book.leads.has(lead):
-		if _book.state_of(lead) == Casebook.UNKNOWN or _book.state_of(lead) == Casebook.OPEN:
+		# a shelved case's leads go in the book once the job's yours. Till then a plaque's a plaque
+		var job := _book.case_of(lead)
+		if (job.is_empty() or _book.taken(job)) \
+				and (_book.state_of(lead) == Casebook.UNKNOWN or _book.state_of(lead) == Casebook.OPEN):
 			_book.look(lead)
 		where = _book.text(lead, "place")
 		if words.is_empty():
