@@ -106,9 +106,13 @@ func _process(delta: float) -> void:
 		_say(DOWN)
 
 
-## A run that's being played: not the title, not a set of frames.
+## A run that's being played: not the title, not a set of frames. And not while you're talking to
+## somebody or have a page up -- Onna waits at your elbow till you've done.
 func _in_play() -> bool:
 	if scene == null or scene.get("_steel") == null:
+		return false
+	var with: Variant = scene.get("_with")
+	if (with != null and int(with) >= 0) or bool(scene.get("_paged")):
 		return false
 	var args: Variant = scene.get("_args")
 	return not bool(scene.get("_titled")) and not (args is Dictionary and (args as Dictionary).has("shots"))

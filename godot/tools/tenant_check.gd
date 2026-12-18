@@ -32,6 +32,8 @@ class Cell extends Node:
 	var _people: Array = []
 	var _args: Dictionary = {}
 	var _titled := false
+	var _with := -1
+	var _paged := false
 	var _page: CasebookPanel
 	var key := "gilded_gull"
 	var shown := 0
@@ -86,6 +88,15 @@ func _run() -> void:
 	cell._args = {}
 	if t.stage != 0 or book.taken(Tenant.CASE):
 		wrong.append("no courier on the title or in a set of frames")
+	# nor over a talk, nor over a page: she waits till you've done
+	cell._with = 2
+	t._process(20.0)
+	cell._with = -1
+	cell._paged = true
+	t._process(20.0)
+	cell._paged = false
+	if t.stage != 0 or book.taken(Tenant.CASE):
+		wrong.append("Onna spoke over a talk or a page")
 	t._process(3.0)
 	if t.stage != 0:
 		wrong.append("three seconds in is too soon for Onna")
