@@ -78,6 +78,7 @@ class Cell:
         self.smokes = []
         self.doors = []
         self.clues = []
+        self.stashes = []
         self.rooms = []
         self.areas = []
         self.roofs = []       # the tops a body up on is on the roofs (game/climb.gd): a roof run's
@@ -334,6 +335,20 @@ class Cell:
         self.clues.append(rec)
 
     # ------------------------------------------------------------ people
+    def stash(self, name, label, x, y, z, size=(0.6, 0.45, 0.45), items=(), coin=0, lock="", yaw=0.0, room=""):
+        """Something in the cell you can open and go through: a look-box over a prop that's already
+        stood there, the same as a row of items/searches.json (and a row there for this cell wins).
+        (x, y, z) is the middle of its foot, `items` are item ids, `lock` is plain, warded, stout or
+        master, or nothing for a lid that just lifts. `room` is whose it is: a box with a room or a
+        lock on it is somebody's, and what's in it is theirs."""
+        rec = {"name": name, "label": label, "pos": [round(x, 3), round(y, 3), round(z, 3)], "size": list(size),
+               "yaw": yaw, "items": list(items), "coin": coin}
+        if lock:
+            rec["lock"] = lock
+        if room:
+            rec["room"] = room
+        self.stashes.append(rec)
+
     def cast(self):
         """Everybody the kit can stand up: name -> the rig they live in and what they wear."""
         if self._cast is None:
@@ -343,7 +358,7 @@ class Cell:
 
     def person(self, kind, x, y, z, yaw=0.0, clip="idle", skin=None, face=None, name=None, at=None, scale=1.0,
                who=None, job=None, call=None, seated=False, beat=None, linger=None, pace=None, foe=None,
-               only=False, teaches=False, bare=(), wear=(), hours=None):
+               only=False, teaches=False, bare=(), wear=(), hours=None, night=None):
         """Stand somebody at a point. `yaw` 0 looks north like the player does; `face=(x, z)` turns them
         to look at a spot instead. `skin` is another colour atlas from their own pack, by file name.
         `name` is for whoever the simulation will know them as -- it is never drawn.
@@ -373,7 +388,10 @@ class Cell:
         `wear` puts parts on them out of the same box, by their node names in the rig (another torso,
         a cap), in the stuff the rest of them is made of. Take off what it stands in for with `bare`.
         `hours` is (from, to) on the clock: they're only about between those hours, and gone the rest
-        of the day (to=6 with from=21 runs over midnight)."""
+        of the day (to=6 with from=21 runs over midnight).
+        `night` is where they are instead between two hours, in this same cell: ((x, z), (face x,
+        face z), (from, to)), sat down there. The keeper's behind the counter by day and on the
+        edge of the bed at the back by night."""
         body = self.cast()[kind]
         if face:
             yaw = math.degrees(math.atan2(-(face[0] - x), -(face[1] - z)))
@@ -413,6 +431,11 @@ class Cell:
             rec["pace"] = pace
         if hours is not None:
             rec["hours"] = [int(hours[0]), int(hours[1])]
+        if night is not None:
+            (nx, nz), (fx, fz), (n0, n1) = night
+            rec["night"] = {"pos": [round(nx, 3), round(y, 3), round(nz, 3)],
+                            "yaw": round(math.degrees(math.atan2(-(fx - nx), -(fz - nz))), 2),
+                            "hours": [int(n0), int(n1)]}
         for key, value in (("who", who), ("job", job), ("call", call), ("only", only), ("teaches", teaches)):
             if value:
                 rec[key] = value
@@ -485,6 +508,8 @@ class Cell:
             doc["water"] = self.water
         if self.edge:
             doc["bounds"] = self.edge
+        if self.stashes:
+            doc["stashes"] = self.stashes
         if self.rooms:
             doc["rooms"] = self.rooms
         if self.areas:

@@ -279,7 +279,9 @@ func _ready() -> void:
 	_search = Search.new()
 	if _carry.has("search"):
 		_search.take_back(_carry["search"])
+	_search.add(path.get_file().get_basename(), data.get("stashes", []))
 	_build_stashes(path.get_file().get_basename())
+	_show_hours()   # a cell that's only being looked at (--shots) keeps its hours as well
 	_lying = Rest.new()
 	_build_beds(path.get_file().get_basename())
 	_rooms = data.get("rooms", [])
@@ -997,7 +999,8 @@ func _build_people(list: Array) -> void:
 		_people.append({"node": who, "tags": tags, "yaw": who.rotation.y, "scale": s, "ap": ap,
 			"clip": String(p.get("clip", "idle")), "beat": p.get("beat", []),
 			"linger": float(p.get("linger", 6.0)), "pace": float(p.get("pace", 1.0)),
-			"seated": bool(p.get("seated", false)), "hours": p.get("hours", [])})
+			"seated": bool(p.get("seated", false)), "hours": p.get("hours", []),
+			"night": p.get("night", {}), "day_at": who.transform})
 		if p.has("foe"):
 			_foes.append({"i": _people.size() - 1, "rec": p["foe"], "arm": _in_hand(sk, p["foe"].get("arm", []))})
 		if solid:
@@ -3803,6 +3806,16 @@ func _open_search() -> bool:
 	return true
 
 
+## Is the steel moving this one about just now? Nobody's put to bed in the middle of a fight.
+func _in_a_fight(p: Dictionary) -> bool:
+	if _steel == null:
+		return false
+	for f: Dictionary in _steel.foes:
+		if f.get("node") == p["node"] and (f["awake"] or f["dead"] or int(f.get("floored", 0)) > 0):
+			return true
+	return false
+
+
 ## What the holds call this cell.
 func _cell_key() -> String:
 	return String(_steel.cell_name).get_file().get_basename() if _steel != null else ""
@@ -3988,10 +4001,27 @@ func _skip(seconds: int) -> void:
 
 ## Who's about at this hour. Somebody the cell gives `hours` is only there between them: the Gull's
 ## chambermaid by day, gone to bed at nine, and the master in the south-east room the other way about.
-## Gone, they're not drawn, not in the way and nobody's eyes.
+## Gone, they're not drawn, not in the way and nobody's eyes. Somebody with a `night` is in the
+## cell either way: at their post by day, sat on the edge of their bed between its hours.
 func _show_hours() -> void:
 	var h := int(maxf(_hour, 0.0)) % 24
 	for p: Dictionary in _people:
+		var night: Dictionary = p.get("night", {})
+		if not night.is_empty() and is_instance_valid(p["node"]) and not Tenant.gone(String((p["tags"] as Dictionary).get("who", ""))):
+			var abed := Ward.about(h, int(night["hours"][0]), int(night["hours"][1]))
+			if abed != bool(p.get("abed", false)) and not _in_a_fight(p):
+				p["abed"] = abed
+				var body: Node3D = p["node"]
+				var day: Transform3D = p["day_at"]
+				var at: Array = night["pos"]
+				body.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(night["yaw"]) + 180.0)).scaled(
+						day.basis.get_scale()), Vector3(at[0], at[1], at[2])) if abed else day
+				p["yaw"] = body.rotation.y
+				p["seated"] = abed
+				var clip := "sit" if abed else String(p["clip"])
+				var ap: AnimationPlayer = p["ap"]
+				if ap != null and ap.has_animation(clip):
+					ap.play(clip)
 		var span: Array = p.get("hours", [])
 		var who: Node3D = p["node"]
 		var taken := Tenant.gone(String((p["tags"] as Dictionary).get("who", "")))   # carried off: no hour has him

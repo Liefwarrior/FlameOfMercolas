@@ -150,6 +150,23 @@ func _run() -> void:
 	if not panel._said.text.begins_with("TOO MUCH ON YOU ALREADY.") or search.rows(bouncer).size() != 1:
 		wrong.append("E on the boots, full up: said %s, %s left" % [panel._said.text, search.rows(bouncer)])
 	await _key(KEY_ESCAPE)
+	# a cell off the short list of interiors carries its own boxes, and the raws' rows win over them
+	var kit := Search.new()
+	kit.add("sailmakers_loft", [{"name": "strongbox", "label": "The loft's strongbox", "pos": [0, 0, 0],
+			"items": ["letter"], "coin": 14, "lock": "plain", "room": "sailmakers_loft"}])
+	var mine: Array = kit.stashes("sailmakers_loft")
+	if mine.size() != 1 or String(mine[0]["name"]) != "strongbox":
+		wrong.append("a cell's own stash rows weren't taken: %s" % [mine])
+	else:
+		var k := kit.stash("sailmakers_loft", mine[0])
+		if not kit.locked(k):
+			wrong.append("the loft's strongbox came without its lock")
+		if not bool(kit.holds[k].get("owned", false)):
+			wrong.append("the loft's strongbox isn't anybody's")
+	var before: int = kit.stashes("old_stone").size()
+	kit.add("old_stone", [{"name": "x", "label": "X", "pos": [0, 0, 0]}])
+	if before == 0 or kit.stashes("old_stone").size() != before:
+		wrong.append("a cell's rows went over the raws' for old_stone (%d, then %d)" % [before, kit.stashes("old_stone").size()])
 	_done()
 
 

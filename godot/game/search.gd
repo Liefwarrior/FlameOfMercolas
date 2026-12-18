@@ -45,6 +45,13 @@ func _init() -> void:
 				_wits[String(n["id"])] = int(sk["streetwise"])
 
 
+## A cell that carries its own stashes (the interiors do: tools/interiors.py) hands them over as
+## it loads. The raws' rows for a cell win over the cell's.
+func add(cell: String, rows: Variant) -> void:
+	if rows is Array and not (rows as Array).is_empty() and not _stashes.has(cell):
+		_stashes[cell] = rows
+
+
 ## The stashes a cell has, by its short name (old_stone): what synty_scene builds look-boxes from.
 func stashes(cell: String) -> Array:
 	return _stashes.get(cell, [])

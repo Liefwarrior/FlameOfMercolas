@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "What the ward's keepers say when you walk in on them: the notables who got a room of their own off the short list of Trojian interiors (godot/tools/interiors.py). A page beside greetings.json, read after it: a row here is for somebody that file has no row for.",
+    "One row a keeper, by `person` (notables.json's id). `text` the first time, `again` after."
+  ],
+  "greetings": [
+    {
+      "person": "luff",
+      "text": "Wielder. Feet off the canvas. That's a brig's foresail and it isn't paid for.",
+      "again": "Wielder. Same sail, same feet.",
+      "canon": "notables.json luff; docs/design/DOCKS-GAZETTEER.md 3.1 (K26 the Sailmaker's Loft, canvas laid floor to wall).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    }
+  ]
+}

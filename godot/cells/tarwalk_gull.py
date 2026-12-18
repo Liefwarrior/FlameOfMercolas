@@ -257,6 +257,13 @@ c.place("branns.door", BRX, T1, BRW + 2.5, "door", site="K08")
 c.door("branns", BRX, T1, BRW + 1.5, 0, to="branns", at="door", label="Brann's Chandlery",
        leads=["branns-grayledger"], wide=1.6, tall=2.5)
 
+# ---------------------------------------------------------------- K26 the Sailmaker's Loft
+# The next door east of the chandler's on the upper side. The house is one of the row's own, as it
+# was rolled: only the door is new, and what's behind it comes off the short list (tools/interiors.py).
+LOFT_X, LOFT_Z = 26.42, 21.31
+c.place("loft.door", LOFT_X, T1, LOFT_Z + 1.7, "door", site="K26")
+c.door("loft", LOFT_X, T1, LOFT_Z + 0.7, 0, to="sailmakers_loft", at="door", label="The Sailmaker's Loft", wide=1.4, tall=2.4)
+
 # ================================================================ the gate court and the Inner Wall
 WALL_Z = 52.2
 x = -116.1

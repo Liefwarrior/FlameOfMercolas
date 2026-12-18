@@ -144,7 +144,8 @@ func load_all() -> void:
 	# A greeting's page row goes over the row for the same person, call or job field by field, and
 	# its says over the old says topic by topic.
 	var greets: Dictionary = {}
-	for file in ["dialogue/greetings.json", "dialogue/greetings_short.json", "dialogue/greetings_said.json"]:
+	for file in ["dialogue/greetings.json", "dialogue/greetings_short.json", "dialogue/greetings_said.json",
+			"dialogue/greetings_keepers.json"]:
 		for g: Dictionary in _rows(file, "greetings", file != "dialogue/greetings.json"):
 			var id := _greet_id(g)
 			if not greets.has(id):

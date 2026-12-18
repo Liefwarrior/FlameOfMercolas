@@ -1,0 +1,19 @@
+# In at the Sailmaker's door and out again, nobody at the keys: the first room off the short list
+# (tools/interiors.py), with the street door that goes to it.
+#
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_loft.txt
+#
+# Give it a --saves of its own. Under a minute.
+
+menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
+
+# -- up the Rise to Ropewynd, the next door past the chandler's
+door:loft
+wait:2
+see:loft
+luff:work
+
+# -- and back out onto the wynd
+door:door
+wait:2
+see:wynd

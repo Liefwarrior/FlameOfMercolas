@@ -84,6 +84,46 @@ know what a piece looks like, `tools/kit_sheet.py` lays a pile of them out with 
 First cell is `tarwalk_gull`: the Tarwalk at the foot of Saltgate Rise -- the Gilded Gull and its
 plaza, the Weighhouse and the crane, the Rise up through Ropewynd to the Inner Wall gate.
 
+### Indoors, off the short list
+
+Most of the ward's doors want a room behind them, and none of them wants one drawn from nothing.
+`tools/interiors.py` is the short list of what a Trojian building is on the inside. A cell picks
+one, says who keeps it, what's in its boxes and which street door it goes back out of:
+
+| kind | what's in it | boxes you can fill |
+|---|---|---|
+| `shop` | a counter across the room, stock on the walls, the keeper's cot behind it | `till`, `chest` |
+| `taphouse` | a bar down one wall, casks, tables and forms, a hearth, a cot in the corner | `cashbox`, `cellar` |
+| `bunkhouse` | hammocks down both walls, the keeper's desk by the door, a stove | `lockbox`, `seachest` |
+| `workshed` | benches down the walls, trestles, stock by a big door, a desk nook, bunks | `strongbox`, `toolchest` |
+| `house` | a hall with a hearth and a table, a press, a curtained bed | `press`, `coffer` |
+| `hut` | one room, a fire on the floor, a pallet | `crock` |
+
+    i = Interior("sailmakers_loft", "workshed", "The Sailmaker's Loft", back=("tarwalk_gull", "loft.door"), work=LINEN)
+    i.keeper(HERO % 59, name="Sailmaker Luff", who="luff", job="trade", call="Sailmaker")
+    i.hand("SM_Gen_Chr_Street_Female_01", "Stitcher")
+    i.fill("strongbox", "The loft's strongbox", ["letter"], coin=14, lock="plain")
+    i.done()
+
+`keeper` stands them at the room's post by day and sits them on the edge of the bed from nine at
+night till six (`abed=`), or `lodges_out=True` for somebody who walks in of a morning. `hand` is
+hired help at the next place the room has for one, there six till eight. `fill` puts a stash on
+one of the room's boxes -- the cell file carries it, so nothing goes in `searches.json` (a row
+there for the cell still wins), and it's the keeper's: lifting from it is thieving. `i.c` is the
+cell underneath for whatever makes this one its own (the loft's sail on the floor).
+
+Two things the kit needed from the game, and any cell can use them: `c.stash(...)` for a box the
+cell carries itself, and `night=((x, z), (face x, face z), (from, to))` on a `person` for where
+they are instead between two hours.
+
+    python godot/tools/interiors.py           one of each, empty, as licensed/scenes/_interior_<kind>.json
+    python godot/cells/sailmakers_loft.py
+    godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_loft.txt
+
+First one off it is the Sailmaker's Loft (K26), the next door east of Brann's on Ropewynd: Luff
+and four stitchers. A keeper's first words are a row in `content/raws/dialogue/greetings_keepers.json`.
+A room's window is lit the same at midnight as at noon -- that's every indoor cell, not only these.
+
 ## People
 
 People are Synty's rigged characters, standing in a cell and moving on clips made for a different
@@ -1766,8 +1806,8 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 Not across from the old window build yet: the
-22 notables not placed yet (the shops and trades, the other two compound holders and the ruin, Cull, Herdis and Sedge -- most want
-a cell of their own). The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
+21 notables not placed yet (the shops and trades, the other two compound holders and the ruin, Cull, Herdis and Sedge).
+Each is a room off the short list now (`tools/interiors.py`, under Cells) and a door on a street; Luff's is the first. The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
 the Bloodletter's letters (`tools/letters_check.gd`).
 
 - The Quiet Tenant (game/tenant.gd, plays/the_sheet.txt): the mission sheet, Finch taken out of
