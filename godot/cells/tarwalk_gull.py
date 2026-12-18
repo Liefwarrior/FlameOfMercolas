@@ -263,6 +263,16 @@ c.door("branns", BRX, T1, BRW + 1.5, 0, to="branns", at="door", label="Brann's C
 LOFT_X, LOFT_Z = 26.42, 21.31
 c.place("loft.door", LOFT_X, T1, LOFT_Z + 1.7, "door", site="K26")
 c.door("loft", LOFT_X, T1, LOFT_Z + 0.7, 0, to="sailmakers_loft", at="door", label="The Sailmaker's Loft", wide=1.4, tall=2.4)
+# and the others off the short list so far, the same way: a house the rows rolled, and a door hung on it.
+# (the house's door as the row put it, the tier it's on, and which side of its street the house is)
+for key, site, to, label, hx, hz, hy, side in (
+        ("hardtack", "K27", "hardtack_oven", "The Hardtack Oven", 14.25, 30.82, T1, "n"),       # over the way from Brann's
+        ("coopers", "K23", "coopers_shed", "The Cooper's Shed", 40.24, 21.72, T1, "s"),          # two doors up from the Loft
+        ("lantern", "K05", "lantern_room", "The Lantern Room", -25.82, 1.53, 0, "n"),            # west of the Gull's plaza
+        ("bilge", "K04", "bilge", "The Bilge", 28.3, 1.84, 0, "n")):                            # east of the Weighhouse
+    out = 1.0 if side == "s" else -1.0
+    c.place(key + ".door", hx, hy, hz + out * 1.7, "door", site=site)
+    c.door(key, hx, hy, hz + out * 0.7, 0 if side == "s" else 180, to=to, at="door", label=label, wide=1.4, tall=2.4)
 
 # ================================================================ the gate court and the Inner Wall
 WALL_Z = 52.2

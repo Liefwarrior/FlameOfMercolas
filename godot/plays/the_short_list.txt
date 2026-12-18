@@ -1,0 +1,34 @@
+# Four more doors off the short list (tools/interiors.py), in and out of each, nobody at the keys:
+# the Hardtack Oven and the Cooper's Shed on Ropewynd, the Lantern Room and the Bilge on the Tarwalk.
+#
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_short_list.txt
+#
+# Give it a --saves of its own. A couple of minutes.
+
+menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
+
+door:hardtack
+wait:2
+see:oven
+crumb:work
+door:door
+wait:2
+door:coopers
+wait:2
+see:shed
+stave:work
+door:door
+wait:2
+door:lantern
+wait:2
+see:lantern
+sethra:work
+door:door
+wait:2
+door:bilge
+wait:2
+see:bilge
+redda:work
+door:door
+wait:2
+see:tarwalk

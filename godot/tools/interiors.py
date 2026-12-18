@@ -68,6 +68,30 @@ KINDS = {
 }
 
 
+HERO = "Chr_FantasyHero_Preset_%d"
+CLOTH = "PolygonFantasyHero_Texture_%s"       # the pack's colourways: 01, and 01..04 with _A _B _C
+
+
+def plain(sex="m", cloth="04_A", hair=0, beard=0):
+    """Dress one of the pack's heroes as somebody who keeps a shop: the iron off, a shirt and slops
+    on, in one of the pack's colourways. Nearly every preset comes armoured, so this is how a ward's
+    worth of ordinary people get cast -- the preset is only the face. `hair` and `beard` are the
+    pack's own numbers, for a head that came under a helm (or wants different): pass them and the
+    preset's own come off. Use it as c.person(HERO % 13, ..., **plain("m", "02_B"))."""
+    s = "Male" if sex == "m" else "Female"
+    bare = ["Attach", "Torso", "Leg", "Hips_", "ArmLower", "ArmUpper", "Hand", "HeadCoverings"]
+    wear = ["Chr_Torso_%s_21" % s, "Chr_Hips_%s_11" % s, "Chr_LegLeft_%s_11" % s, "Chr_LegRight_%s_11" % s,
+            "Chr_ArmUpperLeft_%s_04" % s, "Chr_ArmUpperRight_%s_04" % s, "Chr_ArmLowerLeft_%s_04" % s,
+            "Chr_ArmLowerRight_%s_04" % s, "Chr_HandLeft_%s_01" % s, "Chr_HandRight_%s_01" % s]
+    if hair:
+        bare.append("Chr_Hair_")
+        wear.append("Chr_Hair_%02d" % hair)
+    if beard:
+        bare.append("FacialHair")
+        wear.append("Chr_FacialHair_Male_%02d" % beard)
+    return {"skin": CLOTH % cloth, "bare": tuple(bare), "wear": tuple(wear)}
+
+
 class Interior:
     def __init__(self, key, kind, title, back, seed=1, door="The street door", where="The Docks of Granadad",
                  sub="", work=None):
@@ -280,6 +304,7 @@ class Interior:
         self._spot("post", MID - 0.4, CZ + 1.1, (MID - 0.4, 0.0))
         self._spot("bed", bx1 + SIT, (bz0 + bz1) / 2, (R, (bz0 + bz1) / 2))
         self._hand(R - 1.0, CZ + 1.2, (R - 1.0, D))
+        self._hand(R - 1.0, 1.7, (R, 1.7))                           # and one out front, at the bin
         c.camera("the shop", [MID + 0.6, 1.66, 0.9], [MID - 0.6, 1.0, D], 74)
         c.camera("behind the counter", [R - 0.5, 1.66, D - 0.6], [L + 0.5, 0.6, CZ], 74)
 

@@ -11,6 +11,34 @@
       "again": "Wielder. Same sail, same feet.",
       "canon": "notables.json luff; docs/design/DOCKS-GAZETTEER.md 3.1 (K26 the Sailmaker's Loft, canvas laid floor to wall).",
       "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "crumb",
+      "text": "Hatch is for ships' stewards, Wielder. You're in now, so mind the trays.",
+      "again": "Mind the trays.",
+      "canon": "notables.json crumb; docs/design/DOCKS-GAZETTEER.md 3.1 (K27 the Hardtack Oven: provisions outbound ships at the hatch).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "stave",
+      "text": "Wielder. Watch where you tread. There's an adze under that dust somewhere and I've not found it since noon.",
+      "again": "Still not found it.",
+      "canon": "notables.json stave; docs/design/DOCKS-GAZETTEER.md 3 (K23 the cooper's shed, sawdust ankle-deep).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "sethra",
+      "text": "Wielder. What you say in here I keep. Everybody else's I sell. So drink slow and listen.",
+      "again": "Same terms, Wielder.",
+      "canon": "notables.json sethra (she trades in everyone's secrets and gives the Wielder's to no one, and says so); docs/design/DOCKS-GAZETTEER.md 3 (K05 the Lantern Room).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "redda",
+      "text": "Quiet tide, Wielder. Come pay-night you'll want your back to a wall.",
+      "again": "Back to a wall. I meant it.",
+      "canon": "notables.json redda (pay-night runs through her taproom like a tide); docs/design/DOCKS-GAZETTEER.md 3 (K04 the Bilge).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
     }
   ]
 }

@@ -116,12 +116,31 @@ Two things the kit needed from the game, and any cell can use them: `c.stash(...
 cell carries itself, and `night=((x, z), (face x, face z), (from, to))` on a `person` for where
 they are instead between two hours.
 
+Casting: nearly every hero preset in the pack comes in plate, and a baker in plate is no baker.
+`plain(sex, cloth, hair, beard)` takes the iron off a preset and puts a shirt and slops on it in one
+of the pack's thirteen colourways, so the preset is only the face:
+
+    i.keeper(HERO % 12, name="Baker Hobb Crumb", who="crumb", job="trade", call="Baker", abed=(19, 3), **plain("m", "04_A", 5, 11))
+
+Keep off the presets with pointed ears (10, 27, 29, 76, 96, 107) -- there's nobody like that in the ward.
+
     python godot/tools/interiors.py           one of each, empty, as licensed/scenes/_interior_<kind>.json
     python godot/cells/sailmakers_loft.py
     godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_loft.txt
+    godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_short_list.txt
 
-First one off it is the Sailmaker's Loft (K26), the next door east of Brann's on Ropewynd: Luff
-and four stitchers. A keeper's first words are a row in `content/raws/dialogue/greetings_keepers.json`.
+Off it so far, each a house the street's rows had already rolled with a door hung on it:
+
+| site | room | kind | who | where the door is |
+|---|---|---|---|---|
+| K26 | the Sailmaker's Loft | workshed | Luff, four stitchers | Ropewynd, next door east of Brann's |
+| K27 | the Hardtack Oven | shop | Crumb, two hands | Ropewynd, over the way from Brann's |
+| K23 | the Cooper's Shed | workshed | Stave, four journeymen | Ropewynd, two doors up from the Loft |
+| K05 | the Lantern Room | taphouse | Sethra, a pot-girl, three drinking | the Tarwalk, west of the Gull's plaza |
+| K04 | the Bilge | taphouse | Redda, a potman, three sailors | the Tarwalk, east of the Weighhouse |
+
+Which house is which is my pick off the gazetteer's clusters, not canon -- move a door by changing one
+line in `cells/tarwalk_gull.py`. A keeper's first words are a row in `content/raws/dialogue/greetings_keepers.json`.
 A room's window is lit the same at midnight as at noon -- that's every indoor cell, not only these.
 
 ## People
@@ -1806,8 +1825,9 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 Not across from the old window build yet: the
-21 notables not placed yet (the shops and trades, the other two compound holders and the ruin, Cull, Herdis and Sedge).
-Each is a room off the short list now (`tools/interiors.py`, under Cells) and a door on a street; Luff's is the first. The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
+17 notables not placed yet (the east end's shops, the yards and the salt row, the other two compound holders and the ruin,
+Cull, Herdis and Sedge). Each is a room off the short list now (`tools/interiors.py`, under Cells) and a door on a street;
+five are in. The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
 the Bloodletter's letters (`tools/letters_check.gd`).
 
 - The Quiet Tenant (game/tenant.gd, plays/the_sheet.txt): the mission sheet, Finch taken out of
