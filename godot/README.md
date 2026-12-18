@@ -737,9 +737,10 @@ are the sim's (spellforge.hpp, the link meter), over the bridge. `game/craft.gd`
 know, what's to hand, the meter and what's still running off the last one. `game/steel.gd` does
 the cast.
 
-Nothing cools (F8). A crafting comes off the link meter, the third bar, ember-coloured, under the
-wind, and that's the only thing between one cast and the next. Open them back to back till it's
-dry. So:
+Nothing cools (F8). A crafting comes off the link meter, and that's the only thing between one
+cast and the next. Open them back to back till it's dry. The meter isn't a bar: the HUD's two bars,
+blood and wind, and that's the lot. The crafting in hand is named under them and goes dim when
+you haven't the link for it, and the grimoire's top line has the number (LINK 80 OF 80). So:
 
 - the meter's top is 2 x WIT + 2 x LINKCRAFT points. 80 at the chargen base
 - a crafting costs its difficulty, 4 at least. A sting's 5, so sixteen of them off a full meter

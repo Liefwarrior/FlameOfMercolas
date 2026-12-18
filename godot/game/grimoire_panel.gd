@@ -215,6 +215,8 @@ func _refresh() -> void:
 		_what.text = EMPTY
 		return
 	_count.text = "%d CRAFTING%s, %d OF YOUR OWN MAKING" % [all.size(), "" if all.size() == 1 else "S", yours]
+	if c != null and c.link_most > 0:   # the HUD keeps to two bars, so what's left to open them with is said here
+		_count.text += "      LINK %d OF %d" % [(c.link_most if c.link < 0 else c.link) / 256, c.link_most / 256]
 	cursor = clampi(cursor, 0, all.size() - 1)
 	for i in all.size():
 		var r: Dictionary = all[i]

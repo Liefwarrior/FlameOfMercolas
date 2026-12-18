@@ -102,7 +102,6 @@ const INK := Color("0d0a08")
 const PAPER := Color("eadfc4")
 const BLOOD := Color("8f2a1e")
 const WIND := Color("b9b08f")
-const LINK := Color("e0a24a")   # the link meter, ember-coloured: it's the Flame's
 ## where a thing sits in the hand at rest, cocked back, across the body on guard, and through a swing
 const HAND := Vector3(0.30, -0.27, -0.50)
 
@@ -176,7 +175,6 @@ var _swing_hard := false
 var _hurt := 0.0
 var _hp_bar: ColorRect
 var _wind_bar: ColorRect
-var _link_bar: ColorRect     # the link meter: what's left to open craftings with
 var _flash: ColorRect
 var _line: Label
 var _line_plate: Plate       # what the line sits on
@@ -265,14 +263,15 @@ func _ready() -> void:
 	add_child(bars)
 	_hp_bar = _bar(bars, 0.0, BLOOD)
 	_wind_bar = _bar(bars, 20.0, WIND)
-	_link_bar = _bar(bars, 40.0, LINK)   # the link meter, once you know a crafting
+	# Two bars and no more: blood and wind. What's left to open craftings with isn't drawn; the
+	# crafting in hand goes dim under them when you haven't the link for it, and G has the number.
 	_craft_line = Label.new()
 	_craft_line.add_theme_font_override("font", serif)
 	_craft_line.add_theme_font_size_override("font_size", 17)
 	_craft_line.add_theme_color_override("font_color", PAPER)
 	_craft_line.add_theme_color_override("font_outline_color", INK)
 	_craft_line.add_theme_constant_override("outline_size", 6)
-	_craft_line.position = Vector2(-3, 56)
+	_craft_line.position = Vector2(-3, 36)
 	_craft_line.visible = false
 	bars.add_child(_craft_line)
 	_ember_line = Label.new()
@@ -2228,10 +2227,6 @@ func _show() -> void:
 		if _craft_line.visible:
 			_craft_line.text = craft.name_of(craft.held).to_upper()
 			_craft_line.modulate.a = 1.0 if craft.can_pay(craft.held) else 0.55
-	if craft != null and _link_bar != null:
-		_link_bar.size.x = _bar_w * clampf(float(maxi(craft.link, 0)) / float(maxi(craft.link_most, 1)), 0.0, 1.0)
-		_link_bar.get_parent().get_child(_link_bar.get_index() - 1).visible = not craft.known.is_empty()
-		_link_bar.visible = not craft.known.is_empty()
 	if _ember_line != null:
 		_ember_line.visible = ember == 1
 
