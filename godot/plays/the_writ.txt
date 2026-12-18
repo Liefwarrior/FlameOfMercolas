@@ -27,8 +27,7 @@ read:marrow
 read:marrow
 page:journal
 
-# -- back out the front, and to Maell with it done
+# -- back out the front, and home with it done: the Mission's door is where it ends
 door:gate
 door:mission
-maell:eviction.served
 page:journal

@@ -10,7 +10,8 @@ extends Node
 ##     opens the gate, which opens the door, which opens the roof, which opens nothing;
 ##   - the Marrow door answers a knock from six in the evening to midnight. Knock, then serve: two
 ##     presses, and the second's never forced;
-##   - served, you carry it back and Maell pays in oak (the_evictor, into the pack);
+##   - served, you carry it back, and it's done the moment you're through the Mission's door:
+##     the shelf pays in oak (the_evictor, into the pack) and nobody has to be asked;
 ##   - or you give it back unserved: he pays nothing and it's a deal walked out on, in his ledger.
 ##
 ## The book is the scene's one casebook: the case sits on its shelf (Casebook.SHELF). The words are
@@ -24,12 +25,12 @@ const HOME_FROM := 18.0          # session_cases.cpp: on the quay to six, abed b
 const HOME_UNTIL := 24.0
 const DOOR := "marrow"           # the `act` a cell's clue carries to be this door
 const REWARD := "the_evictor"
+const HALL := "mission"          # the cell you carry it home to
 const PART := "eviction"
 
 const TAKE := "eviction.take"
 const YIELD := "eviction.yield"
-const DONE := "eviction.served"
-const TITLES := {TAKE: "The Mission's writ", YIELD: "Give the writ back", DONE: "The writ, served"}
+const TITLES := {TAKE: "The Mission's writ", YIELD: "Give the writ back"}
 
 static var here: Eviction
 
@@ -58,6 +59,7 @@ static func attach(cell_scene: Node) -> Eviction:
 	here = e
 	Saves.part(PART, e.keep, e.take)
 	Talk.provide(e)
+	e._arrive.call_deferred()
 	return e
 
 
@@ -109,7 +111,7 @@ func topics_for(tags: Dictionary) -> Array:
 		return []
 	if not live():
 		return [TAKE]
-	return [DONE] if served else [YIELD]
+	return [] if served else [YIELD]   # served, there's nothing left to ask him for: it's paid at the door
 
 
 func title_of(topic: String, _tags: Dictionary) -> String:
@@ -117,7 +119,7 @@ func title_of(topic: String, _tags: Dictionary) -> String:
 
 
 func is_new(topic: String, _tags: Dictionary) -> bool:
-	return topic == DONE or (topic == TAKE and hand() >= BAR)
+	return topic == TAKE and hand() >= BAR
 
 
 func answer(topic: String, tags: Dictionary) -> Variant:
@@ -126,8 +128,6 @@ func answer(topic: String, tags: Dictionary) -> Variant:
 			return {"text": take_writ()}
 		YIELD:
 			return {"text": yield_writ(tags)}
-		DONE:
-			return {"text": hand_in()}
 	return {"text": ""}
 
 
@@ -163,6 +163,20 @@ func yield_writ(tags: Dictionary) -> String:
 	return said
 
 
+## Through a door, and everything that was kept is back: is this the Mission, with the writ served?
+func _arrive() -> void:
+	if is_inside_tree() and scene != null and scene.has_method("_cell_key"):
+		walked_in(String(scene.call("_cell_key")))
+
+
+## Into a cell. The old build shut the errand on the Mission's own floor, and so does this: the
+## words that went up, or "" when this isn't that.
+func walked_in(cell: String) -> String:
+	if cell != HALL or not live() or not served:
+		return ""
+	return hand_in()
+
+
 ## The writ come home signed: the roll's squared and the shelf pays.
 func hand_in() -> String:
 	if not live() or not served:
@@ -172,8 +186,8 @@ func hand_in() -> String:
 	var trade: Variant = scene.get("_trade") if scene != null else null
 	if trade is Trade:
 		(trade as Trade).give(REWARD)
-	_plate("plate.served")
 	said = line("maell.served")
+	_plate("plate.served", said)
 	return said
 
 
@@ -211,10 +225,10 @@ func act() -> String:
 	return said
 
 
-func _plate(key: String) -> void:
+func _plate(key: String, under := "") -> void:
 	var page: Variant = scene.get("_page") if scene != null else null
 	if page is CasebookPanel and (page as CasebookPanel).is_inside_tree():
-		(page as CasebookPanel).say(book.shelf_text(CASE, "title").to_upper(), line(key))
+		(page as CasebookPanel).say(book.shelf_text(CASE, "title").to_upper(), line(key), under)
 
 
 # ---------------------------------------------------------------- saves

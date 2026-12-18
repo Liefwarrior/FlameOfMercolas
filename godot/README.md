@@ -334,15 +334,15 @@ marked. Then:
 - the Marrow door does something (`act="marrow"` on the clue, `Eviction.act()`). First E is a
   look, like any lead. After that it's Knock, then Serve the writ. They're on the quay by day, so
   it only answers from six in the evening to midnight, and says so otherwise.
-- back at Maell it's "The writ, served": the book shuts, and the Evictor comes off the charity
-  shelf into your pack. Or any time before that, "Give the writ back": the book shuts the other
-  way, nothing's paid, and it's a deal walked out on as far as your standing with him goes.
+- served, walk back in through the Mission's door and that's it: the book shuts, Maell's line
+  goes up in the corner, and the Evictor comes off the charity shelf into your pack. Or any time
+  before it's served, "Give the writ back" at Maell: the book shuts the other way, nothing's paid,
+  and it's a deal walked out on as far as your standing with him goes.
 
 Before you're hired the plaque's a plaque and the door's a door. You can read them, they don't go
 in the book, and nobody answers a knock.
 
-The lines are `barks/eviction_barks.json`. The old build closed the served ending the moment you
-walked back into the Mission; here you tell him. Nobody's stood in the Marrow doorway and no light
+The lines are `barks/eviction_barks.json`. Nobody's stood in the Marrow doorway and no light
 shows under it yet.
 
     godot --headless --path godot --script res://tools/eviction_check.gd

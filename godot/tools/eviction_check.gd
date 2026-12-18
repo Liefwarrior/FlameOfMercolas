@@ -147,12 +147,14 @@ func _run() -> void:
 		wrong.append("the second press should serve it and point the book back at the Mission")
 	if not e.verb().is_empty() or not e.act().is_empty():
 		wrong.append("served, the door's a door again")
-	if not book.wants("maell") or talk.topics_for(MAELL).has(Eviction.YIELD) or not talk.topics_for(MAELL).has(Eviction.DONE):
-		wrong.append("served, Maell should be waiting on it: %s" % [talk.topics_for(MAELL)])
+	if not book.wants("maell") or not e.topics_for(MAELL).is_empty():
+		wrong.append("served, the book should point at Maell and he's nothing to be asked: %s" % [e.topics_for(MAELL)])
+	if not e.walked_in("netters").is_empty() or e.over():
+		wrong.append("it's the Mission's door that ends it, not any door")
 
 	# home signed
 	var had := trade.count(Eviction.REWARD)
-	var paid: String = talk.ask(MAELL, Eviction.DONE)["text"]
+	var paid := e.walked_in(Eviction.HALL)
 	if not paid.contains("Done is done") or not e.over() or e.live() or book.state_of("served") != Casebook.FOLLOWED:
 		wrong.append("handing it in should shut the book on it: %s" % paid)
 	if trade.count(Eviction.REWARD) != had + 1:
