@@ -37,6 +37,7 @@ class Bus extends RefCounted:
 	signal crime(act: int, witnessed: bool, heat: int)
 	signal arrested(charge: Dictionary)
 	signal defeated(top: String, bottom: String)
+	signal opened(cell: String, stash: String)   # a stash's lid is up: its cell, and its name in searches.json
 
 
 static var on := Bus.new()

@@ -357,8 +357,9 @@ case with the old build's rules. You don't go and get this one -- it comes to yo
   the sheet's under Letters already. Six more and you're told that's where it is.
 - Finch is in the Gull's corner settle from ten at night till three, and at his hut in the
   Gullet the rest of the day. The corner's end board reads as the snug (`gull-door`), the settle
-  is him (`snug-stool`), and the travelling box is in the south room upstairs, the one over
-  the corner (`stair-box`). The box isn't needed for the close, same as before.
+  is him (`snug-stool`), and the travelling box is the strongbox in the south room upstairs,
+  the one over the corner (`stair-box`) -- it's read when you get its lid up, lock and all.
+  The box isn't needed for the close, same as before.
 - put him on the boards with your hands. Steel kills him and a dead man's no use to anybody.
   He's down for six seconds, and while he is, E is "Take him up". He's over your shoulder: gone
   from the room, and he doesn't get up.

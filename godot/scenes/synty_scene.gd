@@ -3788,6 +3788,7 @@ func _open_search() -> bool:
 			_picking.begin(k, String(rec["label"]))
 		else:
 			_looting.begin(k, String(rec["label"]), false)
+			Hooks.on.opened.emit(cell, String(rec.get("name", "")))
 	else:
 		var f: Dictionary = _steel.foes[_body]
 		var job := ""
@@ -3812,6 +3813,7 @@ func _on_lock_opened(k: String, line: String) -> void:
 	for rec: Dictionary in _stashes:
 		if _search.stash(_cell_key(), rec) == k:
 			_looting.begin(k, String(rec["label"]), false, line)
+			Hooks.on.opened.emit(_cell_key(), String(rec.get("name", "")))
 			return
 	_on_pack_closed()
 

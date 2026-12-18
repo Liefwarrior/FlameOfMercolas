@@ -7,7 +7,8 @@ extends SceneTree
 ## The case is on the book's shelf and none of it is in the book till the sheet's come. Six
 ## seconds into a run Onna's handed it over: the Gull's lead is open, the letter's in your hand
 ## unread leads or no, and six more gets you told where it is. A title or a set of frames gets no
-## courier. Reading the Gull opens the box and the man. Finch stood up is nobody to take; on the
+## courier. Reading the Gull opens the box and the man, and the box is read by getting the lid
+## up on the right strongbox. Finch stood up is nobody to take; on the
 ## boards, in reach, he's E's; dead he isn't. Taken up he's not there to see, he doesn't rise,
 ## and no hour has him. Any door but the Mission's changes nothing. The Mission's shuts the
 ## book with the back room read, and he stays gone. The first case's book is none the wiser, the
@@ -112,6 +113,15 @@ func _run() -> void:
 			or book.state_of("bring-him-in") != Casebook.UNKNOWN:
 		wrong.append("the Gull read should open the box and the tenant, and not the back room")
 
+	# the box upstairs: somebody else's lid is nothing, his is the lead read
+	Hooks.on.opened.emit("gull_rooms", "box_ne")
+	Hooks.on.opened.emit("mission", "box_sw")
+	if book.state_of("stair-box") != Casebook.OPEN:
+		wrong.append("another box's lid shouldn't read his")
+	Hooks.on.opened.emit("gull_rooms", "box_sw")
+	if book.state_of("stair-box") != Casebook.FOLLOWED or not t.said.begins_with("A travelling box"):
+		wrong.append("his lid up is the box read: '%s'" % t.said)
+
 	# Finch, stood in the corner
 	var you := Node3D.new()
 	root.add_child(you)
@@ -154,8 +164,6 @@ func _run() -> void:
 		wrong.append("taking him reads the tenant and opens the back room")
 	if not t.prompt(at).is_empty() or t.interact(at):
 		wrong.append("there's one of him")
-	if book.state_of("stair-box") != Casebook.OPEN:
-		wrong.append("the box is still there to go and read")
 
 	# out through a door: the save's parts, and a new cell
 	var kept := t.keep()

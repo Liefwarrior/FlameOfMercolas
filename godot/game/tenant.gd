@@ -7,8 +7,9 @@ extends Node
 ## The old build ran it in session_cases.cpp. Same rules here:
 ##   - six seconds into a new run Onna's at your elbow with the sheet: the Gull's lead goes in the
 ##     book and the letter's under Letters already (it's `handed`). Six more and you're told so;
-##   - the Gull, the box upstairs and his place on the settle are leads like any other, read by
-##     standing at them. The box isn't asked for, and the close doesn't wait on it;
+##   - the Gull and his place on the settle are leads like any other, read by standing at them.
+##     The box upstairs is read by getting its lid up (it's one of the Gull's strongboxes, lock and
+##     all). It isn't asked for, and the close doesn't wait on it;
 ##   - he's in the Gull's corner from ten at night to three. Put him on the boards with your
 ##     hands (steel kills, and a dead man is no use to anybody) and while he's down E takes him up;
 ##   - carry him in through the Mission's door and it's done. The book shuts, and for the rest of
@@ -22,6 +23,7 @@ extends Node
 const CASE := "mission_sheet"
 const QUARRY := "finch"
 const HALL := "mission"          # the cell you carry him home to
+const BOX := ["gull_rooms", "box_sw"]   # the travelling box: the strongbox in the south room over the corner
 const PART := "tenant"
 const WAIT := 6.0                # kCourierDelaySteps: six seconds, and six again
 const REACH := 2.2               # kTakeReachTiles: a body you're stood over
@@ -60,6 +62,7 @@ static func attach(cell_scene: Node) -> Tenant:
 	here = t
 	Saves.part(PART, t.keep, t.take)
 	Hooks.add_interact(t, true)
+	Hooks.on.opened.connect(t.lid_up)
 	t._arrive.call_deferred()
 	return t
 
@@ -179,6 +182,14 @@ func take_up(f: Dictionary) -> void:
 	if scene.has_method("_show_hours"):
 		scene.call("_show_hours")
 	_say(TAKEN)
+
+
+# ---------------------------------------------------------------- the box
+## A stash's lid came up. If it's his, and the Gull's told you it's there, that's the lead read.
+func lid_up(cell: String, stash: String) -> void:
+	if cell == BOX[0] and stash == BOX[1] and live() and book.state_of("stair-box") == Casebook.OPEN:
+		book.look("stair-box")
+		said = book.text("stair-box", "found")
 
 
 # ---------------------------------------------------------------- the back room
