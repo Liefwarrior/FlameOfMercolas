@@ -42,7 +42,7 @@ var closed := false              # the case is shut: what did it is marked and g
 
 ## The other cases the one book keeps (quests/<name>.json, and <name>_more.json laid over it). Their
 ## leads sit in `leads` with the rest, each marked with its `case`; the first case's have none.
-const SHELF := ["eviction"]
+const SHELF := ["eviction", "mission_sheet"]
 var shelf: Dictionary = {}       # case id -> its head (title, hook, close)
 var shut: Dictionary = {}        # case id -> true once that one's closed
 

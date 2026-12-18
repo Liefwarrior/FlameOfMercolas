@@ -120,6 +120,8 @@ def room(key, side, z0, z1, blanket, lit):
         c.box(fx - 0.012, 0.0, s - 0.03, fx + 0.512, 0.47, s + 0.03, IRON, metal=True)
     lx0 = fx + 0.48 if side < 0 else fx - 0.03
     c.box(lx0, 0.2, zb + 0.43, lx0 + 0.05, 0.34, zb + 0.53, IRON, metal=True)   # the lock plate
+    if key == "sw":   # the south room over the snug: the box the Mission's sheet means (game/tenant.gd)
+        c.clue("box", fx + 0.25, 0.0, zb + 0.48, "The travelling box", lead="stair-box", size=(0.56, 0.48, 0.66))
     # a stool and a candle on it
     sx = bx0 + 0.3 if side < 0 else bx1 - 0.3
     sz = zb + 1.35

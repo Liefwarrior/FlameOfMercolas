@@ -348,6 +348,38 @@ shows under it yet.
     godot --headless --path godot --script res://tools/eviction_check.gd
     godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_writ.txt
 
+### The shelf: the Quiet Tenant
+
+The Mission's sheet (`quests/mission_sheet.json`, `game/tenant.gd`), the old build's courier
+case with the old build's rules. You don't go and get this one -- it comes to you:
+
+- six seconds into a run Onna's at your elbow with paper. The Gull's lead is in the book and
+  the sheet's under Letters already. Six more and you're told that's where it is.
+- Finch is in the Gull's corner settle from ten at night till three, and at his hut in the
+  Gullet the rest of the day. The corner's end board reads as the snug (`gull-door`), the settle
+  is him (`snug-stool`), and the travelling box is in the south room upstairs, the one over
+  the corner (`stair-box`). The box isn't needed for the close, same as before.
+- put him on the boards with your hands. Steel kills him and a dead man's no use to anybody.
+  He's down for six seconds, and while he is, E is "Take him up". He's over your shoulder: gone
+  from the room, and he doesn't get up.
+- walk in through the Mission's door with him and it's done. The book shuts on the case.
+- and then he's gone for the run. No Finch in the Gullet or the Gull, so nobody to fence to,
+  no joining the roofs through him and no work off him. That's the price of doing the errand.
+
+The Gull has no partition, so the snug is the corner settle -- it was already the worn place.
+Both this case and Finch's own Skyrunner line are called the Quiet Tenant. On purpose.
+
+What it doesn't do yet: there's no putting him down once he's up, nothing's different about
+carrying a man through the streets (nobody looks, the Watch doesn't care), killing him just
+leaves the case sat open, and the bouncer coming for you on the first swing is whatever the
+Gull's door already does about a brawl.
+
+    godot --headless --path godot --script res://tools/tenant_check.gd
+    godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_sheet.txt
+
+The play is the courier's half. The punch and the carry are the check's till a play can throw
+the first one.
+
 ## Doors
 
 A door is how you get from one cell to the next. Look at it, the prompt names what's behind it,
@@ -1732,12 +1764,16 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: the mission sheet (a book of its own beside the
-Bloodletter's, with its paper -- the shelf it'd sit on is there now, the Eviction's on it), and the
+Not across from the old window build yet: the
 22 notables not placed yet (the shops and trades, the other two compound holders and the ruin, Cull, Herdis and Sedge -- most want
 a cell of their own). The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
 the Bloodletter's letters (`tools/letters_check.gd`).
 
+- The Quiet Tenant (game/tenant.gd, plays/the_sheet.txt): the mission sheet, Finch taken out of
+  the Gull and carried to the Mission, and gone for the run after. No dll change. Run
+  gilded_gull.py, gull_rooms.py and east_end.py. `tools/tenant_check.gd`. The sheet calls Finch
+  the "thin fellow" who walked into the Drowned Hold -- the raws flag that as up for a veto, and
+  the dungeon's got a Thin Fellow of its own now, so it wants a ruling.
 - The Eviction (game/eviction.gd, cells/netters.py, plays/the_writ.txt): Maell's writ, the
   Netters' Compound off the end of Ropewynd, the Marrow door. A second case in the one book. No
   dll change. Run netters.py, tarwalk_gull.py and east_end.py. The casting's the old build's and

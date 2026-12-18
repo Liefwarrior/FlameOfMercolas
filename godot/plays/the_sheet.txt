@@ -1,0 +1,21 @@
+# The Mission's sheet, nobody at the keys: a new run, and Onna at your elbow six seconds into it.
+#
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_sheet.txt
+#
+# Give it a --saves of its own. Under a minute. It's the courier's half: the sheet in your hand,
+# the Gull in the book, the letter under Letters. Putting Finch on the boards and carrying him
+# home is tools/tenant_check.gd's till a play can throw the first punch.
+
+menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
+
+# -- six seconds, and there she is
+wait:7
+see:hail
+
+# -- and six more
+wait:6
+see:told
+
+# -- it's in the book, and it's under Letters
+page:journal
+page:journal,letters

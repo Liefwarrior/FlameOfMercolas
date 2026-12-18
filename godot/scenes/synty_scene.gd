@@ -589,6 +589,7 @@ func _ready() -> void:
 			Work.attach(self)   # contracts, errands, the guild lines, the roll and the legend (game/work.gd)
 			Forge.attach(self)   # the priest's bench and the grimoire (game/forge.gd)
 			Eviction.attach(self)   # the Mission's writ and the Marrow door (game/eviction.gd)
+			Tenant.attach(self)     # the Mission's sheet, and Finch out of the Gull (game/tenant.gd)
 			for f: Dictionary in _steel.foes:   # whoever was settled before you came back in
 				if f["boss"] and f["dead"] and _steel.is_settled(String(f["kind"])):
 					_left_behind(f, false)
@@ -3991,9 +3992,10 @@ func _show_hours() -> void:
 	for p: Dictionary in _people:
 		var span: Array = p.get("hours", [])
 		var who: Node3D = p["node"]
-		if span.size() != 2 or not is_instance_valid(who):
+		var taken := Tenant.gone(String((p["tags"] as Dictionary).get("who", "")))   # carried off: no hour has him
+		if (span.size() != 2 and not taken) or not is_instance_valid(who):
 			continue
-		var on := Ward.about(h, int(span[0]), int(span[1]))
+		var on := not taken and Ward.about(h, int(span[0]), int(span[1]))
 		who.visible = on
 		for c in who.get_children():
 			if c is StaticBody3D:

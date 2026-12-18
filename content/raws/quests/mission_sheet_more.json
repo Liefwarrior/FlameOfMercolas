@@ -1,0 +1,54 @@
+{
+  "id": "mission_sheet_more",
+  "notes": [
+    "Added to mission_sheet.json, never edited into it: content/ only gets new files.",
+    "`case` and each lead (by id) carry only the fields they add, laid over mission_sheet.json's. `book` is how the Godot casebook page writes the case and each lead, in sentence case. The sim doesn't read `book`; the Godot front end's casebook.gd does.",
+    "Every `book` line here is mission_sheet.json's own line set in sentence case, word for word. Nothing is added and nothing is cut."
+  ],
+  "provenance": "mission_sheet.json (the owner's second authored case, the courier's sheet), re-cased for the Godot casebook page. See that file's provenance for the brief and the castings.",
+  "case": {
+    "book": {
+      "title": "The Quiet Tenant",
+      "hook": "A sheet out of the Mission, in Maell's own hand. Word has come from Gabri.",
+      "close": "The Mission has its man. The Flame keeps its own counsel."
+    }
+  },
+  "leads": [
+    {
+      "id": "gull-door",
+      "book": {
+        "place": "The Gilded Gull",
+        "what": "Where the quiet tenant drinks",
+        "found": "Venn's house. Charts, the good wine, and a snug behind the partition where a quiet man drinks.",
+        "detail": "Finch keeps the snug by the stair from ten of the evening until the hearth dies at three. The doors shut at two. Kled the Patient minds the floor until three, and he is. Come in the dark hours, and come sober."
+      }
+    },
+    {
+      "id": "stair-box",
+      "book": {
+        "place": "The Gilded Gull",
+        "what": "The strongbox in the room over the snug",
+        "found": "A travelling box, three pins, one ward. His pay is in it, and his pay names the hand that paid.",
+        "detail": "The south room by the stair-head. A wire opens it or a shoulder does, and the difference is who hears. Every probe is noise. The hearth dies at three and the room goes dark with it - crouch, and keep off the lit tiles."
+      }
+    },
+    {
+      "id": "snug-stool",
+      "book": {
+        "place": "The Gilded Gull",
+        "what": "The quiet tenant himself",
+        "found": "There he sits, ten till three. He walked into the Drowned Hold through a gap no man fits.",
+        "detail": "Ask him nicely and he is over the slates by morning, so do not ask. Nothing edged - a brawl is the house's own law, steel is the Watch's. The bouncer answers the first swing, so answer him first. When Finch is on the boards, take him up."
+      }
+    },
+    {
+      "id": "bring-him-in",
+      "book": {
+        "place": "Mission of the Flame",
+        "what": "The man, delivered",
+        "found": "Done. Maell does not thank you for it, and does not pretend it was not asked for.",
+        "detail": "The back room took him. Onna brought soup and did not ask. What the Flame wants asked it will ask without you, and the answer goes where the word came from. Your part is paid and the ward never saw it."
+      }
+    }
+  ]
+}

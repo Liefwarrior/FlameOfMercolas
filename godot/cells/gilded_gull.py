@@ -438,6 +438,7 @@ r.lantern(-3.1, 3.0, 4.6, energy=1.5, reach=6.5, shadow=False)            # and 
 
 # ================================================================ who is in
 HERO = "Chr_FantasyHero_Preset_%d"
+SKIN = "PolygonFantasyHero_Texture_%s"
 GOODWIFE, GOODMAN = "SM_Gen_Chr_Peasent_Female_01", "SM_Gen_Chr_Peasent_Male_01"
 
 c.person(HERO % 6, 1.7, 0, BZ1 + 0.65, yaw=0, clip="stand", name="Master Venn", who="venn", job="trade", call="Landlord")
@@ -459,6 +460,16 @@ c.person(HERO % 50, -1.3, 0, 1.5, face=(0.0, 5.0), clip="stand", name="Ox Gullba
          hours=(11, 20))
 c.person(HERO % 71, 1.4, 0, 1.4, face=(0.0, 5.0), clip="stand", name="Kled Tarbeck", job="serf", call="Bouncer",
          hours=(18, 3))
+# Finch, ten till three, in the worn place on the corner settle: the snug the Mission's sheet means
+# (game/tenant.gd). The same man as the east end's, in the same shirt.
+c.person(HERO % 9, -W + 0.78, 0, 9.5, face=(KX, 9.5), clip="sit", seated=True, skin=SKIN % "04_C", name="Finch",
+         who="finch", job="wastrel", call="Quiet tenant", hours=(22, 3),
+         bare=("Attach", "Torso", "Leg", "Hips_", "ArmLower", "ArmUpper", "Hand", "HeadCoverings"),
+         wear=("Chr_Torso_Male_21", "Chr_Hips_Male_11", "Chr_LegLeft_Male_11", "Chr_LegRight_Male_11",
+               "Chr_ArmUpperLeft_Male_04", "Chr_ArmUpperRight_Male_04", "Chr_ArmLowerLeft_Male_04",
+               "Chr_ArmLowerRight_Male_04", "Chr_HandLeft_Male_01", "Chr_HandRight_Male_01"))
+c.clue("snug", -W + 0.28, 0.0, 8.97, "The snug", lead="gull-door", size=(0.62, 1.3, 0.16))
+c.clue("settle", -W + 0.08, SEAT, 11.0, "The corner settle", lead="snug-stool", size=(0.2, 1.25, 1.0))
 
 c.place("gull.floor", 0.0, 0, 5.5, "hall", site="K03")
 c.place("gull.counter", 1.7, 0, 8.7, "counter", site="K03")
@@ -474,6 +485,7 @@ c.camera("the harbour chart", [-3.6, 1.66, HB_Z + 0.1], [-5.4, 2.08, HB_Z], 56)
 c.camera("the counter", [0.6, 1.66, 6.6], [2.0, 1.25, 10.6], 70)
 c.camera("across the counter", [1.7, 1.62, 8.85], [1.7, 1.45, 10.75], 62)
 c.camera("the corner", [-1.4, 1.66, 8.3], [-4.6, 0.7, 10.9], 70)
+c.camera("the snug", [-3.3, 1.5, 8.0], [-5.0, 0.85, 9.6], 60)
 c.camera("back to the door", [1.2, 1.9, 9.0], [-0.6, 1.3, 0.0], 78)
 c.camera("the pegs", [-0.2, 1.6, 2.2], [-1.8, 1.4, 0.0], 60)
 
