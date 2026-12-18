@@ -1851,9 +1851,10 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 Not across from the old window build yet: the
-10 notables not placed yet (Gilt and Sedge want a counting-row, Hemp a ropewalk as long as the gazetteer says,
-Quayward and Saltgate their compounds, Mag the ruin, Herdis the goat pen, Withy and Ulwer are out of doors,
-and Merle's boathouse is built but he isn't cast in it). Each is a room off the short list now (`tools/interiors.py`, under Cells) and a door on a street;
+9 notables not placed yet (Gilt and Sedge want a counting-row, Hemp a ropewalk as long as the gazetteer says,
+Quayward and Saltgate their compounds, Mag the ruin, Herdis the goat pen, Withy and Ulwer are out of doors).
+Merle isn't one of them: his boathouse stands empty on purpose, he's the fight at the top of the Tide-Run.
+Each is a room off the short list now (`tools/interiors.py`, under Cells) and a door on a street;
 twelve are in. The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
 the Bloodletter's letters (`tools/letters_check.gd`).
 
