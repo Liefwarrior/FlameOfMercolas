@@ -56,6 +56,8 @@ var _open_sky := false           # this cell is out under it, so the hour shows
 var _sun0 := Vector2(-112.0, 19.0)   # the cell's own sun, where it was lit: azimuth, elevation
 var _gold := 18.1                # the hour that sun belongs to
 var _lamps: Array = []           # [lamp, how bright it was set], for turning down by day
+var _day_glass: Array = []       # [material, its glow, its colour]: a window's pane, lit by the sun and not by itself
+var _day_lamps: Array = []       # [lamp, how bright by day, its colour, where it is in _lamps]: the daylight a window lets in
 var _smoke_fade: Gradient
 var _faces := PackedVector3Array()
 var _weight := {}   # piece name -> [how many of it, triangles each], for --weigh
@@ -282,7 +284,7 @@ func _ready() -> void:
 	if _carry.has("search"):
 		_search.take_back(_carry["search"])
 	_search.add(path.get_file().get_basename(), data.get("stashes", []))
-	_room = String(data.get("room", ""))
+	_room = String(data.get("kind", ""))
 	_build_stashes(path.get_file().get_basename())
 	_show_hours()   # a cell that's only being looked at (--shots) keeps its hours as well
 	_lying = Rest.new()
@@ -1159,7 +1161,8 @@ func _build_prims(list: Array) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = unit
 		mi.transform = at
-		var key := "%.3f,%.3f,%.3f,%s,%.2f" % [c[0], c[1], c[2], metal, glow]
+		var days: bool = p.get("day", false)
+		var key := "%.3f,%.3f,%.3f,%s,%.2f,%s" % [c[0], c[1], c[2], metal, glow, days]
 		if not cache.has(key):
 			var m := _block_material(metal)
 			m.albedo_color = Color(c[0], c[1], c[2])
@@ -1167,6 +1170,8 @@ func _build_prims(list: Array) -> void:
 				m.emission_enabled = true
 				m.emission = Color(c[0], c[1], c[2])
 				m.emission_energy_multiplier = glow
+				if days:
+					_day_glass.append([m, glow, Color(c[0], c[1], c[2])])
 			cache[key] = m
 		mi.material_override = cache[key]
 		if hung:
@@ -1434,6 +1439,8 @@ func _build_sky_and_sun(lights: Array) -> void:
 			o.light_volumetric_fog_energy = 0.8
 			add_child(o)
 			_lamps.append([o, o.light_energy])
+			if l.get("day", false):
+				_day_lamps.append([o, o.light_energy, o.light_color, _lamps.size() - 1])
 			lamps += 1
 		elif int(l["type"]) == 0 and l.get("godot", false):   # a shaft: the day through a hole, and the dust in it
 			var s := SpotLight3D.new()
@@ -3034,6 +3041,27 @@ func _timber(r: float, g: float, b: float) -> bool:
 	return r > b * 1.7 and r > g * 1.2 and r < g * 1.6
 
 
+## A room's windows are the day's. By day the glass is hot and throws the sun across the floor;
+## after dark it's a cold slate with the moon behind it, and what lights the room is the room's own.
+func _show_windows() -> void:
+	if _day_glass.is_empty() and _day_lamps.is_empty():
+		return
+	var day := _daylight() if _hour >= 0.0 else 1.0
+	var lit := lerpf(0.05, 1.0, day)
+	var moon := Color(0.30, 0.38, 0.58)
+	for g: Array in _day_glass:
+		var m := g[0] as BaseMaterial3D
+		var col := moon.lerp(g[2] as Color, day)
+		m.albedo_color = col * lerpf(0.3, 1.0, day)
+		m.emission = col
+		m.emission_energy_multiplier = float(g[1]) * lit
+	for l: Array in _day_lamps:
+		var o := l[0] as OmniLight3D
+		o.light_energy = float(l[1]) * lit
+		o.light_color = moon.lerp(l[2] as Color, day)
+		_lamps[int(l[3])][1] = o.light_energy   # and it's that much light to be seen by
+
+
 ## 1 in daylight and 0 in the dark, for whatever cares less than the sky does.
 func _daylight() -> float:
 	return smoothstep(RISE - 0.5, RISE + 1.0, _hour) * (1.0 - smoothstep(SET - 1.0, SET + 0.5, _hour))
@@ -4077,6 +4105,7 @@ func _skip(seconds: int) -> void:
 ## Gone, they're not drawn, not in the way and nobody's eyes. Somebody with a `night` is in the
 ## cell either way: at their post by day, sat on the edge of their bed between its hours.
 func _show_hours() -> void:
+	_show_windows()
 	var h := int(maxf(_hour, 0.0)) % 24
 	for p: Dictionary in _people:
 		var night: Dictionary = p.get("night", {})

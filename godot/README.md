@@ -159,11 +159,15 @@ would go, for a keeper who lodges out (`lodges_out=True`); `slung=(6.75, 8.55)` 
 bunkhouse and leaves the floor for something else. A door's `tall` is the way through, not the leaf: under
 about 2.2 it sits below the eye and the prompt never comes.
 
-A built room says what kind it is (`"room"` in its JSON). The things people say as you go by indoors
+A built room says what kind it is (`"kind"` in its JSON). The things people say as you go by indoors
 (`pass.room.*` in the barks) were written for a taproom, so only a taphouse says them now; a shop or a
 bunkhouse looks for `pass.shop`, `pass.bunkhouse` and so on, and there aren't any of those yet, so
 they keep quiet till somebody writes them (`Street.room_key`, `tools/voices_check.gd`).
-A room's window is lit the same at midnight as at noon -- that's every indoor cell, not only these.
+A room's windows go by the hour. `roomkit`'s `window()` marks its glass and the light behind it as the
+day's (`"day": true` on the block and on the lamp), and the scene turns both with the sun: hot glass and
+a wash across the floor by day, a cold slate with a little moon in it after dark, when the room's lit by
+its own fire and lanterns and nothing else. Any cell gets it by building its windows through the kit;
+`c.box(..., glow=, day=True)` and `c.lamp(..., day=True)` do the same for a one-off.
 
 ## People
 

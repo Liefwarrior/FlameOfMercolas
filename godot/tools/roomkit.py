@@ -47,7 +47,8 @@ class Room:
                shadow=None):
         """A leaded window set in a wall. `along` is "x" for a wall that runs east-west (then `at` is
         its x and `face` the wall's z) and "z" for one that runs north-south. `into` is which way
-        the room is from the glass. energy=0 leaves the glass lit and puts no lamp behind it."""
+        the room is from the glass. energy=0 leaves the glass lit and puts no lamp behind it.
+        Glass and lamp are the day's: the loader has them cold and near dark once the sun's down."""
         c, color = self.c, color or self.DAY
         if shadow is None:
             shadow = along == "x"
@@ -58,7 +59,7 @@ class Room:
             else:
                 c.box(w0, y0, u0, w1, y1, u1, col, **kw)
 
-        b(at - wide / 2, sill, face - 0.02 * into, at + wide / 2, sill + tall, face + 0.035 * into, color, glow=2.6)
+        b(at - wide / 2, sill, face - 0.02 * into, at + wide / 2, sill + tall, face + 0.035 * into, color, glow=2.6, day=True)
         for i in range(1, 3):                                            # leads
             u = at - wide / 2 + wide * i / 3
             b(u - 0.02, sill, face, u + 0.02, sill + tall, face + 0.06 * into, self.IRON)
@@ -72,9 +73,11 @@ class Room:
               face + 0.12 * into, self.TIMBER)
         if energy > 0:
             if along == "x":
-                c.lamp(at, sill + tall * 0.55, face + 0.9 * into, color=color, energy=energy, reach=reach, shadow=shadow)
+                c.lamp(at, sill + tall * 0.55, face + 0.9 * into, color=color, energy=energy, reach=reach, shadow=shadow,
+                       day=True)
             else:
-                c.lamp(face + 0.9 * into, sill + tall * 0.55, at, color=color, energy=energy, reach=reach, shadow=shadow)
+                c.lamp(face + 0.9 * into, sill + tall * 0.55, at, color=color, energy=energy, reach=reach, shadow=shadow,
+                       day=True)
 
     def lantern(self, x, y, z, energy=2.4, reach=7.5, shadow=True, top=None):
         """The kit's lantern hung at (x, y, z) by its ring, on a chain from the beam."""

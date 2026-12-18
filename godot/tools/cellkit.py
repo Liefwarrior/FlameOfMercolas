@@ -83,7 +83,7 @@ class Cell:
         self.areas = []
         self.roofs = []       # the tops a body up on is on the roofs (game/climb.gd): a roof run's
         self.title = None     # (where, name, a line under it): said in the corner when you walk in
-        self.room = ""        # what sort of room, off tools/interiors.py's list: who says what in passing
+        self.kind = ""        # what sort of room, off tools/interiors.py's list: who says what in passing
         self.people, self._cast, self._atlases = [], None, None
         self.count = 0
         self.house_skin = {}  # kit material -> the swatch this cell wears by default
@@ -143,7 +143,7 @@ class Cell:
         return kit_mat
 
     def box(self, x0, y0, z0, x1, y1, z1, color, yaw=0.0, pitch=0.0, roll=0.0, metal=False, glow=0.0, unseen=False,
-            hung=None):
+            hung=None, day=False):
         """A plain block between two corners: the ground under the paving, a terrace, a wall's core.
         `unseen` leaves it out of the picture and keeps it in the collision: the kerb round a hole.
         `hung` is the point it hangs from (see put): it's out of the collision and turns with
@@ -160,6 +160,8 @@ class Cell:
             color = [ch * 0.75 for ch in color]
         if glow:
             rec["glow"] = glow
+        if day and glow:
+            rec["day"] = True     # it's the sun's light, not its own: the loader turns it with the hour
         if unseen:
             rec["unseen"] = True
         if hung is not None:
@@ -190,13 +192,15 @@ class Cell:
                 rec["when"] = when
 
     # ------------------------------------------------------------ light and eyes
-    def lamp(self, x, y, z, color=(1.0, 0.72, 0.42), energy=3.0, reach=9.0, shadow=True, fall=None):
+    def lamp(self, x, y, z, color=(1.0, 0.72, 0.42), energy=3.0, reach=9.0, shadow=True, fall=None, day=False):
         """A light that goes every way from a point. `fall` is how fast it dies with distance: the
         loader's 1.4 is a flame, and something near 0.5 carries across a big room."""
         rec = {"type": 2, "color": list(color), "intensity": energy, "energy": energy,
                "range": reach, "shadow": shadow, "x": _pack(_basis(), [x, y, z])}
         if fall is not None:
             rec["fall"] = fall
+        if day:
+            rec["day"] = True     # daylight through glass: gone with the sun (see box)
         self.lights.append(rec)
 
     def spot(self, eye, to, color=(1.0, 0.72, 0.42), energy=6.0, reach=14.0, angle=20.0, fall=0.5, shadow=True,
@@ -505,8 +509,8 @@ class Cell:
                "smokes": self.smokes, "people": self.people, "doors": self.doors, "clues": self.clues}
         if self.title:
             doc["where"], doc["title"], doc["sub"] = self.title
-        if self.room:
-            doc["room"] = self.room
+        if self.kind:
+            doc["kind"] = self.kind
         if self.water:
             doc["water"] = self.water
         if self.edge:

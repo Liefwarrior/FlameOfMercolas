@@ -115,7 +115,7 @@ class Interior:
         getattr(self, "_" + kind)()
         c.area(title, self.L, 0.0, self.R, self.D)
         c.title = (where, title, sub)
-        c.room = kind
+        c.kind = kind
         c.defaults = {"mood": "room"}
 
     # ------------------------------------------------------------ the shell
