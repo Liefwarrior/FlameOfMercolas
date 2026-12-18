@@ -11,6 +11,9 @@ door:hardtack
 wait:2
 see:oven
 crumb:work
+# what's in the boxes: the chest opens, the till's locked and says so
+stash:chest
+stash:till
 door:door
 wait:2
 door:coopers

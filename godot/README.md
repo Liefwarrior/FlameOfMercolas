@@ -116,6 +116,10 @@ Two things the kit needed from the game, and any cell can use them: `c.stash(...
 cell carries itself, and `night=((x, z), (face x, face z), (from, to))` on a `person` for where
 they are instead between two hours.
 
+In a play, `stash:chest` stands you at that box with a clear look, opens it off the real prompt, saves the
+page (`stash-chest.png`), takes the lot and shuts it; a locked one says its lock and is left alone
+(`plays/the_short_list.txt` does both in the Hardtack Oven: three loaves out of the chest, a plain lock on the till).
+
 Casting: nearly every hero preset in the pack comes in plate, and a baker in plate is no baker.
 `plain(sex, cloth, hair, beard)` takes the iron off a preset and puts a shirt and slops on it in one
 of the pack's thirteen colourways, so the preset is only the face:

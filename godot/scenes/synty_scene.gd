@@ -33,6 +33,7 @@ const LOOKS := {"knife": ["SM_Wep_Knife_Small_01"], "dagger": ["SM_Wep_Knife_Sma
 const HANDS := {"knife": ["PolygonDungeonRealms/Models/SM_Wep_Knife_Small_01.fbx", "SM_Wep_Knife_Small_01", "PolygonDungeonRealms_01_A"]}
 
 var _args: Dictionary = {}
+var _script_tries := 0          # how many looks a play's leg has had at the thing it's stood in front of
 var _room := ""                 # the sort of room this cell is, off tools/interiors.py's list; "" for the rest
 var _meshes: Dictionary = {}
 var _materials: Dictionary = {}
@@ -2613,6 +2614,75 @@ func _run_script(delta: float) -> void:
 				get_tree().quit(2)
 			return
 		print("talk: nothing here to read called ", called)
+		get_tree().quit(2)
+		return
+	if want == "stash":   # stash:till walks up to that box, opens it, saves the page, takes the lot and shuts it
+		var called: String = _script[1] if _script.size() > 1 else ""
+		for i in _stashes.size():
+			if String(_stashes[i].get("name", "")) != called:
+				continue
+			var body: Node3D = _stashes[i]["node"]
+			if _script_who != "stash":
+				# a box sits against a wall or behind a counter: the first side with floor under it and a clear look
+				var at := body.global_position
+				var stood := false
+				for reach: float in [1.1, 0.8, 1.5]:
+					for turn in 8:
+						var stand := at + Vector3(sin(turn * PI / 4.0), 0, cos(turn * PI / 4.0)) * reach
+						var down := _ray(stand + Vector3(0, 0.8, 0), stand - Vector3(0, 3.0, 0), 1)
+						if down.is_empty() or absf(float(down["position"].y) - (at.y - 0.3)) > 0.9:
+							continue
+						var eye: Vector3 = down["position"] + Vector3(0, 1.6, 0)
+						var sight := _ray(eye, at, 7)
+						if sight.is_empty() or sight["collider"] != body:
+							continue
+						_player.global_position = (down["position"] as Vector3) + Vector3(0, 0.05, 0)
+						_player.velocity = Vector3.ZERO
+						var to := at - eye
+						_yaw = atan2(-to.x, -to.z)
+						_pitch = atan2(to.y, Vector2(to.x, to.z).length())
+						stood = true
+						break
+					if stood:
+						break
+				if not stood:
+					print("talk: nowhere to stand with a clear look at the %s" % called)
+					get_tree().quit(2)
+					return
+				_script_who = "stash"
+				_script_tries = 0
+			elif _stash == i:
+				_script = _script.slice(2)
+				_script_who = ""
+				_script_busy = true
+				if _args.has("snap"):
+					await _snap("at-" + called)
+				if not _open_search():
+					print("stash: %s wouldn't open just now" % called)
+				elif _picking.open:   # locked, and no hands here to pick it: say so, save the frame, leave it
+					print("stash: %s is locked (%s)" % [called, _search.lock_word(_search.stash(_cell_key(), _stashes[i]))])
+					if _args.has("snap"):
+						await _snap("stash-" + called)
+					_picking.end()
+				else:
+					if _args.has("snap"):
+						await _snap("stash-" + called)
+					var got: Dictionary = _search.take_all(_looting.key, _trade)
+					print("stash: %s -- %s" % [called, got.get("line", "")])
+					_looting.end()
+				_script_busy = false
+			elif _script_tries < 30:
+				# the bed or the wall has shouldered you a hand's width off where you were stood, and a
+				# small box is easy to look past: aim again from where the eye really is
+				_script_tries += 1
+				var look := body.global_position - _camera.global_position
+				_yaw = atan2(-look.x, -look.z)
+				_pitch = atan2(look.y, Vector2(look.x, look.z).length())
+			else:
+				print("talk: standing at the %s and the prompt never came up (%s)" % [called, _in_the_way()])
+				get_tree().quit(2)
+			return
+		print("talk: no stash here called ", called)
 		get_tree().quit(2)
 		return
 	if want == "door":   # door:weighhouse walks up to that door and goes through it
