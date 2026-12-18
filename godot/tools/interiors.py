@@ -94,7 +94,7 @@ def plain(sex="m", cloth="04_A", hair=0, beard=0):
 
 class Interior:
     def __init__(self, key, kind, title, back, seed=1, door="The street door", where="The Docks of Granadad",
-                 sub="", work=None, beds=True):
+                 sub="", work=None, beds=True, slung=(3.15, 4.95, 6.75, 8.55)):
         if kind not in KINDS:
             raise ValueError("no interior called %s: %s" % (kind, ", ".join(sorted(KINDS))))
         self.key, self.kind, self.title = key, kind, title
@@ -106,11 +106,11 @@ class Interior:
         self.spots, self.boxes, self.hands = {}, {}, []
         self.work = work or DEAL                                    # what a shed works in: deal, canvas, hemp
         self.beds = beds                                            # False: nobody sleeps here (a store's keeper lodges out)
+        self.slung = slung                                          # a bunkhouse's hammock rows; fewer leaves floor for something else
         self._shell()
         wide = 2.2 if kind == "workshed" else 1.1
         self.r.leaf(MID, 0.0, wide=wide, tall=2.2 if kind != "hut" else 1.9)
-        c.door("door", MID, 0.0, 0.0, 0, to=back[0], at=back[1], label=door, wide=wide,
-               tall=2.2 if kind != "hut" else 1.9)
+        c.door("door", MID, 0.0, 0.0, 0, to=back[0], at=back[1], label=door, wide=wide, tall=2.2)   # the way through; the leaf's its own height
         c.place("door", MID, 0.0, 0.9, "spawn", yaw=180)
         getattr(self, "_" + kind)()
         c.area(title, self.L, 0.0, self.R, self.D)
@@ -348,7 +348,7 @@ class Interior:
         c.box(R - 0.11, 0.0, 0.7, R - 0.05, 0.72, 1.4, OAK_D)
         self._cashbox("lockbox", R - 0.4, 0.78, 1.05)
         r.candle(R - 1.0, 0.78, 1.05)
-        for z in (3.15, 4.95, 6.75, 8.55):                           # hammocks, a row down each wall
+        for z in self.slung:                                         # hammocks, a row down each wall
             for side in (-1, 1):
                 self._hammock(z, side)
         SX, SZ = MID, D - 0.5                                        # the stove at the far end
@@ -453,7 +453,7 @@ class Interior:
 
     def _hut(self):
         c, r, L, R, D = self.c, self.r, self.L, self.R, self.D
-        FX, FZ = MID + 0.3, 2.3                                      # the fire, on the floor, in a ring of stones
+        FX, FZ = L + 0.8, 2.3                                        # the fire, on the floor by one wall, in a ring of stones
         for i, (dx, dz) in enumerate(((-0.3, 0), (0.3, 0), (0, -0.3), (0, 0.3), (-0.22, -0.22), (0.22, 0.22),
                                       (-0.22, 0.22), (0.22, -0.22))):
             c.box(FX + dx - 0.09, 0.0, FZ + dz - 0.09, FX + dx + 0.09, 0.1 + (i % 3) * 0.02, FZ + dz + 0.09,
@@ -461,16 +461,17 @@ class Interior:
         c.box(FX - 0.14, 0.0, FZ - 0.14, FX + 0.14, 0.07, FZ + 0.14, EMBER, glow=3.0)
         c.box(FX - 0.15, 0.3, FZ - 0.15, FX + 0.15, 0.52, FZ + 0.15, SOOT, metal=True)         # the pot, on its hook
         c.box(FX - 0.01, 0.52, FZ - 0.01, FX + 0.01, self.H, FZ + 0.01, r.IRON)
-        c.lamp(FX, 0.45, FZ - 0.4, color=(1.0, 0.5, 0.22), energy=1.8, reach=5.0)
-        c.box(L + 0.05, 0.0, D - 1.9, L + 0.9, 0.14, D - 0.05, STRAW)                           # a pallet
-        c.box(L + 0.08, 0.14, D - 1.3, L + 0.87, 0.19, D - 0.08, r.tone(WOOL_B, 0.05))
-        c.box(R - 0.5, 0.0, D - 0.5, R - 0.14, 0.42, D - 0.14, r.tone((0.45, 0.30, 0.20), 0.04))  # a crock
-        c.box(R - 0.52, 0.42, D - 0.52, R - 0.12, 0.45, D - 0.12, OAK_D)
-        self.boxes["crock"] = (R - 0.32, 0.0, D - 0.32, (0.46, 0.48, 0.46))
-        c.box(R - 0.75, 0.0, 0.9, R - 0.4, 0.4, 1.25, OAK_L)                                   # a stool
+        c.lamp(FX + 0.4, 0.6, FZ, color=(1.0, 0.6, 0.32), energy=2.0, reach=5.5)
+        r.window(2.3, R, "z", sill=1.25, wide=0.5, tall=0.4, into=-1, energy=0.8, reach=3.5)    # a slot of daylight
+        c.box(R - 0.9, 0.0, D - 1.9, R - 0.05, 0.14, D - 0.05, STRAW)                           # a pallet
+        c.box(R - 0.87, 0.14, D - 1.3, R - 0.08, 0.19, D - 0.08, r.tone(WOOL_B, 0.05))
+        c.box(L + 0.14, 0.0, D - 0.5, L + 0.5, 0.42, D - 0.14, r.tone((0.45, 0.30, 0.20), 0.04))  # a crock
+        c.box(L + 0.12, 0.42, D - 0.52, L + 0.52, 0.45, D - 0.12, OAK_D)
+        self.boxes["crock"] = (L + 0.32, 0.0, D - 0.32, (0.46, 0.48, 0.46))
+        c.box(R - 0.5, 0.0, 1.45, R - 0.15, 0.4, 1.8, OAK_L)                                    # a stool
         c.put("SM_Gen_Prop_Sack_02", L + 0.5, 0.0, 0.6, yaw=30)
-        self._spot("post", R - 0.9, 1.7, (MID, 0.0))
-        self._spot("bed", R - 0.575 - SIT, 1.075, (L, 1.075))
+        self._spot("post", R - 0.8, 2.75, (L, 2.3))                  # he stands the far side of his fire from the door
+        self._spot("bed", R - 0.9 - SIT, D - 1.0, (R, D - 1.0))
         c.camera("the hut", [MID, 1.5, 0.7], [MID, 0.5, D], 84)
 
     # ------------------------------------------------------------ who, and what's in the boxes

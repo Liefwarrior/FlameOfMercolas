@@ -574,6 +574,7 @@ for key, site, to, label, hx, hz, hy, line in (
         ("fenners", "K15", "fenners_pawn", "Fenner's Pawn", 42.21, 11.59, 0, 10.0),
         ("longstore", "K29", "long_store", "The Long Store", 35.55, 11.24, 0, 10.0),
         ("rows", "K19", "the_rows", "The Rows", 77.21, 11.81, T1, 10.4),
+        ("bathhouse", "K18", "squalls_bathhouse", "Squall's Bathhouse", 30.31, 11.2, 0, 10.0),
         ("slopchest", "K28", "slop_chest", "The Slop-Chest", 70.21, 11.74, T1, 10.4)):      # not the next one east: a ruin wall stands across that door
     c.place(key + ".door", hx, hy, min(hz - 1.7, line - 0.7), "door", site=site)
     c.door(key, hx, hy, hz - 0.7, 180, to=to, at="door", label=label, wide=1.4, tall=2.4)

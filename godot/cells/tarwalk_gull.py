@@ -200,6 +200,24 @@ while x < 27:
     c.put("SM_Prop_Fence_0%d" % rng.randint(1, 2), x, 0, 15.6)
     x += 1.6
 
+# the keeper's hut at the yard's east end: daub, a tarred roof, one door looking down the yard at
+# what's been seized. The room is cells/impound_hut.py, off the short list.
+HX0, HX1, HZ0, HZ1, HDZ = 25.0, 28.0, 10.4, 14.0, 12.2
+_DAUB, _TARRED, _POST = (0.58, 0.50, 0.38), (0.13, 0.12, 0.11), (0.26, 0.19, 0.13)
+c.box(HX0, 0, HZ0, HX1, 2.2, HZ0 + 0.14, _DAUB)
+c.box(HX0, 0, HZ1 - 0.14, HX1, 2.2, HZ1, _DAUB)
+c.box(HX1 - 0.14, 0, HZ0, HX1, 2.2, HZ1, _DAUB)
+c.box(HX0, 0, HZ0, HX0 + 0.14, 2.2, HDZ - 0.55, _DAUB)
+c.box(HX0, 0, HDZ + 0.55, HX0 + 0.14, 2.2, HZ1, _DAUB)
+c.box(HX0, 1.9, HDZ - 0.55, HX0 + 0.14, 2.2, HDZ + 0.55, _DAUB)
+c.box(HX0 + 0.05, 0, HDZ - 0.55, HX0 + 0.11, 1.9, HDZ + 0.55, _POST)            # the leaf
+for z in (HDZ - 0.61, HDZ + 0.55):
+    c.box(HX0 - 0.04, 0, z, HX0 + 0.16, 1.96, z + 0.06, _POST)
+c.box(HX0 - 0.04, 1.9, HDZ - 0.61, HX0 + 0.16, 1.98, HDZ + 0.61, _POST)
+c.box(HX0 - 0.35, 2.3, HZ0 - 0.25, HX1 + 0.2, 2.42, HZ1 + 0.25, _TARRED, roll=-7)   # one pitch, shedding east
+c.place("impound.door", HX0 - 1.7, 0, HDZ, "door", site="K02")
+c.door("impound", HX0 - 0.7, 0, HDZ, -90, to="impound_hut", at="door", label="The impound keeper's hut", wide=1.2, tall=2.4)   # the way through, not the leaf: a low one sits under the eye
+
 # ================================================================ Ropewynd
 UP = [("jetty", "x", None), ("jetty", "x", "small"), ("room", "x", None), ("rock", "x", "small"),
       ("jetty", "z", "small"), ("room", "z", "small")]
@@ -269,6 +287,7 @@ for key, site, to, label, hx, hz, hy, side in (
         ("hardtack", "K27", "hardtack_oven", "The Hardtack Oven", 14.25, 30.82, T1, "n"),       # over the way from Brann's
         ("coopers", "K23", "coopers_shed", "The Cooper's Shed", 40.24, 21.72, T1, "s"),          # two doors up from the Loft
         ("lantern", "K05", "lantern_room", "The Lantern Room", -25.82, 1.53, 0, "n"),            # west of the Gull's plaza
+        ("saltrow", "K11", "salt_row", "Salt Row", -37.1, 1.9, 0, "n"),
         ("bilge", "K04", "bilge", "The Bilge", 28.3, 1.84, 0, "n")):                            # east of the Weighhouse
     out = 1.0 if side == "s" else -1.0
     c.place(key + ".door", hx, hy, hz + out * 1.7, "door", site=site)

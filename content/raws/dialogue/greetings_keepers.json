@@ -67,6 +67,27 @@
       "again": "Left, oilskins. Right, wool.",
       "canon": "notables.json neddry; docs/design/DOCKS-GAZETTEER.md 3.1 (K28 the Slop-Chest, sailors' clothing and dry-goods).",
       "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "cull",
+      "text": "Dog's not barking, Wielder. That's the report.",
+      "again": "Same report.",
+      "canon": "notables.json cull (the dog notices things people don't, and Cull has learned to watch the dog); docs/design/DOCKS-GAZETTEER.md 3 (K02 the Impound Yard).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "salla",
+      "text": "Wielder. Stand upwind of the tubs if you've anywhere to be after.",
+      "again": "Upwind.",
+      "canon": "notables.json salla (herring pays her in silver and smell); docs/design/DOCKS-GAZETTEER.md 3 (K11 Salt Row).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "squall",
+      "text": "Nothing goes in the water but you, Wielder. And what you hear in the steam, you didn't.",
+      "again": "You didn't hear it.",
+      "canon": "notables.json squall (everyone is unarmed and equal in his steam; he remembers none of it aloud); docs/design/DOCKS-GAZETTEER.md 3 (K18 Squall's Bathhouse).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
     }
   ]
 }

@@ -1,0 +1,32 @@
+# Three more doors off the short list (tools/interiors.py), in and out of each, nobody at the keys:
+# the impound keeper's hut and Salt Row off the Tarwalk, Squall's Bathhouse in the east end.
+#
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_third_batch.txt
+#
+# Give it a --saves of its own. A couple of minutes.
+
+menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
+
+door:impound
+wait:2
+see:hut
+cull:work
+door:door
+wait:2
+see:yard
+
+door:saltrow
+wait:2
+see:saltrow
+salla:work
+door:door
+wait:2
+
+door:east.end
+wait:2
+door:bathhouse
+wait:2
+see:bath
+squall:work
+door:door
+wait:2
