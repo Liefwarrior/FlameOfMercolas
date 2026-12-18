@@ -1526,6 +1526,9 @@ engine's own figures and it only brings them up to date about once a second, as 
 that second, so read them as "round about then".) `--still` keeps everybody with a beat standing
 where the cell put them, and `--walk-log` prints each time one of them reaches a stop.
 
+`--trace` says each step of getting a cell up (`init: pad`, `init: scene list parsed`, and so on),
+for when one won't load and you want to know how far it got.
+
 `--weigh` says what there is to walk into, heaviest pieces first (`--weigh=30` for more of them):
 
     weigh: 2299070 triangles to walk into

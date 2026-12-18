@@ -169,6 +169,13 @@ static var _carry: Dictionary = {}
 var _mark_mat: StandardMaterial3D
 
 
+## --trace: say each step of getting a cell up, for when one won't load and you want to know
+## how far it got.
+func _trace(step: String) -> void:
+	if _args.has("trace"):
+		print("init: ", step)
+
+
 func _ready() -> void:
 	Hooks.reset()   # a new cell: nobody listening, nothing offering, and the save's parts come back
 	Saves.arrive(_carry.get("parts", {}))
@@ -177,6 +184,7 @@ func _ready() -> void:
 		if a.begins_with("--"):
 			var kv := a.substr(2).split("=", true, 1)
 			_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	_trace("args read")
 	if _args.has("saves"):   # --saves=dir: a drive keeps its saves and its settings somewhere of its own
 		Saves.dir = String(_args["saves"])
 	Saves.apply(Saves.settings())
@@ -185,6 +193,7 @@ func _ready() -> void:
 		_check_build.call_deferred()
 		return
 	_pad = Pad.new()
+	_trace("pad")
 	_pad.process_mode = Node.PROCESS_MODE_ALWAYS   # pages stop the world, and a pad still works them
 	_pad.other = func() -> Key:   # X on a page: the pack drops, a body or stash gives it all up, a lock's forced
 		if _pack != null and _pack.open: return Actions.key(&"page_drop")
@@ -212,6 +221,7 @@ func _ready() -> void:
 	var been: Dictionary = _run.get("been", {})   # the cells you've stood in: what a waterman can be asked for
 	been[_here.get_file().get_basename()] = true
 	_run["been"] = been
+	_trace("controls")
 	_passage = Passage.new()
 	if not _passage.load_all():
 		_passage = null
@@ -220,7 +230,9 @@ func _ready() -> void:
 		push_error("no scene list at %s" % path)
 		get_tree().quit(2)
 		return
+	_trace("scene list read, %d bytes" % text.length())
 	var data: Dictionary = JSON.parse_string(text)
+	_trace("scene list parsed")
 	for key: String in ["placements", "prims", "lights", "clues"]:
 		if data.has(key):
 			data[key] = (data[key] as Array).filter(_holds)
@@ -297,6 +309,7 @@ func _ready() -> void:
 		for n: String in names.slice(0, int(_args["weigh"]) if str(_args["weigh"]).is_valid_int() else 12):
 			print("weigh: %6d  %s  x%d, %d each, %s m" % [_weight[n][0] * _weight[n][1], n, _weight[n][0], _weight[n][1], _weight[n][2]])
 
+	_trace("built, camera next")
 	_camera = Camera3D.new()
 	_camera.far = 6000.0
 	_camera.near = 0.08
@@ -329,7 +342,9 @@ func _ready() -> void:
 		_carry = {}
 	else:
 		_build_collision(_faces)
+		_trace("collision")
 		_spawn_player()
+		_trace("player")
 		if _carry.has("stand"):   # out of a save: stood where you were, facing the way you were
 			var stood: Array = _carry["stand"]
 			_player.global_position = Vector3(stood[0], float(stood[1]) + 0.05, stood[2])
@@ -348,6 +363,7 @@ func _ready() -> void:
 			_book = Casebook.new()
 			_book.load_all()
 			_talk.book = _book
+		_trace("book and talk")
 		_panel = TalkPanel.new()
 		_panel.talk = _talk
 		_panel.closed.connect(_on_talk_closed)
@@ -367,6 +383,7 @@ func _ready() -> void:
 		_paper = SheetPanel.new()
 		add_child(_paper)
 		_paper.closed.connect(_on_pack_closed)
+		_trace("pages")
 		_map = MapPage.new()
 		add_child(_map)
 		_map.read = _map_now
@@ -387,6 +404,7 @@ func _ready() -> void:
 		_front.chose.connect(_on_front)
 		_front.moved.connect(_on_setting)
 		_front.tick = _run_script   # a stopped world doesn't run the drive, so the page does
+		_trace("front")
 		_hud = Hud.new()
 		add_child(_hud)
 		get_tree().process_frame.connect(_read_hud)   # every frame, a page that stops the world or not
@@ -2948,8 +2966,9 @@ func _process(delta: float) -> void:
 	Sound.day(_daylight())
 	if _titled:   # the title looks along the quay and never quite holds still
 		var t := Time.get_ticks_msec() * 0.001
-		_camera.global_transform = _title_at * Transform3D(
-				Basis.from_euler(Vector3(sin(t * 0.13) * 0.006, sin(t * 0.07) * 0.03, 0.0)), Vector3.ZERO)
+		if _camera != null:   # a frame can come before the cell's up
+			_camera.global_transform = _title_at * Transform3D(
+					Basis.from_euler(Vector3(sin(t * 0.13) * 0.006, sin(t * 0.07) * 0.03, 0.0)), Vector3.ZERO)
 	else:
 		_played += delta
 		if not _args.has("shots"):   # a set of frames is all one hour

@@ -10,6 +10,8 @@ out/
 .vscode/
 !.vscode/settings.json
 !.vscode/launch.json
+.vs/
+.qwen/
 
 # OS
 Thumbs.db
@@ -78,3 +80,7 @@ __pycache__/
 /godot/bin/*.a
 /godot/bin/*.lib
 /native/build-*/
+
+# The Godot editor itself: 160 MB, and GitHub refuses it. start-ide.ps1 finds yours.
+/godot.exe
+/Godot_v*.exe
