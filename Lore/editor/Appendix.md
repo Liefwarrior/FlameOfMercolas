@@ -4,6 +4,8 @@ This is the reference file for the editor. It covers the author's style, the can
 
 It was built from a full read of `Lord of Trojia (indexable).txt` (107,318 words, 3,129 lines). The two SECRET lore files and the old design doc were read as well. Line numbers refer to the indexable .txt.
 
+**The edited copy.** On 2026-12-17 the author took a voice pass over the whole book (the early chapters brought up to the voice of the last quarter), plus the rulings marked "RULED 2026-12-17" below. It's a line-for-line copy, so every line number in this file still lands on the same line. The edited copy lives outside this repo for now. The .txt and .docx here are still the draft, so a line cited under one of those rulings still reads the old way in them.
+
 **SPOILERS.** Section 6 is the hidden layer, from the SECRET files and the author's rulings. It's for checking foreshadowing. None of it goes into the book's text, or into any in-world text in the game, ahead of its reveal.
 
 ---
@@ -148,9 +150,12 @@ It was built from a full read of `Lord of Trojia (indexable).txt` (107,318 words
 
 Names are as the author spells them, with the first-appearance line. Conflicts are marked ⚠ and listed in full in Section 5.
 
+**Last names (RULED 2026-12-17).** Main characters and set-piece figures (kings, lords) get a last name. A nobody's last name is "son-of-none". Minor characters don't need one. The author's limit: "don't say it a million times". So far each one is on the page once, where the character is introduced, and Skarde twice (120, 147).
+
 ### Luxerne / descendants (the heroes)
 
 - **Eric** (130s). Also "son-of-none" / "Eric Son-of-None" (142, 158), Eric-Trojjason (1475), "Descendant of Trojia" (2735).
+  - RULED 2026-12-17: his last name stays son-of-none.
   - ⚠ SPOILER (RULED 2026-12-11): Eric is the **hidden 7th**, the last mage, who can use all six powers. He doesn't know it. Everyone who calls him Trojia's descendant is wrong, and that's intended (Section 6).
   - The abducted royal heir: the queen's son, nephew of the royal mage. Raised in a Trojian recruit camp.
   - 15 at the start. Wavy brown hair to the chin ⚠ (the prologue baby has dark hair, 103). About 5'10", slim. Fights with spear and lance; lance forms "Stahl's Omission" and "Trojja's Fury" (1537).
@@ -192,9 +197,10 @@ Names are as the author spells them, with the first-appearance line. Conflicts a
 
 ### Mentors and allies
 
-- **The royal mage, "the old man"** (97). Unnamed; the queen's brother. Fought with a white-hot energy brand, blue flame, and a wall of air that shatters into glass (105, 115). Dies on the stairs (119).
-- **The queen** (99). Unnamed. Nursed her own child; killed by Vallech's lance (120).
-- **Gerik** (283).
+- **The royal mage, "the old man"** (97). Unnamed, and RULED 2026-12-17 to stay that way; the queen's brother. Fought with a white-hot energy brand, blue flame, and a wall of air that shatters into glass (105, 115). Dies on the stairs (119).
+- **Queen Aldreda** (99). Eric's mother, the queen of the Prologue. RULED 2026-12-17: named once, at 99, with no house name on the page. Nursed her own child; killed by Vallech's lance (120).
+- **Gerik Holt** (283).
+  - RULED 2026-12-17: Holt. He gives his full name once, when he introduces himself to Eric (283). He's "Gerik" everywhere else.
   - Veteran sky knight: red hair, close-cropped (Ch 1-9), 6 ft and 200 lbs. A crafter who heals with enemy energy (445); Eric's tutor.
   - Captured and left behind in Ch 10.
   - In the Parts: a red-bearded Runemaster who was undercover in the sky knights (2471).
@@ -223,12 +229,17 @@ Names are as the author spells them, with the first-appearance line. Conflicts a
 
 ### Trojia
 
-- **Vallech** (120).
+- **Vallech Skarde** (120).
+  - RULED 2026-12-17: Skarde, on the page at 120 and 147. The editor's gloss, the author's to strike: Skarde is his Trojian house, the name he hides behind.
+  - RULED 2026-12-17, in the author's words: "pragmatic, like a wyvern would be. Egg hatches, young is capable, quick test then let them go." That's how he handles Eric: one lesson, one test, gone. He takes the baby the way a rider takes a good egg (121), and he gives orders, not speeches (541).
   - Lord of the sky knights, wyvern rider: a smoke-coloured, snakelike wyvern (253). Kills the queen and takes the baby. Hates slave drivers (240). A crafter. Creed: free people all die, slaves are spared (558).
   - Revealed in the Parts as **Golath**, the Vervadian Y'marr, freed from the blood pact by Gabri (2719, 2733-2756).
-- **Gunthred** (144, 1220): king ⚠ or emperor of Trojia. **Methlin**: a senator.
-- **J'harra** (179). The Onyx Knight, Trojian general, curved sword ("katana", 2692 ⚠ register), green eyes (2225). Conquered the Vervadian horse lords with Vallech. Spelled "Jharra" once (3033). Killed by Hart (3038).
-- **The camp general** (142). Unnamed and abusive ("arseling", "Uncle Teddy" at 434). Runs slaves on the quiet.
+- **Gunthred Gervarding** (144, 1220): king ⚠ or emperor of Trojia. RULED 2026-12-17: Gervarding, on the page once, at 144. The editor's gloss, the author's to strike: of Gervard's line (Gervard, second king of Trojia, 1882-1884). **Methlin**: a senator.
+- **J'harra Dunmere** (179). RULED 2026-12-17: Dunmere, on the page once, at 179. The Onyx Knight, Trojian general, curved sword ("katana", 2692 ⚠ register), green eyes (2225). Conquered the Vervadian horse lords with Vallech. Spelled "Jharra" once (3033). Killed by Hart (3038).
+- **The Prefect** (142), the commander of Eric's camp in Ch 1-9. Abusive ("arseling"). Runs slaves on the quiet.
+  - RULED 2026-12-17: his title is Prefect, not general (Section 3.2).
+  - He has no name on the page, because Eric never learns it: all he can give the guard at 434 is "'sir' or 'Prefect.'" In the lore his name is **Odric**, a throwaway. If it ever lands on the page, someone other than Eric says it.
+  - RULED 2026-12-17: the wenches' nickname for him, "Uncle Teddy" (434), is dropped.
 - **Others:** Cornelian, leader of the infantry (427); Joshua, an older recruit (146); Francis (635).
 
 ### The Beast's side
@@ -287,6 +298,8 @@ Places:
   - The **Blue Wings**, Mercia's pegii riders, ranked Blue (squads of 16), Green (8), Yellow (quads of 4) and Red (commanders).
   - **Platoon VI** ⚠ (also "Platoon Six").
 - **Trojia's forces:** sky knights (wyvern riders, Vallech's), the infantry (fifth ⚠ or twenty-second), legions, devastators (powder cannons), and the Onyx Knight.
+- **The camp Prefect** (RULED 2026-12-17). Trojia fields legions, and the prefect of a camp runs it and drills the recruits. It replaces "general" for the commander of Eric's camp (Section 2).
+- **The Trojian war chant** (RULED 2026-12-17, the author's words): "For the emperor! For Trojia!" Lower-case "emperor", like the rest of the book. The recruits take it up in the Ch 1 skirmish, and Eric with them (194).
 - **The Hellhounds**, a bandit gang.
 - **The cult:** journeyman acolyte, bishop, Bloodletter, high priest.
 - **Religion:**
@@ -362,7 +375,7 @@ Places:
 ### 3.5 Timeline (story order)
 
 1. **Prologue.** The heir is born. The capital is attacked, the mage dies, Vallech kills the queen and takes the baby.
-2. **15 years later (Ch 1-2).** Wrestling and the tourney. Eric beats Vallech, becomes his apprentice, gets the egg, flies east, and the Shan raid. Gerik.
+2. **15 years later (Ch 1-2).** Wrestling and the tourney. Eric beats a helmed stranger in the last bout, who is Vallech in disguise. RULED 2026-12-17: only Eric knows, the crowd never learns it, and Vallech let him (253). He becomes Vallech's apprentice, gets the egg, flies east, and the Shan raid. Gerik.
 3. **Ch 3-9.** The egg hatches red, the scouting of Tora, the juggler, the crafting lessons, the Reman key, the assault on Tora, and the juggler revealed as royal.
 4. **Ch 10-19.**
    - Eric and 21 knights captured and tortured; Lief frees Eric and Gerik is left behind.
@@ -470,7 +483,7 @@ Rows marked **RULING** are the author's call (see Section 8). Until then the edi
 - **Brazen's shop name:** see Section 2.
 - **The Ch 24 and 25 dream:** the count of who is present (1427 vs 1466), and whether Adelia is there.
 - **Troop arithmetic:**
-  - Tora's men: six thousand in the city plus ten thousand from the suburbs (392), two thousand in the suburbs (381), eight to ten thousand (439).
+  - Tora's men: RULED 2026-12-17, sixteen thousand armed men. 384 and 392 said so already, and 557 has them nearly double the ten thousand Trojians (381). Eric's report at 439 said "between eight and ten thousand"; in the edited copy it says "close to sixteen thousand". Nobody dies between the two counts: he reports the day before the attack. Still on the page: an hour's count of two thousand in the suburbs (381) against "the ten thousand from the suburbs" (392).
   - The legions: twenty legions and a thousand men (1257) vs one legion being three hundred men (1226-1228).
   - Blademasters: 50 or 75 (2213-2214) vs 149 journeymen (2216).
   - Trojians: "thirty, and forty thousand" (2146).
@@ -636,3 +649,19 @@ The editor asks these once, records the answers in "Running bible updates", and 
     - which combinations are possible at all;
     - whether the hidden 7th is the general exception;
     - whether the Flame is subject to polarity.
+17. ~~Last names~~ RULED on 2026-12-17 (Section 2). Vallech Skarde, Gunthred Gervarding, J'harra Dunmere, Gerik Holt and Queen Aldreda. Eric stays son-of-none. The camp commander is the Prefect, Odric in the lore only. The royal mage stays unnamed. Still open, with the editor's proposals (none is in the text):
+    - Ignis: Barrow, Hayward or Tarn, or leave him Ignis;
+    - Droft: Baxter, Kettle or Oakes, or leave him Droft;
+    - Lief's father, the king at 633-634: Hallvard, Asmund or Ragnald, or leave him "the king";
+    - whether Hordrar and Jared get a second name.
+18. ~~The Ch 1 tourney~~ RULED on 2026-12-17. Vallech fights Eric in disguise, and the crowd never learns that Eric beat the lord. Eric knows him by a tell the crowd can't read, and a short flashback has Vallech training him. Eric's speech to the recruits is gone: he joins the war chant instead (194). The author's reason: "We're basically removing cringe." As taken in the edited copy, and the author's to change:
+    - the stranger wears a pot helm with the cheek-plates tied shut, and the announcer gives a name Eric has never heard (174, 176);
+    - the tell: he raps his lance twice below the head and listens. "Wood tells you before it breaks. Ask it every time." (174-176);
+    - the lesson: turning a thrust aside with the shaft. Shown once, tested once, then "That will do" and he walks off (175);
+    - in the ring he says "That will do" again, too quietly for the benches, then "I submit." (178). About six hundred men watch and not one of them knows (179);
+    - the Prefect passes on Vallech's reason for sending Eric out early: a wyvern is biting through bone the day it hatches (147).
+19. ~~Vallech's character~~ RULED on 2026-12-17: pragmatic, like a wyvern (Section 2). He gives orders, not speeches, so the muster at 541 is one plain order. Still open:
+    - his greeting at 438 ("what a pleasant surprise, come, come", "like a close friend") is warmer than that. Keep it, or cool it down?
+    - Ch 8 is still titled "Words of Encouragement", and it no longer has a speech in it.
+20. ~~Tora's garrison~~ RULED on 2026-12-17: sixteen thousand armed men (5.2).
+21. ~~Quips and plain views~~ RULED on 2026-12-17. His quips stay, and so does a character's plain view of the world. Don't flag these again: "Great, enthusiasm, I like it." (537), "Wow, he thought. This is fantastic!" (530), and Eric on women's "gossiping and bickering" (425). "Cringe" means earnest speeches and a soft Vallech, not the jokes.
