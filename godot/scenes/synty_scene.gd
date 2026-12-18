@@ -33,6 +33,7 @@ const LOOKS := {"knife": ["SM_Wep_Knife_Small_01"], "dagger": ["SM_Wep_Knife_Sma
 const HANDS := {"knife": ["PolygonDungeonRealms/Models/SM_Wep_Knife_Small_01.fbx", "SM_Wep_Knife_Small_01", "PolygonDungeonRealms_01_A"]}
 
 var _args: Dictionary = {}
+var _room := ""                 # the sort of room this cell is, off tools/interiors.py's list; "" for the rest
 var _meshes: Dictionary = {}
 var _materials: Dictionary = {}
 var _cams: Array = []
@@ -280,6 +281,7 @@ func _ready() -> void:
 	if _carry.has("search"):
 		_search.take_back(_carry["search"])
 	_search.add(path.get_file().get_basename(), data.get("stashes", []))
+	_room = String(data.get("room", ""))
 	_build_stashes(path.get_file().get_basename())
 	_show_hours()   # a cell that's only being looked at (--shots) keeps its hours as well
 	_lying = Rest.new()
@@ -489,6 +491,7 @@ func _ready() -> void:
 				if ashore:
 					_ring.raise(int(_made.get("heat", 0)))
 				_street = Street.new()
+				_street.room = _room
 				_street.subtitles = int(Saves.settings().get("subtitles", 1)) == 1
 				_street.big = int(Saves.settings().get("subtitle_size", 0)) == 1
 				_street.ring = _ring

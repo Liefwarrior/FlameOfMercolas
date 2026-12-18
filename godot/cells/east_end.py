@@ -566,6 +566,18 @@ c.place("gullet.foot", RAMP0 - 1.5, 0, GULLET_Z, "crossing", site="gullet")
 c.place("gullet.head", RAMP1 + 2.0, T1, GULLET_Z, "crossing", site="gullet")
 c.place("gullet.back", 84.0, T1, 6.6, "crossing", site="gullet")
 
+# ---------------------------------------------------------------- doors off the short list
+# Rooms out of tools/interiors.py, each behind a house the rows had already rolled: only the door is
+# new. Two on the ground row behind the working yards, two on the back lane's far side.
+# (the house's door as the row put it, its tier, and the line its row is built to)
+for key, site, to, label, hx, hz, hy, line in (
+        ("fenners", "K15", "fenners_pawn", "Fenner's Pawn", 42.21, 11.59, 0, 10.0),
+        ("longstore", "K29", "long_store", "The Long Store", 35.55, 11.24, 0, 10.0),
+        ("rows", "K19", "the_rows", "The Rows", 77.21, 11.81, T1, 10.4),
+        ("slopchest", "K28", "slop_chest", "The Slop-Chest", 70.21, 11.74, T1, 10.4)):      # not the next one east: a ruin wall stands across that door
+    c.place(key + ".door", hx, hy, min(hz - 1.7, line - 0.7), "door", site=site)
+    c.door(key, hx, hy, hz - 0.7, 180, to=to, at="door", label=label, wide=1.4, tall=2.4)
+
 # ================================================================ K13 the Drowned Hold
 # Condemned these nine years, officially empty, and going into the water a course at a time.
 HX0, HX1, HZ0, HZ1 = 96.0, 112.0, -11.5, 1.6

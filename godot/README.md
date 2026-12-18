@@ -128,6 +128,7 @@ Keep off the presets with pointed ears (10, 27, 29, 76, 96, 107) -- there's nobo
     python godot/cells/sailmakers_loft.py
     godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_loft.txt
     godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_short_list.txt
+    godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_east_doors.txt
 
 Off it so far, each a house the street's rows had already rolled with a door hung on it:
 
@@ -138,9 +139,20 @@ Off it so far, each a house the street's rows had already rolled with a door hun
 | K23 | the Cooper's Shed | workshed | Stave, four journeymen | Ropewynd, two doors up from the Loft |
 | K05 | the Lantern Room | taphouse | Sethra, a pot-girl, three drinking | the Tarwalk, west of the Gull's plaza |
 | K04 | the Bilge | taphouse | Redda, a potman, three sailors | the Tarwalk, east of the Weighhouse |
+| K15 | Fenner's Pawn | shop | Fenner behind a grille, one clerk | the east end, the row behind the working yards |
+| K29 | the Long Store | workshed, no beds | Dray, four hands -- nobody after eight | the east end, same row, a door west of Fenner's |
+| K19 | the Rows | bunkhouse | Vetch, two lodgers from dusk | the Gullet's back lane, far side |
+| K28 | the Slop-Chest | shop | Neddry, two folders | the back lane, next door west of the Rows |
 
 Which house is which is my pick off the gazetteer's clusters, not canon -- move a door by changing one
-line in `cells/tarwalk_gull.py`. A keeper's first words are a row in `content/raws/dialogue/greetings_keepers.json`.
+line in `cells/tarwalk_gull.py` or `cells/east_end.py`. A keeper's first words are a row in
+`content/raws/dialogue/greetings_keepers.json`. `Interior(..., beds=False)` racks a workshed where the bunks
+would go, for a keeper who lodges out (`lodges_out=True`).
+
+A built room says what kind it is (`"room"` in its JSON). The things people say as you go by indoors
+(`pass.room.*` in the barks) were written for a taproom, so only a taphouse says them now; a shop or a
+bunkhouse looks for `pass.shop`, `pass.bunkhouse` and so on, and there aren't any of those yet, so
+they keep quiet till somebody writes them (`Street.room_key`, `tools/voices_check.gd`).
 A room's window is lit the same at midnight as at noon -- that's every indoor cell, not only these.
 
 ## People
@@ -1825,9 +1837,9 @@ What the slice still wants, in the order I'd take it. The slice is DECISIONS.md'
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
 Not across from the old window build yet: the
-17 notables not placed yet (the east end's shops, the yards and the salt row, the other two compound holders and the ruin,
+13 notables not placed yet (Gilt, Squall, the yards and the salt row, the other two compound holders and the ruin,
 Cull, Herdis and Sedge). Each is a room off the short list now (`tools/interiors.py`, under Cells) and a door on a street;
-five are in. The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
+nine are in. The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
 the Bloodletter's letters (`tools/letters_check.gd`).
 
 - The Quiet Tenant (game/tenant.gd, plays/the_sheet.txt): the mission sheet, Finch taken out of

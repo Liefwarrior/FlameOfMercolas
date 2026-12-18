@@ -106,6 +106,7 @@ var _words_t := 0.0
 var _ambient := false        # what's up now is chatter, and something said to you can go over it
 var _event_at := -100.0      # when something was last said to you that wasn't chatter
 var _outside := true
+var room := ""               # indoors, the sort of room off the short list ("shop", "bunkhouse"...); "" is a taproom or a hall
 var _was_at: Dictionary = {}    # i -> where they were at the last look
 var _still: Dictionary = {}     # i -> stood still since it
 var _reach := -1   # the sim's kWitnessReachTiles, once asked
@@ -779,6 +780,13 @@ func _seen_said() -> bool:
 	return false
 
 
+## Whose passing lines a room's people say. pass.room is written for a taproom ("Drink, or don't,
+## but don't hover."), so only a room that pours gets it; a shop or a bunkhouse says its own
+## (pass.shop...), and till those are written it keeps its mouth shut.
+static func room_key(kind: String) -> String:
+	return "pass.room" if kind.is_empty() or kind == "taphouse" else "pass." + kind
+
+
 ## The one line as you go by, from the nearest mouth that hasn't had its say. Crouched, only
 ## somebody facing you sees you to say it.
 func _in_passing() -> bool:
@@ -801,7 +809,7 @@ func _in_passing() -> bool:
 			if not own.is_empty():
 				keys.push_front(own)
 		else:
-			keys = Voices.chain("pass.room", "", family)
+			keys = Voices.chain(room_key(room), "", family)
 		var text := voices.pick(keys, mouth, String(tags.get("name", "")), now, "", _not_for_you)
 		if text.is_empty():
 			continue

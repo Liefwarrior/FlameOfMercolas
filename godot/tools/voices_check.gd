@@ -109,6 +109,15 @@ func _picker() -> void:
 		return
 	if Voices.chain("pass", "sailor", "maritime") != ["pass.sailor", "pass.maritime", "pass"]:
 		wrong.append("a sailor's rungs are %s" % [Voices.chain("pass", "sailor", "maritime")])
+	# a taproom's lines are a taproom's: a bunkhouse's landlord doesn't tell you to drink or not hover
+	if Street.room_key("") != "pass.room" or Street.room_key("taphouse") != "pass.room":
+		wrong.append("a taproom's passing lines come off %s" % Street.room_key("taphouse"))
+	if Street.room_key("bunkhouse") != "pass.bunkhouse":
+		wrong.append("a bunkhouse's passing lines come off %s" % Street.room_key("bunkhouse"))
+	for kind: String in ["shop", "bunkhouse", "workshed", "house", "hut"]:
+		for k: String in Voices.chain(Street.room_key(kind), "", "trade"):
+			if k.begins_with("pass.room"):
+				wrong.append("a %s borrows the taproom's lines (%s)" % [kind, k])
 	if Voices.chain("pass", "", "serf") != ["pass.serf", "pass"]:
 		wrong.append("a dockhand's rungs are %s" % [Voices.chain("pass", "", "serf")])
 	if Voices.own_key("pass", "Petra Barnacre") != "pass.who.petra_barnacre":

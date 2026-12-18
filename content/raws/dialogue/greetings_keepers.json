@@ -39,6 +39,34 @@
       "again": "Back to a wall. I meant it.",
       "canon": "notables.json redda (pay-night runs through her taproom like a tide); docs/design/DOCKS-GAZETTEER.md 3 (K04 the Bilge).",
       "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "fenner",
+      "text": "Wielder. If it's a ticket you've come about, it's past its day and sold. If it's not, go on.",
+      "again": "Go on, then.",
+      "canon": "notables.json fenner; docs/design/DOCKS-GAZETTEER.md 3 (K15 Fenner's Pawn).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "dray",
+      "text": "Eleven hands and no watchman, Wielder. I wrote it up twice. Count the racking yourself if you like.",
+      "again": "Count it yourself.",
+      "canon": "notables.json dray (no night-watchman posted, reported upward twice); docs/design/DOCKS-GAZETTEER.md 3.1 (K29 the Long Store).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "vetch",
+      "text": "Wielder. Mind the ropes, they're low.",
+      "again": "Low ropes.",
+      "canon": "notables.json vetch (he does not volunteer; he waits to be asked properly); docs/design/DOCKS-GAZETTEER.md 3 (K19 the Rows).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "neddry",
+      "text": "Oilskins on the left, wool on the right. Worn once, the lot of it, Wielder, and I'll not say by who.",
+      "again": "Left, oilskins. Right, wool.",
+      "canon": "notables.json neddry; docs/design/DOCKS-GAZETTEER.md 3.1 (K28 the Slop-Chest, sailors' clothing and dry-goods).",
+      "provenance": "Godot migration, the interiors short list (2026-12-18)."
     }
   ]
 }

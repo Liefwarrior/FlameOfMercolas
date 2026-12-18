@@ -83,6 +83,7 @@ class Cell:
         self.areas = []
         self.roofs = []       # the tops a body up on is on the roofs (game/climb.gd): a roof run's
         self.title = None     # (where, name, a line under it): said in the corner when you walk in
+        self.room = ""        # what sort of room, off tools/interiors.py's list: who says what in passing
         self.people, self._cast, self._atlases = [], None, None
         self.count = 0
         self.house_skin = {}  # kit material -> the swatch this cell wears by default
@@ -504,6 +505,8 @@ class Cell:
                "smokes": self.smokes, "people": self.people, "doors": self.doors, "clues": self.clues}
         if self.title:
             doc["where"], doc["title"], doc["sub"] = self.title
+        if self.room:
+            doc["room"] = self.room
         if self.water:
             doc["water"] = self.water
         if self.edge:

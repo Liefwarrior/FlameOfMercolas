@@ -94,7 +94,7 @@ def plain(sex="m", cloth="04_A", hair=0, beard=0):
 
 class Interior:
     def __init__(self, key, kind, title, back, seed=1, door="The street door", where="The Docks of Granadad",
-                 sub="", work=None):
+                 sub="", work=None, beds=True):
         if kind not in KINDS:
             raise ValueError("no interior called %s: %s" % (kind, ", ".join(sorted(KINDS))))
         self.key, self.kind, self.title = key, kind, title
@@ -105,6 +105,7 @@ class Interior:
         self.rng = random.Random(seed)
         self.spots, self.boxes, self.hands = {}, {}, []
         self.work = work or DEAL                                    # what a shed works in: deal, canvas, hemp
+        self.beds = beds                                            # False: nobody sleeps here (a store's keeper lodges out)
         self._shell()
         wide = 2.2 if kind == "workshed" else 1.1
         self.r.leaf(MID, 0.0, wide=wide, tall=2.2 if kind != "hut" else 1.9)
@@ -114,6 +115,7 @@ class Interior:
         getattr(self, "_" + kind)()
         c.area(title, self.L, 0.0, self.R, self.D)
         c.title = (where, title, sub)
+        c.room = kind
         c.defaults = {"mood": "room"}
 
     # ------------------------------------------------------------ the shell
@@ -403,13 +405,17 @@ class Interior:
         r.candle(R - 0.4, 0.78, D - 0.4)
         self._chest("strongbox", R - 2.1, D - 0.35)
         self._chest("toolchest", L + 1.25, 8.7, long="z")
-        b0 = self._bed(L + 0.05, D - 1.95)                           # a bunk or two at the back
-        self._bed(L + 1.9, D - 1.95, blanket=WOOL_B)
+        if self.beds:
+            b0 = self._bed(L + 0.05, D - 1.95)                       # a bunk or two at the back
+            self._bed(L + 1.9, D - 1.95, blanket=WOOL_B)
+        else:
+            self._shelves(L, L + 3.0, D, tiers=4, into=-1)           # or racking, where nobody sleeps
         r.window(3.5, L, "z", sill=1.5, wide=1.2, tall=1.3, into=1, energy=2.0, reach=8.0)
         r.window(6.5, R, "z", sill=1.5, wide=1.2, tall=1.3, into=-1, energy=2.0, reach=8.0)
         r.lantern(MID, 3.3, 8.6, energy=2.0, reach=8.0)
         self._spot("post", MID + 1.4, 5.1, (MID, 5.1))
-        self._spot("bed", b0[2] + SIT, (b0[1] + b0[3]) / 2, (R, (b0[1] + b0[3]) / 2))
+        if self.beds:
+            self._spot("bed", b0[2] + SIT, (b0[1] + b0[3]) / 2, (R, (b0[1] + b0[3]) / 2))
         self._hand(L + 1.2, 3.4, (L, 3.4))
         self._hand(R - 1.2, 4.6, (R, 4.6))
         self._hand(L + 1.2, 6.6, (L, 6.6))
@@ -472,11 +478,13 @@ class Interior:
         """Whoever keeps it: at the post, and sat on the bed between the `abed` hours. `lodges_out`
         is somebody who walks in of a morning: they're only here for `hours`."""
         px, pz, face = self.spots["post"]
-        bx, bz, bface = self.spots["bed"]
+        if not lodges_out and "bed" not in self.spots:
+            raise ValueError("%s has no bed: its keeper lodges out" % self.key)
         if lodges_out:
             self.c.person(model, px, 0, pz, face=face, clip="stand", name=name, who=who, job=job, call=call,
                           hours=hours or (6, 20), **more)
         else:
+            bx, bz, bface = self.spots["bed"]
             self.c.person(model, px, 0, pz, face=face, clip="stand", name=name, who=who, job=job, call=call,
                           hours=hours, night=((bx, bz), bface, abed), **more)
         return self

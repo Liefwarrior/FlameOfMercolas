@@ -1,0 +1,42 @@
+# The east end's four doors off the short list (tools/interiors.py), in and out of each, nobody at
+# the keys: Fenner's Pawn and the Long Store behind the working yards, the Rows and the Slop-Chest
+# on the Gullet's back lane.
+#
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_east_doors.txt
+#
+# Give it a --saves of its own. A couple of minutes.
+
+menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
+
+# -- out by the east gate
+door:east.end
+wait:2
+
+door:fenners
+wait:2
+see:pawn
+fenner:work
+door:door
+wait:2
+
+door:longstore
+wait:2
+see:store
+dray:work
+door:door
+wait:2
+
+door:rows
+wait:2
+see:rows
+vetch:work
+door:door
+wait:2
+
+door:slopchest
+wait:2
+see:slops
+neddry:work
+door:door
+wait:2
+see:lane
