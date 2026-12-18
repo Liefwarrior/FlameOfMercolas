@@ -1,0 +1,37 @@
+# The Quiet Tenant, sheet to hand-in, nobody at the keys. Onna puts the Mission's sheet in your
+# hand on the Tarwalk; Finch isn't in the Gull's snug till ten, so you wait for him; then it's
+# bare hands in the corner settle till he's on the boards, over your shoulder with him, and the
+# Mission's door is where it ends.
+#
+#   godot --path godot -- --title --fight-log --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_tenant.txt
+#
+# Give it a --saves of its own or it'll write over a real game. About two minutes.
+#
+# IT DOESN'T GET THERE YET, and that's the game and not the play. Three with the hands take Finch
+# to 1 of 24, he breaks and runs, Kled says his piece, and the fourth kills him: he swings back
+# meaning harm, so the moment he's bloodied the fight's a lethal one (brawl.cpp, classifyFight, B3)
+# and a man put down in a lethal fight is dead. The play stops there and says so. Everything past
+# punch:finch is what it'll do the day he goes down breathing.
+
+# -- somebody with the hands for it
+menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
+
+# -- the sheet, six seconds in, and the letter six after
+wait:7
+wait:6
+
+# -- he keeps late hours
+hours:4
+
+# -- the Gull, and the worn place on the corner settle
+door:gull
+punch:finch
+
+# -- up he comes
+hook
+page:journal
+
+# -- and home with him
+door:street
+door:mission
+page:journal

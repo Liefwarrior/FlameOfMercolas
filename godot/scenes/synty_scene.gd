@@ -34,6 +34,8 @@ const HANDS := {"knife": ["PolygonDungeonRealms/Models/SM_Wep_Knife_Small_01.fbx
 
 var _args: Dictionary = {}
 var _script_tries := 0          # how many looks a play's leg has had at the thing it's stood in front of
+var _script_punch := false      # a play's punch leg has the left button: press, let go, press
+var _script_mark: Node3D = null # and who it's for: the button's let go the step they're down, so nobody else gets one
 var _room := ""                 # the sort of room this cell is, off tools/interiors.py's list; "" for the rest
 var _meshes: Dictionary = {}
 var _materials: Dictionary = {}
@@ -2564,6 +2566,106 @@ func _run_script(delta: float) -> void:
 			_guard_t = float(_script[0])
 			_script.remove_at(0)
 		return
+	if want == "hours":   # hours:n waits that many hours off the wait page, where the wait page would let you
+		var n := 1
+		_script.remove_at(0)
+		if not _script.is_empty() and not String(_script[0]).begins_with("@"):
+			n = int(_script[0])
+			_script.remove_at(0)
+		var no := _why_no_wait()
+		if not no.is_empty():
+			print("talk: can't wait here (%s)" % no)
+			get_tree().quit(2)
+			return
+		_pass_hours(n, false)
+		print("hours: waited %d, and it's %02d:%02d" % [n, int(_hour), int(fposmod(_hour, 1.0) * 60.0)])
+		return
+	if want == "punch":   # punch:who throws the first one at somebody stood about, and keeps on till they're on the boards
+		var called := String(_script[1]) if _script.size() > 1 else ""
+		var k := -1
+		for i in _people.size():
+			var tags: Dictionary = _people[i]["tags"]
+			var node: Node3D = _people[i]["node"]
+			if is_instance_valid(node) and node.is_visible_in_tree() \
+					and called in [String(tags.get("who", "")), String(tags.get("call", "")).to_lower()]:
+				k = i
+		if k < 0 or _steel == null:
+			print("talk: nobody here to punch called %s (it's %02d:%02d)" % [called, int(maxf(_hour, 0.0)), int(fposmod(maxf(_hour, 0.0), 1.0) * 60.0)])
+			get_tree().quit(2)
+			return
+		var him: Node3D = _people[k]["node"]
+		_script_mark = him
+		var rec := {}
+		for f: Dictionary in _steel.foes:
+			if f.get("node") == him:
+				rec = f
+		if _script_who == "":
+			if not _stand_in_reach(him):
+				print("talk: nowhere to stand in reach of %s" % called)
+				get_tree().quit(2)
+				return
+			_script_who = "punch"
+			_script_tries = 0
+			_script_punch = true
+			return
+		_script_tries += 1
+		if not rec.is_empty() and rec["dead"]:
+			# hands don't kill till the fight's turned, and it turns when somebody who means harm is bloodied
+			_script_punch = false
+			_steel.auto = {}
+			print("talk: went to put %s on the boards and killed them: the fight had turned lethal (%d swings thrown)" % [called, _steel.swings])
+			get_tree().quit(2)
+			return
+		if not rec.is_empty() and int(rec.get("floored", 0)) > 0:
+			_script_punch = false
+			_steel.auto = {}
+			_script = _script.slice(2)
+			_script_who = ""
+			print("punch: %s is on the boards at step %d, you've %d of %d health" % [called, _steel.tick, _steel.hp, _steel.hp_max])
+			if _args.has("snap"):
+				_script_busy = true
+				await _snap("punch-" + called)
+				_script_busy = false
+			return
+		if _steel.down or _script_tries > 70:
+			_script_punch = false
+			_steel.auto = {}
+			print("talk: went for %s and %s (%d swings thrown; %s; you're %.1f m off them)" % [called,
+					"was put down" if _steel.down else "never got them down", _steel.swings,
+					"never touched them" if rec.is_empty() else "they've %d of %d left" % [int(rec["hp"]), int(rec["hp_max"])],
+					_player.global_position.distance_to(him.global_position)])
+			get_tree().quit(2)
+			return
+		if rec.is_empty() or (not rec["awake"] and int(rec.get("away", 0)) == 0):
+			# sat where they sit, not hit yet or broke and came back to it: stood in front of them
+			# with the left button going, since there's a settle and a table the fight's feet won't go round
+			_steel.auto = {}
+			if not _script_punch or _player.global_position.distance_to(him.global_position) > _steel.reach:
+				_script_punch = _stand_in_reach(him)
+			var look := him.global_position + Vector3(0, 1.2, 0) - _camera.global_position
+			_yaw = atan2(-look.x, -look.z)
+			_pitch = atan2(look.y, Vector2(look.x, look.z).length())
+		else:   # up and in it, or running: the fight's own hands and feet, for him and nobody else
+			_script_punch = false
+			if _steel.auto.is_empty():
+				_steel.auto = {"only": him}
+		return
+	if want == "hook":   # hook presses E on whatever a hook's put on the prompt (Take him up, say)
+		if _offer != null and Hooks.interact(_offer, _offer_at):
+			_script.remove_at(0)
+			_script_who = ""
+			print("hook: took it")
+			if _args.has("snap"):
+				_script_busy = true
+				await _snap("hook")
+				_script_busy = false
+			return
+		_script_tries = _script_tries + 1 if _script_who == "hook" else 0
+		_script_who = "hook"
+		if _script_tries > 20:
+			print("talk: no hook ever put anything on the prompt (%s)" % _in_the_way())
+			get_tree().quit(2)
+		return
 	if want == "wait":   # wait:seconds stands there and lets what's happening happen
 		var long := 1.0
 		_script.remove_at(0)
@@ -2907,6 +3009,8 @@ func _physics_process(delta: float) -> void:
 			_yaw = lerp_angle(_yaw, hands["yaw"], 0.3)
 			_pitch = lerpf(_pitch, hands["pitch"], 0.15)
 			run = false
+		elif _script_punch:   # a play's first punch: a quick one, over and over, at whoever it's stood in front of
+			attack = _steps % 14 < 3 and _punch_up()
 		elif _drive.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			attack = Actions.held(&"attack")   # the left button, or the right trigger
 			guard = Actions.held(&"block")   # the right button, or the left trigger
@@ -3039,6 +3143,39 @@ func _step_on(at: Vector3) -> String:
 ## Timber, by its paint: brown, and not the red of brick.
 func _timber(r: float, g: float, b: float) -> bool:
 	return r > b * 1.7 and r > g * 1.2 and r < g * 1.6
+
+
+## Whether a play's punch leg still has somebody to hit: up, and not dead.
+func _punch_up() -> bool:
+	if _steel == null or not is_instance_valid(_script_mark):
+		return false
+	for f: Dictionary in _steel.foes:
+		if f.get("node") == _script_mark:
+			return not f["dead"] and int(f.get("floored", 0)) == 0
+	return true
+
+
+## A play's punch leg: stood as near somebody as there's floor for, nothing between you, looking at
+## their chest. False if there's nowhere.
+func _stand_in_reach(him: Node3D) -> bool:
+	var at := him.global_position
+	for reach: float in [0.9, 0.75, 1.05]:
+		for turn in 8:
+			var stand := at + Vector3(sin(turn * PI / 4.0), 0, cos(turn * PI / 4.0)) * reach
+			var down := _ray(stand + Vector3(0, 0.8, 0), stand - Vector3(0, 3.0, 0), 1)
+			if down.is_empty() or absf(float(down["position"].y) - at.y) > 0.5:
+				continue
+			var eye: Vector3 = down["position"] + Vector3(0, 1.6, 0)
+			if not _ray(eye, at + Vector3(0, 1.2, 0), 1).is_empty():
+				continue   # a table or a wall between you
+			_player.global_position = (down["position"] as Vector3) + Vector3(0, 0.05, 0)
+			_player.velocity = Vector3.ZERO
+			var look := at + Vector3(0, 1.2, 0) - eye
+			_yaw = atan2(-look.x, -look.z)
+			_pitch = atan2(look.y, Vector2(look.x, look.z).length())
+			_player.rotation.y = _yaw
+			return true
+	return false
 
 
 ## A room's windows are the day's. By day the glass is hot and throws the sun across the floor;

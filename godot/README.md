@@ -116,6 +116,13 @@ Two things the kit needed from the game, and any cell can use them: `c.stash(...
 cell carries itself, and `night=((x, z), (face x, face z), (from, to))` on a `person` for where
 they are instead between two hours.
 
+Three more legs a play has: `hours:4` waits that long off the wait page (and won't where the page
+wouldn't), `punch:finch` stands you in front of somebody who's only stood about, throws the first one
+and keeps on for him and nobody else till he's on the boards, and `hook` presses E on whatever a hook's
+put on the prompt. `plays/the_tenant.txt` is the Quiet Tenant with them, and it stops at the punch:
+Finch comes out of it dead every time, not down (the play's own header says why). So the sheet's
+second half is still only `tools/tenant_check.gd`'s, and `hook` hasn't had a prompt to press yet.
+
 In a play, `stash:chest` stands you at that box with a clear look, opens it off the real prompt, saves the
 page (`stash-chest.png`), takes the lot and shuts it; a locked one says its lock and is left alone
 (`plays/the_short_list.txt` does both in the Hardtack Oven: three loaves out of the chest, a plain lock on the till).
@@ -463,8 +470,8 @@ Gull's door already does about a brawl.
     godot --headless --path godot --script res://tools/tenant_check.gd
     godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_sheet.txt
 
-The play is the courier's half. The punch and the carry are the check's till a play can throw
-the first one.
+The play is the courier's half. `plays/the_tenant.txt` throws the punch, and stops there with Finch
+dead on the boards (see Cells, the play legs); the carry is still only the check's.
 
 ## Doors
 

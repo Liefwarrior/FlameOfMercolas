@@ -4,7 +4,7 @@
 #
 # Give it a --saves of its own. Under a minute. It's the courier's half: the sheet in your hand,
 # the Gull in the book, the letter under Letters. Putting Finch on the boards and carrying him
-# home is tools/tenant_check.gd's till a play can throw the first punch.
+# home is plays/the_tenant.txt, and tools/tenant_check.gd with nobody's fists in it.
 
 menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
 

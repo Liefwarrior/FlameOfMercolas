@@ -2084,6 +2084,8 @@ func drive() -> Dictionary:
 			continue
 		if not f["sprung"]:
 			continue
+		if auto.has("only") and (f["node"] != auto["only"] or int(f.get("floored", 0)) > 0):
+			continue   # asked to go for one man and leave it there: nobody else, and not once he's on the boards
 		var d: float = (f["node"] as Node3D).global_position.distance_to(_player.global_position)
 		if d < mark_d:
 			mark = f
