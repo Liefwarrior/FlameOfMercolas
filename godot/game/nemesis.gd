@@ -193,6 +193,8 @@ func swung_at(f: Dictionary, hard: bool) -> void:
 	if rival.size() >= 9:   # what he brings to the rematch (armRivals)
 		f["weapon"] = rival[6]
 		f["intent"] = rival[7]
+	if Tenant.wanted_alive(String((f.get("tags", {}) as Dictionary).get("who", ""))):
+		f["intent"] = 0   # the Mission's quarry: he's to be carried in, so he never makes it a killing fight
 	if house:
 		sim.call("door_offence", Offence.BRAWLED)
 		_join(f)

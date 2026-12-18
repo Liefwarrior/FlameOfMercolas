@@ -79,6 +79,13 @@ static func gone(who: String) -> bool:
 	return who == QUARRY and here != null and (here.carry or here.over())
 
 
+## Is this the man the sheet wants brought in breathing? While it's live he doesn't mean you harm
+## when you go for him: he shoves and covers up, so it stays a bar fight however bloodied he gets,
+## and a man put down in a bar fight is only down (game/nemesis.gd asks, on the blow).
+static func wanted_alive(who: String) -> bool:
+	return who == QUARRY and here != null and here.live() and not here.carry
+
+
 # ---------------------------------------------------------------- where it stands
 func live() -> bool:
 	return book.live(CASE)

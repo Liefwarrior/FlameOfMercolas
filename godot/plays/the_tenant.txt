@@ -3,15 +3,13 @@
 # bare hands in the corner settle till he's on the boards, over your shoulder with him, and the
 # Mission's door is where it ends.
 #
-#   godot --path godot -- --title --fight-log --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_tenant.txt
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_tenant.txt
 #
 # Give it a --saves of its own or it'll write over a real game. About two minutes.
 #
-# IT DOESN'T GET THERE YET, and that's the game and not the play. Three with the hands take Finch
-# to 1 of 24, he breaks and runs, Kled says his piece, and the fourth kills him: he swings back
-# meaning harm, so the moment he's bloodied the fight's a lethal one (brawl.cpp, classifyFight, B3)
-# and a man put down in a lethal fight is dead. The play stops there and says so. Everything past
-# punch:finch is what it'll do the day he goes down breathing.
+# It's a taproom, so it isn't quiet: he swings back, and Kled has you by the collar and out on the
+# Tarwalk about the time you've got Finch up. He's the Mission's, wanted breathing, so he never
+# makes it a killing fight (Tenant.wanted_alive) and four with the hands put him down, not under.
 
 # -- somebody with the hands for it
 menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
@@ -31,7 +29,10 @@ punch:finch
 hook
 page:journal
 
+# -- Kled sees you out, Finch and all
+wait:8
+see:put-out
+
 # -- and home with him
-door:street
 door:mission
 page:journal
