@@ -762,7 +762,8 @@ c.box(79.45, T1, 1.45, 79.95, T1 + 0.42, 1.9, RSTONE)                           
 c.box(78.2, T1, 0.0, 78.65, T1 + 0.4, 0.45, RSTONE, yaw=15)
 c.box(78.55, T1, 3.15, 78.9, T1 + 0.4, 3.5, (0.45, 0.30, 0.20))                         # the crock the good-days go in
 c.box(78.53, T1 + 0.4, 3.13, 78.92, T1 + 0.43, 3.52, (0.25, 0.18, 0.12))
-c.stash("mags_crock", "Mag's crock", 78.72, T1, 3.32, size=(0.42, 0.46, 0.42), items=["bottle", "flower"], coin=5)
+c.stash("mags_crock", "Mag's crock", 78.72, T1, 3.32, size=(0.42, 0.46, 0.42), items=["bottle", "flower"], coin=5,
+        room="east_end")                                                              # it's hers: lifting it is lifting
 c.put("SM_Env_Rubble_Slab_02", 81.2, T1, 1.6, yaw=40, scale=0.45)
 c.person(HERO % 89, 79.7, T1, 1.62, face=(79.8, -4.0), clip="sit", seated=True, name="Gullet Mag", who="mag", job="wastrel",
          call="Old woman", night=((77.92, 2.8), (79.7, 0.5), (22, 5)), **plain("f", "03_A"))

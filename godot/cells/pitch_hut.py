@@ -24,7 +24,7 @@ c.box(i.R - 0.47, 0.8, 0.28, i.R - 0.13, 0.82, 0.62, (0.10, 0.14, 0.17))
 c.box(-0.3, 1.5, i.D - 0.1, -0.26, 1.56, i.D - 0.02, (0.2, 0.2, 0.21))  # his coat, on a nail, well off the hearth
 c.box(-0.5, 0.75, i.D - 0.1, -0.08, 1.5, i.D - 0.04, (0.08, 0.075, 0.07))
 
-i.keeper(HERO % 90, name="Pitch-Master Ulwer", who="ulwer", job="trade", call="Pitch-master", abed=(22, 5), hours=(20, 6),
+i.keeper(HERO % 90, name="Pitch-Master Ulwer", who="ulwer", job="maritime", call="Pitch-master", abed=(22, 5), hours=(20, 6),
          **plain("m", "04_A", 12, 8))
 i.fill("crock", "Ulwer's crock", ["bottle", "knife"], coin=9)
 i.done()

@@ -754,7 +754,7 @@ for k in range(3):
     c.box(-54.42, 0.3, -8.97 - k * 0.42, -54.18, 0.32, -8.73 - k * 0.42, (0.62, 0.55, 0.40))
 c.put("SM_Gen_Prop_Barrel_Wood_01", -54.35, 0, -10.4)                                 # and water
 c.box(-54.58, 0.9, -10.63, -54.12, 0.93, -10.17, (0.10, 0.14, 0.17))
-c.person(HERO % 90, -56.1, 0, -8.6, face=(-56.1, 0.0), clip="stand", name="Pitch-Master Ulwer", who="ulwer", job="trade",
+c.person(HERO % 90, -56.1, 0, -8.6, face=(-56.1, 0.0), clip="stand", name="Pitch-Master Ulwer", who="ulwer", job="maritime",
          call="Pitch-master", hours=(6, 20), **plain("m", "04_A", 12, 8))
 c.person(GOODMAN, -57.2, 0, -8.8, face=(-58.3, -9.3), clip="idle_look", job="serf", call="Pitch-boiler", hours=(6, 19))
 
