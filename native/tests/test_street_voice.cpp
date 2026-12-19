@@ -232,7 +232,9 @@ TEST_CASE("the table pin: the voice lane's four files are on the sheet and the c
             ++tables;
         }
     }
-    CHECK(tables == 148);  // PHASE 15+ FEEL R2: +6 pass.who / farewell.who cells
+    // PHASE 15+ FEEL R2: +6 pass.who / farewell.who cells. Godot's rooms: +5,
+    // pass.shop / workshed / bunkhouse / house / hut.
+    CHECK(tables == 153);
 }
 
 // ===========================================================================

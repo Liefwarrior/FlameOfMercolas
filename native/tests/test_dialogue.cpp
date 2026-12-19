@@ -173,7 +173,9 @@ TEST_CASE("the owner's bark tables load, all of them") {
     // Godot's lifting: +3, lift_barks.json (lift.caught, lift.seen, lift.felt).
     // Godot's Eviction: +13, eviction_barks.json (maell.take / short / yield /
     // served, the Marrow door's six, and the three plates).
-    CHECK(barks().tableCount() == 586);
+    // Godot's rooms: +5, pass.shop / workshed / bunkhouse / house / hut, on
+    // the end of voice_barks_more.json.
+    CHECK(barks().tableCount() == 591);
     CHECK(barks().rowCount() > 500);
     // Sorted by key, which is what makes lookup a binary search rather than a
     // hash whose iteration order is the standard library's business.
