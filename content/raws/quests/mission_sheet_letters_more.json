@@ -1,0 +1,18 @@
+{
+  "id": "mission_sheet_letters_more",
+  "provenance": "Laid over mission_sheet_letters.json for the Godot build's letters shelf (godot/game/letters.gd), 2026-12-18. Same id, only the fields given. The old window build doesn't read this page.",
+  "notes": "the-mission-sheet: the third paragraph said the thin fellow who walked into the Drowned Hold through a gap no man fits was Finch. That was the one fact the case added to canon, flagged for the owner's veto, and he vetoed it: the Thin Fellow is the one under the Outfall and nobody else. Finch is still the man who was paid the night the crates went in, and his pay still names the hand. The other five paragraphs are the sheet's own, word for word.",
+  "letters": [
+    {
+      "id": "the-mission-sheet",
+      "body": [
+        "Word has come from Gabri. I will not put down how, and you will not ask. What follows is his asking in my hand, which makes it the Mission's, which makes it mine.",
+        "There is a man called Finch. The roofs know him; the Watch has never once written his name. He lodges nowhere anyone can knock, and he drinks at the Gilded Gull, in the snug by the stair, from ten of the evening until the hearth dies at three.",
+        "The night the crates went into the Drowned Hold, Finch was paid. Gabri needs him asked what for, where nobody watches the asking. A skyrunner invited politely is over the slates by morning, so he is not to be invited.",
+        "Go at night, and go in quiet. Nothing edged - the house he drinks in settles its quarrels with fists and forgives them by morning, and so, on this one matter, does the Flame. Put him down, take him up, and bring him to my back room. He is to arrive bruised at the worst. If it cannot be done clean, leave it undone and come tell me so.",
+        "He keeps a strongbox in the south room over the snug, by the stair-head. His pay is in it, and his pay names the hand that paid him. Bring that too if you can. A wire opens it; a shoulder also opens it, and wakes the house.",
+        "I know what this sheet is. I have written it anyway, and I will answer for it - to the Flame, and to whatever asks after the Flame. Not to the Watch, and neither will you."
+      ]
+    }
+  ]
+}

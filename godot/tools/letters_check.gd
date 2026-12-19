@@ -43,6 +43,11 @@ func _run() -> void:
 	if dispatch.is_empty() or String(dispatch.get("dateline", "")).contains("Drowned Hold") or (dispatch.get("body", []) as Array).size() != 5 \
 			or not said.contains("my apprentice") or said.contains("I am going down") or String(dispatch.get("closing", "")) != "That is the whole of it.":
 		wrong.append("Gabri's dispatch isn't the one written from away: %s" % dispatch.get("dateline", "not on the shelf"))
+	# the Mission's sheet doesn't make Finch the thin fellow: there's one of those, and he's under the Outfall
+	var asked := "\n".join(PackedStringArray(letters.find("the-mission-sheet").get("body", [])))
+	if asked.is_empty() or asked.contains("That was Finch") or asked.contains("gap no man") or not asked.contains("Finch was paid") \
+			or (letters.find("the-mission-sheet").get("body", []) as Array).size() != 6:
+		wrong.append("the Mission's sheet still has Finch walking through the gap, or lost a paragraph")
 	var memo := letters.find("crell-memo")
 	if memo.is_empty() or String(memo.get("to", "")).contains(" his ") or not String(memo.get("to", "")).contains("Wielder"):
 		wrong.append("Crell's memo is addressed: %s" % memo.get("to", ""))

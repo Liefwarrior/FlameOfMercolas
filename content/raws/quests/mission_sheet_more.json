@@ -3,7 +3,7 @@
   "notes": [
     "Added to mission_sheet.json, never edited into it: content/ only gets new files.",
     "`case` and each lead (by id) carry only the fields they add, laid over mission_sheet.json's. `book` is how the Godot casebook page writes the case and each lead, in sentence case. The sim doesn't read `book`; the Godot front end's casebook.gd does.",
-    "Every `book` line here is mission_sheet.json's own line set in sentence case, word for word. Nothing is added and nothing is cut."
+    "Every `book` line here is mission_sheet.json's own line set in sentence case, word for word, but one. snug-stool's `found` said he walked into the Drowned Hold through a gap no man fits: that made Finch the thin fellow, and the owner ruled he isn't (2026-12-18). It says he was paid that night, which the sheet says too."
   ],
   "provenance": "mission_sheet.json (the owner's second authored case, the courier's sheet), re-cased for the Godot casebook page. See that file's provenance for the brief and the castings.",
   "case": {
@@ -37,7 +37,7 @@
       "book": {
         "place": "The Gilded Gull",
         "what": "The quiet tenant himself",
-        "found": "There he sits, ten till three. He walked into the Drowned Hold through a gap no man fits.",
+        "found": "There he sits, ten till three. He was paid, the night the crates went into the Drowned Hold.",
         "detail": "Ask him nicely and he is over the slates by morning, so do not ask. Nothing edged - a brawl is the house's own law, steel is the Watch's. The bouncer answers the first swing, so answer him first. When Finch is on the boards, take him up."
       }
     },

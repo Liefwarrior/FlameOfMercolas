@@ -100,7 +100,7 @@ one, says who keeps it, what's in its boxes and which street door it goes back o
 | `hut` | one room, a fire on the floor, a pallet | `crock` |
 
     i = Interior("sailmakers_loft", "workshed", "The Sailmaker's Loft", back=("tarwalk_gull", "loft.door"), work=LINEN)
-    i.keeper(HERO % 59, name="Sailmaker Luff", who="luff", job="trade", call="Sailmaker")
+    i.keeper(HERO % 90, name="Sailmaker Luff", who="luff", job="trade", call="Sailmaker", **plain("m", "02_B", 12, 8))
     i.hand("SM_Gen_Chr_Street_Female_01", "Stitcher")
     i.fill("strongbox", "The loft's strongbox", ["letter"], coin=14, lock="plain")
     i.done()
@@ -1871,9 +1871,12 @@ the Bloodletter's letters (`tools/letters_check.gd`).
 
 - The Quiet Tenant (game/tenant.gd, plays/the_sheet.txt): the mission sheet, Finch taken out of
   the Gull and carried to the Mission, and gone for the run after. No dll change. Run
-  gilded_gull.py, gull_rooms.py and east_end.py. `tools/tenant_check.gd`. The sheet calls Finch
-  the "thin fellow" who walked into the Drowned Hold -- the raws flag that as up for a veto, and
-  the dungeon's got a Thin Fellow of its own now, so it wants a ruling.
+  gilded_gull.py, gull_rooms.py and east_end.py. `tools/tenant_check.gd`. The sheet as written
+  called Finch the "thin fellow" who walked into the Drowned Hold. The raws flagged that as up for
+  a veto and it got one: there's one Thin Fellow and he's under the Outfall. So
+  `quests/mission_sheet_letters_more.json` lays a third paragraph over the sheet's, and
+  `mission_sheet_more.json`'s snug-stool line follows it. Finch is the man who was paid the night
+  the crates went in, and that's all the sheet says he is.
 - The Eviction (game/eviction.gd, cells/netters.py, plays/the_writ.txt): Maell's writ, the
   Netters' Compound off the end of Ropewynd, the Marrow door. A second case in the one book. No
   dll change. Run netters.py, tarwalk_gull.py and east_end.py. The casting's the old build's and

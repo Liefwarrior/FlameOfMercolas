@@ -11,7 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-from interiors import Interior, LINEN  # noqa: E402
+from interiors import Interior, LINEN, plain  # noqa: E402
 
 HERO = "Chr_FantasyHero_Preset_%d"
 i = Interior("sailmakers_loft", "workshed", "The Sailmaker's Loft", back=("tarwalk_gull", "loft.door"), seed=26,
@@ -23,7 +23,7 @@ c.box(i.L + 2.3, 0.025, 7.3, i.L + 3.4, 0.04, 8.2, i.r.tone((0.62, 0.58, 0.50), 
 for n in range(5):
     c.box(i.R - 3.2 - n * 0.28, 0.0, 0.2, i.R - 3.0 - n * 0.28, 1.7 + (n % 3) * 0.15, 0.4, i.r.tone(LINEN, 0.05))
 
-i.keeper(HERO % 59, name="Sailmaker Luff", who="luff", job="trade", call="Sailmaker")
+i.keeper(HERO % 90, name="Sailmaker Luff", who="luff", job="trade", call="Sailmaker", **plain("m", "02_B", 12, 8))
 i.hand("SM_Gen_Chr_Street_Female_01", "Stitcher")
 i.hand("SM_Gen_Chr_Peasent_Female_01", "Stitcher")
 i.hand("SM_Gen_Chr_Street_Female_02", "Stitcher")
