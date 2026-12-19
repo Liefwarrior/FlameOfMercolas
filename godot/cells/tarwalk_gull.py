@@ -288,10 +288,21 @@ for key, site, to, label, hx, hz, hy, side in (
         ("coopers", "K23", "coopers_shed", "The Cooper's Shed", 40.24, 21.72, T1, "s"),          # two doors up from the Loft
         ("lantern", "K05", "lantern_room", "The Lantern Room", -25.82, 1.53, 0, "n"),            # west of the Gull's plaza
         ("saltrow", "K11", "salt_row", "Salt Row", -37.1, 1.9, 0, "n"),
-        ("bilge", "K04", "bilge", "The Bilge", 28.3, 1.84, 0, "n")):                            # east of the Weighhouse
+        ("bilge", "K04", "bilge", "The Bilge", 28.3, 1.84, 0, "n"),                             # east of the Weighhouse
+        ("counting", "K36", "counting_house", "The Counting-House", 14.38, 21.16, T1, "s"),    # the crossing's east corner
+        ("sedges", "CLERKS_ROOMING_HOUSE", "sedges_house", "Widow Sedge's", -16.19, 22.01, T1, "s"),   # four doors west of it
+        ("quayward", "C1", "quayward_hall", "House Quayward", 0.76, 30.74, T1, "n"),            # the crossing's west corner, uphill side
+        ("ropewalk", "K07", "ropewalk", "The Ropewalk", -47.91, 1.82, 0, "n"),                  # two doors past Salt Row
+        ("saltgate", "C3", "saltgate_terrace", "Saltgate Terrace", -8.63, 40.59, T2, "s")):     # the first house west of the gate court
     out = 1.0 if side == "s" else -1.0
     c.place(key + ".door", hx, hy, hz + out * 1.7, "door", site=site)
     c.door(key, hx, hy, hz + out * 0.7, 0 if side == "s" else 180, to=to, at="door", label=label, wide=1.4, tall=2.4)
+
+# Saltgate Terrace's doorstep: flags from the court's edge to the door, laid by hand (the dice aren't touched)
+for k in range(10):
+    fx, fz = -11.3 + (k % 5) * 1.26, 41.85 + (k // 5) * 1.05
+    c.box(fx, T2 - 0.02, fz, fx + 1.2, T2 + 0.025 + (k * 3 % 4) * 0.004, fz + 1.0,
+          (0.30 + (k * 5 % 3) * 0.012, 0.285 + (k * 5 % 3) * 0.012, 0.265 + (k * 5 % 3) * 0.01))
 
 # ================================================================ the gate court and the Inner Wall
 WALL_Z = 52.2

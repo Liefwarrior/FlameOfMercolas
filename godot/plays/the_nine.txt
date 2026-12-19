@@ -1,0 +1,50 @@
+# The nine notables' sites, in at each door and out again, nobody at the keys: the Counting-House,
+# Widow Sedge's, House Quayward, the Ropewalk and Saltgate Terrace off the Tarwalk and the wynd.
+#
+#   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_nine.txt
+#
+# Give it a --saves of its own. A few minutes.
+
+menu:new,own,name=Moll,homeland=reman,calling=dockhand,begin
+
+# -- you land at dusk, which is when the widow's home from Harl's yard: Ropewynd, four doors west of the Counting-House
+door:sedges
+wait:2
+see:sedges
+sedge:work
+door:door
+wait:2
+
+# -- the morning after. The crossing's east corner: Gilt behind his bars
+hours:16
+door:counting
+wait:2
+see:counting
+gilt:work
+door:door
+wait:2
+
+# -- the west corner, uphill side
+door:quayward
+wait:2
+see:quayward
+quayward:work
+door:door
+wait:2
+
+# -- down on the Tarwalk, two doors past Salt Row
+door:ropewalk
+wait:2
+see:ropewalk
+hemp:work
+door:door
+wait:2
+
+# -- and the head of the Rise, the first house west of the gate court
+door:saltgate
+wait:2
+see:saltgate
+saltgate:work
+door:door
+wait:2
+see:court

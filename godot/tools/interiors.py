@@ -94,12 +94,15 @@ def plain(sex="m", cloth="04_A", hair=0, beard=0):
 
 class Interior:
     def __init__(self, key, kind, title, back, seed=1, door="The street door", where="The Docks of Granadad",
-                 sub="", work=None, beds=True, slung=(3.15, 4.95, 6.75, 8.55)):
+                 sub="", work=None, beds=True, slung=(3.15, 4.95, 6.75, 8.55), deep=None):
         if kind not in KINDS:
             raise ValueError("no interior called %s: %s" % (kind, ", ".join(sorted(KINDS))))
         self.key, self.kind, self.title = key, kind, title
         self.c = c = Cell(key)
         hw, self.D, self.H, self.walls, self.floor = KINDS[kind]
+        if deep:                                                    # the same room, longer: what the kind lays out stays
+            self.D = max(self.D, deep)                              # where it is at the front, the back wall's things go
+                                                                    # back with the wall, and the floor between is the cell's
         self.L, self.R = MID - hw, MID + hw
         self.r = Room(c, self.H, seed=seed)
         self.rng = random.Random(seed)

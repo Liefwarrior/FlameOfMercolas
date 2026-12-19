@@ -143,6 +143,7 @@ Keep off the presets with pointed ears (10, 27, 29, 76, 96, 107) -- there's nobo
     godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_short_list.txt
     godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_east_doors.txt
     godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_third_batch.txt
+    godot --path godot -- --title --saves=C:/some/folder --play=res://plays/the_nine.txt
 
 Off it so far, each a house the street's rows had already rolled with a door hung on it:
 
@@ -160,12 +161,18 @@ Off it so far, each a house the street's rows had already rolled with a door hun
 | K18 | Squall's Bathhouse | bunkhouse, half its hammocks out for the plunge | Squall, an attendant, a stoker | the east end, the yards row, west of the Long Store |
 | K11 | Salt Row | workshed | Salla, three knife-hands, a curer | the Tarwalk's west run |
 | K02 | the impound keeper's hut | hut | Cull | in the impound yard -- the one room with a house built for it (`cells/tarwalk_gull.py`) |
+| K36 | the Counting-House | shop, barred to the joists | Gilt at the wicket, a Watch spear at each shoulder, the vault chest behind | Ropewynd, the east corner of the Saltgate crossing |
+| -- | Widow Sedge's (the clerks' rooming house) | house | Sedge from dusk (Harl's yard has her by day), three lodgers | Ropewynd, four doors west of the Counting-House |
+| C1 | House Quayward | house, dressed up | Ceffa, her heir at her elbow, three kin at the board | Ropewynd, the west corner of the crossing, uphill side |
+| K07 | the Ropewalk | workshed, `deep=26` | Hemp, four at the benches, three on the walk | the Tarwalk's west run, two doors past Salt Row |
+| C3 | Saltgate Terrace | house | Tarl Saltgate at his baskets, three tenants | the head of the Rise, the first house west of the gate court |
 
 Which house is which is my pick off the gazetteer's clusters, not canon -- move a door by changing one
 line in `cells/tarwalk_gull.py` or `cells/east_end.py`. A keeper's first words are a row in
 `content/raws/dialogue/greetings_keepers.json`. `Interior(..., beds=False)` racks a workshed where the bunks
 would go, for a keeper who lodges out (`lodges_out=True`); `slung=(6.75, 8.55)` hangs fewer hammock rows in a
-bunkhouse and leaves the floor for something else. A door's `tall` is the way through, not the leaf: under
+bunkhouse and leaves the floor for something else; `deep=26` is the same room with the back wall further off, and
+the floor between is the cell's to fill (the Ropewalk's walk). A door's `tall` is the way through, not the leaf: under
 about 2.2 it sits below the eye and the prompt never comes.
 
 A built room says what kind it is (`"kind"` in its JSON). The things people say as you go by indoors

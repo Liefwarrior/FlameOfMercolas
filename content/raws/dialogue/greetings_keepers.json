@@ -88,6 +88,41 @@
       "again": "You didn't hear it.",
       "canon": "notables.json squall (everyone is unarmed and equal in his steam; he remembers none of it aloud); docs/design/DOCKS-GAZETTEER.md 3 (K18 Squall's Bathhouse).",
       "provenance": "Godot migration, the interiors short list (2026-12-18)."
+    },
+    {
+      "person": "gilt",
+      "text": "I opened you a line the day you landed, Wielder. It's empty. Most start that way.",
+      "again": "Still empty.",
+      "canon": "notables.json gilt (every soul in the ward holds a line in his book); DOCKS-GAZETTEER K36.",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
+    },
+    {
+      "person": "sedge",
+      "text": "The rooms are let, Wielder. All but one, and that one's kept.",
+      "again": "It's kept.",
+      "canon": "notables.json sedge (keeps her nephew's room paid and swept and his lamp filled).",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
+    },
+    {
+      "person": "hemp",
+      "text": "No pipe, no lamp, no steel on stone, Wielder. Past that, walk where you like. Not on the cable.",
+      "again": "Not on the cable.",
+      "canon": "notables.json hemp (dry hemp his fortune and his nightmare); DOCKS-GAZETTEER K07.",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
+    },
+    {
+      "person": "quayward",
+      "text": "Wielder. Mark the one at my elbow. You'll be dealing with that one when I'm ash.",
+      "again": "You marked my heir? Good.",
+      "canon": "notables.json quayward (grooming an heir at her elbow and lets the whole terrace know it).",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
+    },
+    {
+      "person": "saltgate",
+      "text": "Forty-one baskets off the plot this week, Wielder. Forty-three last. Somebody's eating well and it isn't me.",
+      "again": "Forty-one. I counted again.",
+      "canon": "notables.json saltgate (counts harvest baskets the way the banker counts Royals).",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
     }
   ]
 }
