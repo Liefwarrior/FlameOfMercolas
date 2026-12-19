@@ -3,7 +3,8 @@
   "notes": [
     "Added to voice_barks.json, never edited into it: content/ only gets new files.",
     "A table here whose key is already in voice_barks.json takes that table's place whole (every row, in this order), so a row dropped or said another way is the table written out again; a key that isn't there is a new table on the end. Read by BarkTables::load (native) and voices.gd (Godot) the same way.",
-    "pass.serf lost Kingsday to Petra Barnacre's own cell (pass.who.petra_barnacre), farewell.serf's Kingsday went to Jorun Yardarm's (farewell.who.jorun_yardarm), and one overheard.serf line got said plainer. The pass.who / farewell.who cells are the Tarwalk three's own rows: a row belongs to the first mouth that says it."
+    "pass.serf lost Kingsday to Petra Barnacre's own cell (pass.who.petra_barnacre), farewell.serf's Kingsday went to Jorun Yardarm's (farewell.who.jorun_yardarm), and one overheard.serf line got said plainer. The pass.who / farewell.who cells are the Tarwalk three's own rows: a row belongs to the first mouth that says it.",
+    "pass.shop, pass.workshed, pass.bunkhouse, pass.house, pass.hut (2026-12-18): what the people in a room that isn't a taproom say as you go by. pass.room is written for somewhere that pours, so the Godot build gives it only to a taphouse (street.gd, room_key); these are the other five kinds off the interiors short list. Owner read and passed the draft."
   ],
   "tables": [
     {
@@ -84,6 +85,53 @@
       "rows": [
         "Early tomorrow. I'm always early.",
         "Go on, then. The tide won't wait and nor will I."
+      ]
+    },
+    {
+      "key": "pass.shop",
+      "rows": [
+        "Buying?",
+        "Mind the stack.",
+        "Looking's free. Fingering isn't.",
+        "If it's on the shelf it's got a price. If it's behind me it's got a better one.",
+        "(counts something twice, lips moving)"
+      ]
+    },
+    {
+      "key": "pass.workshed",
+      "rows": [
+        "Mind your feet.",
+        "Not there. That's wet.",
+        "You'll want the foreman. I only get shouted at.",
+        "Stand in a shed long enough and somebody hands you a broom.",
+        "(doesn't look up from the work)"
+      ]
+    },
+    {
+      "key": "pass.bunkhouse",
+      "rows": [
+        "Shh.",
+        "That bunk's took.",
+        "Whatever watch it is, it isn't mine.",
+        "Boots off or the keeper has your hide. Mine too, for letting you.",
+        "(rolls to face the wall)"
+      ]
+    },
+    {
+      "key": "pass.house",
+      "rows": [
+        "You've the wrong door.",
+        "Wipe your feet, at least.",
+        "Does the house know you're in?",
+        "(stops talking until you've gone by)"
+      ]
+    },
+    {
+      "key": "pass.hut",
+      "rows": [
+        "Out. You're letting the warm go.",
+        "There's no room for two in here.",
+        "(shifts to keep you in view)"
       ]
     }
   ]

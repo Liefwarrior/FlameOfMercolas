@@ -118,6 +118,10 @@ func _picker() -> void:
 		for k: String in Voices.chain(Street.room_key(kind), "", "trade"):
 			if k.begins_with("pass.room"):
 				wrong.append("a %s borrows the taproom's lines (%s)" % [kind, k])
+		# and each has something of its own to say, none of it about drink
+		var own: Array = v.rows.get(Street.room_key(kind), [])
+		if own.size() < 3 or own.any(func(r: String) -> bool: return r.to_lower().contains("drink") or r.to_lower().contains("cup")):
+			wrong.append("a %s has %d passing lines of its own" % [kind, own.size()])
 	if Voices.chain("pass", "", "serf") != ["pass.serf", "pass"]:
 		wrong.append("a dockhand's rungs are %s" % [Voices.chain("pass", "", "serf")])
 	if Voices.own_key("pass", "Petra Barnacre") != "pass.who.petra_barnacre":

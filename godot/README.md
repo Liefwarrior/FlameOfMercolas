@@ -170,8 +170,8 @@ about 2.2 it sits below the eye and the prompt never comes.
 
 A built room says what kind it is (`"kind"` in its JSON). The things people say as you go by indoors
 (`pass.room.*` in the barks) were written for a taproom, so only a taphouse says them now; a shop or a
-bunkhouse looks for `pass.shop`, `pass.bunkhouse` and so on, and there aren't any of those yet, so
-they keep quiet till somebody writes them (`Street.room_key`, `tools/voices_check.gd`).
+bunkhouse says its own: `pass.shop`, `pass.workshed`, `pass.bunkhouse`, `pass.house` and `pass.hut`,
+new tables on the end of `barks/voice_barks_more.json` (`Street.room_key`, `tools/voices_check.gd`).
 A room's windows go by the hour. `roomkit`'s `window()` marks its glass and the light behind it as the
 day's (`"day": true` on the block and on the lamp), and the scene turns both with the sun: hot glass and
 a wash across the floor by day, a cold slate with a little moon in it after dark, when the room's lit by
