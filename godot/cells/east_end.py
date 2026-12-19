@@ -534,7 +534,9 @@ fr = t.frame(73.6, T1, SLOT1 + 0.05 + 5.43 / 2, face("n") + rng.uniform(-3, 3), 
 stack(fr, "jetty", "x", "small", chimney=False)
 board(fr)
 fr = t.frame(79.6, T1, SLOT1 + 0.05 + 6.86 / 2, face("n", "z") + rng.uniform(-2, 2), 1.0, TERRA_L)
+_p0, _s0 = len(c.placements), len(c.smokes)
 stack(fr, "jetty", "z", "tall", chimney=False)
+del c.placements[_p0:], c.smokes[_s0:]                              # ... and down it comes: this lot is Mag's ruin (below)
 fr = t.frame(89.2, T1, SLOT1 + 0.05 + 5.43 / 2, face("n") + rng.uniform(-3, 3), 1.0, TERRA)
 stack(fr, "rock", "x", "small", chimney=False)
 board(fr, 2)
@@ -550,8 +552,7 @@ c.box(61.0, T1, 5.2, 61.3, T1 + 2.3, 8.0, (0.16, 0.155, 0.15))                  
 c.door("netters", 66.4, T1, 6.6, 90, to="netters", at="lane", label="The Netters' back lane", leads=["family-door"],
        wide=2.8, tall=3.2, walk=True)
 c.place("netters.lane", 70.4, T1, 6.6, "spawn", yaw=-90)
-for rz in (3.9, 8.2):                                               # ... and its east, past the Hold
-    c.put("SM_Bld_Ruin_Wall_01", 113.4, T1 - 0.1, rz, yaw=90, scale=(0.9, 0.9, 1))
+c.put("SM_Bld_Ruin_Wall_01", 113.4, T1 - 0.1, 8.2, yaw=90, scale=(0.9, 0.9, 1))   # ... and its east, past the Hold: half of it's the goat pen's gate now
 c.put("SM_Bld_Ruin_Wall_Broken_01", 84.0, T1 - 0.1, 9.2, yaw=4, scale=(0.7, 0.55, 1))                   # what is left of a yard wall
 for rx, rz, k in ((77.2, -4.2, "SM_Env_Rubble_Slab_02"), (86.4, 0.4, "SM_Env_Rubble_Slab_03"), (83.2, 6.4, "SM_Env_Rubble_Slab_01"),
                   (94.2, -9.6, "SM_Env_Rubble_Slab_03"), (72.0, 6.2, "SM_Env_Rubble_Slab_02")):
@@ -728,6 +729,110 @@ c.camera("the hold from the strand", [84.0, 0.7, -25.5], [HX0 + 7.0, T1 + 3.5, H
 c.camera("the tarwalk west", [58.0, 1.75, -7.0], [8.0, 3.0, -3.0], 62)
 c.camera("overview", [20.0, 34.0, -70.0], [62.0, 0.0, 4.0], 55)
 c.camera("overview east", [128.0, 26.0, -52.0], [84.0, 0.0, -2.0], 55)
+# ================================================================ C4 the Gullet's roofless ruin
+# Where a landward house stood (the dice still roll it; it's taken down again). Three squatters, a
+# fire, and Mag, who is paid in good-days.
+from interiors import plain  # noqa: E402
+RUX, RUZ = 79.6, 0.58
+CHAR, RSTRAW, RSTONE = (0.17, 0.14, 0.115), (0.50, 0.44, 0.27), (0.30, 0.29, 0.27)
+c.put(RW, RUX, T1 - 0.1, 3.8, scale=(1.05, 0.8, 1))
+c.put(RW, 77.15, T1 - 0.1, RUZ, yaw=90, scale=(1.3, 0.9, 1))
+c.put(RWB, 82.05, T1 - 0.1, RUZ, yaw=90, scale=(1.3, 0.7, 1))
+c.put(RWB, 78.0, T1 - 0.1, -2.65, scale=(0.42, 0.45, 1))                               # what's left of the front, either side of the door
+c.put(RWB, 81.6, T1 - 0.1, -2.65, yaw=180, scale=(0.28, 0.3, 1))
+for dx in (79.02, 80.8):
+    c.box(dx, T1, -2.8, dx + 0.18, T1 + 2.1 - (dx - 79.0) * 0.3, -2.56, CHAR)
+c.box(79.3, T1, -1.9, 81.2, T1 + 0.16, -1.72, CHAR, yaw=24)                             # the lintel, where it came down
+c.box(77.45, T1 - 0.02, -2.4, 81.75, T1 + 0.03, 3.5, (0.2, 0.185, 0.165))
+for px in (77.6, 79.5):                                                                 # a scrap of roof in the dry corner
+    c.box(px - 0.05, T1, 1.85, px + 0.05, T1 + 1.36, 1.95, CHAR)
+for k in range(5):
+    if k != 3:
+        c.box(77.45 + k * 0.42, T1 + 1.66, 1.8, 77.83 + k * 0.42, T1 + 1.7, 3.7, (0.24 + k * 0.01, 0.19, 0.13), pitch=-20)
+for x0, z0, x1, z1 in ((77.5, 2.1, 78.35, 3.5), (80.5, 2.55, 81.75, 3.35), (80.85, -1.9, 81.7, -0.5)):   # three pallets
+    c.box(x0, T1, z0, x1, T1 + 0.12, z1, RSTRAW)
+    if x1 - x0 > z1 - z0:
+        c.box(x0 + 0.3, T1 + 0.12, z0 + 0.03, x1 - 0.03, T1 + 0.16, z1 - 0.03, (0.26, 0.24, 0.27))
+    else:
+        c.box(x0 + 0.03, T1 + 0.12, z0 + 0.03, x1 - 0.03, T1 + 0.16, z1 - 0.35, (0.27, 0.22, 0.2))
+c.put("SM_Prop_CampFire_01", 79.7, T1, 0.5)
+c.lamp(79.7, T1 + 0.6, 0.5, color=(1.0, 0.6, 0.32), energy=2.2, reach=6.5)
+c.smoke(79.7, T1 + 1.2, 0.5, size=0.8)
+c.box(79.45, T1, 1.45, 79.95, T1 + 0.42, 1.9, RSTONE)                                   # her seat, and one other
+c.box(78.2, T1, 0.0, 78.65, T1 + 0.4, 0.45, RSTONE, yaw=15)
+c.box(78.55, T1, 3.15, 78.9, T1 + 0.4, 3.5, (0.45, 0.30, 0.20))                         # the crock the good-days go in
+c.box(78.53, T1 + 0.4, 3.13, 78.92, T1 + 0.43, 3.52, (0.25, 0.18, 0.12))
+c.stash("mags_crock", "Mag's crock", 78.72, T1, 3.32, size=(0.42, 0.46, 0.42), items=["bottle", "flower"], coin=5)
+c.put("SM_Env_Rubble_Slab_02", 81.2, T1, 1.6, yaw=40, scale=0.45)
+c.person(HERO % 89, 79.7, T1, 1.62, face=(79.8, -4.0), clip="sit", seated=True, name="Gullet Mag", who="mag", job="wastrel",
+         call="Old woman", night=((77.92, 2.8), (79.7, 0.5), (22, 5)), **plain("f", "03_A"))
+c.person(GOODMAN, 78.43, T1, 0.22, face=(79.7, 0.5), clip="sit", seated=True, job="wastrel", call="Squatter",
+         night=((81.1, 2.95), (79.7, 0.5), (22, 5)))
+c.person(GOODWIFE, 80.9, T1, 0.9, face=(79.7, 0.5), job="wastrel", call="Squatter", night=((81.28, -1.2), (79.7, 0.5), (23, 5)))
+c.camera("mags ruin", [79.9, T1 + 1.7, -6.2], [79.7, T1 + 0.9, 1.0], 62)
+
+# ================================================================ Herdis's goat pen
+# East of the compounds, through what used to be the lane's end wall. Four goats (shut in today),
+# and a lean-to against the row that she calls a house.
+GX0, GX1, GZ0, GZ1 = 113.4, 122.0, 1.75, 10.75
+GWOOD, GPLANK = (0.30, 0.22, 0.14), (0.36, 0.27, 0.18)
+c.put(RW, 115.65, T1 - 0.1, GZ0, scale=(0.9, 0.6, 1))                                   # the old compound's walls close it
+c.put(RW, 120.0, T1 - 0.1, GZ0, yaw=180, scale=(0.9, 0.6, 1))
+for rz in (3.9, 8.2):
+    c.put(RW, GX1, T1 - 0.1, rz, yaw=90, scale=(0.9, 0.6, 1))
+c.put(RWB, 119.45, T1 - 0.1, 10.7, scale=(0.3, 0.6, 1))
+c.put(RWB, GX0, T1 - 0.1, 5.2, yaw=90, scale=(0.3, 0.6, 1))                             # the stub the gate hangs off
+c.put("SM_Prop_Fence_01", GX0, T1, 1.65, yaw=-90, scale=(1, 0.8, 1))
+for gz in (3.2, 4.33):
+    c.box(GX0 - 0.08, T1, gz, GX0 + 0.08, T1 + 1.5, gz + 0.16, GWOOD)
+for y in (0.3, 0.6, 0.9):                                                               # the gate, stood open
+    c.box(GX0 + 0.15, T1 + y, 4.5, GX0 + 1.3, T1 + y + 0.07, 4.56, GWOOD)
+for gx in (GX0 + 0.15, GX0 + 0.7, GX0 + 1.24):
+    c.box(gx, T1 + 0.1, 4.49, gx + 0.06, T1 + 1.05, 4.57, GWOOD)
+c.box(GX0 + 0.3, T1 - 0.02, GZ0 + 0.35, GX1 - 0.3, T1 + 0.025, GZ1 - 0.1, (0.24, 0.21, 0.16))
+IFX = 117.4                                                                             # the goats' side of it, and the hurdle
+for fz in (2.1, 3.69, 5.28, 8.0):
+    c.put("SM_Prop_Fence_01", IFX, T1, fz, yaw=-90, scale=(1, 0.75, 1))
+c.box(IFX - 0.06, T1, 9.59, IFX + 0.06, T1 + 1.15, GZ1, GWOOD)
+for y in (0.3, 0.6, 0.9):
+    c.box(IFX - 0.03, T1 + y, 6.9, IFX + 0.03, T1 + y + 0.07, 7.98, GWOOD)
+for hz in (6.87, 7.43, 7.95):
+    c.box(IFX - 0.04, T1 + 0.0, hz, IFX + 0.04, T1 + 1.1, hz + 0.07, GWOOD)
+c.box(IFX - 0.07, T1 + 0.92, 7.9, IFX + 0.07, T1 + 1.0, 8.06, (0.12, 0.12, 0.13), metal=True)   # the latch
+c.box(IFX + 0.5, T1 + 0.02, 3.7, GX1 - 1.2, T1 + 0.05, 6.4, RSTRAW, yaw=7)
+c.box(IFX + 1.6, T1 + 0.02, 6.0, GX1 - 0.5, T1 + 0.045, 7.9, (0.46, 0.41, 0.25), yaw=-12)
+c.box(118.9, T1, 2.15, 121.5, T1 + 1.2, 3.5, GPLANK)                                    # the goat shed, shut
+c.box(118.75, T1 + 1.2, 2.05, 121.65, T1 + 1.28, 3.7, (0.2, 0.16, 0.12))
+c.box(119.8, T1 + 0.05, 3.5, 120.6, T1 + 1.05, 3.54, (0.26, 0.19, 0.12))
+c.box(119.7, T1 + 0.55, 3.54, 120.7, T1 + 0.63, 3.58, GWOOD)
+c.box(119.0, T1 + 0.95, 3.5, 119.6, T1 + 1.0, 3.52, (0.04, 0.04, 0.04))
+c.box(119.7, T1 + 0.02, 3.5, 120.7, T1 + 0.07, 3.9, RSTRAW)
+c.box(118.0, T1, 5.0, 118.4, T1 + 0.3, 6.4, GPLANK)                                     # the trough
+c.box(118.05, T1 + 0.3, 5.05, 118.35, T1 + 0.31, 6.35, (0.10, 0.14, 0.17))
+c.put("SM_Prop_CartHay_01", 119.9, T1, 8.9, yaw=90)
+c.box(113.9, T1, 8.2, 116.9, T1 + 2.0, 8.3, GPLANK)                                     # the lean-to
+for wx in (113.9, 116.8):
+    c.box(wx, T1, 8.3, wx + 0.1, T1 + 2.05, 9.5, GPLANK)
+    c.box(wx, T1, 9.5, wx + 0.1, T1 + 2.33, GZ1, GPLANK)
+c.box(113.7, T1 + 2.29, 7.9, 117.1, T1 + 2.37, 10.9, (0.2, 0.16, 0.12), pitch=-13)
+c.box(114.95, T1, 8.16, 115.85, T1 + 1.8, 8.2, (0.26, 0.19, 0.12))
+c.box(116.0, T1 + 0.4, 7.72, 116.8, T1 + 0.45, 8.12, GPLANK)                            # the milk, on a board by the door
+for lx in (116.03, 116.71):
+    c.box(lx, T1, 7.76, lx + 0.06, T1 + 0.4, 8.08, GWOOD)
+for k in range(2):
+    c.box(116.12 + k * 0.36, T1 + 0.45, 7.8, 116.36 + k * 0.36, T1 + 0.69, 8.04, (0.52, 0.44, 0.30))
+    c.box(116.15 + k * 0.36, T1 + 0.69, 7.83, 116.33 + k * 0.36, T1 + 0.7, 8.01, (0.86, 0.85, 0.80))
+c.put("SM_Prop_Barrel_01", 114.3, T1, 7.75)
+c.box(116.5, T1 + 1.6, 8.1, 116.62, T1 + 1.78, 8.2, (1.0, 0.7, 0.4), glow=1.5)
+c.lamp(116.56, T1 + 1.7, 7.85, energy=1.3, reach=5.0)
+c.place("herdis.door", 115.4, T1, 7.0, "door", site="PEN_GOATS")
+c.door("herdis", 115.4, T1, 8.2, 180, to="herdis_hut", at="door", label="Herdis's lean-to", wide=1.0, tall=2.2)
+c.person(HERO % 92, 116.3, T1, 6.2, face=(GX0, 3.9), clip="stand", name="Herdis the Goatwife", who="herdis", job="husbandry",
+         call="Goatwife", hours=(6, 20), **plain("f", "03_B"))
+c.camera("the goat pen", [114.3, T1 + 1.7, 3.6], [119.5, T1 + 0.8, 7.5], 64)
+c.area("Mag's ruin", 76.9, -2.85, 82.3, 4.0)
+c.area("The goat pen", GX0, GZ0, GX1, GZ1)
+
 # the parts of the street the map names (M)
 c.area("The Tarwalk", 0, QUAY_Z, RAMP0, 0)
 c.area("Kennel Row", KX0, KZ0, KX1, KZ1)

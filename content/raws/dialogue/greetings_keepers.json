@@ -123,6 +123,34 @@
       "again": "Forty-one. I counted again.",
       "canon": "notables.json saltgate (counts harvest baskets the way the banker counts Royals).",
       "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
+    },
+    {
+      "person": "ulwer",
+      "text": "Stop there, Wielder. Nails in those boots? Then walk soft. Soft.",
+      "again": "Soft, I said.",
+      "canon": "notables.json ulwer (the one man in the ward everyone agrees should fear fire, and he obliges); DOCKS-GAZETTEER K09.",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
+    },
+    {
+      "person": "withy",
+      "text": "We saw you come off the boat, Wielder. Saw who watched you do it, too. Sit, if you're asking.",
+      "again": "Sit or don't. You're in the light.",
+      "canon": "notables.json withy (they saw the ship come in; she decides what seeing is worth); DOCKS-GAZETTEER K22.",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
+    },
+    {
+      "person": "mag",
+      "text": "You come up the Gullet, you say good day to Mag. That's the rent, Wielder.",
+      "again": "Paid. Sit by the fire if you want.",
+      "canon": "notables.json mag (rent is not paid in the Gullet, but respects are, and they are paid to Mag).",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
+    },
+    {
+      "person": "herdis",
+      "text": "They're shut in, Wielder. Somebody's dog was loose. Mind the latch anyway.",
+      "again": "Latch.",
+      "canon": "notables.json herdis (four goats and a lean-to she calls a house). The kit has no goat: they're in the shed.",
+      "provenance": "Godot migration, the nine notables' sites (2026-12-18)."
     }
   ]
 }

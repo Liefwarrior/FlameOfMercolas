@@ -1,5 +1,6 @@
-# The nine notables' sites, in at each door and out again, nobody at the keys: the Counting-House,
-# Widow Sedge's, House Quayward, the Ropewalk and Saltgate Terrace off the Tarwalk and the wynd.
+# The nine notables' sites, nobody at the keys: the Counting-House, Widow Sedge's, House Quayward,
+# the Ropewalk and Saltgate Terrace off the Tarwalk and the wynd, then Ulwer's Pitchfield, Withy's
+# Arcade, Mag's ruin and Herdis's pen, which are out in the street.
 #
 #   godot --path godot -- --title --saves=C:/some/folder --snap=C:/some/shots --play=res://plays/the_nine.txt
 #
@@ -48,3 +49,34 @@ saltgate:work
 door:door
 wait:2
 see:court
+
+# -- back down to the water, the Tarwalk's west end: Ulwer in his gate, and the hut over the way (he's only in it nights)
+ulwer:work
+see:pitchfield
+door:pitchhut
+wait:2
+see:pitchhut
+door:door
+wait:2
+
+# -- the Arcade: Withy on her bench, her own door behind her
+withy:work
+see:arcade
+door:withys
+wait:2
+see:withys
+door:door
+wait:2
+
+# -- and the east end: Mag in the ruin on the Gullet, Herdis at her pen past the Hold
+door:east.end
+wait:2
+mag:work
+see:ruin
+herdis:work
+see:pen
+door:herdis
+wait:2
+see:lean-to
+door:door
+wait:2

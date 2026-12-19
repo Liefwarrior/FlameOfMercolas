@@ -166,6 +166,10 @@ Off it so far, each a house the street's rows had already rolled with a door hun
 | C1 | House Quayward | house, dressed up | Ceffa, her heir at her elbow, three kin at the board | Ropewynd, the west corner of the crossing, uphill side |
 | K07 | the Ropewalk | workshed, `deep=26` | Hemp, four at the benches, three on the walk | the Tarwalk's west run, two doors past Salt Row |
 | C3 | Saltgate Terrace | house | Tarl Saltgate at his baskets, three tenants | the head of the Rise, the first house west of the gate court |
+| K09 | Ulwer's Pitchfield | a yard on the street, and a hut for his nights | Ulwer in the gate by day, one boiler | the quay's edge at the Tarwalk's west end; the hut's the door over the way, by the west gate (`cells/tarwalk_gull.py`) |
+| K22 | the Netmenders' Arcade | a colonnade on the street, and a house for her nights | Withy on the bench, four menders | against the north row where the west pier comes ashore; hers is the middle door under it |
+| C4 | Mag's ruin | built in the street cell, no door | Mag and two squatters, there day and night | the Gullet's landward side, a lot the row rolled a house for and then lost (`cells/east_end.py`) |
+| -- | Herdis's goat pen | a pen on the street, and a hut (the lean-to) | Herdis by the hurdle; the goats are shut in the shed, the kit has none | through the old wall at the east end of the Gullet's back lane |
 
 Which house is which is my pick off the gazetteer's clusters, not canon -- move a door by changing one
 line in `cells/tarwalk_gull.py` or `cells/east_end.py`. A keeper's first words are a row in
@@ -1868,12 +1872,12 @@ Newest first. Keep this short -- it's so anybody picking the branch up cold know
 What the slice still wants, in the order I'd take it. The slice is DECISIONS.md's: "plays from
 creation through save/load, the nine-room Outfall Dungeon, and the epilogue and credits".
 
-Not across from the old window build yet: the
-9 notables not placed yet (Gilt and Sedge want a counting-row, Hemp a ropewalk as long as the gazetteer says,
-Quayward and Saltgate their compounds, Mag the ruin, Herdis the goat pen, Withy and Ulwer are out of doors).
-Merle isn't one of them: his boathouse stands empty on purpose, he's the fight at the top of the Tide-Run.
-Each is a room off the short list now (`tools/interiors.py`, under Cells) and a door on a street;
-twelve are in. The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
+The notables are all placed now. The last nine went in on 2026-12-18: Gilt, Sedge, Hemp, Quayward and
+Saltgate each got a room off the short list (`tools/interiors.py`, under Cells), and Ulwer, Withy, Mag and
+Herdis are out of doors where they belong, with a hut or a house for their nights (`plays/the_nine.txt` walks
+the lot). Which rolled house is whose is a pick off the gazetteer's clusters, not canon -- move a door if
+it's wrong. Merle isn't one of them: his boathouse stands empty on purpose, he's the fight at the top of
+the Tide-Run. The priest's bench and the grimoire are across (`tools/forge_check.gd`), and
 the Bloodletter's letters (`tools/letters_check.gd`).
 
 - The Quiet Tenant (game/tenant.gd, plays/the_sheet.txt): the mission sheet, Finch taken out of

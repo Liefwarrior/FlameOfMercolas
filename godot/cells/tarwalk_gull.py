@@ -293,7 +293,9 @@ for key, site, to, label, hx, hz, hy, side in (
         ("sedges", "CLERKS_ROOMING_HOUSE", "sedges_house", "Widow Sedge's", -16.19, 22.01, T1, "s"),   # four doors west of it
         ("quayward", "C1", "quayward_hall", "House Quayward", 0.76, 30.74, T1, "n"),            # the crossing's west corner, uphill side
         ("ropewalk", "K07", "ropewalk", "The Ropewalk", -47.91, 1.82, 0, "n"),                  # two doors past Salt Row
-        ("saltgate", "C3", "saltgate_terrace", "Saltgate Terrace", -8.63, 40.59, T2, "s")):     # the first house west of the gate court
+        ("saltgate", "C3", "saltgate_terrace", "Saltgate Terrace", -8.63, 40.59, T2, "s"),      # the first house west of the gate court
+        ("pitchhut", "K09", "pitch_hut", "Ulwer's hut", -59.21, 1.67, 0, "n"),                  # over the way from his yard, hard by the west gate
+        ("withys", "K22", "withys_house", "Grandmother Withy's", -31.53, 1.81, 0, "n")):        # the middle door under the Arcade
     out = 1.0 if side == "s" else -1.0
     c.place(key + ".door", hx, hy, hz + out * 1.7, "door", site=site)
     c.door(key, hx, hy, hz + out * 0.7, 0 if side == "s" else 180, to=to, at="door", label=label, wide=1.4, tall=2.4)
@@ -716,6 +718,95 @@ c.camera("the watch", [9.6, T2 + 1.6, 41.6], [3.0, T2 + 1.1, 48.6], 56)
 c.camera("merles boats", [29.4, 1.7, -5.6], [MBC + 0.3, 2.3, MBZ1], 64)
 c.camera("the boathouse from the pier", [34.7, 1.75, -25.2], [MBC + 0.8, 0.9, MBZ0 + 2.0], 58)
 c.camera("overview", [-58.0, 30.0, -52.0], [2.0, 2.0, 18.0], 55)
+# ================================================================ K09 Ulwer's Pitchfield
+# The tar and pitch yard, on the quay's edge past the Ropewalk: two cauldrons, barrels, a reek you
+# can see, and not one lamp inside the fence. Lean-staffed on purpose. He sleeps over the way.
+from interiors import plain  # noqa: E402
+PX0, PX1, PZ0, PZ1 = -60.0, -53.8, -11.1, -7.3
+PITCH = (0.07, 0.065, 0.06)
+c.box(PX0 + 0.1, 0.0, PZ0, PX1 - 0.1, 0.02, PZ1 - 0.1, (0.11, 0.10, 0.095))            # the ground, black with it
+for k, (sx, sz, sw, sd) in enumerate(((-58.6, -9.6, 1.9, 1.3), (-55.5, -9.0, 1.5, 1.7), (-57.0, -10.3, 1.2, 0.7))):
+    c.box(sx - sw / 2, 0.02, sz - sd / 2, sx + sw / 2, 0.03, sz + sd / 2, PITCH, yaw=k * 25)
+for fx in (PX0, PX0 + 1.59, PX1 - 1.59):                                             # the street side, and the gap he stands in
+    c.put("SM_Prop_Fence_01", fx, 0, PZ1, scale=(1, 0.75, 1))
+for fx in (PX0, PX1):
+    for fz in (PZ1, PZ1 - 1.59):
+        c.put("SM_Prop_Fence_01", fx, 0, fz, yaw=90, scale=(1, 0.75, 1))
+for n, (kx, kz) in enumerate(((-58.3, -9.3), (-55.6, -9.7))):                        # the cauldrons
+    for a in range(8):
+        ax, az = kx + 0.62 * math.cos(a * math.pi / 4), kz + 0.62 * math.sin(a * math.pi / 4)
+        c.box(ax - 0.13, 0.0, az - 0.13, ax + 0.13, 0.2 + (a % 3) * 0.03, az + 0.13, (0.25, 0.24, 0.23), yaw=a * 45)
+    c.box(kx - 0.3, 0.02, kz - 0.3, kx + 0.3, 0.1, kz + 0.3, (1.0, 0.42, 0.12), glow=2.5)
+    for dx, dz in ((-0.38, -0.38), (0.38, -0.38), (-0.38, 0.38), (0.38, 0.38)):
+        c.box(kx + dx - 0.03, 0.0, kz + dz - 0.03, kx + dx + 0.03, 0.42, kz + dz + 0.03, (0.1, 0.1, 0.11), metal=True)
+    c.put("SM_Prop_Camp_Pot_07", kx, 0.03, kz, yaw=n * 40, scale=1.5)
+    c.box(kx - 0.26, 1.46, kz - 0.26, kx + 0.26, 1.5, kz + 0.26, PITCH, yaw=n * 40)
+    c.box(kx + 0.2, 0.9, kz - 0.03, kx + 0.25, 2.3, kz + 0.03, (0.30, 0.22, 0.14), roll=11)   # the paddle, left in
+    c.lamp(kx, 0.5, kz + 0.7, color=(1.0, 0.55, 0.25), energy=1.6, reach=5.0, shadow=False)
+    c.smoke(kx, 1.7, kz, size=1.3)
+for k in range(6):                                                                    # filled, bunged, waiting on a ship
+    c.put("SM_Prop_Barrel_01", PX0 + 1.75 + k * 0.82, 0, PZ0 + 0.45, yaw=k * 37)
+c.put("SM_Prop_Barrel_Stack_01", PX0 + 0.75, 0, -9.3, yaw=90)
+c.box(-55.0, 0.0, -8.25, -54.15, 0.38, -7.6, (0.62, 0.55, 0.40), yaw=8)               # sand, by the gate, and what to throw it with
+c.box(-54.8, 0.38, -8.1, -54.35, 0.5, -7.75, (0.66, 0.59, 0.43), yaw=20)
+for k in range(3):
+    c.box(-54.45, 0.0, -9.0 - k * 0.42, -54.15, 0.3, -8.7 - k * 0.42, (0.33, 0.25, 0.16))
+    c.box(-54.42, 0.3, -8.97 - k * 0.42, -54.18, 0.32, -8.73 - k * 0.42, (0.62, 0.55, 0.40))
+c.put("SM_Gen_Prop_Barrel_Wood_01", -54.35, 0, -10.4)                                 # and water
+c.box(-54.58, 0.9, -10.63, -54.12, 0.93, -10.17, (0.10, 0.14, 0.17))
+c.person(HERO % 90, -56.1, 0, -8.6, face=(-56.1, 0.0), clip="stand", name="Pitch-Master Ulwer", who="ulwer", job="trade",
+         call="Pitch-master", hours=(6, 20), **plain("m", "04_A", 12, 8))
+c.person(GOODMAN, -57.2, 0, -8.8, face=(-58.3, -9.3), clip="idle_look", job="serf", call="Pitch-boiler", hours=(6, 19))
+
+# ================================================================ K22 the Netmenders' Arcade
+# A board colonnade leant on three house fronts where the west pier comes ashore, and it leaks.
+# Withy on the bench by her own door, four menders on her twine, and everything that lands in view.
+AX0, AX1, AZW, AZE = -34.6, -28.4, 1.0, -1.5
+APOST, ANET, ATWINE = (0.30, 0.22, 0.14), (0.17, 0.16, 0.13), (0.44, 0.39, 0.27)
+ACZ = (AZW + AZE) / 2
+for px in (AX0, -32.45, -30.6, AX1):
+    c.box(px - 0.08, 0.0, AZE - 0.08, px + 0.08, 2.5, AZE + 0.08, APOST)
+    c.box(px - 0.14, 0.0, AZE - 0.14, px + 0.14, 0.18, AZE + 0.14, (0.33, 0.32, 0.30))
+    c.box(px - 0.05, 2.715, ACZ - 1.3, px + 0.05, 2.815, ACZ + 1.3, APOST, pitch=-9.3)     # a rafter, wall to eave
+c.box(AX0 - 0.15, 2.5, AZE - 0.07, AX1 + 0.15, 2.62, AZE + 0.07, APOST)
+c.box(AX0 - 0.15, 2.9, AZW - 0.12, AX1 + 0.15, 3.0, AZW, APOST)
+n, bx = 0, AX0 - 0.2
+while bx < AX1 + 0.1:                                                                 # the boards, and the two that went
+    w = 0.42 + (n * 7 % 3) * 0.06
+    if n not in (3, 9):
+        g = 0.30 + (n * 5 % 4) * 0.02
+        c.box(bx, 2.815, ACZ - 1.55, bx + w, 2.85, ACZ + 1.45, (g, g * 0.78, g * 0.55), pitch=-9.3, roll=5 if n == 6 else 0)
+    bx += w + 0.03
+    n += 1
+for b0, b1 in ((AX0 + 0.2, -32.5), (-30.5, AX1 - 0.2)):                               # a bench either side of her door
+    c.box(b0, 0.40, 0.45, b1, 0.46, 0.92, (0.38, 0.29, 0.19))
+    for lx in (b0 + 0.1, b1 - 0.16):
+        c.box(lx, 0.0, 0.5, lx + 0.06, 0.40, 0.88, APOST)
+for ncx, nw in ((-33.52, 1.7), (-29.5, 1.8)):                                         # a net hung in each end bay, to be gone over
+    for k in range(12):
+        x = ncx - nw / 2 + k * nw / 11
+        c.box(x - 0.007, 0.75, AZE - 0.007, x + 0.007, 2.5, AZE + 0.007, ATWINE)
+    for k in range(11):
+        c.box(ncx - nw / 2, 0.8 + k * 0.16 - 0.007, AZE - 0.007, ncx + nw / 2, 0.8 + k * 0.16 + 0.007, AZE + 0.007, ATWINE)
+    c.box(ncx - nw / 2, 0.70, AZE - 0.03, ncx + nw / 2, 0.76, AZE + 0.03, (0.40, 0.38, 0.33))
+c.box(-34.0, 0.0, -1.15, -33.1, 0.2, -0.5, ANET, yaw=12)                              # ... and what's waiting its turn
+c.box(-33.8, 0.2, -1.0, -33.3, 0.32, -0.65, (0.20, 0.19, 0.15), yaw=40)
+c.box(-29.2, 0.0, -1.1, -28.6, 0.16, -0.4, ANET, yaw=-18)
+for k, (fx, fz) in enumerate(((-33.4, 0.62), (-29.7, 0.7), (-28.9, 0.58))):          # twine, on the benches
+    c.box(fx - 0.07, 0.46, fz - 0.07, fx + 0.07, 0.6, fz + 0.07, (0.62, 0.54, 0.36), yaw=k * 30)
+c.person(HERO % 24, -30.15, 0, 0.66, face=(-30.15, -10.0), clip="sit", seated=True, name="Grandmother Withy", who="withy",
+         job="maritime", call="Old netmender", hours=(6, 20), **plain("f", "01_B"))
+c.person(GOODWIFE, -29.15, 0, 0.66, face=(-29.15, -10.0), clip="sit", seated=True, job="maritime", call="Netmender", hours=(6, 20))
+c.person(HERO % 39, -33.0, 0, 0.66, face=(-33.0, -10.0), clip="sit", seated=True, job="maritime", call="Netmender", hours=(6, 20),
+         **plain("f", "03_A"))
+c.person(GOODMAN, -34.0, 0, 0.66, face=(-34.0, -10.0), clip="sit", seated=True, job="maritime", call="Netmender", hours=(7, 19))
+c.person(HERO % 13, -29.5, 0, -0.85, face=(-29.5, -1.5), clip="idle_look", job="maritime", call="Netmender", hours=(6, 20),
+         **plain("m", "02_B", 5))
+c.camera("pitchfield", [-52.3, 2.3, -5.4], [-57.4, 0.7, -9.6], 60)
+c.camera("the arcade", [-26.6, 1.7, -3.4], [-32.0, 1.3, 0.2], 60)
+c.area("Pitchfield", PX0, PZ0, PX1, PZ1)
+c.area("The Netmenders' Arcade", AX0, AZE, AX1, AZW)
+
 # the parts of the street the map names (M)
 c.area("The Tarwalk", -64.2, QUAY_Z, 64.2, 0)
 c.area("The Gull's plaza", -15, 0, RISE_X0, 12)
